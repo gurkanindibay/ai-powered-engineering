@@ -171,7 +171,7 @@ impl BankMatchingService {
                 MAX_MATCH_TRANSFERS_BATCH
             )));
         }
-        let mut out = Vec::with_capacity(req.transfers.len().min(MAX_MATCH_TRANSFERS_BATCH));
+        let mut out = Vec::new();
         for t in req.transfers {
             let hints = payer_match::extract(&t.description);
             let mut candidates: Vec<(String, u32, Vec<String>)> = Vec::new();
