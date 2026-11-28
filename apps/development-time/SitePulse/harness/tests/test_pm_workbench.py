@@ -631,6 +631,40 @@ class TestPmWorkbenchWebUiWiring(unittest.TestCase):
         self.assertTrue(data["ui_healthy"])
         self.assertEqual(data["ui_url"], "http://localhost:9095")
 
+    @patch("pm_workbench.is_port_listening")
+    @patch("pm_workbench.check_url_health")
+    @patch("pm_workbench.subprocess.Popen")
+    @patch("shutil.which")
+    def test_up_sets_default_bootstrap_admin_password(
+        self,
+        mock_which: MagicMock,
+        mock_popen: MagicMock,
+        mock_health: MagicMock,
+        mock_port: MagicMock,
+    ) -> None:
+        mock_which.return_value = "/mock/cargo"
+        mock_health.return_value = True
+        mock_port.return_value = False
+        backend = MagicMock()
+        backend.pid = 4321
+        backend.poll.return_value = None
+        mock_popen.return_value = backend
+
+        with patch("pm_workbench._load_backend_env_defaults"), \
+             patch("sys.stdout", io.StringIO()):
+            code = wb.run_up(
+                skip_db=True,
+                skip_flutter=True,
+                skip_ui=True,
+                pid_file=self.pid_file,
+                as_json=True,
+                base_env={},
+            )
+
+        self.assertEqual(code, 0)
+        spawned_env = mock_popen.call_args.kwargs["env"]
+        self.assertEqual(spawned_env["SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD"], "E2E-Bootstrap-Admin-1")
+
 
 if __name__ == "__main__":
     unittest.main()

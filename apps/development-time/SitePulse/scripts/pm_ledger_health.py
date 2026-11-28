@@ -373,11 +373,30 @@ INVARIANTS: tuple[Invariant, ...] = (
                 SELECT 'effective_due_date_not_before_creation',
                        d.id::text,
                        'effective_due_date=' || d.effective_due_date ||
-                       ', created_on=' || (d.created_at AT TIME ZONE 'Europe/Istanbul')::date
+                       ', created_on=' || (
+                           COALESCE(LEAST(d.created_at, orig.created_at), d.created_at)
+                           AT TIME ZONE 'Europe/Istanbul'
+                       )::date
                 FROM dues_liabilities d
                 JOIN units u ON u.id = d.unit_id
+                LEFT JOIN LATERAL (
+                    SELECT orig.created_at
+                    FROM accrual_corrections ac
+                    JOIN dues_liabilities orig ON orig.id = ac.due_id
+                    WHERE ac.kind = 'SPLIT_REISSUE'
+                      AND ac.status = 'APPROVED'
+                      AND ac.unit_id = d.unit_id
+                      AND ac.replacement_due_ids ? d.id::text
+                      AND orig.debtor_type = d.debtor_type
+                      AND d.principal_amount < orig.principal_amount
+                    ORDER BY ac.id DESC
+                    LIMIT 1
+                ) orig ON TRUE
                 WHERE u.site_id = {site}
-                  AND d.effective_due_date < (d.created_at AT TIME ZONE 'Europe/Istanbul')::date
+                  AND d.effective_due_date < (
+                      COALESCE(LEAST(d.created_at, orig.created_at), d.created_at)
+                      AT TIME ZONE 'Europe/Istanbul'
+                  )::date
                 """,
             ),
             _check(

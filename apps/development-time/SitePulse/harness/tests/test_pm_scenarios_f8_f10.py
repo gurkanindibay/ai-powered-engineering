@@ -199,7 +199,7 @@ class TestPmScenariosF8F10SqlBuilders(unittest.TestCase):
         unit_ids = tuple(str(i) for i in range(101, 108))
         sql = build_f10_sql(70, unit_ids, attempt_slug="test-attempt", password_hash="$argon2$mock")
         self.assertIn("BEGIN;", sql)
-        self.assertIn("UPDATE sites SET site_name = 'Begonya Sitesi'", sql)
+        self.assertIn("UPDATE sites SET name = 'Begonya Sitesi'", sql)
         self.assertIn("Kardelen Rezidans", sql)
         self.assertIn("K Blok", sql)
         self.assertIn("'Haziran 2026'", sql)
@@ -282,6 +282,12 @@ class TestPmScenariosF8F10Execution(unittest.TestCase):
         # Check SQL execution
         self.assertTrue(any("ahmet.duplicate" in s for s in self.stack.statements))
         self.assertTrue(any("virtual_iban" in s for s in self.stack.statements))
+        self.assertTrue(
+            any("INSERT INTO unit_ownerships" in s and "share_percentage" in s for s in self.stack.statements)
+        )
+        self.assertTrue(
+            any("INSERT INTO unit_occupancies" in s and "Gül Tanrıverdi" in s for s in self.stack.statements)
+        )
 
     def test_seed_f9_alias_recon_execution(self) -> None:
         res = seed_preset(

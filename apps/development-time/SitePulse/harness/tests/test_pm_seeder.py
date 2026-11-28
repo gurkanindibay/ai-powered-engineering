@@ -353,6 +353,54 @@ class TestPmSeederExecution(unittest.TestCase):
         )
         api_mock.call.assert_any_call("POST", "/api/e2e/reload-state")
 
+    def test_seed_clears_bootstrap_must_change_password_and_sends_register_fields(self) -> None:
+        api_mock = MagicMock(spec=["login", "call"])
+        login_calls: list[str] = []
+
+        def mock_login(email: str, password: str) -> dict[str, Any]:
+            login_calls.append(email)
+            if email == "admin@sitepulse.io" and len(login_calls) == 1:
+                return {"token": "tok_init", "user": {"id": 1, "must_change_password": True}}
+            if email == "admin@sitepulse.io":
+                return {"token": "tok_ready", "user": {"id": 1, "must_change_password": False}}
+            return {"token": "tok_mgr", "user": {"id": 42, "must_change_password": False}}
+
+        def mock_call(method: str, path: str, **kwargs: Any) -> Any:
+            if path == "/api/v1/saas/sites":
+                body = kwargs["body"]
+                self.assertEqual(body["address"], "Kadıköy, İstanbul")
+                self.assertIn("site_admin_email", body)
+                self.assertIn("site_admin_full_name", body)
+                self.assertIn("site_admin_phone", body)
+                return {"site_id": 91, "temporary_password": "temp"}
+            return {"status": "ok"}
+
+        api_mock.login.side_effect = mock_login
+        api_mock.call.side_effect = mock_call
+        sql_statements: list[str] = []
+
+        def mock_sql(s: str) -> str:
+            sql_statements.append(s)
+            return ""
+
+        res = seed_preset(preset="F0", api=api_mock, sql_fn=mock_sql)
+        self.assertEqual(res.site_id, "91")
+        self.assertTrue(any("UPDATE users SET must_change_password = FALSE" in s for s in sql_statements))
+        # Password change for manager must include bearer token (SelfOnly route)
+        change_pw_calls = [c for c in api_mock.call.call_args_list if c.args[1] == "/api/v1/auth/change-password"]
+        self.assertEqual(len(change_pw_calls), 1)
+        self.assertEqual(change_pw_calls[0].kwargs.get("token"), "tok_mgr")
+
+    def test_psql_runner_strips_trailing_newline(self) -> None:
+        from pm_scenarios.seeder import PsqlRunner
+
+        runner = PsqlRunner(db_name="sitepulse")
+        runner.password = "secret"
+        with patch("pm_scenarios.seeder.shutil.which", return_value="/usr/bin/psql"), \
+             patch("pm_scenarios.seeder.subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="$argon2id$hash\n", stderr="")
+            self.assertEqual(runner.run("SELECT 1;"), "$argon2id$hash")
+
 
 class TestPmSeederCli(unittest.TestCase):
     @patch("pm_scenarios.seeder.seed_preset")

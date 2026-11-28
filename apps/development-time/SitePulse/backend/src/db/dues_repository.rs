@@ -321,16 +321,17 @@ pub async fn insert_accrued_due(
         tx.rollback().await?;
         return Ok(None);
     }
+    let created_at = crate::e2e_clock::now_utc();
     let row = tx
         .query_opt(
             r#"
-            INSERT INTO dues_liabilities (unit_id, period, period_key, principal_amount, due_date, status, delay_penalty, debtor_type, expense_type, grace_days, effective_due_date, liable_person_id)
-            VALUES ($1, $2, $3, $4, $5, 'PENDING', 0, $6::text, $7, $8, $9,
-                    COALESCE($10, CASE WHEN $6::text = 'TENANT' THEN (SELECT tenant_person_id FROM units WHERE id = $1) ELSE (SELECT owner_person_id FROM units WHERE id = $1) END))
+            INSERT INTO dues_liabilities (unit_id, period, period_key, principal_amount, due_date, status, delay_penalty, debtor_type, expense_type, grace_days, effective_due_date, created_at, liable_person_id)
+            VALUES ($1, $2, $3, $4, $5, 'PENDING', 0, $6::text, $7, $8, $9, $10,
+                    COALESCE($11, CASE WHEN $6::text = 'TENANT' THEN (SELECT tenant_person_id FROM units WHERE id = $1) ELSE (SELECT owner_person_id FROM units WHERE id = $1) END))
             ON CONFLICT DO NOTHING
             RETURNING id
             "#,
-            &[&unit, &due.period, &key, &due.principal_amount, &due.due_date, &due.debtor_type, &due.expense_type, &i32::try_from(due.grace_days).unwrap_or(0), &due.fee_due_date(), &due.liable_person_id],
+            &[&unit, &due.period, &key, &due.principal_amount, &due.due_date, &due.debtor_type, &due.expense_type, &i32::try_from(due.grace_days).unwrap_or(0), &due.fee_due_date(), &created_at, &due.liable_person_id],
         )
         .await?;
     let Some(row) = row else {
@@ -442,6 +443,7 @@ pub async fn insert_supplementary_dues(
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     super::tx_bind_tenant(&tx, site).await?;
+    let created_at = crate::e2e_clock::now_utc();
     let mut ids = Vec::with_capacity(charges.len());
     for charge in charges {
         let due = charge.due;
@@ -455,10 +457,10 @@ pub async fn insert_supplementary_dues(
                 INSERT INTO dues_liabilities
                     (unit_id, period, period_key, dues_period_id, principal_amount, due_date, status,
                      delay_penalty, debtor_type, expense_type, grace_days, source_period,
-                     effective_due_date)
+                     effective_due_date, created_at)
                 VALUES ($1, $2, $3,
                         (SELECT id FROM dues_periods WHERE site_id = $4 AND period_key = $3),
-                        $5, $6, 'PENDING', 0, $7, $8, $9, $10, $11)
+                        $5, $6, 'PENDING', 0, $7, $8, $9, $10, $11, $12)
                 ON CONFLICT DO NOTHING
                 RETURNING id
                 "#,
@@ -474,6 +476,7 @@ pub async fn insert_supplementary_dues(
                     &i32::try_from(due.grace_days).unwrap_or(0),
                     &charge.source_period_key,
                     &due.effective_due_date,
+                    &created_at,
                 ],
             )
             .await?;
@@ -628,6 +631,7 @@ pub async fn commit_accrual_batch(
         .map_err(std::io::Error::other)?;
     let period_start = period.first_day();
     let period_end = period.last_day();
+    let created_at = crate::e2e_clock::now_utc();
     for (due, basis) in batch.dues {
         let unit = require_id("unit", &due.unit_id)?;
         if existing_liability_keys.contains(&(unit, due.expense_type.as_str().to_string())) {
@@ -644,9 +648,9 @@ pub async fn commit_accrual_batch(
                 r#"
                 INSERT INTO dues_liabilities
                     (unit_id, period, period_key, dues_period_id, principal_amount, due_date, status,
-                     delay_penalty, debtor_type, expense_type, operating_budget_id, grace_days, effective_due_date, liable_person_id)
-                VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', 0, $7::text, $8, $9, $10, $11,
-                        COALESCE($12, CASE WHEN $7::text = 'TENANT' THEN (SELECT tenant_person_id FROM units WHERE id = $1) ELSE (SELECT owner_person_id FROM units WHERE id = $1) END))
+                     delay_penalty, debtor_type, expense_type, operating_budget_id, grace_days, effective_due_date, created_at, liable_person_id)
+                VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', 0, $7::text, $8, $9, $10, $11, $12,
+                        COALESCE($13, CASE WHEN $7::text = 'TENANT' THEN (SELECT tenant_person_id FROM units WHERE id = $1) ELSE (SELECT owner_person_id FROM units WHERE id = $1) END))
                 ON CONFLICT DO NOTHING
                 RETURNING id, liable_person_id
                 "#,
@@ -662,6 +666,7 @@ pub async fn commit_accrual_batch(
                     &budget,
                     &i32::try_from(due.grace_days).unwrap_or(0),
                     &due.fee_due_date(),
+                    &created_at,
                     &due.liable_person_id,
                 ],
             )
