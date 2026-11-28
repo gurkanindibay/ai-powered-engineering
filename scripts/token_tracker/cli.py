@@ -18,6 +18,13 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from .ledger import TokenLedger, default_ledger_path
+from .probe import (
+    DEFAULT_PROBE_TIMEOUT_SECONDS,
+    DEFAULT_PROBE_TTL_SECONDS,
+    default_probe_cache_path,
+    probe_all_providers,
+    probe_provider,
+)
 from .quotas import QuotaConfig, money, decimal_str
 from .collectors import (
     ClaudeCollector,
@@ -94,6 +101,18 @@ def make_parser() -> argparse.ArgumentParser:
     check_p.add_argument("--provider", required=True, help="Provider name")
     check_p.add_argument("--model", required=True, help="Model name")
     check_p.add_argument("--json", action="store_true", help="Output JSON result")
+
+    # 6. probe (stateless by default with optional JSON TTL cache — zero SQLite)
+    probe_p = subparsers.add_parser("probe", help="Send a minimal live canary message to verify provider quota (no SQLite)")
+    probe_p.add_argument("--provider", default=None, help="Single provider to probe (default: all configured)")
+    probe_p.add_argument("--model", default=None, help="Model identifier to probe (single provider)")
+    probe_p.add_argument("--launchers", type=Path, default=None, help="Path to launchers.json")
+    probe_p.add_argument("--cache", type=Path, default=default_probe_cache_path(), help="Optional JSON TTL cache path")
+    probe_p.add_argument("--no-cache", action="store_true", help="Run completely stateless without reading or writing cache JSON")
+    probe_p.add_argument("--ttl", type=int, default=DEFAULT_PROBE_TTL_SECONDS, help="Cache TTL seconds (default: 300)")
+    probe_p.add_argument("--timeout", type=float, default=DEFAULT_PROBE_TIMEOUT_SECONDS, help="Per-probe timeout seconds")
+    probe_p.add_argument("--force", action="store_true", help="Bypass JSON TTL cache")
+    probe_p.add_argument("--json", action="store_true", help="Output JSON result")
 
     return parser
 
@@ -258,9 +277,52 @@ def cmd_budget_check(args: argparse.Namespace, ledger: TokenLedger) -> int:
         return 20
 
 
+def cmd_probe(args: argparse.Namespace) -> int:
+    cache_path = None if args.no_cache else args.cache
+    if args.provider:
+        res = probe_provider(
+            args.provider,
+            model=args.model,
+            launchers_path=args.launchers,
+            cache_path=cache_path,
+            ttl_seconds=args.ttl,
+            force=args.force,
+            timeout_seconds=args.timeout,
+        )
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            cached = " (cached)" if res.get("cached") else ""
+            print(f"Probe [{res['provider']}/{res['model']}]: {res['status']}{cached} reason={res.get('reason')}")
+        if res["status"] == "HEALTHY":
+            return 0
+        if res["status"] == "EXHAUSTED":
+            return 20
+        return 1
+
+    results = probe_all_providers(
+        launchers_path=args.launchers,
+        cache_path=cache_path,
+        ttl_seconds=args.ttl,
+        force=args.force,
+        timeout_seconds=args.timeout,
+    )
+    out = {"providers": results, "healthy": [p for p, info in results.items() if info.get("healthy")]}
+    if args.json:
+        print(json.dumps(out, indent=2))
+    else:
+        for p, info in results.items():
+            cached = " (cached)" if info.get("cached") else ""
+            print(f"  {p:<10} {info['status']:<12}{cached} model={info['model']} reason={info.get('reason')}")
+    return 0 if out["healthy"] else 20
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = make_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "probe":
+        return cmd_probe(args)
 
     quota_cfg = QuotaConfig(args.config) if args.config else QuotaConfig()
     ledger = TokenLedger(db_path=args.db, quota_config=quota_cfg)

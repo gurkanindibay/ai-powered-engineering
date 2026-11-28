@@ -1,0 +1,139 @@
+"""Unit tests for the SQLite-free live canary provider probe."""
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts.token_tracker import main as tracker_main
+from scripts.token_tracker.probe import apply_probe_results, probe_all_providers, probe_provider
+
+
+class TestLiveProbe(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        self.cache_path = self.root / "probe_cache.json"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_probe_healthy_and_ttl_cache_without_sqlite(self):
+        calls: list[list[str]] = []
+
+        def fake_runner(argv, timeout):
+            calls.append(argv)
+            return 0, json.dumps({"result": "OK", "is_error": False}), ""
+
+        first = probe_provider(
+            "claude",
+            model="claude-opus-5-5",
+            cache_path=self.cache_path,
+            ttl_seconds=300,
+            runner=fake_runner,
+        )
+        self.assertEqual(first["status"], "HEALTHY")
+        self.assertTrue(first["healthy"])
+        self.assertTrue(first["probed"])
+        self.assertFalse(first["cached"])
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(self.cache_path.is_file())
+        self.assertEqual(list(self.root.glob("*.sqlite*")), [])
+
+        # Second call within TTL uses JSON cache without invoking runner again
+        second = probe_provider(
+            "claude",
+            model="claude-opus-5-5",
+            cache_path=self.cache_path,
+            ttl_seconds=300,
+            runner=fake_runner,
+        )
+        self.assertEqual(second["status"], "HEALTHY")
+        self.assertTrue(second["cached"])
+        self.assertFalse(second["probed"])
+        self.assertEqual(len(calls), 1)
+
+        # --force bypasses cache
+        third = probe_provider(
+            "claude",
+            model="claude-opus-5-5",
+            cache_path=self.cache_path,
+            ttl_seconds=300,
+            force=True,
+            runner=fake_runner,
+        )
+        self.assertTrue(third["probed"])
+        self.assertEqual(len(calls), 2)
+
+    def test_probe_detects_weekly_limit_even_when_exit_zero_json(self):
+        def limit_runner(argv, timeout):
+            return 0, json.dumps({"is_error": True, "result": "You've hit your weekly limit · resets Nov 30, 1am"}), ""
+
+        res = probe_provider(
+            "claude",
+            model="claude-opus-5-5",
+            cache_path=self.cache_path,
+            runner=limit_runner,
+        )
+        self.assertEqual(res["status"], "EXHAUSTED")
+        self.assertFalse(res["healthy"])
+        self.assertEqual(res["reason"], "quota_error")
+
+    def test_probe_timeout_or_cli_error_does_not_mark_exhausted(self):
+        def timeout_runner(argv, timeout):
+            raise subprocess.TimeoutExpired(argv, timeout)
+
+        timed_out = probe_provider("codex", runner=timeout_runner)
+        self.assertEqual(timed_out["status"], "ERROR")
+        self.assertEqual(timed_out["reason"], "probe_timeout")
+        self.assertFalse(timed_out["healthy"])
+
+        def auth_fail_runner(argv, timeout):
+            return 1, "", "network TLS handshake failed"
+
+        errored = probe_provider("codex", runner=auth_fail_runner)
+        self.assertEqual(errored["status"], "ERROR")
+        self.assertEqual(errored["reason"], "probe_exit_1")
+
+    def test_apply_probe_results_overrides_stale_rolling_estimate_but_keeps_copilot_budget(self):
+        base_health = {
+            "status": "EXHAUSTED",
+            "providers": {
+                "codex": {"status": "EXHAUSTED", "utilization_pct": "32029.60"},
+                "copilot": {"status": "EXHAUSTED", "utilization_pct": "105.00"},
+            },
+        }
+        merged = apply_probe_results(
+            base_health,
+            {
+                "codex": {"status": "HEALTHY", "observed_at": "2099-01-01T00:00:00+00:00", "reason": "probe_succeeded"},
+                "copilot": {"status": "HEALTHY", "observed_at": "2099-01-01T00:00:00+00:00", "reason": "probe_succeeded"},
+            },
+        )
+        self.assertEqual(merged["providers"]["codex"]["status"], "HEALTHY")
+        self.assertEqual(merged["providers"]["copilot"]["status"], "EXHAUSTED")
+
+    def test_cli_probe_never_creates_sqlite_ledger(self):
+        db_path = self.root / "should_not_exist.sqlite3"
+        out = io.StringIO()
+        with patch(
+            "scripts.token_tracker.probe.subprocess.run",
+            return_value=subprocess.CompletedProcess(["claude"], 0, "OK", ""),
+        ):
+            with patch("sys.stdout", out):
+                code = tracker_main([
+                    "--db", str(db_path),
+                    "probe", "--provider", "claude", "--no-cache", "--json",
+                ])
+        self.assertEqual(code, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["status"], "HEALTHY")
+        self.assertFalse(db_path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

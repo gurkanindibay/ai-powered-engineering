@@ -281,6 +281,28 @@ class CliTests(unittest.TestCase):
         providers = json.loads(out)["providers"]["providers"]
         self.assertEqual(providers["codex"]["status"], "EXHAUSTED")
 
+    def test_load_health_merges_live_probe_cache_without_sqlite(self):
+        probe_cache = self.state / "probe_cache.json"
+        probe_cache.parent.mkdir(parents=True, exist_ok=True)
+        probe_cache.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "providers": {
+                        "claude": {
+                            "status": "EXHAUSTED",
+                            "observed_at": "2099-01-01T00:00:00+00:00",
+                            "reason": "quota_error",
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        ns = cli.build_parser().parse_args(["status", "--state-root", str(self.state)])
+        health = cli.load_health(ns)
+        self.assertEqual(health["providers"]["claude"]["status"], "EXHAUSTED")
+
 
 if __name__ == "__main__":
     unittest.main()

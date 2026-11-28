@@ -287,6 +287,49 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(latest["ack"]["status"], "failed")
         self.assertTrue(self.service.store.audit_chain())
 
+    def test_preflight_live_probe_blocks_exhausted_claude_and_routes_to_healthy_fallback(self) -> None:
+        from scripts.engineering_harness.routing import QuotaParkedError
+
+        def probe_runner(argv, timeout):
+            # claude hits weekly limit; copilot (or codex/gemini) replies OK
+            if argv[0] == "claude":
+                return 0, json.dumps({"is_error": True, "result": "You've hit your weekly limit"}), ""
+            return 0, "OK", ""
+
+        pre = self.service.preflight_dispatch(
+            provider="claudeAgent",
+            model="claude-opus-5-5",
+            role="coordinator",
+            tier="critical",
+            live=True,
+            force_probe=True,
+            probe_runner=probe_runner,
+        )
+        self.assertFalse(pre["allowed"])
+        self.assertEqual(pre["status"], "EXHAUSTED")
+        self.assertIsNotNone(pre["fallback"])
+        self.assertNotEqual(pre["fallback"]["canonical_provider"], "claude")
+        self.assertTrue((self.env.local_root / "probe_cache.json").is_file())
+
+        with self.assertRaises(QuotaParkedError):
+            self.service.handover(to="claudeAgent", issue=550)
+        with self.assertRaises(QuotaParkedError):
+            self.service.pin(to="claude-opus-5-5", issue=550)
+
+        forced = self.service.pin(to="claudeAgent", issue=550, allow_exhausted=True)
+        self.assertTrue(forced["ok"])
+
+    def test_dispatch_task_parks_when_all_providers_exhausted_without_enqueueing(self) -> None:
+        from scripts.engineering_harness.routing import QuotaParkedError
+
+        for prov in ("claude", "codex", "gemini", "copilot"):
+            self.service.mark_status(provider=prov, status="EXHAUSTED", reset_at="2099-01-01T00:00:00Z")
+        before = len(self.service.store.list_commands(limit=50))
+        with self.assertRaises(QuotaParkedError):
+            self.service.dispatch_task(task="Review PR #560", complexity="critical", scope="fullstack")
+        after_cmds = self.service.store.list_commands(limit=50)
+        self.assertEqual(len(after_cmds), before)
+
 
 if __name__ == "__main__":
     unittest.main()

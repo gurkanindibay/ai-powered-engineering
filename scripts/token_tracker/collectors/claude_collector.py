@@ -8,6 +8,23 @@ from typing import Any, Dict, Optional
 
 from .base import BaseCollector
 from ..ledger import TokenLedger
+from ..probe import RATE_LIMIT_RE
+
+
+def _extract_claude_error_text(data: dict[str, Any], msg: Any) -> str:
+    parts: list[str] = []
+    for candidate in (data.get("error"), data.get("content")):
+        if isinstance(candidate, str):
+            parts.append(candidate)
+    if isinstance(msg, dict):
+        content = msg.get("content")
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict) and isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+    return " ".join(parts)
 
 
 class ClaudeCollector(BaseCollector):
@@ -59,6 +76,21 @@ class ClaudeCollector(BaseCollector):
                             continue
 
                         msg = data.get("message")
+                        timestamp = str(data.get("timestamp") or "").strip()
+                        if not timestamp:
+                            timestamp = datetime.now(timezone.utc).isoformat()
+                        if data.get("isApiErrorMessage") or data.get("error") == "rate_limit":
+                            err_text = _extract_claude_error_text(data, msg)
+                            if RATE_LIMIT_RE.search(err_text) or data.get("error") == "rate_limit":
+                                model_name = str((msg.get("model") if isinstance(msg, dict) else None) or "claude-opus-5-5")
+                                self.ledger.record_quota_snapshot(
+                                    provider="claude",
+                                    model_family=self.ledger.config.resolve_model_family(model_name),
+                                    status="EXHAUSTED",
+                                    reset_at=data.get("reset_at") or data.get("resetAt"),
+                                    source="claude_jsonl",
+                                    observed_at=timestamp,
+                                )
                         if not isinstance(msg, dict):
                             continue
                         usage = msg.get("usage")
@@ -73,10 +105,6 @@ class ClaudeCollector(BaseCollector):
                         else:
                             uuid_val = str(data.get("uuid") or f"line_{line_no}_{line_start}")
                             source_key = f"claude:{session_id}:{uuid_val}"
-
-                        timestamp = str(data.get("timestamp") or "").strip()
-                        if not timestamp:
-                            timestamp = datetime.now(timezone.utc).isoformat()
 
                         model = str(msg.get("model") or "claude-sonnet-5-5")
 

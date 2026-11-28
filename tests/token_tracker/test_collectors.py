@@ -287,6 +287,37 @@ class TestCollectors(unittest.TestCase):
         self.assertEqual(rows[1]["billing_mode"], "api")
         self.assertEqual(rows[1]["accuracy"], "exact")
 
+    def test_claude_collector_records_exhausted_snapshot_on_weekly_limit(self):
+        project_dir = self.root / "claude_rate_limit"
+        project_dir.mkdir(parents=True)
+        log_file = project_dir / "session-limit.jsonl"
+        lines = [
+            {
+                "type": "assistant",
+                "sessionId": "sess-limit",
+                "timestamp": "2026-11-28T21:00:00Z",
+                "isApiErrorMessage": True,
+                "error": "rate_limit",
+                "message": {
+                    "role": "assistant",
+                    "model": None,
+                    "content": [{"type": "text", "text": "You've hit your weekly limit · resets Nov 30, 1am"}],
+                },
+            }
+        ]
+        log_file.write_text("\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8")
+
+        collector = ClaudeCollector(self.ledger)
+        collector.collect(source_override=project_dir)
+        health = self.ledger.get_health("claude")
+        self.assertEqual(health["providers"]["claude"]["status"], "EXHAUSTED")
+        snap = self.ledger.db.execute(
+            "SELECT model_family, status, source FROM quota_snapshots WHERE provider='claude' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        self.assertEqual(snap["status"], "EXHAUSTED")
+        self.assertEqual(snap["source"], "claude_jsonl")
+        self.assertEqual(snap["model_family"], "claude-opus")
+
 
 if __name__ == "__main__":
     unittest.main()

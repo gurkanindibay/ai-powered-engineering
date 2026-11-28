@@ -68,7 +68,10 @@ def load_health(args: argparse.Namespace) -> dict:
             return json.loads(Path(args.health_file).read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise coordinator.CoordinatorError(f"cannot read health file {args.health_file}: {exc}") from exc
+    from scripts.token_tracker.probe import apply_probe_results
+
     local = local_root(getattr(args, "state_root", None))
+    probe_cache = local / "probe_cache.json"
     ledger = Path(getattr(args, "ledger", None) or (local / "token_ledger.sqlite3"))
     console_db = local / "harness_console.sqlite3"
     if console_db.is_file():
@@ -76,14 +79,14 @@ def load_health(args: argparse.Namespace) -> dict:
 
         svc = ConsoleService(local_root=local, console_db=console_db, ledger_db=ledger, offline=True)
         try:
-            return svc.provider_health()
+            return apply_probe_results(svc.provider_health(), cache_path=probe_cache)
         finally:
             svc.close()
     if not ledger.is_file():
-        return {"status": "HEALTHY", "providers": {}}
+        return apply_probe_results({"status": "HEALTHY", "providers": {}}, cache_path=probe_cache)
     from scripts.token_tracker.ledger import TokenLedger
 
-    return TokenLedger(ledger).get_health()
+    return apply_probe_results(TokenLedger(ledger).get_health(), cache_path=probe_cache)
 
 
 def load_catalog(args: argparse.Namespace) -> dict | None:
@@ -485,7 +488,6 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     local = local_root(args.state_root)
     repo = Path(args.repo).resolve()
-    health = load_health(args)
     catalog = load_catalog(args)
     registry = coordinator.load_registry(Path(args.registry))
     launchers = coordinator.load_launchers(Path(args.launchers))
@@ -494,6 +496,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     escalated = 0
     while True:
         completed += 1
+        health = load_health(args)
         report = {"counts": {}}
         if not args.no_recover:
             report = coordinator.recover(local, dry_run=args.dry_run, t3_db=args.t3_db,

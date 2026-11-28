@@ -42,12 +42,25 @@ class Engine:
             self.store.event(run_id, "evidence", artifact=name, content_hash=evidence_hash)
         return evidence_hash
 
-    def create(self, repository: Path, task: str, policy: dict, *, revision="HEAD", capabilities=None, **risk) -> str:
+    def create(self, repository: Path, task: str, policy: dict, *, revision="HEAD", capabilities=None, health=None, **risk) -> str:
         validate_policy(policy)
         run_id = uuid.uuid4().hex
         if capabilities is None:
             capabilities = self.backend_factory(policy).capabilities(f"eh-cap-{run_id}", timeout=30)
-        pipeline = plan(task, capabilities=capabilities, preferences=policy["preferences"], **risk)
+        if isinstance(capabilities, dict) and capabilities.get("handover_required") and not capabilities.get("targets"):
+            exhausted = capabilities.get("exhausted_providers") or []
+            raise QuotaParkedError(
+                f"PARKED_AWAITING_QUOTA: All qualified targets are exhausted ({exhausted})",
+                resume_after=capabilities.get("resume_after"),
+                exhausted_providers=exhausted,
+            )
+        pipeline = plan(task, capabilities=capabilities, preferences=policy["preferences"], health=health, **risk)
+        if pipeline.get("status") == "PARKED_AWAITING_QUOTA":
+            raise QuotaParkedError(
+                f"PARKED_AWAITING_QUOTA: All qualified targets are exhausted ({pipeline.get('exhausted_providers', [])})",
+                resume_after=pipeline.get("resume_after"),
+                exhausted_providers=pipeline.get("exhausted_providers"),
+            )
         if pipeline["stages"][-1]["role"] != "tester" or not any(s["role"] in ("developer", "backend_developer", "frontend_developer") for s in pipeline["stages"]):
             raise HarnessError("Executable pipelines require implementation and a final independent tester")
         source, candidate = self.workspace(run_id).create(repository, revision)
