@@ -116,6 +116,8 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
         "ci": ci,
         "last_review": (last_review or {}).get("state"),
         "last_reviewed": ((last_review or {}).get("commit_id") or "")[:12] or None,
+        "reviewed_at": (last_review or {}).get("submitted_at"),
+        "submitted_at": submitted_at,
     }
     if pr.get("isDraft"):
         return {**entry, "bucket": "skipped", "reason": "draft"}

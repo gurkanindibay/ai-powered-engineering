@@ -56,7 +56,7 @@ def _resolve_canonical_provider(target_name: str, registry: dict[str, Any] | Non
                 return routing.canonical_provider(target)
     if "claude" in raw or "opus" in raw or "sonnet" in raw or "haiku" in raw:
         return "claude"
-    if "codex" in raw or "gpt-" in raw or "astra" in raw or "sol" in raw:
+    if "codex" in raw or "gpt-" in raw or "astra" in raw or raw == "sol" or raw.endswith("-sol"):
         return "codex"
     if "gemini" in raw or "antigravity" in raw:
         return "gemini"

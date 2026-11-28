@@ -61,7 +61,9 @@ Spawner = Callable[[list[str], str], tuple[int, str, str]]
 
 
 def round_key(entry: dict[str, Any]) -> str:
-    return f"{int(entry['number'])}@{str(entry['head'])[:12]}:{entry.get('ci') or 'none'}"
+    anchor = entry.get("submitted_at") or entry.get("reviewed_at") or ""
+    reason = str(entry.get("reason") or "new")
+    return f"{int(entry['number'])}@{str(entry['head'])[:12]}:{entry.get('ci') or 'none'}:{reason}:{anchor}"
 
 
 def default_state_path(local_root: Path) -> Path:
@@ -170,6 +172,7 @@ def dispatch_review_round(
     ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
     idle_timeout_seconds: int | None = None,
     activate: bool = False,
+    launchers_path: Path | None = None,
     probe_runner: ProbeRunner | None = None,
     spawner: Spawner | None = None,
     dry_run: bool = False,
@@ -193,7 +196,7 @@ def dispatch_review_round(
     probe_results: dict[str, Any] | None = None
     if live_probe:
         probe_results = probe_all_providers(
-            launchers_path=DEFAULT_LAUNCHERS_PATH,
+            launchers_path=launchers_path or DEFAULT_LAUNCHERS_PATH,
             cache_path=probe_cache,
             activity_path=activity_path,
             idle_timeout_seconds=idle_timeout_seconds,
@@ -202,7 +205,7 @@ def dispatch_review_round(
             force=force_probe,
             runner=probe_runner,
         )
-        if probe_results and all(info.get("status") == "DORMANT" for info in probe_results.values()):
+        if probe_results and any(info.get("status") == "DORMANT" for info in probe_results.values()):
             return {"pr": num, "head": head, "ci": ci, "status": "dormant_inactive"}
     effective_health = apply_probe_results(
         base_health or {"status": "HEALTHY", "providers": {}},
@@ -365,6 +368,7 @@ def process_review_events(
     ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
     idle_timeout_seconds: int | None = None,
     activate: bool = False,
+    launchers_path: Path | None = None,
     probe_runner: ProbeRunner | None = None,
     spawner: Spawner | None = None,
     dry_run: bool = False,
@@ -419,6 +423,7 @@ def process_review_events(
             ttl_seconds=ttl_seconds,
             idle_timeout_seconds=idle_timeout_seconds,
             activate=False,
+            launchers_path=launchers_path,
             probe_runner=probe_runner,
             spawner=spawner,
             dry_run=dry_run,
@@ -513,6 +518,7 @@ def serve_review_events(
     once: bool = False,
     transport: str = "auto",
     live_probe: bool = True,
+    launchers_path: Path | None = None,
     probe_runner: ProbeRunner | None = None,
     spawner: Spawner | None = None,
     dry_run: bool = False,
@@ -532,6 +538,19 @@ def serve_review_events(
     completed = 0
     total_parked = 0
 
+    def _check_forwarder() -> str | None:
+        nonlocal forwarder
+        if forwarder is None:
+            return None
+        code = forwarder.poll()
+        if code is None:
+            return None
+        detail = forwarder.last_output() or "no output"
+        forwarder = None
+        if source == "webhook":
+            raise RuntimeError(f"gh webhook forward exited ({code}): {detail}")
+        return f"webhook forwarder exited ({code}): {detail}; using local events"
+
     try:
         if not once:
             listener = ReviewEventListener(host=listen_host, port=listen_port, events_dir=events_dir).start()
@@ -541,6 +560,7 @@ def serve_review_events(
                 raise RuntimeError("gh webhook extension not installed (gh extension install cli/gh-webhook)")
 
         while True:
+            fallback_note = _check_forwarder()
             win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
             if win["dormant"]:
                 if emit is not None:
@@ -565,6 +585,7 @@ def serve_review_events(
                 transport=transport,
                 live_probe=live_probe,
                 idle_timeout_seconds=idle_timeout_seconds,
+                launchers_path=launchers_path,
                 probe_runner=probe_runner,
                 spawner=spawner,
                 dry_run=dry_run,
@@ -572,6 +593,8 @@ def serve_review_events(
             )
             result["pass"] = completed
             result["source"] = "webhook" if forwarder is not None else "local_event"
+            if fallback_note:
+                result["webhook_fallback"] = fallback_note
             if emit is not None:
                 emit(result)
             total_parked += int(result["parked"])
@@ -580,6 +603,7 @@ def serve_review_events(
             assert listener is not None
             wait_cap = recheck_seconds if idle_timeout_seconds <= 0 else min(recheck_seconds, float(idle_timeout_seconds))
             woke = listener.wait(max(wait_cap, 0.05))
+            _check_forwarder()
             if woke:
                 touch_probe_activity(activity_path, active=True, reason="incoming_event")
                 if debounce_seconds > 0:

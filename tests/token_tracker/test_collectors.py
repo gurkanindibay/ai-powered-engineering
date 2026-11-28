@@ -288,14 +288,17 @@ class TestCollectors(unittest.TestCase):
         self.assertEqual(rows[1]["accuracy"], "exact")
 
     def test_claude_collector_records_exhausted_snapshot_on_weekly_limit(self):
+        from datetime import datetime, timezone
+
         project_dir = self.root / "claude_rate_limit"
         project_dir.mkdir(parents=True)
         log_file = project_dir / "session-limit.jsonl"
+        now_iso = datetime.now(timezone.utc).isoformat()
         lines = [
             {
                 "type": "assistant",
                 "sessionId": "sess-limit",
-                "timestamp": "2026-11-28T21:00:00Z",
+                "timestamp": now_iso,
                 "isApiErrorMessage": True,
                 "error": "rate_limit",
                 "message": {
@@ -312,11 +315,62 @@ class TestCollectors(unittest.TestCase):
         health = self.ledger.get_health("claude")
         self.assertEqual(health["providers"]["claude"]["status"], "EXHAUSTED")
         snap = self.ledger.db.execute(
-            "SELECT model_family, status, source FROM quota_snapshots WHERE provider='claude' ORDER BY id DESC LIMIT 1"
+            "SELECT model_family, status, reset_at, source FROM quota_snapshots WHERE provider='claude' ORDER BY id DESC LIMIT 1"
         ).fetchone()
         self.assertEqual(snap["status"], "EXHAUSTED")
         self.assertEqual(snap["source"], "claude_jsonl")
         self.assertEqual(snap["model_family"], "claude-opus")
+        self.assertIsNotNone(snap["reset_at"])
+
+    def test_claude_collector_ignores_stale_or_superseded_rate_limits(self):
+        from datetime import datetime, timedelta, timezone
+
+        project_dir = self.root / "claude_old_and_new"
+        project_dir.mkdir(parents=True)
+        now_utc = datetime.now(timezone.utc)
+        old_ts = (now_utc - timedelta(days=5)).isoformat()
+        recent_limit_ts = (now_utc - timedelta(minutes=30)).isoformat()
+        newer_usage_ts = (now_utc - timedelta(minutes=5)).isoformat()
+
+        (project_dir / "old.jsonl").write_text(
+            json.dumps({
+                "type": "assistant",
+                "sessionId": "sess-old",
+                "timestamp": old_ts,
+                "isApiErrorMessage": True,
+                "error": "rate_limit",
+                "message": {"content": [{"type": "text", "text": "You've hit your weekly limit"}]},
+            }) + "\n",
+            encoding="utf-8",
+        )
+        (project_dir / "newer.jsonl").write_text(
+            "\n".join([
+                json.dumps({
+                    "type": "assistant",
+                    "sessionId": "sess-new",
+                    "timestamp": recent_limit_ts,
+                    "isApiErrorMessage": True,
+                    "error": "rate_limit",
+                    "message": {"content": [{"type": "text", "text": "You've hit your weekly limit"}]},
+                }),
+                json.dumps({
+                    "type": "assistant",
+                    "sessionId": "sess-new",
+                    "uuid": "ok-after",
+                    "timestamp": newer_usage_ts,
+                    "message": {
+                        "id": "msg_ok_after",
+                        "model": "claude-sonnet-5-5",
+                        "usage": {"input_tokens": 200, "output_tokens": 50},
+                    },
+                }),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+
+        ClaudeCollector(self.ledger).collect(source_override=project_dir)
+        health = self.ledger.get_health("claude")
+        self.assertEqual(health["providers"]["claude"]["status"], "HEALTHY")
 
 
 if __name__ == "__main__":

@@ -285,7 +285,7 @@ def cmd_budget_check(args: argparse.Namespace, ledger: TokenLedger) -> int:
 
 def cmd_probe(args: argparse.Namespace) -> int:
     cache_path = None if args.no_cache else args.cache
-    activity_path = None if args.no_cache else args.activity_file
+    activity_path = args.activity_file
     if args.deactivate:
         state = deactivate_probe(activity_path, reason="manual_deactivate")
         if args.json:

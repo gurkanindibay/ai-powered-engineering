@@ -237,6 +237,74 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(rc2, 0)
         self.assertEqual(emitted[0]["ready_count"], 1)
 
+    def test_same_head_requested_and_unfinished_rounds_dispatch_again(self) -> None:
+        head = "630ddac753b30eec35c5d36f23d615e76e1bac88"
+        dispatched: list[str] = []
+
+        def fake_spawner(argv, prompt):
+            dispatched.append(prompt)
+            return 0, "ok", ""
+
+        # Round 1: initial review
+        r1 = rd.process_review_events(
+            repo="owner/repo",
+            local_root=self.local,
+            gh=_gh_ready(560, head),
+            registry=self.registry,
+            launchers=self.launchers,
+            live_probe=False,
+            spawner=fake_spawner,
+        )
+        self.assertEqual(r1["dispatched"][0]["status"], "dispatched")
+
+        # Round 2: bot posted COMMENT / REQUEST_CHANGES and author resubmitted SAME head (reason=requested)
+        def gh_requested(args: list[str]) -> str:
+            joined = " ".join(args)
+            if args[:2] == ["pr", "list"]:
+                return json.dumps([{
+                    "number": 560,
+                    "title": "Fix PM Workbench",
+                    "isDraft": False,
+                    "headRefOid": head,
+                    "updatedAt": "2026-11-29T00:10:00Z",
+                    "author": {"login": "gurkanindibay"},
+                    "statusCheckRollup": [{"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}],
+                }])
+            if "/pulls/560/reviews" in joined:
+                return json.dumps({
+                    "state": "CHANGES_REQUESTED",
+                    "commit_id": head,
+                    "submitted_at": "2026-11-29T00:05:00Z",
+                })
+            if "/issues/560/timeline" in joined:
+                return "2026-11-29T00:10:00Z\n"
+            return "{}"
+
+        r2 = rd.process_review_events(
+            repo="owner/repo",
+            local_root=self.local,
+            gh=gh_requested,
+            registry=self.registry,
+            launchers=self.launchers,
+            live_probe=False,
+            spawner=fake_spawner,
+        )
+        self.assertEqual(r2["dispatched"][0]["status"], "dispatched")
+        self.assertEqual(len(dispatched), 2)
+
+        # Duplicate wake-up on the SAME submitted_at anchor is deduped
+        r2_dup = rd.process_review_events(
+            repo="owner/repo",
+            local_root=self.local,
+            gh=gh_requested,
+            registry=self.registry,
+            launchers=self.launchers,
+            live_probe=False,
+            spawner=fake_spawner,
+        )
+        self.assertEqual(r2_dup["dispatched"][0]["status"], "already_dispatched")
+        self.assertEqual(len(dispatched), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

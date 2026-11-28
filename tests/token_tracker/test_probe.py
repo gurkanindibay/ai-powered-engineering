@@ -184,6 +184,40 @@ class TestLiveProbe(unittest.TestCase):
         self.assertEqual(stopped["status"], "DORMANT")
         self.assertEqual(len(calls), 1)
 
+    def test_probe_detects_multiline_jsonl_error_even_on_exit_zero(self):
+        jsonl_out = "\n".join([
+            json.dumps({"type": "thread.started", "thread_id": "t-1"}),
+            json.dumps({"type": "error", "message": "temporary upstream failure"}),
+            json.dumps({"type": "turn.failed", "error": {"message": "model backend unavailable"}}),
+        ])
+
+        res = probe_provider(
+            "codex",
+            model="gpt-6.1-sol",
+            cache_path=self.cache_path,
+            runner=lambda argv, timeout: (0, jsonl_out, ""),
+        )
+        self.assertEqual(res["status"], "ERROR")
+        self.assertFalse(res["healthy"])
+        self.assertEqual(res["reason"], "empty_or_error_response")
+        self.assertIn("model backend unavailable", res["detail"])
+
+    def test_write_json_0600_is_safe_under_concurrent_writes(self):
+        import concurrent.futures
+        from scripts.token_tracker.probe import write_json_0600
+
+        target = self.root / "concurrent.json"
+
+        def worker(idx: int) -> None:
+            write_json_0600(target, {"idx": idx, "ok": True})
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(worker, range(40)))
+
+        parsed = json.loads(target.read_text(encoding="utf-8"))
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(list(self.root.glob(".*.tmp")), [])
+
 
 if __name__ == "__main__":
     unittest.main()

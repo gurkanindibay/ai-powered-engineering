@@ -692,6 +692,7 @@ def cmd_review_event(args: argparse.Namespace) -> int:
         force_probe=args.force_probe,
         idle_timeout_seconds=args.idle_timeout,
         activate=True,
+        launchers_path=Path(args.launchers),
         dry_run=args.dry_run,
         allow_failed_ci=args.allow_failed_ci,
     )
@@ -699,7 +700,7 @@ def cmd_review_event(args: argparse.Namespace) -> int:
         print(json.dumps(res, indent=2, sort_keys=True))
     else:
         print(f"review-event {repo}: ready={res['ready_count']} dispatched={len(res['dispatched'])} parked={res['parked']}")
-    return 1 if res["parked"] else 0
+    return 1 if (res["parked"] or res["failed"]) else 0
 
 
 def cmd_review_serve(args: argparse.Namespace) -> int:
@@ -736,6 +737,7 @@ def cmd_review_serve(args: argparse.Namespace) -> int:
         once=args.once,
         transport=args.transport,
         live_probe=not args.no_live_probe,
+        launchers_path=Path(args.launchers),
         dry_run=args.dry_run,
         allow_failed_ci=args.allow_failed_ci,
         emit=emit,
@@ -950,11 +952,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from scripts.pr_review_queue import GhError
+
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
         return int(args.func(args))
-    except (coordinator.CoordinatorError, leases.LeaseError, HarnessError) as exc:
+    except (coordinator.CoordinatorError, leases.LeaseError, HarnessError, GhError, RuntimeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}) if getattr(args, "json", False)
               else f"error: {exc}", file=sys.stderr)
         return 2

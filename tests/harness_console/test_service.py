@@ -319,6 +319,13 @@ class ConsoleServiceTests(unittest.TestCase):
         forced = self.service.pin(to="claudeAgent", issue=550, allow_exhausted=True)
         self.assertTrue(forced["ok"])
 
+    def test_resolve_canonical_provider_avoids_sol_substring_false_positive(self) -> None:
+        from scripts.harness_console.service import _resolve_canonical_provider
+
+        self.assertEqual(_resolve_canonical_provider("gpt-6.1-sol"), "codex")
+        self.assertEqual(_resolve_canonical_provider("sol"), "codex")
+        self.assertEqual(_resolve_canonical_provider("console"), "console")
+
     def test_dispatch_task_parks_when_all_providers_exhausted_without_enqueueing(self) -> None:
         from scripts.engineering_harness.routing import QuotaParkedError
 

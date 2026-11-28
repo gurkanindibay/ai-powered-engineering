@@ -15,6 +15,7 @@ import re
 import subprocess
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import uuid
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launchers.json"
@@ -51,13 +52,21 @@ def default_probe_activity_path() -> Path:
 
 
 def write_json_0600(path: Path, payload: Dict[str, Any]) -> None:
-    """Atomically write JSON with 0600 permissions (zero SQLite)."""
+    """Atomically write JSON with a unique 0600 temp file (zero SQLite)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, sort_keys=True)
-    os.replace(tmp, path)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def read_probe_activity(activity_path: Optional[Path]) -> Optional[Dict[str, Any]]:
@@ -228,25 +237,56 @@ def _write_probe_cache(cache_path: Optional[Path], provider: str, record: Dict[s
     write_json_0600(cache_path, {"schema_version": 1, "providers": current})
 
 
+def _extract_payload_errors(payload: dict[str, Any]) -> Tuple[bool, List[str]]:
+    err_obj = payload.get("error")
+    is_err = bool(
+        payload.get("is_error")
+        or err_obj
+        or str(payload.get("type") or "").lower() in ("error", "turn.failed")
+    )
+    if not is_err:
+        return False, []
+    err_bits: List[str] = []
+    for k in ("error", "result", "message"):
+        val = payload.get(k)
+        if isinstance(val, str) and val:
+            err_bits.append(val)
+        elif isinstance(val, dict):
+            msg = val.get("message")
+            if isinstance(msg, str) and msg:
+                err_bits.append(msg)
+    return True, err_bits
+
+
 def _extract_json_error_flag(stdout: str) -> Tuple[bool, str]:
-    """Detect structured JSON error responses even when process exits 0."""
+    """Detect structured JSON or multi-line JSONL error responses even on exit 0."""
     stripped = stdout.strip()
     if not stripped.startswith("{"):
         return False, ""
+    objects: List[dict[str, Any]] = []
     try:
-        payload = json.loads(stripped)
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict):
+            objects.append(parsed)
     except json.JSONDecodeError:
-        return False, ""
-    if not isinstance(payload, dict):
-        return False, ""
-    if payload.get("is_error") or payload.get("error"):
-        err_bits = [
-            str(payload.get(k))
-            for k in ("error", "result", "message")
-            if isinstance(payload.get(k), str) and payload.get(k)
-        ]
-        return True, " ".join(err_bits)
-    return False, ""
+        for line in stripped.splitlines():
+            part = line.strip()
+            if not part.startswith("{"):
+                continue
+            try:
+                parsed = json.loads(part)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict):
+                objects.append(parsed)
+    all_bits: List[str] = []
+    found_err = False
+    for obj in objects:
+        is_err, bits = _extract_payload_errors(obj)
+        if is_err:
+            found_err = True
+            all_bits.extend(bits)
+    return found_err, " ".join(all_bits)
 
 
 def probe_provider(
@@ -411,16 +451,34 @@ def probe_all_providers(
     runner: Optional[ProbeRunner] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Run ``probe_provider`` across all requested or default providers."""
-    if activate:
-        touch_probe_activity(activity_path, active=True, reason="explicit_activate")
     targets = providers or list(DEFAULT_PROBE_MODELS.keys())
+    now = datetime.now(timezone.utc)
+    if activate:
+        touch_probe_activity(activity_path, active=True, reason="explicit_activate", now=now)
+    elif idle_timeout_seconds is not None and not force:
+        win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds, now=now)
+        if win["dormant"]:
+            return {
+                p: {
+                    "provider": p,
+                    "model": DEFAULT_PROBE_MODELS.get(p, "default"),
+                    "status": "DORMANT",
+                    "healthy": False,
+                    "cached": False,
+                    "probed": False,
+                    "dormant": True,
+                    "reason": win["reason"],
+                    "last_activity_at": win.get("last_activity_at"),
+                }
+                for p in targets
+            }
     return {
         p: probe_provider(
             p,
             launchers_path=launchers_path,
             cache_path=cache_path,
             activity_path=activity_path,
-            idle_timeout_seconds=idle_timeout_seconds,
+            idle_timeout_seconds=None,
             activate=False,
             ttl_seconds=ttl_seconds,
             force=force,

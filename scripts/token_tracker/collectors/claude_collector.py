@@ -1,14 +1,26 @@
 """Collector for Claude Code JSONL logs (~/.claude/projects/*/*.jsonl)."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from .base import BaseCollector
-from ..ledger import TokenLedger
+from ..ledger import TokenLedger, normalize_iso_utc
 from ..probe import RATE_LIMIT_RE
+
+FALLBACK_RATE_LIMIT_RESET_HOURS = 24
+
+
+def _parse_utc(raw: str) -> Optional[datetime]:
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
 
 
 def _extract_claude_error_text(data: dict[str, Any], msg: Any) -> str:
@@ -39,7 +51,10 @@ class ClaudeCollector(BaseCollector):
         if not base_dir.exists():
             return {"provider": "claude", "files_scanned": 0, "new_events": 0}
 
-        jsonl_files = list(base_dir.rglob("*.jsonl"))
+        jsonl_files = sorted(base_dir.rglob("*.jsonl"), key=lambda p: (p.stat().st_mtime, str(p)))
+        now_utc = datetime.now(timezone.utc)
+        latest_limit: Optional[tuple[datetime, str, Optional[str], str]] = None
+        latest_usage_dt: Optional[datetime] = None
         for file_path in jsonl_files:
             files_scanned += 1
             str_path = str(file_path)
@@ -78,19 +93,23 @@ class ClaudeCollector(BaseCollector):
                         msg = data.get("message")
                         timestamp = str(data.get("timestamp") or "").strip()
                         if not timestamp:
-                            timestamp = datetime.now(timezone.utc).isoformat()
+                            timestamp = now_utc.isoformat()
+                        obs_dt = _parse_utc(timestamp) or now_utc
                         if data.get("isApiErrorMessage") or data.get("error") == "rate_limit":
                             err_text = _extract_claude_error_text(data, msg)
                             if RATE_LIMIT_RE.search(err_text) or data.get("error") == "rate_limit":
                                 model_name = str((msg.get("model") if isinstance(msg, dict) else None) or "claude-opus-5-5")
-                                self.ledger.record_quota_snapshot(
-                                    provider="claude",
-                                    model_family=self.ledger.config.resolve_model_family(model_name),
-                                    status="EXHAUSTED",
-                                    reset_at=data.get("reset_at") or data.get("resetAt"),
-                                    source="claude_jsonl",
-                                    observed_at=timestamp,
+                                explicit_reset = data.get("reset_at") or data.get("resetAt")
+                                reset_iso = (
+                                    normalize_iso_utc(str(explicit_reset))
+                                    if explicit_reset
+                                    else (obs_dt + timedelta(hours=FALLBACK_RATE_LIMIT_RESET_HOURS)).isoformat()
                                 )
+                                reset_dt = _parse_utc(reset_iso)
+                                # Ignore stale historical rate limits already past expiry
+                                if reset_dt is not None and reset_dt > now_utc:
+                                    if latest_limit is None or obs_dt >= latest_limit[0]:
+                                        latest_limit = (obs_dt, model_name, reset_iso, timestamp)
                         if not isinstance(msg, dict):
                             continue
                         usage = msg.get("usage")
@@ -132,9 +151,22 @@ class ClaudeCollector(BaseCollector):
                         )
                         if inserted:
                             new_events += 1
+                        if latest_usage_dt is None or obs_dt > latest_usage_dt:
+                            latest_usage_dt = obs_dt
 
                     self.set_cursor(str_path, last_valid_offset)
             except OSError:
                 continue
+
+        if latest_limit is not None and (latest_usage_dt is None or latest_limit[0] >= latest_usage_dt):
+            _, model_name, reset_iso, limit_ts = latest_limit
+            self.ledger.record_quota_snapshot(
+                provider="claude",
+                model_family=self.ledger.config.resolve_model_family(model_name),
+                status="EXHAUSTED",
+                reset_at=reset_iso,
+                source="claude_jsonl",
+                observed_at=limit_ts,
+            )
 
         return {"provider": "claude", "files_scanned": files_scanned, "new_events": new_events}
