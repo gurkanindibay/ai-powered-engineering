@@ -722,12 +722,13 @@ pub async fn provider_webhook_v2(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<PaymentIntent>, ApiError> {
+    // Verify signature and process the base webhook before extracting optional v2 fields.
+    let Json(intent) = super::provider_webhook(State(state.clone()), headers, body.clone())
+        .await
+        .map_err(|(s, m)| api_error(s, m))?;
     let token = serde_json::from_slice::<TokenEnvelope>(&body)
         .ok()
         .and_then(|t| t.card_token);
-    let Json(intent) = super::provider_webhook(State(state.clone()), headers, body)
-        .await
-        .map_err(|(s, m)| api_error(s, m))?;
     if let Some(token) = token {
         crate::audit::CONTEXT
             .scope(

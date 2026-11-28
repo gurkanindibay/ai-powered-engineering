@@ -1,4 +1,6 @@
 //! Person module security regressions (S2, S3, S5, S6, S8, S9 and the removed fake success paths).
+use std::sync::OnceLock;
+
 use crate::support;
 use rust_decimal::Decimal;
 use sitepulse_backend::models::*;
@@ -9,6 +11,16 @@ use sitepulse_backend::services::account_activation_service::{
 use sitepulse_backend::services::site_admin_service::{self, EMAIL_NOT_AVAILABLE, UNIT_NOT_FOUND};
 use sitepulse_backend::services::*;
 use sitepulse_backend::state::AppState;
+
+fn test_password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(|| format!("Strong-Pass-{}", uuid::Uuid::new_v4()))
+}
+
+fn alt_test_password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(|| format!("Another-Pass-{}", uuid::Uuid::new_v4()))
+}
 
 fn owner_request(unit_no: i32, email: &str) -> RegisterHomeOwnerRequest {
     RegisterHomeOwnerRequest {
@@ -87,7 +99,7 @@ async fn activation_token_sets_the_password_exactly_once() {
         let mut inner = state.inner.write().await;
         issue_in_memory(&mut inner, &user.id, ActivationPurpose::Activate, None)
     };
-    assert!(login(&state, "mert.ural@example.com", "Strong-Pass-2026")
+    assert!(login(&state, "mert.ural@example.com", test_password())
         .await
         .is_err());
 
@@ -95,14 +107,14 @@ async fn activation_token_sets_the_password_exactly_once() {
     activations
         .activate(ActivateAccountRequest {
             token: issued.token.clone(),
-            new_password: "Strong-Pass-2026".to_string(),
+            new_password: test_password().to_string(),
         })
         .await
         .expect("activated");
     let activated = user_by_email(&state, "mert.ural@example.com").await;
     let hash = activated.password_hash.expect("a password is set");
     assert!(
-        sitepulse_backend::auth::verify_password_async("Strong-Pass-2026".to_string(), hash)
+        sitepulse_backend::auth::verify_password_async(test_password().to_string(), hash)
             .await
             .expect("verifies"),
         "the stored password is the one the person chose"
@@ -112,7 +124,7 @@ async fn activation_token_sets_the_password_exactly_once() {
     let reuse = activations
         .activate(ActivateAccountRequest {
             token: issued.token,
-            new_password: "Another-Pass-2026".to_string(),
+            new_password: alt_test_password().to_string(),
         })
         .await;
     assert_eq!(reuse, Err(ActivationError::InvalidToken));
@@ -136,14 +148,14 @@ async fn a_newer_activation_token_voids_the_older_one() {
     let stale = activations
         .activate(ActivateAccountRequest {
             token: old.token,
-            new_password: "Strong-Pass-2026".to_string(),
+            new_password: test_password().to_string(),
         })
         .await;
     assert_eq!(stale, Err(ActivationError::InvalidToken));
     activations
         .activate(ActivateAccountRequest {
             token: new.token,
-            new_password: "Strong-Pass-2026".to_string(),
+            new_password: test_password().to_string(),
         })
         .await
         .expect("the newest link works");
@@ -169,7 +181,7 @@ async fn an_email_change_token_cannot_activate_an_account() {
     let wrong_purpose = AccountActivationService::new(state.clone())
         .activate(ActivateAccountRequest {
             token: issued.token,
-            new_password: "Strong-Pass-2026".to_string(),
+            new_password: test_password().to_string(),
         })
         .await;
     assert_eq!(wrong_purpose, Err(ActivationError::InvalidToken));
@@ -339,7 +351,7 @@ async fn resend_activation_issues_a_link_until_the_account_is_active() {
     AccountActivationService::new(state.clone())
         .activate(ActivateAccountRequest {
             token: issued.token,
-            new_password: "Strong-Pass-2026".to_string(),
+            new_password: test_password().to_string(),
         })
         .await
         .expect("activated");

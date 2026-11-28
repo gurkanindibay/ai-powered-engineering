@@ -5,6 +5,8 @@
 //! cargo nextest run --locked --profile db --test it -E 'test(/db_person_api_tests::/)' --run-ignored ignored-only --test-threads 4
 //! ```
 
+use std::sync::OnceLock;
+
 use axum::body::{to_bytes, Body};
 use axum::http::{Request, StatusCode};
 use axum::Router;
@@ -29,7 +31,7 @@ impl TestDb {
         } = crate::test_db::create(tag).await;
         // One real site manager per site: tokens are session-backed, so the
         // tests log in through /api/v1/auth/login instead of minting tokens.
-        let hash = auth::hash_password(MANAGER_PASSWORD).expect("hash");
+        let hash = auth::hash_password(manager_password()).expect("hash");
         owner.get()
             .await
             .expect("connection")
@@ -112,14 +114,17 @@ impl TestDb {
     }
 }
 
-const MANAGER_PASSWORD: &str = "Tenant-Manager-123";
+fn manager_password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(|| format!("Tenant-Manager-{}", uuid::Uuid::new_v4()))
+}
 
 /// Logs in as the seeded manager of `site` and returns a session-backed token.
 async fn manager_token(app: &Router, site: i64) -> String {
     login(
         app,
         &format!("manager{}@tenant.test", site),
-        MANAGER_PASSWORD,
+        manager_password(),
     )
     .await
 }
@@ -500,7 +505,7 @@ async fn logins_open_with_an_activation_link_and_removal_needs_step_up() {
         "POST",
         "/api/v1/auth/step-up",
         &token,
-        Some(serde_json::json!({ "password": MANAGER_PASSWORD })),
+        Some(serde_json::json!({ "password": manager_password() })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -672,7 +677,7 @@ async fn title_transfer_honors_new_owner_reference_and_clears_the_old_primary_co
         "POST",
         "/api/v1/auth/step-up",
         &token,
-        Some(serde_json::json!({ "password": MANAGER_PASSWORD })),
+        Some(serde_json::json!({ "password": manager_password() })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);

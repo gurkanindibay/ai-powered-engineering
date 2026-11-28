@@ -55,12 +55,17 @@ pub struct ApproveRegistrationRequest {
     pub person_id: Option<i64>,
 }
 
+const MAX_APPROVAL_BODY_BYTES: usize = 4096;
+
 pub async fn approve_registration(
     Path(request_id): Path<String>,
     State(state): State<AppState>,
     ctx: crate::authorization::AuthzContext,
     body: axum::body::Bytes,
 ) -> Result<Json<ApprovalResultResponse>, crate::authorization::SecurityError> {
+    if body.len() > MAX_APPROVAL_BODY_BYTES {
+        return Err(crate::authorization::SecurityError::BadRequest);
+    }
     // The body is optional: `{"person_id": n}` links the request to an existing card.
     let person_id = if body.is_empty() {
         None
