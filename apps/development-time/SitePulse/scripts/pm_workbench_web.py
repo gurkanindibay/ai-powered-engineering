@@ -313,6 +313,7 @@ class WorkbenchService:
         self._active: ActiveScenario | None = None
         self._loaded = False
         self._cached_clock_date: str | None = None
+        self._cached_saas: dict[str, Any] | None = None
 
     # -- catalogue ---------------------------------------------------------
 
@@ -386,18 +387,54 @@ class WorkbenchService:
             raise SeedingFailedError(f"Seeding {preset} failed: {err}") from err
         return json_safe(self._manifest_dict(result))
 
+    def _ensure_saas_session(self) -> dict[str, Any]:
+        """Caches the SaaS admin token across preset switches to avoid auth rate-limiting."""
+        if self._cached_saas is not None:
+            return self._cached_saas
+        from pm_scenarios.seeder import ApiClient, PsqlRunner, login_saas_with_bootstrap_fix
+
+        client = ApiClient(base_url=self._api_url)
+        token, user = login_saas_with_bootstrap_fix(
+            client,
+            PsqlRunner(db_name=self._db_name).run,
+            self._saas_email,
+            self._saas_password,
+            reload_fn=(lambda: None) if self._skip_reload else None,
+        )
+        session = {"token": token, "user": user}
+        self._cached_saas = session
+        return session
+
     def _seed_with_shared_seeder(self, preset: str) -> Any:
         from pm_scenarios import seed_preset  # imported late to keep test doubles cheap
 
-        return seed_preset(
-            preset,
-            api_url=self._api_url,
-            db_name=self._db_name,
-            saas_email=self._saas_email,
-            saas_password=self._saas_password,
-            reload_fn=(lambda: None) if self._skip_reload else None,
-            set_clock=False,  # this service owns clock control so it is set exactly once
-        )
+        saas_session = self._ensure_saas_session()
+        try:
+            return seed_preset(
+                preset,
+                api_url=self._api_url,
+                db_name=self._db_name,
+                saas=saas_session,
+                saas_email=self._saas_email,
+                saas_password=self._saas_password,
+                reload_fn=(lambda: None) if self._skip_reload else None,
+                set_clock=False,  # this service owns clock control so it is set exactly once
+            )
+        except RuntimeError as err:
+            if "HTTP 401" not in str(err) and "401:" not in str(err):
+                raise
+            self._cached_saas = None
+            saas_session = self._ensure_saas_session()
+            return seed_preset(
+                preset,
+                api_url=self._api_url,
+                db_name=self._db_name,
+                saas=saas_session,
+                saas_email=self._saas_email,
+                saas_password=self._saas_password,
+                reload_fn=(lambda: None) if self._skip_reload else None,
+                set_clock=False,
+            )
 
     @staticmethod
     def _manifest_dict(result: Any) -> dict[str, Any]:

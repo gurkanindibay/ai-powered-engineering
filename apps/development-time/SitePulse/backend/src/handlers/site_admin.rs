@@ -304,17 +304,12 @@ pub async fn apply_occupancy_transition(
     Json(mut payload): Json<OccupancyTransitionRequest>,
 ) -> Result<Json<OccupancyTransitionResponse>, AppError> {
     let site_id = scope.pinned(q.site_id)?;
-    let accrued_on = {
-        let inner = state.inner.read().await;
-        let timezone = inner
-            .sites
-            .iter()
-            .find(|site| crate::auth::same_id(&site.id, &site_id))
-            .map(|site| site.timezone.as_str())
-            .unwrap_or("Europe/Istanbul");
-        payload
-            .effective_date
-            .unwrap_or_else(|| crate::scheduler::site_local_date(timezone, chrono::Utc::now()))
+    let accrued_on = match payload.effective_date {
+        Some(date) => date,
+        None => {
+            let inner = state.inner.read().await;
+            crate::services::finance_common::site_today(&inner, &site_id)
+        }
     };
     payload.effective_date = Some(accrued_on);
     let service = OccupancyService::new(state.clone());

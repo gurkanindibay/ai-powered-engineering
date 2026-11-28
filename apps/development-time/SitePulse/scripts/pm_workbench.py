@@ -302,6 +302,28 @@ def call_clock_api(
 # Subcommand Implementations
 # ---------------------------------------------------------------------------
 
+def _resolve_backend_env_file() -> Path | None:
+    """Return backend/.env in this checkout, falling back to the main git worktree."""
+    from pm_scenarios.seeder import resolve_backend_env_file
+
+    return resolve_backend_env_file(BACKEND_DIR)
+
+
+def _load_backend_env_defaults(target_env: dict[str, str]) -> None:
+    """Populate missing keys in target_env from backend/.env if present."""
+    backend_env_file = _resolve_backend_env_file()
+    if backend_env_file is None:
+        return
+    for line in backend_env_file.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip().strip('"').strip("'")
+            if k not in target_env:
+                target_env[k] = v
+
+
 def run_up(
     api_port: int = 8080,
     web_port: int = 9090,
@@ -314,6 +336,7 @@ def run_up(
     as_json: bool = False,
     ui_port: int = DEFAULT_UI_PORT,
     skip_ui: bool = False,
+    base_env: dict[str, str] | None = None,
 ) -> int:
     """Brings up the SitePulse sandbox stack."""
     check_production_guardrail()
@@ -363,24 +386,17 @@ def run_up(
     if not shutil.which(cargo_bin):
         raise RuntimeError("Cargo binary not found in PATH or ~/.cargo/bin.")
 
-    backend_env = os.environ.copy()
+    backend_env = dict(os.environ if base_env is None else base_env)
     backend_env["APP_ENV"] = "development"
     backend_env["SITEPULSE_E2E"] = "true"
     backend_env["SITEPULSE_ENABLE_DEV_ROUTES"] = "true"
     backend_env["SITEPULSE_SEED_TEST_DATA"] = "false"
     backend_env["PORT"] = str(api_port)
 
-    # Load backend/.env defaults if present
-    backend_env_file = BACKEND_DIR / ".env"
-    if backend_env_file.is_file():
-        for line in backend_env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                k = k.strip()
-                v = v.strip().strip('"').strip("'")
-                if k not in backend_env:
-                    backend_env[k] = v
+    # Load backend/.env defaults if present (including main checkout when in a worktree)
+    _load_backend_env_defaults(backend_env)
+
+    backend_env.setdefault("SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD", "E2E-Bootstrap-Admin-1")
 
     cargo_cmd = [cargo_bin, "run", "--features", "e2e"]
     if backend_release:

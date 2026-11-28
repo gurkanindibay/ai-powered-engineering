@@ -1,4 +1,3 @@
-use chrono::Utc;
 use rust_decimal::Decimal;
 use tracing::{info, warn};
 
@@ -56,7 +55,7 @@ impl CapitalProjectService {
         };
 
         let project_id_str: String;
-        let now = Utc::now();
+        let now = crate::e2e_clock::now_utc();
 
         // 1. Database persistence if pool is present
         if let Some(pool) = &self.state.pool {
@@ -504,7 +503,7 @@ impl CapitalProjectService {
             "{}: Taksit {}/{}",
             project.title, installment.installment_number, installment.total_installments
         );
-        let now = Utc::now();
+        let now = crate::e2e_clock::now_utc();
         let mut charged_units_count = unit_shares.len() as i64;
         let mut persisted_dues = Vec::new();
 
@@ -770,7 +769,7 @@ impl CapitalProjectService {
         let disbursement_method = req
             .disbursement_method
             .unwrap_or(DisbursementMethod::BankTransfer);
-        let now = Utc::now();
+        let now = crate::e2e_clock::now_utc();
         let mut dis_id = String::new();
 
         // Serialize disbursements per project and compare the requested amount

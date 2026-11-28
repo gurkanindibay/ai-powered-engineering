@@ -96,6 +96,16 @@ class ViewParityTests(unittest.TestCase):
         )
         self.assertIn("settlement_status = 'REVERSED'", allocations_sql)
 
+    def test_reduced_split_reissue_traces_original_creation_date(self) -> None:
+        effective_sql = next(
+            check.sql
+            for invariant in health.INVARIANTS
+            for check in invariant.checks
+            if check.name == "effective_due_date_not_before_creation"
+        )
+        self.assertIn("SPLIT_REISSUE", effective_sql)
+        self.assertIn("LEAST(d.created_at, orig.created_at)", effective_sql)
+
 
 class SiteIdValidationTests(unittest.TestCase):
     """The site id is interpolated into SQL, so it must be a bare integer."""

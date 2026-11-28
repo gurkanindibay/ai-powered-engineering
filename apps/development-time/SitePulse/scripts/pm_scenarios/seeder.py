@@ -21,6 +21,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
@@ -694,10 +695,20 @@ def build_f8_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
         f"SELECT id, 3, 3, DATE '2027-01-31', 35000.00, 33.33, FALSE "
         f"FROM capital_projects WHERE site_id = {site} AND title = 'Exterior Facade Insulation';",
     ]
+    u7 = u_ids[6] if len(u_ids) > 6 else None
+    if u7 is not None:
+        statements.extend([
+            f"UPDATE units SET owner_person_id = COALESCE(owner_person_id, (SELECT owner_person_id FROM units WHERE site_id = {site} AND owner_person_id IS NOT NULL ORDER BY unit_number LIMIT 1)) "
+            f"WHERE id = {u7} AND owner_person_id IS NULL;",
+            f"INSERT INTO unit_ownerships (unit_id, person_id, share_percentage, start_date, is_active) "
+            f"SELECT u.id, u.owner_person_id, 100.00, DATE '2026-09-01', TRUE FROM units u "
+            f"WHERE u.id = {u7} AND u.owner_person_id IS NOT NULL "
+            f"AND NOT EXISTS (SELECT 1 FROM unit_ownerships o WHERE o.unit_id = u.id AND o.is_active);",
+        ])
     for uid in u_ids:
         statements.append(
             f"INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, principal_amount, due_date, effective_due_date, status, delay_penalty, paid_principal, paid_penalty, paid_amount, capital_project_id, installment_number, created_at) "
-            f"SELECT {uid}, 'Kasım 2026', 'OWNER', 'CAPITAL_DUES', u.owner_person_id, 5000.00, DATE '2026-11-30', DATE '2026-11-30', 'PENDING', 0.00, 0.00, 0.00, 0.00, cp.id, 1, TIMESTAMPTZ '2026-11-19 10:00:00+03' "
+            f"SELECT {uid}, 'Kasım 2026', 'OWNER', 'CAPITAL_DUES', COALESCE(u.owner_person_id, (SELECT owner_person_id FROM units WHERE site_id = {site} AND owner_person_id IS NOT NULL ORDER BY unit_number LIMIT 1)), 5000.00, DATE '2026-11-30', DATE '2026-11-30', 'PENDING', 0.00, 0.00, 0.00, 0.00, cp.id, 1, TIMESTAMPTZ '2026-11-19 10:00:00+03' "
             f"FROM units u, capital_projects cp WHERE u.id = {uid} AND cp.site_id = {site} AND cp.title = 'Exterior Facade Insulation';"
         )
     statements.append("COMMIT;")
@@ -731,10 +742,13 @@ def build_f9_sql(site_id: str | int, unit_ids: tuple[str, ...], attempt_slug: st
         f"INSERT INTO unit_occupancies (unit_id, person_id, occupancy_type, start_date, is_active) "
         f"SELECT {u3}, id, 'TENANT', DATE '2026-11-18', TRUE FROM persons WHERE site_id = {site} AND full_name = 'Oya Çelik' LIMIT 1;",
         f"UPDATE units SET tenant_person_id = (SELECT id FROM persons WHERE site_id = {site} AND full_name = 'Oya Çelik' LIMIT 1), occupancy_status = 'TENANT_OCCUPIED' WHERE id = {u3};",
+        f"UPDATE unit_occupancies SET is_active = FALSE, end_date = DATE '2026-11-05' WHERE unit_id = {u4} AND is_active;",
         f"UPDATE unit_ownerships SET is_active = FALSE, end_date = DATE '2026-11-05' WHERE unit_id = {u4};",
-        f"INSERT INTO unit_ownerships (unit_id, person_id, share_numerator, share_denominator, start_date, is_active) "
-        f"SELECT {u4}, id, 1, 1, DATE '2026-11-05', TRUE FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1;",
-        f"UPDATE units SET owner_person_id = (SELECT id FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1), occupancy_status = 'OWNER_OCCUPIED' WHERE id = {u4};",
+        f"INSERT INTO unit_ownerships (unit_id, person_id, share_percentage, start_date, is_active) "
+        f"SELECT {u4}, id, 100.00, DATE '2026-11-05', TRUE FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1;",
+        f"INSERT INTO unit_occupancies (unit_id, person_id, occupancy_type, start_date, is_active) "
+        f"SELECT {u4}, id, 'OWNER', DATE '2026-11-05', TRUE FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1;",
+        f"UPDATE units SET owner_person_id = (SELECT id FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1), tenant_person_id = NULL, occupancy_status = 'OWNER_OCCUPIED' WHERE id = {u4};",
         viban_updates,
         f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES "
         f"({site}, 'Eylül 2026', DATE '2026-09-10', 'ACTIVE'), "
@@ -762,7 +776,7 @@ def build_f9_sql(site_id: str | int, unit_ids: tuple[str, ...], attempt_slug: st
         (u4, "OWNER", "1500.00", "OVERDUE", "u.owner_person_id"),
         (u5, "TENANT", "1500.00", "OVERDUE", "u.tenant_person_id"),
         (u6, "OWNER", "2250.00", "OVERDUE", "u.owner_person_id"),
-        (u7, "OWNER", "0.00", "PENDING", "u.owner_person_id"),
+        (u7, "OWNER", "0.00", "PAID", "u.owner_person_id"),
     ]
     for uid, debtor, amount, status, person_expr in nov_liabilities:
         statements.append(
@@ -788,14 +802,14 @@ def build_f10_sql(
     attempt = slug(attempt_slug)
 
     k_site_sql = (
-        f"INSERT INTO sites (site_name, proration_enabled, created_at) VALUES ('Kardelen Rezidans', TRUE, TIMESTAMPTZ '2026-09-01 00:00:00+00'); "
-        "INSERT INTO blocks (site_id, block_name, total_floors) SELECT id, 'K Blok', 4 FROM sites WHERE site_name = 'Kardelen Rezidans' ORDER BY id DESC LIMIT 1; "
-        "INSERT INTO house_types (site_id, type_name, dues_amount, description) SELECT id, 'Flat', 1500.00, 'Kardelen tariff' FROM sites WHERE site_name = 'Kardelen Rezidans' ORDER BY id DESC LIMIT 1; "
+        f"INSERT INTO sites (name, proration_enabled, created_at) VALUES ('Kardelen Rezidans', TRUE, TIMESTAMPTZ '2026-09-01 00:00:00+00'); "
+        "INSERT INTO blocks (site_id, block_name, total_floors) SELECT id, 'K Blok', 4 FROM sites WHERE name = 'Kardelen Rezidans' ORDER BY id DESC LIMIT 1; "
+        "INSERT INTO house_types (site_id, type_name, dues_amount, description) SELECT id, 'Flat', 1500.00, 'Kardelen tariff' FROM sites WHERE name = 'Kardelen Rezidans' ORDER BY id DESC LIMIT 1; "
         "INSERT INTO units (block_id, site_id, unit_number, floor, land_share, occupancy_status, house_type, house_type_id, created_at) "
         "SELECT b.id, s.id, n.n, 1, 1, 'VACANT', h.type_name, h.id, TIMESTAMPTZ '2026-09-01 00:00:00+00' "
         "FROM sites s JOIN blocks b ON b.site_id = s.id JOIN house_types h ON h.site_id = s.id "
         "CROSS JOIN (VALUES (1), (2), (3), (4)) AS n(n) "
-        "WHERE s.site_name = 'Kardelen Rezidans' ORDER BY s.id DESC LIMIT 4;"
+        "WHERE s.name = 'Kardelen Rezidans' ORDER BY s.id DESC LIMIT 4;"
     ) if kardelen_site_id is None else (
         f"INSERT INTO blocks (site_id, block_name, total_floors) VALUES ({safe_id(kardelen_site_id)}, 'K Blok', 4); "
         f"INSERT INTO house_types (site_id, type_name, dues_amount, description) VALUES ({safe_id(kardelen_site_id)}, 'Flat', 1500.00, 'Kardelen tariff'); "
@@ -807,7 +821,7 @@ def build_f10_sql(
 
     statements = [
         "BEGIN;",
-        f"UPDATE sites SET site_name = 'Begonya Sitesi' WHERE id = {site};",
+        f"UPDATE sites SET name = 'Begonya Sitesi' WHERE id = {site};",
         k_site_sql,
         f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES "
         f"({site}, 'Haziran 2026', DATE '2026-06-10', 'ACTIVE'), "
@@ -829,7 +843,7 @@ def build_f10_sql(
         f"({u4}, 'Kasım 2026', 'OWNER', 'OPERATIONAL_DUES', (SELECT owner_person_id FROM units WHERE id = {u4}), 1500.00, DATE '2026-11-10', DATE '2026-11-10', 'OVERDUE', 0.00, 0.00, 0.00, 0.00, TIMESTAMPTZ '2026-11-01 08:00:00+03'), "
         f"({u5}, 'Kasım 2026', 'OWNER', 'OPERATIONAL_DUES', (SELECT owner_person_id FROM units WHERE id = {u5}), 1500.00, DATE '2026-11-10', DATE '2026-11-10', 'OVERDUE', 0.00, 0.00, 0.00, 0.00, TIMESTAMPTZ '2026-11-01 08:00:00+03'), "
         f"({u6}, 'Kasım 2026', 'OWNER', 'OPERATIONAL_DUES', (SELECT owner_person_id FROM units WHERE id = {u6}), 2250.00, DATE '2026-11-10', DATE '2026-11-10', 'OVERDUE', 0.00, 0.00, 0.00, 0.00, TIMESTAMPTZ '2026-11-01 08:00:00+03'), "
-        f"({u7}, 'Kasım 2026', 'OWNER', 'OPERATIONAL_DUES', (SELECT owner_person_id FROM units WHERE id = {u7}), 0.00, DATE '2026-11-10', DATE '2026-11-10', 'PENDING', 0.00, 0.00, 0.00, 0.00, TIMESTAMPTZ '2026-11-01 08:00:00+03');",
+        f"({u7}, 'Kasım 2026', 'OWNER', 'OPERATIONAL_DUES', (SELECT owner_person_id FROM units WHERE id = {u7}), 0.00, DATE '2026-11-10', DATE '2026-11-10', 'PAID', 0.00, 0.00, 0.00, 0.00, TIMESTAMPTZ '2026-11-01 08:00:00+03');",
         f"INSERT INTO payment_plans (site_id, unit_id, debtor_type, due_ids, total_amount, installment_count, first_due_date, grace_days, waive_penalty_on_completion, status, opened_on, created_by, approved_by, note) "
         f"VALUES ({site}, {u4}, 'OWNER', '[]'::jsonb, 1500.00, 3, DATE '2026-11-15', 5, FALSE, 'ACTIVE', DATE '2026-11-01', 'manager', 'board_president', 'Kasım aidatı 3 taksit yapılandırma planı');",
         f"INSERT INTO payment_plan_installments (plan_id, seq, due_date, amount) "
@@ -972,18 +986,29 @@ class ApiClient:
         site_name: str,
         manager_email: str,
         admin_name: str = "Journey Manager",
+        blocks: tuple[str, ...] = (),
     ) -> dict[str, Any]:
         return self.call(
             "POST",
             "/api/v1/saas/sites",
             token=saas_token,
-            body={"site_name": site_name, "manager_email": manager_email, "admin_name": admin_name, "blocks": []},
+            body={
+                "site_name": site_name,
+                "address": "Kadıköy, İstanbul",
+                "site_admin_full_name": admin_name,
+                "site_admin_email": manager_email,
+                "site_admin_phone": "+90 532 000 00 00",
+                "plan_type": "STANDARD",
+                "blocks": list(blocks),
+            },
         )
 
     def change_password(self, email: str, old_pass: str, new_pass: str) -> dict[str, Any]:
+        session = self.login(email, old_pass)
         return self.call(
             "POST",
             "/api/v1/auth/change-password",
+            token=session["token"],
             body={"email": email, "current_password": old_pass, "new_password": new_pass},
         )
 
@@ -992,6 +1017,64 @@ class ApiClient:
 
     def set_clock_date(self, date_str: str) -> dict[str, Any]:
         return self.call("POST", "/__e2e/clock", body={"action": "set_date", "date": date_str})
+
+
+def resolve_backend_env_file(backend_dir: Path | None = None) -> Path | None:
+    """Return backend/.env in this checkout, falling back to the main git worktree."""
+    base_backend = backend_dir or (Path(__file__).resolve().parents[2] / "backend")
+    local_env = base_backend / ".env"
+    if local_env.is_file():
+        return local_env
+    for parent in (base_backend, *base_backend.parents):
+        dot_git = parent / ".git"
+        if dot_git.is_file():
+            try:
+                content = dot_git.read_text(encoding="utf-8").strip()
+            except OSError:
+                break
+            if content.startswith("gitdir:"):
+                gitdir = Path(content.split(":", 1)[1].strip())
+                if not gitdir.is_absolute():
+                    gitdir = (parent / gitdir).resolve()
+                commondir_file = gitdir / "commondir"
+                if commondir_file.is_file():
+                    try:
+                        common_rel = commondir_file.read_text(encoding="utf-8").strip()
+                    except OSError:
+                        break
+                    common_dir = (gitdir / common_rel).resolve()
+                    main_env = common_dir.parent / "apps" / "development-time" / "SitePulse" / "backend" / ".env"
+                    if main_env.is_file():
+                        return main_env
+            break
+    return None
+
+
+def login_saas_with_bootstrap_fix(
+    api_client: Any,
+    sql_fn: Callable[[str], str],
+    saas_email: str,
+    saas_password: str,
+    *,
+    reload_fn: Callable[[], None] | None = None,
+) -> tuple[str | None, dict[str, Any]]:
+    """Log in as SaaS admin and clear first-run must_change_password if needed."""
+    login_resp = api_client.login(saas_email, saas_password)
+    raw_user = login_resp.get("user") if isinstance(login_resp, dict) else getattr(login_resp, "user", {})
+    saas_user: dict[str, Any] = dict(raw_user) if isinstance(raw_user, dict) else {}
+    if saas_user.get("must_change_password") is True:
+        sql_fn(f"UPDATE users SET must_change_password = FALSE WHERE LOWER(email) = LOWER({sql_text(saas_email)});")
+        if reload_fn is not None:
+            reload_fn()
+        elif hasattr(api_client, "reload_state"):
+            api_client.reload_state()
+        else:
+            api_client.call("POST", "/api/e2e/reload-state")
+        login_resp = api_client.login(saas_email, saas_password)
+        raw_user = login_resp.get("user") if isinstance(login_resp, dict) else getattr(login_resp, "user", {})
+        saas_user = dict(raw_user) if isinstance(raw_user, dict) else {}
+    token = login_resp["token"] if isinstance(login_resp, dict) else getattr(login_resp, "token", None)
+    return token, saas_user
 
 
 class PsqlRunner:
@@ -1008,10 +1091,11 @@ class PsqlRunner:
             self._try_load_env()
 
     def _try_load_env(self) -> None:
-        candidates = [
-            Path(__file__).resolve().parents[2] / "backend" / ".env",
-            Path.cwd() / "apps" / "development-time" / "SitePulse" / "backend" / ".env",
-        ]
+        candidates: list[Path] = []
+        resolved = resolve_backend_env_file()
+        if resolved is not None:
+            candidates.append(resolved)
+        candidates.append(Path.cwd() / "apps" / "development-time" / "SitePulse" / "backend" / ".env")
         for env_path in candidates:
             if env_path.is_file():
                 for line in env_path.read_text(encoding="utf-8").splitlines():
@@ -1022,6 +1106,8 @@ class PsqlRunner:
                             self.password = v.strip().strip('"').strip("'")
                         elif k.strip() == "DB_USER" and not os.environ.get("DB_USER"):
                             self.user = v.strip().strip('"').strip("'")
+                if self.password:
+                    break
 
     def run(self, sql: str) -> str:
         if shutil.which("psql"):
@@ -1034,7 +1120,7 @@ class PsqlRunner:
         proc = subprocess.run(argv, input=sql, capture_output=True, text=True, timeout=120)
         if proc.returncode != 0:
             raise RuntimeError(f"psql failed: {proc.stderr}")
-        return proc.stdout
+        return proc.stdout.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -1087,27 +1173,81 @@ def seed_preset(
 
     # Initialize SaaS session
     saas_token: str | None = None
+    saas_user: dict[str, Any] = {}
     if saas is not None:
         saas_token = getattr(saas, "token", None) or (saas.get("token") if isinstance(saas, dict) else str(saas))
+        raw_user = getattr(saas, "user", None) or (saas.get("user") if isinstance(saas, dict) else {})
+        if isinstance(raw_user, dict):
+            saas_user = raw_user
     else:
-        login_resp = api_client.login(saas_email, saas_password)
-        saas_token = login_resp["token"]
+        saas_token, saas_user = login_saas_with_bootstrap_fix(
+            api_client,
+            sql_fn,
+            saas_email,
+            saas_password,
+            reload_fn=reload_fn,
+        )
 
-    attempt_base = getattr(manifest, "attempt_id", None) if manifest else str(int(time.time()))
+    attempt_base = getattr(manifest, "attempt_id", None) if manifest else uuid.uuid4().hex[:10]
     attempt = slug(f"{attempt_base}{name_suffix}")
     site_name = f"SitePulse PM Test {preset} {attempt[:8]}"
     manager_email = f"pm.manager.{attempt}@sitepulse.test"
     manager_password = f"PM-Scenario-{attempt[:8]}-Permanent-1!"
 
-    # Handle F6 specifically if journey_occupancy is used or requested
-    if preset == "F6" and stack is not None:
-        try:
-            from support.journey_occupancy import build_f6  # type: ignore[import-not-found]
-        except ImportError:
-            from e2e.support.journey_occupancy import build_f6  # type: ignore[import-not-found]
-        j = build_f6(api=api_client, stack=stack, saas=saas, manifest=manifest, name_suffix=name_suffix)
-        if hasattr(api_client, "clock") and hasattr(api_client.clock, "set_date"):
-            api_client.clock.set_date("2026-11-19")
+    # Handle F6 specifically (via shared E2E occupancy builder, with standalone adapter when stack is None)
+    if preset == "F6":
+        e2e_dir = Path(__file__).resolve().parents[2] / "e2e"
+        if str(e2e_dir) not in sys.path:
+            sys.path.insert(0, str(e2e_dir))
+        from support.journey_occupancy import build_f6  # type: ignore[import-not-found]
+
+        if stack is not None:
+            j = build_f6(api=api_client, stack=stack, saas=saas, manifest=manifest, name_suffix=name_suffix)
+        else:
+            from support.api import Api as E2EApi, Session as E2ESession  # type: ignore[import-not-found]
+
+            class _StandaloneStack:
+                def __init__(self) -> None:
+                    self.db_name = db_name
+
+                def sql(self, statement: str) -> str:
+                    return sql_fn(statement)
+
+                def restart_backend(self) -> None:
+                    if reload_fn is not None:
+                        reload_fn()
+                    elif hasattr(api_client, "reload_state"):
+                        api_client.reload_state()
+                    else:
+                        api_client.call("POST", "/api/e2e/reload-state")
+
+            class _StandaloneManifest:
+                def __init__(self, attempt_id: str) -> None:
+                    self.attempt_id = attempt_id
+                    self.database_name: str | None = None
+                    self.site_ids: list[str] = []
+                    self.unit_ids: list[str] = []
+                    self.person_ids: list[str] = []
+                    self.user_ids: list[str] = []
+
+                def bind_database(self, db: str) -> None:
+                    self.database_name = db
+
+                def record(self, bucket: str, resource_id: str | int) -> None:
+                    getattr(self, bucket).append(str(resource_id))
+
+            e2e_api = E2EApi(api_url) if isinstance(api_client, ApiClient) else api_client
+            e2e_saas = saas if hasattr(saas, "token") else E2ESession(str(saas_token or ""), saas_user)
+            f6_manifest = manifest if manifest is not None else _StandaloneManifest(attempt)
+            j = build_f6(api=e2e_api, stack=_StandaloneStack(), saas=e2e_saas, manifest=f6_manifest, name_suffix=name_suffix)
+
+        if set_clock is not False:
+            if hasattr(api_client, "e2e_clock"):
+                api_client.e2e_clock("set_date", "2026-11-19")
+            elif hasattr(api_client, "clock") and hasattr(api_client.clock, "set_date"):
+                api_client.clock.set_date("2026-11-19")
+            else:
+                api_client.call("POST", "/__e2e/clock", body={"action": "set_date", "date": "2026-11-19"})
         all_persons = tuple(
             sql_fn(f"SELECT id FROM persons WHERE site_id = {safe_id(j.site_id)} ORDER BY id;").splitlines()
         )
@@ -1126,7 +1266,15 @@ def seed_preset(
                 "POST",
                 "/api/v1/saas/sites",
                 token=saas_token,
-                body={"site_name": site_name, "manager_email": manager_email, "admin_name": "Journey Manager", "blocks": []},
+                body={
+                    "site_name": site_name,
+                    "address": "Kadıköy, İstanbul",
+                    "site_admin_full_name": "Journey Manager",
+                    "site_admin_email": manager_email,
+                    "site_admin_phone": "+90 532 000 00 00",
+                    "plan_type": "STANDARD",
+                    "blocks": [],
+                },
             )
 
         site_id = str(credentials["site_id"])
@@ -1138,9 +1286,12 @@ def seed_preset(
         if hasattr(api_client, "change_password"):
             api_client.change_password(manager_email, temp_pass, manager_password)
         else:
+            temp_session = api_client.login(manager_email, temp_pass)
+            temp_token = temp_session.get("token") if isinstance(temp_session, dict) else getattr(temp_session, "token", None)
             api_client.call(
                 "POST",
                 "/api/v1/auth/change-password",
+                token=temp_token,
                 body={"email": manager_email, "current_password": temp_pass, "new_password": manager_password},
             )
 
