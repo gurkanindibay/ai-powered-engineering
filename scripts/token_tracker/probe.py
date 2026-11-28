@@ -36,6 +36,7 @@ DEFAULT_PROBE_MODELS: Dict[str, str] = {
 DEFAULT_PROBE_PROMPT = "Reply with OK"
 DEFAULT_PROBE_TTL_SECONDS = 300
 DEFAULT_PROBE_TIMEOUT_SECONDS = 20.0
+DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS = 1800
 CACHE_FRESHNESS_SECONDS = 3600
 
 ProbeRunner = Callable[[List[str], float], Tuple[int, str, str]]
@@ -43,6 +44,112 @@ ProbeRunner = Callable[[List[str], float], Tuple[int, str, str]]
 
 def default_probe_cache_path() -> Path:
     return REPO_ROOT / ".agents" / "local" / "probe_cache.json"
+
+
+def default_probe_activity_path() -> Path:
+    return REPO_ROOT / ".agents" / "local" / "probe_activity.json"
+
+
+def write_json_0600(path: Path, payload: Dict[str, Any]) -> None:
+    """Atomically write JSON with 0600 permissions (zero SQLite)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, indent=2, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def read_probe_activity(activity_path: Optional[Path]) -> Optional[Dict[str, Any]]:
+    if not activity_path or not activity_path.is_file():
+        return None
+    try:
+        data = json.loads(activity_path.read_text(encoding="utf-8"))
+        return dict(data) if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def touch_probe_activity(
+    activity_path: Optional[Path],
+    *,
+    active: bool = True,
+    reason: str = "activity",
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Record activation or user/coordinator activity so detection stays awake."""
+    ts = (now or datetime.now(timezone.utc)).isoformat()
+    payload: Dict[str, Any] = {
+        "schema_version": 1,
+        "active": bool(active),
+        "last_activity_at": ts,
+        "reason": reason,
+    }
+    if activity_path is not None:
+        write_json_0600(activity_path, payload)
+    return payload
+
+
+def deactivate_probe(
+    activity_path: Optional[Path],
+    *,
+    reason: str = "inactive_timeout",
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Mark token expiration detection dormant until an explicit activation arrives."""
+    existing = read_probe_activity(activity_path) or {}
+    ts = (now or datetime.now(timezone.utc)).isoformat()
+    payload: Dict[str, Any] = {
+        "schema_version": 1,
+        "active": False,
+        "last_activity_at": existing.get("last_activity_at") or ts,
+        "deactivated_at": ts,
+        "reason": reason,
+    }
+    if activity_path is not None:
+        write_json_0600(activity_path, payload)
+    return payload
+
+
+def detection_window_state(
+    activity_path: Optional[Path],
+    *,
+    idle_timeout_seconds: Optional[int] = DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Return whether token expiration detection is currently active or dormant."""
+    current = read_probe_activity(activity_path)
+    if current is None:
+        return {"active": True, "dormant": False, "reason": "no_activity_state"}
+    if current.get("active") is False:
+        return {
+            "active": False,
+            "dormant": True,
+            "reason": str(current.get("reason") or "deactivated"),
+            "last_activity_at": current.get("last_activity_at"),
+        }
+    if idle_timeout_seconds is not None and idle_timeout_seconds > 0:
+        last_dt = _parse_iso_utc(current.get("last_activity_at"))
+        ref_now = now or datetime.now(timezone.utc)
+        if last_dt is not None:
+            idle_sec = (ref_now - last_dt).total_seconds()
+            if idle_sec >= idle_timeout_seconds:
+                deactivate_probe(activity_path, reason="inactive_timeout", now=ref_now)
+                return {
+                    "active": False,
+                    "dormant": True,
+                    "reason": "inactive_timeout",
+                    "idle_seconds": int(idle_sec),
+                    "last_activity_at": current.get("last_activity_at"),
+                }
+            return {
+                "active": True,
+                "dormant": False,
+                "reason": str(current.get("reason") or "active"),
+                "idle_seconds": int(idle_sec),
+                "last_activity_at": current.get("last_activity_at"),
+            }
+    return {"active": True, "dormant": False, "reason": str(current.get("reason") or "active")}
 
 
 def is_quota_error_text(text: str) -> bool:
@@ -116,15 +223,9 @@ def read_probe_cache(cache_path: Optional[Path]) -> Dict[str, Dict[str, Any]]:
 def _write_probe_cache(cache_path: Optional[Path], provider: str, record: Dict[str, Any]) -> None:
     if not cache_path:
         return
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
     current = read_probe_cache(cache_path)
     current[provider] = dict(record)
-    payload = {"schema_version": 1, "providers": current}
-    tmp = cache_path.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(payload, handle, indent=2, sort_keys=True)
-    os.replace(tmp, cache_path)
+    write_json_0600(cache_path, {"schema_version": 1, "providers": current})
 
 
 def _extract_json_error_flag(stdout: str) -> Tuple[bool, str]:
@@ -154,15 +255,35 @@ def probe_provider(
     model: Optional[str] = None,
     launchers_path: Optional[Path] = None,
     cache_path: Optional[Path] = None,
+    activity_path: Optional[Path] = None,
+    idle_timeout_seconds: Optional[int] = None,
+    activate: bool = False,
     ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
     force: bool = False,
     timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
     runner: Optional[ProbeRunner] = None,
 ) -> Dict[str, Any]:
-    """Send a minimal live message to ``provider``; no SQLite required."""
+    """Send a minimal live message to ``provider``; stops after inactivity until activated."""
     canon = provider.strip().lower()
     chosen_model = (model or DEFAULT_PROBE_MODELS.get(canon) or "default").strip()
     now = datetime.now(timezone.utc)
+
+    if activate:
+        touch_probe_activity(activity_path, active=True, reason="explicit_activate", now=now)
+    elif idle_timeout_seconds is not None and not force:
+        win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds, now=now)
+        if win["dormant"]:
+            return {
+                "provider": canon,
+                "model": chosen_model,
+                "status": "DORMANT",
+                "healthy": False,
+                "cached": False,
+                "probed": False,
+                "dormant": True,
+                "reason": win["reason"],
+                "last_activity_at": win.get("last_activity_at"),
+            }
 
     if not force and cache_path is not None:
         cached_entry = read_probe_cache(cache_path).get(canon)
@@ -281,18 +402,26 @@ def probe_all_providers(
     providers: Optional[List[str]] = None,
     launchers_path: Optional[Path] = None,
     cache_path: Optional[Path] = None,
+    activity_path: Optional[Path] = None,
+    idle_timeout_seconds: Optional[int] = None,
+    activate: bool = False,
     ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
     force: bool = False,
     timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
     runner: Optional[ProbeRunner] = None,
 ) -> Dict[str, Dict[str, Any]]:
     """Run ``probe_provider`` across all requested or default providers."""
+    if activate:
+        touch_probe_activity(activity_path, active=True, reason="explicit_activate")
     targets = providers or list(DEFAULT_PROBE_MODELS.keys())
     return {
         p: probe_provider(
             p,
             launchers_path=launchers_path,
             cache_path=cache_path,
+            activity_path=activity_path,
+            idle_timeout_seconds=idle_timeout_seconds,
+            activate=False,
             ttl_seconds=ttl_seconds,
             force=force,
             timeout_seconds=timeout_seconds,

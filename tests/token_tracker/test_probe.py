@@ -10,7 +10,13 @@ import unittest
 from unittest.mock import patch
 
 from scripts.token_tracker import main as tracker_main
-from scripts.token_tracker.probe import apply_probe_results, probe_all_providers, probe_provider
+from scripts.token_tracker.probe import (
+    apply_probe_results,
+    deactivate_probe,
+    probe_all_providers,
+    probe_provider,
+    touch_probe_activity,
+)
 
 
 class TestLiveProbe(unittest.TestCase):
@@ -133,6 +139,50 @@ class TestLiveProbe(unittest.TestCase):
         payload = json.loads(out.getvalue())
         self.assertEqual(payload["status"], "HEALTHY")
         self.assertFalse(db_path.exists())
+
+    def test_inactivity_stops_probing_until_reactivated(self):
+        from datetime import datetime, timedelta, timezone
+
+        activity_path = self.root / "probe_activity.json"
+        calls: list[list[str]] = []
+
+        def fake_runner(argv, timeout):
+            calls.append(argv)
+            return 0, "OK", ""
+
+        old = datetime.now(timezone.utc) - timedelta(seconds=600)
+        touch_probe_activity(activity_path, active=True, reason="prior_event", now=old)
+
+        dormant = probe_provider(
+            "claude",
+            activity_path=activity_path,
+            idle_timeout_seconds=60,
+            runner=fake_runner,
+        )
+        self.assertEqual(dormant["status"], "DORMANT")
+        self.assertFalse(dormant["probed"])
+        self.assertEqual(len(calls), 0)
+
+        resumed = probe_provider(
+            "claude",
+            activity_path=activity_path,
+            idle_timeout_seconds=60,
+            activate=True,
+            runner=fake_runner,
+        )
+        self.assertEqual(resumed["status"], "HEALTHY")
+        self.assertTrue(resumed["probed"])
+        self.assertEqual(len(calls), 1)
+
+        deactivate_probe(activity_path, reason="manual_stop")
+        stopped = probe_provider(
+            "claude",
+            activity_path=activity_path,
+            idle_timeout_seconds=60,
+            runner=fake_runner,
+        )
+        self.assertEqual(stopped["status"], "DORMANT")
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

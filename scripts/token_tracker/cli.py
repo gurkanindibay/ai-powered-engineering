@@ -21,6 +21,8 @@ from .ledger import TokenLedger, default_ledger_path
 from .probe import (
     DEFAULT_PROBE_TIMEOUT_SECONDS,
     DEFAULT_PROBE_TTL_SECONDS,
+    deactivate_probe,
+    default_probe_activity_path,
     default_probe_cache_path,
     probe_all_providers,
     probe_provider,
@@ -109,6 +111,10 @@ def make_parser() -> argparse.ArgumentParser:
     probe_p.add_argument("--launchers", type=Path, default=None, help="Path to launchers.json")
     probe_p.add_argument("--cache", type=Path, default=default_probe_cache_path(), help="Optional JSON TTL cache path")
     probe_p.add_argument("--no-cache", action="store_true", help="Run completely stateless without reading or writing cache JSON")
+    probe_p.add_argument("--activity-file", type=Path, default=default_probe_activity_path(), help="Inactivity/activation state JSON")
+    probe_p.add_argument("--idle-timeout", type=int, default=None, help="Auto-stop probing after this many idle seconds")
+    probe_p.add_argument("--activate", action="store_true", help="Activate/wake the detection flow before probing")
+    probe_p.add_argument("--deactivate", action="store_true", help="Mark the detection flow dormant and exit 0")
     probe_p.add_argument("--ttl", type=int, default=DEFAULT_PROBE_TTL_SECONDS, help="Cache TTL seconds (default: 300)")
     probe_p.add_argument("--timeout", type=float, default=DEFAULT_PROBE_TIMEOUT_SECONDS, help="Per-probe timeout seconds")
     probe_p.add_argument("--force", action="store_true", help="Bypass JSON TTL cache")
@@ -279,12 +285,23 @@ def cmd_budget_check(args: argparse.Namespace, ledger: TokenLedger) -> int:
 
 def cmd_probe(args: argparse.Namespace) -> int:
     cache_path = None if args.no_cache else args.cache
+    activity_path = None if args.no_cache else args.activity_file
+    if args.deactivate:
+        state = deactivate_probe(activity_path, reason="manual_deactivate")
+        if args.json:
+            print(json.dumps(state, indent=2))
+        else:
+            print("Probe detection deactivated (dormant until --activate).")
+        return 0
     if args.provider:
         res = probe_provider(
             args.provider,
             model=args.model,
             launchers_path=args.launchers,
             cache_path=cache_path,
+            activity_path=activity_path,
+            idle_timeout_seconds=args.idle_timeout,
+            activate=args.activate,
             ttl_seconds=args.ttl,
             force=args.force,
             timeout_seconds=args.timeout,
@@ -296,13 +313,16 @@ def cmd_probe(args: argparse.Namespace) -> int:
             print(f"Probe [{res['provider']}/{res['model']}]: {res['status']}{cached} reason={res.get('reason')}")
         if res["status"] == "HEALTHY":
             return 0
-        if res["status"] == "EXHAUSTED":
+        if res["status"] in ("EXHAUSTED", "DORMANT"):
             return 20
         return 1
 
     results = probe_all_providers(
         launchers_path=args.launchers,
         cache_path=cache_path,
+        activity_path=activity_path,
+        idle_timeout_seconds=args.idle_timeout,
+        activate=args.activate,
         ttl_seconds=args.ttl,
         force=args.force,
         timeout_seconds=args.timeout,

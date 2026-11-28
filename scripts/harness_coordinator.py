@@ -567,6 +567,9 @@ def cmd_heartbeat(args: argparse.Namespace) -> int:
         pid_start_ticks=leases.process_start_ticks(args.pid) if args.pid is not None else None,
     ).validate()
     path = leases.LeaseStore(args.sessions_dir or local_root(args.state_root) / "sessions").write(lease)
+    from scripts.token_tracker.probe import touch_probe_activity
+
+    touch_probe_activity(local_root(args.state_root) / "probe_activity.json", active=True, reason="heartbeat")
     payload = {"ok": True, "path": str(path), "lease": lease.to_dict()}
     print(json.dumps(payload, indent=2, sort_keys=True) if args.json else f"lease {path}")
     return 0
@@ -630,6 +633,113 @@ def cmd_provider_failed(args: argparse.Namespace) -> int:
           else f"{args.provider}: {args.status.upper()}"
           + (f" until {args.reset_at}" if args.reset_at else ""))
     return 0
+
+
+def cmd_review_activate(args: argparse.Namespace) -> int:
+    from scripts import review_dispatcher as rd
+
+    local = local_root(args.state_root)
+    state = rd.activate_review_flow(local, reason=args.reason)
+    if args.json:
+        print(json.dumps(state, indent=2, sort_keys=True))
+    else:
+        print(f"review/token detection active (last_activity_at={state['last_activity_at']})")
+    return 0
+
+
+def cmd_review_deactivate(args: argparse.Namespace) -> int:
+    from scripts import review_dispatcher as rd
+
+    local = local_root(args.state_root)
+    state = rd.deactivate_review_flow(local, reason=args.reason)
+    if args.json:
+        print(json.dumps(state, indent=2, sort_keys=True))
+    else:
+        print(f"review/token detection stopped ({state['reason']})")
+    return 0
+
+
+def cmd_review_emit(args: argparse.Namespace) -> int:
+    from scripts import review_dispatcher as rd
+
+    local = local_root(args.state_root)
+    event_path = rd.emit_local_review_event(
+        rd.default_events_dir(local),
+        pr=args.pr,
+        reason=args.reason,
+        activity_path=rd.default_activity_path(local),
+    )
+    out = {"ok": True, "event_path": str(event_path), "pr": args.pr, "reason": args.reason}
+    print(json.dumps(out, indent=2, sort_keys=True) if args.json else f"emitted {event_path}")
+    return 0
+
+
+def cmd_review_event(args: argparse.Namespace) -> int:
+    from scripts import review_dispatcher as rd
+
+    local = local_root(args.state_root)
+    repo = args.repo or repo_slug()
+    res = rd.process_review_events(
+        repo=repo,
+        local_root=local,
+        registry=coordinator.load_registry(Path(args.registry)),
+        launchers=coordinator.load_launchers(Path(args.launchers)),
+        base_health=load_health(args),
+        catalog=load_catalog(args),
+        pr_number=args.pr,
+        transport=args.transport,
+        live_probe=not args.no_live_probe,
+        force_probe=args.force_probe,
+        idle_timeout_seconds=args.idle_timeout,
+        activate=True,
+        dry_run=args.dry_run,
+        allow_failed_ci=args.allow_failed_ci,
+    )
+    if args.json:
+        print(json.dumps(res, indent=2, sort_keys=True))
+    else:
+        print(f"review-event {repo}: ready={res['ready_count']} dispatched={len(res['dispatched'])} parked={res['parked']}")
+    return 1 if res["parked"] else 0
+
+
+def cmd_review_serve(args: argparse.Namespace) -> int:
+    from scripts import review_dispatcher as rd
+
+    local = local_root(args.state_root)
+    repo = args.repo or repo_slug()
+    registry = coordinator.load_registry(Path(args.registry))
+    launchers = coordinator.load_launchers(Path(args.launchers))
+    catalog = load_catalog(args)
+
+    def emit(payload: dict) -> None:
+        if args.json:
+            print(json.dumps(payload, indent=2, sort_keys=True), flush=True)
+        elif payload.get("status") == "stopped_inactive":
+            print(f"stopped after inactivity ({payload.get('reason')})", flush=True)
+        else:
+            print(f"pass {payload['pass']}: ready={payload['ready_count']} parked={payload['parked']}", flush=True)
+
+    return rd.serve_review_events(
+        repo=repo,
+        local_root=local,
+        health_loader=lambda: load_health(args),
+        registry=registry,
+        launchers=launchers,
+        catalog=catalog,
+        source=args.source,
+        listen_port=args.port,
+        recheck_seconds=args.recheck,
+        debounce_seconds=args.debounce,
+        idle_timeout_seconds=args.idle_timeout,
+        activate=args.activate,
+        max_passes=args.passes or 0,
+        once=args.once,
+        transport=args.transport,
+        live_probe=not args.no_live_probe,
+        dry_run=args.dry_run,
+        allow_failed_ci=args.allow_failed_ci,
+        emit=emit,
+    )
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
@@ -781,6 +891,61 @@ def build_parser() -> argparse.ArgumentParser:
                                              / "coordinator-scenarios.json"))
     sim.add_argument("--registry", default=str(coordinator.t3.DEFAULT_REGISTRY))
     sim.set_defaults(func=cmd_simulate)
+
+    ra = sub.add_parser("review-activate", help="activate/resume event-driven review & token expiration detection")
+    common(ra, defaults=False)
+    ra.add_argument("--reason", default="manual_activate")
+    ra.set_defaults(func=cmd_review_activate)
+
+    rdx = sub.add_parser("review-deactivate", help="stop/pause token expiration detection until reactivated")
+    common(rdx, defaults=False)
+    rdx.add_argument("--reason", default="manual_deactivate")
+    rdx.set_defaults(func=cmd_review_deactivate)
+
+    rm = sub.add_parser("review-emit", help="emit a local review-ready event and activate detection")
+    common(rm, defaults=False)
+    rm.add_argument("--pr", type=int)
+    rm.add_argument("--reason", default="ready_for_review")
+    rm.set_defaults(func=cmd_review_emit)
+
+    re_p = sub.add_parser("review-event", help="handle one review-ready event immediately with live quota probe")
+    common(re_p, defaults=False)
+    re_p.add_argument("--repo")
+    re_p.add_argument("--pr", type=int)
+    re_p.add_argument("--transport", default="auto", choices=("auto", "cli", "t3"))
+    re_p.add_argument("--registry", default=str(coordinator.t3.DEFAULT_REGISTRY))
+    re_p.add_argument("--launchers", default=str(coordinator.DEFAULT_LAUNCHERS))
+    re_p.add_argument("--t3-catalog")
+    re_p.add_argument("--health-file")
+    re_p.add_argument("--ledger")
+    re_p.add_argument("--idle-timeout", type=int, default=1800)
+    re_p.add_argument("--no-live-probe", action="store_true")
+    re_p.add_argument("--force-probe", action="store_true")
+    re_p.add_argument("--dry-run", action="store_true")
+    re_p.add_argument("--allow-failed-ci", action="store_true")
+    re_p.set_defaults(func=cmd_review_event)
+
+    rs = sub.add_parser("review-serve", help="event-driven 0-token review dispatcher with inactivity auto-stop")
+    common(rs, defaults=False)
+    rs.add_argument("--repo")
+    rs.add_argument("--source", choices=("auto", "webhook", "local"), default="auto")
+    rs.add_argument("--port", type=int, default=0)
+    rs.add_argument("--recheck", type=float, default=900.0)
+    rs.add_argument("--debounce", type=float, default=3.0)
+    rs.add_argument("--idle-timeout", type=int, default=1800, help="auto-stop after N idle seconds (0 disables)")
+    rs.add_argument("--activate", action="store_true", help="activate detection immediately on start")
+    rs.add_argument("--passes", type=int)
+    rs.add_argument("--once", action="store_true")
+    rs.add_argument("--transport", default="auto", choices=("auto", "cli", "t3"))
+    rs.add_argument("--registry", default=str(coordinator.t3.DEFAULT_REGISTRY))
+    rs.add_argument("--launchers", default=str(coordinator.DEFAULT_LAUNCHERS))
+    rs.add_argument("--t3-catalog")
+    rs.add_argument("--health-file")
+    rs.add_argument("--ledger")
+    rs.add_argument("--no-live-probe", action="store_true")
+    rs.add_argument("--dry-run", action="store_true")
+    rs.add_argument("--allow-failed-ci", action="store_true")
+    rs.set_defaults(func=cmd_review_serve)
     return parser
 
 
