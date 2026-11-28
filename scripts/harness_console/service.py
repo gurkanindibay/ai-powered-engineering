@@ -15,6 +15,14 @@ from scripts.engineering_harness.contracts import redact
 from scripts.engineering_harness.engine import Engine
 from scripts.engineering_harness.store import Store as RunsStore
 from scripts.token_tracker.ledger import TokenLedger
+from scripts.token_tracker.probe import (
+    DEFAULT_PROBE_TIMEOUT_SECONDS,
+    DEFAULT_PROBE_TTL_SECONDS,
+    ProbeRunner,
+    apply_probe_results,
+    probe_all_providers,
+    probe_provider,
+)
 from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
 
 from .queries import ConsoleQueryMixin, read_json_safe
@@ -31,6 +39,30 @@ DEFAULT_QUOTAS_PATH = Path(__file__).resolve().parents[2] / "config" / "provider
 DEFAULT_REGISTRY_PATH = t3.DEFAULT_REGISTRY
 DEFAULT_LAUNCHERS_PATH = Path(__file__).resolve().parents[2] / "config" / "engineering-harness" / "launchers.json"
 DEFAULT_KILL_WAIT_SECONDS = 5.0
+
+
+def _resolve_canonical_provider(target_name: str, registry: dict[str, Any] | None = None) -> str:
+    """Resolve a provider, T3 instance, CLI twin, or model name to a Track B provider key."""
+    raw = str(target_name or "").strip().lower()
+    if raw.endswith("-cli"):
+        raw = raw[:-4]
+    if raw == "copilot-deepseek":
+        return "copilot"
+    if isinstance(registry, dict):
+        for target in registry.get("targets", []):
+            if not isinstance(target, dict):
+                continue
+            if str(target.get("provider", "")).strip().lower() == raw or str(target.get("model", "")).strip().lower() == raw:
+                return routing.canonical_provider(target)
+    if "claude" in raw or "opus" in raw or "sonnet" in raw or "haiku" in raw:
+        return "claude"
+    if "codex" in raw or "gpt-" in raw or "astra" in raw or raw == "sol" or raw.endswith("-sol"):
+        return "codex"
+    if "gemini" in raw or "antigravity" in raw:
+        return "gemini"
+    if "copilot" in raw or "deepseek" in raw:
+        return "copilot"
+    return routing.canonical_provider({"provider": raw})
 
 
 def _pid_alive(pid: int) -> bool:
@@ -163,6 +195,189 @@ class ConsoleService(ConsoleQueryMixin):
     def _quota_config(self) -> QuotaConfig:
         return QuotaConfig(self.quotas_path)
 
+    def _assert_provider_not_exhausted(
+        self,
+        target_name: str,
+        *,
+        health: dict[str, Any] | None = None,
+        registry: dict[str, Any] | None = None,
+        allow_exhausted: bool = False,
+    ) -> str:
+        """Return canonical provider or raise QuotaParkedError if its quota is EXHAUSTED."""
+        if registry is None:
+            reg_raw = read_json_safe(self.registry_path)
+            registry = reg_raw if isinstance(reg_raw, dict) else None
+        canon = _resolve_canonical_provider(target_name, registry)
+        if allow_exhausted:
+            return canon
+        health_data = health if health is not None else self._effective_health()
+        info = (health_data.get("providers") or {}).get(canon)
+        if isinstance(info, dict) and str(info.get("status", "HEALTHY")).upper() == "EXHAUSTED":
+            reset_at = info.get("reset_at")
+            raise routing.QuotaParkedError(
+                f"PARKED_AWAITING_QUOTA: Provider '{canon}' quota is EXHAUSTED (resets: {reset_at or 'unknown'})",
+                resume_after=reset_at,
+                exhausted_providers=[canon],
+            )
+        return canon
+
+    def _probe_cache_path(self, use_cache: bool = True) -> Path | None:
+        return (self.local_root / "probe_cache.json") if use_cache else None
+
+    def probe_providers(
+        self,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+        force: bool = False,
+        use_cache: bool = True,
+        ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
+        timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
+        runner: ProbeRunner | None = None,
+    ) -> dict[str, Any]:
+        """Run a live canary message probe via configured CLI launchers (no SQLite)."""
+        reg_raw = read_json_safe(self.registry_path)
+        registry = reg_raw if isinstance(reg_raw, dict) else None
+        cache_path = self._probe_cache_path(use_cache)
+        if provider or model:
+            canon = _resolve_canonical_provider(provider or model or "", registry)
+            single = probe_provider(
+                canon,
+                model=model,
+                launchers_path=self.launchers_path,
+                cache_path=cache_path,
+                ttl_seconds=ttl_seconds,
+                force=force,
+                timeout_seconds=timeout_seconds,
+                runner=runner,
+            )
+            return {"providers": {canon: single}, "healthy": [canon] if single.get("healthy") else []}
+        results = probe_all_providers(
+            launchers_path=self.launchers_path,
+            cache_path=cache_path,
+            ttl_seconds=ttl_seconds,
+            force=force,
+            timeout_seconds=timeout_seconds,
+            runner=runner,
+        )
+        return {
+            "providers": results,
+            "healthy": [p for p, info in results.items() if info.get("healthy")],
+        }
+
+    def _effective_health(
+        self,
+        *,
+        probe_results: dict[str, Any] | None = None,
+        use_probe_cache: bool = True,
+    ) -> dict[str, Any]:
+        health = self.provider_health()
+        cache_path = self._probe_cache_path(use_probe_cache)
+        return apply_probe_results(health, probe_results, cache_path=cache_path)
+
+    def preflight_dispatch(
+        self,
+        *,
+        provider: str | None = None,
+        model: str | None = None,
+        role: str = "coordinator",
+        tier: str = "medium",
+        live: bool = False,
+        force_probe: bool = False,
+        ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
+        probe_runner: ProbeRunner | None = None,
+    ) -> dict[str, Any]:
+        """Check whether a requested provider/model has remaining quota and suggest a healthy fallback."""
+        norm_role = str(role or "coordinator").strip().lower()
+        norm_tier = str(tier or "medium").strip().lower()
+        if norm_role not in routing.ROLES or norm_tier not in routing.TIERS:
+            raise ConsoleError(f"preflight requires a valid role and tier (got role={role!r}, tier={tier!r})")
+        probe_results: dict[str, Any] | None = None
+        if live:
+            probe_results = self.probe_providers(
+                force=force_probe,
+                ttl_seconds=ttl_seconds,
+                runner=probe_runner,
+            )["providers"]
+        health = self._effective_health(probe_results=probe_results)
+        reg_raw = read_json_safe(self.registry_path)
+        registry = reg_raw if isinstance(reg_raw, dict) else {"schema_version": 1, "targets": []}
+        catalog = read_json_safe(self.t3_catalog_path) if self.t3_catalog_path else None
+        if isinstance(catalog, dict):
+            caps = t3.capabilities_from_catalog(registry, catalog, health=health)
+        else:
+            caps = {"schema_version": 1, "targets": t3.validate_registry(registry)}
+
+        fallback: dict[str, Any] | None = None
+        fallback_status = "HEALTHY"
+        resume_after = caps.get("resume_after") if isinstance(caps, dict) else None
+        exhausted = list(caps.get("exhausted_providers") or []) if isinstance(caps, dict) else []
+        try:
+            chosen = routing.route(caps, norm_role, norm_tier, health=health)
+            fallback = {
+                "provider": chosen.get("provider"),
+                "canonical_provider": routing.canonical_provider(chosen),
+                "model": chosen.get("model"),
+                "priority": chosen.get("priority", 1),
+            }
+        except routing.QuotaParkedError as exc:
+            fallback_status = "PARKED_AWAITING_QUOTA"
+            resume_after = exc.resume_after or resume_after
+            exhausted = sorted(set(exhausted) | set(exc.exhausted_providers))
+        except routing.HarnessError:
+            if isinstance(caps, dict) and caps.get("handover_required"):
+                fallback_status = "PARKED_AWAITING_QUOTA"
+
+        requested_canon = None
+        if provider or model:
+            requested_canon = _resolve_canonical_provider(provider or model or "", registry)
+            info = (health.get("providers") or {}).get(requested_canon) or {}
+            req_status = str(info.get("status", "HEALTHY")).upper()
+            if req_status == "EXHAUSTED":
+                res = {
+                    "schema_version": 1,
+                    "allowed": False,
+                    "status": "EXHAUSTED",
+                    "parked": fallback is None,
+                    "requested": {"provider": provider, "model": model, "canonical_provider": requested_canon},
+                    "utilization_pct": info.get("utilization_pct"),
+                    "reset_at": info.get("reset_at") or resume_after,
+                    "reason": f"Provider '{requested_canon}' quota is EXHAUSTED",
+                    "fallback": fallback,
+                    "exhausted_providers": sorted(set(exhausted) | {requested_canon}),
+                }
+                if probe_results is not None:
+                    res["probe_results"] = probe_results
+                return res
+            res = {
+                "schema_version": 1,
+                "allowed": True,
+                "status": req_status,
+                "parked": False,
+                "requested": {"provider": provider, "model": model, "canonical_provider": requested_canon},
+                "utilization_pct": info.get("utilization_pct"),
+                "reset_at": info.get("reset_at"),
+                "fallback": fallback,
+                "exhausted_providers": exhausted,
+            }
+            if probe_results is not None:
+                res["probe_results"] = probe_results
+            return res
+
+        res = {
+            "schema_version": 1,
+            "allowed": fallback is not None,
+            "status": fallback_status if fallback is None else "HEALTHY",
+            "parked": fallback is None,
+            "requested": None,
+            "reset_at": resume_after,
+            "fallback": fallback,
+            "exhausted_providers": exhausted,
+        }
+        if probe_results is not None:
+            res["probe_results"] = probe_results
+        return res
+
     # ---------------------------------------------------------- interventions
 
     def dispatch_task(
@@ -185,13 +400,20 @@ class ConsoleService(ConsoleQueryMixin):
             raise ConsoleError("dispatch_task requires a non-empty task description")
         registry = read_json_safe(self.registry_path)
         catalog = read_json_safe(self.t3_catalog_path) if self.t3_catalog_path else None
-        health = self.provider_health()
+        health = self._effective_health()
         capabilities = None
         if isinstance(registry, dict):
             if isinstance(catalog, dict):
                 capabilities = t3.capabilities_from_catalog(registry, catalog, health=health)
             else:
                 capabilities = {"schema_version": 1, "targets": t3.validate_registry(registry)}
+        if isinstance(capabilities, dict) and capabilities.get("handover_required") and not capabilities.get("targets"):
+            exhausted = capabilities.get("exhausted_providers") or []
+            raise routing.QuotaParkedError(
+                f"PARKED_AWAITING_QUOTA: All qualified targets are exhausted ({exhausted})",
+                resume_after=capabilities.get("resume_after"),
+                exhausted_providers=exhausted,
+            )
         plan = routing.plan(
             task_text,
             files_count=files,
@@ -203,6 +425,13 @@ class ConsoleService(ConsoleQueryMixin):
             capabilities=capabilities,
             health=health,
         )
+        if plan.get("status") == "PARKED_AWAITING_QUOTA":
+            exhausted = plan.get("exhausted_providers") or []
+            raise routing.QuotaParkedError(
+                f"PARKED_AWAITING_QUOTA: All qualified targets are exhausted ({exhausted})",
+                resume_after=plan.get("resume_after"),
+                exhausted_providers=exhausted,
+            )
         run_id = None
         if policy_path is not None:
             from scripts.engineering_harness.contracts import validate_policy
@@ -222,6 +451,7 @@ class ConsoleService(ConsoleQueryMixin):
                     requested=complexity,
                     scope=scope,
                     capabilities=capabilities,
+                    health=health,
                 )
             finally:
                 store.close()
@@ -442,6 +672,7 @@ class ConsoleService(ConsoleQueryMixin):
         run_id: str | None = None,
         reason: str = "manual",
         pin: bool = True,
+        allow_exhausted: bool = False,
         actor: str = "operator",
         transport: str = "cli",
     ) -> dict[str, Any]:
@@ -450,6 +681,7 @@ class ConsoleService(ConsoleQueryMixin):
         to_val = str(to or "").strip()
         if not to_val:
             raise ConsoleError("handover requires --to <provider|t3-instance>")
+        self._assert_provider_not_exhausted(to_val, allow_exhausted=allow_exhausted)
         target_type = "issue" if issue is not None else "run"
         target_id = str(issue) if issue is not None else str(run_id)
         cmd = self.store.enqueue(
@@ -477,6 +709,7 @@ class ConsoleService(ConsoleQueryMixin):
         to: str,
         issue: int | None = None,
         run_id: str | None = None,
+        allow_exhausted: bool = False,
         actor: str = "operator",
         transport: str = "cli",
     ) -> dict[str, Any]:
@@ -485,6 +718,7 @@ class ConsoleService(ConsoleQueryMixin):
         to_val = str(to or "").strip()
         if not to_val:
             raise ConsoleError("pin requires --to <provider|t3-instance>")
+        self._assert_provider_not_exhausted(to_val, allow_exhausted=allow_exhausted)
         target_type = "issue" if issue is not None else "run"
         target_id = str(issue) if issue is not None else str(run_id)
         cmd = self.store.enqueue(

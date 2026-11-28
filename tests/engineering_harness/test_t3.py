@@ -230,6 +230,34 @@ class T3EngineTests(unittest.TestCase):
         self.assertTrue(res_parked["handover_required"])
         self.assertEqual(res_parked["resume_after"], "2026-11-28T01:00:00+00:00")
 
+    def test_engine_create_refuses_to_open_run_when_all_targets_exhausted(self):
+        from scripts.engineering_harness.routing import QuotaParkedError
+
+        caps = capabilities()
+        canon_prov = caps["targets"][0]["provider"]
+        health = {
+            "status": "EXHAUSTED",
+            "providers": {
+                canon_prov: {"status": "EXHAUSTED", "reset_at": "2099-01-01T00:00:00+00:00"},
+                "claude": {"status": "EXHAUSTED", "reset_at": "2099-01-01T00:00:00+00:00"},
+                "codex": {"status": "EXHAUSTED", "reset_at": "2099-01-01T00:00:00+00:00"},
+                "gemini": {"status": "EXHAUSTED", "reset_at": "2099-01-01T00:00:00+00:00"},
+                "copilot": {"status": "EXHAUSTED", "reset_at": "2099-01-01T00:00:00+00:00"},
+            },
+        }
+        before = len(self.store.db.execute("SELECT id FROM runs").fetchall())
+        with self.assertRaises(QuotaParkedError):
+            self.engine.create(
+                self.workspace,
+                "Review PR",
+                self.policy,
+                capabilities=caps,
+                scope="mechanical",
+                health=health,
+            )
+        after = len(self.store.db.execute("SELECT id FROM runs").fetchall())
+        self.assertEqual(before, after)
+
     def test_empty_catalog_without_exhaustion_blocks_run(self):
         registry = json.loads(t3.DEFAULT_REGISTRY.read_text())
         empty_caps = t3.capabilities_from_catalog(registry, {"providers": []}, health=None)

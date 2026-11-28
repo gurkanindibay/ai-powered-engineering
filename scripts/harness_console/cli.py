@@ -239,6 +239,7 @@ def cmd_handover(args: argparse.Namespace, service: ConsoleService) -> int:
         run_id=args.run,
         reason=args.reason,
         pin=not args.no_pin,
+        allow_exhausted=getattr(args, "allow_exhausted", False),
         actor=args.actor,
         transport="cli",
     )
@@ -247,9 +248,52 @@ def cmd_handover(args: argparse.Namespace, service: ConsoleService) -> int:
 
 
 def cmd_pin(args: argparse.Namespace, service: ConsoleService) -> int:
-    res = service.pin(to=args.to, issue=args.issue, run_id=args.run, actor=args.actor, transport="cli")
+    res = service.pin(
+        to=args.to,
+        issue=args.issue,
+        run_id=args.run,
+        allow_exhausted=getattr(args, "allow_exhausted", False),
+        actor=args.actor,
+        transport="cli",
+    )
     _emit(res, args.json, f"Pinned ({res['command']['command_id']}): to={args.to}")
     return 0
+
+
+def cmd_preflight(args: argparse.Namespace, service: ConsoleService) -> int:
+    res = service.preflight_dispatch(
+        provider=args.provider,
+        model=args.model,
+        role=args.role,
+        tier=args.tier,
+        live=args.live,
+        force_probe=args.force_probe,
+        ttl_seconds=args.probe_ttl,
+    )
+    fb = res.get("fallback")
+    fb_str = f"{fb['provider']}/{fb['model']}" if fb else "none"
+    summary = f"Preflight [{args.provider or '-'} / {args.model or '-'}]: allowed={res['allowed']} status={res['status']} fallback={fb_str}"
+    _emit(res, args.json, summary)
+    if args.strict and not res["allowed"]:
+        return 1
+    return 0
+
+
+def cmd_probe(args: argparse.Namespace, service: ConsoleService) -> int:
+    res = service.probe_providers(
+        provider=args.provider,
+        model=args.model,
+        force=args.force,
+        use_cache=not args.no_cache,
+        ttl_seconds=args.ttl,
+        timeout_seconds=args.timeout,
+    )
+    lines = [
+        f"  {name:<10} {info['status']:<12} model={info['model']} reason={info.get('reason')}"
+        for name, info in res["providers"].items()
+    ]
+    _emit(res, args.json, "Live Probe Results:\n" + "\n".join(lines))
+    return 0 if res["healthy"] else 1
 
 
 def cmd_unpin(args: argparse.Namespace, service: ConsoleService) -> int:
@@ -439,6 +483,7 @@ def build_parser() -> argparse.ArgumentParser:
     ho.add_argument("--to", required=True, help="target provider or T3 providerInstanceId")
     ho.add_argument("--reason", default="manual")
     ho.add_argument("--no-pin", action="store_true")
+    ho.add_argument("--allow-exhausted", action="store_true")
     ho.set_defaults(func=cmd_handover)
 
     pn = sub.add_parser("pin", help="pin an issue or run to a provider/T3 instance")
@@ -446,7 +491,30 @@ def build_parser() -> argparse.ArgumentParser:
     pn.add_argument("--issue", type=int)
     pn.add_argument("--run")
     pn.add_argument("--to", required=True)
+    pn.add_argument("--allow-exhausted", action="store_true")
     pn.set_defaults(func=cmd_pin)
+
+    pf = sub.add_parser("preflight", help="check provider quota before dispatching a child thread/subagent")
+    add_common(pf)
+    pf.add_argument("--provider")
+    pf.add_argument("--model")
+    pf.add_argument("--role", default="coordinator")
+    pf.add_argument("--tier", default="medium", choices=TIERS)
+    pf.add_argument("--live", action="store_true", help="run live canary probes before checking fallback/routing")
+    pf.add_argument("--force-probe", action="store_true", help="bypass TTL and cooldown cache when --live is set")
+    pf.add_argument("--probe-ttl", type=int, default=300, help="live probe cache TTL seconds (default: 300)")
+    pf.add_argument("--strict", action="store_true", help="exit 1 if requested target is EXHAUSTED or parked")
+    pf.set_defaults(func=cmd_preflight)
+
+    pb = sub.add_parser("probe", help="send a minimal live canary message to verify provider quota (no SQLite)")
+    add_common(pb)
+    pb.add_argument("--provider", help="provider or T3 instance id (default: all configured providers)")
+    pb.add_argument("--model", help="model id when probing a single provider")
+    pb.add_argument("--force", action="store_true", help="bypass JSON TTL cache")
+    pb.add_argument("--no-cache", action="store_true", help="run stateless without reading or writing probe_cache.json")
+    pb.add_argument("--ttl", type=int, default=300, help="cache TTL seconds (default: 300)")
+    pb.add_argument("--timeout", type=float, default=20.0, help="per-probe timeout seconds (default: 20.0)")
+    pb.set_defaults(func=cmd_probe)
 
     upn = sub.add_parser("unpin", help="clear a provider/T3 instance pin")
     add_common(upn, with_actor=True)

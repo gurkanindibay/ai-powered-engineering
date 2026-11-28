@@ -1,0 +1,617 @@
+#!/usr/bin/env python3
+"""Event-driven PR review dispatcher (zero always-on LLM reviewer, zero SQLite).
+
+Replaces the standing idle LLM reviewer wait loop with a 0-token event
+listener inside the harness coordinator:
+
+1. Receives instant review-start triggers from GitHub webhooks
+   (``gh webhook forward`` via ``pr_review_watch``), a local HTTP trigger
+   endpoint (``POST /webhook`` or ``POST /trigger``), local JSON event files
+   (``.agents/local/events/review/*.json``), or an explicit one-shot
+   ``review-event`` invocation (e.g., immediately after ``gh pr ready``).
+2. Evaluates ``pr_review_queue.build_queue`` (round semantics: non-draft,
+   finished CI, sent for review since ``local-reviewer-agent[bot]``'s last
+   review) and skips red-CI heads unless overridden.
+3. Runs the SQLite-free live canary probe (``token_tracker.probe``) before
+   selecting a reviewer so EXHAUSTED providers (e.g., Claude Opus at weekly
+   limit) are never opened; falls back to the highest-priority healthy target
+   or parks (``parked_awaiting_quota``) cleanly.
+4. Deduplicates dispatches per ``(pr_number, head[:12], ci)`` in a ``0600``
+   JSON state file so each review round triggers at most once.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import time
+from typing import Any, Callable
+import uuid
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+if str(REPO_ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+
+import pr_review_queue as queue_tool  # noqa: E402
+import pr_review_watch as watch_tool  # noqa: E402
+from scripts.engineering_harness import routing, t3  # noqa: E402
+from scripts.token_tracker.probe import (  # noqa: E402
+    DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
+    DEFAULT_PROBE_TTL_SECONDS,
+    ProbeRunner,
+    apply_probe_results,
+    deactivate_probe,
+    detection_window_state,
+    probe_all_providers,
+    touch_probe_activity,
+    write_json_0600,
+)
+
+DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launchers.json"
+
+Gh = queue_tool.Gh
+Spawner = Callable[[list[str], str], tuple[int, str, str]]
+
+
+def round_key(entry: dict[str, Any]) -> str:
+    anchor = entry.get("submitted_at") or entry.get("reviewed_at") or ""
+    reason = str(entry.get("reason") or "new")
+    return f"{int(entry['number'])}@{str(entry['head'])[:12]}:{entry.get('ci') or 'none'}:{reason}:{anchor}"
+
+
+def default_state_path(local_root: Path) -> Path:
+    return local_root / "review_dispatch_state.json"
+
+
+def default_events_dir(local_root: Path) -> Path:
+    return local_root / "events" / "review"
+
+
+def default_dispatch_dir(local_root: Path) -> Path:
+    return local_root / "dispatch" / "review"
+
+
+def default_activity_path(local_root: Path) -> Path:
+    return local_root / "probe_activity.json"
+
+
+def load_dispatch_state(state_path: Path) -> dict[str, dict[str, Any]]:
+    if not state_path.is_file():
+        return {}
+    try:
+        data = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    dispatches = data.get("dispatches") if isinstance(data, dict) else None
+    return dict(dispatches) if isinstance(dispatches, dict) else {}
+
+
+def record_dispatch_state(state_path: Path, key: str, record: dict[str, Any]) -> None:
+    current = load_dispatch_state(state_path)
+    current[key] = record
+    write_json_0600(state_path, {"schema_version": 1, "dispatches": current})
+
+
+def build_review_prompt(entry: dict[str, Any], repo: str, *, bot_login: str = queue_tool.BOT_LOGIN) -> str:
+    num = int(entry["number"])
+    head = str(entry["head"])
+    reason = str(entry.get("reason") or "new")
+    ci = str(entry.get("ci") or "unknown")
+    title = str(entry.get("title") or "").strip()
+    return (
+        f"You are the independent PR Reviewer acting strictly as {bot_login} "
+        f"(AGENTS.md rule 14, .agents/rules/pr-review-bot.md).\n\n"
+        f"Repository: {repo}\n"
+        f"Pull Request: #{num} ({title})\n"
+        f"Head Commit: {head}\n"
+        f"Round Reason: {reason} | CI State: {ci}\n\n"
+        f"1. Verify `python3 scripts/review_bot.py whoami` succeeds.\n"
+        f"2. Inspect PR #{num} diff, checks, and acceptance criteria.\n"
+        f"3. Write your review to a temp file outside git and post exactly one review pinned to {head}:\n"
+        f"   python3 scripts/review_bot.py review {num} --event APPROVE|REQUEST_CHANGES|COMMENT "
+        f"--body-file /tmp/pr-{num}-review.md --commit {head}\n"
+    )
+
+
+def select_reviewer_target(
+    health: dict[str, Any],
+    registry: dict[str, Any],
+    *,
+    catalog: dict[str, Any] | None = None,
+    role: str = "coordinator",
+    tier: str = "critical",
+) -> dict[str, Any]:
+    """Select the highest-priority healthy qualified reviewer or raise QuotaParkedError."""
+    if isinstance(catalog, dict):
+        caps = t3.capabilities_from_catalog(registry, catalog, health=health)
+        if caps.get("handover_required") and not caps.get("targets"):
+            exhausted = caps.get("exhausted_providers") or []
+            raise routing.QuotaParkedError(
+                f"PARKED_AWAITING_QUOTA: All qualified targets are exhausted ({exhausted})",
+                resume_after=caps.get("resume_after"),
+                exhausted_providers=exhausted,
+            )
+    else:
+        caps = {"schema_version": 1, "targets": t3.validate_registry(registry)}
+    chosen = routing.route(caps, role, tier, health=health)
+    return t3.with_tier_options(chosen, tier)
+
+
+def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
+    completed = subprocess.run(argv, capture_output=True, text=True, timeout=600, check=False)
+    return completed.returncode, completed.stdout or "", completed.stderr or ""
+
+
+def _build_cli_argv(launchers: dict[str, Any], canon_provider: str, model: str, prompt: str) -> list[str] | None:
+    entry = (launchers.get("launchers") or launchers).get(canon_provider)
+    if not isinstance(entry, dict) or not isinstance(entry.get("argv"), list):
+        return None
+    subs = {"prompt": prompt, "model": model, "effort": "high"}
+    return [str(tok).format(**subs) for tok in entry["argv"]]
+
+
+def dispatch_review_round(
+    entry: dict[str, Any],
+    *,
+    repo: str,
+    local_root: Path,
+    registry: dict[str, Any],
+    launchers: dict[str, Any],
+    base_health: dict[str, Any] | None = None,
+    catalog: dict[str, Any] | None = None,
+    transport: str = "auto",
+    live_probe: bool = True,
+    force_probe: bool = False,
+    ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
+    idle_timeout_seconds: int | None = None,
+    activate: bool = False,
+    launchers_path: Path | None = None,
+    probe_runner: ProbeRunner | None = None,
+    spawner: Spawner | None = None,
+    dry_run: bool = False,
+    allow_failed_ci: bool = False,
+) -> dict[str, Any]:
+    """Probe providers, verify non-exhaustion, and dispatch one reviewer round."""
+    num = int(entry["number"])
+    head = str(entry["head"])
+    ci = str(entry.get("ci") or "none")
+    key = round_key(entry)
+
+    if ci == "failed" and not allow_failed_ci:
+        return {"pr": num, "head": head, "ci": ci, "status": "waiting_green_ci"}
+
+    state_path = default_state_path(local_root)
+    if key in load_dispatch_state(state_path):
+        return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
+
+    probe_cache = local_root / "probe_cache.json"
+    activity_path = default_activity_path(local_root)
+    probe_results: dict[str, Any] | None = None
+    if live_probe:
+        probe_results = probe_all_providers(
+            launchers_path=launchers_path or DEFAULT_LAUNCHERS_PATH,
+            cache_path=probe_cache,
+            activity_path=activity_path,
+            idle_timeout_seconds=idle_timeout_seconds,
+            activate=activate,
+            ttl_seconds=ttl_seconds,
+            force=force_probe,
+            runner=probe_runner,
+        )
+        if probe_results and any(info.get("status") == "DORMANT" for info in probe_results.values()):
+            return {"pr": num, "head": head, "ci": ci, "status": "dormant_inactive"}
+    effective_health = apply_probe_results(
+        base_health or {"status": "HEALTHY", "providers": {}},
+        probe_results,
+        cache_path=probe_cache,
+    )
+
+    try:
+        target = select_reviewer_target(effective_health, registry, catalog=catalog)
+    except routing.QuotaParkedError as exc:
+        return {
+            "pr": num,
+            "head": head,
+            "ci": ci,
+            "status": "parked_awaiting_quota",
+            "resume_after": exc.resume_after,
+            "exhausted_providers": exc.exhausted_providers,
+        }
+
+    canon = routing.canonical_provider(target)
+    model = str(target["model"])
+    prompt = build_review_prompt(entry, repo)
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    cli_argv = _build_cli_argv(launchers, canon, model, prompt)
+    use_t3_payload = transport == "t3" or (transport == "auto" and isinstance(catalog, dict) and cli_argv is None)
+
+    if dry_run:
+        return {
+            "pr": num,
+            "head": head,
+            "ci": ci,
+            "status": "dry_run",
+            "provider": target.get("provider"),
+            "canonical_provider": canon,
+            "model": model,
+            "transport": "t3" if use_t3_payload else "cli",
+        }
+
+    if use_t3_payload or cli_argv is None:
+        payload_path = default_dispatch_dir(local_root) / f"pr-{num}-{head[:12]}.json"
+        payload = {
+            "schema_version": 1,
+            "kind": "pr_review",
+            "repo": repo,
+            "pr": num,
+            "head": head,
+            "ci": ci,
+            "reason": entry.get("reason"),
+            "provider": target.get("provider"),
+            "canonical_provider": canon,
+            "model": model,
+            "options": target.get("selected_options", {}),
+            "prompt": prompt,
+            "dispatched_at": now_iso,
+        }
+        write_json_0600(payload_path, payload)
+        record = {
+            "pr": num,
+            "head": head,
+            "ci": ci,
+            "status": "dispatched",
+            "transport": "t3_payload",
+            "provider": target.get("provider"),
+            "canonical_provider": canon,
+            "model": model,
+            "payload_path": str(payload_path),
+            "dispatched_at": now_iso,
+        }
+        record_dispatch_state(state_path, key, record)
+        return record
+
+    exec_spawner = spawner or _default_spawner
+    rc, out, err = exec_spawner(cli_argv, prompt)
+    record = {
+        "pr": num,
+        "head": head,
+        "ci": ci,
+        "status": "dispatched" if rc == 0 else "failed",
+        "transport": "cli",
+        "provider": canon,
+        "model": model,
+        "returncode": rc,
+        "detail": (out or err).strip()[:240],
+        "dispatched_at": now_iso,
+    }
+    if rc == 0:
+        record_dispatch_state(state_path, key, record)
+    return record
+
+
+def consume_local_events(events_dir: Path) -> list[dict[str, Any]]:
+    """Consume and archive local JSON review-trigger event files."""
+    if not events_dir.is_dir():
+        return []
+    consumed: list[dict[str, Any]] = []
+    done_dir = events_dir / "processed"
+    for path in sorted(events_dir.glob("*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            payload = {"raw_path": str(path)}
+        consumed.append(payload if isinstance(payload, dict) else {"value": payload})
+        done_dir.mkdir(parents=True, exist_ok=True)
+        path.replace(done_dir / f"{path.stem}-{uuid.uuid4().hex[:6]}.json")
+    return consumed
+
+
+def emit_local_review_event(
+    events_dir: Path,
+    *,
+    pr: int | None = None,
+    reason: str = "ready_for_review",
+    activity_path: Path | None = None,
+) -> Path:
+    """Drop a lightweight JSON review event file and activate token detection."""
+    events_dir.mkdir(parents=True, exist_ok=True)
+    touch_probe_activity(activity_path, active=True, reason=f"emit:{reason}")
+    name = f"pr-{pr or 'all'}-{uuid.uuid4().hex[:8]}.json"
+    target = events_dir / name
+    write_json_0600(
+        target,
+        {
+            "schema_version": 1,
+            "event": reason,
+            "pr": pr,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+    return target
+
+
+def activate_review_flow(local_root: Path, *, reason: str = "manual_activate") -> dict[str, Any]:
+    """Explicitly start/resume token expiration detection and event review dispatch."""
+    return touch_probe_activity(default_activity_path(local_root), active=True, reason=reason)
+
+
+def deactivate_review_flow(local_root: Path, *, reason: str = "manual_deactivate") -> dict[str, Any]:
+    """Pause/stop token expiration detection until reactivated."""
+    return deactivate_probe(default_activity_path(local_root), reason=reason)
+
+
+def process_review_events(
+    *,
+    repo: str,
+    local_root: Path,
+    gh: Gh = queue_tool.run_gh,
+    registry: dict[str, Any],
+    launchers: dict[str, Any],
+    base_health: dict[str, Any] | None = None,
+    catalog: dict[str, Any] | None = None,
+    pr_number: int | None = None,
+    bot_login: str = queue_tool.BOT_LOGIN,
+    skip_authors: set[str] | None = None,
+    any_change: bool = False,
+    limit: int = 100,
+    transport: str = "auto",
+    live_probe: bool = True,
+    force_probe: bool = False,
+    ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
+    idle_timeout_seconds: int | None = None,
+    activate: bool = False,
+    launchers_path: Path | None = None,
+    probe_runner: ProbeRunner | None = None,
+    spawner: Spawner | None = None,
+    dry_run: bool = False,
+    allow_failed_ci: bool = False,
+) -> dict[str, Any]:
+    """Process one event cycle: consume local events, query ready PRs, probe & dispatch."""
+    local_events = consume_local_events(default_events_dir(local_root))
+    activity_path = default_activity_path(local_root)
+    if activate or local_events:
+        touch_probe_activity(activity_path, active=True, reason="review_event")
+    if idle_timeout_seconds is not None and not force_probe:
+        win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
+        if win["dormant"]:
+            return {
+                "schema_version": 1,
+                "repo": repo,
+                "local_events_consumed": len(local_events),
+                "ready_count": 0,
+                "dispatched": [],
+                "parked": 0,
+                "failed": 0,
+                "dormant": True,
+                "reason": win["reason"],
+            }
+    scoped = watch_tool.scoped_gh(gh, repo)
+    queue = queue_tool.build_queue(
+        scoped,
+        bot_login=bot_login,
+        skip_authors=skip_authors or set(),
+        limit=limit,
+        any_change=any_change,
+    )
+    ready = queue["ready"]
+    if pr_number is not None:
+        ready = [entry for entry in ready if int(entry["number"]) == pr_number]
+
+    dispatched: list[dict[str, Any]] = []
+    parked = 0
+    failed = 0
+    for entry in ready:
+        res = dispatch_review_round(
+            entry,
+            repo=repo,
+            local_root=local_root,
+            registry=registry,
+            launchers=launchers,
+            base_health=base_health,
+            catalog=catalog,
+            transport=transport,
+            live_probe=live_probe,
+            force_probe=force_probe,
+            ttl_seconds=ttl_seconds,
+            idle_timeout_seconds=idle_timeout_seconds,
+            activate=False,
+            launchers_path=launchers_path,
+            probe_runner=probe_runner,
+            spawner=spawner,
+            dry_run=dry_run,
+            allow_failed_ci=allow_failed_ci,
+        )
+        dispatched.append(res)
+        if res.get("status") == "parked_awaiting_quota":
+            parked += 1
+        elif res.get("status") == "failed":
+            failed += 1
+
+    return {
+        "schema_version": 1,
+        "repo": repo,
+        "local_events_consumed": len(local_events),
+        "ready_count": len(ready),
+        "dispatched": dispatched,
+        "parked": parked,
+        "failed": failed,
+        "dormant": False,
+    }
+
+
+class ReviewEventListener:
+    """Local HTTP + dropbox listener triggering review dispatches instantaneously."""
+
+    def __init__(self, *, host: str = "127.0.0.1", port: int = 0, events_dir: Path | None = None) -> None:
+        self.signal = threading.Event()
+        self.events_dir = events_dir
+        self.last_payload: dict[str, Any] | None = None
+        parent = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                length = min(int(self.headers.get("Content-Length") or 0), 1 << 20)
+                raw = self.rfile.read(length) if length > 0 else b""
+                try:
+                    parsed = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+                except (UnicodeDecodeError, ValueError):
+                    parsed = {}
+                if isinstance(parsed, dict):
+                    parent.last_payload = parsed
+                self.send_response(202)
+                self.end_headers()
+                parent.signal.set()
+
+            def log_message(self, *args: Any) -> None:
+                return
+
+        self.server = ThreadingHTTPServer((host, port), _Handler)
+        self.url = f"http://{host}:{self.server.server_address[1]}/webhook"
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def start(self) -> "ReviewEventListener":
+        self.thread.start()
+        return self
+
+    def wait(self, timeout: float) -> bool:
+        deadline = time.monotonic() + max(timeout, 0.0)
+        while True:
+            if self.events_dir is not None and any(self.events_dir.glob("*.json")):
+                return True
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            if self.signal.wait(min(left, 1.0)):
+                self.signal.clear()
+                return True
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def serve_review_events(
+    *,
+    repo: str,
+    local_root: Path,
+    health_loader: Callable[[], dict[str, Any]],
+    registry: dict[str, Any],
+    launchers: dict[str, Any],
+    catalog: dict[str, Any] | None = None,
+    gh: Gh = queue_tool.run_gh,
+    source: str = "auto",
+    listen_host: str = "127.0.0.1",
+    listen_port: int = 0,
+    recheck_seconds: float = 900.0,
+    debounce_seconds: float = 3.0,
+    idle_timeout_seconds: int = DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
+    activate: bool = False,
+    max_passes: int = 0,
+    once: bool = False,
+    transport: str = "auto",
+    live_probe: bool = True,
+    launchers_path: Path | None = None,
+    probe_runner: ProbeRunner | None = None,
+    spawner: Spawner | None = None,
+    dry_run: bool = False,
+    allow_failed_ci: bool = False,
+    emit: Callable[[dict[str, Any]], None] | None = None,
+) -> int:
+    """0-token event-driven daemon: stops after inactivity and restarts on activation."""
+    events_dir = default_events_dir(local_root)
+    activity_path = default_activity_path(local_root)
+    if activate:
+        touch_probe_activity(activity_path, active=True, reason="serve_activate")
+    elif idle_timeout_seconds > 0 and not activity_path.is_file():
+        touch_probe_activity(activity_path, active=True, reason="serve_start")
+    listener: ReviewEventListener | None = None
+    forwarder: watch_tool.Forwarder | None = None
+    passes = 1 if once else max_passes
+    completed = 0
+    total_parked = 0
+
+    def _check_forwarder() -> str | None:
+        nonlocal forwarder
+        if forwarder is None:
+            return None
+        code = forwarder.poll()
+        if code is None:
+            return None
+        detail = forwarder.last_output() or "no output"
+        forwarder = None
+        if source == "webhook":
+            raise RuntimeError(f"gh webhook forward exited ({code}): {detail}")
+        return f"webhook forwarder exited ({code}): {detail}; using local events"
+
+    try:
+        if not once:
+            listener = ReviewEventListener(host=listen_host, port=listen_port, events_dir=events_dir).start()
+            if source in ("auto", "webhook") and watch_tool.webhook_available():
+                forwarder = watch_tool.Forwarder(repo, listener.url)
+            elif source == "webhook":
+                raise RuntimeError("gh webhook extension not installed (gh extension install cli/gh-webhook)")
+
+        while True:
+            fallback_note = _check_forwarder()
+            win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
+            if win["dormant"]:
+                if emit is not None:
+                    emit({
+                        "schema_version": 1,
+                        "status": "stopped_inactive",
+                        "reason": win["reason"],
+                        "idle_seconds": win.get("idle_seconds"),
+                        "pass": completed,
+                    })
+                break
+
+            completed += 1
+            result = process_review_events(
+                repo=repo,
+                local_root=local_root,
+                gh=gh,
+                registry=registry,
+                launchers=launchers,
+                base_health=health_loader(),
+                catalog=catalog,
+                transport=transport,
+                live_probe=live_probe,
+                idle_timeout_seconds=idle_timeout_seconds,
+                launchers_path=launchers_path,
+                probe_runner=probe_runner,
+                spawner=spawner,
+                dry_run=dry_run,
+                allow_failed_ci=allow_failed_ci,
+            )
+            result["pass"] = completed
+            result["source"] = "webhook" if forwarder is not None else "local_event"
+            if fallback_note:
+                result["webhook_fallback"] = fallback_note
+            if emit is not None:
+                emit(result)
+            total_parked += int(result["parked"])
+            if passes and completed >= passes:
+                break
+            assert listener is not None
+            wait_cap = recheck_seconds if idle_timeout_seconds <= 0 else min(recheck_seconds, float(idle_timeout_seconds))
+            woke = listener.wait(max(wait_cap, 0.05))
+            _check_forwarder()
+            if woke:
+                touch_probe_activity(activity_path, active=True, reason="incoming_event")
+                if debounce_seconds > 0:
+                    time.sleep(debounce_seconds)
+    finally:
+        if forwarder is not None:
+            forwarder.stop()
+        if listener is not None:
+            listener.close()
+
+    return 1 if (once and total_parked > 0) else 0

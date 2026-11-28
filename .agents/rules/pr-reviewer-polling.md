@@ -3,17 +3,34 @@ description: The reviewer agent acts as local-reviewer-agent, watches for PR eve
 trigger: always_on
 ---
 
-# PR Reviewer Watch Loop (All Agents, including Antigravity)
+# Event-Driven PR Reviewer Dispatch (All Agents, including Antigravity)
 
-Operationalizes AGENTS.md rule 16. Applies to an agent running as the reviewer. Builds on rule 14 and [pr-review-bot.md](pr-review-bot.md): every write goes through `python3 scripts/review_bot.py` as **`local-reviewer-agent[bot]`**, never as `gurkanindibay`. If `python3 scripts/review_bot.py whoami` fails, stop and tell the user.
+Operationalizes AGENTS.md rule 16. Applies whenever dispatching or running PR reviews as **`local-reviewer-agent[bot]`** (never as `gurkanindibay`). If `python3 scripts/review_bot.py whoami` fails, stop and tell the user.
 
-Reviews run in rounds: [pr-review-rounds.md](pr-review-rounds.md) defines when you wake. An author's **Ready for review** opens a round and your submitted review closes it.
+Reviews run in rounds: [pr-review-rounds.md](pr-review-rounds.md) defines when a round opens. An author's **Ready for review** (with finished green CI) triggers a review event, and one submitted review closes the round.
 
-Pair rule for authors: [pr-author-followup.md](pr-author-followup.md), which polls for your review and merges after your approval.
+Pair rule for authors: [pr-author-followup.md](pr-author-followup.md), which watches for your review and merges after approval.
 
-## The loop
+## Event-driven dispatch (primary, 0-token coordinator)
 
-The harness starts the Python watcher as a background process and resumes the reviewer on exit. The process holds the GitHub connection or polls GitHub while the model is idle:
+Instead of keeping an LLM reviewer session parked idle on a poll loop, run the 0-token coordinator dispatcher (`scripts/harness_coordinator.py` + `scripts/review_dispatcher.py`):
+
+```bash
+python3 scripts/harness_coordinator.py review-serve --source webhook --json   # blocks on GitHub webhooks + local HTTP/dropbox triggers (0 LLM tokens while waiting)
+python3 scripts/harness_coordinator.py review-event --pr 560 --json           # immediate one-shot event handling + live quota probe
+python3 scripts/harness_coordinator.py review-emit --pr 560 --json            # emit a local review-ready event file to wake review-serve
+```
+
+How each event works:
+
+1. **Instant wake-up:** `gh webhook forward` relays GitHub PR/check/review events to `ReviewEventListener`, and authors/automation can also trigger immediately via `review-emit` or HTTP `POST /trigger` (zero model calls while idle).
+2. **Inactivity auto-stop & reactivation:** token expiration detection + `review-serve` automatically pause/stop after `--idle-timeout` seconds of inactivity (default `1800`s, returning `DORMANT` / `stopped_inactive` with zero ongoing probes) and start/resume immediately on any activation (`review-activate`, `review-emit`, `review-event`, `probe --activate`, `heartbeat`, or HTTP webhook/trigger).
+3. **Quota gate (live canary probe):** before spawning any reviewer, the dispatcher probes candidates without SQLite (`scripts/token_tracker/probe.py`, cached in `probe_cache.json`). Exhausted providers (for example Claude Opus at weekly limit) are skipped, routing to the highest-priority healthy reviewer or parking (`parked_awaiting_quota`).
+4. **Round deduplication:** dispatches are recorded by `(pr_number, head[:12], ci)` in `.agents/local/review_dispatch_state.json`, so each round dispatches at most once; red CI heads wait until green (`waiting_green_ci`).
+
+## Standalone watcher (legacy / manual sessions)
+
+A standalone interactive reviewer session can still block on `pr_review_watch.py`:
 
 ```bash
 python3 scripts/pr_review_watch.py --json                      # blocks; exits 0 with the ready PRs
@@ -67,7 +84,7 @@ If a wake-up turns out to need nothing (the PR changed again meanwhile), restart
    | Fine, with small non-blocking notes (naming, comment wording, nits) | `APPROVE`, list the notes under "Minor notes". The author fixes them and merges without another round |
    | Fine | `APPROVE` with a short "Approved" body naming what was verified |
 
-   When a subagent is delegated to fix a review finding, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly. The review itself stays on Opus.
+   When a subagent is delegated to fix a review finding, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly. The review itself uses Opus when Claude has remaining quota; before opening any reviewer session, run `python3 scripts/harness_console.py preflight --live --provider claude --model claude-opus-5-5 --role coordinator --tier critical --strict --json`, and if Claude is `EXHAUSTED`, never open a reviewer on Claude — route to the healthy `fallback` returned by preflight (or wait until quota recovers if parked).
 
    ```bash
    python3 scripts/review_bot.py review <n> --event APPROVE --body-file review.md --commit <sha>

@@ -7,11 +7,11 @@ import sqlite3
 from pathlib import Path
 import sys
 
-from . import t3
+from . import leases, t3
 from .contracts import canonical, validate_policy
 from .engine import Engine
 from .evaluation import evaluate
-from .routing import HarnessError, ROLES, TIERS, plan
+from .routing import HarnessError, QuotaParkedError, ROLES, TIERS, plan
 from .store import Store, TERMINAL
 
 
@@ -20,6 +20,41 @@ def read_json(path: Path):
         return json.loads(path.read_text())
     except (OSError, ValueError) as exc:
         raise HarnessError(f"Unable to read JSON: {path}") from exc
+
+
+def _resolve_cli_health(args: argparse.Namespace) -> dict | None:
+    """Load Track B provider health from --health, --ledger, token_ledger, and live probe cache."""
+    if getattr(args, "ignore_health", False):
+        return None
+    from scripts.token_tracker.probe import apply_probe_results, read_probe_cache
+
+    probe_cache = leases.default_root().parent / "probe_cache.json"
+    health_path = getattr(args, "health", None)
+    if health_path is not None:
+        return read_json(health_path)
+    ledger_path = getattr(args, "ledger", None)
+    explicit_ledger = ledger_path is not None
+    if ledger_path is None:
+        candidate = leases.default_root().parent / "token_ledger.sqlite3"
+        if not candidate.is_file():
+            if read_probe_cache(probe_cache):
+                return apply_probe_results({"status": "HEALTHY", "providers": {}}, cache_path=probe_cache)
+            return None
+        ledger_path = candidate
+    elif not Path(ledger_path).is_file():
+        raise HarnessError(f"Unable to read token ledger: {ledger_path}")
+    try:
+        from scripts.token_tracker.ledger import TokenLedger
+        ledger = TokenLedger(db_path=ledger_path)
+        try:
+            health = ledger.get_health()
+        finally:
+            ledger.close()
+        return apply_probe_results(health, cache_path=probe_cache)
+    except Exception as exc:
+        if explicit_ledger:
+            raise HarnessError(f"Unable to load provider health from {ledger_path}: {exc}") from exc
+        return None
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -40,6 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--capabilities", type=Path, help="Offline capabilities snapshot; execution always revalidates live capabilities")
         p.add_argument("--t3-catalog", type=Path, help="Saved T3 orchestrator_capabilities result; routes stages to T3 child-agent models")
         p.add_argument("--t3-registry", type=Path, default=t3.DEFAULT_REGISTRY, help="Operator T3 role/tier model registry")
+        p.add_argument("--health", type=Path, default=None, help="Optional Track B provider_health JSON (from token_tracker.py health --json)")
+        p.add_argument("--ledger", type=Path, default=None, help="Optional token_ledger.sqlite3 path for provider health checks")
+        p.add_argument("--ignore-health", action="store_true", help="Skip local provider quota health lookup")
         if command == "create":
             p.add_argument("--policy", type=Path, required=True, help="Trusted operator policy outside worker control")
             p.add_argument("--repository", type=Path, default=Path.cwd())
@@ -55,6 +93,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--catalog", type=Path, required=True, help="Fresh T3 orchestrator_capabilities result")
     p.add_argument("--registry", type=Path, default=t3.DEFAULT_REGISTRY)
     p.add_argument("--health", type=Path, default=None, help="Optional Track B provider_health JSON (from token_tracker.py health --json)")
+    p.add_argument("--ledger", type=Path, default=None, help="Optional token_ledger.sqlite3 path for provider health checks")
+    p.add_argument("--ignore-health", action="store_true", help="Skip local provider quota health lookup")
     p = sub.add_parser("t3-submit", help="Record a T3 child's final message for a claimed attempt")
     p.add_argument("run_id")
     p.add_argument("attempt_id")
@@ -80,19 +120,33 @@ def main(argv=None) -> int:
         if args.command in ("plan", "create"):
             if args.capabilities and args.t3_catalog:
                 raise HarnessError("Use either --capabilities or --t3-catalog")
+            health_data = _resolve_cli_health(args)
             capabilities = read_json(args.capabilities) if args.capabilities else None
             if args.t3_catalog:
-                capabilities = t3.capabilities_from_catalog(read_json(args.t3_registry), read_json(args.t3_catalog))
+                capabilities = t3.capabilities_from_catalog(
+                    read_json(args.t3_registry), read_json(args.t3_catalog), health=health_data
+                )
             options = dict(files_count=args.files, financial=args.financial, schema=args.schema,
                            auth=args.auth, requested=args.complexity, roles=args.roles, scope=args.scope,
-                           capabilities=capabilities)
+                           capabilities=capabilities, health=health_data)
             if args.command == "plan":
-                value = plan(args.task, **options)
-                if args.t3_catalog:
-                    for stage in value["stages"]:
-                        target = t3.with_tier_options(stage["target"], value["complexity"])
-                        stage["target"] = {"providerInstanceId": target["provider"], "model": target["model"],
-                                           "options": target["selected_options"]}
+                if isinstance(capabilities, dict) and capabilities.get("handover_required") and not capabilities.get("targets"):
+                    value = {
+                        "schema_version": 1,
+                        "task": args.task.strip(),
+                        "status": "PARKED_AWAITING_QUOTA",
+                        "execution_ready": False,
+                        "resume_after": capabilities.get("resume_after"),
+                        "exhausted_providers": capabilities.get("exhausted_providers", []),
+                        "stages": [],
+                    }
+                else:
+                    value = plan(args.task, **options)
+                    if args.t3_catalog and value.get("status") != "PARKED_AWAITING_QUOTA":
+                        for stage in value["stages"]:
+                            target = t3.with_tier_options(stage["target"], value["complexity"])
+                            stage["target"] = {"providerInstanceId": target["provider"], "model": target["model"],
+                                               "options": target["selected_options"]}
             else:
                 policy = validate_policy(read_json(args.policy))
                 store = Store(args.state)
@@ -123,7 +177,7 @@ def main(argv=None) -> int:
             elif args.command == "captures":
                 value = engine.captures(args.run_id, args.output)
             elif args.command == "t3-dispatch":
-                health_data = read_json(args.health) if args.health else None
+                health_data = _resolve_cli_health(args)
                 capabilities = t3.capabilities_from_catalog(read_json(args.registry), read_json(args.catalog), health=health_data)
                 value = engine.t3_dispatch(args.run_id, capabilities, health=health_data)
             elif args.command == "t3-submit":
@@ -144,9 +198,15 @@ def main(argv=None) -> int:
             print(json.dumps(value, indent=2))
         else:
             print(value)
-        if isinstance(value, dict) and (value.get("status") in {"BLOCKED", "FAILED", "TIMED_OUT", "CANCELLED"} or value.get("valid") is False or value.get("under_classified", 0) > 0 or ("matched" in value and value["matched"] != value["sample_size"])):
+        if isinstance(value, dict) and (value.get("status") in {"BLOCKED", "FAILED", "TIMED_OUT", "CANCELLED", "PARKED_AWAITING_QUOTA", "HANDOVER_REQUIRED"} or value.get("valid") is False or value.get("under_classified", 0) > 0 or ("matched" in value and value["matched"] != value["sample_size"])):
             return 1
         return 0
+    except QuotaParkedError as exc:
+        if args.json:
+            print(json.dumps({"status": exc.status, "error": str(exc), "resume_after": exc.resume_after, "exhausted_providers": exc.exhausted_providers}, indent=2))
+        else:
+            print(f"Error: {exc}", file=sys.stderr)
+        return 1
     except (HarnessError, OSError, sqlite3.Error) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2

@@ -1,0 +1,531 @@
+"""Live canary probe for verifying provider quota and responsiveness.
+
+Sends a minimal non-interactive prompt via the CLI templates configured in
+``config/engineering-harness/launchers.json`` to verify whether a provider/model
+still accepts requests. Uses no SQLite database; optional caching uses a small
+local JSON file (0600) or runs completely statelessly when ``cache_path=None``.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from typing import Any, Callable, Dict, List, Optional, Tuple
+import uuid
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launchers.json"
+
+RATE_LIMIT_RE = re.compile(
+    r"hit your (?:\w+ )?limit|rate[_ ]limit(?:_error)?|quota(?: has been)? exceeded|"
+    r"insufficient[_ ]quota|too many requests|credit balance is too low|"
+    r"(?:status[: ]*|\bhttp )429\b",
+    re.IGNORECASE,
+)
+
+DEFAULT_PROBE_MODELS: Dict[str, str] = {
+    "claude": "claude-haiku-5-5",
+    "codex": "gpt-6.1-sol",
+    "gemini": "gemini-3.8-flash",
+    "copilot": "deepseek-chat",
+}
+
+DEFAULT_PROBE_PROMPT = "Reply with OK"
+DEFAULT_PROBE_TTL_SECONDS = 300
+DEFAULT_PROBE_TIMEOUT_SECONDS = 20.0
+DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS = 1800
+CACHE_FRESHNESS_SECONDS = 3600
+
+ProbeRunner = Callable[[List[str], float], Tuple[int, str, str]]
+
+
+def default_probe_cache_path() -> Path:
+    return REPO_ROOT / ".agents" / "local" / "probe_cache.json"
+
+
+def default_probe_activity_path() -> Path:
+    return REPO_ROOT / ".agents" / "local" / "probe_activity.json"
+
+
+def write_json_0600(path: Path, payload: Dict[str, Any]) -> None:
+    """Atomically write JSON with a unique 0600 temp file (zero SQLite)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, sort_keys=True)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def read_probe_activity(activity_path: Optional[Path]) -> Optional[Dict[str, Any]]:
+    if not activity_path or not activity_path.is_file():
+        return None
+    try:
+        data = json.loads(activity_path.read_text(encoding="utf-8"))
+        return dict(data) if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def touch_probe_activity(
+    activity_path: Optional[Path],
+    *,
+    active: bool = True,
+    reason: str = "activity",
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Record activation or user/coordinator activity so detection stays awake."""
+    ts = (now or datetime.now(timezone.utc)).isoformat()
+    payload: Dict[str, Any] = {
+        "schema_version": 1,
+        "active": bool(active),
+        "last_activity_at": ts,
+        "reason": reason,
+    }
+    if activity_path is not None:
+        write_json_0600(activity_path, payload)
+    return payload
+
+
+def deactivate_probe(
+    activity_path: Optional[Path],
+    *,
+    reason: str = "inactive_timeout",
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Mark token expiration detection dormant until an explicit activation arrives."""
+    existing = read_probe_activity(activity_path) or {}
+    ts = (now or datetime.now(timezone.utc)).isoformat()
+    payload: Dict[str, Any] = {
+        "schema_version": 1,
+        "active": False,
+        "last_activity_at": existing.get("last_activity_at") or ts,
+        "deactivated_at": ts,
+        "reason": reason,
+    }
+    if activity_path is not None:
+        write_json_0600(activity_path, payload)
+    return payload
+
+
+def detection_window_state(
+    activity_path: Optional[Path],
+    *,
+    idle_timeout_seconds: Optional[int] = DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Return whether token expiration detection is currently active or dormant."""
+    current = read_probe_activity(activity_path)
+    if current is None:
+        return {"active": True, "dormant": False, "reason": "no_activity_state"}
+    if current.get("active") is False:
+        return {
+            "active": False,
+            "dormant": True,
+            "reason": str(current.get("reason") or "deactivated"),
+            "last_activity_at": current.get("last_activity_at"),
+        }
+    if idle_timeout_seconds is not None and idle_timeout_seconds > 0:
+        last_dt = _parse_iso_utc(current.get("last_activity_at"))
+        ref_now = now or datetime.now(timezone.utc)
+        if last_dt is not None:
+            idle_sec = (ref_now - last_dt).total_seconds()
+            if idle_sec >= idle_timeout_seconds:
+                deactivate_probe(activity_path, reason="inactive_timeout", now=ref_now)
+                return {
+                    "active": False,
+                    "dormant": True,
+                    "reason": "inactive_timeout",
+                    "idle_seconds": int(idle_sec),
+                    "last_activity_at": current.get("last_activity_at"),
+                }
+            return {
+                "active": True,
+                "dormant": False,
+                "reason": str(current.get("reason") or "active"),
+                "idle_seconds": int(idle_sec),
+                "last_activity_at": current.get("last_activity_at"),
+            }
+    return {"active": True, "dormant": False, "reason": str(current.get("reason") or "active")}
+
+
+def is_quota_error_text(text: str) -> bool:
+    """Return True when CLI output indicates a quota/rate-limit failure."""
+    return bool(text and RATE_LIMIT_RE.search(text))
+
+
+def load_launchers(path: Optional[Path] = None) -> Dict[str, Any]:
+    target = Path(path).resolve() if path else DEFAULT_LAUNCHERS_PATH
+    if not target.is_file():
+        return {}
+    data = json.loads(target.read_text(encoding="utf-8"))
+    launchers = data.get("launchers") if isinstance(data, dict) else None
+    return launchers if isinstance(launchers, dict) else {}
+
+
+def build_probe_argv(
+    provider: str,
+    model: str,
+    *,
+    launchers_path: Optional[Path] = None,
+    prompt: str = DEFAULT_PROBE_PROMPT,
+) -> List[str]:
+    """Render argv for a minimal non-interactive canary probe."""
+    canon = provider.strip().lower()
+    entry = load_launchers(launchers_path).get(canon)
+    if not isinstance(entry, dict) or not isinstance(entry.get("argv"), list):
+        raise ValueError(f"No CLI launcher template configured for provider '{provider}'")
+    substitutions = {"prompt": prompt, "model": model, "effort": "low"}
+    return [str(token).format(**substitutions) for token in entry["argv"]]
+
+
+def _default_runner(argv: List[str], timeout_seconds: float) -> Tuple[int, str, str]:
+    completed = subprocess.run(
+        argv,
+        cwd=tempfile.gettempdir(),
+        capture_output=True,
+        text=True,
+        timeout=timeout_seconds,
+        check=False,
+    )
+    return completed.returncode, completed.stdout or "", completed.stderr or ""
+
+
+def _parse_iso_utc(raw: Optional[str]) -> Optional[datetime]:
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def read_probe_cache(cache_path: Optional[Path]) -> Dict[str, Dict[str, Any]]:
+    """Load cached probe results from JSON without touching any database."""
+    if not cache_path or not cache_path.is_file():
+        return {}
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    providers = data.get("providers") if isinstance(data, dict) else None
+    if not isinstance(providers, dict):
+        return {}
+    return {str(k).lower(): dict(v) for k, v in providers.items() if isinstance(v, dict)}
+
+
+def _write_probe_cache(cache_path: Optional[Path], provider: str, record: Dict[str, Any]) -> None:
+    if not cache_path:
+        return
+    current = read_probe_cache(cache_path)
+    current[provider] = dict(record)
+    write_json_0600(cache_path, {"schema_version": 1, "providers": current})
+
+
+def _extract_payload_errors(payload: dict[str, Any]) -> Tuple[bool, List[str]]:
+    err_obj = payload.get("error")
+    is_err = bool(
+        payload.get("is_error")
+        or err_obj
+        or str(payload.get("type") or "").lower() in ("error", "turn.failed")
+    )
+    if not is_err:
+        return False, []
+    err_bits: List[str] = []
+    for k in ("error", "result", "message"):
+        val = payload.get(k)
+        if isinstance(val, str) and val:
+            err_bits.append(val)
+        elif isinstance(val, dict):
+            msg = val.get("message")
+            if isinstance(msg, str) and msg:
+                err_bits.append(msg)
+    return True, err_bits
+
+
+def _extract_json_error_flag(stdout: str) -> Tuple[bool, str]:
+    """Detect structured JSON or multi-line JSONL error responses even on exit 0."""
+    stripped = stdout.strip()
+    if not stripped.startswith("{"):
+        return False, ""
+    objects: List[dict[str, Any]] = []
+    try:
+        parsed = json.loads(stripped)
+        if isinstance(parsed, dict):
+            objects.append(parsed)
+    except json.JSONDecodeError:
+        for line in stripped.splitlines():
+            part = line.strip()
+            if not part.startswith("{"):
+                continue
+            try:
+                parsed = json.loads(part)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(parsed, dict):
+                objects.append(parsed)
+    all_bits: List[str] = []
+    found_err = False
+    for obj in objects:
+        is_err, bits = _extract_payload_errors(obj)
+        if is_err:
+            found_err = True
+            all_bits.extend(bits)
+    return found_err, " ".join(all_bits)
+
+
+def probe_provider(
+    provider: str,
+    *,
+    model: Optional[str] = None,
+    launchers_path: Optional[Path] = None,
+    cache_path: Optional[Path] = None,
+    activity_path: Optional[Path] = None,
+    idle_timeout_seconds: Optional[int] = None,
+    activate: bool = False,
+    ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
+    force: bool = False,
+    timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
+    runner: Optional[ProbeRunner] = None,
+) -> Dict[str, Any]:
+    """Send a minimal live message to ``provider``; stops after inactivity until activated."""
+    canon = provider.strip().lower()
+    chosen_model = (model or DEFAULT_PROBE_MODELS.get(canon) or "default").strip()
+    now = datetime.now(timezone.utc)
+
+    if activate:
+        touch_probe_activity(activity_path, active=True, reason="explicit_activate", now=now)
+    elif idle_timeout_seconds is not None and not force:
+        win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds, now=now)
+        if win["dormant"]:
+            return {
+                "provider": canon,
+                "model": chosen_model,
+                "status": "DORMANT",
+                "healthy": False,
+                "cached": False,
+                "probed": False,
+                "dormant": True,
+                "reason": win["reason"],
+                "last_activity_at": win.get("last_activity_at"),
+            }
+
+    if not force and cache_path is not None:
+        cached_entry = read_probe_cache(cache_path).get(canon)
+        if cached_entry:
+            snap_status = str(cached_entry.get("status") or "").upper()
+            obs_dt = _parse_iso_utc(cached_entry.get("observed_at"))
+            if (
+                ttl_seconds > 0
+                and obs_dt is not None
+                and (now - obs_dt) < timedelta(seconds=ttl_seconds)
+            ):
+                return {
+                    **cached_entry,
+                    "provider": canon,
+                    "model": chosen_model,
+                    "status": snap_status,
+                    "healthy": snap_status == "HEALTHY",
+                    "cached": True,
+                    "probed": False,
+                    "reason": "ttl_cache",
+                }
+
+    try:
+        argv = build_probe_argv(canon, chosen_model, launchers_path=launchers_path)
+    except ValueError as exc:
+        return {
+            "provider": canon,
+            "model": chosen_model,
+            "status": "UNAVAILABLE",
+            "healthy": False,
+            "cached": False,
+            "probed": False,
+            "reason": "missing_launcher",
+            "detail": str(exc),
+        }
+
+    exec_runner = runner or _default_runner
+    try:
+        returncode, stdout, stderr = exec_runner(argv, timeout_seconds)
+    except FileNotFoundError as exc:
+        return {
+            "provider": canon,
+            "model": chosen_model,
+            "status": "UNAVAILABLE",
+            "healthy": False,
+            "cached": False,
+            "probed": False,
+            "reason": "cli_not_installed",
+            "detail": str(exc),
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "provider": canon,
+            "model": chosen_model,
+            "status": "ERROR",
+            "healthy": False,
+            "cached": False,
+            "probed": True,
+            "reason": "probe_timeout",
+            "detail": f"Timed out after {timeout_seconds}s",
+        }
+
+    combined = "\n".join(part for part in (stdout.strip(), stderr.strip()) if part).strip()
+    json_is_error, json_err_text = _extract_json_error_flag(stdout)
+    error_surface = "\n".join(part for part in (json_err_text.strip(), combined) if part).strip()
+    now_iso = now.isoformat()
+
+    if is_quota_error_text(error_surface):
+        result = {
+            "provider": canon,
+            "model": chosen_model,
+            "status": "EXHAUSTED",
+            "healthy": False,
+            "cached": False,
+            "probed": True,
+            "source": "live_probe",
+            "observed_at": now_iso,
+            "reason": "quota_error",
+            "detail": error_surface[:240],
+        }
+        _write_probe_cache(cache_path, canon, result)
+        return result
+
+    if returncode == 0 and not json_is_error and combined:
+        result = {
+            "provider": canon,
+            "model": chosen_model,
+            "status": "HEALTHY",
+            "healthy": True,
+            "cached": False,
+            "probed": True,
+            "source": "live_probe",
+            "observed_at": now_iso,
+            "reason": "probe_succeeded",
+            "detail": combined[:120],
+        }
+        _write_probe_cache(cache_path, canon, result)
+        return result
+
+    return {
+        "provider": canon,
+        "model": chosen_model,
+        "status": "ERROR",
+        "healthy": False,
+        "cached": False,
+        "probed": True,
+        "source": "live_probe",
+        "observed_at": now_iso,
+        "reason": f"probe_exit_{returncode}" if returncode != 0 else "empty_or_error_response",
+        "detail": error_surface[:240],
+    }
+
+
+def probe_all_providers(
+    *,
+    providers: Optional[List[str]] = None,
+    launchers_path: Optional[Path] = None,
+    cache_path: Optional[Path] = None,
+    activity_path: Optional[Path] = None,
+    idle_timeout_seconds: Optional[int] = None,
+    activate: bool = False,
+    ttl_seconds: int = DEFAULT_PROBE_TTL_SECONDS,
+    force: bool = False,
+    timeout_seconds: float = DEFAULT_PROBE_TIMEOUT_SECONDS,
+    runner: Optional[ProbeRunner] = None,
+) -> Dict[str, Dict[str, Any]]:
+    """Run ``probe_provider`` across all requested or default providers."""
+    targets = providers or list(DEFAULT_PROBE_MODELS.keys())
+    now = datetime.now(timezone.utc)
+    if activate:
+        touch_probe_activity(activity_path, active=True, reason="explicit_activate", now=now)
+    elif idle_timeout_seconds is not None and not force:
+        win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds, now=now)
+        if win["dormant"]:
+            return {
+                p: {
+                    "provider": p,
+                    "model": DEFAULT_PROBE_MODELS.get(p, "default"),
+                    "status": "DORMANT",
+                    "healthy": False,
+                    "cached": False,
+                    "probed": False,
+                    "dormant": True,
+                    "reason": win["reason"],
+                    "last_activity_at": win.get("last_activity_at"),
+                }
+                for p in targets
+            }
+    return {
+        p: probe_provider(
+            p,
+            launchers_path=launchers_path,
+            cache_path=cache_path,
+            activity_path=activity_path,
+            idle_timeout_seconds=None,
+            activate=False,
+            ttl_seconds=ttl_seconds,
+            force=force,
+            timeout_seconds=timeout_seconds,
+            runner=runner,
+        )
+        for p in targets
+    }
+
+
+def apply_probe_results(
+    health: Dict[str, Any],
+    probe_results: Optional[Dict[str, Dict[str, Any]]] = None,
+    *,
+    cache_path: Optional[Path] = None,
+    max_age_seconds: int = CACHE_FRESHNESS_SECONDS,
+) -> Dict[str, Any]:
+    """Merge live probe outcomes (or fresh cached probes) into a health dict in memory."""
+    merged = json.loads(json.dumps(health or {"status": "HEALTHY", "providers": {}}))
+    providers = merged.setdefault("providers", {})
+    source_map: Dict[str, Dict[str, Any]] = {}
+    if cache_path is not None:
+        source_map.update(read_probe_cache(cache_path))
+    if probe_results:
+        source_map.update({str(k).lower(): v for k, v in probe_results.items() if isinstance(v, dict)})
+
+    now = datetime.now(timezone.utc)
+    for name, res in source_map.items():
+        status = str(res.get("status") or "").upper()
+        if status not in ("HEALTHY", "EXHAUSTED"):
+            continue
+        obs_dt = _parse_iso_utc(res.get("observed_at"))
+        if obs_dt is not None and max_age_seconds > 0 and (now - obs_dt) > timedelta(seconds=max_age_seconds):
+            continue
+        entry = providers.setdefault(name, {"status": status, "burn": {}})
+        # Preserve hard monetary spend exhaustion (e.g. copilot API USD budget cap)
+        if status == "HEALTHY" and name == "copilot" and entry.get("status") == "EXHAUSTED":
+            continue
+        entry["status"] = status
+        entry["probe_observed_at"] = res.get("observed_at")
+        entry["probe_reason"] = res.get("reason")
+
+    statuses = {str(info.get("status", "HEALTHY")).upper() for info in providers.values() if isinstance(info, dict)}
+    if "EXHAUSTED" in statuses:
+        merged["status"] = "EXHAUSTED"
+    elif "THROTTLED" in statuses:
+        merged["status"] = "THROTTLED"
+    else:
+        merged["status"] = "HEALTHY"
+    return merged
