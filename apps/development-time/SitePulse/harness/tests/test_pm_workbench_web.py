@@ -1020,6 +1020,55 @@ class BugBundleEndpointTests(unittest.TestCase):
         self.assertNotIn("Mehmet", markdown)
 
 
+class SaasSessionCachingTests(unittest.TestCase):
+    """WorkbenchService caches SaaS login tokens and re-authenticates once on 401."""
+
+    def test_ensure_saas_session_caches_and_retries_after_401(self) -> None:
+        login_calls: list[tuple[str, str]] = []
+        seed_tokens: list[str | None] = []
+        seed_clock_flags: list[bool | None] = []
+
+        class FakeApiClient:
+            def __init__(self, base_url: str = "") -> None:
+                self.base_url = base_url
+
+            def login(self, email: str, password: str) -> dict[str, Any]:
+                login_calls.append((email, password))
+                return {"token": f"tok-{len(login_calls)}", "user": {"must_change_password": False}}
+
+            def reload_state(self) -> dict[str, Any]:
+                return {}
+
+        class FakePsqlRunner:
+            def __init__(self, db_name: str = "sitepulse") -> None:
+                self.db_name = db_name
+
+            def run(self, sql: str) -> str:
+                return ""
+
+        def fake_seed_preset(preset: str, **kwargs: Any) -> dict[str, Any]:
+            tok = kwargs["saas"]["token"]
+            seed_tokens.append(tok)
+            seed_clock_flags.append(kwargs.get("set_clock"))
+            if len(seed_tokens) == 2:
+                raise RuntimeError("HTTP 401 on POST /api/v1/saas/sites: expired")
+            return {"preset": preset, "site_id": "10", "manifest": {}}
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            svc = web.WorkbenchService(
+                state_path=Path(tmpdir) / "state.json",
+                skip_reload=True,
+            )
+            with mock.patch("pm_scenarios.seeder.ApiClient", FakeApiClient), \
+                 mock.patch("pm_scenarios.seeder.PsqlRunner", FakePsqlRunner), \
+                 mock.patch("pm_scenarios.seed_preset", side_effect=fake_seed_preset):
+                svc._seed_with_shared_seeder("F0")
+                svc._seed_with_shared_seeder("F1")
+
+        self.assertEqual(len(login_calls), 2)
+        self.assertEqual(seed_tokens, ["tok-1", "tok-1", "tok-2"])
+        self.assertEqual(seed_clock_flags, [False, False, False])
+
 
 if __name__ == "__main__":
     unittest.main()

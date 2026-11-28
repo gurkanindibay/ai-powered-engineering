@@ -1019,6 +1019,64 @@ class ApiClient:
         return self.call("POST", "/__e2e/clock", body={"action": "set_date", "date": date_str})
 
 
+def resolve_backend_env_file(backend_dir: Path | None = None) -> Path | None:
+    """Return backend/.env in this checkout, falling back to the main git worktree."""
+    base_backend = backend_dir or (Path(__file__).resolve().parents[2] / "backend")
+    local_env = base_backend / ".env"
+    if local_env.is_file():
+        return local_env
+    for parent in (base_backend, *base_backend.parents):
+        dot_git = parent / ".git"
+        if dot_git.is_file():
+            try:
+                content = dot_git.read_text(encoding="utf-8").strip()
+            except OSError:
+                break
+            if content.startswith("gitdir:"):
+                gitdir = Path(content.split(":", 1)[1].strip())
+                if not gitdir.is_absolute():
+                    gitdir = (parent / gitdir).resolve()
+                commondir_file = gitdir / "commondir"
+                if commondir_file.is_file():
+                    try:
+                        common_rel = commondir_file.read_text(encoding="utf-8").strip()
+                    except OSError:
+                        break
+                    common_dir = (gitdir / common_rel).resolve()
+                    main_env = common_dir.parent / "apps" / "development-time" / "SitePulse" / "backend" / ".env"
+                    if main_env.is_file():
+                        return main_env
+            break
+    return None
+
+
+def login_saas_with_bootstrap_fix(
+    api_client: Any,
+    sql_fn: Callable[[str], str],
+    saas_email: str,
+    saas_password: str,
+    *,
+    reload_fn: Callable[[], None] | None = None,
+) -> tuple[str | None, dict[str, Any]]:
+    """Log in as SaaS admin and clear first-run must_change_password if needed."""
+    login_resp = api_client.login(saas_email, saas_password)
+    raw_user = login_resp.get("user") if isinstance(login_resp, dict) else getattr(login_resp, "user", {})
+    saas_user: dict[str, Any] = dict(raw_user) if isinstance(raw_user, dict) else {}
+    if saas_user.get("must_change_password") is True:
+        sql_fn(f"UPDATE users SET must_change_password = FALSE WHERE LOWER(email) = LOWER({sql_text(saas_email)});")
+        if reload_fn is not None:
+            reload_fn()
+        elif hasattr(api_client, "reload_state"):
+            api_client.reload_state()
+        else:
+            api_client.call("POST", "/api/e2e/reload-state")
+        login_resp = api_client.login(saas_email, saas_password)
+        raw_user = login_resp.get("user") if isinstance(login_resp, dict) else getattr(login_resp, "user", {})
+        saas_user = dict(raw_user) if isinstance(raw_user, dict) else {}
+    token = login_resp["token"] if isinstance(login_resp, dict) else getattr(login_resp, "token", None)
+    return token, saas_user
+
+
 class PsqlRunner:
     """Runs SQL queries directly against PostgreSQL using psql CLI or docker."""
 
@@ -1033,27 +1091,11 @@ class PsqlRunner:
             self._try_load_env()
 
     def _try_load_env(self) -> None:
-        candidates = [
-            Path(__file__).resolve().parents[2] / "backend" / ".env",
-            Path.cwd() / "apps" / "development-time" / "SitePulse" / "backend" / ".env",
-        ]
-        here = Path(__file__).resolve()
-        for parent in (here.parent, *here.parents):
-            dot_git = parent / ".git"
-            if dot_git.is_file():
-                try:
-                    content = dot_git.read_text(encoding="utf-8").strip()
-                    if content.startswith("gitdir:"):
-                        gitdir = Path(content.split(":", 1)[1].strip())
-                        if not gitdir.is_absolute():
-                            gitdir = (parent / gitdir).resolve()
-                        commondir_file = gitdir / "commondir"
-                        if commondir_file.is_file():
-                            common_dir = (gitdir / commondir_file.read_text(encoding="utf-8").strip()).resolve()
-                            candidates.append(common_dir.parent / "apps" / "development-time" / "SitePulse" / "backend" / ".env")
-                except OSError:
-                    pass
-                break
+        candidates: list[Path] = []
+        resolved = resolve_backend_env_file()
+        if resolved is not None:
+            candidates.append(resolved)
+        candidates.append(Path.cwd() / "apps" / "development-time" / "SitePulse" / "backend" / ".env")
         for env_path in candidates:
             if env_path.is_file():
                 for line in env_path.read_text(encoding="utf-8").splitlines():
@@ -1138,23 +1180,13 @@ def seed_preset(
         if isinstance(raw_user, dict):
             saas_user = raw_user
     else:
-        login_resp = api_client.login(saas_email, saas_password)
-        raw_user = login_resp.get("user") if isinstance(login_resp, dict) else getattr(login_resp, "user", {})
-        if isinstance(raw_user, dict):
-            saas_user = raw_user
-        if saas_user.get("must_change_password") is True:
-            sql_fn(f"UPDATE users SET must_change_password = FALSE WHERE LOWER(email) = LOWER({sql_text(saas_email)});")
-            if reload_fn is not None:
-                reload_fn()
-            elif hasattr(api_client, "reload_state"):
-                api_client.reload_state()
-            else:
-                api_client.call("POST", "/api/e2e/reload-state")
-            login_resp = api_client.login(saas_email, saas_password)
-            raw_user = login_resp.get("user") if isinstance(login_resp, dict) else getattr(login_resp, "user", {})
-            if isinstance(raw_user, dict):
-                saas_user = raw_user
-        saas_token = login_resp["token"] if isinstance(login_resp, dict) else getattr(login_resp, "token", None)
+        saas_token, saas_user = login_saas_with_bootstrap_fix(
+            api_client,
+            sql_fn,
+            saas_email,
+            saas_password,
+            reload_fn=reload_fn,
+        )
 
     attempt_base = getattr(manifest, "attempt_id", None) if manifest else uuid.uuid4().hex[:10]
     attempt = slug(f"{attempt_base}{name_suffix}")
@@ -1209,12 +1241,13 @@ def seed_preset(
             f6_manifest = manifest if manifest is not None else _StandaloneManifest(attempt)
             j = build_f6(api=e2e_api, stack=_StandaloneStack(), saas=e2e_saas, manifest=f6_manifest, name_suffix=name_suffix)
 
-        if hasattr(api_client, "e2e_clock"):
-            api_client.e2e_clock("set_date", "2026-11-19")
-        elif hasattr(api_client, "clock") and hasattr(api_client.clock, "set_date"):
-            api_client.clock.set_date("2026-11-19")
-        else:
-            api_client.call("POST", "/__e2e/clock", body={"action": "set_date", "date": "2026-11-19"})
+        if set_clock is not False:
+            if hasattr(api_client, "e2e_clock"):
+                api_client.e2e_clock("set_date", "2026-11-19")
+            elif hasattr(api_client, "clock") and hasattr(api_client.clock, "set_date"):
+                api_client.clock.set_date("2026-11-19")
+            else:
+                api_client.call("POST", "/__e2e/clock", body={"action": "set_date", "date": "2026-11-19"})
         all_persons = tuple(
             sql_fn(f"SELECT id FROM persons WHERE site_id = {safe_id(j.site_id)} ORDER BY id;").splitlines()
         )

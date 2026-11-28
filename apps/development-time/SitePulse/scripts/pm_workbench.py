@@ -304,32 +304,9 @@ def call_clock_api(
 
 def _resolve_backend_env_file() -> Path | None:
     """Return backend/.env in this checkout, falling back to the main git worktree."""
-    local_env = BACKEND_DIR / ".env"
-    if local_env.is_file():
-        return local_env
-    for parent in (BACKEND_DIR, *BACKEND_DIR.parents):
-        dot_git = parent / ".git"
-        if dot_git.is_file():
-            try:
-                content = dot_git.read_text(encoding="utf-8").strip()
-            except OSError:
-                break
-            if content.startswith("gitdir:"):
-                gitdir = Path(content.split(":", 1)[1].strip())
-                if not gitdir.is_absolute():
-                    gitdir = (parent / gitdir).resolve()
-                commondir_file = gitdir / "commondir"
-                if commondir_file.is_file():
-                    try:
-                        common_rel = commondir_file.read_text(encoding="utf-8").strip()
-                    except OSError:
-                        break
-                    common_dir = (gitdir / common_rel).resolve()
-                    main_env = common_dir.parent / "apps" / "development-time" / "SitePulse" / "backend" / ".env"
-                    if main_env.is_file():
-                        return main_env
-            break
-    return None
+    from pm_scenarios.seeder import resolve_backend_env_file
+
+    return resolve_backend_env_file(BACKEND_DIR)
 
 
 def _load_backend_env_defaults(target_env: dict[str, str]) -> None:

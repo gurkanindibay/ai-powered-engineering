@@ -391,20 +391,19 @@ class WorkbenchService:
         """Caches the SaaS admin token across preset switches to avoid auth rate-limiting."""
         if self._cached_saas is not None:
             return self._cached_saas
-        from pm_scenarios.seeder import ApiClient, PsqlRunner, sql_text
+        from pm_scenarios.seeder import ApiClient, PsqlRunner, login_saas_with_bootstrap_fix
 
         client = ApiClient(base_url=self._api_url)
-        login_resp = client.login(self._saas_email, self._saas_password)
-        user = login_resp.get("user") if isinstance(login_resp, dict) else {}
-        if isinstance(user, dict) and user.get("must_change_password") is True:
-            PsqlRunner(db_name=self._db_name).run(
-                f"UPDATE users SET must_change_password = FALSE WHERE LOWER(email) = LOWER({sql_text(self._saas_email)});"
-            )
-            if not self._skip_reload:
-                client.reload_state()
-            login_resp = client.login(self._saas_email, self._saas_password)
-        self._cached_saas = login_resp
-        return login_resp
+        token, user = login_saas_with_bootstrap_fix(
+            client,
+            PsqlRunner(db_name=self._db_name).run,
+            self._saas_email,
+            self._saas_password,
+            reload_fn=(lambda: None) if self._skip_reload else None,
+        )
+        session = {"token": token, "user": user}
+        self._cached_saas = session
+        return session
 
     def _seed_with_shared_seeder(self, preset: str) -> Any:
         from pm_scenarios import seed_preset  # imported late to keep test doubles cheap

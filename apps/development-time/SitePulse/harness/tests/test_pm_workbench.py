@@ -665,6 +665,28 @@ class TestPmWorkbenchWebUiWiring(unittest.TestCase):
         spawned_env = mock_popen.call_args.kwargs["env"]
         self.assertEqual(spawned_env["SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD"], "E2E-Bootstrap-Admin-1")
 
+    def test_resolve_backend_env_file_falls_back_to_main_worktree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            main_repo = root / "main"
+            main_env = main_repo / "apps" / "development-time" / "SitePulse" / "backend" / ".env"
+            main_env.parent.mkdir(parents=True)
+            main_env.write_text("DB_PASS=secret\n", encoding="utf-8")
+
+            gitdir = main_repo / ".git" / "worktrees" / "wt1"
+            gitdir.mkdir(parents=True)
+            (gitdir / "commondir").write_text("../..\n", encoding="utf-8")
+
+            wt_repo = root / "worktree"
+            wt_backend = wt_repo / "apps" / "development-time" / "SitePulse" / "backend"
+            wt_backend.mkdir(parents=True)
+            (wt_repo / ".git").write_text(f"gitdir: {gitdir}\n", encoding="utf-8")
+
+            with patch.object(wb, "BACKEND_DIR", wt_backend):
+                resolved = wb._resolve_backend_env_file()
+
+        self.assertEqual(resolved, main_env)
+
 
 if __name__ == "__main__":
     unittest.main()
