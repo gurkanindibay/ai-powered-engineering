@@ -505,6 +505,25 @@ void main() {
       expect(find.byKey(const Key('btn_copy_iban_row')), findsNothing);
     });
 
+    testWidgets('SpIbanCopyRow copy button has >= 48x48 dp touch target size in default and compact modes', (tester) async {
+      await _pump(
+        tester,
+        const Column(
+          children: [
+            SpIbanCopyRow(iban: 'TR410020504213991067000014'),
+            SpIbanCopyRow(iban: 'TR410020504213991067000014', compact: true),
+          ],
+        ),
+      );
+      final buttons = tester.widgetList<InkWell>(find.byType(InkWell));
+      expect(buttons.length, 2);
+      for (final button in buttons) {
+        final renderBox = tester.renderObject(find.byWidget(button)) as RenderBox;
+        expect(renderBox.size.height, greaterThanOrEqualTo(48.0));
+        expect(renderBox.size.width, greaterThanOrEqualTo(48.0));
+      }
+    });
+
     testWidgets('spCopyToClipboard keeps text exactly, and reports failures', (tester) async {
       final written = _captureClipboard(tester);
       late BuildContext ctx;

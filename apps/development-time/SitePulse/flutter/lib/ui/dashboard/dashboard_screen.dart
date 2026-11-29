@@ -1238,8 +1238,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               if (isHomeUser)
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: [
                     testId('btn_manual_add_resident', ElevatedButton.icon(
                       key: const Key('btn_manual_add_resident'),
@@ -1255,7 +1255,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
                     )),
-                    const SizedBox(width: 6),
                     testId('btn_invite_resident_link', OutlinedButton.icon(
                       key: const Key('btn_invite_resident_link'),
                       onPressed: () => widget.controller.generateUnitInviteLink(),

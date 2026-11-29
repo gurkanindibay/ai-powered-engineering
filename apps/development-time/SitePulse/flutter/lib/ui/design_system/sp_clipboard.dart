@@ -106,25 +106,28 @@ class SpIbanCopyRow extends StatelessWidget {
                   if (copied) onCopied?.call();
                 },
                 borderRadius: BorderRadius.circular(pillRadius),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  alignment: Alignment.center,
-                  padding: EdgeInsets.symmetric(horizontal: compact ? AppSpacing.sm : AppSpacing.sm + 2, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.accentCyan.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(pillRadius),
-                  ),
-                  child: ExcludeSemantics(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.copy, size: compact ? 12 : 14, color: AppColors.primaryText(context)),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          AppStrings.copy,
-                          style: text.labelMedium?.copyWith(color: AppColors.primaryText(context), fontWeight: FontWeight.bold),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: kMinTouchTarget, minHeight: kMinTouchTarget),
+                  child: Center(
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: compact ? AppSpacing.sm : AppSpacing.sm + 2, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentCyan.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(pillRadius),
+                      ),
+                      child: ExcludeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.copy, size: compact ? 12 : 14, color: AppColors.primaryText(context)),
+                            const SizedBox(width: AppSpacing.xs),
+                            Text(
+                              AppStrings.copy,
+                              style: text.labelMedium?.copyWith(color: AppColors.primaryText(context), fontWeight: FontWeight.bold),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
