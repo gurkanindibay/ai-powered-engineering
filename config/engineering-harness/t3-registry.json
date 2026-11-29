@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "_comment": "Unified provider and T3 child-agent routing registry. canonical_provider maps T3 providerInstanceId to Track B provider health keys. priority=1 is subscription pools (Claude, Codex, Gemini); priority=2 is paid overflow: budget-capped DeepSeek via Copilot CLI and the Google AI Studio API key through the OpenCode T3 instance (canonical_provider gemini-api, a separate quota pool from Antigravity and the Gemini CLI; Track B has no quota row for it, so it always reports HEALTHY). Prices are relative cost units for budget ordering, not billed currency; replace them and benchmark_id after a held-out pilot.",
+  "_comment": "Unified provider and T3 child-agent routing registry. canonical_provider maps T3 providerInstanceId to Track B provider health keys. priority=1 is subscription pools (Claude, Codex, Gemini); priority=2 is paid overflow: budget-capped DeepSeek via Copilot CLI and the Google AI Studio API key through the OpenCode T3 instance (canonical_provider gemini-api, a separate quota pool from Antigravity and the Gemini CLI; Track B has no quota row for it, so it always reports HEALTHY). Prices are relative cost units for budget ordering, not billed currency; replace them and benchmark_id after a held-out pilot. New 2026-11 T3 catalog entries are provisional route candidates only: held-out role/tier evaluations are still required before raising their qualification or price assertions.",
   "targets": [
     {
       "provider": "claudeAgent",
@@ -211,48 +211,7 @@
       "benchmark_id": "codex-sol-2026-11"
     },
     {
-      "provider": "codex",
-      "canonical_provider": "codex",
-      "priority": 1,
-      "transport": "t3",
-      "model": "gpt-6.2-astra",
-      "roles": [
-        "coordinator",
-        "product_owner",
-        "business_analyst",
-        "architect",
-        "backend_developer",
-        "frontend_developer",
-        "developer",
-        "tester"
-      ],
-      "tiers": [
-        "high",
-        "critical"
-      ],
-      "options": {
-        "reasoningEffort": [
-          "low",
-          "medium",
-          "high"
-        ]
-      },
-      "tier_options": {
-        "high": {
-          "reasoningEffort": "high"
-        },
-        "critical": {
-          "reasoningEffort": "high"
-        }
-      },
-      "input_per_million": "10",
-      "output_per_million": "30",
-      "max_tokens": 200000,
-      "price_date": "2026-11-27",
-      "benchmark_id": "codex-astra-2026-11"
-    },
-    {
-      "provider": "gemini",
+      "provider": "antigravity",
       "canonical_provider": "gemini",
       "priority": 1,
       "transport": "cli",
@@ -271,7 +230,7 @@
         "medium"
       ],
       "options": {
-        "effort": [
+        "thought_level": [
           "low",
           "medium",
           "high"
@@ -279,10 +238,10 @@
       },
       "tier_options": {
         "low": {
-          "effort": "medium"
+          "thought_level": "medium"
         },
         "medium": {
-          "effort": "high"
+          "thought_level": "high"
         }
       },
       "input_per_million": "2",
@@ -290,51 +249,6 @@
       "max_tokens": 200000,
       "price_date": "2026-11-27",
       "benchmark_id": "gemini-flash-2026-11"
-    },
-    {
-      "provider": "gemini",
-      "canonical_provider": "gemini",
-      "priority": 1,
-      "transport": "cli",
-      "model": "gemini-2.5-pro",
-      "roles": [
-        "coordinator",
-        "product_owner",
-        "business_analyst",
-        "architect",
-        "backend_developer",
-        "frontend_developer",
-        "developer",
-        "tester"
-      ],
-      "tiers": [
-        "medium",
-        "high",
-        "critical"
-      ],
-      "options": {
-        "effort": [
-          "low",
-          "medium",
-          "high"
-        ]
-      },
-      "tier_options": {
-        "medium": {
-          "effort": "high"
-        },
-        "high": {
-          "effort": "high"
-        },
-        "critical": {
-          "effort": "high"
-        }
-      },
-      "input_per_million": "4",
-      "output_per_million": "16",
-      "max_tokens": 200000,
-      "price_date": "2026-11-27",
-      "benchmark_id": "gemini-pro-2026-11"
     },
     {
       "provider": "copilot",
@@ -371,22 +285,6 @@
       "max_tokens": 128000,
       "price_date": "2026-11-27",
       "benchmark_id": "copilot-deepseek-overflow-2026-11"
-    },
-    {
-      "provider": "gemini",
-      "canonical_provider": "gemini",
-      "priority": 1,
-      "transport": "cli",
-      "model": "gemini-4-neon",
-      "roles": ["coordinator"],
-      "tiers": ["medium"],
-      "options": {"effort": ["medium", "high"]},
-      "tier_options": {"medium": {"effort": "high"}},
-      "input_per_million": "4",
-      "output_per_million": "16",
-      "max_tokens": 200000,
-      "price_date": "2026-11-29",
-      "benchmark_id": "review-model-preference-2026-11"
     },
     {
       "provider": "opencode",
@@ -430,36 +328,366 @@
       "benchmark_id": "gemini-api-flash-2026-11"
     },
     {
-      "provider": "opencode",
-      "canonical_provider": "opencode",
-      "priority": 2,
-      "transport": "cli",
-      "model": "google/gemini-4-neon",
-      "roles": ["coordinator"],
-      "tiers": ["medium"],
-      "options": {},
-      "tier_options": {"medium": {}},
-      "input_per_million": "0.10",
-      "output_per_million": "0.40",
+      "provider": "codex",
+      "canonical_provider": "codex",
+      "priority": 1,
+      "transport": "t3",
+      "model": "gpt-6.1-terra",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "medium",
+        "high"
+      ],
+      "options": {
+        "reasoningEffort": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "tier_options": {
+        "medium": {
+          "reasoningEffort": "medium"
+        },
+        "high": {
+          "reasoningEffort": "high"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
       "max_tokens": 200000,
       "price_date": "2026-11-29",
-      "benchmark_id": "review-model-preference-2026-11"
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "codex",
+      "canonical_provider": "codex",
+      "priority": 1,
+      "transport": "t3",
+      "model": "gpt-6-luna",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "low",
+        "medium"
+      ],
+      "options": {
+        "reasoningEffort": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "tier_options": {
+        "low": {
+          "reasoningEffort": "low"
+        },
+        "medium": {
+          "reasoningEffort": "medium"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "antigravity",
+      "canonical_provider": "gemini",
+      "priority": 1,
+      "transport": "t3",
+      "model": "gemini-4-neon",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "architect",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "high"
+      ],
+      "options": {
+        "thought_level": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ]
+      },
+      "tier_options": {
+        "high": {
+          "thought_level": "high"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "antigravity",
+      "canonical_provider": "gemini",
+      "priority": 1,
+      "transport": "t3",
+      "model": "gemini-4-carbon",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "medium",
+        "high"
+      ],
+      "options": {
+        "thought_level": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "tier_options": {
+        "medium": {
+          "thought_level": "medium"
+        },
+        "high": {
+          "thought_level": "high"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "antigravity",
+      "canonical_provider": "gemini",
+      "priority": 1,
+      "transport": "t3",
+      "model": "gemini-4-hydrogen",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "low",
+        "medium"
+      ],
+      "options": {
+        "thought_level": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ]
+      },
+      "tier_options": {
+        "low": {
+          "thought_level": "low"
+        },
+        "medium": {
+          "thought_level": "medium"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "opencode",
+      "canonical_provider": "gemini-api",
+      "priority": 2,
+      "transport": "t3",
+      "model": "google/gemini-3.5-flash-lite",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "low",
+        "medium"
+      ],
+      "options": {
+        "variant": [
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "tier_options": {
+        "low": {
+          "variant": "low"
+        },
+        "medium": {
+          "variant": "medium"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
     },
     {
       "provider": "opencode",
       "canonical_provider": "opencode",
-      "priority": 3,
-      "transport": "cli",
-      "model": "deepseek/deepseek-v4.1-flash",
-      "roles": ["coordinator"],
-      "tiers": ["medium"],
-      "options": {},
-      "tier_options": {"medium": {}},
-      "input_per_million": "0.10",
-      "output_per_million": "0.40",
+      "priority": 2,
+      "transport": "t3",
+      "model": "deepseek/deepseek-v4-pro",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "medium",
+        "high"
+      ],
+      "options": {
+        "variant": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "tier_options": {
+        "medium": {
+          "variant": "high"
+        },
+        "high": {
+          "variant": "max"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
       "max_tokens": 200000,
       "price_date": "2026-11-29",
-      "benchmark_id": "review-model-preference-2026-11"
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "opencode",
+      "canonical_provider": "opencode",
+      "priority": 2,
+      "transport": "t3",
+      "model": "evren/deepseek-v4.1-flash",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "low",
+        "medium"
+      ],
+      "options": {
+        "variant": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "tier_options": {
+        "low": {
+          "variant": "low"
+        },
+        "medium": {
+          "variant": "high"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "opencode",
+      "canonical_provider": "opencode",
+      "priority": 2,
+      "transport": "t3",
+      "model": "deepseek/deepseek-flash",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "low",
+        "medium"
+      ],
+      "options": {
+        "variant": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ]
+      },
+      "tier_options": {
+        "low": {
+          "variant": "low"
+        },
+        "medium": {
+          "variant": "high"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
     }
   ]
 }
