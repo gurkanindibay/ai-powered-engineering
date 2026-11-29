@@ -12,7 +12,6 @@ from unittest.mock import patch
 from scripts.token_tracker import main as tracker_main
 from scripts.token_tracker.probe import (
     REPO_ROOT,
-    _default_runner,
     apply_probe_results,
     deactivate_probe,
     probe_all_providers,
@@ -107,16 +106,22 @@ class TestLiveProbe(unittest.TestCase):
         self.assertEqual(errored["status"], "ERROR")
         self.assertEqual(errored["reason"], "probe_exit_1")
 
-    def test_default_runner_uses_trusted_repository_as_working_directory(self):
+    def test_default_runner_uses_provider_specific_working_directory(self):
         completed = subprocess.CompletedProcess(["codex", "exec"], 0, "OK", "")
         with patch(
             "scripts.token_tracker.probe.subprocess.run",
             return_value=completed,
         ) as run:
-            result = _default_runner(["codex", "exec"], 5)
+            codex_result = probe_provider("codex", cache_path=None)
+            claude_result = probe_provider("claude", cache_path=None)
 
-        self.assertEqual(result, (0, "OK", ""))
-        self.assertEqual(run.call_args.kwargs["cwd"], REPO_ROOT)
+        self.assertEqual(codex_result["status"], "HEALTHY")
+        self.assertEqual(claude_result["status"], "HEALTHY")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[0].kwargs["cwd"], REPO_ROOT)
+        self.assertEqual(
+            run.call_args_list[1].kwargs["cwd"], Path(tempfile.gettempdir())
+        )
 
     def test_apply_probe_results_overrides_stale_rolling_estimate_but_keeps_copilot_budget(self):
         base_health = {
