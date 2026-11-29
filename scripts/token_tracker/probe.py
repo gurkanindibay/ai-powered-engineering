@@ -194,7 +194,11 @@ def build_probe_argv(
 def _default_runner(argv: List[str], timeout_seconds: float) -> Tuple[int, str, str]:
     completed = subprocess.run(
         argv,
-        cwd=tempfile.gettempdir(),
+        # Codex CLI rejects execution outside a trusted repository unless the
+        # caller opts into --skip-git-repo-check. Running from the source repo
+        # keeps the probe read-only while allowing the CLI to use its normal
+        # trust configuration.
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=timeout_seconds,
