@@ -57,8 +57,10 @@ class Rounds(unittest.TestCase):
     def test_every_review_event_ends_the_round(self):
         for state in ("APPROVED", "CHANGES_REQUESTED", "COMMENTED"):
             last = review(state, "aaa", self.AT)
-            self.assertEqual(self.outcome(last), ("skipped", "already_reviewed"), state)
-            self.assertEqual(self.outcome(last, head="bbb"), ("skipped", "not_submitted"), state)
+            reason = "approved" if state == "APPROVED" else "already_reviewed"
+            self.assertEqual(self.outcome(last), ("skipped", reason), state)
+            head_reason = "approved" if state == "APPROVED" else "not_submitted"
+            self.assertEqual(self.outcome(last, head="bbb"), ("skipped", head_reason), state)
 
     def test_submission_after_the_review_opens_a_round(self):
         last = review("CHANGES_REQUESTED", "aaa", self.AT)
@@ -67,7 +69,7 @@ class Rounds(unittest.TestCase):
 
     def test_submission_before_the_review_is_already_answered(self):
         last = review("APPROVED", "aaa", self.LATER)
-        self.assertEqual(self.outcome(last, submitted=self.AT), ("skipped", "already_reviewed"))
+        self.assertEqual(self.outcome(last, submitted=self.AT), ("skipped", "approved"))
 
     def test_dismissed_review_still_owes_a_verdict(self):
         self.assertEqual(self.outcome(review("DISMISSED", "aaa", self.AT)), ("ready", "unfinished"))
@@ -118,8 +120,18 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.bucket(pr(1, "bbb"), review("CHANGES_REQUESTED", "aaa")), ("ready", "new_head"))
 
     def test_final_verdict_on_head_is_skipped(self):
-        for state in ("APPROVED", "CHANGES_REQUESTED"):
-            self.assertEqual(self.bucket(pr(1), review(state, "aaa")), ("skipped", "already_reviewed"))
+        self.assertEqual(self.bucket(pr(1), review("APPROVED", "aaa")), ("skipped", "approved"))
+        self.assertEqual(self.bucket(pr(1), review("CHANGES_REQUESTED", "aaa")),
+                         ("skipped", "already_reviewed"))
+
+    def test_approval_is_terminal_even_after_a_new_submission_or_head(self):
+        approved_pr = {**pr(1, "bbb"), "reviewDecision": "APPROVED"}
+        entry = q.classify(approved_pr, review("CHANGES_REQUESTED", "aaa"), set(),
+                           submitted_at="2026-01-03T00:00:00Z")
+        self.assertEqual((entry["bucket"], entry["reason"]), ("skipped", "approved"))
+        entry = q.classify(pr(1, "bbb"), review("APPROVED", "aaa"), set(),
+                           submitted_at="2026-01-03T00:00:00Z")
+        self.assertEqual((entry["bucket"], entry["reason"]), ("skipped", "approved"))
 
     def test_comment_on_head_is_unfinished(self):
         self.assertEqual(self.bucket(pr(1), review("COMMENT", "aaa")), ("ready", "unfinished"))
@@ -148,7 +160,7 @@ class BuildQueue(unittest.TestCase):
         self.assertEqual([e["number"] for e in queue["ready"]], [1, 3])
         self.assertEqual([e["number"] for e in queue["waiting_ci"]], [5])
         self.assertEqual({e["number"]: e["reason"] for e in queue["skipped"]},
-                         {2: "already_reviewed", 4: "draft"})
+                         {2: "approved", 4: "draft"})
         looked_up = [c[1] for c in gh.calls if c[0] == "api"]
         self.assertFalse(any("/pulls/4/" in c for c in looked_up))
 

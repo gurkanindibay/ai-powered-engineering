@@ -123,6 +123,12 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
         return {**entry, "bucket": "skipped", "reason": "draft"}
     if entry["author"] in skip_authors:
         return {**entry, "bucket": "skipped", "reason": "own_pr"}
+    # An approval is terminal for this reviewer. Do not reopen the PR because
+    # of a later ready-for-review event or head change; the author can merge it.
+    if (pr.get("reviewDecision") == "APPROVED"
+            or (last_review or {}).get("state") == "APPROVED"):
+        return {**entry, "bucket": "skipped", "reason": "approved",
+                "reviewed_at": (last_review or {}).get("submitted_at")}
     if any_change:
         reason, idle = review_reason(head, last_review), "already_reviewed"
     else:
@@ -168,7 +174,7 @@ def cached_submission(gh: Gh, pr: dict[str, Any], review: dict[str, Any], bot_lo
 def build_queue(gh: Gh, bot_login: str = BOT_LOGIN, skip_authors: set[str] | None = None,
                 limit: int = 100, any_change: bool = False,
                 submissions: Submissions | None = None) -> dict[str, list[dict[str, Any]]]:
-    fields = "number,title,isDraft,headRefOid,updatedAt,author,statusCheckRollup"
+    fields = "number,title,isDraft,headRefOid,updatedAt,author,reviewDecision,statusCheckRollup"
     prs = json.loads(gh(["pr", "list", "--state", "open", "--limit", str(limit), "--json", fields]) or "[]")
     queue: dict[str, list[dict[str, Any]]] = {"ready": [], "waiting_ci": [], "skipped": []}
     for pr in prs:

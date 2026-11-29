@@ -65,9 +65,10 @@ A PR is **ready** when it is not a draft, all its CI checks have finished (passe
 - `new_head`: the author sent it again with new commits. Look first at what changed (`git diff <last_reviewed>..<head>`; the `--json` output has both SHAs), then at the whole PR if the change is wide.
 - `requested`: the author sent the same head again. Read their reply, then submit a new review.
 - `unfinished`: the bot's last review of this head was dismissed (with `--any-change`, also a `COMMENT`). Submit a new verdict.
+- `approved`: the PR has an active approval; it is not dispatched again, including after later pushes or ready-for-review events.
 - `feedback` (watcher with `--any-change` only): a comment was posted or edited after the bot's final review. Read it and acknowledge its cursor after handling it.
 
-PRs under `waiting_ci` need a review but CI is still running: the watcher wakes you when their CI finishes. `skipped` covers drafts, PRs you authored (`--skip-author <login>`), heads the bot already reviewed (`already_reviewed`) and new commits the author has not sent yet (`not_submitted`).
+PRs under `waiting_ci` need a review but CI is still running: the watcher wakes you when their CI finishes. `skipped` covers drafts, PRs you authored (`--skip-author <login>`), approved PRs (`approved`), heads the bot already reviewed (`already_reviewed`) and new commits the author has not sent yet (`not_submitted`).
 
 If a wake-up turns out to need nothing (the PR changed again meanwhile), restart the watcher with one line. Do not re-read diffs you already reviewed (AGENTS.md rule 9).
 
