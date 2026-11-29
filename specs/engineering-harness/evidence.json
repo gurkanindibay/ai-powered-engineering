@@ -13,7 +13,7 @@
     {"scenario": "HSC-05-01-01", "lane": "integration", "suite": "tests/issue_claim", "case": "test_issue_claim.IssueClaimTests.test_cross_harness_race_leaves_no_stray_label"},
     {"scenario": "HSC-05-01-02", "lane": "integration", "suite": "tests/handover", "case": "test_handover.ExportT3Test.test_export_is_refused_until_the_child_is_confirmed_cancelled"},
     {"scenario": "HSC-06-01-01", "lane": "integration", "suite": "tests/harness_coordinator", "case": "test_review_dispatch.ReviewDispatcherTests.test_skips_red_ci_until_green_by_default"},
-    {"scenario": "HSC-06-01-01", "lane": "integration", "suite": "tests/harness_coordinator", "case": "test_review_dispatch.ReviewDispatcherTests.test_event_skips_exhausted_claude_and_dispatches_healthy_fallback_once"},
+    {"scenario": "HSC-06-01-01", "lane": "integration", "suite": "tests/harness_coordinator", "case": "test_review_dispatch.ReviewDispatcherTests.test_event_skips_exhausted_opus_and_codex_and_dispatches_healthy_fallback_once"},
     {"scenario": "HSC-06-01-02", "lane": "integration", "suite": "tests/pr_review_queue", "case": "test_pr_review_queue.Rounds.test_submission_after_the_review_opens_a_round"},
     {"scenario": "HSC-07-01-01", "lane": "integration", "suite": "tests/harness_console", "case": "test_coordinator_integration.CoordinatorConsoleIntegrationTests.test_pause_and_approval_gate_block_dispatch_until_cleared"},
     {"scenario": "HSC-07-01-02", "lane": "integration", "suite": "tests/token_tracker", "case": "test_privacy.TestTranscriptPrivacy.test_zero_message_content_leakage"},
