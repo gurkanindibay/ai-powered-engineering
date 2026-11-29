@@ -18,7 +18,7 @@ However, **empirical testing across narrow viewports (320 dp), 200% dynamic text
 - **Runtime Matrix Findings (14 screens × 12 cells = 168 fresh renders):**
   - **148 `RenderFlex` layout overflows** affecting **11 of 14 screens** (including standard 390 dp mobile on `LoginScreen` and 320 dp × 1.0× on 5 screens).
   - **302 undersized touch target hits (`< 48 × 48 dp`)** across **8 screens** (down to `17 dp` tall on links/buttons in `DuesManagementView` and `ResidentHome`).
-  - **32 live WCAG 2.1 AA text contrast failures** across **7 screens** (ratios as low as `1.23:1`, `1.78:1`, and `2.15:1`).
+  - **61 live WCAG 2.1 AA text contrast failures** across **8 screens** (ratios as low as `1.23:1`, `1.78:1`, and `2.15:1`).
   - **90 runtime form usability gaps** (and **71 bare `TextField`s**, **25 hint-only inputs**, **77 inputs missing `textInputAction`** statically).
   - **174 non-tabular currency (`₺`) renders** across **6 screens** (misaligned financial columns).
   - **2 critical production-hygiene leaks:** unconditional "Rol Simülasyonu (Hızlı Değiştir)" inside `ProfileRoleSheet` and hardcoded `'admin@sitepulse.io'` prefill in `LoginScreen`.
@@ -132,8 +132,8 @@ Each item below is scoped as a self-contained GitHub issue with suggested title,
   - [ ] Verify zero overflows at `320×640`, `390×844`, and `1440×900` in light & dark themes at `1.0×` and `2.0×` text scale.
 - **Verification:** `flutter test test/ux_usability_audit_test.dart`
 
-#### `UX-ISSUE-03`: Fix WCAG 2.1 AA text contrast failures across 7 screens and confirmation buttons
-- **Suggested GitHub Title:** `[UX][P1] Fix WCAG 2.1 AA text contrast failures (32 runtime hits + non-AA white-on-accent fills)`
+#### `UX-ISSUE-03`: Fix WCAG 2.1 AA text contrast failures across 8 screens and confirmation buttons
+- **Suggested GitHub Title:** `[UX][P1] Fix WCAG 2.1 AA text contrast failures (61 runtime node hits + non-AA white-on-accent fills)`
 - **Labels:** `ux`, `accessibility`, `flutter`, `priority:high`
 - **Standard Violated:** `UX-01` (Accessibility & WCAG 2.1 AA)
 - **Affected Personas:** Users with low vision, bright-sunlight mobile users, dark-mode users
@@ -143,13 +143,13 @@ Each item below is scoped as a self-contained GitHub issue with suggested title,
     - `flutter/lib/ui/dashboard/dashboard_screen.dart:3145`: `confirmColor: AppColors.accentRed`.
     - `flutter/lib/ui/components/profile_role_sheet.dart:155`: `ChoiceChip(selectedColor: AppColors.accentCyan)` (`#0284C7` + white = **4.1:1 < 4.5:1**; should be `AppColors.primaryFill`).
     - `flutter/lib/ui/dashboard/dashboard_screen.dart:2184`: `ChoiceChip(selectedColor: AppColors.accentCyan)`.
-  - **Runtime `textContrastGuideline` failures (32 hits across 7 screens):**
-    - `LoginScreen` (4 hits): `"AI-Powered Engineering Demo"` measured **1.78:1** in dark mode; `"SaaS Platform Admin"` / intro subtitle failed contrast.
-    - `ProfileRoleSheet` (6 hits): selected `ChoiceChip` and header role badge failed AA in both themes.
-    - `DuesManagementView` (6 hits): active segment tab failed AA in both themes across all viewports.
-    - `ResidentMyUnit` (6 hits) & `ResidentHome` (2 hits): resident contact metadata (`"+90 532 100 2030 • mehmet.demir@begonya.com"`) failed 4.5:1 on card surface.
+  - **Runtime `textContrastGuideline` failures (61 node hits across 8 screens, parsed per offending semantics node):**
+    - `LoginScreen` (15 hits): `"AI-Powered Engineering Demo"` measured **1.78:1** in dark mode; `"SaaS Platform Admin"` / intro subtitle failed contrast.
+    - `ProfileRoleSheet` (8 hits): selected `ChoiceChip` and header role badge failed AA in both themes.
+    - `DuesManagementView` (9 hits): active segment tab failed AA in both themes across all viewports.
+    - `ResidentMyUnit` (10 hits) & `ResidentHome` (4 hits): resident contact metadata (`"+90 532 100 2030 • mehmet.demir@begonya.com"`) failed 4.5:1 on card surface.
     - `OwnersResidentsModulePage` (4 hits): header title and `"Konut Tipleri & Tarifeler"` action button failed contrast.
-    - `SiteManagerCockpit` (2 hits) & `SiteManagerZeroData` (2 hits): numeric count badges (`"2"` at **2.15:1**, `"0"` at **1.23:1**) failed 4.5:1.
+    - `SiteManagerCockpit` (5 hits) & `SiteManagerZeroData` (6 hits): numeric count badges (`"2"` at **2.15:1**, `"0"` at **1.23:1**) failed 4.5:1.
 - **Acceptance Criteria:**
   - [ ] Replace `AppColors.accentRed`/`accentCyan` white-text fills with `AppColors.dangerFill`/`primaryFill` in all 4 static sites.
   - [ ] Fix background/foreground pairings in `LoginScreen`, `DuesManagementView` segment tabs, `ResidentMyUnit`/`ResidentHome` contact row, `OwnersResidentsModulePage`, `SiteManagerCockpit` count badges, and `ProfileRoleSheet`.
@@ -327,7 +327,7 @@ Each item below is scoped as a self-contained GitHub issue with suggested title,
 
 | Sprint | Issues | Expected Impact | Target UX Score |
 | --- | --- | --- | :---: |
-| **Sprint 1 — Critical Hygiene & A11y Blockers** | `UX-ISSUE-01`, `UX-ISSUE-02`, `UX-ISSUE-03` | Zero dev leaks in production, zero `LoginScreen` mobile overflows, zero WCAG AA contrast failures (32 → 0) | ~76 / 100 |
+| **Sprint 1 — Critical Hygiene & A11y Blockers** | `UX-ISSUE-01`, `UX-ISSUE-02`, `UX-ISSUE-03` | Zero dev leaks in production, zero `LoginScreen` mobile overflows, zero WCAG AA contrast failures (61 → 0) | ~76 / 100 |
 | **Sprint 2 — Mobile Ergonomics & 200% Text Scaling** | `UX-ISSUE-04`, `UX-ISSUE-05` | Zero `< 48 dp` touch targets (302 → 0), zero overflows across all 168 matrix renders (148 → 0) | ~84 / 100 |
 | **Sprint 3 — Forms, Financial Alignment & Polish** | `UX-ISSUE-06`, `UX-ISSUE-07`, `UX-ISSUE-08`, `UX-ISSUE-09`, `UX-ISSUE-10` | Validated forms with persistent labels, 100% tabular currency figures, natural Turkish copy, 100% semantic `SpToast` & `Semantics` | ~94 / 100 |
 | **Sprint 4 — Design-System & IA Scale** | `UX-ISSUE-11`, `UX-ISSUE-12` | Unified `SpIcons`, zero `.withOpacity()`, unified single-form login, modular screens ≤ 800 LOC | **98+ / 100** |
