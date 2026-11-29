@@ -130,7 +130,8 @@ def main(argv=None) -> int:
                            auth=args.auth, requested=args.complexity, roles=args.roles, scope=args.scope,
                            capabilities=capabilities, health=health_data)
             if args.command == "plan":
-                if isinstance(capabilities, dict) and capabilities.get("handover_required") and not capabilities.get("targets"):
+                if (isinstance(capabilities, dict) and capabilities.get("handover_required")
+                        and not capabilities.get("targets") and "exhausted_targets" not in capabilities):
                     value = {
                         "schema_version": 1,
                         "task": args.task.strip(),

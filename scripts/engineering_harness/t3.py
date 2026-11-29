@@ -62,6 +62,7 @@ def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None
     providers = {p.get("providerInstanceId"): p for p in catalog["providers"]
                  if isinstance(p, dict) and p.get("canRunChildTask") is True}
     live = []
+    exhausted_targets = []
     exhausted_providers: list[str] = []
     exhausted_resets: list[str] = []
     for target in targets:
@@ -70,23 +71,35 @@ def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None
         model = next((m for m in models if isinstance(m, dict) and m.get("id") == target["model"]), None)
         if model is None:
             continue
-        p_status, reset_at = get_provider_health_status(target, health)
-        if p_status == "EXHAUSTED":
-            exhausted_providers.append(canonical_provider(target))
-            if reset_at:
-                exhausted_resets.append(reset_at)
-            continue
         offered = {o.get("id"): o.get("values", []) for o in model.get("options", []) if isinstance(o, dict)}
         options = {k: [v for v in values if v in offered.get(k, [])] for k, values in target.get("options", {}).items()}
         options = {k: v for k, v in options.items() if v}
         tier_options = {tier: opts for tier, opts in target.get("tier_options", {}).items()
                         if all(v in options.get(k, []) for k, v in opts.items())}
         tiers = [t for t in target["tiers"] if t not in target.get("tier_options", {}) or t in tier_options]
+        p_status, reset_at = get_provider_health_status(target, health)
+        if p_status == "EXHAUSTED":
+            exhausted_providers.append(canonical_provider(target))
+            exhausted_targets.append({
+                "provider": target["provider"],
+                "model": target["model"],
+                "canonical_provider": canonical_provider(target),
+                "roles": target["roles"],
+                "tiers": tiers,
+                "options": options,
+                "tier_options": tier_options,
+                "priority": target.get("priority", 1),
+                "reset_at": reset_at,
+            })
+            if reset_at:
+                exhausted_resets.append(reset_at)
+            continue
         if tiers:
             live.append({**target, "tiers": tiers, "options": options, "tier_options": tier_options})
     out: dict = {
         "schema_version": 1,
         "targets": live,
+        "exhausted_targets": exhausted_targets,
         "catalog_hash": digest(catalog),
         "handover_required": bool(exhausted_providers) and len(live) == 0,
     }

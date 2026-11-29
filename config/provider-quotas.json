@@ -107,6 +107,11 @@
         "deepseek": "0.0",
         "default": "1.0"
       }
+    },
+    "gemini-api": {
+      "type": "manual",
+      "window_hours": 168,
+      "_comment": "Google AI Studio API key pool used by T3 OpenCode. Quota limits vary by key and model; record explicit throttle/exhaustion snapshots instead of estimating usage against a synthetic budget."
     }
   }
 }

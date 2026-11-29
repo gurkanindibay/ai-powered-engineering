@@ -289,7 +289,7 @@ class TokenLedger:
                 }
             providers_to_check = [p_low]
         else:
-            providers_to_check = ["claude", "codex", "gemini", "copilot"]
+            providers_to_check = sorted(valid_providers)
         provider_results: Dict[str, Any] = {}
         overall_status = "HEALTHY"
 

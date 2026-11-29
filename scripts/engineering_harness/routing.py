@@ -210,6 +210,19 @@ def route(capabilities: dict, role: str, tier: str, preference: dict | None = No
         raise HarnessError("Target options must be an object")
     candidates = [t for t in candidates if all(k in t.get("options", {}) and v in t["options"][k] for k, v in options.items())]
     if not candidates:
+        exhausted = [t for t in capabilities.get("exhausted_targets", [])
+                     if role in t.get("roles", []) and tier in t.get("tiers", [])
+                     and all(t.get(k) == preference[k] for k in ("provider", "model") if k in preference)
+                     and all(k in t.get("options", {}) and v in t["options"][k]
+                             for k, v in options.items())]
+        if exhausted:
+            providers = sorted({t["canonical_provider"] for t in exhausted})
+            resets = [t["reset_at"] for t in exhausted if t.get("reset_at")]
+            raise QuotaParkedError(
+                f"PARKED_AWAITING_QUOTA: All qualified targets for {role}/{tier} are exhausted ({providers})",
+                resume_after=earliest_iso_timestamp(resets),
+                exhausted_providers=providers,
+            )
         raise HarnessError(f"No eligible available target for {role}/{tier}; requested target/options will not be substituted")
 
     healthy_or_throttled: list[tuple[dict, str]] = []
