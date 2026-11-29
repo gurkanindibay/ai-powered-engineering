@@ -227,6 +227,25 @@ class BotTest(KeyCase):
         self.assertEqual(http.token_mints, 2)
         self.assertEqual(bot.token(), "ghs_2")  # the cache now holds the fresh token
 
+    def test_review_adds_model_name_signature(self):
+        http = FakeHttp(head="abc123def456")
+        self.bot(http).review(5, "APPROVE", "Looks good.", "abc123d", model="claude-sonnet-5-5")
+        _, _, _, body = http.calls[-1]
+        self.assertIn("Reviewed by model: `claude-sonnet-5-5`", body["body"])
+
+    def test_comment_adds_model_name_signature(self):
+        http = FakeHttp()
+        self.bot(http).comment(5, "Notes on PR.", model="gpt-6.2-sol")
+        _, _, _, body = http.calls[-1]
+        self.assertIn("Reviewed by model: `gpt-6.2-sol`", body["body"])
+
+    def test_model_signature_not_duplicated_if_already_present(self):
+        http = FakeHttp(head="abc123def456")
+        text = "Looks good. Reviewed by model: claude-sonnet-5-5"
+        self.bot(http).review(5, "APPROVE", text, "abc123d", model="claude-sonnet-5-5")
+        _, _, _, body = http.calls[-1]
+        self.assertEqual(body["body"].count("claude-sonnet-5-5"), 1)
+
     def test_api_error_is_raised(self):
         with self.assertRaisesRegex(rb.BotError, "HTTP 404"):
             self.bot().api("GET", "nowhere")

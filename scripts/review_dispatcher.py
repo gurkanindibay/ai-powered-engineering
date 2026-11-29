@@ -99,7 +99,7 @@ def record_dispatch_state(state_path: Path, key: str, record: dict[str, Any]) ->
     write_json_0600(state_path, {"schema_version": 1, "dispatches": current})
 
 
-def build_review_prompt(entry: dict[str, Any], repo: str, *, bot_login: str = queue_tool.BOT_LOGIN) -> str:
+def build_review_prompt(entry: dict[str, Any], repo: str, model: str, *, bot_login: str = queue_tool.BOT_LOGIN) -> str:
     num = int(entry["number"])
     head = str(entry["head"])
     reason = str(entry.get("reason") or "new")
@@ -111,10 +111,12 @@ def build_review_prompt(entry: dict[str, Any], repo: str, *, bot_login: str = qu
         f"Repository: {repo}\n"
         f"Pull Request: #{num} ({title})\n"
         f"Head Commit: {head}\n"
-        f"Round Reason: {reason} | CI State: {ci}\n\n"
+        f"Round Reason: {reason} | CI State: {ci}\n"
+        f"Reviewing Model: {model}\n\n"
         f"1. Verify `python3 scripts/review_bot.py whoami` succeeds.\n"
         f"2. Inspect PR #{num} diff, checks, and acceptance criteria.\n"
-        f"3. Write your review to a temp file outside git and post exactly one review pinned to {head}:\n"
+        f"3. Explicitly mention your model name (`{model}`) in your review comment body (e.g. `Reviewed by model: {model}`).\n"
+        f"4. Write your review to a temp file outside git and post exactly one review pinned to {head}:\n"
         f"   python3 scripts/review_bot.py review {num} --event APPROVE|REQUEST_CHANGES|COMMENT "
         f"--body-file /tmp/pr-{num}-review.md --commit {head}\n"
     )
@@ -290,7 +292,6 @@ def dispatch_review_round(
         cache_path=probe_cache,
     )
 
-    prompt = build_review_prompt(entry, repo)
     excluded_models: set[str] = set()
     attempts: list[dict[str, str]] = []
     exec_spawner = spawner or _default_spawner
@@ -314,6 +315,7 @@ def dispatch_review_round(
 
         canon = routing.canonical_provider(target)
         model = str(target["model"])
+        prompt = build_review_prompt(entry, repo, model)
         now_iso = datetime.now(timezone.utc).isoformat()
         cli_argv = _build_cli_argv(launchers, canon, model, prompt, target.get("selected_options"))
         use_t3_payload = transport == "t3" or (transport == "auto" and isinstance(catalog, dict) and cli_argv is None)
@@ -364,8 +366,22 @@ def dispatch_review_round(
             return record
 
         try:
-            rc, out, err = exec_spawner(cli_argv, prompt)
-            error = _cli_error_detail(out, err, rc)
+            old_agent = os.environ.get("AGENT_MODEL")
+            old_review = os.environ.get("REVIEW_MODEL")
+            os.environ["AGENT_MODEL"] = model
+            os.environ["REVIEW_MODEL"] = model
+            try:
+                rc, out, err = exec_spawner(cli_argv, prompt)
+                error = _cli_error_detail(out, err, rc)
+            finally:
+                if old_agent is None:
+                    os.environ.pop("AGENT_MODEL", None)
+                else:
+                    os.environ["AGENT_MODEL"] = old_agent
+                if old_review is None:
+                    os.environ.pop("REVIEW_MODEL", None)
+                else:
+                    os.environ["REVIEW_MODEL"] = old_review
         except (OSError, subprocess.TimeoutExpired) as exc:
             rc, out, err = 1, "", str(exc)
             error = str(exc)[:240]
