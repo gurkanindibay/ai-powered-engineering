@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "_comment": "Unified provider and T3 child-agent routing registry. canonical_provider maps T3 providerInstanceId to Track B provider health keys. priority=1 is subscription pools (Claude, Codex, Gemini); priority=2 is budget-capped DeepSeek overflow via Copilot CLI. Prices are relative cost units for budget ordering, not billed currency; replace them and benchmark_id after a held-out pilot.",
+  "_comment": "Unified provider and T3 child-agent routing registry. canonical_provider maps T3 providerInstanceId to Track B provider health keys. priority=1 is subscription pools (Claude, Codex, Gemini); priority=2 is paid overflow: budget-capped DeepSeek via Copilot CLI and the Google AI Studio API key through the OpenCode T3 instance (canonical_provider gemini-api, a separate quota pool from Antigravity and the Gemini CLI; Track B has no quota row for it, so it always reports HEALTHY). Prices are relative cost units for budget ordering, not billed currency; replace them and benchmark_id after a held-out pilot.",
   "targets": [
     {
       "provider": "claudeAgent",
@@ -371,6 +371,47 @@
       "max_tokens": 128000,
       "price_date": "2026-11-27",
       "benchmark_id": "copilot-deepseek-overflow-2026-11"
+    },
+    {
+      "provider": "opencode",
+      "canonical_provider": "gemini-api",
+      "priority": 2,
+      "transport": "t3",
+      "model": "google/gemini-3.6-flash",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "low",
+        "medium"
+      ],
+      "options": {
+        "variant": [
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "tier_options": {
+        "low": {
+          "variant": "medium"
+        },
+        "medium": {
+          "variant": "high"
+        }
+      },
+      "input_per_million": "0.10",
+      "output_per_million": "0.40",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "gemini-api-flash-2026-11"
     }
   ]
 }

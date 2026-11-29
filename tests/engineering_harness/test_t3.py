@@ -87,6 +87,30 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(chosen["provider"], "codex")
         self.assertEqual(chosen["model"], "gpt-6.1-sol")
 
+    def test_gemini_api_overflow_survives_live_catalog_filtering(self):
+        catalog_with_google = {"providers": [
+            {"providerInstanceId": "opencode", "canRunChildTask": True, "models": [
+                {"id": "google/gemini-3.6-flash",
+                 "options": [{"id": "variant", "values": ["minimal", "low", "medium", "high"]}]},
+                {"id": "google/gemini-3.1-pro-preview",
+                 "options": [{"id": "variant", "values": ["low", "medium", "high"]}]},
+            ]},
+        ]}
+        live = t3.capabilities_from_catalog(self.registry, catalog_with_google)
+        flash = next(t for t in live["targets"] if t["model"] == "google/gemini-3.6-flash")
+        # T3 exposes Gemini's reasoning knob as `variant`; an `effort` declaration would be dropped as unoffered.
+        self.assertEqual(flash["options"], {"variant": ["minimal", "low", "medium", "high"]})
+        self.assertEqual(flash["tiers"], ["low", "medium"])
+        self.assertEqual(t3.with_tier_options(flash, "medium")["selected_options"], {"variant": "high"})
+        # Paid overflow only serves routine work: with Priority 1 exhausted, developer/medium is served by the
+        # Gemini API target while architect/critical still parks rather than downgrading tier.
+        p1_exhausted = {"providers": {"claude": {"status": "EXHAUSTED"},
+                                      "codex": {"status": "EXHAUSTED"},
+                                      "gemini": {"status": "EXHAUSTED"}}}
+        live = t3.capabilities_from_catalog(self.registry, catalog_with_google, health=p1_exhausted)
+        self.assertEqual(route(live, "developer", "medium")["model"], "google/gemini-3.6-flash")
+        self.assertNotIn("critical", flash["tiers"])
+
     def test_t3_handover_required_when_all_t3_providers_exhausted(self):
         health = {
             "status": "EXHAUSTED",
