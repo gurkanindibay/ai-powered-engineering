@@ -190,6 +190,14 @@ class BuildQueue(unittest.TestCase):
         self.assertEqual([(item["number"], item["reason"]) for item in queue["ready"]],
                          [(1, "new_head")])
 
+    def test_explicit_same_head_submission_after_approval_reopens_in_any_change_mode(self):
+        approved = {**review("APPROVED", "aaa"), "submitted_at": "2026-01-01T00:00:00Z"}
+        gh = FakeGh([pr(1, "aaa")], {1: [approved]})
+        gh.submissions = {1: "2026-01-02T00:00:00Z\n"}
+        queue = q.build_queue(gh, any_change=True)
+        self.assertEqual([(item["number"], item["reason"]) for item in queue["ready"]],
+                         [(1, "requested")])
+
     def test_incidental_push_after_approval_stays_skipped(self):
         approved = {**review("APPROVED", "aaa"), "submitted_at": "2026-01-01T00:00:00Z"}
         gh = FakeGh([pr(1, "bbb")], {1: [approved]})

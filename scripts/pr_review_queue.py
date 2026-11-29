@@ -133,7 +133,13 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
     if approval_is_active and not explicitly_resubmitted:
         return {**entry, "bucket": "skipped", "reason": "approved",
                 "reviewed_at": approval_at or (last_review or {}).get("submitted_at")}
-    if any_change:
+    explicit_round = bool(
+        submitted_at and last_review and submitted_at > (last_review.get("submitted_at") or "")
+    )
+    if explicit_round:
+        same_head = last_review.get("commit_id") == head
+        reason, idle = ("requested" if same_head else "new_head"), ""
+    elif any_change:
         reason, idle = review_reason(head, last_review), "already_reviewed"
     else:
         reason, idle = round_reason(head, last_review, submitted_at)
