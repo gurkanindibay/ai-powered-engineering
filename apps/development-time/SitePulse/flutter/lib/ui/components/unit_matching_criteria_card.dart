@@ -678,8 +678,6 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                 backgroundColor: AppColors.accentGreen.withOpacity(0.08),
                 side: BorderSide(color: AppColors.accentGreen.withOpacity(0.25)),
                 labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
                 label: Text(
                   name,
                   style: TextStyle(color: AppColors.successText(context), fontSize: 12, fontWeight: FontWeight.w600),

@@ -1742,8 +1742,7 @@ class DebtAgingWidget extends StatelessWidget {
                 icon: const Icon(Icons.notifications_active_outlined, size: 14),
                 label: const Text('Hatırlat', style: TextStyle(fontSize: 12)),
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
               )),
             ],

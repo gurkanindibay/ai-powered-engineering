@@ -198,9 +198,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                             icon: const Icon(Icons.swap_horiz, size: 14, color: AppColors.accentCyan),
                             label: Text('Sorumluyu Seç', style: TextStyle(fontSize: 12, color: AppColors.primaryText(context), fontWeight: FontWeight.bold)),
                             style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              minimumSize: const Size(0, 24),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             ),
                           )),
                         ],
@@ -569,9 +567,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                               icon: const Icon(Icons.add, size: 14, color: AppColors.accentPurple),
                               label: const Text('+ Hane Sakini', style: TextStyle(color: AppColors.accentPurple, fontSize: 12, fontWeight: FontWeight.bold)),
                               style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                minimumSize: const Size(0, 24),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                               ),
                             )),
                           ],
