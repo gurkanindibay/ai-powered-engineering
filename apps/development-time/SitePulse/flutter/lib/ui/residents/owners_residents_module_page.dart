@@ -155,6 +155,15 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
     super.dispose();
   }
 
+  void _openPeopleDirectory() => AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) => PeopleDirectoryPage(
+          onOpenUnit: _openUnitById,
+          onGiveRole: _giveRole,
+          onChanged: _refreshPeople,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -193,19 +202,20 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
               tooltip: 'Blok ve Daire Ekle',
             )),
             const SizedBox(width: AppSpacing.sm),
-            testId('module_people_directory_btn', OutlinedButton.icon(
-              key: const Key('module_people_directory_btn'),
-              onPressed: () => AppFullscreenPage.push<void>(
-                context: context,
-                builder: (_) => PeopleDirectoryPage(
-                  onOpenUnit: _openUnitById,
-                  onGiveRole: _giveRole,
-                  onChanged: _refreshPeople,
-                ),
-              ),
-              icon: const Icon(Icons.badge_outlined, size: 14),
-              label: const Text('Kişiler', style: TextStyle(fontSize: 12)),
-            )),
+            testId('module_people_directory_btn', isPhone
+                // Icon only on phones: a labelled button squeezes the title away.
+                ? IconButton(
+                    key: const Key('module_people_directory_btn'),
+                    onPressed: _openPeopleDirectory,
+                    icon: const Icon(Icons.badge_outlined, size: 18),
+                    tooltip: 'Kişiler',
+                  )
+                : OutlinedButton.icon(
+                    key: const Key('module_people_directory_btn'),
+                    onPressed: _openPeopleDirectory,
+                    icon: const Icon(Icons.badge_outlined, size: 14),
+                    label: const Text('Kişiler', style: TextStyle(fontSize: 12)),
+                  )),
             const SizedBox(width: AppSpacing.sm),
             if (isPhone)
               IconButton(
@@ -219,7 +229,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
                 icon: const Icon(Icons.home_work_outlined, size: 14),
                 label: const Text('Konut Tipleri & Tarifeler', style: TextStyle(fontSize: 12)),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.accentPurple,
+                  foregroundColor: AppColors.purpleText(context),
                   side: const BorderSide(color: AppColors.accentPurple),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

@@ -487,7 +487,7 @@ class ManagerCockpitView extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: pendingList.isNotEmpty ? AppColors.accentOrange : AppColors.border(context),
+                    color: pendingList.isNotEmpty ? AppColors.warningFill : AppColors.neutralFill,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: testId('pending_count_badge', Text(
@@ -506,9 +506,9 @@ class ManagerCockpitView extends StatelessWidget {
                       key: const Key('btn_invite_resident_link'),
                       onPressed: onInviteResidentsTap,
                       icon: const Icon(Icons.share_outlined, size: 16, color: AppColors.accentOrange),
-                      label: const Text(
+                      label: Text(
                         'Davet Linki',
-                        style: TextStyle(color: AppColors.accentOrange, fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(color: AppColors.warningText(context), fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                     )),
                 if (onCreateAnnouncementTap != null)
@@ -516,9 +516,9 @@ class ManagerCockpitView extends StatelessWidget {
                     key: const Key('btn_create_announcement'),
                     onPressed: onCreateAnnouncementTap,
                     icon: const Icon(Icons.campaign_outlined, size: 16, color: AppColors.accentCyan),
-                    label: const Text(
+                    label: Text(
                       'Duyuru Yayınla',
-                      style: TextStyle(color: AppColors.accentCyan, fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: AppColors.primaryText(context), fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   )),
                 if (onManageHomeOwnersTap != null)
@@ -526,18 +526,18 @@ class ManagerCockpitView extends StatelessWidget {
                     key: const Key('btn_cockpit_manage_residents'),
                     onPressed: onManageHomeOwnersTap,
                     icon: const Icon(Icons.people_alt_outlined, size: 16, color: AppColors.accentSky),
-                    label: const Text(
+                    label: Text(
                       'Sakin & Malik Listesi',
-                      style: TextStyle(color: AppColors.accentSky, fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: AppColors.primaryText(context), fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   )),
                 if (onManageHouseTypesTap != null)
                   testId('btn_cockpit_house_types', TextButton.icon(
                     onPressed: onManageHouseTypesTap,
                     icon: const Icon(Icons.home_work_outlined, size: 16, color: AppColors.accentPurple),
-                    label: const Text(
+                    label: Text(
                       'Konut Tipleri & Tarifeler',
-                      style: TextStyle(color: AppColors.accentPurple, fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: AppColors.purpleText(context), fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                   )),
                 testId('btn_cockpit_add_resident', TextButton.icon(
