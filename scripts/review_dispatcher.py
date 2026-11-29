@@ -59,12 +59,30 @@ DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launche
 Gh = queue_tool.Gh
 Spawner = Callable[[list[str], str], tuple[int, str, str]]
 ReviewVerifier = Callable[[int, str], bool]
+REVIEW_VERIFY_ATTEMPTS = 4
+REVIEW_VERIFY_INTERVAL_SECONDS = 0.5
 
 
 def round_key(entry: dict[str, Any]) -> str:
     anchor = entry.get("submitted_at") or entry.get("reviewed_at") or ""
     reason = str(entry.get("reason") or "new")
     return f"{int(entry['number'])}@{str(entry['head'])[:12]}:{entry.get('ci') or 'none'}:{reason}:{anchor}"
+
+
+def bot_review_matches_head(gh: Gh, number: int, head: str, bot_login: str) -> bool:
+    """Confirm the bot's review reached GitHub before falling through to another model."""
+    for attempt in range(REVIEW_VERIFY_ATTEMPTS):
+        review = queue_tool.last_bot_review(gh, number, bot_login)
+        if (
+            review
+            and review.get("login") == bot_login
+            and review.get("commit_id") == head
+            and review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "COMMENT"}
+        ):
+            return True
+        if attempt + 1 < REVIEW_VERIFY_ATTEMPTS:
+            time.sleep(REVIEW_VERIFY_INTERVAL_SECONDS)
+    return False
 
 
 def default_state_path(local_root: Path) -> Path:
@@ -575,13 +593,7 @@ def process_review_events(
     )
 
     def verify_bot_review(number: int, head: str) -> bool:
-        review = queue_tool.last_bot_review(scoped, number, bot_login)
-        return bool(
-            review
-            and review.get("login") == bot_login
-            and review.get("commit_id") == head
-            and review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "COMMENT"}
-        )
+        return bot_review_matches_head(scoped, number, head, bot_login)
 
     ready = queue["ready"]
     if pr_number is not None:
