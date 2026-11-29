@@ -127,6 +127,7 @@ def select_reviewer_target(
     catalog: dict[str, Any] | None = None,
     role: str = "coordinator",
     tier: str = "medium",
+    excluded_models: set[str] | None = None,
 ) -> dict[str, Any]:
     """Select the configured reviewer chain in order, skipping exhausted providers."""
     del catalog  # Review dispatch follows its explicit fallback chain, not general T3 ranking.
@@ -137,12 +138,14 @@ def select_reviewer_target(
         ("opencode", "deepseek/deepseek-v4.1-flash"),
     )
     targets = t3.validate_registry(registry)
+    excluded = excluded_models or set()
     exhausted: list[str] = []
     resets: list[str] = []
     for provider, model in order:
         target = next((candidate for candidate in targets
                        if candidate.get("provider") == provider
                        and candidate.get("model") == model
+                       and model not in excluded
                        and role in candidate.get("roles", [])
                        and tier in candidate.get("tiers", [])), None)
         if target is None:
@@ -173,6 +176,46 @@ def select_reviewer_target(
 def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
     completed = subprocess.run(argv, capture_output=True, text=True, timeout=600, check=False)
     return completed.returncode, completed.stdout or "", completed.stderr or ""
+
+
+def _cli_error_detail(stdout: str, stderr: str, returncode: int) -> str | None:
+    """Return an error from a CLI launch, including Codex JSONL errors on exit 0."""
+    combined = "\n".join(part.strip() for part in (stdout, stderr) if part and part.strip())
+    if "exceeded skills context budget" in combined.lower():
+        return combined[:240]
+    messages: list[str] = []
+    for line in combined.splitlines():
+        try:
+            event = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        item = event.get("item")
+        is_error = (
+            event.get("is_error") is True
+            or str(event.get("type") or "").lower() in {"error", "turn.failed"}
+            or (isinstance(item, dict) and str(item.get("type") or "").lower() == "error")
+        )
+        if not is_error:
+            continue
+        for value in (event.get("message"), event.get("error"), event.get("result")):
+            if isinstance(value, str) and value.strip():
+                messages.append(value.strip())
+            elif isinstance(value, dict) and isinstance(value.get("message"), str):
+                messages.append(value["message"].strip())
+        if isinstance(item, dict):
+            for key in ("message", "error"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    messages.append(value.strip())
+                elif isinstance(value, dict) and isinstance(value.get("message"), str):
+                    messages.append(value["message"].strip())
+    if returncode != 0 and not messages:
+        return (combined or f"Reviewer CLI exited with status {returncode}")[:240]
+    if messages:
+        return " ".join(messages)[:240]
+    return None
 
 
 def _build_cli_argv(launchers: dict[str, Any], canon_provider: str, model: str, prompt: str,
@@ -217,8 +260,13 @@ def dispatch_review_round(
         return {"pr": num, "head": head, "ci": ci, "status": "waiting_green_ci"}
 
     state_path = default_state_path(local_root)
-    if key in load_dispatch_state(state_path):
-        return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
+    previous = load_dispatch_state(state_path).get(key)
+    if isinstance(previous, dict) and previous.get("status") == "dispatched":
+        previous_error = _cli_error_detail(
+            str(previous.get("detail") or ""), "", int(previous.get("returncode") or 0)
+        )
+        if previous_error is None:
+            return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
 
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
@@ -242,87 +290,115 @@ def dispatch_review_round(
         cache_path=probe_cache,
     )
 
-    try:
-        target = select_reviewer_target(effective_health, registry, catalog=catalog)
-    except routing.QuotaParkedError as exc:
-        return {
-            "pr": num,
-            "head": head,
-            "ci": ci,
-            "status": "parked_awaiting_quota",
-            "resume_after": exc.resume_after,
-            "exhausted_providers": exc.exhausted_providers,
-        }
-
-    canon = routing.canonical_provider(target)
-    model = str(target["model"])
     prompt = build_review_prompt(entry, repo)
-    now_iso = datetime.now(timezone.utc).isoformat()
-
-    cli_argv = _build_cli_argv(launchers, canon, model, prompt, target.get("selected_options"))
-    use_t3_payload = transport == "t3" or (transport == "auto" and isinstance(catalog, dict) and cli_argv is None)
-
-    if dry_run:
-        return {
-            "pr": num,
-            "head": head,
-            "ci": ci,
-            "status": "dry_run",
-            "provider": target.get("provider"),
-            "canonical_provider": canon,
-            "model": model,
-            "transport": "t3" if use_t3_payload else "cli",
-        }
-
-    if use_t3_payload or cli_argv is None:
-        payload_path = default_dispatch_dir(local_root) / f"pr-{num}-{head[:12]}.json"
-        payload = {
-            "schema_version": 1,
-            "kind": "pr_review",
-            "repo": repo,
-            "pr": num,
-            "head": head,
-            "ci": ci,
-            "reason": entry.get("reason"),
-            "provider": target.get("provider"),
-            "canonical_provider": canon,
-            "model": model,
-            "options": target.get("selected_options", {}),
-            "prompt": prompt,
-            "dispatched_at": now_iso,
-        }
-        write_json_0600(payload_path, payload)
-        record = {
-            "pr": num,
-            "head": head,
-            "ci": ci,
-            "status": "dispatched",
-            "transport": "t3_payload",
-            "provider": target.get("provider"),
-            "canonical_provider": canon,
-            "model": model,
-            "payload_path": str(payload_path),
-            "dispatched_at": now_iso,
-        }
-        record_dispatch_state(state_path, key, record)
-        return record
-
+    excluded_models: set[str] = set()
+    attempts: list[dict[str, str]] = []
     exec_spawner = spawner or _default_spawner
-    rc, out, err = exec_spawner(cli_argv, prompt)
+
+    while True:
+        try:
+            target = select_reviewer_target(
+                effective_health, registry, catalog=catalog, excluded_models=excluded_models
+            )
+        except routing.QuotaParkedError as exc:
+            if not attempts:
+                return {
+                    "pr": num,
+                    "head": head,
+                    "ci": ci,
+                    "status": "parked_awaiting_quota",
+                    "resume_after": exc.resume_after,
+                    "exhausted_providers": exc.exhausted_providers,
+                }
+            break
+
+        canon = routing.canonical_provider(target)
+        model = str(target["model"])
+        now_iso = datetime.now(timezone.utc).isoformat()
+        cli_argv = _build_cli_argv(launchers, canon, model, prompt, target.get("selected_options"))
+        use_t3_payload = transport == "t3" or (transport == "auto" and isinstance(catalog, dict) and cli_argv is None)
+
+        if dry_run:
+            return {
+                "pr": num,
+                "head": head,
+                "ci": ci,
+                "status": "dry_run",
+                "provider": target.get("provider"),
+                "canonical_provider": canon,
+                "model": model,
+                "transport": "t3" if use_t3_payload else "cli",
+            }
+
+        if use_t3_payload or cli_argv is None:
+            payload_path = default_dispatch_dir(local_root) / f"pr-{num}-{head[:12]}.json"
+            payload = {
+                "schema_version": 1,
+                "kind": "pr_review",
+                "repo": repo,
+                "pr": num,
+                "head": head,
+                "ci": ci,
+                "reason": entry.get("reason"),
+                "provider": target.get("provider"),
+                "canonical_provider": canon,
+                "model": model,
+                "options": target.get("selected_options", {}),
+                "prompt": prompt,
+                "dispatched_at": now_iso,
+            }
+            write_json_0600(payload_path, payload)
+            record = {
+                "pr": num,
+                "head": head,
+                "ci": ci,
+                "status": "dispatched",
+                "transport": "t3_payload",
+                "provider": target.get("provider"),
+                "canonical_provider": canon,
+                "model": model,
+                "payload_path": str(payload_path),
+                "dispatched_at": now_iso,
+            }
+            record_dispatch_state(state_path, key, record)
+            return record
+
+        try:
+            rc, out, err = exec_spawner(cli_argv, prompt)
+            error = _cli_error_detail(out, err, rc)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            rc, out, err = 1, "", str(exc)
+            error = str(exc)[:240]
+
+        if error is None:
+            record = {
+                "pr": num,
+                "head": head,
+                "ci": ci,
+                "status": "dispatched",
+                "transport": "cli",
+                "provider": canon,
+                "model": model,
+                "returncode": rc,
+                "detail": (out or err).strip()[:240],
+                "attempts": attempts,
+                "dispatched_at": now_iso,
+            }
+            record_dispatch_state(state_path, key, record)
+            return record
+
+        attempts.append({"provider": canon, "model": model, "detail": error})
+        excluded_models.add(model)
+
     record = {
         "pr": num,
         "head": head,
         "ci": ci,
-        "status": "dispatched" if rc == 0 else "failed",
-        "transport": "cli",
-        "provider": canon,
-        "model": model,
-        "returncode": rc,
-        "detail": (out or err).strip()[:240],
-        "dispatched_at": now_iso,
+        "status": "failed",
+        "attempts": attempts,
+        "detail": "; ".join(item["model"] + ": " + item["detail"] for item in attempts)[:240],
     }
-    if rc == 0:
-        record_dispatch_state(state_path, key, record)
+    record_dispatch_state(state_path, key, record)
     return record
 
 
@@ -539,7 +615,7 @@ def serve_review_events(
     source: str = "auto",
     listen_host: str = "127.0.0.1",
     listen_port: int = 0,
-    recheck_seconds: float = 900.0,
+    recheck_seconds: float = 60.0,
     debounce_seconds: float = 3.0,
     idle_timeout_seconds: int = DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
     activate: bool = False,

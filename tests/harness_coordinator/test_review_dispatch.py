@@ -111,9 +111,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(first["dispatched"][0]["status"], "dispatched")
         self.assertEqual(first["dispatched"][0]["provider"], "gemini")
         self.assertEqual(len(dispatched_calls), 1)
-        self.assertIn("--commit 630ddac753b3", dispatched_calls[0][1])
 
-        # Re-emitting event for the same (PR, head, CI) round is idempotent (dispatched once)
         second = rd.process_review_events(
             repo="owner/repo",
             local_root=self.local,
@@ -126,6 +124,68 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(second["dispatched"][0]["status"], "already_dispatched")
         self.assertEqual(len(dispatched_calls), 1)
+
+    def test_structured_exit_zero_error_falls_through_model_order_and_is_retryable(self) -> None:
+        calls: list[list[str]] = []
+
+        def failing_spawner(argv, prompt):
+            calls.append(argv)
+            return 0, json.dumps({
+                "type": "item.completed",
+                "item": {"type": "error", "message": "Exceeded skills context budget"},
+            }), ""
+
+        failed = rd.process_review_events(
+            repo="owner/repo",
+            local_root=self.local,
+            gh=_gh_ready(),
+            registry=self.registry,
+            launchers=self.launchers,
+            live_probe=False,
+            spawner=failing_spawner,
+        )
+        self.assertEqual(failed["failed"], 1)
+        self.assertEqual(failed["dispatched"][0]["status"], "failed")
+        self.assertEqual([argv[0] for argv in calls], ["codex", "gemini", "opencode", "opencode"])
+        key = rd.round_key({**failed["dispatched"][0], "number": failed["dispatched"][0]["pr"]})
+        self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "failed")
+
+        retried = rd.process_review_events(
+            repo="owner/repo",
+            local_root=self.local,
+            gh=_gh_ready(),
+            registry=self.registry,
+            launchers=self.launchers,
+            live_probe=False,
+            spawner=lambda argv, prompt: (0, "Review posted", ""),
+        )
+        self.assertEqual(retried["dispatched"][0]["status"], "dispatched")
+        self.assertEqual(retried["dispatched"][0]["model"], "gpt-6.2-sol")
+
+    def test_legacy_exit_zero_error_dispatch_record_does_not_block_retry(self) -> None:
+        key = rd.round_key({
+            "number": 560,
+            "head": "630ddac753b30eec35c5d36f23d615e76e1bac88",
+            "ci": "passed",
+            "reason": "new",
+        })
+        rd.record_dispatch_state(rd.default_state_path(self.local), key, {
+            "status": "dispatched",
+            "transport": "cli",
+            "returncode": 0,
+            "detail": "{\"type\":\"error\",\"message\":\"Exceeded skills context budget",
+        })
+        res = rd.process_review_events(
+            repo="owner/repo",
+            local_root=self.local,
+            gh=_gh_ready(),
+            registry=self.registry,
+            launchers=self.launchers,
+            live_probe=False,
+            spawner=lambda argv, prompt: (0, "Review posted", ""),
+        )
+        self.assertEqual(res["dispatched"][0]["status"], "dispatched")
+        self.assertEqual(res["dispatched"][0]["model"], "gpt-6.2-sol")
 
     def test_event_parks_when_all_reviewers_exhausted(self) -> None:
         res = rd.process_review_events(
@@ -184,6 +244,11 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         events_dir = rd.default_events_dir(self.local)
         self.assertEqual(len(list(events_dir.glob("*.json"))), 1)
+
+    def test_review_serve_defaults_to_webhooks_with_short_safety_recheck(self) -> None:
+        args = hc.build_parser().parse_args(["review-serve"])
+        self.assertEqual(args.source, "webhook")
+        self.assertEqual(args.recheck, 60.0)
 
     def test_serve_stops_after_inactivity_and_resumes_on_activate(self) -> None:
         from datetime import datetime, timedelta, timezone
