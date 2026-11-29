@@ -5,7 +5,7 @@ import unittest
 
 from scripts.engineering_harness import t3
 from scripts.engineering_harness.engine import Engine
-from scripts.engineering_harness.routing import HarnessError, route
+from scripts.engineering_harness.routing import HarnessError, plan, route
 from scripts.engineering_harness.store import Store
 from scripts.engineering_harness.workspace import git
 from support import FakeBackend, capabilities, policy, repository
@@ -110,6 +110,47 @@ class RegistryTests(unittest.TestCase):
         live = t3.capabilities_from_catalog(self.registry, catalog_with_google, health=p1_exhausted)
         self.assertEqual(route(live, "developer", "medium")["model"], "google/gemini-3.6-flash")
         self.assertNotIn("critical", flash["tiers"])
+
+        catalog_with_overflow = {"providers": [
+            *catalog_with_google["providers"],
+            {"providerInstanceId": "copilot", "canRunChildTask": True, "models": [
+                {"id": "deepseek-chat", "options": [
+                    {"id": "effort", "values": ["medium", "high"]},
+                ]},
+            ]},
+        ]}
+        api_exhausted = {"providers": {
+            **p1_exhausted["providers"],
+            "gemini-api": {"status": "EXHAUSTED", "reset_at": "2026-12-01T11:00:00+00:00"},
+        }}
+        cooled_down = t3.capabilities_from_catalog(
+            self.registry, catalog_with_overflow, health=api_exhausted,
+        )
+        self.assertEqual(route(cooled_down, "developer", "medium")["provider"], "copilot")
+
+        # An exhausted Opus target remains available as quota evidence after catalog filtering.
+        catalog_with_opus = {"providers": [
+            {"providerInstanceId": "claudeAgent", "canRunChildTask": True,
+             "models": [{"id": "claude-opus-5-5", "options": [
+                 {"id": "effort", "values": ["low", "medium", "high", "xhigh", "max"]},
+             ]}]},
+            *catalog_with_google["providers"],
+        ]}
+        exhausted = {
+            "providers": {
+                "claude": {"status": "EXHAUSTED", "reset_at": "2026-12-01T09:00:00+00:00"},
+                "codex": {"status": "EXHAUSTED", "reset_at": "2026-12-01T08:00:00+00:00"},
+                "gemini": {"status": "EXHAUSTED", "reset_at": "2026-12-01T10:00:00+00:00"},
+            },
+        }
+        capabilities = t3.capabilities_from_catalog(self.registry, catalog_with_opus, health=exhausted)
+        parked = plan(
+            "Architect financial reconciliation", roles=["architect"], financial=True,
+            capabilities=capabilities, health=exhausted,
+        )
+        self.assertEqual(parked["status"], "PARKED_AWAITING_QUOTA")
+        self.assertEqual(parked["resume_after"], "2026-12-01T09:00:00+00:00")
+        self.assertEqual(parked["exhausted_providers"], ["claude"])
 
     def test_t3_handover_required_when_all_t3_providers_exhausted(self):
         health = {

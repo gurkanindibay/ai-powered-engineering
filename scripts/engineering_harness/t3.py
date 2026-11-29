@@ -62,6 +62,7 @@ def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None
     providers = {p.get("providerInstanceId"): p for p in catalog["providers"]
                  if isinstance(p, dict) and p.get("canRunChildTask") is True}
     live = []
+    exhausted_targets = []
     exhausted_providers: list[str] = []
     exhausted_resets: list[str] = []
     for target in targets:
@@ -73,6 +74,16 @@ def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None
         p_status, reset_at = get_provider_health_status(target, health)
         if p_status == "EXHAUSTED":
             exhausted_providers.append(canonical_provider(target))
+            exhausted_targets.append({
+                "provider": target["provider"],
+                "model": target["model"],
+                "canonical_provider": canonical_provider(target),
+                "roles": target["roles"],
+                "tiers": target["tiers"],
+                "options": target.get("options", {}),
+                "priority": target.get("priority", 1),
+                "reset_at": reset_at,
+            })
             if reset_at:
                 exhausted_resets.append(reset_at)
             continue
@@ -87,6 +98,7 @@ def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None
     out: dict = {
         "schema_version": 1,
         "targets": live,
+        "exhausted_targets": exhausted_targets,
         "catalog_hash": digest(catalog),
         "handover_required": bool(exhausted_providers) and len(live) == 0,
     }

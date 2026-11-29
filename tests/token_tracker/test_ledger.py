@@ -104,6 +104,24 @@ class TestTokenLedger(unittest.TestCase):
         self.assertEqual(health_after["providers"]["claude"]["reset_at"], future_time)
         self.assertEqual(health_after["status"], "EXHAUSTED")
 
+    def test_gemini_api_pool_is_exposed_and_can_be_parked(self):
+        reset_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        self.ledger.record_quota_snapshot(
+            provider="gemini-api",
+            model_family="gemini-flash",
+            status="EXHAUSTED",
+            reset_at=reset_at,
+            source="429_event",
+        )
+
+        health = self.ledger.get_health()
+        self.assertEqual(health["providers"]["gemini-api"]["status"], "EXHAUSTED")
+        self.assertEqual(health["providers"]["gemini-api"]["reset_at"], reset_at)
+        self.assertEqual(
+            self.ledger.get_health("gemini-api")["providers"]["gemini-api"]["status"],
+            "EXHAUSTED",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
