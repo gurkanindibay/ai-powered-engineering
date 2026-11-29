@@ -46,7 +46,7 @@ If `whoami` fails because the key or `.env` is missing, stop and tell the user. 
    ```
 
    For any other write (for example an inline review comment), run `gh` as the bot: `python3 scripts/review_bot.py gh -- api -X POST repos/{owner}/{repo}/pulls/<n>/comments ...`.
-5. **One review per round.** Posting is idempotent per `(PR, head, verdict)`: the same verdict on the same commit rewrites the existing bot review body instead of adding a duplicate, so a retried or repeated dispatch leaves exactly one bot review. A changed verdict on the same head is a new review, which GitHub treats as the bot's current verdict. Do not work around the tool to add a second review for one round.
+5. **One review per round.** Posting is idempotent per `(PR, head, verdict)`: the same verdict on the same commit rewrites the existing bot review body instead of adding a duplicate, so a retried or repeated dispatch leaves exactly one bot review. A review whose `Reviewed by model:` line names a different model is never rewritten; the new review is added beside it. A changed verdict on the same head is a new review, which GitHub treats as the bot's current verdict. Do not work around the tool to add a second review for one round.
 6. **Release the claim** when the review is posted.
 
 ## Limits

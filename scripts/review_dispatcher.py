@@ -70,14 +70,19 @@ def round_key(entry: dict[str, Any]) -> str:
 
 
 def bot_review_matches_head(gh: Gh, number: int, head: str, bot_login: str) -> bool:
-    """Confirm the bot's review reached GitHub before falling through to another model."""
+    """Confirm the bot's review reached GitHub before falling through to another model.
+
+    Queue entries carry a 12-character head while GitHub returns the full SHA.
+    """
+    if len(head) < 12:
+        return False
     for attempt in range(REVIEW_VERIFY_ATTEMPTS):
         review = queue_tool.last_bot_review(gh, number, bot_login)
         if (
             review
             and review.get("login") == bot_login
-            and review.get("commit_id") == head
-            and review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "COMMENT"}
+            and str(review.get("commit_id") or "").startswith(head)
+            and review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}
         ):
             return True
         if attempt + 1 < REVIEW_VERIFY_ATTEMPTS:

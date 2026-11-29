@@ -76,6 +76,15 @@ def _ensure_model_signature(body: str, model: str | None) -> str:
     return body.rstrip() + signature
 
 
+_SIGNATURE = re.compile(r"^\W*Reviewed by model:[\s*`]*([^\s*`]+)", re.IGNORECASE | re.MULTILINE)
+
+
+def _signed_model(body: str) -> str | None:
+    """The model a review body names in its `Reviewed by model:` line."""
+    match = _SIGNATURE.search(body or "")
+    return match.group(1).rstrip(".").lower() if match else None
+
+
 class BotError(Exception):
     """Usage, configuration or API failure (exit code 2)."""
 
@@ -306,9 +315,12 @@ class Bot:
         # Idempotency: at most one review per (PR, head, verdict). Posting the
         # same verdict for the same commit again rewrites that review's body
         # instead of adding a duplicate to the PR. A different verdict is a new
-        # review, which GitHub treats as the bot's current verdict.
+        # review, which GitHub treats as the bot's current verdict. A review
+        # signed by another model is never rewritten: the new one is added
+        # beside it, so the PR keeps who gave which verdict.
         previous = self._latest_bot_review(pr, head)
-        if previous is not None and previous.get("state") == _STATE_FOR_EVENT[event]:
+        if (previous is not None and previous.get("state") == _STATE_FOR_EVENT[event]
+                and _signed_model(previous.get("body") or "") == _signed_model(body)):
             review_id = previous["id"]
             data = self.api("PUT", f"repos/{self.cfg.repo}/pulls/{pr}/reviews/{review_id}", {"body": body})
             return {

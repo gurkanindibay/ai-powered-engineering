@@ -76,7 +76,7 @@ class ReviewDispatcherTests(unittest.TestCase):
     def test_bot_review_verification_retries_github_visibility_race(self) -> None:
         review = {
             "login": "local-reviewer-agent[bot]",
-            "commit_id": "head-sha",
+            "commit_id": "head-sha-0123456789",
             "state": "APPROVED",
         }
         with unittest.mock.patch.object(
@@ -84,11 +84,30 @@ class ReviewDispatcherTests(unittest.TestCase):
         ) as last_review, unittest.mock.patch.object(rd.time, "sleep") as sleep:
             self.assertTrue(
                 rd.bot_review_matches_head(
-                    lambda _args: "", 598, "head-sha", "local-reviewer-agent[bot]"
+                    lambda _args: "", 598, "head-sha-012", "local-reviewer-agent[bot]"
                 )
             )
         self.assertEqual(last_review.call_count, 6)
         self.assertEqual(sleep.call_count, 5)
+
+    def test_bot_review_verification_matches_short_queue_head_to_full_commit_id(self) -> None:
+        full = "26f0167fa8089ed3869fecfdf9c9c4883674f413"
+        login = "local-reviewer-agent[bot]"
+        for state in ("APPROVED", "CHANGES_REQUESTED", "COMMENTED"):
+            review = {"login": login, "commit_id": full, "state": state}
+            with self.subTest(state=state), unittest.mock.patch.object(
+                rd.queue_tool, "last_bot_review", return_value=review
+            ), unittest.mock.patch.object(rd.time, "sleep"):
+                self.assertTrue(rd.bot_review_matches_head(lambda _args: "", 603, full[:12], login))
+
+    def test_bot_review_verification_rejects_other_or_missing_head(self) -> None:
+        login = "local-reviewer-agent[bot]"
+        review = {"login": login, "commit_id": "a" * 40, "state": "APPROVED"}
+        for head in ("b" * 12, ""):
+            with self.subTest(head=head), unittest.mock.patch.object(
+                rd.queue_tool, "last_bot_review", return_value=review
+            ), unittest.mock.patch.object(rd.time, "sleep"):
+                self.assertFalse(rd.bot_review_matches_head(lambda _args: "", 603, head, login))
 
     def test_reviewer_model_order_and_medium_codex_effort(self) -> None:
         expected = [

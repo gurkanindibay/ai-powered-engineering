@@ -173,6 +173,25 @@ class BotTest(KeyCase):
         self.assertEqual(result["id"], 77)
         self.assertTrue(result["updated"])
 
+    def test_a_review_signed_by_another_model_is_not_rewritten(self):
+        http = FakeHttp(head="abc123def456")
+        http.reviews = [
+            {"id": 77, "user": {"login": "local-reviewer-agent[bot]"}, "state": "APPROVED",
+             "commit_id": "abc123def456", "body": "Reviewed by model: google/model-a\n\nok"},
+        ]
+        result = self.bot(http).review(5, "APPROVE", "Reviewed by model: google/model-b\n\nok", "abc123d")
+        self.assertEqual([c for c in http.calls if c[0] == "PUT"], [])
+        self.assertFalse(result["updated"])
+
+    def test_the_same_model_rewrites_its_review_whatever_the_signature_style(self):
+        http = FakeHttp(head="abc123def456")
+        http.reviews = [
+            {"id": 77, "user": {"login": "local-reviewer-agent[bot]"}, "state": "APPROVED",
+             "commit_id": "abc123def456", "body": "Reviewed by model: google/model-a\n\nok"},
+        ]
+        result = self.bot(http).review(5, "APPROVE", "ok\n\n---\n*Reviewed by model: `google/model-a`*", "abc123d")
+        self.assertTrue(result["updated"])
+
     def test_changed_verdict_on_the_same_head_posts_a_new_review(self):
         http = FakeHttp(head="abc123def456")
         http.reviews = [
