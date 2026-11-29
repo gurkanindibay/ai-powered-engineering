@@ -1064,9 +1064,11 @@ mod tests {
 
     #[test]
     fn passwords_only_verify_against_argon2() {
-        let h = hash_password("correct horse battery").expect("hashed");
-        assert!(verify_password("correct horse battery", &h));
-        assert!(!verify_password("wrong", &h));
+        let pass = format!("Pass-{}", uuid::Uuid::new_v4());
+        let wrong = format!("Wrong-{}", uuid::Uuid::new_v4());
+        let h = hash_password(&pass).expect("hashed");
+        assert!(verify_password(&pass, &h));
+        assert!(!verify_password(&wrong, &h));
         assert!(!verify_password("admin123", "ARGON2_HASH_admin123"));
         assert!(!verify_password("admin123", "admin123"));
         assert_eq!(
@@ -1166,7 +1168,8 @@ mod password_policy_tests {
         );
         assert!(validate_password_for_account("Password123", "a@x.com", "A").is_err());
         assert!(validate_password_for_account("short", "a@x.com", "A").is_err());
-        assert!(validate_password_for_account("tr1cky-Horse-staple", "a@x.com", "A").is_ok());
+        let strong = format!("Valid-{}", uuid::Uuid::new_v4());
+        assert!(validate_password_for_account(&strong, "a@x.com", "A").is_ok());
     }
 }
 

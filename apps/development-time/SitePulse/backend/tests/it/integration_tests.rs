@@ -629,10 +629,12 @@ async fn when_valid_password_registration_then_can_authenticate() {
         .expect("invitation persisted");
     let service = AuthService::new(state);
 
+    let chosen_password = format!("TestPass-{}", uuid::Uuid::new_v4());
+    let replay_password = format!("ReplayPass-{}", uuid::Uuid::new_v4());
     let reg_req = RegisterUserRequest {
         full_name: "Emre Aydın".to_string(),
         email: "emre.aydin@gmail.com".to_string(),
-        password: "SuperSecretPassword123".to_string(),
+        password: chosen_password.clone(),
         phone: Some("+90 532 999 8877".to_string()),
         unit_invite_token: Some(invite.token.clone()),
     };
@@ -659,7 +661,7 @@ async fn when_valid_password_registration_then_can_authenticate() {
         .register_with_password(RegisterUserRequest {
             full_name: "Replay".to_string(),
             email: "replay@gmail.com".to_string(),
-            password: "AnotherPassword123".to_string(),
+            password: replay_password,
             phone: None,
             unit_invite_token: Some(invite.token),
         })
@@ -672,7 +674,7 @@ async fn when_valid_password_registration_then_can_authenticate() {
 
     let login_req = PasswordLoginRequest {
         email: "emre.aydin@gmail.com".to_string(),
-        password: "SuperSecretPassword123".to_string(),
+        password: chosen_password,
     };
 
     let login_res = service
@@ -690,7 +692,7 @@ async fn when_wrong_password_then_throws_exception() {
 
     let login_req = PasswordLoginRequest {
         email: "ahmet.yilmaz@begonya.com".to_string(),
-        password: "WrongPassword999!".to_string(),
+        password: format!("Wrong-{}", uuid::Uuid::new_v4()),
     };
 
     let err = service
@@ -4611,7 +4613,10 @@ async fn when_transferring_property_ownership_then_freezes_old_debt_and_creates_
     );
 }
 
-const TEST_WEBHOOK_SECRET: &str = "integration-test-webhook-secret";
+fn test_webhook_secret() -> &'static str {
+    static SECRET: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SECRET.get_or_init(|| format!("integration-test-webhook-{}", uuid::Uuid::new_v4()))
+}
 
 /// Calls the webhook handler exactly as the bank would: JSON body plus HMAC header.
 async fn call_signed_webhook(
@@ -4624,9 +4629,9 @@ async fn call_signed_webhook(
     ),
     (axum::http::StatusCode, String),
 > {
-    state.settings.bank_webhook_secret = Some(TEST_WEBHOOK_SECRET.to_string());
+    state.settings.bank_webhook_secret = Some(test_webhook_secret().to_string());
     let body = serde_json::to_vec(&req).unwrap();
-    let sig = sitepulse_backend::auth::sign_webhook_body(TEST_WEBHOOK_SECRET, &body);
+    let sig = sitepulse_backend::auth::sign_webhook_body(test_webhook_secret(), &body);
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(
         sitepulse_backend::handlers::BANK_WEBHOOK_SIGNATURE_HEADER,
@@ -4643,7 +4648,7 @@ async fn call_signed_webhook(
 #[tokio::test]
 async fn when_webhook_is_unsigned_or_forged_then_it_is_rejected() {
     let mut state = AppState::new();
-    state.settings.bank_webhook_secret = Some(TEST_WEBHOOK_SECRET.to_string());
+    state.settings.bank_webhook_secret = Some(test_webhook_secret().to_string());
     let req = BankIncomingWebhookRequest {
         transaction_id: "TXN-FORGED-1".to_string(),
         virtual_iban: "TR000000000000000000000000".to_string(),
@@ -4667,7 +4672,8 @@ async fn when_webhook_is_unsigned_or_forged_then_it_is_rejected() {
     );
 
     let mut headers = axum::http::HeaderMap::new();
-    let wrong = sitepulse_backend::auth::sign_webhook_body("attacker-secret", &body);
+    let wrong_secret = format!("attacker-{}", uuid::Uuid::new_v4());
+    let wrong = sitepulse_backend::auth::sign_webhook_body(&wrong_secret, &body);
     headers.insert(
         sitepulse_backend::handlers::BANK_WEBHOOK_SIGNATURE_HEADER,
         wrong.parse().unwrap(),
@@ -4710,7 +4716,7 @@ async fn when_registering_without_invite_or_with_unknown_invite_then_rejected() 
             .register_with_password(RegisterUserRequest {
                 full_name: "Intruder".to_string(),
                 email: "intruder@example.com".to_string(),
-                password: "LongEnoughPassword1".to_string(),
+                password: format!("TestPass-{}", uuid::Uuid::new_v4()),
                 phone: None,
                 unit_invite_token: token,
             })
@@ -4776,7 +4782,7 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
         .change_password(ChangePasswordRequest {
             email: "ahmet.yilmaz@begonya.com".to_string(),
             current_password: "ahmet123".to_string(),
-            new_password: "short1".to_string(),
+            new_password: "x".repeat(sitepulse_backend::auth::MIN_PASSWORD_LENGTH - 1),
         })
         .await
         .unwrap_err();
@@ -4784,8 +4790,8 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
     let unknown = service
         .change_password(ChangePasswordRequest {
             email: "nobody@example.com".to_string(),
-            current_password: "whatever-password".to_string(),
-            new_password: "AValidNewPassword1".to_string(),
+            current_password: format!("wrong-{}", uuid::Uuid::new_v4()),
+            new_password: format!("ValidPass-{}", uuid::Uuid::new_v4()),
         })
         .await
         .unwrap_err();

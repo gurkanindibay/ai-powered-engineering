@@ -3,13 +3,18 @@
 //! In-memory mode; the PostgreSQL side is covered by the schema-integrity gate
 //! and the API system check.
 
+use std::sync::OnceLock;
+
 use chrono::{Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::*;
 use sitepulse_backend::state::AppState;
 
-const WEBHOOK_SECRET: &str = "spec-005-test-webhook-secret";
+fn webhook_secret() -> &'static str {
+    static SECRET: OnceLock<String> = OnceLock::new();
+    SECRET.get_or_init(|| format!("spec-005-test-webhook-{}", uuid::Uuid::new_v4()))
+}
 const UNIT: &str = "d-14";
 const VIRTUAL_IBAN: &str = "TR410020504213991067000014";
 
@@ -49,7 +54,7 @@ fn liability(
 /// liabilities, advances, receipts or ledger rows.
 async fn state_with(dues: Vec<DuesLiability>) -> AppState {
     let mut state = AppState::new_with_test_fixtures();
-    state.settings.bank_webhook_secret = Some(WEBHOOK_SECRET.to_string());
+    state.settings.bank_webhook_secret = Some(webhook_secret().to_string());
     {
         let mut inner = state.inner.write().await;
         inner.dues = dues;
@@ -87,7 +92,7 @@ async fn webhook(
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(
         sitepulse_backend::handlers::BANK_WEBHOOK_SIGNATURE_HEADER,
-        sitepulse_backend::auth::sign_webhook_body(WEBHOOK_SECRET, &body)
+        sitepulse_backend::auth::sign_webhook_body(webhook_secret(), &body)
             .parse()
             .unwrap(),
     );
@@ -138,7 +143,7 @@ async fn when_tenant_webhook_mentions_capital_then_it_waits_for_manager_review()
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(
         sitepulse_backend::handlers::BANK_WEBHOOK_SIGNATURE_HEADER,
-        sitepulse_backend::auth::sign_webhook_body(WEBHOOK_SECRET, &body)
+        sitepulse_backend::auth::sign_webhook_body(webhook_secret(), &body)
             .parse()
             .unwrap(),
     );
@@ -602,7 +607,7 @@ async fn when_unmatched_sender_pays_tenanted_unit_with_only_tenant_debt_then_it_
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(
         sitepulse_backend::handlers::BANK_WEBHOOK_SIGNATURE_HEADER,
-        sitepulse_backend::auth::sign_webhook_body(WEBHOOK_SECRET, &body)
+        sitepulse_backend::auth::sign_webhook_body(webhook_secret(), &body)
             .parse()
             .unwrap(),
     );
@@ -732,7 +737,7 @@ async fn when_identified_owner_pays_tenanted_unit_with_only_tenant_debt_then_ten
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(
         sitepulse_backend::handlers::BANK_WEBHOOK_SIGNATURE_HEADER,
-        sitepulse_backend::auth::sign_webhook_body(WEBHOOK_SECRET, &body)
+        sitepulse_backend::auth::sign_webhook_body(webhook_secret(), &body)
             .parse()
             .unwrap(),
     );

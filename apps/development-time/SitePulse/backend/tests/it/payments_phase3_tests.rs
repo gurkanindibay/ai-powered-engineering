@@ -2605,3 +2605,36 @@ fn when_a_run_is_just_after_local_midnight_then_the_site_day_is_the_new_local_da
     assert_eq!(due.len(), 1);
     assert_eq!(due[0].0, "utc");
 }
+
+#[tokio::test]
+async fn when_match_batch_exceeds_limit_then_suggest_rejects_it() {
+    let state = fixture().await;
+    let svc = BankMatchingService::new(&state);
+    let transfers = (0
+        ..=sitepulse_backend::services::bank_matching_service::MAX_MATCH_TRANSFERS_BATCH)
+        .map(|i| TransferToMatch {
+            reference: Some(format!("T{i}")),
+            amount: d("100.00"),
+            description: "AIDAT".into(),
+            sender_name: None,
+        })
+        .collect();
+    let err = svc
+        .suggest(SITE, MatchRequest { transfers })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, FinanceError::Invalid(_)), "got: {err:?}");
+}
+
+#[tokio::test]
+async fn when_provider_webhook_v2_signature_is_invalid_then_body_is_not_parsed_or_applied() {
+    let state = fixture().await;
+    let resp = sitepulse_backend::handlers::provider_webhook_v2(
+        axum::extract::State(state),
+        axum::http::HeaderMap::new(),
+        axum::body::Bytes::from_static(b"not-valid-json"),
+    )
+    .await;
+    let (status, _) = resp.unwrap_err();
+    assert_eq!(status, axum::http::StatusCode::UNAUTHORIZED);
+}

@@ -39,7 +39,7 @@ impl TestDb {
         } = crate::test_db::create(tag).await;
         // One real site manager per site: tokens are session-backed, so the
         // tests log in through /api/v1/auth/login instead of minting tokens.
-        let hash = auth::hash_password(MANAGER_PASSWORD).expect("hash");
+        let hash = auth::hash_password(manager_password()).expect("hash");
         owner.get()
             .await
             .expect("connection")
@@ -122,7 +122,10 @@ impl TestDb {
     }
 }
 
-const MANAGER_PASSWORD: &str = "Tenant-Manager-123";
+fn manager_password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(|| format!("Tenant-Manager-{}", uuid::Uuid::new_v4()))
+}
 
 /// The password of the residents that [`seed_resident`] creates. It is derived
 /// per test process so the seeding never adds a hard-coded credential to the
@@ -138,7 +141,7 @@ async fn manager_token(app: &Router, site: i64) -> String {
     login(
         app,
         &format!("manager{}@tenant.test", site),
-        MANAGER_PASSWORD,
+        manager_password(),
     )
     .await
 }

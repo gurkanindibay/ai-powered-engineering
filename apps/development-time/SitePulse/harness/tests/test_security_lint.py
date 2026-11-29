@@ -31,7 +31,7 @@ pub fn dev_routes_enabled() -> bool {
 }
 """
 # Assembled at runtime so this file never contains a secret-shaped literal.
-FAKE_SECRET = "Zx9" + "Qw7Lm2Rt5Vb8Nc4Hd6Jf1Kg3Ps0"
+HIGH_ENTROPY_FIXTURE = "Zx9" + "Qw7Lm2Rt5Vb8Nc4Hd6Jf1Kg3Ps0"
 KEY_HEADER = "-----BEGIN " + "RSA PRIVATE KEY-----"
 
 
@@ -53,9 +53,9 @@ def _rules(report: dict) -> list[str]:
 
 class SecretRules(unittest.TestCase):
     def test_env_backup_is_a_tracked_secret_file(self):
-        report = _lint({"backend/.env.bak-1": f"KT_CLIENT_SECRET={FAKE_SECRET}\n"})
+        report = _lint({"backend/.env.bak-1": f"KT_CLIENT_SECRET={HIGH_ENTROPY_FIXTURE}\n"})
         self.assertEqual(_rules(report), ["hardcoded-secret", "tracked-secret-file"])
-        self.assertNotIn(FAKE_SECRET, str(report), "the secret value must never be reported")
+        self.assertNotIn(HIGH_ENTROPY_FIXTURE, str(report), "the secret value must never be reported")
 
     def test_env_example_with_empty_values_passes(self):
         report = _lint({"backend/.env.example": "SITEPULSE_JWT_SECRET=\nDB_PASS=\n"})

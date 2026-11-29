@@ -11,6 +11,8 @@
 //!
 //! The verification gate `rust-db-test` runs them.
 
+use std::sync::OnceLock;
+
 use axum::body::{to_bytes, Body};
 use axum::http::{Request, StatusCode};
 use axum::Router;
@@ -19,7 +21,10 @@ use serde_json::{json, Value};
 use sitepulse_backend::{app::build_router, auth, state::AppState};
 use tower::ServiceExt;
 
-const MANAGER_PASSWORD: &str = "Occupancy-Manager-123";
+fn manager_password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(|| format!("Occupancy-Manager-{}", uuid::Uuid::new_v4()))
+}
 
 struct TestDb {
     name: String,
@@ -36,7 +41,7 @@ impl TestDb {
             owner,
             pool,
         } = crate::test_db::create(tag).await;
-        let hash = auth::hash_password(MANAGER_PASSWORD).expect("hash");
+        let hash = auth::hash_password(manager_password()).expect("hash");
         owner.get()
             .await
             .expect("connection")
@@ -139,7 +144,9 @@ async fn login(app: &Router) -> String {
         "POST",
         "/api/v1/auth/login",
         None,
-        Some(json!({ "email": "occupancy.manager@sitepulse.test", "password": MANAGER_PASSWORD })),
+        Some(
+            json!({ "email": "occupancy.manager@sitepulse.test", "password": manager_password() }),
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "login: {body}");
@@ -616,7 +623,7 @@ async fn when_title_is_transferred_then_occupancy_follows_the_state_table() {
         "POST",
         "/api/v1/auth/step-up",
         Some(&token),
-        Some(json!({ "password": MANAGER_PASSWORD })),
+        Some(json!({ "password": manager_password() })),
     )
     .await;
     assert_eq!(status, StatusCode::OK);

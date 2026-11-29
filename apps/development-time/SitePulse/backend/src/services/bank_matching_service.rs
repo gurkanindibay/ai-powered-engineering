@@ -24,6 +24,7 @@ use crate::services::finance_common::*;
 use crate::state::{AppState, AppStateInner};
 
 pub const FEED_PROVIDERS: [&str; 3] = ["SANDBOX", "STATEMENT_FILE", "KUVEYT_TURK"];
+pub const MAX_MATCH_TRANSFERS_BATCH: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
@@ -164,7 +165,13 @@ impl BankMatchingService {
         site_id: &str,
         req: MatchRequest,
     ) -> FinanceResult<Vec<MatchSuggestion>> {
-        let mut out = Vec::with_capacity(req.transfers.len());
+        if req.transfers.len() > MAX_MATCH_TRANSFERS_BATCH {
+            return Err(invalid(format!(
+                "At most {} transfers can be matched in a single request",
+                MAX_MATCH_TRANSFERS_BATCH
+            )));
+        }
+        let mut out = Vec::new();
         for t in req.transfers {
             let hints = payer_match::extract(&t.description);
             let mut candidates: Vec<(String, u32, Vec<String>)> = Vec::new();

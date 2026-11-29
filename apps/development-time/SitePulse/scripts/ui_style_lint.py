@@ -50,7 +50,7 @@ POPUP_RE = re.compile(
 )
 # The deprecated sheet container is the one place that still wraps showModalBottomSheet.
 POPUP_EXEMPT_FILES = ("components/app_modal_sheet.dart",)
-EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF☀-➿\U0001F1E6-\U0001F1FF]")
+EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\U0001F1E6-\U0001F1FF]")
 
 
 @dataclass
