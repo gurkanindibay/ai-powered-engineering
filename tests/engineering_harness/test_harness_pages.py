@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
+import importlib.util as import_util
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = ROOT / "scripts/engineering_harness/harness_pages.py"
@@ -13,6 +14,11 @@ spec = importlib.util.spec_from_file_location("harness_pages", MODULE_PATH)
 pages = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(pages)
+PRODUCT_SCRIPT = ROOT / "apps/development-time/SitePulse/scripts/pages_site.py"
+product_spec = import_util.spec_from_file_location("pages_site_for_harness_test", PRODUCT_SCRIPT)
+product_pages = import_util.module_from_spec(product_spec)
+assert product_spec and product_spec.loader
+product_spec.loader.exec_module(product_pages)
 
 
 class HarnessPagesTests(unittest.TestCase):
@@ -60,6 +66,61 @@ class HarnessPagesTests(unittest.TestCase):
         self.assertIn("HSC-01-01-01", detail)
         self.assertIn("test_full_flow_integrates_and_verifies_without_touching_user_tree", detail)
 
+    def test_detail_navigation_and_inventory_columns_are_correct(self):
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
+        detail = (self.site / "harness/runs/123456789-1/index.html").read_text()
+        self.assertIn('href="../../../"', detail)
+        self.assertIn('href="../../">Latest harness report', detail)
+        self.assertIn('href="../../history.html"', detail)
+        latest = (self.site / "harness/index.html").read_text()
+        self.assertIn("<th>Duration</th>", latest)
+        inventory = latest.split("<h2>Suite and gate inventory</h2>", 1)[1].split("</table>", 1)[0]
+        header_count = inventory.split("</thead>", 1)[0].count("<th>")
+        for row in inventory.split("<tr>")[2:]:
+            self.assertEqual(header_count, row.count("<td>"))
+
+    def test_mark_master_is_idempotent_and_does_not_create_nested_paragraphs(self):
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
+        pages.mark_master(self.site, "d" * 40)
+        pages.mark_master(self.site, "e" * 40)
+        body = (self.site / "harness/index.html").read_text()
+        self.assertNotIn("<p class=\"master-freshness\"><p", body)
+        self.assertEqual(body.count("class=\"master-freshness\""), 1)
+        self.assertNotIn("</p></p>", body)
+
+    def test_same_run_retry_supersedes_latest_even_when_master_advanced(self):
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path, "a" * 40)
+        report = json.loads(self.report_path.read_text())
+        report["run_attempt"] = 2
+        self.report_path.write_text(json.dumps(report))
+        result = pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path, "c" * 40)
+        latest = json.loads((self.site / "harness/data/latest.json").read_text())
+        self.assertTrue(result["latest"])
+        self.assertEqual(latest["attempt"], 2)
+        self.assertEqual(latest["sha"], "a" * 40)
+
+    def test_both_pages_build_orders_preserve_harness_history(self):
+        for order in (("product", "harness"), ("harness", "product")):
+            with self.subTest(order=order):
+                site = self.root / ("site-" + "-".join(order))
+                product_report = self.root / ("product-" + "-".join(order))
+                product_report.mkdir()
+                (product_report / "summary.json").write_text(json.dumps({
+                    "run_id": "20261120T123456Z-aaaaaaa", "task": "master", "commit": "b" * 40,
+                    "status": "PASS", "junit": {"tests": 1, "passed": 1, "failures": 0,
+                    "errors": 0, "skipped": 0, "seconds": 1}, "scenario_counts": {"PASS": 1},
+                }))
+                operations = {
+                    "product": lambda: product_pages.build(site, product_report, "200", "1", 20, "b" * 40),
+                    "harness": lambda: pages.build(site, self.report_path, self.catalogue_path, self.evidence_path),
+                }
+                for step in order:
+                    operations[step]()
+                for route in ("harness/index.html", "harness/history.html", "harness/runs/123456789-1/index.html",
+                              "reports/200-1/index.html", "index.html"):
+                    self.assertTrue((site / route).is_file(), route)
+                self.assertEqual(len(json.loads((site / "harness/data/history.json").read_text())), 1)
+
     def test_out_of_order_run_is_archived_without_replacing_current_evidence(self):
         pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path, "a" * 40)
         report = json.loads(self.report_path.read_text())
@@ -74,6 +135,13 @@ class HarnessPagesTests(unittest.TestCase):
         freshness = pages.mark_master(self.site, "e" * 40)
         self.assertTrue(freshness["stale"])
         self.assertIn("earlier master revision", (self.site / "harness/index.html").read_text())
+
+    def test_stale_first_arrival_is_archived_without_becoming_latest(self):
+        result = pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path, "d" * 40)
+        self.assertFalse(result["latest"])
+        self.assertFalse((self.site / "harness/data/latest.json").exists())
+        self.assertIn("No structured harness run has been published yet", (self.site / "harness/index.html").read_text())
+        self.assertTrue((self.site / "harness/runs/123456789-1/index.html").is_file())
 
     def test_same_run_retry_replaces_attempt_and_history_sort_is_stable(self):
         pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
@@ -126,6 +194,12 @@ class HarnessPagesTests(unittest.TestCase):
                                  "--expected-run-id", "123456789", "--expected-attempt", "1",
                                  "--expected-sha", "a" * 40]):
             self.assertEqual(pages.main(), 1)
+
+    def test_content_verifier_rejects_real_credential_patterns(self):
+        self.site.mkdir()
+        (self.site / "bundle.js").write_text("token=ghp_" + "A" * 25)
+        with self.assertRaisesRegex(ValueError, "private credential"):
+            pages.verify_content(self.site)
 
 
 if __name__ == "__main__":

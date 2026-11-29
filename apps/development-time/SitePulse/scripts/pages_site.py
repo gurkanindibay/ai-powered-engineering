@@ -525,6 +525,10 @@ def build(site: Path, report: Path, run_id: str, attempt: str, run_number: int,
     for child in list(site.iterdir()):
         if child.name == ".git":
             continue
+        if child.name == "harness" and child.is_symlink():
+            raise ValueError("harness route must not be a symbolic link")
+        if child.name == "harness" and child.is_dir():
+            continue
         if child.name == "reports" and child.is_dir() and not child.is_symlink():
             shutil.rmtree(child)
             continue
