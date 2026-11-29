@@ -152,6 +152,24 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(parked["resume_after"], "2026-12-01T09:00:00+00:00")
         self.assertEqual(parked["exhausted_providers"], ["claude"])
 
+        # A cooldown is not a recovery path when the live catalog cannot supply the required tier option.
+        catalog_without_critical_option = {"providers": [
+            {"providerInstanceId": "claudeAgent", "canRunChildTask": True,
+             "models": [{"id": "claude-opus-5-5", "options": [
+                 {"id": "effort", "values": ["medium"]},
+             ]}]},
+            *catalog_with_google["providers"],
+        ]}
+        unavailable_tier = t3.capabilities_from_catalog(
+            self.registry, catalog_without_critical_option, health=exhausted,
+        )
+        self.assertEqual(unavailable_tier["exhausted_targets"][0]["tiers"], [])
+        with self.assertRaisesRegex(HarnessError, "No eligible available target"):
+            plan(
+                "Architect financial reconciliation", roles=["architect"], financial=True,
+                capabilities=unavailable_tier, health=exhausted,
+            )
+
     def test_t3_handover_required_when_all_t3_providers_exhausted(self):
         health = {
             "status": "EXHAUSTED",
