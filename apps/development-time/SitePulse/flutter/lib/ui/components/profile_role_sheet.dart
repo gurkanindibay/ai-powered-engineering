@@ -140,11 +140,10 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             ],
           ),
 
-          const SizedBox(height: 20),
-          Divider(color: AppColors.border(context)),
-          const SizedBox(height: 12),
-
           if (_showDevTools || widget.controller.isTestMode) ...[
+            const SizedBox(height: 20),
+            Divider(color: AppColors.border(context)),
+            const SizedBox(height: 12),
             // Role Switcher Chips
             Text(
               'Rol Simülasyonu (Hızlı Değiştir)',
