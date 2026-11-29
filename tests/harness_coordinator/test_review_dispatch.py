@@ -77,15 +77,15 @@ class ReviewDispatcherTests(unittest.TestCase):
             "state": "APPROVED",
         }
         with unittest.mock.patch.object(
-            rd.queue_tool, "last_bot_review", side_effect=[None, None, review]
+            rd.queue_tool, "last_bot_review", side_effect=[None, None, None, None, None, review]
         ) as last_review, unittest.mock.patch.object(rd.time, "sleep") as sleep:
             self.assertTrue(
                 rd.bot_review_matches_head(
                     lambda _args: "", 598, "head-sha", "local-reviewer-agent[bot]"
                 )
             )
-        self.assertEqual(last_review.call_count, 3)
-        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(last_review.call_count, 6)
+        self.assertEqual(sleep.call_count, 5)
 
     def test_reviewer_model_order_and_medium_codex_effort(self) -> None:
         expected = [

@@ -59,8 +59,8 @@ DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launche
 Gh = queue_tool.Gh
 Spawner = Callable[[list[str], str], tuple[int, str, str]]
 ReviewVerifier = Callable[[int, str], bool]
-REVIEW_VERIFY_ATTEMPTS = 4
-REVIEW_VERIFY_INTERVAL_SECONDS = 0.5
+REVIEW_VERIFY_ATTEMPTS = 16
+REVIEW_VERIFY_INTERVAL_SECONDS = 1.0
 
 
 def round_key(entry: dict[str, Any]) -> str:
