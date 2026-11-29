@@ -1256,35 +1256,28 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       const SizedBox(height: 18),
 
                       // Optional Message Request Section
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: sendMessage,
-                            activeColor: AppColors.accentCyan,
-                            onChanged: (val) {
-                              setDialogState(() {
-                                sendMessage = val ?? false;
-                              });
-                            },
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setDialogState(() {
-                                  sendMessage = !sendMessage;
-                                });
-                              },
-                              child: Text(
-                                'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
-                                style: TextStyle(
-                                  color: AppColors.textPrimary(dialogCtx),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          value: sendMessage,
+                          activeColor: AppColors.accentCyan,
+                          onChanged: (val) {
+                            setDialogState(() {
+                              sendMessage = val ?? false;
+                            });
+                          },
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(dialogCtx),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                       if (sendMessage) ...[
                         const SizedBox(height: 6),
@@ -1506,35 +1499,28 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       const SizedBox(height: 18),
 
                       // Optional Message Request Section
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: sendMessage,
-                            activeColor: AppColors.accentCyan,
-                            onChanged: (val) {
-                              setDialogState(() {
-                                sendMessage = val ?? false;
-                              });
-                            },
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setDialogState(() {
-                                  sendMessage = !sendMessage;
-                                });
-                              },
-                              child: Text(
-                                'Ev Sahiplerine / Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)',
-                                style: TextStyle(
-                                  color: AppColors.textPrimary(dialogCtx),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          value: sendMessage,
+                          activeColor: AppColors.accentCyan,
+                          onChanged: (val) {
+                            setDialogState(() {
+                              sendMessage = val ?? false;
+                            });
+                          },
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            'Ev Sahiplerine / Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(dialogCtx),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                       if (sendMessage) ...[
                         const SizedBox(height: 6),

@@ -13,3 +13,17 @@ Widget selectableSemantics({required bool selected, required Widget child}) {
     ),
   );
 }
+
+/// Makes a custom tappable container announce itself to screen readers as one
+/// button, named by its visible text unless [label] adds context. Pass
+/// [expanded] for a disclosure toggle.
+Widget buttonSemantics({String? label, bool? expanded, required Widget child}) {
+  return MergeSemantics(
+    child: Semantics(
+      button: true,
+      label: label,
+      expanded: expanded,
+      child: child,
+    ),
+  );
+}

@@ -1105,7 +1105,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
         // 4. Alert Banner if not in Segment 3 and Unmatched Items Exist
         if (_activeSegment != 3 && unmatchedItems.isNotEmpty) ...[
-          InkWell(
+          buttonSemantics(child: InkWell(
             onTap: () => setState(() => _activeSegment = 3),
             borderRadius: BorderRadius.circular(12),
             child: Container(
@@ -1134,7 +1134,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 ],
               ),
             ),
-          ),
+          )),
           const SizedBox(height: 14),
         ],
 
@@ -1666,7 +1666,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               ),
               const SizedBox(height: 4),
               if (!flat.isPaid) ...[
-                InkWell(
+                buttonSemantics(child: InkWell(
                   onTap: () {
                     PaymentTrackingPage.openRecordManualPayment(
                       context,
@@ -1698,7 +1698,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                       ],
                     ),
                   ),
-                ),
+                )),
               ],
               testId('dues_flat_resident_module_${flat.id}', InkWell(
                 key: Key('dues_flat_resident_module_${flat.id}'),

@@ -20,6 +20,7 @@ import '../payments/seller_pays_override_queue.dart';
 import '../design_system/sp_status_badge.dart';
 import '../design_system/sp_tone.dart';
 import '../design_system/sp_money_field.dart';
+import '../design_system/sp_semantics.dart';
 class PaymentTrackingPage extends StatefulWidget {
   final DashboardController controller;
   final String? initialUnitId;
@@ -1269,7 +1270,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
         (entry.description?.toUpperCase().contains('ÇATI') ?? false);
     final isRentOffset = isTenant && isCapitalDesc;
 
-    return InkWell(
+    return buttonSemantics(child: InkWell(
       onTap: () => PaymentTrackingPage.openReceiptViewer(
         context,
         controller: widget.controller,
@@ -1411,7 +1412,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildEmptyState(String msg) {

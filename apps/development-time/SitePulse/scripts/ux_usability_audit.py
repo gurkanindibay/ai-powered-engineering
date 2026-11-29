@@ -15,7 +15,8 @@ usability dimensions:
        or ``IconButton`` constrained below 48 dp).
      - ``unlabelled-gesture``: ``GestureDetector``/``InkWell`` wrapping a visual
        container without nearby ``Semantics`` / ``selectableSemantics`` /
-       ``Tooltip`` / ``testId``.
+       ``buttonSemantics`` / ``Tooltip`` / ``testId``, and not marked
+       ``excludeFromSemantics: true``.
   2. Form usability & error prevention (UX-05)
      - ``bare-text-field``: ``TextField(`` used instead of validated
        ``TextFormField(`` / ``SpMoneyFormField``.
@@ -413,10 +414,11 @@ def audit(ui_root: Path, baseline_path: Path | None = None) -> dict[str, Any]:
             pre_window = code[max(0, match.start() - 260):match.start()]
             block = extract_paren_block(code, match.end() - 1)
             has_label = bool(
-                re.search(r"\b(?:Semantics|selectableSemantics|Tooltip|testId|ExcludeSemantics)\b", pre_window)
-                or re.search(r"\b(?:Semantics|selectableSemantics|Tooltip|testId)\b", block[:320])
+                re.search(r"\b(?:Semantics|selectableSemantics|buttonSemantics|Tooltip|testId|ExcludeSemantics)\b", pre_window)
+                or re.search(r"\b(?:Semantics|selectableSemantics|buttonSemantics|Tooltip|testId)\b", block[:320])
             )
-            if not has_label:
+            # An explicitly excluded tap area duplicates a labelled control inside it.
+            if not has_label and not re.search(r"\bexcludeFromSemantics:\s*true\b", block[:320]):
                 record("unlabelled-gesture", match.start())
 
         # 5. Form usability: bare TextField, hint-only InputDecoration, missing textInputAction (UX-05)

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../design_system/sp_semantics.dart';
 
 /// Formats a date as `yyyy-MM-dd`, the wire format of every effective date.
 String formatEffectiveDate(DateTime date) =>
@@ -20,7 +21,7 @@ class SpEffectiveDateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return buttonSemantics(child: InkWell(
       onTap: () async {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
@@ -36,6 +37,6 @@ class SpEffectiveDateField extends StatelessWidget {
         decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.calendar_today, size: 18)),
         child: Text(formatEffectiveDate(value)),
       ),
-    );
+    ));
   }
 }

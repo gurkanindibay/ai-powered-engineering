@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../design_system/sp_feedback.dart';
 import 'sp_dialog_pages.dart';
 import '../design_system/sp_clipboard.dart';
+import '../design_system/sp_semantics.dart';
 /// Card component allowing homeowners to see their automated payment
 /// matching criteria (Virtual IBAN, registered sender IBANs, payer names, and description format)
 /// and modify them at will.
@@ -715,7 +716,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                     ],
                   ),
                 ),
-                InkWell(
+                buttonSemantics(child: InkWell(
                   onTap: () => _copyToClipboard(context, criteria.recommendedDescription, 'Açıklama Metni'),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -735,7 +736,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       ],
                     ),
                   ),
-                ),
+                )),
               ],
             ),
           ),

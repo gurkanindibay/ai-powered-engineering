@@ -41,6 +41,7 @@ import '../design_system/sp_filter_chip.dart';
 import '../design_system/sp_clipboard.dart';
 import '../residents/activation_status.dart';
 import '../../domain/models/household_relationship.dart';
+import '../design_system/sp_semantics.dart';
 class DashboardScreen extends StatefulWidget {
   final DashboardController controller;
 
@@ -1056,7 +1057,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 letterSpacing: 0.8,
               ),
             )),
-            InkWell(
+            buttonSemantics(child: InkWell(
               onTap: _showReceiptsDialog,
               child: Text(
                 'Tümü',
@@ -1066,7 +1067,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            ),
+            )),
           ],
         ),
         const SizedBox(height: 10),
@@ -1881,7 +1882,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildReceiptItem(AccountTransactionItem tx) {
-    return InkWell(
+    return buttonSemantics(child: InkWell(
       onTap: () => _showSingleReceiptDetailDialog(tx),
       borderRadius: BorderRadius.circular(12),
       child: Container(
@@ -1956,7 +1957,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   void _showSingleReceiptDetailDialog(AccountTransactionItem tx) {
