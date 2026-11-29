@@ -14,6 +14,10 @@
       "transport": "cli",
       "argv": ["gemini", "-p", "{prompt}", "--model", "{model}"]
     },
+    "antigravity": {
+      "transport": "cli",
+      "argv": ["agy", "--print", "{prompt}", "--model", "{model}", "--output-format", "json"]
+    },
     "copilot": {
       "transport": "copilot_cli",
       "argv": ["copilot", "-p", "{prompt}", "--model", "{model}"]

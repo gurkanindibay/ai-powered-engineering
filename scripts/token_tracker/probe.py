@@ -22,7 +22,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launchers.json"
 
 RATE_LIMIT_RE = re.compile(
-    r"hit your (?:\w+ )?limit|rate[_ ]limit(?:_error)?|quota(?: has been)? exceeded|"
+    r"hit your (?:\w+ )?limit|rate[_ ]limit(?:_error)?|"
+    r"quota(?: has been)? (?:exceeded|reached)|"
     r"insufficient[_ ]quota|too many requests|credit balance is too low|"
     r"(?:status[: ]*|\bhttp )429\b",
     re.IGNORECASE,
@@ -32,6 +33,7 @@ DEFAULT_PROBE_MODELS: Dict[str, str] = {
     "claude": "claude-haiku-5-5",
     "codex": "gpt-6.1-sol",
     "gemini": "gemini-3.8-flash",
+    "antigravity": "gemini-4-neon-low",
     "copilot": "deepseek-chat",
 }
 
