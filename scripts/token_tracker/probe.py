@@ -8,6 +8,7 @@ local JSON file (0600) or runs completely statelessly when ``cache_path=None``.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -191,10 +192,15 @@ def build_probe_argv(
     return [str(token).format(**substitutions) for token in entry["argv"]]
 
 
-def _default_runner(argv: List[str], timeout_seconds: float) -> Tuple[int, str, str]:
+def _default_runner(
+    argv: List[str],
+    timeout_seconds: float,
+    *,
+    cwd: Optional[Path] = None,
+) -> Tuple[int, str, str]:
     completed = subprocess.run(
         argv,
-        cwd=tempfile.gettempdir(),
+        cwd=cwd or Path(tempfile.gettempdir()),
         capture_output=True,
         text=True,
         timeout=timeout_seconds,
@@ -360,7 +366,14 @@ def probe_provider(
             "detail": str(exc),
         }
 
-    exec_runner = runner or _default_runner
+    if runner is None:
+        # Codex requires a trusted repository as its working directory. Other
+        # provider CLIs should stay outside the repository so project-specific
+        # instructions and setup cannot affect a quota-only canary.
+        runner_cwd = REPO_ROOT if canon == "codex" else Path(tempfile.gettempdir())
+        exec_runner = partial(_default_runner, cwd=runner_cwd)
+    else:
+        exec_runner = runner
     try:
         returncode, stdout, stderr = exec_runner(argv, timeout_seconds)
     except FileNotFoundError as exc:
