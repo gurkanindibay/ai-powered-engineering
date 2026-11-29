@@ -182,6 +182,23 @@ class DeveloperReviewerLoop(unittest.TestCase):
         self.assertEqual(found[0]["changed"], ["ci_registration_grace_elapsed"])
         self.assertEqual(found[0]["snapshot"]["ci"], "none")
 
+    def test_author_review_wait_without_ci_grace_stays_quiet(self):
+        gh = LoopGh()
+        gh.pr["statusCheckRollup"] = []
+        baseline = w.activity_tool.author_snapshot(gh, "owner/repo", 42)
+        clock = FakeClock()
+        with tempfile.TemporaryDirectory() as folder:
+            baseline_path = Path(folder) / "snapshot.json"
+            baseline_path.write_text(json.dumps(baseline))
+            check = w.author_check(gh, "owner/repo", 42, baseline_path, None, clock=clock)
+            self.assertEqual(check(False), ([], None))
+            clock.now = 600
+            self.assertEqual(check(False), ([], None))
+        gh.activity["comments"] = [feedback(1, "reviewer", "2026-11-29T18:59:00Z")]
+        found, due = check(False)
+        self.assertIsNone(due)
+        self.assertEqual(found[0]["activity"][0]["author"], "reviewer")
+
     def test_author_wait_cancels_no_check_grace_when_ci_registers(self):
         gh = LoopGh()
         gh.pr["statusCheckRollup"] = []
