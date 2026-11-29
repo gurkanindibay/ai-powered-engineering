@@ -9,10 +9,15 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+  workflow_run:
+    workflows: [Engineering harness]
+    types: [completed]
+    branches: [master]
 
 # Least privilege: the jobs only read the repository (no job pushes or calls the API).
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -569,16 +574,22 @@ jobs:
   # PR reports stay reviewable as the `e2e-test-report` artifact produced above. Pages migration is
   # gated until the repository Pages source and the public inventory contract are ready.
   build-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true'
+    if: >-
+      vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'master'))
     needs: [test-report, serenity-report]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     outputs:
       current: ${{ steps.head.outputs.current }}
       attempt: ${{ steps.head.outputs.attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -592,6 +603,16 @@ jobs:
         with:
           name: serenity-site
           path: ${{ runner.temp }}/serenity-site
+      - name: Download structured harness evidence
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: engineering-harness-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+          path: ${{ runner.temp }}/engineering-harness
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
       - name: Check this run is still the current master revision
         id: head
         env:
@@ -606,10 +627,16 @@ jobs:
             echo 'Skipping stale Pages artifact; master advanced after this run started.'
           fi
       - name: Restore archive state
-        if: steps.head.outputs.current == 'true'
+        if: steps.head.outputs.current == 'true' || github.event_name == 'workflow_run'
         env:
           REPORT_SITE: ${{ runner.temp }}/pages-state
         run: python3 scripts/pages_archive.py restore --site "$REPORT_SITE"
+      - name: Keep the public harness route explicit before first evidence
+        if: steps.head.outputs.current == 'true'
+        working-directory: .
+        env:
+          REPORT_SITE: ${{ runner.temp }}/pages-state
+        run: python3 scripts/engineering_harness/harness_pages.py placeholder --site "$REPORT_SITE"
       - name: Build safe Pages site
         if: steps.head.outputs.current == 'true'
         env:
@@ -623,9 +650,35 @@ jobs:
             --run-id "${{ github.run_id }}" --attempt "${{ github.run_attempt }}" \
             --run-number "${{ github.run_number }}" --commit "${{ github.sha }}" \
             --action-run-id "${{ github.run_id }}" --require-public-report
+      - name: Build engineering harness status routes
+        if: github.event_name == 'workflow_run'
+        working-directory: .
+        env:
+          REPORT_SITE: ${{ runner.temp }}/pages-state
+          HARNESS_REPORT: ${{ runner.temp }}/engineering-harness/report.json
+        run: |
+          if [ -f "$HARNESS_REPORT" ]; then
+            test "$(python3 -c 'import json,os; print(json.load(open(os.environ["HARNESS_REPORT"]))["tested_sha"])')" = "${{ github.event.workflow_run.head_sha }}"
+            python3 scripts/engineering_harness/harness_pages.py build --site "$REPORT_SITE" \
+              --report "$HARNESS_REPORT" --catalogue specs/engineering-harness/catalog.json \
+              --evidence specs/engineering-harness/evidence.json --current-sha "${{ github.sha }}"
+          else
+            python3 scripts/engineering_harness/harness_pages.py record-missing --site "$REPORT_SITE" \
+              --run-id "${{ github.event.workflow_run.id }}" \
+              --attempt "${{ github.event.workflow_run.run_attempt }}" \
+              --sha "${{ github.event.workflow_run.head_sha }}" \
+              --catalogue specs/engineering-harness/catalog.json \
+              --evidence specs/engineering-harness/evidence.json --current-sha "${{ github.sha }}"
+          fi
+      - name: Mark harness evidence against current master
+        if: steps.head.outputs.current == 'true' || github.event_name == 'workflow_run'
+        working-directory: .
+        env:
+          REPORT_SITE: ${{ runner.temp }}/pages-state
+        run: python3 scripts/engineering_harness/harness_pages.py mark-master --site "$REPORT_SITE" --sha "${{ github.sha }}"
       # The archive branch is replaced by one parentless commit so old report trees do not pile up.
       - name: Publish sanitized archive state
-        if: steps.head.outputs.current == 'true'
+        if: steps.head.outputs.current == 'true' || github.event_name == 'workflow_run'
         env:
           REPORT_SITE: ${{ runner.temp }}/pages-state
         run: |
@@ -640,6 +693,13 @@ jobs:
           mkdir -p "$ARTIFACT_SITE"
           git -C "$REPORT_SITE" archive HEAD | tar -x -C "$ARTIFACT_SITE"
           python3 scripts/pages_site.py verify-local --site "$ARTIFACT_SITE"
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            verify_args=(--site "$ARTIFACT_SITE" --expected-run-id "${{ github.event.workflow_run.id }}" \
+              --expected-attempt "${{ github.event.workflow_run.run_attempt }}" \
+              --expected-sha "${{ github.event.workflow_run.head_sha }}")
+            if [ "${{ steps.head.outputs.current }}" != 'true' ]; then verify_args+=(--allow-historical); fi
+            python3 scripts/engineering_harness/harness_pages.py verify "${verify_args[@]}"
+          fi
       - name: Upload GitHub Pages artifact
         if: steps.head.outputs.current == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -648,7 +708,7 @@ jobs:
           path: ${{ runner.temp }}/sitepulse-pages-artifact
 
   deploy-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' && needs['build-pages'].outputs.current == 'true'
+    if: vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' && needs['build-pages'].outputs.current == 'true'
     needs: build-pages
     runs-on: ubuntu-24.04
     permissions:
@@ -687,6 +747,15 @@ jobs:
             --run-id "${{ github.run_id }}" --attempt "$BUILT_ATTEMPT" \
             --run-number "${{ github.run_number }}" --commit "${{ github.sha }}" \
             --action-run-id "${{ github.run_id }}"
+      - name: Verify deployed harness report
+        if: steps.head.outputs.current == 'true' && github.event_name == 'workflow_run'
+        working-directory: .
+        run: |
+          python3 scripts/engineering_harness/harness_pages.py verify-remote \
+            --url "${{ steps.deployment.outputs.page_url }}" \
+            --expected-run-id "${{ github.event.workflow_run.id }}" \
+            --expected-attempt "${{ github.event.workflow_run.run_attempt }}" \
+            --expected-sha "${{ github.event.workflow_run.head_sha }}"
 
   # Keeps the check name `verify` that branch protection requires. It runs even when a group
   # fails (a skipped required check would count as passing) and fails unless every group passed.

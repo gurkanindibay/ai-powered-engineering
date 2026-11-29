@@ -195,6 +195,8 @@ class PagesSiteTests(unittest.TestCase):
             marker = json.loads((site / "sitepulse-pages.json").read_text(encoding="utf-8"))
             self.assertEqual(marker["run_id"], "200")
             self.assertIn("200", (site / "latest.html").read_text(encoding="utf-8"))
+            self.assertIn('<a href="harness/">Engineering harness status</a>',
+                          (site / "index.html").read_text(encoding="utf-8"))
             self.assertTrue((site / "reports/100-1/index.html").is_file())
             pages.verify_local(site, marker)
 

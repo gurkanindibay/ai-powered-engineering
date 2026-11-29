@@ -624,6 +624,13 @@ Execution needs a digest-pinned bridge/toolchain image and operator policy. The 
 - **Usage:** `python3 -m scripts.engineering_harness.ci_report run [--output-dir PATH] [--json]`; validate the final producer result with `python3 -m scripts.engineering_harness.ci_report check [--report PATH] [--json]`.
 - **Workflow:** `.github/workflows/engineering-harness-ci.yml`; report schema and mappings: `specs/engineering-harness/`.
 
+### Engineering Harness Pages (`harness_pages.py`)
+
+- **Executable:** `scripts/engineering_harness/harness_pages.py`
+- **Purpose:** Project validated harness CI artifacts into public-safe latest, history, and per-run Pages routes; escape catalogue and case labels, preserve run/attempt/SHA provenance, retain out-of-order evidence without promoting stale reports, and scan the complete staged site for private diagnostic markers.
+- **Usage:** `python3 scripts/engineering_harness/harness_pages.py build --site PATH --report PATH --catalogue PATH --evidence PATH [--current-sha SHA] [--json]`; use `record-missing`, `verify`, `verify-remote`, `mark-master`, and `placeholder` for missing-artifact handling, publication checks and lifecycle handling. All commands support `--help` and `--json`.
+- **Workflow:** `.github/workflows/sitepulse-ci.yml` publishes after the engineering harness workflow completes and rechecks the public routes and run identity.
+
 ### Core Rules:
 1. **Notice Repetitive Need:** If an ad-hoc query or multi-step command is executed more than once, extract and structure it.
 2. **Author in Python:** Build with `argparse`, type annotations, structured table output, and `--json` support.

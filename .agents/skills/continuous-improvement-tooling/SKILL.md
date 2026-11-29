@@ -164,6 +164,7 @@ Use these before writing ad-hoc commands (details and examples in [skills.md](fi
 | `harness_stack.py` | `scripts/harness_stack.py` | Single-command launcher and lifecycle manager for the local Engineering Harness stack: ingests token telemetry (`token_tracker.py ingest`), starts `harness_console.py serve` (probing `/healthz`) and `harness_coordinator.py serve`, and manages logs/shutdown (`up`, `down`, `status`, `logs`; `--help`, `--json`, `--open`) |
 | `harness_mcp.py` | `scripts/harness_mcp.py` | Phase-5 thin stdio JSON-RPC 2.0 MCP adapter wrapping `harness_console`'s SQLite command queue (`dispatch_task`, `steer_task`, `handover_task`, `pause_task`, `kill_task`, `get_status`, `list_pickups`) for Claude/Codex/Copilot/T3 Desktop and Antigravity IDE |
 | `ci_report.py` | `scripts/engineering_harness/ci_report.py` | Runs the existing harness unittest and fixture suites, records case outcomes and run/catalogue provenance, reconciles acceptance evidence, and emits the CI summary plus versioned Actions artifact (`run`, `check`; `--help`, `--json`) |
+| `harness_pages.py` | `scripts/engineering_harness/harness_pages.py` | Projects validated structured harness evidence into public-safe latest/history/per-run Pages routes; handles retries, stale/out-of-order reports and missing artifacts, verifies staged/remote routes, and scans the full staged site for private diagnostics (`build`, `record-missing`, `verify`, `verify-remote`, `mark-master`, `placeholder`; `--help`, `--json`) |
 
 
 ## Registered workspace orchestration tool
