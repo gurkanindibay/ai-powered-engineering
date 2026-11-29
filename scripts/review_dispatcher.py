@@ -153,24 +153,23 @@ def select_reviewer_target(
     """Select the configured reviewer chain in order, skipping exhausted providers."""
     del catalog  # Review dispatch follows its explicit fallback chain, not general T3 ranking.
     order = (
-        ("codex", "gpt-6.2-sol"),
-        ("opencode", "google/gemini-3.6-flash"),
-        ("opencode", "google/gemini-3.5-flash-lite"),
-        ("opencode", "evren/deepseek-v4.1-flash"),
-        ("opencode", "deepseek/deepseek-v4-pro"),
-        ("opencode", "deepseek/deepseek-flash"),
+        ("claudeAgent", "claude-opus-5-5", "high"),
+        ("codex", "gpt-6.2-sol", tier),
+        ("antigravity", "gemini-4-neon", "high"),
+        ("opencode", "google/gemini-4-neon", tier),
+        ("opencode", "evren/deepseek-v4.1-flash", tier),
     )
     targets = t3.validate_registry(registry)
     excluded = excluded_models or set()
     exhausted: list[str] = []
     resets: list[str] = []
-    for provider, model in order:
+    for provider, model, target_tier in order:
         target = next((candidate for candidate in targets
                        if candidate.get("provider") == provider
                        and candidate.get("model") == model
                        and model not in excluded
                        and role in candidate.get("roles", [])
-                       and tier in candidate.get("tiers", [])), None)
+                       and target_tier in candidate.get("tiers", [])), None)
         if target is None:
             continue
         model_health = health.get("models", {}).get(model) if isinstance(health, dict) else None
@@ -185,7 +184,7 @@ def select_reviewer_target(
                 resets.append(reset_at)
             continue
         selected = dict(target)
-        selected["selected_options"] = dict(target.get("tier_options", {}).get(tier, {}))
+        selected["selected_options"] = dict(target.get("tier_options", {}).get(target_tier, {}))
         if model == "gpt-6.2-sol":
             selected["selected_options"] = {"reasoningEffort": "medium"}
         return selected
@@ -363,7 +362,10 @@ def dispatch_review_round(
         model = str(target["model"])
         prompt = build_review_prompt(entry, repo, model)
         now_iso = datetime.now(timezone.utc).isoformat()
+        configured_launchers = launchers.get("launchers") or launchers
         launcher_provider = str(target.get("provider") or canon)
+        if launcher_provider not in configured_launchers:
+            launcher_provider = canon
         cli_argv = _build_cli_argv(launchers, launcher_provider, model, prompt, target.get("selected_options"))
         use_t3_payload = transport == "t3" or (transport == "auto" and isinstance(catalog, dict) and cli_argv is None)
 

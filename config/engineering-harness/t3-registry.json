@@ -291,6 +291,43 @@
       "canonical_provider": "gemini-api",
       "priority": 2,
       "transport": "t3",
+      "model": "google/gemini-4-neon",
+      "roles": [
+        "coordinator",
+        "product_owner",
+        "business_analyst",
+        "backend_developer",
+        "frontend_developer",
+        "developer",
+        "tester"
+      ],
+      "tiers": [
+        "medium"
+      ],
+      "options": {
+        "variant": [
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "tier_options": {
+        "medium": {
+          "variant": "medium"
+        }
+      },
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "t3-catalog-provisional-2026-11"
+    },
+    {
+      "provider": "opencode",
+      "canonical_provider": "gemini-api",
+      "priority": 2,
+      "transport": "t3",
       "model": "google/gemini-3.6-flash",
       "roles": [
         "coordinator",

@@ -44,24 +44,27 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.local.mkdir(parents=True)
         self.registry = {"schema_version": 1, "targets": [
             {"provider": provider, "canonical_provider": canon, "model": model,
-             "roles": ["coordinator"], "tiers": ["medium"],
-             "options": {"reasoningEffort": ["medium"]} if model == "gpt-6.2-sol" else {},
-             "tier_options": {"medium": {"reasoningEffort": "medium"} if model == "gpt-6.2-sol" else {}},
+             "roles": ["coordinator"], "tiers": [target_tier],
+             "options": options,
+             "tier_options": {target_tier: tier_options},
              "max_tokens": 10000, "input_per_million": "1", "output_per_million": "1",
              "price_date": "2026-11-29", "benchmark_id": "fixture-only-not-a-model-evaluation",
              "priority": 1}
-            for provider, canon, model in (
-                ("codex", "codex", "gpt-6.2-sol"),
-                ("opencode", "gemini-api", "google/gemini-3.6-flash"),
-                ("opencode", "gemini-api", "google/gemini-3.5-flash-lite"),
-                ("opencode", "opencode", "evren/deepseek-v4.1-flash"),
-                ("opencode", "opencode", "deepseek/deepseek-v4-pro"),
-                ("opencode", "opencode", "deepseek/deepseek-flash"),
+            for provider, canon, model, target_tier, options, tier_options in (
+                ("claudeAgent", "claude", "claude-opus-5-5", "high", {"effort": ["high"]}, {"effort": "high"}),
+                ("codex", "codex", "gpt-6.2-sol", "medium", {"reasoningEffort": ["medium"]}, {"reasoningEffort": "medium"}),
+                ("antigravity", "gemini", "gemini-4-neon", "high", {"thought_level": ["high"]}, {"thought_level": "high"}),
+                ("opencode", "gemini-api", "google/gemini-4-neon", "medium", {"variant": ["medium"]}, {"variant": "medium"}),
+                ("opencode", "opencode", "evren/deepseek-v4.1-flash", "medium", {"variant": ["high"]}, {"variant": "high"}),
+                ("opencode", "opencode", "deepseek/deepseek-v4-pro", "medium", {"variant": ["high"]}, {"variant": "high"}),
+                ("opencode", "opencode", "deepseek/deepseek-flash", "medium", {"variant": ["high"]}, {"variant": "high"}),
             )
         ]}
         self.launchers = {
             "launchers": {
+                "claude": {"argv": ["claude", "-p", "--model", "{model}", "{prompt}"]},
                 "codex": {"argv": ["codex", "exec", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"]},
+                "antigravity": {"argv": ["agy", "--print", "{prompt}", "--model", "{model}"]},
                 "gemini": {"argv": ["gemini", "-p", "{prompt}", "--model", "{model}"]},
                 "opencode": {"argv": ["opencode", "run", "--model", "{model}", "{prompt}"]},
             }
@@ -89,12 +92,11 @@ class ReviewDispatcherTests(unittest.TestCase):
 
     def test_reviewer_model_order_and_medium_codex_effort(self) -> None:
         expected = [
+            ("claudeAgent", "claude-opus-5-5", "claude"),
             ("codex", "gpt-6.2-sol", "codex"),
-            ("opencode", "google/gemini-3.6-flash", "gemini-api"),
-            ("opencode", "google/gemini-3.5-flash-lite", "gemini-api"),
+            ("antigravity", "gemini-4-neon", "gemini"),
+            ("opencode", "google/gemini-4-neon", "gemini-api"),
             ("opencode", "evren/deepseek-v4.1-flash", "opencode"),
-            ("opencode", "deepseek/deepseek-v4-pro", "opencode"),
-            ("opencode", "deepseek/deepseek-flash", "opencode"),
         ]
         exhausted: dict[str, dict[str, str]] = {}
         models: dict[str, dict[str, str]] = {}
@@ -109,7 +111,26 @@ class ReviewDispatcherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "All configured reviewer targets"):
             rd.select_reviewer_target({"providers": exhausted, "models": models}, self.registry)
 
-    def test_event_skips_exhausted_claude_and_dispatches_healthy_fallback_once(self) -> None:
+    def test_model_probe_status_overrides_provider_health(self) -> None:
+        model_exhausted = rd.select_reviewer_target(
+            {
+                "providers": {"claude": {"status": "HEALTHY"}},
+                "models": {"claude-opus-5-5": {"status": "EXHAUSTED"}},
+            },
+            self.registry,
+        )
+        self.assertEqual(model_exhausted["model"], "gpt-6.2-sol")
+
+        model_healthy = rd.select_reviewer_target(
+            {
+                "providers": {"claude": {"status": "EXHAUSTED"}},
+                "models": {"claude-opus-5-5": {"status": "HEALTHY"}},
+            },
+            self.registry,
+        )
+        self.assertEqual(model_healthy["model"], "claude-opus-5-5")
+
+    def test_event_skips_exhausted_opus_and_codex_and_dispatches_healthy_fallback_once(self) -> None:
         dispatched_calls: list[tuple[list[str], str]] = []
 
         def fake_spawner(argv, prompt):
@@ -124,14 +145,14 @@ class ReviewDispatcherTests(unittest.TestCase):
             registry=self.registry,
             launchers=self.launchers,
             live_probe=False,
-            base_health={"providers": {"codex": {"status": "EXHAUSTED"}}},
+            base_health={"providers": {"claude": {"status": "EXHAUSTED"}, "codex": {"status": "EXHAUSTED"}}},
             spawner=fake_spawner,
             review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(first["ready_count"], 1)
         self.assertEqual(first["parked"], 0)
         self.assertEqual(first["dispatched"][0]["status"], "dispatched")
-        self.assertEqual(first["dispatched"][0]["provider"], "gemini-api")
+        self.assertEqual(first["dispatched"][0]["provider"], "gemini")
         self.assertEqual(len(dispatched_calls), 1)
 
         second = rd.process_review_events(
@@ -141,7 +162,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             registry=self.registry,
             launchers=self.launchers,
             live_probe=False,
-            base_health={"providers": {"codex": {"status": "EXHAUSTED"}}},
+            base_health={"providers": {"claude": {"status": "EXHAUSTED"}, "codex": {"status": "EXHAUSTED"}}},
             spawner=fake_spawner,
             review_verifier=lambda _number, _head: True,
         )
@@ -169,7 +190,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(failed["failed"], 1)
         self.assertEqual(failed["dispatched"][0]["status"], "failed")
-        self.assertEqual([argv[0] for argv in calls], ["codex", "opencode", "opencode", "opencode", "opencode", "opencode"])
+        self.assertEqual([argv[0] for argv in calls], ["claude", "codex", "agy", "opencode", "opencode"])
         key = rd.round_key({**failed["dispatched"][0], "number": failed["dispatched"][0]["pr"]})
         self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "failed")
 
@@ -184,7 +205,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(retried["dispatched"][0]["status"], "dispatched")
-        self.assertEqual(retried["dispatched"][0]["model"], "gpt-6.2-sol")
+        self.assertEqual(retried["dispatched"][0]["model"], "claude-opus-5-5")
 
     def test_legacy_exit_zero_error_dispatch_record_does_not_block_retry(self) -> None:
         key = rd.round_key({
@@ -217,7 +238,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             review_verifier=review_appears_after_retry,
         )
         self.assertEqual(res["dispatched"][0]["status"], "dispatched")
-        self.assertEqual(res["dispatched"][0]["model"], "gpt-6.2-sol")
+        self.assertEqual(res["dispatched"][0]["model"], "claude-opus-5-5")
 
     def test_review_is_not_dispatched_until_bot_posts_on_the_requested_head(self) -> None:
         calls: list[list[str]] = []
@@ -244,7 +265,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(res["failed"], 1)
         self.assertEqual(res["dispatched"][0]["status"], "failed")
-        self.assertEqual(len(calls), 6)
+        self.assertEqual(len(calls), 5)
         key = rd.round_key({
             "number": 560,
             "head": "630ddac753b30eec35c5d36f23d615e76e1bac88",
@@ -262,7 +283,9 @@ class ReviewDispatcherTests(unittest.TestCase):
             launchers=self.launchers,
             live_probe=False,
             base_health={"providers": {
+                "claude": {"status": "EXHAUSTED"},
                 "codex": {"status": "EXHAUSTED"},
+                "gemini": {"status": "EXHAUSTED"},
                 "gemini-api": {"status": "EXHAUSTED"},
                 "opencode": {"status": "EXHAUSTED"},
             }},
