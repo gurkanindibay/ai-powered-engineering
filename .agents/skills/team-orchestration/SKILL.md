@@ -29,7 +29,7 @@ Gate failures trigger bounded developer repairs followed by another tester revie
 
 ## GitHub handoff after verification
 
-Use `scripts/pr_review_watch.py` as a background process for each active author or reviewer session. It waits on GitHub in Python and emits JSON before the harness resumes an agent. Authors use `--author-pr N --snapshot` followed by `--author-pr N --after FILE --json`. Reviewers use `--json` and carry forward `--seen N@SHA:CI` and `--seen-activity CURSOR` for handled items. The [author](../../rules/pr-author-followup.md) and [reviewer](../../rules/pr-reviewer-polling.md) rules govern the next action, acknowledgement and cleanup.
+Use a host-native event watch when available. Use `scripts/pr_review_watch.py` as a detached background process only when the host has verified process-exit wake integration. Otherwise invoke it as an awaited foreground tool call and keep it attached to the active turn until it emits JSON; do not detach it, end the turn, or poll it with model timers. Hosts that cannot keep an awaited call pending until process exit must use a native event watch or wait for explicit user continuation. Authors use `--author-pr N --snapshot` followed by `--author-pr N --after FILE --json`. Reviewers use `--json` and carry forward `--seen N@SHA:CI` and `--seen-activity CURSOR` for handled items. The [author](../../rules/pr-author-followup.md) and [reviewer](../../rules/pr-reviewer-polling.md) rules govern the next action, acknowledgement and cleanup.
 
 ## Verification
 

@@ -75,6 +75,7 @@ EVENTS = (
     "check_run,check_suite,status,workflow_run"
 )
 EXIT_READY, EXIT_ERROR, EXIT_TIMEOUT = 0, 2, 3
+DEFAULT_CI_GRACE_SECONDS = 300
 
 Gh = queue_tool.Gh
 Entry = dict[str, Any]
@@ -398,8 +399,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--interval", type=float, default=60.0, help="poll interval in seconds (default 60)")
     p.add_argument("--recheck", type=float, default=900.0, help="safety recheck in seconds (default 900)")
     p.add_argument("--debounce", type=float, default=5.0, help="seconds to let an event burst settle (default 5)")
-    p.add_argument("--ci-grace", type=float, default=300.0,
-                   help="seconds a head may show no CI checks before it counts as ready (default 300)")
+    p.add_argument("--ci-grace", type=float, default=None,
+                   help="author mode only: wait this long for checks to register (reviewer mode defaults to 300 seconds)")
     p.add_argument("--timeout", type=float, help="give up after this many seconds (exit 3)")
     p.add_argument("--seen", action="append", default=[], metavar="N@SHA[:CI]",
                    help="ignore PR N while its head is SHA and its CI state is unchanged (repeatable)")
@@ -410,7 +411,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                    help="wake for every new head and new comment, not only when an author submits")
     p.add_argument("--limit", type=int, default=100, help="max open PRs to inspect")
     args = p.parse_args(argv)
-    if args.interval <= 0 or args.recheck <= 0 or args.debounce < 0 or args.ci_grace < 0:
+    if args.interval <= 0 or args.recheck <= 0 or args.debounce < 0 or (args.ci_grace is not None and args.ci_grace < 0):
         p.error("--interval and --recheck must be positive, --debounce and --ci-grace not negative")
     if args.timeout is not None and args.timeout < 0:
         p.error("--timeout cannot be negative")
@@ -424,8 +425,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return args
 
 
-def author_check(gh: Gh, repo: str, number: int, baseline: Path
-                 ) -> Callable[[bool], tuple[list[Entry], None]]:
+def author_check(gh: Gh, repo: str, number: int, baseline: Path, ci_grace: float | None,
+                 clock: Callable[[], float] = time.monotonic
+                 ) -> Callable[[bool], tuple[list[Entry], float | None]]:
     previous = json.loads(baseline.read_text(encoding="utf-8"))
     required = {"repo", "number", "state", "head", "draft", "mergeable", "review_decision", "ci", "activity"}
     if isinstance(previous, dict) and "snapshot" in previous:
@@ -437,9 +439,23 @@ def author_check(gh: Gh, repo: str, number: int, baseline: Path
                    for item in previous["activity"])):
         raise ValueError("--after must contain a snapshot for the watched repository and PR")
 
-    def check(_force: bool) -> tuple[list[Entry], None]:
+    no_ci_since: float | None = None
+
+    def check(_force: bool) -> tuple[list[Entry], float | None]:
+        nonlocal no_ci_since
         snapshot = activity_tool.author_snapshot(gh, repo, number)
         changes = activity_tool.author_changes(snapshot, previous)
+        now = clock()
+        if snapshot["ci"] == "none" and ci_grace is not None:
+            if no_ci_since is None:
+                no_ci_since = now
+            due = no_ci_since + ci_grace
+            if changes:
+                return [changes], due if now < due else None
+            if now >= due:
+                return [{"snapshot": snapshot, "changed": ["ci_registration_grace_elapsed"], "activity": []}], None
+            return [], due
+        no_ci_since = None
         return ([changes] if changes else []), None
 
     return check
@@ -466,7 +482,7 @@ def main(argv: list[str] | None = None, gh: Gh = queue_tool.run_gh) -> int:
             print(json.dumps(activity_tool.author_snapshot(scoped, repo, args.author_pr), indent=2))
             return EXIT_READY
         if args.author_pr is not None:
-            check = author_check(scoped, repo, args.author_pr, args.after)
+            check = author_check(scoped, repo, args.author_pr, args.after, args.ci_grace)
         else:
             check = QueueCheck(scoped, args.bot_login, set(args.skip_author), args.limit,
                                set(args.seen_activity), args.any_change)
@@ -484,7 +500,8 @@ def main(argv: list[str] | None = None, gh: Gh = queue_tool.run_gh) -> int:
         if args.author_pr is not None:
             found = wait_for_action(check, trigger, args.recheck, args.timeout, args.debounce)
         else:
-            found = watch(check, trigger, seen, args.recheck, args.timeout, args.debounce, ci_grace=args.ci_grace)
+            found = watch(check, trigger, seen, args.recheck, args.timeout, args.debounce,
+                          ci_grace=args.ci_grace if args.ci_grace is not None else DEFAULT_CI_GRACE_SECONDS)
     except (queue_tool.GhError, OSError, ValueError) as exc:
         note(f"error: {exc}")
         return EXIT_ERROR
