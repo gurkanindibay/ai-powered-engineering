@@ -2178,7 +2178,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     selected: isSelected,
                     selectedColor: AppColors.primaryFill,
                     backgroundColor: AppColors.card(context),
-                    side: BorderSide(color: isSelected ? AppColors.accentCyan : AppColors.border(context)),
+                    side: BorderSide(color: isSelected ? AppColors.primaryFill : AppColors.border(context)),
                     onSelected: (_) => setDlgState(() => selectedCategory = cat),
                   );
                 }).toList(),
