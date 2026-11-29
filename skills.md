@@ -265,6 +265,19 @@ python3 apps/development-time/SitePulse/scripts/e2e_shard.py ingest-junit --juni
 
 The full catalogue and the promotion procedure are in the [flutter-reusable-components](file:///.agents/skills/flutter-reusable-components/SKILL.md) skill. Shared Flutter components that the rules point to live in `flutter/lib/ui/design_system/` (`SpPageHeader`, `SpTone`, `SpMetricValue`/`SpIconMetric`, `SpGuidanceCard`, `SpStatusBadge`, `SpFilterChip`, `SpMoneyFormField`/`MoneyInput`, `SpIbanCopyRow`/`spCopyToClipboard`), `ui/components/sp_dialog_pages.dart` (`showSpSelection<T>`), `ui/residents/resident_directory.dart` (`ResidentSummary`, `matchesResidentFilters`, `ResidentOccupancyStats`) and `domain/formatting/json_decimal.dart` (`readDecimal`).
 
+## 5b-3c-ii. UX & Usability Static Audit (`ux_usability_audit.py`)
+
+- **Executable Script:** [apps/development-time/SitePulse/scripts/ux_usability_audit.py](file:///apps/development-time/SitePulse/scripts/ux_usability_audit.py) (symlinked to `scripts/ux_usability_audit.py`)
+- **Authoritative Standard:** [apps/development-time/SitePulse/docs/standards/UX_USABILITY_STANDARDS.md](file:///apps/development-time/SitePulse/docs/standards/UX_USABILITY_STANDARDS.md)
+- **Purpose:** Evaluates Flutter `lib/ui` against `UX-01`–`UX-11` (WCAG AA white-on-accent fills, `IconButton` tooltips, `<48 dp` compact touch targets, unlabelled gestures, bare `TextField` / hint-only inputs / missing `textInputAction`, `.withOpacity(`, legacy `appSnackBar(`, icon style fragmentation, unwrapped multi-`Text` `Row`s, leaked technical jargon, unguarded role simulation, prefilled credentials, and monolithic >800-LOC screens) and emits a 0–100 dimension scorecard. Paired with the reusable Flutter widget harness `flutter/test/support/ux_audit_harness.dart` (`flutter/test/ux_usability_audit_test.dart`) and browser nightly suite `e2e/nightly/test_ux_usability.py`.
+
+```bash
+./scripts/ux_usability_audit.py                           # human scorecard + top findings
+./scripts/ux_usability_audit.py --json                    # machine-readable JSON
+./scripts/ux_usability_audit.py --markdown                # Markdown summary table
+./scripts/ux_usability_audit.py --check --baseline b.json # ratchet enforcement
+```
+
 ## 5b-3d. Test Quality Lint (`test_quality_lint.py`)
 
 - **Executable Script:** [apps/development-time/SitePulse/scripts/test_quality_lint.py](file:///apps/development-time/SitePulse/scripts/test_quality_lint.py) (symlinked to `scripts/test_quality_lint.py`)

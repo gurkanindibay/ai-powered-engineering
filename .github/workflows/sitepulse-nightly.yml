@@ -65,6 +65,9 @@ jobs:
           - name: accessibility
             browser: chromium
             selection: nightly/test_accessibility.py
+          - name: ux-usability
+            browser: chromium
+            selection: nightly/test_ux_usability.py
           - name: performance
             browser: chromium
             selection: nightly/test_performance.py
