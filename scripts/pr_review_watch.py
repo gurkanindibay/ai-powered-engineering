@@ -399,7 +399,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--recheck", type=float, default=900.0, help="safety recheck in seconds (default 900)")
     p.add_argument("--debounce", type=float, default=5.0, help="seconds to let an event burst settle (default 5)")
     p.add_argument("--ci-grace", type=float, default=300.0,
-                   help="seconds a head may show no CI checks before it counts as ready (default 300)")
+                   help="seconds with no CI checks before a PR is treated as check-free (default 300); author mode wakes after this grace")
     p.add_argument("--timeout", type=float, help="give up after this many seconds (exit 3)")
     p.add_argument("--seen", action="append", default=[], metavar="N@SHA[:CI]",
                    help="ignore PR N while its head is SHA and its CI state is unchanged (repeatable)")
@@ -424,8 +424,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return args
 
 
-def author_check(gh: Gh, repo: str, number: int, baseline: Path
-                 ) -> Callable[[bool], tuple[list[Entry], None]]:
+def author_check(gh: Gh, repo: str, number: int, baseline: Path, ci_grace: float,
+                 clock: Callable[[], float] = time.monotonic
+                 ) -> Callable[[bool], tuple[list[Entry], float | None]]:
     previous = json.loads(baseline.read_text(encoding="utf-8"))
     required = {"repo", "number", "state", "head", "draft", "mergeable", "review_decision", "ci", "activity"}
     if isinstance(previous, dict) and "snapshot" in previous:
@@ -437,9 +438,23 @@ def author_check(gh: Gh, repo: str, number: int, baseline: Path
                    for item in previous["activity"])):
         raise ValueError("--after must contain a snapshot for the watched repository and PR")
 
-    def check(_force: bool) -> tuple[list[Entry], None]:
+    no_ci_since: float | None = None
+
+    def check(_force: bool) -> tuple[list[Entry], float | None]:
+        nonlocal no_ci_since
         snapshot = activity_tool.author_snapshot(gh, repo, number)
         changes = activity_tool.author_changes(snapshot, previous)
+        now = clock()
+        if snapshot["ci"] == "none":
+            if no_ci_since is None:
+                no_ci_since = now
+            due = no_ci_since + ci_grace
+            if changes:
+                return [changes], due if now < due else None
+            if now >= due:
+                return [{"snapshot": snapshot, "changed": ["ci_registration_grace_elapsed"], "activity": []}], None
+            return [], due
+        no_ci_since = None
         return ([changes] if changes else []), None
 
     return check
@@ -466,7 +481,7 @@ def main(argv: list[str] | None = None, gh: Gh = queue_tool.run_gh) -> int:
             print(json.dumps(activity_tool.author_snapshot(scoped, repo, args.author_pr), indent=2))
             return EXIT_READY
         if args.author_pr is not None:
-            check = author_check(scoped, repo, args.author_pr, args.after)
+            check = author_check(scoped, repo, args.author_pr, args.after, args.ci_grace)
         else:
             check = QueueCheck(scoped, args.bot_login, set(args.skip_author), args.limit,
                                set(args.seen_activity), args.any_change)
