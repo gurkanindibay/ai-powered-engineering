@@ -94,7 +94,7 @@ class AppFullscreenPage extends StatelessWidget {
     required String message,
     String confirmLabel = 'Onayla',
     String cancelLabel = AppStrings.cancel,
-    Color confirmColor = AppColors.accentRed,
+    Color confirmColor = AppColors.dangerFill,
     IconData icon = Icons.warning_amber_rounded,
     Color iconColor = AppColors.accentRed,
     String cancelId = 'btn_confirmation_cancel',

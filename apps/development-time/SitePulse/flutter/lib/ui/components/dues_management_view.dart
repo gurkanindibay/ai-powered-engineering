@@ -1123,7 +1123,8 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     child: Text(
                       'Banka hesabında henüz daireyle eşleşmemiş ${unmatchedItems.length} adet transfer bulunuyor. Daireleri belirlemek için tıklayın.',
                       style: TextStyle(
-                        color: AppColors.warningText(context),
+                        // warningText drops to 4.3:1 on this tinted banner.
+                        color: AppColors.textPrimary(context),
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1161,7 +1162,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.accentCyan : Colors.transparent,
+          color: isSelected ? AppColors.primaryFill : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
         ),
         alignment: Alignment.center,
@@ -1184,13 +1185,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
-                  color: isSelected ? Colors.white : AppColors.accentOrange,
+                  color: isSelected ? Colors.white : AppColors.warningFill,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '$count',
                   style: TextStyle(
-                    color: isSelected ? AppColors.primaryText(context) : Colors.white,
+                    color: isSelected ? AppColors.primaryFill : Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -1563,9 +1564,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.accentCyan : AppColors.surface(context),
+          color: isSelected ? AppColors.primaryFill : AppColors.surface(context),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: isSelected ? AppColors.accentCyan : AppColors.border(context)),
+          border: Border.all(color: isSelected ? AppColors.primaryFill : AppColors.border(context)),
         ),
         child: Text(
           label,

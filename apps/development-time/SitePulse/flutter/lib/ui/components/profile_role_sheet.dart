@@ -92,20 +92,21 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    // A Wrap, so a long role badge moves below the name
+                    // instead of squeezing it out of sight on phones.
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Flexible(
-                          child: Text(
-                            session.fullName,
-                            style: TextStyle(
-                              color: AppColors.textPrimary(context),
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            overflow: TextOverflow.ellipsis,
+                        Text(
+                          session.fullName,
+                          style: TextStyle(
+                            color: AppColors.textPrimary(context),
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                        const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -168,7 +169,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                     widget.controller.switchSessionRole(role);
                     Navigator.pop(context);
                   },
-                  selectedColor: AppColors.accentCyan,
+                  selectedColor: AppColors.primaryFill,
                   backgroundColor: AppColors.card(context),
                   labelStyle: TextStyle(
                     color: isSelected

@@ -1325,7 +1325,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           if (r.phone.isNotEmpty || r.email.isNotEmpty)
                             Text(
                               [if (r.phone.isNotEmpty) r.phone, if (r.email.isNotEmpty) r.email].join(' • '),
-                              style: TextStyle(color: AppColors.textSecondary(context).withValues(alpha: 0.7), fontSize: 12),
+                              style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
                             ),
                         ],
                       ),
@@ -2176,9 +2176,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   return ChoiceChip(
                     label: Text(cat, style: TextStyle(fontSize: 12, color: isSelected ? Colors.white : AppColors.textPrimary(context))),
                     selected: isSelected,
-                    selectedColor: AppColors.accentCyan,
+                    selectedColor: AppColors.primaryFill,
                     backgroundColor: AppColors.card(context),
-                    side: BorderSide(color: isSelected ? AppColors.accentCyan : AppColors.border(context)),
+                    side: BorderSide(color: isSelected ? AppColors.primaryFill : AppColors.border(context)),
                     onSelected: (_) => setDlgState(() => selectedCategory = cat),
                   );
                 }).toList(),
@@ -3137,7 +3137,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       message: '${site.name} sitesini platformdan tamamen silmek istediğinize emin misiniz?\n\nBu sitede henüz herhangi bir daire veya finansal hareket bulunmamaktadır. Bu işlem geri alınamaz.',
       confirmLabel: 'Evet, Sil',
       cancelLabel: AppStrings.cancel,
-      confirmColor: AppColors.accentRed,
+      confirmColor: AppColors.dangerFill,
       icon: Icons.delete_forever,
       iconColor: AppColors.accentRed,
     ).then((confirmed) {

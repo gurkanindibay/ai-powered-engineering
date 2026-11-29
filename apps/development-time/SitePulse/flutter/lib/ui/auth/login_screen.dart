@@ -369,7 +369,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = widget.controller.isDarkMode;
+    final isDark = AppColors.isDark(context);
 
     return Scaffold(
       backgroundColor: isDark
