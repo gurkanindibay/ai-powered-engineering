@@ -11,6 +11,7 @@ updates the existing open nightly failure issue with the run link.
 | Firefox and WebKit smoke | Existing `smoke` selection on each desktop browser; WebKit runs as three shards |
 | Mobile smoke | The same selection at 375 × 812 in Chromium |
 | Accessibility | axe-core audits ten screens with Flutter semantics enabled. Critical violations and missing accessible names fail the job. All violations appear in per-screen JSON artifacts. |
+| UX & Usability | `nightly/test_ux_usability.py` (backed by `support/ux_audit.py`) checks responsive horizontal overflow at 1440 px and 375 px, keyboard Tab focus traversal, URL sync and browser Back history, semantic control counts, and task click budgets across core roles. Per-screen evidence is written to `.artifacts/ux/`. |
 | Performance | Runs the scheduler and measures API latency with 50 synthetic sites, each with 200 owned units. Measures 1,000 manual payments, 50 statements, and 50 bank previews with 20 transfers each. |
 | Edge | Existing `edge` selection in Chromium |
 | Tenant authorization | Validates the operation inventory, then checks every tenant-applicable operation against two fixture sites. Each check proves the operation works for the owning site's manager before testing foreign-site denial, or follows a documented platform-scoped flow. |
@@ -69,4 +70,5 @@ python -m pytest nightly/test_performance.py -o junit_family=xunit1 --junitxml=.
 python -m pytest nightly/test_tenant_contract.py
 npm install --prefix /tmp/sitepulse-nightly-axe --ignore-scripts --no-audit --no-fund axe-core@4.10.3
 SITEPULSE_AXE_JS=/tmp/sitepulse-nightly-axe/node_modules/axe-core/axe.min.js python -m pytest nightly/test_accessibility.py
+python -m pytest nightly/test_ux_usability.py
 ```

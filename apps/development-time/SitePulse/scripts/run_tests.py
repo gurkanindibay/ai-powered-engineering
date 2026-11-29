@@ -240,6 +240,7 @@ AREAS: Dict[str, AreaSpec] = {
             "test/design_system_test.dart",
             "test/reusable_components_test.dart",
             "test/ux_shell_and_navigation_test.dart",
+            "test/ux_usability_audit_test.dart",
             "test/zero_data_guidance_test.dart",
             "test/widget_test.dart",
             "test/dashboard_controller_test.dart",
