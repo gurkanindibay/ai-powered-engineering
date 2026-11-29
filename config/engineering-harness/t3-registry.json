@@ -330,7 +330,7 @@
     {
       "provider": "codex",
       "canonical_provider": "codex",
-      "priority": 1,
+      "priority": 2,
       "transport": "t3",
       "model": "gpt-6.1-terra",
       "roles": [
@@ -370,7 +370,7 @@
     {
       "provider": "codex",
       "canonical_provider": "codex",
-      "priority": 1,
+      "priority": 2,
       "transport": "t3",
       "model": "gpt-6-luna",
       "roles": [
@@ -410,7 +410,7 @@
     {
       "provider": "antigravity",
       "canonical_provider": "gemini",
-      "priority": 1,
+      "priority": 2,
       "transport": "t3",
       "model": "gemini-4-neon",
       "roles": [
@@ -448,7 +448,7 @@
     {
       "provider": "antigravity",
       "canonical_provider": "gemini",
-      "priority": 1,
+      "priority": 2,
       "transport": "t3",
       "model": "gemini-4-carbon",
       "roles": [
@@ -488,7 +488,7 @@
     {
       "provider": "antigravity",
       "canonical_provider": "gemini",
-      "priority": 1,
+      "priority": 2,
       "transport": "t3",
       "model": "gemini-4-hydrogen",
       "roles": [

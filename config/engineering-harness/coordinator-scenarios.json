@@ -55,7 +55,7 @@
       },
       "available_t3": [],
       "handover_count": 0,
-      "expect": {"action": "dispatch", "transport": "cli"}
+      "expect": {"action": "dispatch", "transport": "copilot_cli"}
     },
     {
       "id": "all-subscriptions-exhausted-deepseek-overflow",

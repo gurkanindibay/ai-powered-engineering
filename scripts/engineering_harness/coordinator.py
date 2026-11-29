@@ -45,7 +45,7 @@ SCHEMA_VERSION = 1
 DEFAULT_LAUNCHERS = Path(__file__).resolve().parents[2] / "config" / "engineering-harness" / "launchers.json"
 MAX_HANDOVERS_FALLBACK = 3
 ESCALATION_THRESHOLD = 2  # 2+ handovers or 2+ failed repairs wakes the reviewer
-TRANSPORT_ORDER = ("t3", "cli", "copilot_cli")
+TRANSPORT_ORDER = ("t3", "copilot_cli", "cli")
 TRANSPORTS = (*TRANSPORT_ORDER, "pickup")
 
 INVALID_CHECKPOINT = "invalid_checkpoint"
