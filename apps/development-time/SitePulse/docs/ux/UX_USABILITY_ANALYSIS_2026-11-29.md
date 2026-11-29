@@ -44,21 +44,21 @@ Every screen below was rendered in a fresh `MaterialApp` across **3 viewports** 
 
 | Screen / View | Cells | Controls | Overflows (`UX-03`) | Exceptions | `<48 dp` Targets (`UX-02`) | AA Contrast Fails (`UX-01`) | Unlabeled Targets | Form Gaps (`UX-05`) | `<12 dp` Fonts | Non-Tabular `₺` (`UX-08`) |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `LoginScreen` | 12 | 15 | **46** | 0 | 0 | **4** | 0 | **12** | 0 | 0 |
-| `ResidentHome(HomeOwner)` | 12 | 17 | **18** | 0 | **28** | **2** | 0 | 0 | 0 | **18** |
-| `ResidentMyUnit` | 12 | 10 | **18** | 0 | **24** | **6** | 0 | 0 | 0 | 0 |
-| `SiteManagerCockpit` | 12 | 16 | **2** | 0 | **2** | **2** | 0 | 0 | 0 | **18** |
-| `DuesManagementView` | 12 | 37 | **12** | 0 | **174** | **6** | 0 | **18** | 0 | **66** |
+| `LoginScreen` | 12 | 15 | **46** | 0 | 0 | **15** | 0 | **12** | 0 | 0 |
+| `ResidentHome(HomeOwner)` | 12 | 17 | **18** | 0 | **28** | **4** | 0 | 0 | 0 | **18** |
+| `ResidentMyUnit` | 12 | 10 | **18** | 0 | **24** | **10** | 0 | 0 | 0 | 0 |
+| `SiteManagerCockpit` | 12 | 16 | **2** | 0 | **2** | **5** | 0 | 0 | 0 | **18** |
+| `DuesManagementView` | 12 | 37 | **12** | 0 | **174** | **9** | 0 | **18** | 0 | **66** |
 | `OwnersResidentsModulePage` | 12 | 16 | **20** | 0 | **12** | **4** | 0 | **18** | 0 | 0 |
-| `SiteManagerZeroData` | 12 | 10 | **2** | 0 | **2** | **2** | 0 | 0 | 0 | **18** |
+| `SiteManagerZeroData` | 12 | 10 | **2** | 0 | **2** | **6** | 0 | 0 | 0 | **18** |
 | `AuditorFinanceDesk` | 12 | 7 | **2** | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `SaasAdminDashboard` | 12 | 10 | **12** | 0 | **42** | 0 | 0 | 0 | 0 | **6** |
 | `PaymentCheckoutDialog` | 12 | 8 | **6** | 0 | **18** | 0 | 0 | **12** | 0 | **48** |
-| `ProfileRoleSheet` | 12 | 11 | **10** | 0 | 0 | **6** | 0 | 0 | 0 | 0 |
+| `ProfileRoleSheet` | 12 | 11 | **10** | 0 | 0 | **8** | 0 | 0 | 0 | 0 |
 | `ForcePasswordChangeScreen` | 12 | 3 | 0 | 0 | 0 | 0 | 0 | **18** | 0 | 0 |
 | `AnnouncementComposerPage` | 12 | 2 | 0 | 0 | 0 | 0 | 0 | **12** | 0 | 0 |
 | `AppFullscreenPage.pushConfirmation` | 12 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **TOTAL** | **168** | — | **148** | **0** | **302** | **32** | **0** | **90** | **0** | **174** |
+| **TOTAL** | **168** | — | **148** | **0** | **302** | **61** | **0** | **90** | **0** | **174** |
 
 ### 1.3 Verified Strengths (Preserve & Protect)
 - **Zero framework crashes:** 0 uncaught exceptions across all 168 matrix renders.
@@ -245,10 +245,10 @@ Each item below is scoped as a self-contained GitHub issue with suggested title,
     - `components/profile_role_sheet.dart:135,175`: `'Rol Simülasyonu (Hızlı Değiştir)'`, `'Kimlik Doğrulama (Multi-Auth)'`.
     - `components/saas_admin_view.dart:72,86`: `'SitePulse Multi-Tenant Platform'`, `'SaaS SuperAdmin'`.
     - `dashboard/dashboard_screen.dart:2631`: `'SaaS tenant kurulumu ve yetkili atama'`.
-  - Plus `login_screen.dart` displays `"AI-Powered Engineering Demo"` (seen in runtime contrast audit!) directly to end users.
+  - Note: `login_screen.dart` also showed `"AI-Powered Engineering Demo"` in the runtime dark-mode contrast audit (`1.78:1`, tracked in `UX-ISSUE-03`); that string is already gated behind `_shouldShowDemoPersonas` (`isTestMode`) in `login_screen.dart:39,422` and does not appear in non-test builds.
 - **Acceptance Criteria:**
   - [ ] Replace technical jargon with natural Turkish equivalents (`Platform Yönetimi`, `Platform Yöneticisi`, `Çoklu Giriş Seçenekleri`, `Yeni Site Kurulumu ve Yönetici Atama`).
-  - [ ] Gate demo banner copy (`"AI-Powered Engineering Demo"`) behind `kShowDevTools || isTestMode`.
+  - [ ] Keep `UX-ISSUE-03` contrast fix for the test/demo badge while ensuring no technical jargon remains in production copy.
   - [ ] Centralize shared role and action labels in `AppStrings` (`lib/l10n/app_strings.dart`).
   - [ ] Update any affected E2E/widget label assertions cleanly; `ux_usability_audit.py` reports 0 user-facing `technical-jargon-copy` hits.
 - **Verification:** `python3 apps/development-time/SitePulse/scripts/ux_usability_audit.py` + `flutter test`

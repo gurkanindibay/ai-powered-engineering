@@ -33,17 +33,17 @@ const bool _dumpAuditJson =
 /// new overflow, contrast violation or undersized touch target fails CI.
 const Map<String, ({int overflows, int contrast, int touchTargets})>
     _kUxRatchetBaseline = {
-  'LoginScreen': (overflows: 46, contrast: 4, touchTargets: 0),
-  'ResidentHome(HomeOwner)': (overflows: 18, contrast: 2, touchTargets: 28),
-  'ResidentMyUnit': (overflows: 18, contrast: 6, touchTargets: 24),
-  'SiteManagerCockpit': (overflows: 2, contrast: 2, touchTargets: 2),
-  'DuesManagementView': (overflows: 12, contrast: 6, touchTargets: 174),
+  'LoginScreen': (overflows: 46, contrast: 15, touchTargets: 0),
+  'ResidentHome(HomeOwner)': (overflows: 18, contrast: 4, touchTargets: 28),
+  'ResidentMyUnit': (overflows: 18, contrast: 10, touchTargets: 24),
+  'SiteManagerCockpit': (overflows: 2, contrast: 5, touchTargets: 2),
+  'DuesManagementView': (overflows: 12, contrast: 9, touchTargets: 174),
   'OwnersResidentsModulePage': (overflows: 20, contrast: 4, touchTargets: 12),
-  'SiteManagerZeroData': (overflows: 2, contrast: 2, touchTargets: 2),
+  'SiteManagerZeroData': (overflows: 2, contrast: 6, touchTargets: 2),
   'AuditorFinanceDesk': (overflows: 2, contrast: 0, touchTargets: 0),
   'SaasAdminDashboard': (overflows: 12, contrast: 0, touchTargets: 42),
   'PaymentCheckoutDialog': (overflows: 6, contrast: 0, touchTargets: 18),
-  'ProfileRoleSheet': (overflows: 10, contrast: 6, touchTargets: 0),
+  'ProfileRoleSheet': (overflows: 10, contrast: 8, touchTargets: 0),
   'ForcePasswordChangeScreen': (overflows: 0, contrast: 0, touchTargets: 0),
   'AnnouncementComposerPage': (overflows: 0, contrast: 0, touchTargets: 0),
   'AppFullscreenPage.pushConfirmation': (

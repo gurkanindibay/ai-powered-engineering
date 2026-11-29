@@ -11,6 +11,8 @@ usability standards (`docs/standards/UX_USABILITY_STANDARDS.md`):
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -94,11 +96,11 @@ def test_manager_navigation_url_sync_and_browser_back(page, login_as, record_pro
     home_url = page.url
 
     DuesManagement(page).open()
-    expect(page).to_have_url(pytest.importorskip("re").compile(r"/manager/dues"))
+    expect(page).to_have_url(re.compile(r"/manager/dues"))
     dues_url = page.url
 
     ResidentsTab(page).open()
-    expect(page).to_have_url(pytest.importorskip("re").compile(r"/manager/residents"))
+    expect(page).to_have_url(re.compile(r"/manager/residents"))
 
     page.go_back()
     expect(page).to_have_url(dues_url)
@@ -114,10 +116,12 @@ def test_resident_pay_dues_click_budget(page, login_as, record_property):
     metrics = measure_task_flow(
         "resident_open_payment_checkout",
         [
-            lambda: by_id(page, "btn_pay_now").click(),
-            lambda: expect(page.get_by_text("Aidat Ödeme Adımı")).to_be_visible(),
+            lambda: (
+                by_id(page, "btn_pay_now").click(),
+                expect(page.get_by_text("Aidat Ödeme Adımı")).to_be_visible(),
+            ),
         ],
-        max_steps=2,
+        max_steps=1,
         max_seconds=10.0,
     )
     write_ux_artifact("task-budget-resident-pay", {

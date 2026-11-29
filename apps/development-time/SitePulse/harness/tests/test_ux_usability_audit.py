@@ -93,15 +93,32 @@ class UxUsabilityAuditTests(unittest.TestCase):
         self.assertEqual(report["counts"]["prefilled-credential"], 1)
         self.assertEqual(report["counts"]["technical-jargon-copy"], 1)
 
-    def test_guarded_role_simulation_does_not_trigger(self):
+    def test_guarded_role_simulation_and_comments_do_not_trigger(self):
         report = _run_audit({
             "components/profile_role_sheet.dart": (
+                "// widget.controller.switchSessionRole(role)\n"
                 "if (kShowDevTools) {\n"
                 "  widget.controller.switchSessionRole(role);\n"
                 "}\n"
             ),
+            "auth/login_screen.dart": (
+                "// TextEditingController(text: 'admin@sitepulse.io')\n"
+                "if (widget.controller.isTestMode) {\n"
+                "  _ctrl = TextEditingController(text: 'admin@sitepulse.io');\n"
+                "}\n"
+            ),
         })
         self.assertEqual(report["counts"]["unguarded-role-simulation"], 0)
+        self.assertEqual(report["counts"]["prefilled-credential"], 0)
+
+    def test_check_with_missing_baseline_returns_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ui = Path(tmp) / "ui"
+            ui.mkdir()
+            (ui / "clean.dart").write_text("class A {}", encoding="utf-8")
+            missing = Path(tmp) / "missing.json"
+            rc = ux_audit.main(["--root", str(ui), "--check", "--baseline", str(missing)])
+            self.assertEqual(rc, 2)
 
     def test_ratchet_blocks_increases_above_baseline(self):
         report = _run_audit(

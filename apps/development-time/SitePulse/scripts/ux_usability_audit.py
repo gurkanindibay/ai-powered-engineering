@@ -480,8 +480,9 @@ def audit(ui_root: Path, baseline_path: Path | None = None) -> dict[str, Any]:
                 record("technical-jargon-copy", match.start())
 
         # 9. Unguarded role simulation in production UI (UX-11)
+        uncommented = "".join(s if s != " " else c for c, s in zip(code, strings))
         if "dev_quick_login" not in rel and "login_screen" not in rel and "_controller" not in rel:
-            for match in ROLE_SIM_RE.finditer(source):
+            for match in ROLE_SIM_RE.finditer(uncommented):
                 ln = line_of(source, match.start())
                 context_slice = "\n".join(lines[max(0, ln - 18):ln + 2])
                 if not re.search(r"\b(?:isTestMode|kShowDevTools|kDebugMode)\b", context_slice):
@@ -489,10 +490,10 @@ def audit(ui_root: Path, baseline_path: Path | None = None) -> dict[str, Any]:
 
         # 10. Prefilled hardcoded email credential outside test branch (UX-11)
         if "login_screen" in rel:
-            for match in PREFILLED_EMAIL_RE.finditer(source):
+            for match in PREFILLED_EMAIL_RE.finditer(uncommented):
                 ln = line_of(source, match.start())
-                raw_line = lines[ln - 1] if 0 < ln <= len(lines) else ""
-                if "isTest" not in raw_line and "kShowDevTools" not in raw_line:
+                context_slice = "\n".join(lines[max(0, ln - 10):ln + 1])
+                if not re.search(r"\b(?:isTest|isTestMode|kShowDevTools|kDebugMode)\b", context_slice):
                     record("prefilled-credential", match.start())
 
         # Token & icon inventory metrics
@@ -660,7 +661,10 @@ def main(argv: list[str] | None = None) -> int:
         print(format_human(report, details_limit=args.details))
 
     if args.check:
-        if baseline and baseline.exists():
+        if baseline is not None:
+            if not baseline.exists():
+                print(f"ux_usability_audit: baseline file not found: {baseline}", file=sys.stderr)
+                return 2
             return 0 if report["passed"] else 1
         return 0 if report["total_findings"] == 0 else 1
     return 0

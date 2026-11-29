@@ -331,17 +331,40 @@ class UxAuditRunner {
     if (config.checkTextContrast && textScale == 1.0) {
       final contrast = await textContrastGuideline.evaluate(tester);
       if (!contrast.passed) {
-        cellFindings.add(UxFinding(
-          ruleId: 'UX-01-CONTRAST',
-          severity: 'high',
-          screen: screenName,
-          viewport: viewport.name,
-          theme: themeName,
-          textScale: textScale,
-          widgetDescription: 'textContrastGuideline',
-          detail: (contrast.reason ?? 'WCAG AA text contrast failure')
-              .replaceAll('\n', ' | '),
-        ));
+        final reason = contrast.reason ?? 'WCAG AA text contrast failure';
+        final nodeBlocks = RegExp(
+          r'SemanticsNode#\d+[\s\S]*?(?=(?:SemanticsNode#\d+)|$)',
+        )
+            .allMatches(reason)
+            .map((m) => m.group(0)!.replaceAll('\n', ' | ').trim())
+            .where((s) => s.isNotEmpty)
+            .toList(growable: false);
+        if (nodeBlocks.isEmpty) {
+          cellFindings.add(UxFinding(
+            ruleId: 'UX-01-CONTRAST',
+            severity: 'high',
+            screen: screenName,
+            viewport: viewport.name,
+            theme: themeName,
+            textScale: textScale,
+            widgetDescription: 'textContrastGuideline',
+            detail: reason.replaceAll('\n', ' | '),
+          ));
+        } else {
+          for (final block in nodeBlocks) {
+            final nodeMatch = RegExp(r'^(SemanticsNode#\d+)').firstMatch(block);
+            cellFindings.add(UxFinding(
+              ruleId: 'UX-01-CONTRAST',
+              severity: 'high',
+              screen: screenName,
+              viewport: viewport.name,
+              theme: themeName,
+              textScale: textScale,
+              widgetDescription: nodeMatch?.group(1) ?? 'textContrastGuideline',
+              detail: block,
+            ));
+          }
+        }
       }
     }
 
