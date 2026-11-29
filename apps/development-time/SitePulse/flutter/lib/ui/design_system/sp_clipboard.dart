@@ -107,7 +107,8 @@ class SpIbanCopyRow extends StatelessWidget {
                 },
                 borderRadius: BorderRadius.circular(pillRadius),
                 child: Container(
-                  constraints: const BoxConstraints(minHeight: 32),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  alignment: Alignment.center,
                   padding: EdgeInsets.symmetric(horizontal: compact ? AppSpacing.sm : AppSpacing.sm + 2, vertical: 6),
                   decoration: BoxDecoration(
                     color: AppColors.accentCyan.withValues(alpha: 0.15),

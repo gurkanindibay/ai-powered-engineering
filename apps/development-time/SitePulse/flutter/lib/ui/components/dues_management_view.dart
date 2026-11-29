@@ -955,7 +955,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   IconButton(
                     tooltip: 'Önceki ay',
                     icon: const Icon(Icons.chevron_left, size: 20),
-                    visualDensity: VisualDensity.compact,
                     onPressed: _prevMonth,
                   ),
                   Expanded(child: PopupMenuButton<String>(
@@ -1005,7 +1004,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   IconButton(
                     tooltip: 'Sonraki ay',
                     icon: const Icon(Icons.chevron_right, size: 20),
-                    visualDensity: VisualDensity.compact,
                     onPressed: _nextMonth,
                   ),
                 ],
