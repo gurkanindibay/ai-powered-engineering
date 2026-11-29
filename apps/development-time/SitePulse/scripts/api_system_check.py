@@ -66,6 +66,13 @@ from typing import Callable, Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
 
+# The module is also loaded by path (harness/tests, e2e/support), so make its own
+# directory importable before sharing the PostgreSQL transport.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# PostgreSQL access is shared with the gate runner (scripts/db_psql.py), so both
+# agree on the provisioning/runtime split and the psql transport.
+from db_psql import Psql, SetupError, load_env_file  # noqa: E402,F401
+
 
 def backend_target_dir(env: Optional[Dict[str, str]] = None) -> Path:
     """Where Cargo writes backend build output.
@@ -117,63 +124,6 @@ CHECKS = [
     "person_records_and_import",
 ]
 
-
-class SetupError(RuntimeError):
-    pass
-
-
-def load_env_file(path: Path) -> None:
-    if not path.is_file():
-        return
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-
-
-# ---------------------------------------------------------------------------
-# PostgreSQL
-# ---------------------------------------------------------------------------
-
-class Psql:
-    def __init__(self, container: str):
-        if not os.environ.get("DB_PASS"):
-            load_env_file(BACKEND / ".env")
-        # Provisioning identity: this side creates databases, applies migrations and
-        # asserts stored rows, so it runs as the schema owner when CI separates it
-        # from the runtime role the backend under test connects with.
-        self.user = os.environ.get("DB_ADMIN_USER") or os.environ.get("DB_USER", "sitepulse_user")
-        self.password = os.environ.get("DB_ADMIN_PASS") or os.environ.get("DB_PASS", "")
-        self.runtime_user = os.environ.get("DB_USER", "sitepulse_user")
-        self.split_identity = bool(os.environ.get("DB_ADMIN_USER"))
-        self.host = os.environ.get("DB_HOST", "127.0.0.1")
-        self.port = os.environ.get("DB_PORT", "5432")
-        self.container = container
-        if not self.password:
-            raise SetupError("DB_PASS must be set")
-        self.local = shutil.which("psql") is not None
-        if not self.local and shutil.which("docker") is None:
-            raise SetupError("Neither psql nor docker is available to reach PostgreSQL")
-
-    def run(self, db: str, sql: str) -> str:
-        if self.local:
-            argv = ["psql", f"postgresql://{self.user}:{self.password}@{self.host}:{self.port}/{db}", "-v", "ON_ERROR_STOP=1", "-At", "-q"]
-        else:
-            argv = ["docker", "exec", "-i", self.container, "psql", "-U", self.user, "-d", db, "-v", "ON_ERROR_STOP=1", "-At", "-q"]
-        proc = subprocess.run(argv, input=sql, capture_output=True, text=True, timeout=120)
-        if proc.returncode != 0:
-            raise SetupError(f"psql failed: {proc.stderr.strip()}")
-        return proc.stdout.strip()
-
-    def run_status(self, db: str, sql: str) -> int:
-        """Run SQL that is expected to be refused; returns psql's exit code (0 = it succeeded)."""
-        try:
-            self.run(db, sql)
-            return 0
-        except SetupError:
-            return 1
 
 
 # ---------------------------------------------------------------------------

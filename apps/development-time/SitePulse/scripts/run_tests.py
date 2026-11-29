@@ -25,6 +25,7 @@ Exit code 0 only when every test and gate that ran passed.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -36,6 +37,7 @@ from typing import Dict, List, Optional, Set
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from harness.loop.verification_gates import (  # noqa: E402
     GATES,
@@ -44,6 +46,7 @@ from harness.loop.verification_gates import (  # noqa: E402
     run_command,
     run_gate,
 )
+from db_psql import ensure_runtime_identity  # noqa: E402
 
 # Fast Python-only gates come first so a lint violation fails in seconds, before any compile.
 ORDER = [
@@ -94,6 +97,38 @@ GATE_GROUPS: Dict[str, List[str]] = {
 
 DB_GATES = {"schema-integrity", "rust-db-test", "api-system", "gui-e2e"}
 GUI_GATES = {"gui-e2e"}
+# The CI `rust` job runs these with split identities: the owner provisions and the
+# application under test connects as a non-owner runtime role. Locally the same
+# split is provisioned once (scripts/db_psql.py), so an unbound tenant query fails
+# closed instead of returning every site because the developer is a superuser.
+SPLIT_DB_GATES = {"schema-integrity", "rust-db-test", "api-system"}
+_split_env: Optional[Dict[str, str]] = None
+_split_resolved = False
+
+
+@contextlib.contextmanager
+def split_identity_gate(name: str):
+    """Run a database gate as the runtime role where CI does the same."""
+    global _split_env, _split_resolved
+    if name not in SPLIT_DB_GATES:
+        yield
+        return
+    if not _split_resolved:
+        _split_resolved = True
+        _split_env = ensure_runtime_identity()
+    if not _split_env:
+        yield
+        return
+    previous = {key: os.environ.get(key) for key in _split_env}
+    os.environ.update(_split_env)
+    try:
+        yield
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
 
 
 @dataclass
@@ -520,7 +555,8 @@ def execute_area_plan(plan: Dict[str, object], root: Path, is_json: bool = False
             continue
 
         announce(name, is_json)
-        res = run_gate(name, root)
+        with split_identity_gate(name):
+            res = run_gate(name, root)
         record(report, name, res, is_json)
 
     # 2. Run targeted Rust tests for selected areas
@@ -717,7 +753,8 @@ def main(argv=None) -> int:
                 print(f"SKIPPED  {name} ({reason})")
             continue
         announce(name, args.json)
-        res = run_gate(name, ROOT)
+        with split_identity_gate(name):
+            res = run_gate(name, ROOT)
         record(report, name, res, args.json)
 
     failed = [r["name"] for r in report if r["status"] == "FAILED"]
