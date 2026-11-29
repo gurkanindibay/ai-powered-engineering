@@ -15,7 +15,7 @@ Pair rule for reviewers: [pr-reviewer-polling.md](pr-reviewer-polling.md).
 
 After opening and labeling the PR, watch it until it is merged or closed. Keep its claim labels in place while waiting. The harness starts the Python watcher as a background process and resumes the author on exit. GitHub I/O and idle waits happen in the process.
 
-1. **CI, then send.** Run `gh pr checks <pr> --watch` as required by rule 12. When every check passes on the draft, send it with `gh pr ready <pr>`.
+1. **CI, then send.** In T3 Code, call `watch_pull_request` with `until: "checks"` and end the turn; T3 resumes you when checks finish. In other harnesses query `gh pr checks <pr>` once, then if pending start the background author watcher below using the latest snapshot; suspend the model while it waits and resume it when the watcher exits. Do not use `gh pr checks --watch` or a model timer/repeated status-check loop. After wake-up, recheck live checks. When every check passes on the draft, send it with `gh pr ready <pr>`.
 2. **Review activity.** Capture a baseline once, and inspect any review or comment already present in it before waiting. Keep the file outside the worktree.
 
    ```bash
@@ -23,7 +23,7 @@ After opening and labeling the PR, watch it until it is merged or closed. Keep i
    python3 scripts/pr_review_watch.py --author-pr <pr> --after "$pr_baseline" --json > "$pr_wake"
    ```
 
-   The watcher reports new or edited reviews, conversation comments, inline review comments and changes to the PR's head, state, finished CI, draft status, review decision or confirmed merge conflicts. It filters out the PR author's own comments. A wake-up contains changed fields, links to new activity and a snapshot that can be passed directly to `--after`. After handling the wake-up, advance the baseline to that output and restart the watcher. Keep the handled baseline across pushes and CI waits so that feedback arriving during fixes is picked up on the next call. Use a different output path from the input for every wait. Exit 2 reports a watcher error, and exit 3 ends a bounded wait without new activity.
+   The watcher reports new or edited reviews, conversation comments, inline review comments and changes to the PR's head, state, finished CI, draft status, review decision or confirmed merge conflicts. It filters out the PR author's own comments. A wake-up contains changed fields, links to new activity and a snapshot that can be passed directly to `--after`. This same watcher replaces a separate CI wait in non-T3 harnesses. In T3 Code, use `watch_pull_request` with `until: "merged"` after sending the PR for review; end the turn while T3 waits and let it wake you on an event. After handling the wake-up, advance the baseline to that output and restart the watcher. Keep the handled baseline across pushes and CI waits so that feedback arriving during fixes is picked up on the next call. Use a different output path from the input for every wait. Exit 2 reports a watcher error, and exit 3 ends a bounded wait without new activity.
 
 **Compact before every wake-up.** Carry the PR, issue, branch, worktree, harness and claim session ID, author snapshot path, and fix count for each blocking note. Read linked reviews and comments in GitHub and verify the live head and CI before acting. The snapshot can become stale between the wake-up and an action.
 
@@ -75,7 +75,7 @@ Use the repository's merge style (squash). Never use `--admin`, never bypass bra
 
 ## Close and clean up (all of it, in this order)
 
-1. **Stop the watchers first**, so nothing fires mid-cleanup or after the worktree is gone: kill the background `gh pr checks --watch` and the Python watcher you started using their background task handles and confirm none is left running. Do this on every exit from the loop, not only after a merge: PR closed unmerged, user says stop, or you hand the PR to the user. If your harness also gave you a timer, cancel that too.
+1. **Stop the watchers first**, so nothing fires mid-cleanup or after the worktree is gone: stop the Python watcher using its background task handle and confirm it is no longer running. Do this on every exit from the loop, not only after a merge: PR closed unmerged, user says stop, or you hand the PR to the user. If your harness also gave you a timer, cancel that too.
 2. **Close the issue**: confirm it is closed (the PR body should say `Closes #<n>`); if not, `gh issue close <issue> --comment "Delivered in #<pr>"`.
 3. **Release the claims** on the issue and the PR: `python3 scripts/issue_claim.py release <issue> --harness <name> --session <id> --pr <pr>`.
 4. **Remove your worktree** (rule 11): confirm it is clean and pushed, delete any Cargo build output in it (`python3 scripts/cargo_target_pool.py clean-worktree <worktree-path>`), then `git -C <main-checkout> worktree remove <worktree-path>`. If your host manages the worktree and you cannot remove it from inside, use the host's cleanup, or report the path and branch as ready to delete.
