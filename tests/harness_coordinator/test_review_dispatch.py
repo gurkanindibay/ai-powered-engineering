@@ -52,9 +52,11 @@ class ReviewDispatcherTests(unittest.TestCase):
              "priority": 1}
             for provider, canon, model in (
                 ("codex", "codex", "gpt-6.2-sol"),
-                ("gemini", "gemini", "gemini-4-neon"),
-                ("opencode", "opencode", "google/gemini-4-neon"),
-                ("opencode", "opencode", "deepseek/deepseek-v4.1-flash"),
+                ("opencode", "gemini-api", "google/gemini-3.6-flash"),
+                ("opencode", "gemini-api", "google/gemini-3.5-flash-lite"),
+                ("opencode", "opencode", "evren/deepseek-v4.1-flash"),
+                ("opencode", "opencode", "deepseek/deepseek-v4-pro"),
+                ("opencode", "opencode", "deepseek/deepseek-flash"),
             )
         ]}
         self.launchers = {
@@ -71,9 +73,11 @@ class ReviewDispatcherTests(unittest.TestCase):
     def test_reviewer_model_order_and_medium_codex_effort(self) -> None:
         expected = [
             ("codex", "gpt-6.2-sol", "codex"),
-            ("gemini", "gemini-4-neon", "gemini"),
-            ("opencode", "google/gemini-4-neon", "opencode"),
-            ("opencode", "deepseek/deepseek-v4.1-flash", "opencode"),
+            ("opencode", "google/gemini-3.6-flash", "gemini-api"),
+            ("opencode", "google/gemini-3.5-flash-lite", "gemini-api"),
+            ("opencode", "evren/deepseek-v4.1-flash", "opencode"),
+            ("opencode", "deepseek/deepseek-v4-pro", "opencode"),
+            ("opencode", "deepseek/deepseek-flash", "opencode"),
         ]
         exhausted: dict[str, dict[str, str]] = {}
         models: dict[str, dict[str, str]] = {}
@@ -83,7 +87,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             if model == "gpt-6.2-sol":
                 self.assertEqual(selected["selected_options"], {"reasoningEffort": "medium"})
             models[model] = {"status": "EXHAUSTED"}
-            if quota_key != "opencode":
+            if not any(later_quota_key == quota_key for _, _, later_quota_key in expected[len(models):]):
                 exhausted[quota_key] = {"status": "EXHAUSTED"}
         with self.assertRaisesRegex(ValueError, "All configured reviewer targets"):
             rd.select_reviewer_target({"providers": exhausted, "models": models}, self.registry)
@@ -110,7 +114,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(first["ready_count"], 1)
         self.assertEqual(first["parked"], 0)
         self.assertEqual(first["dispatched"][0]["status"], "dispatched")
-        self.assertEqual(first["dispatched"][0]["provider"], "gemini")
+        self.assertEqual(first["dispatched"][0]["provider"], "gemini-api")
         self.assertEqual(len(dispatched_calls), 1)
 
         second = rd.process_review_events(
@@ -148,7 +152,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(failed["failed"], 1)
         self.assertEqual(failed["dispatched"][0]["status"], "failed")
-        self.assertEqual([argv[0] for argv in calls], ["codex", "gemini", "opencode", "opencode"])
+        self.assertEqual([argv[0] for argv in calls], ["codex", "opencode", "opencode", "opencode", "opencode", "opencode"])
         key = rd.round_key({**failed["dispatched"][0], "number": failed["dispatched"][0]["pr"]})
         self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "failed")
 
@@ -223,7 +227,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(res["failed"], 1)
         self.assertEqual(res["dispatched"][0]["status"], "failed")
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 6)
         key = rd.round_key({
             "number": 560,
             "head": "630ddac753b30eec35c5d36f23d615e76e1bac88",
@@ -242,7 +246,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             live_probe=False,
             base_health={"providers": {
                 "codex": {"status": "EXHAUSTED"},
-                "gemini": {"status": "EXHAUSTED"},
+                "gemini-api": {"status": "EXHAUSTED"},
                 "opencode": {"status": "EXHAUSTED"},
             }},
         )

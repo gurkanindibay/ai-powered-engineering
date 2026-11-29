@@ -136,9 +136,11 @@ def select_reviewer_target(
     del catalog  # Review dispatch follows its explicit fallback chain, not general T3 ranking.
     order = (
         ("codex", "gpt-6.2-sol"),
-        ("gemini", "gemini-4-neon"),
-        ("opencode", "google/gemini-4-neon"),
-        ("opencode", "deepseek/deepseek-v4.1-flash"),
+        ("opencode", "google/gemini-3.6-flash"),
+        ("opencode", "google/gemini-3.5-flash-lite"),
+        ("opencode", "evren/deepseek-v4.1-flash"),
+        ("opencode", "deepseek/deepseek-v4-pro"),
+        ("opencode", "deepseek/deepseek-flash"),
     )
     targets = t3.validate_registry(registry)
     excluded = excluded_models or set()
@@ -343,7 +345,8 @@ def dispatch_review_round(
         model = str(target["model"])
         prompt = build_review_prompt(entry, repo, model)
         now_iso = datetime.now(timezone.utc).isoformat()
-        cli_argv = _build_cli_argv(launchers, canon, model, prompt, target.get("selected_options"))
+        launcher_provider = str(target.get("provider") or canon)
+        cli_argv = _build_cli_argv(launchers, launcher_provider, model, prompt, target.get("selected_options"))
         use_t3_payload = transport == "t3" or (transport == "auto" and isinstance(catalog, dict) and cli_argv is None)
 
         if dry_run:
