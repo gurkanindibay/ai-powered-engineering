@@ -47,7 +47,8 @@ class Engine:
         run_id = uuid.uuid4().hex
         if capabilities is None:
             capabilities = self.backend_factory(policy).capabilities(f"eh-cap-{run_id}", timeout=30)
-        if isinstance(capabilities, dict) and capabilities.get("handover_required") and not capabilities.get("targets"):
+        if (isinstance(capabilities, dict) and capabilities.get("handover_required")
+                and not capabilities.get("targets") and "exhausted_targets" not in capabilities):
             exhausted = capabilities.get("exhausted_providers") or []
             raise QuotaParkedError(
                 f"PARKED_AWAITING_QUOTA: All qualified targets are exhausted ({exhausted})",
@@ -208,7 +209,7 @@ class Engine:
         run, tasks, task = state
         if task is None:
             return {"run_id": run_id, "status": self.verify(run_id)}
-        if capabilities.get("handover_required"):
+        if capabilities.get("handover_required") and "exhausted_targets" not in capabilities:
             return {
                 "run_id": run_id,
                 "status": "HANDOVER_REQUIRED",

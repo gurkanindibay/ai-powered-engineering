@@ -1,9 +1,12 @@
 import json
+import io
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import tempfile
 import unittest
 
 from scripts.engineering_harness import t3
+from scripts.engineering_harness.cli import main as cli_main
 from scripts.engineering_harness.engine import Engine
 from scripts.engineering_harness.routing import HarnessError, plan, route
 from scripts.engineering_harness.store import Store
@@ -141,6 +144,7 @@ class RegistryTests(unittest.TestCase):
                 "claude": {"status": "EXHAUSTED", "reset_at": "2026-12-01T09:00:00+00:00"},
                 "codex": {"status": "EXHAUSTED", "reset_at": "2026-12-01T08:00:00+00:00"},
                 "gemini": {"status": "EXHAUSTED", "reset_at": "2026-12-01T10:00:00+00:00"},
+                "gemini-api": {"status": "EXHAUSTED", "reset_at": "2026-12-01T08:30:00+00:00"},
             },
         }
         capabilities = t3.capabilities_from_catalog(self.registry, catalog_with_opus, health=exhausted)
@@ -169,6 +173,45 @@ class RegistryTests(unittest.TestCase):
                 "Architect financial reconciliation", roles=["architect"], financial=True,
                 capabilities=unavailable_tier, health=exhausted,
             )
+
+        # The CLI must role/tier-filter an empty live target list instead of using its global handover reset.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            registry_path = root / "registry.json"
+            catalog_path = root / "catalog.json"
+            health_path = root / "health.json"
+            registry_path.write_text(json.dumps(self.registry))
+            catalog_path.write_text(json.dumps(catalog_with_opus))
+            health_path.write_text(json.dumps(exhausted))
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                code = cli_main([
+                    "--json", "plan", "--task", "Architect financial reconciliation",
+                    "--roles", "architect", "--financial", "--t3-registry", str(registry_path),
+                    "--t3-catalog", str(catalog_path), "--health", str(health_path),
+                ])
+        self.assertEqual(code, 1)
+        cli_plan = json.loads(stdout.getvalue())
+        self.assertEqual(cli_plan["status"], "PARKED_AWAITING_QUOTA")
+        self.assertEqual(cli_plan["resume_after"], "2026-12-01T09:00:00+00:00")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            registry_path = root / "registry.json"
+            catalog_path = root / "catalog.json"
+            health_path = root / "health.json"
+            registry_path.write_text(json.dumps(self.registry))
+            catalog_path.write_text(json.dumps(catalog_without_critical_option))
+            health_path.write_text(json.dumps(exhausted))
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                code = cli_main([
+                    "--json", "plan", "--task", "Architect financial reconciliation",
+                    "--roles", "architect", "--financial", "--t3-registry", str(registry_path),
+                    "--t3-catalog", str(catalog_path), "--health", str(health_path),
+                ])
+        self.assertEqual(code, 2)
+        self.assertIn("No eligible available target", stderr.getvalue())
 
     def test_t3_handover_required_when_all_t3_providers_exhausted(self):
         health = {
@@ -302,6 +345,28 @@ class T3EngineTests(unittest.TestCase):
         self.assertTrue(res["handover_required"])
         self.assertEqual(res["resume_after"], "2026-11-28T00:00:00+00:00")
         # Run remains QUEUED (not BLOCKED) so cross-transport handover can pick it up
+        self.assertEqual(self.store.run(self.run_id)["status"], "QUEUED")
+
+        # New capability snapshots keep exhausted targets so dispatch parks only when the pending role/tier qualifies.
+        pending = self.store.tasks(self.run_id)[0]
+        tier = self.store.run(self.run_id)["plan"]["complexity"]
+        qualified_caps = {
+            "schema_version": 1,
+            "targets": [],
+            "exhausted_targets": [{
+                "provider": "claudeAgent",
+                "model": "claude-opus-5-5",
+                "canonical_provider": "claude",
+                "roles": [pending["role"]],
+                "tiers": [tier],
+                "options": {},
+                "reset_at": "2026-11-28T02:00:00+00:00",
+            }],
+            "handover_required": True,
+        }
+        parked = self.engine.t3_dispatch(self.run_id, qualified_caps)
+        self.assertEqual(parked["status"], "PARKED_AWAITING_QUOTA")
+        self.assertEqual(parked["resume_after"], "2026-11-28T02:00:00+00:00")
         self.assertEqual(self.store.run(self.run_id)["status"], "QUEUED")
 
         # 2. When capabilities have a target whose canonical provider is EXHAUSTED in health
