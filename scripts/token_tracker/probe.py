@@ -32,7 +32,6 @@ DEFAULT_PROBE_MODELS: Dict[str, str] = {
     "claude": "claude-haiku-5-5",
     "codex": "gpt-6.1-sol",
     "gemini": "gemini-3.8-flash",
-    "copilot": "deepseek-chat",
 }
 
 DEFAULT_PROBE_PROMPT = "Reply with OK"

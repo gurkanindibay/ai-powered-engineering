@@ -29,6 +29,27 @@ class TestLiveProbe(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    def test_default_probe_list_excludes_copilot_but_explicit_probe_remains_available(self):
+        def fake_runner(argv, timeout):
+            return 0, json.dumps({"result": "OK", "is_error": False}), ""
+
+        defaults = probe_all_providers(
+            cache_path=None,
+            activity_path=None,
+            force=True,
+            runner=fake_runner,
+        )
+        self.assertEqual(set(defaults), {"claude", "codex", "gemini"})
+
+        explicit = probe_all_providers(
+            providers=["copilot"],
+            cache_path=None,
+            activity_path=None,
+            force=True,
+            runner=fake_runner,
+        )
+        self.assertEqual(set(explicit), {"copilot"})
+
     def test_probe_healthy_and_ttl_cache_without_sqlite(self):
         calls: list[list[str]] = []
 
