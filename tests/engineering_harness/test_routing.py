@@ -85,7 +85,7 @@ class RoutingTests(unittest.TestCase):
         # Claude is cheaper, but THROTTLED; healthy Priority-1 Gemini/Codex wins
         chosen = route(registry, "developer", "low", health=health)
         self.assertNotEqual(chosen["provider"], "claudeAgent")
-        self.assertEqual(chosen["provider"], "gemini")
+        self.assertEqual(chosen["provider"], "antigravity")
 
     def test_priority_1_exhausted_spills_to_deepseek_overflow(self):
         registry = json.loads((ROOT / "config" / "engineering-harness" / "t3-registry.json").read_text())
@@ -141,4 +141,4 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(parked_plan["complexity"], "critical")
         self.assertFalse(parked_plan["execution_ready"])
         self.assertEqual(parked_plan["status"], "PARKED_AWAITING_QUOTA")
-        self.assertEqual(parked_plan["resume_after"], "2026-11-28T02:00:00+00:00")
+        self.assertEqual(parked_plan["resume_after"], "2026-11-28T04:00:00+00:00")

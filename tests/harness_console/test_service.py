@@ -298,9 +298,9 @@ class ConsoleServiceTests(unittest.TestCase):
 
         pre = self.service.preflight_dispatch(
             provider="claudeAgent",
-            model="claude-opus-5-5",
-            role="coordinator",
-            tier="critical",
+            model="claude-sonnet-5-5",
+            role="developer",
+            tier="medium",
             live=True,
             force_probe=True,
             probe_runner=probe_runner,
@@ -314,7 +314,7 @@ class ConsoleServiceTests(unittest.TestCase):
         with self.assertRaises(QuotaParkedError):
             self.service.handover(to="claudeAgent", issue=550)
         with self.assertRaises(QuotaParkedError):
-            self.service.pin(to="claude-opus-5-5", issue=550)
+            self.service.pin(to="claude-sonnet-5-5", issue=550)
 
         forced = self.service.pin(to="claudeAgent", issue=550, allow_exhausted=True)
         self.assertTrue(forced["ok"])

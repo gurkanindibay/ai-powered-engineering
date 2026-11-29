@@ -44,6 +44,7 @@ CANONICAL_PROVIDER_MAP = {
     "claude": "claude",
     "codex": "codex",
     "gemini": "gemini",
+    "antigravity": "gemini",
     "copilot": "copilot",
 }
 

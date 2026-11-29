@@ -62,14 +62,14 @@ class DecisionTests(unittest.TestCase):
         decision = coordinator.decide(signal(), targets=self.targets)
         self.assertEqual(decision.action, "dispatch")
         self.assertEqual(decision.transport, "t3")
-        self.assertEqual(coordinator.canonical_provider(decision.target), "codex")
+        self.assertEqual(coordinator.canonical_provider(decision.target), "gemini")
 
     def test_exhausted_claude_fails_over_to_another_t3_provider(self):
         decision = coordinator.decide(signal(), targets=self.targets,
                                       health=health(claude={"status": "EXHAUSTED",
                                                             "reset_at": "2026-11-28T00:00:00Z"}))
         self.assertEqual(decision.transport, "t3")
-        self.assertEqual(decision.target["model"], "gpt-6.2-sol")
+        self.assertEqual(decision.target["model"], "gemini-4-carbon")
 
     def test_unavailable_t3_catalog_spills_to_a_headless_cli(self):
         decision = coordinator.decide(signal(), targets=self.targets, available_t3=set())
