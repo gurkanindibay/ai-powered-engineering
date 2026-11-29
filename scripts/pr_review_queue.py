@@ -123,12 +123,16 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
         return {**entry, "bucket": "skipped", "reason": "draft"}
     if entry["author"] in skip_authors:
         return {**entry, "bucket": "skipped", "reason": "own_pr"}
-    # An approval is terminal for this reviewer. Do not reopen the PR because
-    # of a later ready-for-review event or head change; the author can merge it.
-    if (pr.get("reviewDecision") == "APPROVED"
-            or (last_review or {}).get("state") == "APPROVED"):
+    approval_at = (last_review or {}).get("approval_at")
+    if approval_at is None and (last_review or {}).get("state") == "APPROVED":
+        approval_at = (last_review or {}).get("submitted_at")
+    approval_is_active = pr.get("reviewDecision") == "APPROVED" or approval_at is not None
+    explicitly_resubmitted = bool(submitted_at and approval_at and submitted_at > approval_at)
+    # Suppress incidental pushes after approval, but honor an explicit author
+    # submission that starts a new round.
+    if approval_is_active and not explicitly_resubmitted:
         return {**entry, "bucket": "skipped", "reason": "approved",
-                "reviewed_at": (last_review or {}).get("submitted_at")}
+                "reviewed_at": approval_at or (last_review or {}).get("submitted_at")}
     if any_change:
         reason, idle = review_reason(head, last_review), "already_reviewed"
     else:
@@ -142,11 +146,29 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
 
 
 def last_bot_review(gh: Gh, number: int, bot_login: str) -> dict[str, Any] | None:
-    jq = f'.[]|select(.user.login=="{bot_login}" and .state!="PENDING")|{{state,commit_id,submitted_at}}'
+    jq = '.[]|select(.state!="PENDING")|{state,commit_id,submitted_at,login:.user.login}'
     out = gh(["api", f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews", "--paginate", "--jq", jq])
     reviews = [json.loads(line) for line in out.splitlines() if line.strip()]
     reviews.sort(key=lambda r: r.get("submitted_at") or "")
-    return reviews[-1] if reviews else None
+    bot_reviews = [review for review in reviews if review.get("login") == bot_login]
+
+    # Comments do not cancel an approval; only another decisive review from
+    # the same reviewer does. Keep the newest still-active approval timestamp
+    # so an explicit author submission can be distinguished from a push.
+    latest_decision_by_reviewer: dict[str, dict[str, Any]] = {}
+    for review in reviews:
+        if review.get("state") in FINAL_STATES | {"DISMISSED"}:
+            latest_decision_by_reviewer[review.get("login") or ""] = review
+    approval_times = [
+        review.get("submitted_at") for review in latest_decision_by_reviewer.values()
+        if review.get("state") == "APPROVED" and review.get("submitted_at")
+    ]
+    latest_bot_review = bot_reviews[-1] if bot_reviews else None
+    if latest_bot_review is None:
+        if not approval_times:
+            return None
+        latest_bot_review = {"state": None, "commit_id": None, "submitted_at": None}
+    return {**latest_bot_review, "approval_at": max(approval_times, default=None)}
 
 
 def last_submission(gh: Gh, number: int, bot_login: str) -> str | None:
@@ -182,7 +204,9 @@ def build_queue(gh: Gh, bot_login: str = BOT_LOGIN, skip_authors: set[str] | Non
         review = None if pr.get("isDraft") else last_bot_review(gh, pr["number"], bot_login)
         # The timeline is read only when an earlier review makes the submission time matter.
         submitted = None
-        if review is not None and not any_change:
+        has_approval = (pr.get("reviewDecision") == "APPROVED"
+                        or (review or {}).get("approval_at") is not None)
+        if review is not None and (not any_change or has_approval):
             submitted = cached_submission(gh, pr, review, bot_login, submissions)
         entry = classify(pr, review, skip_authors or set(), submitted, any_change)
         queue[entry.pop("bucket")].append(entry)

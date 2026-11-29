@@ -32,7 +32,7 @@ The queue also counts a `review_requested` timeline event that names the bot, so
    2. Fix the notes, push as often as needed, reply once with what changed, and wait for green CI.
    3. `gh pr ready <pr>` to send the next round.
 5. **To answer without new commits** (a disagreement or a clarification): reply in a comment, then run `gh pr ready <pr> --undo` and `gh pr ready <pr>`. A comment alone does not wake the reviewer.
-6. After **Approve**, fix only what the minor notes ask for, push, wait for green CI and merge without another round. Approval is terminal for the harness reviewer: later pushes and ready-for-review events do not reopen the PR. If approval is dismissed or changes are requested, the reviewer may review a newly submitted round.
+6. After **Approve**, fix only what the minor notes ask for, push, wait for green CI and merge without another round. Incidental pushes do not reopen an approved PR. A substantive change or logic-changing conflict resolution can start another round: convert the PR to draft, make the change, wait for CI, then mark it ready again. The reviewer considers only explicit submissions made after the approval.
 
 Send only when the round is complete, and do not send again while the reviewer has not answered. A PR that is not finished stays a draft (rule 12). If the user wants to send a round by hand, they press **Ready for review** in the PR's merge box; the agent then does not press it for them.
 
@@ -57,7 +57,7 @@ Send only when the round is complete, and do not send again while the reviewer h
 - `new_head`: sent again with new commits.
 - `requested`: sent again on the same commit. Read the author's reply first.
 - `unfinished`: the bot's last review of this head was dismissed.
-- `approved`: the PR has an active approval; it is not dispatched again, even after a new head or submission.
+- `approved`: the PR has an active approval and no later explicit author submission; incidental pushes do not reopen it.
 - Skipped as `not_submitted`: new commits since the last review, but the author has not sent them.
 
 A PR opened without a draft counts as sent once. Later rounds still need the button. If an author does not follow this rule (an outside contributor, an older session), run the watcher or queue with `--any-change`, which wakes for every new head and new comment.

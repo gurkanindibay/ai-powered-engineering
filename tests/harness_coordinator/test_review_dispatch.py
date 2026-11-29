@@ -272,6 +272,7 @@ class ReviewDispatcherTests(unittest.TestCase):
                 }])
             if "/pulls/560/reviews" in joined:
                 return json.dumps({
+                    "login": "local-reviewer-agent[bot]",
                     "state": "CHANGES_REQUESTED",
                     "commit_id": head,
                     "submitted_at": "2026-11-29T00:05:00Z",

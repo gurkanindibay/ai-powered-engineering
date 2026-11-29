@@ -32,7 +32,8 @@ class FakeGh:
         if args[0] == "pr":
             return json.dumps(self.prs)
         number = int(args[1].split("/pulls/")[1].split("/")[0])
-        return "\n".join(json.dumps(r) for r in self.reviews.get(number, []))
+        return "\n".join(json.dumps({"login": q.BOT_LOGIN, **r})
+                           for r in self.reviews.get(number, []))
 
 
 class CiState(unittest.TestCase):
@@ -126,12 +127,20 @@ class Classify(unittest.TestCase):
 
     def test_approval_is_terminal_even_after_a_new_submission_or_head(self):
         approved_pr = {**pr(1, "bbb"), "reviewDecision": "APPROVED"}
-        entry = q.classify(approved_pr, review("CHANGES_REQUESTED", "aaa"), set(),
-                           submitted_at="2026-01-03T00:00:00Z")
+        last = {**review("CHANGES_REQUESTED", "aaa"), "approval_at": "2026-01-02T00:00:00Z"}
+        entry = q.classify(approved_pr, last, set(),
+                           submitted_at="2026-01-01T12:00:00Z")
         self.assertEqual((entry["bucket"], entry["reason"]), ("skipped", "approved"))
-        entry = q.classify(pr(1, "bbb"), review("APPROVED", "aaa"), set(),
+        entry = q.classify(approved_pr, last, set(),
                            submitted_at="2026-01-03T00:00:00Z")
-        self.assertEqual((entry["bucket"], entry["reason"]), ("skipped", "approved"))
+        self.assertEqual((entry["bucket"], entry["reason"]), ("ready", "new_head"))
+        approved_review = {**review("APPROVED", "aaa"), "approval_at": "2026-01-01T00:00:00Z"}
+        entry = q.classify(pr(1, "bbb"), approved_review, set(),
+                           submitted_at="2026-01-03T00:00:00Z")
+        self.assertEqual((entry["bucket"], entry["reason"]), ("ready", "new_head"))
+        entry = q.classify(pr(1), approved_review, set(),
+                           submitted_at="2026-01-03T00:00:00Z")
+        self.assertEqual((entry["bucket"], entry["reason"]), ("ready", "requested"))
 
     def test_comment_on_head_is_unfinished(self):
         self.assertEqual(self.bucket(pr(1), review("COMMENT", "aaa")), ("ready", "unfinished"))
@@ -172,6 +181,21 @@ class BuildQueue(unittest.TestCase):
         self.assertEqual([(e["number"], e["reason"]) for e in queue["ready"]], [(1, "new"), (2, "new_head")])
         self.assertEqual([(e["number"], e["reason"]) for e in queue["skipped"]], [(3, "not_submitted")])
         self.assertFalse(any("/issues/1/" in c[1] for c in gh.calls if c[0] == "api"))
+
+    def test_explicit_submission_after_approval_reopens_even_in_any_change_mode(self):
+        approved = {**review("APPROVED", "aaa"), "submitted_at": "2026-01-01T00:00:00Z"}
+        gh = FakeGh([pr(1, "bbb")], {1: [approved]})
+        gh.submissions = {1: "2026-01-02T00:00:00Z\n"}
+        queue = q.build_queue(gh, any_change=True)
+        self.assertEqual([(item["number"], item["reason"]) for item in queue["ready"]],
+                         [(1, "new_head")])
+
+    def test_incidental_push_after_approval_stays_skipped(self):
+        approved = {**review("APPROVED", "aaa"), "submitted_at": "2026-01-01T00:00:00Z"}
+        gh = FakeGh([pr(1, "bbb")], {1: [approved]})
+        queue = q.build_queue(gh, any_change=True)
+        self.assertEqual([(item["number"], item["reason"]) for item in queue["skipped"]],
+                         [(1, "approved")])
 
     def test_main_ok_and_error(self):
         self.assertEqual(q.main(["--json"], gh=FakeGh([pr(1)], {})), 0)

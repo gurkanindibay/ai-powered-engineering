@@ -153,7 +153,7 @@ class LoopGh:
 
     def add_review(self, state, at):
         head = self.pr["headRefOid"]
-        self.bot_reviews.append({"state": state, "commit_id": head, "submitted_at": at})
+        self.bot_reviews.append({"login": "bot", "state": state, "commit_id": head, "submitted_at": at})
         self.activity["reviews"].append(feedback(len(self.bot_reviews), "bot", at, state=state, commit=head))
         self.pr["reviewDecision"] = state
 
