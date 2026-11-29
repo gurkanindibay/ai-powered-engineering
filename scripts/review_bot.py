@@ -24,9 +24,11 @@ Configuration (never commit the key; the ids are per installation):
     file. Flags win over the environment, which wins over `.env`.
 
 `review --commit <sha>` refuses to post when the PR head has moved past the
-commit you reviewed. Tokens are cached in ~/.cache/review-bot/ (mode 600)
-until five minutes before they expire. JWTs are signed with `openssl`, so no
-third-party Python package is needed.
+commit you reviewed. Review posting is idempotent per (PR, head, verdict): the
+same verdict on the same commit rewrites that review's body instead of adding a
+duplicate, so one round leaves one bot review. Tokens are cached in
+~/.cache/review-bot/ (mode 600) until five minutes before they expire. JWTs are
+signed with `openssl`, so no third-party Python package is needed.
 
 Exit codes: 0 ok, 1 refused (head moved), 2 usage/config/API error
 (including `whoami` when the installation cannot access the repo).
@@ -52,6 +54,9 @@ from typing import Any, Callable
 API = "https://api.github.com"
 CACHE_DIR = Path.home() / ".cache" / "review-bot"
 EVENTS = ("APPROVE", "REQUEST_CHANGES", "COMMENT")
+# GitHub review state for each `--event`, used to recognise a repeat post.
+_STATE_FOR_EVENT = {"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
+BOT_SLUG = "local-reviewer-agent"
 TOKEN_MARGIN = 300  # seconds before expiry when a cached token is renewed
 
 Signer = Callable[[bytes, Path], bytes]
@@ -210,6 +215,7 @@ class Bot:
     def __init__(self, cfg: Config, http: Http = urllib_http, signer: Signer = openssl_sign,
                  cache_dir: Path | None = CACHE_DIR, now: Callable[[], float] = time.time):
         self.cfg, self.http, self.signer, self.cache_dir, self.now = cfg, http, signer, cache_dir, now
+        self._login: str | None = None
 
     # -- authentication -------------------------------------------------
     def app_jwt(self) -> str:
@@ -279,14 +285,53 @@ class Bot:
             raise BotError(f"--event must be one of {', '.join(EVENTS)}")
         if event == "REQUEST_CHANGES" and not body.strip():
             raise BotError("a change request needs a body")
-        payload: dict[str, Any] = {"event": event, "body": body}
-        if commit:
-            head = self.head_sha(pr)
-            if not head.startswith(commit):
-                raise HeadMoved(f"PR #{pr} head is {head[:12]}, not the reviewed {commit[:12]}; re-review it")
-            payload["commit_id"] = head
+        head = self.head_sha(pr)
+        if commit and not head.startswith(commit):
+            raise HeadMoved(f"PR #{pr} head is {head[:12]}, not the reviewed {commit[:12]}; re-review it")
+
+        # Idempotency: at most one review per (PR, head, verdict). Posting the
+        # same verdict for the same commit again rewrites that review's body
+        # instead of adding a duplicate to the PR. A different verdict is a new
+        # review, which GitHub treats as the bot's current verdict.
+        previous = self._latest_bot_review(pr, head)
+        if previous is not None and previous.get("state") == _STATE_FOR_EVENT[event]:
+            review_id = previous["id"]
+            data = self.api("PUT", f"repos/{self.cfg.repo}/pulls/{pr}/reviews/{review_id}", {"body": body})
+            return {
+                "id": data.get("id", review_id),
+                "state": data.get("state") or previous.get("state"),
+                "url": data.get("html_url") or previous.get("html_url", ""),
+                "updated": True,
+            }
+
+        payload: dict[str, Any] = {"event": event, "body": body, "commit_id": head}
         data = self.api("POST", f"repos/{self.cfg.repo}/pulls/{pr}/reviews", payload)
-        return {"id": data.get("id"), "state": data.get("state"), "url": data.get("html_url")}
+        return {"id": data.get("id"), "state": data.get("state"), "url": data.get("html_url"), "updated": False}
+
+    def bot_login(self) -> str:
+        """The installation's own login, e.g. `local-reviewer-agent[bot]`.
+
+        `GET /app` needs the app JWT, not the installation token, so this uses
+        its own signed request. The slug is fixed per app, so it is cached.
+        """
+        if self._login is None:
+            status, app = self.http("GET", f"{API}/app", _headers(f"Bearer {self.app_jwt()}"), None)
+            app = _check(status, app, "reading the app")
+            self._login = f"{app.get('slug', BOT_SLUG)}[bot]"
+        return self._login
+
+    def _latest_bot_review(self, pr: int, head: str) -> dict[str, Any] | None:
+        """The bot's newest review pinned to `head`, if it posted one."""
+        login = self.bot_login()
+        data = self.api("GET", f"repos/{self.cfg.repo}/pulls/{pr}/reviews?per_page=100")
+        if not isinstance(data, list):
+            return None
+        for review in reversed(data):
+            author = (review.get("user") or {}).get("login")
+            commit_id = review.get("commit_id") or ""
+            if author == login and commit_id.startswith(head[:12]):
+                return review
+        return None
 
     def comment(self, pr: int, body: str) -> dict[str, Any]:
         data = self.api("POST", f"repos/{self.cfg.repo}/issues/{pr}/comments", {"body": body})

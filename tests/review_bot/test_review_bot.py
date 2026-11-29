@@ -27,6 +27,7 @@ class FakeHttp:
         self.token_mints = 0
         self.repo_visible = True
         self.revoked = set()
+        self.reviews = []
 
     def __call__(self, method, url, headers, body):
         self.calls.append((method, url, headers, json.loads(body) if body else None))
@@ -36,9 +37,15 @@ class FakeHttp:
         if url.endswith("/access_tokens"):
             self.token_mints += 1
             return 201, {"token": f"ghs_{self.token_mints}", "expires_at": "2027-01-15T09:00:00Z"}
-        if "/pulls/" in url and url.endswith("/reviews"):
+        path = url.split("?", 1)[0]
+        if "/pulls/" in path and path.endswith("/reviews"):
+            if method == "GET":
+                return 200, self.reviews
             return 200, {"id": 9, "state": "APPROVED", "html_url": "https://x/r/9"}
-        if "/pulls/" in url:
+        if "/pulls/" in path and "/reviews/" in path:
+            review_id = int(path.rsplit("/", 1)[1])
+            return 200, {"id": review_id, "state": "APPROVED", "html_url": f"https://x/r/{review_id}"}
+        if "/pulls/" in path:
             return 200, {"head": {"sha": self.head}}
         if url.endswith("/comments"):
             return 201, {"id": 7, "html_url": "https://x/c/7"}
@@ -147,7 +154,44 @@ class BotTest(KeyCase):
         http = FakeHttp(head="fff000")
         with self.assertRaises(rb.HeadMoved):
             self.bot(http).review(5, "APPROVE", "ok", "abc123")
-        self.assertFalse(any(url.endswith("/reviews") for _, url, _, _ in http.calls))
+        self.assertFalse(any(url.split("?")[0].endswith("/reviews") for _, url, _, _ in http.calls))
+
+    def test_same_verdict_on_the_same_head_rewrites_the_existing_review(self):
+        http = FakeHttp(head="abc123def456")
+        http.reviews = [
+            {"id": 77, "user": {"login": "local-reviewer-agent[bot]"}, "state": "CHANGES_REQUESTED",
+             "commit_id": "abc123def456", "html_url": "https://x/r/77"},
+            {"id": 88, "user": {"login": "someone-else"}, "state": "APPROVED", "commit_id": "abc123def456"},
+        ]
+        result = self.bot(http).review(5, "REQUEST_CHANGES", "Please fix the rerun.", "abc123d")
+        posts = [c for c in http.calls if c[0] == "POST" and c[1].split("?")[0].endswith("/reviews")]
+        puts = [c for c in http.calls if c[0] == "PUT"]
+        self.assertEqual(posts, [], "a repeated verdict must not add a second review")
+        self.assertEqual(len(puts), 1)
+        self.assertEqual(puts[0][1], "https://api.github.com/repos/o/r/pulls/5/reviews/77")
+        self.assertEqual(puts[0][3], {"body": "Please fix the rerun."})
+        self.assertEqual(result["id"], 77)
+        self.assertTrue(result["updated"])
+
+    def test_changed_verdict_on_the_same_head_posts_a_new_review(self):
+        http = FakeHttp(head="abc123def456")
+        http.reviews = [
+            {"id": 77, "user": {"login": "local-reviewer-agent[bot]"}, "state": "APPROVED",
+             "commit_id": "abc123def456"},
+        ]
+        result = self.bot(http).review(5, "REQUEST_CHANGES", "Now blocking.", "abc123d")
+        posts = [c for c in http.calls if c[0] == "POST" and c[1].split("?")[0].endswith("/reviews")]
+        self.assertEqual(len(posts), 1)
+        self.assertFalse(result["updated"])
+
+    def test_a_review_on_an_older_head_does_not_suppress_the_new_one(self):
+        http = FakeHttp(head="abc123def456")
+        http.reviews = [
+            {"id": 66, "user": {"login": "local-reviewer-agent[bot]"}, "state": "APPROVED",
+             "commit_id": "999999999999"},
+        ]
+        self.bot(http).review(5, "APPROVE", "Looks good.", "abc123d")
+        self.assertTrue(any(c[0] == "POST" and c[1].split("?")[0].endswith("/reviews") for c in http.calls))
 
     def test_change_request_needs_a_body(self):
         with self.assertRaisesRegex(rb.BotError, "needs a body"):
