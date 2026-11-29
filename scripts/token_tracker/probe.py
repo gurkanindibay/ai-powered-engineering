@@ -34,7 +34,6 @@ DEFAULT_PROBE_MODELS: Dict[str, str] = {
     "codex": "gpt-6.1-sol",
     "gemini": "gemini-3.8-flash",
     "antigravity": "gemini-4-neon-low",
-    "copilot": "deepseek-chat",
 }
 
 DEFAULT_PROBE_PROMPT = "Reply with OK"

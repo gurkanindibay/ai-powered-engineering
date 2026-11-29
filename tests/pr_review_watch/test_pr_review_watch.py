@@ -356,7 +356,7 @@ class DeveloperReviewerLoop(unittest.TestCase):
 
     def test_subscriptions_include_comment_events(self):
         self.assertTrue({"pull_request_review_comment", "issue_comment", "pull_request_review"}
-                        <= set(w.EVENTS.split(",")))
+                        <= set(w.EVENTS.split()))
 
 
 class WatchLoop(unittest.TestCase):
@@ -479,6 +479,21 @@ class PollTrigger(unittest.TestCase):
 
 
 class Webhook(unittest.TestCase):
+    def test_forwarded_event_names_use_extension_delimiter(self):
+        self.assertEqual(
+            w.EVENTS.split(),
+            [
+                "pull_request",
+                "pull_request_review",
+                "pull_request_review_comment",
+                "issue_comment",
+                "check_run",
+                "check_suite",
+                "status",
+                "workflow_run",
+            ],
+        )
+
     def test_listener_signals_on_post(self):
         listener = w.WebhookListener().start()
         try:

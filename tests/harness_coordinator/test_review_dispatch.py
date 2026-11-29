@@ -52,9 +52,11 @@ class ReviewDispatcherTests(unittest.TestCase):
              "priority": 1}
             for provider, canon, model in (
                 ("codex", "codex", "gpt-6.2-sol"),
-                ("gemini", "gemini", "gemini-4-neon"),
-                ("opencode", "opencode", "google/gemini-4-neon"),
-                ("opencode", "opencode", "deepseek/deepseek-v4.1-flash"),
+                ("opencode", "gemini-api", "google/gemini-3.6-flash"),
+                ("opencode", "gemini-api", "google/gemini-3.5-flash-lite"),
+                ("opencode", "opencode", "evren/deepseek-v4.1-flash"),
+                ("opencode", "opencode", "deepseek/deepseek-v4-pro"),
+                ("opencode", "opencode", "deepseek/deepseek-flash"),
             )
         ]}
         self.launchers = {
@@ -71,9 +73,11 @@ class ReviewDispatcherTests(unittest.TestCase):
     def test_reviewer_model_order_and_medium_codex_effort(self) -> None:
         expected = [
             ("codex", "gpt-6.2-sol", "codex"),
-            ("gemini", "gemini-4-neon", "gemini"),
-            ("opencode", "google/gemini-4-neon", "opencode"),
-            ("opencode", "deepseek/deepseek-v4.1-flash", "opencode"),
+            ("opencode", "google/gemini-3.6-flash", "gemini-api"),
+            ("opencode", "google/gemini-3.5-flash-lite", "gemini-api"),
+            ("opencode", "evren/deepseek-v4.1-flash", "opencode"),
+            ("opencode", "deepseek/deepseek-v4-pro", "opencode"),
+            ("opencode", "deepseek/deepseek-flash", "opencode"),
         ]
         exhausted: dict[str, dict[str, str]] = {}
         models: dict[str, dict[str, str]] = {}
@@ -83,7 +87,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             if model == "gpt-6.2-sol":
                 self.assertEqual(selected["selected_options"], {"reasoningEffort": "medium"})
             models[model] = {"status": "EXHAUSTED"}
-            if quota_key != "opencode":
+            if not any(later_quota_key == quota_key for _, _, later_quota_key in expected[len(models):]):
                 exhausted[quota_key] = {"status": "EXHAUSTED"}
         with self.assertRaisesRegex(ValueError, "All configured reviewer targets"):
             rd.select_reviewer_target({"providers": exhausted, "models": models}, self.registry)
@@ -105,11 +109,12 @@ class ReviewDispatcherTests(unittest.TestCase):
             live_probe=False,
             base_health={"providers": {"codex": {"status": "EXHAUSTED"}}},
             spawner=fake_spawner,
+            review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(first["ready_count"], 1)
         self.assertEqual(first["parked"], 0)
         self.assertEqual(first["dispatched"][0]["status"], "dispatched")
-        self.assertEqual(first["dispatched"][0]["provider"], "gemini")
+        self.assertEqual(first["dispatched"][0]["provider"], "gemini-api")
         self.assertEqual(len(dispatched_calls), 1)
 
         second = rd.process_review_events(
@@ -121,6 +126,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             live_probe=False,
             base_health={"providers": {"codex": {"status": "EXHAUSTED"}}},
             spawner=fake_spawner,
+            review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(second["dispatched"][0]["status"], "already_dispatched")
         self.assertEqual(len(dispatched_calls), 1)
@@ -146,7 +152,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(failed["failed"], 1)
         self.assertEqual(failed["dispatched"][0]["status"], "failed")
-        self.assertEqual([argv[0] for argv in calls], ["codex", "gemini", "opencode", "opencode"])
+        self.assertEqual([argv[0] for argv in calls], ["codex", "opencode", "opencode", "opencode", "opencode", "opencode"])
         key = rd.round_key({**failed["dispatched"][0], "number": failed["dispatched"][0]["pr"]})
         self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "failed")
 
@@ -158,6 +164,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             launchers=self.launchers,
             live_probe=False,
             spawner=lambda argv, prompt: (0, "Review posted", ""),
+            review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(retried["dispatched"][0]["status"], "dispatched")
         self.assertEqual(retried["dispatched"][0]["model"], "gpt-6.2-sol")
@@ -175,6 +182,13 @@ class ReviewDispatcherTests(unittest.TestCase):
             "returncode": 0,
             "detail": "{\"type\":\"error\",\"message\":\"Exceeded skills context budget",
         })
+        verification_calls = 0
+
+        def review_appears_after_retry(_number, _head):
+            nonlocal verification_calls
+            verification_calls += 1
+            return verification_calls > 1
+
         res = rd.process_review_events(
             repo="owner/repo",
             local_root=self.local,
@@ -183,9 +197,44 @@ class ReviewDispatcherTests(unittest.TestCase):
             launchers=self.launchers,
             live_probe=False,
             spawner=lambda argv, prompt: (0, "Review posted", ""),
+            review_verifier=review_appears_after_retry,
         )
         self.assertEqual(res["dispatched"][0]["status"], "dispatched")
         self.assertEqual(res["dispatched"][0]["model"], "gpt-6.2-sol")
+
+    def test_review_is_not_dispatched_until_bot_posts_on_the_requested_head(self) -> None:
+        calls: list[list[str]] = []
+
+        def no_review_spawner(argv, prompt):
+            calls.append(argv)
+            return 0, json.dumps({
+                "type": "item.completed",
+                "item": {
+                    "type": "agent_message",
+                    "text": "I stopped before reviewing PR #560. No review was posted.",
+                },
+            }), ""
+
+        res = rd.process_review_events(
+            repo="owner/repo",
+            local_root=self.local,
+            gh=_gh_ready(),
+            registry=self.registry,
+            launchers=self.launchers,
+            live_probe=False,
+            spawner=no_review_spawner,
+            review_verifier=lambda _number, _head: False,
+        )
+        self.assertEqual(res["failed"], 1)
+        self.assertEqual(res["dispatched"][0]["status"], "failed")
+        self.assertEqual(len(calls), 6)
+        key = rd.round_key({
+            "number": 560,
+            "head": "630ddac753b30eec35c5d36f23d615e76e1bac88",
+            "ci": "passed",
+            "reason": "new",
+        })
+        self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "failed")
 
     def test_event_parks_when_all_reviewers_exhausted(self) -> None:
         res = rd.process_review_events(
@@ -197,7 +246,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             live_probe=False,
             base_health={"providers": {
                 "codex": {"status": "EXHAUSTED"},
-                "gemini": {"status": "EXHAUSTED"},
+                "gemini-api": {"status": "EXHAUSTED"},
                 "opencode": {"status": "EXHAUSTED"},
             }},
         )
@@ -294,6 +343,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             once=True,
             live_probe=False,
             spawner=lambda argv, prompt: (0, "ok", ""),
+            review_verifier=lambda _number, _head: True,
             emit=emitted.append,
         )
         self.assertEqual(rc2, 0)
@@ -316,6 +366,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             launchers=self.launchers,
             live_probe=False,
             spawner=fake_spawner,
+            review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(r1["dispatched"][0]["status"], "dispatched")
 
@@ -351,6 +402,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             launchers=self.launchers,
             live_probe=False,
             spawner=fake_spawner,
+            review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(r2["dispatched"][0]["status"], "dispatched")
         self.assertEqual(len(dispatched), 2)
@@ -364,6 +416,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             launchers=self.launchers,
             live_probe=False,
             spawner=fake_spawner,
+            review_verifier=lambda _number, _head: True,
         )
         self.assertEqual(r2_dup["dispatched"][0]["status"], "already_dispatched")
         self.assertEqual(len(dispatched), 2)

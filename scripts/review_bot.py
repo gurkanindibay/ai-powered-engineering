@@ -63,6 +63,19 @@ Signer = Callable[[bytes, Path], bytes]
 Http = Callable[[str, str, dict[str, str], bytes | None], tuple[int, Any]]
 
 
+def _ensure_model_signature(body: str, model: str | None) -> str:
+    resolved = model or os.environ.get("AGENT_MODEL") or os.environ.get("REVIEW_MODEL")
+    if not resolved:
+        return body
+    model_str = resolved.strip()
+    if not model_str:
+        return body
+    if model_str.lower() in body.lower():
+        return body
+    signature = f"\n\n---\n*Reviewed by model: `{model_str}`*"
+    return body.rstrip() + signature
+
+
 class BotError(Exception):
     """Usage, configuration or API failure (exit code 2)."""
 
@@ -280,7 +293,8 @@ class Bot:
     def head_sha(self, pr: int) -> str:
         return self.api("GET", f"repos/{self.cfg.repo}/pulls/{pr}")["head"]["sha"]
 
-    def review(self, pr: int, event: str, body: str, commit: str | None) -> dict[str, Any]:
+    def review(self, pr: int, event: str, body: str, commit: str | None, model: str | None = None) -> dict[str, Any]:
+        body = _ensure_model_signature(body, model)
         if event not in EVENTS:
             raise BotError(f"--event must be one of {', '.join(EVENTS)}")
         if event == "REQUEST_CHANGES" and not body.strip():
@@ -333,7 +347,8 @@ class Bot:
                 return review
         return None
 
-    def comment(self, pr: int, body: str) -> dict[str, Any]:
+    def comment(self, pr: int, body: str, model: str | None = None) -> dict[str, Any]:
+        body = _ensure_model_signature(body, model)
         data = self.api("POST", f"repos/{self.cfg.repo}/issues/{pr}/comments", {"body": body})
         return {"id": data.get("id"), "url": data.get("html_url")}
 
@@ -363,6 +378,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     common.add_argument("--installation-id", default=argparse.SUPPRESS)
     common.add_argument("--key", default=argparse.SUPPRESS, help="path to the app's private key (.pem)")
     common.add_argument("--repo", default=argparse.SUPPRESS, help="owner/name (default: origin remote)")
+    common.add_argument("--model", default=argparse.SUPPRESS, help="model identifier")
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="machine-readable output")
     parser.add_argument("--app-id")
     parser.add_argument("--installation-id")
@@ -398,9 +414,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"error: the app installation cannot access {bot.cfg.repo}", file=sys.stderr)
                 return 2
         elif args.command == "review":
-            _emit(bot.review(args.pr, args.event, _read_body(args.body_file), args.commit), args.json)
+            _emit(bot.review(args.pr, args.event, _read_body(args.body_file), args.commit, model=getattr(args, "model", None)), args.json)
         elif args.command == "comment":
-            _emit(bot.comment(args.pr, _read_body(args.body_file)), args.json)
+            _emit(bot.comment(args.pr, _read_body(args.body_file), model=getattr(args, "model", None)), args.json)
         elif args.command == "gh":
             gh_args = args.gh_args[1:] if args.gh_args[:1] == ["--"] else args.gh_args
             env = {**os.environ, "GH_TOKEN": bot.token(), "GH_REPO": bot.cfg.repo}

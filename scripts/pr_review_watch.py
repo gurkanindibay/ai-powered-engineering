@@ -71,8 +71,8 @@ import pr_review_activity as activity_tool  # noqa: E402
 import pr_review_queue as queue_tool  # noqa: E402
 
 EVENTS = (
-    "pull_request,pull_request_review,pull_request_review_comment,issue_comment,"
-    "check_run,check_suite,status,workflow_run"
+    "pull_request pull_request_review pull_request_review_comment issue_comment "
+    "check_run check_suite status workflow_run"
 )
 EXIT_READY, EXIT_ERROR, EXIT_TIMEOUT = 0, 2, 3
 DEFAULT_CI_GRACE_SECONDS = 300
