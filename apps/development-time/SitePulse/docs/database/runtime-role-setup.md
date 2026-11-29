@@ -50,7 +50,29 @@ The fixtures in `backend/tests/it/test_db.rs` expose that split as
 `TestDatabase::owner` (assertions and fixture SQL) and `TestDatabase::pool` (the
 application). `scripts/api_system_check.py` and `scripts/schema_integrity_check.py`
 read `DB_ADMIN_*` when it is set and fall back to `DB_USER`/`DB_PASS` otherwise, so a
-single identity still works locally.
+single identity still works for their own checks.
+
+## Local gate runs provision the runtime role
+
+A development `.env` usually connects as `sitepulse_user`, which is the schema owner
+and a superuser locally. No policy narrows such a role, so `rust-db-test` cannot fail
+closed and reports an unbound query seeing every site. `scripts/run_tests.py`
+therefore prepares the split itself, through `scripts/db_psql.py`:
+
+- When `DB_ADMIN_USER` is unset and the current identity is a superuser or has
+  `BYPASSRLS`, it creates `sitepulse_runtime`
+  (`LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB`), grants it
+  `sitepulse_tenant` when that role exists, and runs `schema-integrity`,
+  `rust-db-test` and `api-system` as that role with the owner in `DB_ADMIN_*`.
+- It prints one `note:` line when it does so and changes nothing when the identities
+  are already split, when the current identity is already safe, or when PostgreSQL
+  is unreachable; the gate then runs with whatever identity is configured.
+- `SITEPULSE_RUNTIME_DB_USER` and `SITEPULSE_RUNTIME_DB_PASS` override the provisioned
+  name and password. `gui-e2e` keeps the configured identity, matching its CI job.
+
+The runtime role is provisioned once; later runs reuse it. To use a role created by a
+deployment instead, set `DB_ADMIN_USER`/`DB_ADMIN_PASS` and `DB_USER`/`DB_PASS`
+yourself; the preflight then does nothing.
 
 A test that needs to inspect rows therefore reads them through `owner`, and a test that
 proves isolation uses `pool`. Adding a query that forgets to bind now fails CI instead
