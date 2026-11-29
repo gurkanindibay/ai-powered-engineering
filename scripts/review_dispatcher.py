@@ -126,22 +126,48 @@ def select_reviewer_target(
     *,
     catalog: dict[str, Any] | None = None,
     role: str = "coordinator",
-    tier: str = "critical",
+    tier: str = "medium",
 ) -> dict[str, Any]:
-    """Select the highest-priority healthy qualified reviewer or raise QuotaParkedError."""
-    if isinstance(catalog, dict):
-        caps = t3.capabilities_from_catalog(registry, catalog, health=health)
-        if caps.get("handover_required") and not caps.get("targets"):
-            exhausted = caps.get("exhausted_providers") or []
-            raise routing.QuotaParkedError(
-                f"PARKED_AWAITING_QUOTA: All qualified targets are exhausted ({exhausted})",
-                resume_after=caps.get("resume_after"),
-                exhausted_providers=exhausted,
-            )
-    else:
-        caps = {"schema_version": 1, "targets": t3.validate_registry(registry)}
-    chosen = routing.route(caps, role, tier, health=health)
-    return t3.with_tier_options(chosen, tier)
+    """Select the configured reviewer chain in order, skipping exhausted providers."""
+    del catalog  # Review dispatch follows its explicit fallback chain, not general T3 ranking.
+    order = (
+        ("codex", "gpt-6.2-sol"),
+        ("gemini", "gemini-4-neon"),
+        ("opencode", "google/gemini-4-neon"),
+        ("opencode", "deepseek/deepseek-v4.1-flash"),
+    )
+    targets = t3.validate_registry(registry)
+    exhausted: list[str] = []
+    resets: list[str] = []
+    for provider, model in order:
+        target = next((candidate for candidate in targets
+                       if candidate.get("provider") == provider
+                       and candidate.get("model") == model
+                       and role in candidate.get("roles", [])
+                       and tier in candidate.get("tiers", [])), None)
+        if target is None:
+            continue
+        model_health = health.get("models", {}).get(model) if isinstance(health, dict) else None
+        if isinstance(model_health, dict):
+            status = str(model_health.get("status", "HEALTHY")).upper()
+            reset_at = model_health.get("reset_at")
+        else:
+            status, reset_at = routing.get_provider_health_status(target, health)
+        if status == "EXHAUSTED":
+            exhausted.append(routing.canonical_provider(target))
+            if reset_at:
+                resets.append(reset_at)
+            continue
+        selected = dict(target)
+        selected["selected_options"] = dict(target.get("tier_options", {}).get(tier, {}))
+        if model == "gpt-6.2-sol":
+            selected["selected_options"] = {"reasoningEffort": "medium"}
+        return selected
+    raise routing.QuotaParkedError(
+        f"PARKED_AWAITING_QUOTA: All configured reviewer targets are exhausted or unavailable ({sorted(set(exhausted))})",
+        resume_after=routing.earliest_iso_timestamp(resets),
+        exhausted_providers=sorted(set(exhausted)),
+    )
 
 
 def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
@@ -149,11 +175,14 @@ def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
     return completed.returncode, completed.stdout or "", completed.stderr or ""
 
 
-def _build_cli_argv(launchers: dict[str, Any], canon_provider: str, model: str, prompt: str) -> list[str] | None:
+def _build_cli_argv(launchers: dict[str, Any], canon_provider: str, model: str, prompt: str,
+                    options: dict[str, Any] | None = None) -> list[str] | None:
     entry = (launchers.get("launchers") or launchers).get(canon_provider)
     if not isinstance(entry, dict) or not isinstance(entry.get("argv"), list):
         return None
-    subs = {"prompt": prompt, "model": model, "effort": "high"}
+    selected = options or {}
+    effort = selected.get("reasoningEffort", selected.get("effort", "medium"))
+    subs = {"prompt": prompt, "model": model, "effort": str(effort)}
     return [str(tok).format(**subs) for tok in entry["argv"]]
 
 
@@ -230,7 +259,7 @@ def dispatch_review_round(
     prompt = build_review_prompt(entry, repo)
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    cli_argv = _build_cli_argv(launchers, canon, model, prompt)
+    cli_argv = _build_cli_argv(launchers, canon, model, prompt, target.get("selected_options"))
     use_t3_payload = transport == "t3" or (transport == "auto" and isinstance(catalog, dict) and cli_argv is None)
 
     if dry_run:

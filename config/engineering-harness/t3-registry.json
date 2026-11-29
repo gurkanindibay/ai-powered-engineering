@@ -373,6 +373,22 @@
       "benchmark_id": "copilot-deepseek-overflow-2026-11"
     },
     {
+      "provider": "gemini",
+      "canonical_provider": "gemini",
+      "priority": 1,
+      "transport": "cli",
+      "model": "gemini-4-neon",
+      "roles": ["coordinator"],
+      "tiers": ["medium"],
+      "options": {"effort": ["medium", "high"]},
+      "tier_options": {"medium": {"effort": "high"}},
+      "input_per_million": "4",
+      "output_per_million": "16",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "review-model-preference-2026-11"
+    },
+    {
       "provider": "opencode",
       "canonical_provider": "gemini-api",
       "priority": 2,
@@ -412,6 +428,38 @@
       "max_tokens": 200000,
       "price_date": "2026-11-29",
       "benchmark_id": "gemini-api-flash-2026-11"
+    },
+    {
+      "provider": "opencode",
+      "canonical_provider": "opencode",
+      "priority": 2,
+      "transport": "cli",
+      "model": "google/gemini-4-neon",
+      "roles": ["coordinator"],
+      "tiers": ["medium"],
+      "options": {},
+      "tier_options": {"medium": {}},
+      "input_per_million": "0.10",
+      "output_per_million": "0.40",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "review-model-preference-2026-11"
+    },
+    {
+      "provider": "opencode",
+      "canonical_provider": "opencode",
+      "priority": 3,
+      "transport": "cli",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "roles": ["coordinator"],
+      "tiers": ["medium"],
+      "options": {},
+      "tier_options": {"medium": {}},
+      "input_per_million": "0.10",
+      "output_per_million": "0.40",
+      "max_tokens": 200000,
+      "price_date": "2026-11-29",
+      "benchmark_id": "review-model-preference-2026-11"
     }
   ]
 }

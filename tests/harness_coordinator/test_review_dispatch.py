@@ -42,58 +42,54 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.local = Path(self.tmp.name) / "local"
         self.local.mkdir(parents=True)
-        self.registry = {
-            "schema_version": 1,
-            "targets": [
-                {
-                    "provider": "claudeAgent",
-                    "canonical_provider": "claude",
-                    "model": "claude-opus-5-5",
-                    "roles": ["coordinator"],
-                    "tiers": ["low", "medium", "high", "critical"],
-                    "options": {},
-                    "tier_options": {"low": {}, "medium": {}, "high": {}, "critical": {}},
-                    "max_tokens": 10000,
-                    "input_per_million": "15.00",
-                    "output_per_million": "75.00",
-                    "price_date": "2026-11-28",
-                    "benchmark_id": "fixture-only-not-a-model-evaluation",
-                    "priority": 1,
-                },
-                {
-                    "provider": "copilot",
-                    "canonical_provider": "copilot",
-                    "model": "deepseek-chat",
-                    "roles": ["coordinator"],
-                    "tiers": ["low", "medium", "high", "critical"],
-                    "options": {},
-                    "tier_options": {"low": {}, "medium": {}, "high": {}, "critical": {}},
-                    "max_tokens": 10000,
-                    "input_per_million": "0.27",
-                    "output_per_million": "1.10",
-                    "price_date": "2026-11-28",
-                    "benchmark_id": "fixture-only-not-a-model-evaluation",
-                    "priority": 2,
-                },
-            ],
-        }
+        self.registry = {"schema_version": 1, "targets": [
+            {"provider": provider, "canonical_provider": canon, "model": model,
+             "roles": ["coordinator"], "tiers": ["medium"],
+             "options": {"reasoningEffort": ["medium"]} if model == "gpt-6.2-sol" else {},
+             "tier_options": {"medium": {"reasoningEffort": "medium"} if model == "gpt-6.2-sol" else {}},
+             "max_tokens": 10000, "input_per_million": "1", "output_per_million": "1",
+             "price_date": "2026-11-29", "benchmark_id": "fixture-only-not-a-model-evaluation",
+             "priority": 1}
+            for provider, canon, model in (
+                ("codex", "codex", "gpt-6.2-sol"),
+                ("gemini", "gemini", "gemini-4-neon"),
+                ("opencode", "opencode", "google/gemini-4-neon"),
+                ("opencode", "opencode", "deepseek/deepseek-v4.1-flash"),
+            )
+        ]}
         self.launchers = {
             "launchers": {
-                "claude": {"argv": ["claude", "-p", "--model", "{model}", "{prompt}"]},
-                "copilot": {"argv": ["copilot", "-p", "{prompt}", "--model", "{model}"]},
+                "codex": {"argv": ["codex", "exec", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"]},
+                "gemini": {"argv": ["gemini", "-p", "{prompt}", "--model", "{model}"]},
+                "opencode": {"argv": ["opencode", "run", "--model", "{model}", "{prompt}"]},
             }
         }
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def test_reviewer_model_order_and_medium_codex_effort(self) -> None:
+        expected = [
+            ("codex", "gpt-6.2-sol", "codex"),
+            ("gemini", "gemini-4-neon", "gemini"),
+            ("opencode", "google/gemini-4-neon", "opencode"),
+            ("opencode", "deepseek/deepseek-v4.1-flash", "opencode"),
+        ]
+        exhausted: dict[str, dict[str, str]] = {}
+        models: dict[str, dict[str, str]] = {}
+        for provider, model, quota_key in expected:
+            selected = rd.select_reviewer_target({"providers": exhausted, "models": models}, self.registry)
+            self.assertEqual((selected["provider"], selected["model"]), (provider, model))
+            if model == "gpt-6.2-sol":
+                self.assertEqual(selected["selected_options"], {"reasoningEffort": "medium"})
+            models[model] = {"status": "EXHAUSTED"}
+            if quota_key != "opencode":
+                exhausted[quota_key] = {"status": "EXHAUSTED"}
+        with self.assertRaisesRegex(ValueError, "All configured reviewer targets"):
+            rd.select_reviewer_target({"providers": exhausted, "models": models}, self.registry)
+
     def test_event_skips_exhausted_claude_and_dispatches_healthy_fallback_once(self) -> None:
         dispatched_calls: list[tuple[list[str], str]] = []
-
-        def fake_probe(argv, timeout):
-            if argv[0] == "claude":
-                return 0, json.dumps({"is_error": True, "result": "You've hit your weekly limit"}), ""
-            return 0, "OK", ""
 
         def fake_spawner(argv, prompt):
             dispatched_calls.append((argv, prompt))
@@ -106,14 +102,14 @@ class ReviewDispatcherTests(unittest.TestCase):
             gh=gh,
             registry=self.registry,
             launchers=self.launchers,
-            live_probe=True,
-            probe_runner=fake_probe,
+            live_probe=False,
+            base_health={"providers": {"codex": {"status": "EXHAUSTED"}}},
             spawner=fake_spawner,
         )
         self.assertEqual(first["ready_count"], 1)
         self.assertEqual(first["parked"], 0)
         self.assertEqual(first["dispatched"][0]["status"], "dispatched")
-        self.assertEqual(first["dispatched"][0]["provider"], "copilot")
+        self.assertEqual(first["dispatched"][0]["provider"], "gemini")
         self.assertEqual(len(dispatched_calls), 1)
         self.assertIn("--commit 630ddac753b3", dispatched_calls[0][1])
 
@@ -124,25 +120,26 @@ class ReviewDispatcherTests(unittest.TestCase):
             gh=gh,
             registry=self.registry,
             launchers=self.launchers,
-            live_probe=True,
-            probe_runner=fake_probe,
+            live_probe=False,
+            base_health={"providers": {"codex": {"status": "EXHAUSTED"}}},
             spawner=fake_spawner,
         )
         self.assertEqual(second["dispatched"][0]["status"], "already_dispatched")
         self.assertEqual(len(dispatched_calls), 1)
 
     def test_event_parks_when_all_reviewers_exhausted(self) -> None:
-        def all_exhausted_probe(argv, timeout):
-            return 0, json.dumps({"is_error": True, "result": "You've hit your weekly limit"}), ""
-
         res = rd.process_review_events(
             repo="owner/repo",
             local_root=self.local,
             gh=_gh_ready(),
             registry=self.registry,
             launchers=self.launchers,
-            live_probe=True,
-            probe_runner=all_exhausted_probe,
+            live_probe=False,
+            base_health={"providers": {
+                "codex": {"status": "EXHAUSTED"},
+                "gemini": {"status": "EXHAUSTED"},
+                "opencode": {"status": "EXHAUSTED"},
+            }},
         )
         self.assertEqual(res["parked"], 1)
         self.assertEqual(res["dispatched"][0]["status"], "parked_awaiting_quota")

@@ -8,7 +8,7 @@
     },
     "codex": {
       "transport": "cli",
-      "argv": ["codex", "exec", "--json", "--model", "{model}", "{prompt}"]
+      "argv": ["codex", "exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"]
     },
     "gemini": {
       "transport": "cli",
@@ -17,6 +17,10 @@
     "copilot": {
       "transport": "copilot_cli",
       "argv": ["copilot", "-p", "{prompt}", "--model", "{model}"]
+    },
+    "opencode": {
+      "transport": "cli",
+      "argv": ["opencode", "run", "--model", "{model}", "{prompt}"]
     }
   }
 }
