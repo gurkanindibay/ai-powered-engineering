@@ -26,3 +26,15 @@ Feature: Cross-platform Flutter login and registration experience
     Given the user is on the SitePulse login screen
     When the role choices are shown
     Then each choice exposes its visible label to assistive technology
+
+  @SC-06-05-05 @linked @layer:gui @edge
+  Scenario: Production profile hides developer role simulation controls
+    Given a resident is using the production profile screen
+    When the profile role controls are displayed
+    Then role simulation choices are hidden
+
+  @SC-06-05-06 @linked @layer:gui @edge
+  Scenario: SaaS login does not prefill an administrator email in production
+    Given a user opens the SaaS login tab outside test mode
+    When the SaaS administrator email field is displayed
+    Then the field starts empty

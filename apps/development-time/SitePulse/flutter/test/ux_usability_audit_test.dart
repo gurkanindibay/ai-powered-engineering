@@ -238,6 +238,53 @@ void main() {
   });
 
   group('SitePulse multi-role UX & usability audit suite', () {
+    // covers: SC-06-05-05
+    testWidgets('Production profile hides role simulation controls',
+        (tester) async {
+      final controller = _populatedController();
+      controller.isTestMode = false;
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: ProfileRoleSheet(
+            controller: controller,
+            showDevToolsOverride: false,
+          ),
+        ),
+      );
+
+      expect(find.text('Rol Simülasyonu (Hızlı Değiştir)'), findsNothing);
+      expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    // covers: SC-06-05-06
+    testWidgets('SaaS login email is empty outside test mode', (tester) async {
+      final controller = DashboardController(startAuthenticated: false);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: LoginScreen(controller: controller),
+        ),
+      );
+      final saasTab = find.text('SaaS Admin');
+      await tester.ensureVisible(saasTab);
+      await tester.tap(saasTab);
+      await tester.pumpAndSettle();
+
+      final emailField = tester.widget<TextField>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.labelText == 'Süper Yönetici E-posta',
+        ),
+      );
+      expect(emailField.controller?.text, isEmpty);
+    });
+
     testWidgets('LoginScreen holds UX ratchet across 12 matrix cells',
         (tester) async {
       final controllers = <DashboardController>[];
