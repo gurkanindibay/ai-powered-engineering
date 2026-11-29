@@ -39,7 +39,7 @@ class TestLiveProbe(unittest.TestCase):
             force=True,
             runner=fake_runner,
         )
-        self.assertEqual(set(defaults), {"claude", "codex", "gemini"})
+        self.assertEqual(set(defaults), {"antigravity", "claude", "codex", "gemini"})
 
         explicit = probe_all_providers(
             providers=["copilot"],
