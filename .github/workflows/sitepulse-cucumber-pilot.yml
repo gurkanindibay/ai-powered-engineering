@@ -36,7 +36,7 @@ jobs:
           node-version: "22.22.2"
           cache: npm
           cache-dependency-path: apps/development-time/SitePulse/e2e-cucumber/package-lock.json
-      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v5.0.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
