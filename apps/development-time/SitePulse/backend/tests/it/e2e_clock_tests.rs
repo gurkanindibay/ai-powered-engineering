@@ -112,6 +112,24 @@ async fn e2e_scheduler_tick_fails_when_the_clock_is_disabled() {
 }
 
 #[test]
+fn only_the_clock_endpoint_outlives_the_ordinary_request_deadline() {
+    use sitepulse_backend::app::request_timeout;
+    use std::time::Duration;
+
+    // The nightly accrual SLO: a volume tick may run this long inside one request.
+    for path in ["/__e2e/clock", "/api/e2e/clock"] {
+        assert_eq!(
+            request_timeout(path),
+            Duration::from_secs(30 * 60),
+            "{path}"
+        );
+    }
+    for path in ["/__e2e/reload-state", "/api/v1/health", "/__e2e/clock/x"] {
+        assert_eq!(request_timeout(path), Duration::from_secs(30), "{path}");
+    }
+}
+
+#[test]
 fn the_clock_endpoint_is_readable_and_the_reload_endpoint_is_not() {
     use sitepulse_backend::app::e2e_route_policy;
 

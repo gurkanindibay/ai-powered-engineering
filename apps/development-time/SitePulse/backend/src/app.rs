@@ -6,8 +6,10 @@ use crate::{
 };
 use authorization::RoutePolicy::{self, Development, Public, Require, RequireAny, SelfOnly};
 use axum::{
+    extract::Request,
     http::{header, HeaderName, HeaderValue, Method, StatusCode},
-    middleware,
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
     routing::{delete, get, patch, post, put},
     Router,
 };
@@ -415,10 +417,7 @@ pub fn build_router(state: AppState) -> Router {
             security_headers,
         ))
         .layer(middleware::from_fn(audit::correlate))
-        .layer(tower_http::timeout::TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            REQUEST_TIMEOUT,
-        ))
+        .layer(middleware::from_fn(enforce_request_timeout))
         .layer(tower::limit::ConcurrencyLimitLayer::new(
             max_concurrent_requests(),
         ))
@@ -427,6 +426,30 @@ pub fn build_router(state: AppState) -> Router {
 
 /// Upper bound for one request, so stalled clients cannot hold a connection forever.
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The E2E clock `tick` runs a whole scheduler pass inside the request. At nightly
+/// volume that exceeds [`REQUEST_TIMEOUT`], so it gets the 30-minute accrual SLO.
+#[cfg(feature = "e2e")]
+const E2E_CLOCK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// The deadline for a request to `path`. Only builds with the `e2e` feature extend it.
+pub fn request_timeout(path: &str) -> std::time::Duration {
+    #[cfg(feature = "e2e")]
+    if matches!(path, "/__e2e/clock" | "/api/e2e/clock") {
+        return E2E_CLOCK_TIMEOUT;
+    }
+    #[cfg(not(feature = "e2e"))]
+    let _ = path;
+    REQUEST_TIMEOUT
+}
+
+/// Answers `408 Request Timeout` when a request outlives its [`request_timeout`].
+async fn enforce_request_timeout(request: Request, next: Next) -> Response {
+    let limit = request_timeout(request.uri().path());
+    tokio::time::timeout(limit, next.run(request))
+        .await
+        .unwrap_or_else(|_| StatusCode::REQUEST_TIMEOUT.into_response())
+}
 
 fn max_concurrent_requests() -> usize {
     std::env::var("SITEPULSE_MAX_CONCURRENT_REQUESTS")
