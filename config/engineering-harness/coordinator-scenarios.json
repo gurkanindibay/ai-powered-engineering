@@ -15,7 +15,7 @@
         "excluded_providers": ["claude"]
       },
       "handover_count": 0,
-      "expect": {"action": "dispatch", "transport": "t3", "canonical_provider": "codex", "escalation": null}
+      "expect": {"action": "dispatch", "transport": "t3", "canonical_provider": "gemini", "escalation": null}
     },
     {
       "id": "t3-429-fails-over-intra-t3",
@@ -39,7 +39,7 @@
           "copilot": {"status": "HEALTHY"}
         }
       },
-      "expect": {"action": "dispatch", "transport": "t3", "canonical_provider": "codex"}
+      "expect": {"action": "dispatch", "transport": "t3", "canonical_provider": "gemini"}
     },
     {
       "id": "t3-unavailable-spills-to-headless-cli",

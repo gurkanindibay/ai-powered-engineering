@@ -257,11 +257,8 @@ def decide(signal: Signal, *, targets: Sequence[dict], health: dict | None = Non
     parked: list[str | None] = []
     failures: list[str] = []
     for name in orders:
-        if name == "pickup":
-            chosen, failure, resume_after = _attempt(eligible, signal, health)
-        else:
-            chosen, failure, resume_after = _attempt(
-                [t for t in eligible if t.get("transport") == name], signal, health)
+        subset = eligible if name == "pickup" else [t for t in eligible if t.get("transport") == name]
+        chosen, failure, resume_after = _attempt(subset, signal, health)
         if chosen is None:
             failures.append(failure)
             if resume_after:
