@@ -671,8 +671,8 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
           ),
           const SizedBox(height: 4),
           Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             children: criteria.registeredPayerNames.map((name) {
               return Chip(
                 backgroundColor: AppColors.accentGreen.withOpacity(0.08),
