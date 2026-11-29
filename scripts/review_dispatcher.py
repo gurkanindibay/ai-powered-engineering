@@ -58,6 +58,7 @@ DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launche
 
 Gh = queue_tool.Gh
 Spawner = Callable[[list[str], str], tuple[int, str, str]]
+ReviewVerifier = Callable[[int, str], bool]
 
 
 def round_key(entry: dict[str, Any]) -> str:
@@ -200,6 +201,20 @@ def _cli_error_detail(stdout: str, stderr: str, returncode: int) -> str | None:
             or (isinstance(item, dict) and str(item.get("type") or "").lower() == "error")
         )
         if not is_error:
+            if isinstance(item, dict) and str(item.get("type") or "").lower() in {"agent_message", "agentmessage"}:
+                text = item.get("text")
+                if not isinstance(text, str):
+                    content = item.get("content")
+                    text = " ".join(
+                        part.get("text", "") for part in content
+                        if isinstance(part, dict) and isinstance(part.get("text"), str)
+                    ) if isinstance(content, list) else ""
+                lowered = text.lower()
+                if any(phrase in lowered for phrase in (
+                    "no review was posted", "no review has been posted", "stopped before reviewing",
+                    "review was not posted", "review wasn't posted",
+                )):
+                    return text.strip()[:240]
             continue
         for value in (event.get("message"), event.get("error"), event.get("result")):
             if isinstance(value, str) and value.strip():
@@ -249,6 +264,7 @@ def dispatch_review_round(
     launchers_path: Path | None = None,
     probe_runner: ProbeRunner | None = None,
     spawner: Spawner | None = None,
+    review_verifier: ReviewVerifier | None = None,
     dry_run: bool = False,
     allow_failed_ci: bool = False,
 ) -> dict[str, Any]:
@@ -263,12 +279,22 @@ def dispatch_review_round(
 
     state_path = default_state_path(local_root)
     previous = load_dispatch_state(state_path).get(key)
-    if isinstance(previous, dict) and previous.get("status") == "dispatched":
-        previous_error = _cli_error_detail(
-            str(previous.get("detail") or ""), "", int(previous.get("returncode") or 0)
-        )
-        if previous_error is None:
-            return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
+    if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
+        if review_verifier is not None:
+            try:
+                if review_verifier(num, head):
+                    return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
+            except Exception as exc:
+                return {
+                    "pr": num, "head": head, "ci": ci, "status": "verification_pending",
+                    "detail": f"Could not verify the existing reviewer launch: {exc}"[:240],
+                }
+        elif previous.get("status") == "dispatched":
+            previous_error = _cli_error_detail(
+                str(previous.get("detail") or ""), "", int(previous.get("returncode") or 0)
+            )
+            if previous_error is None:
+                return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
 
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
@@ -387,6 +413,27 @@ def dispatch_review_round(
             error = str(exc)[:240]
 
         if error is None:
+            if review_verifier is not None:
+                try:
+                    if not review_verifier(num, head):
+                        error = "Reviewer exited successfully without a bot review on the requested PR head"
+                except Exception as exc:
+                    record = {
+                        "pr": num,
+                        "head": head,
+                        "ci": ci,
+                        "status": "verification_pending",
+                        "transport": "cli",
+                        "provider": canon,
+                        "model": model,
+                        "returncode": rc,
+                        "detail": f"Could not verify the posted review: {exc}"[:240],
+                        "dispatched_at": now_iso,
+                    }
+                    record_dispatch_state(state_path, key, record)
+                    return record
+
+        if error is None:
             record = {
                 "pr": num,
                 "head": head,
@@ -492,6 +539,7 @@ def process_review_events(
     launchers_path: Path | None = None,
     probe_runner: ProbeRunner | None = None,
     spawner: Spawner | None = None,
+    review_verifier: ReviewVerifier | None = None,
     dry_run: bool = False,
     allow_failed_ci: bool = False,
 ) -> dict[str, Any]:
@@ -522,6 +570,16 @@ def process_review_events(
         limit=limit,
         any_change=any_change,
     )
+
+    def verify_bot_review(number: int, head: str) -> bool:
+        review = queue_tool.last_bot_review(scoped, number, bot_login)
+        return bool(
+            review
+            and review.get("login") == bot_login
+            and review.get("commit_id") == head
+            and review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "COMMENT"}
+        )
+
     ready = queue["ready"]
     if pr_number is not None:
         ready = [entry for entry in ready if int(entry["number"]) == pr_number]
@@ -547,13 +605,14 @@ def process_review_events(
             launchers_path=launchers_path,
             probe_runner=probe_runner,
             spawner=spawner,
+            review_verifier=review_verifier or verify_bot_review,
             dry_run=dry_run,
             allow_failed_ci=allow_failed_ci,
         )
         dispatched.append(res)
         if res.get("status") == "parked_awaiting_quota":
             parked += 1
-        elif res.get("status") == "failed":
+        elif res.get("status") in {"failed", "verification_pending"}:
             failed += 1
 
     return {
@@ -642,6 +701,7 @@ def serve_review_events(
     launchers_path: Path | None = None,
     probe_runner: ProbeRunner | None = None,
     spawner: Spawner | None = None,
+    review_verifier: ReviewVerifier | None = None,
     dry_run: bool = False,
     allow_failed_ci: bool = False,
     emit: Callable[[dict[str, Any]], None] | None = None,
@@ -709,6 +769,7 @@ def serve_review_events(
                 launchers_path=launchers_path,
                 probe_runner=probe_runner,
                 spawner=spawner,
+                review_verifier=review_verifier,
                 dry_run=dry_run,
                 allow_failed_ci=allow_failed_ci,
             )
