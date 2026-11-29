@@ -149,6 +149,57 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(model_healthy["model"], "claude-opus-5-5")
 
+    def test_temporary_model_errors_retry_three_attempts_with_exponential_backoff(self) -> None:
+        calls: list[str] = []
+
+        def transient_then_fallback(argv, _prompt):
+            calls.append(argv[0])
+            if argv[0] == "claude":
+                return 1, "temporary network error: connection reset", ""
+            return 0, "Review posted", ""
+
+        with unittest.mock.patch.object(rd.time, "sleep") as sleep:
+            result = rd.process_review_events(
+                repo="owner/repo",
+                local_root=self.local,
+                gh=_gh_ready(),
+                registry=self.registry,
+                launchers=self.launchers,
+                live_probe=False,
+                spawner=transient_then_fallback,
+                review_verifier=lambda _number, _head: True,
+            )
+
+        self.assertEqual(calls, ["claude", "claude", "claude", "codex"])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0])
+        self.assertEqual(result["dispatched"][0]["model"], "gpt-6.2-sol")
+        self.assertEqual(len(result["dispatched"][0]["attempts"]), 3)
+
+    def test_quota_error_skips_current_model_without_retry(self) -> None:
+        calls: list[str] = []
+
+        def quota_then_fallback(argv, _prompt):
+            calls.append(argv[0])
+            if argv[0] == "claude":
+                return 1, "quota exceeded", ""
+            return 0, "Review posted", ""
+
+        with unittest.mock.patch.object(rd.time, "sleep") as sleep:
+            result = rd.process_review_events(
+                repo="owner/repo",
+                local_root=self.local,
+                gh=_gh_ready(),
+                registry=self.registry,
+                launchers=self.launchers,
+                live_probe=False,
+                spawner=quota_then_fallback,
+                review_verifier=lambda _number, _head: True,
+            )
+
+        self.assertEqual(calls, ["claude", "codex"])
+        sleep.assert_not_called()
+        self.assertEqual(result["dispatched"][0]["model"], "gpt-6.2-sol")
+
     def test_event_skips_exhausted_opus_and_codex_and_dispatches_healthy_fallback_once(self) -> None:
         dispatched_calls: list[tuple[list[str], str]] = []
 

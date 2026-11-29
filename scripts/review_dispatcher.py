@@ -55,6 +55,8 @@ from scripts.token_tracker.probe import (  # noqa: E402
 )
 
 DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launchers.json"
+MODEL_MAX_ATTEMPTS = 3
+MODEL_RETRY_INITIAL_DELAY_SECONDS = 1.0
 
 Gh = queue_tool.Gh
 Spawner = Callable[[list[str], str], tuple[int, str, str]]
@@ -259,6 +261,31 @@ def _cli_error_detail(stdout: str, stderr: str, returncode: int) -> str | None:
     return None
 
 
+def _is_quota_error(detail: str) -> bool:
+    lowered = detail.lower()
+    return any(marker in lowered for marker in (
+        "quota", "rate limit", "rate_limit", "resource_exhausted", "too many requests",
+        "insufficient_quota", "insufficient credits", "weekly limit", "usage limit", "usage cap",
+        "http 429", "status 429", "status code 429", "429 too many",
+    ))
+
+
+def _is_temporary_error(detail: str) -> bool:
+    if _is_quota_error(detail):
+        return False
+    lowered = detail.lower()
+    return any(marker in lowered for marker in (
+        "temporary", "temporarily", "transient", "timeout", "timed out", "try again",
+        "connection reset", "connection refused", "connection aborted", "connection error",
+        "network is unreachable", "network error", "could not resolve", "name or service not known",
+        "eai_again", "econnreset", "econnrefused", "socket hang up", "service unavailable",
+        "overloaded", "at capacity", "internal server error", "bad gateway", "gateway timeout",
+        "http 500", "http 502", "http 503", "http 504", "status 500", "status 502",
+        "status 503", "status 504", "status code 500", "status code 502",
+        "status code 503", "status code 504",
+    ))
+
+
 def _build_cli_argv(launchers: dict[str, Any], canon_provider: str, model: str, prompt: str,
                     options: dict[str, Any] | None = None) -> list[str] | None:
     entry = (launchers.get("launchers") or launchers).get(canon_provider)
@@ -343,6 +370,7 @@ def dispatch_review_round(
     )
 
     excluded_models: set[str] = set()
+    model_attempt_counts: dict[str, int] = {}
     attempts: list[dict[str, str]] = []
     exec_spawner = spawner or _default_spawner
 
@@ -479,6 +507,12 @@ def dispatch_review_round(
             return record
 
         attempts.append({"provider": canon, "model": model, "detail": error})
+        if _is_temporary_error(error):
+            model_attempt_counts[model] = model_attempt_counts.get(model, 0) + 1
+            if model_attempt_counts[model] < MODEL_MAX_ATTEMPTS:
+                delay = MODEL_RETRY_INITIAL_DELAY_SECONDS * (2 ** (model_attempt_counts[model] - 1))
+                time.sleep(delay)
+                continue
         excluded_models.add(model)
 
     record = {
