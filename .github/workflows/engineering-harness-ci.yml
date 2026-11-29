@@ -67,6 +67,8 @@ on:
       - 'scripts/team_orchestrator.py'
       - 'scripts/agent_names.py'
       - 'config/agent-names.json'
+      - 'scripts/issue_claim.py'
+      - 'tests/issue_claim/**'
       - 'scripts/cleanup_unused_worktrees.py'
       - 'tests/cleanup_unused_worktrees/**'
       - 'scripts/cargo_target_pool.py'
@@ -93,40 +95,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Validate acceptance catalogue and evidence mappings
-        run: python3 scripts/validate_harness_catalogue.py --json
-      - name: Build deterministic protocol fixture
-        run: docker build -t engineering-harness-fixture:ci tests/engineering_harness
-      - name: Controller, fault injection and real Docker isolation tests
-        run: |
-          HARNESS_DOCKER_IMAGE=$(docker image inspect --format '{{.Id}}' engineering-harness-fixture:ci) python3 -m unittest discover -s tests/engineering_harness -v
-      - name: Routing regression evaluation
-        run: python3 scripts/development_harness.py --json evaluate --cases config/engineering-harness/routing-cases.json
-      - name: Issue claim label tests
-        run: python3 -m unittest discover -s tests/issue_claim -v
-      - name: Handover protocol tests
-        run: python3 -m unittest discover -s tests/handover -v
-      - name: Harness coordinator and watchdog tests
-        run: python3 -m unittest discover -s tests/harness_coordinator -v
-      - name: Unified Control Console and MCP adapter tests
-        run: python3 -m unittest discover -s tests/harness_console -v
-      - name: Harness stack launcher tests
-        run: python3 -m unittest discover -s tests/harness_stack -v
-      - name: Token guard checkpoint gate tests
-        run: python3 -m unittest discover -s tests/token_guard -v
-      - name: Phase 4 failover simulation (synthetic 429, context ceiling, thrash)
-        run: python3 scripts/harness_coordinator.py simulate --cases config/engineering-harness/coordinator-scenarios.json
-      - name: Cargo target pool tests
-        run: python3 -m unittest discover -s tests/cargo_target_pool -v
-      - name: Unused worktree cleanup tests
-        run: python3 -m unittest discover -s tests/cleanup_unused_worktrees -v
-      - name: Review bot tests
-        run: python3 -m unittest discover -s tests/review_bot -v
-      - name: Review queue and watcher tests
-        run: |
-          python3 -m unittest discover -s tests/pr_review_queue -v
-          python3 -m unittest discover -s tests/pr_review_watch -v
-      - name: Token tracker tests
-        run: python3 -m unittest discover -s tests/token_tracker -v
-      - name: Existing SitePulse harness regression tests
-        run: python3 -m unittest discover -s apps/development-time/SitePulse/harness/tests
+      - name: Collect structured harness test and fixture evidence
+        id: harness-evidence
+        run: python3 -m scripts.engineering_harness.ci_report run
+        continue-on-error: true
+      - name: Upload versioned engineering harness evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: engineering-harness-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/engineering-harness/
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Preserve the verify check result
+        if: always()
+        run: python3 -m scripts.engineering_harness.ci_report check --report artifacts/engineering-harness/report.json

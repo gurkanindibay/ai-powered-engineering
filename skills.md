@@ -617,6 +617,13 @@ python3 -m unittest discover -s tests/engineering_harness -v
 
 Execution needs a digest-pinned bridge/toolchain image and operator policy. The bundled gateway bridge uses live `/v1/models` and Chat Completions through an external credential-brokering proxy. Registry tiers/prices require operator evaluation; fixture results do not establish model quality. Existing SitePulse checks are reused through a generated policy. Full setup and protocol schemas are in the guide.
 
+### Structured Engineering Harness CI Evidence (`ci_report.py`)
+
+- **Executable:** `scripts/engineering_harness/ci_report.py`
+- **Purpose:** Run the harness unittest, fixture, and Docker gates while preserving named case outcomes, suite completion/counts/durations, and workflow/run/attempt/tested-SHA/catalogue provenance. Reconcile scenario evidence and write the GitHub Actions job summary and report artifact.
+- **Usage:** `python3 -m scripts.engineering_harness.ci_report run [--output-dir PATH] [--json]`; validate the final producer result with `python3 -m scripts.engineering_harness.ci_report check [--report PATH] [--json]`.
+- **Workflow:** `.github/workflows/engineering-harness-ci.yml`; report schema and mappings: `specs/engineering-harness/`.
+
 ### Core Rules:
 1. **Notice Repetitive Need:** If an ad-hoc query or multi-step command is executed more than once, extract and structure it.
 2. **Author in Python:** Build with `argparse`, type annotations, structured table output, and `--json` support.
