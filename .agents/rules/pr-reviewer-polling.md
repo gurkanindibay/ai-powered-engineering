@@ -84,7 +84,7 @@ If a wake-up turns out to need nothing (the PR changed again meanwhile), restart
    | Fine, with small non-blocking notes (naming, comment wording, nits) | `APPROVE`, list the notes under "Minor notes". The author fixes them and merges without another round |
    | Fine | `APPROVE` with a short "Approved" body naming what was verified |
 
-   When a subagent is delegated to fix a review finding, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly. The review itself uses Opus when Claude has remaining quota; before opening any reviewer session, run `python3 scripts/harness_console.py preflight --live --provider claude --model claude-opus-5-5 --role coordinator --tier critical --strict --json`, and if Claude is `EXHAUSTED`, never open a reviewer on Claude — route to the healthy `fallback` returned by preflight (or wait until quota recovers if parked).
+   Reviewer dispatch follows the ordered model chain in `scripts/review_dispatcher.py`: GPT-6.2 Sol at medium reasoning effort, Gemini 4 Neon, OpenCode Gemini 4 Neon, then OpenCode DeepSeek 4.1 Flash. The live quota probe skips exhausted providers and advances through this chain; if all candidates are exhausted, the round parks awaiting quota. When a subagent is delegated to fix a review finding, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly.
 
    ```bash
    python3 scripts/review_bot.py review <n> --event APPROVE --body-file review.md --commit <sha>
