@@ -81,6 +81,8 @@
       white-space: pre-wrap;
     }
     .status-banner { font-size: 0.85rem; color: var(--muted); min-height: 1.2em; }
+    .review-round { border-top: 1px solid var(--border); padding: 8px 0; }
+    .review-round h3 { margin: 4px 0; font-size: 0.9rem; }
   </style>
 </head>
 <body>
@@ -101,7 +103,7 @@
 
     <section class="grid-2">
       <section class="card"><h2>Needs attention</h2><div id="attention-body" class="meta">Loading...</div></section>
-      <section class="card"><h2>Review dispatch</h2><div id="review-body" class="meta">Loading...</div><button id="review-activate" type="button" onclick="activateReviewService()">Activate review service</button></section>
+      <section class="card"><h2>Review dispatch</h2><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div><button id="review-activate" type="button" onclick="activateReviewService()">Activate review service</button></section>
     </section>
     <section class="card"><h2>Provider quota</h2><div class="controls"><select id="provider-check-target"></select><button type="button" onclick="checkProvider()">Check provider</button><button type="button" onclick="checkProvider(true)">Check all</button></div><div id="quota-body" class="meta">Loading...</div></section>
 
@@ -160,6 +162,10 @@
     function intVal(id) { const v = val(id); return v ? parseInt(v, 10) : null; }
     function esc(s) {
       return String(s ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    }
+    function safeWebLink(value) {
+      try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; }
+      catch (_) { return ''; }
     }
     function setBanner(msg) { document.getElementById('action-status').textContent = msg; }
 
@@ -223,7 +229,24 @@
         (managed.status === 'failed' ? '<p>Last seen: ' + esc(managed.stopped_at || managed.requested_at || 'unknown') + '</p>' : '') +
         (managed.last_processed_event ? '<p>Last processed event: ' + esc(JSON.stringify(managed.last_processed_event)) + ' · ' + esc(managed.last_processed_event_at || '') + '</p>' : '') +
         (managed.log_excerpt ? '<pre>' + esc(managed.log_excerpt) + '</pre>' : '') +
-        ((review.rounds || []).map(r => '<p>PR #' + esc(r.pr || r.number || '?') + ' · ' + esc(r.status || 'waiting') + ' · ' + esc(r.head || '') + '</p>').join('') || '<p>No stored review rounds.</p>') +
+        ((review.rounds || []).map(r => {
+          const pr = Number(r.pr || r.number);
+          const status = r.status === 'dispatched' && r.worker_state !== 'running' ? 'Dispatched' : (r.worker_state === 'running' ? 'Running' : (r.status || 'waiting'));
+          const threadLink = safeWebLink(r.thread_url);
+          const logLink = safeWebLink(r.log_url);
+          const reviewLink = safeWebLink((r.posted_review || {}).html_url);
+          const prLink = safeWebLink(r.pr_url);
+          const evidenceLink = threadLink || reviewLink || logLink;
+          const evidenceLabel = threadLink ? 'Reviewer thread' : (reviewLink ? 'Posted review' : (logLink ? 'Dispatch log' : (r.payload_path ? 'Payload: ' + esc(r.payload_path) : '')));
+          const review = r.posted_review || {};
+          return '<article class="review-round"><h3>' + (prLink ? '<a href="' + esc(prLink) + '" target="_blank" rel="noreferrer">PR #' + esc(pr) + '</a>' : 'PR #' + esc(pr || '?')) + ' · ' + esc(status) + ' · ' + esc(r.head || '') + '</h3>' +
+            '<p>Round: ' + esc(r.reason || 'unknown') + ' · CI: ' + esc(r.ci || 'unknown') + ' · Provider/model: ' + esc(r.provider || r.canonical_provider || 'unknown') + ' / ' + esc(r.model || 'unknown') + ' · Transport: ' + esc(r.transport || 'unknown') + '</p>' +
+            '<p>Last verified activity: ' + esc(r.last_verified_at || r.dispatched_at || 'not recorded') + ' · Review outcome: ' + esc(r.review_outcome || 'not recorded') + (review.state ? ' (' + esc(review.state) + ')' : '') + (review.submitted_at ? ' at ' + esc(review.submitted_at) : '') + (r.failure_stage ? ' · Failure stage: ' + esc(r.failure_stage) : '') + '</p>' +
+            (r.detail ? '<p>' + esc(r.detail) + '</p>' : '') + (r.resume_after ? '<p>Estimated retry: ' + esc(r.resume_after) + '</p>' : '') +
+            (evidenceLink ? '<p><a href="' + esc(evidenceLink) + '" target="_blank" rel="noreferrer">' + esc(evidenceLabel) + '</a></p>' : (evidenceLabel ? '<p>' + evidenceLabel + '</p>' : '')) +
+            (Number.isInteger(pr) && pr > 0 ? '<button type="button" onclick="recheckReview(' + pr + ')">Recheck eligibility</button>' : '') +
+            (r.status === 'verification_pending' && Number.isInteger(pr) && r.round_id ? ' <button type="button" data-round="' + esc(r.round_id) + '" onclick="reconcileReview(' + pr + ', this.dataset.round)">Confirm no review was posted</button>' : '') + '</article>';
+        }).join('') || '<p>No stored review rounds.</p>') +
         '<small>Source: ' + esc(review.source || 'unknown') + ' · ' + esc(review.observed_at || 'unknown') + (review.error ? ' · Error: ' + esc(review.error) : '') + '</small>';
       document.getElementById('review-activate').textContent = managed.status === 'failed' ? 'Retry review service' : (managed.status === 'active' || managed.status === 'starting' ? 'Review service ' + managed.status : 'Activate review service');
       const quota = sections.provider_quota || {};
@@ -310,6 +333,21 @@
         await postAction('/api/review-service/activate', {});
         await refreshAll();
       } finally { button.disabled = false; }
+    }
+
+    async function recheckReviewFromInput() {
+      const pr = intVal('review-pr');
+      if (!Number.isInteger(pr) || pr < 1) { setBanner('Enter a valid pull request number.'); return; }
+      await recheckReview(pr);
+    }
+
+    async function reconcileReview(pr, roundId) {
+      if (!confirm('Confirm you checked GitHub and no review was posted for this round. The dispatcher may retry after this reconciliation.')) return;
+      await postAction('/api/review-reconcile', {pr, round_id: roundId, outcome: 'no_review'});
+    }
+
+    async function recheckReview(pr) {
+      await postAction('/api/review-recheck', {pr});
     }
 
     function connectStream() {

@@ -273,8 +273,9 @@ class ConsoleQueryMixin:
         activity_path = self.local_root / "probe_activity.json"
         dispatch_state = read_json_safe(state_path)
         activity = read_json_safe(activity_path)
-        rounds = list((dispatch_state or {}).get("dispatches", {}).values()) if isinstance(dispatch_state, dict) else []
-        rounds.sort(key=lambda row: str(row.get("dispatched_at") or ""), reverse=True)
+        dispatches = (dispatch_state or {}).get("dispatches", {}) if isinstance(dispatch_state, dict) else {}
+        rounds = [{**row, "round_id": key} for key, row in dispatches.items() if isinstance(row, dict)] if isinstance(dispatches, dict) else []
+        rounds.sort(key=lambda row: str(row.get("last_verified_at") or row.get("dispatched_at") or ""), reverse=True)
         listener = {"state": "unknown", "reason": "No listener activity snapshot is available", "observed_at": None}
         if isinstance(activity, dict):
             stamp = activity.get("last_activity_at") or activity.get("updated_at")

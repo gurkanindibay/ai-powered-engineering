@@ -22,15 +22,18 @@ listener inside the harness coordinator:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import fcntl
+import hashlib
 import os
 from pathlib import Path
 import subprocess
 import sys
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 import uuid
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -60,7 +63,7 @@ MODEL_RETRY_INITIAL_DELAY_SECONDS = 1.0
 
 Gh = queue_tool.Gh
 Spawner = Callable[[list[str], str], tuple[int, str, str]]
-ReviewVerifier = Callable[[int, str], bool]
+ReviewVerifier = Callable[[int, str], bool | dict[str, Any]]
 REVIEW_VERIFY_ATTEMPTS = 16
 REVIEW_VERIFY_INTERVAL_SECONDS = 1.0
 
@@ -71,13 +74,13 @@ def round_key(entry: dict[str, Any]) -> str:
     return f"{int(entry['number'])}@{str(entry['head'])[:12]}:{entry.get('ci') or 'none'}:{reason}:{anchor}"
 
 
-def bot_review_matches_head(gh: Gh, number: int, head: str, bot_login: str) -> bool:
+def bot_review_for_head(gh: Gh, number: int, head: str, bot_login: str) -> dict[str, Any] | None:
     """Confirm the bot's review reached GitHub before falling through to another model.
 
     Queue entries carry a 12-character head while GitHub returns the full SHA.
     """
     if len(head) < 12:
-        return False
+        return None
     for attempt in range(REVIEW_VERIFY_ATTEMPTS):
         review = queue_tool.last_bot_review(gh, number, bot_login)
         if (
@@ -86,10 +89,15 @@ def bot_review_matches_head(gh: Gh, number: int, head: str, bot_login: str) -> b
             and str(review.get("commit_id") or "").startswith(head)
             and review.get("state") in {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}
         ):
-            return True
+            return review
         if attempt + 1 < REVIEW_VERIFY_ATTEMPTS:
             time.sleep(REVIEW_VERIFY_INTERVAL_SECONDS)
-    return False
+    return None
+
+
+def bot_review_matches_head(gh: Gh, number: int, head: str, bot_login: str) -> bool:
+    """Boolean compatibility wrapper for callers that only need verification."""
+    return bot_review_for_head(gh, number, head, bot_login) is not None
 
 
 def default_state_path(local_root: Path) -> Path:
@@ -120,9 +128,33 @@ def load_dispatch_state(state_path: Path) -> dict[str, dict[str, Any]]:
 
 
 def record_dispatch_state(state_path: Path, key: str, record: dict[str, Any]) -> None:
-    current = load_dispatch_state(state_path)
-    current[key] = record
-    write_json_0600(state_path, {"schema_version": 1, "dispatches": current})
+    state_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock_path = state_path.with_suffix(state_path.suffix + ".lock")
+    with lock_path.open("a", encoding="utf-8") as lock:
+        os.chmod(lock_path, 0o600)
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            current = load_dispatch_state(state_path)
+            current[key] = record
+            write_json_0600(state_path, {"schema_version": 1, "dispatches": current})
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+@contextmanager
+def _round_claim(local_root: Path, key: str) -> Iterator[None]:
+    """Serialize listener and one-shot dispatches for the same review round."""
+    claim_dir = local_root / "review-round-claims"
+    claim_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    lock_path = claim_dir / f"{digest}.lock"
+    with lock_path.open("a", encoding="utf-8") as handle:
+        os.chmod(lock_path, 0o600)
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def build_review_prompt(entry: dict[str, Any], repo: str, model: str, *, bot_login: str = queue_tool.BOT_LOGIN) -> str:
@@ -303,7 +335,7 @@ def _build_cli_argv(launchers: dict[str, Any], canon_provider: str, model: str, 
     return [str(tok).format(**subs) for tok in template]
 
 
-def dispatch_review_round(
+def _dispatch_review_round_claimed(
     entry: dict[str, Any],
     *,
     repo: str,
@@ -332,26 +364,28 @@ def dispatch_review_round(
     key = round_key(entry)
 
     if ci == "failed" and not allow_failed_ci:
-        return {"pr": num, "head": head, "ci": ci, "status": "waiting_green_ci"}
+        record = {"pr": num, "head": head, "ci": ci, "reason": entry.get("reason"), "status": "waiting_green_ci", "failure_stage": "eligibility", "detail": "CI must finish green before a reviewer can be dispatched", "last_verified_at": datetime.now(timezone.utc).isoformat()}
+        record_dispatch_state(default_state_path(local_root), key, record)
+        return record
 
     state_path = default_state_path(local_root)
     previous = load_dispatch_state(state_path).get(key)
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
         if review_verifier is not None:
             try:
-                if review_verifier(num, head):
-                    return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
+                verified_review = review_verifier(num, head)
+                if verified_review:
+                    previous.update({"status": "dispatched", "review_outcome": "posted", "last_verified_at": datetime.now(timezone.utc).isoformat()})
+                    if isinstance(verified_review, dict):
+                        previous["posted_review"] = verified_review
+                    record_dispatch_state(state_path, key, previous)
+                    return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched", "review_outcome": "posted"}
             except Exception as exc:
-                return {
-                    "pr": num, "head": head, "ci": ci, "status": "verification_pending",
-                    "detail": f"Could not verify the existing reviewer launch: {exc}"[:240],
-                }
-        elif previous.get("status") == "dispatched":
-            previous_error = _cli_error_detail(
-                str(previous.get("detail") or ""), "", int(previous.get("returncode") or 0)
-            )
-            if previous_error is None:
-                return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched"}
+                previous["detail"] = f"Could not verify the existing reviewer launch: {exc}"[:240]
+        previous.update({"status": "verification_pending", "failure_stage": "review_verification", "last_verified_at": datetime.now(timezone.utc).isoformat()})
+        previous.setdefault("detail", "A prior dispatch has no verified posted review; reconcile its outcome before retrying")
+        record_dispatch_state(state_path, key, previous)
+        return {"pr": num, "head": head, "ci": ci, "status": "verification_pending", "failure_stage": previous["failure_stage"], "detail": previous["detail"], "evidence": {"transport": previous.get("transport"), "provider": previous.get("provider"), "model": previous.get("model"), "dispatched_at": previous.get("dispatched_at"), "payload_path": previous.get("payload_path")}}
 
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
@@ -387,14 +421,19 @@ def dispatch_review_round(
             )
         except routing.QuotaParkedError as exc:
             if not attempts:
-                return {
+                record = {
                     "pr": num,
                     "head": head,
                     "ci": ci,
                     "status": "parked_awaiting_quota",
                     "resume_after": exc.resume_after,
                     "exhausted_providers": exc.exhausted_providers,
+                    "failure_stage": "provider_capacity",
+                    "detail": str(exc)[:240],
+                    "last_verified_at": datetime.now(timezone.utc).isoformat(),
                 }
+                record_dispatch_state(state_path, key, record)
+                return record
             break
 
         canon = routing.canonical_provider(target)
@@ -443,6 +482,9 @@ def dispatch_review_round(
                 "head": head,
                 "ci": ci,
                 "status": "dispatched",
+                "dispatch_state": "accepted",
+                "worker_state": "unknown",
+                "review_outcome": "pending",
                 "transport": "t3_payload",
                 "provider": target.get("provider"),
                 "canonical_provider": canon,
@@ -470,30 +512,52 @@ def dispatch_review_round(
                     os.environ.pop("REVIEW_MODEL", None)
                 else:
                     os.environ["REVIEW_MODEL"] = old_review
-        except (OSError, subprocess.TimeoutExpired) as exc:
+        except subprocess.TimeoutExpired as exc:
+            record = {
+                "pr": num, "head": head, "ci": ci, "status": "verification_pending",
+                "failure_stage": "transport_timeout", "transport": "cli", "provider": canon,
+                "model": model, "detail": "Reviewer transport timed out; inspect the process evidence and reconcile its outcome before retrying",
+                "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
+                "worker_state": "unknown", "review_outcome": "unknown",
+            }
+            record_dispatch_state(state_path, key, record)
+            return record
+        except OSError as exc:
             rc, out, err = 1, "", str(exc)
             error = str(exc)[:240]
 
-        if error is None:
-            if review_verifier is not None:
-                try:
-                    if not review_verifier(num, head):
-                        error = "Reviewer exited successfully without a bot review on the requested PR head"
-                except Exception as exc:
+        unclear_review_output = any(
+            marker in (out + " " + err).lower()
+            for marker in ("no review was posted", "without a bot review", "stopped before reviewing")
+        )
+        if rc == 0 and review_verifier is not None and (error is None or unclear_review_output):
+            try:
+                verified_review = review_verifier(num, head)
+                if verified_review:
+                    error = None
+                    posted_review = verified_review if isinstance(verified_review, dict) else {"outcome": "posted"}
+                elif error is None or unclear_review_output:
                     record = {
-                        "pr": num,
-                        "head": head,
-                        "ci": ci,
-                        "status": "verification_pending",
-                        "transport": "cli",
-                        "provider": canon,
-                        "model": model,
-                        "returncode": rc,
-                        "detail": f"Could not verify the posted review: {exc}"[:240],
-                        "dispatched_at": now_iso,
+                        "pr": num, "head": head, "ci": ci, "status": "verification_pending",
+                        "failure_stage": "review_verification", "transport": "cli", "provider": canon,
+                        "model": model, "returncode": rc,
+                        "detail": "The reviewer process exited successfully, but its posted review is not yet visible; reconcile before retrying",
+                        "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
+                        "worker_state": "exited", "review_outcome": "unknown",
                     }
                     record_dispatch_state(state_path, key, record)
                     return record
+            except Exception as exc:
+                record = {
+                    "pr": num, "head": head, "ci": ci, "status": "verification_pending",
+                    "failure_stage": "review_verification", "transport": "cli", "provider": canon,
+                    "model": model, "returncode": rc,
+                    "detail": f"Could not verify the posted review: {exc}"[:240],
+                    "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
+                    "worker_state": "unknown", "review_outcome": "unknown",
+                }
+                record_dispatch_state(state_path, key, record)
+                return record
 
         if error is None:
             record = {
@@ -501,6 +565,10 @@ def dispatch_review_round(
                 "head": head,
                 "ci": ci,
                 "status": "dispatched",
+                "dispatch_state": "accepted",
+                "worker_state": "exited",
+                "review_outcome": "posted" if review_verifier is not None else "unknown",
+                "posted_review": posted_review if review_verifier is not None else {"outcome": "unknown"},
                 "transport": "cli",
                 "provider": canon,
                 "model": model,
@@ -508,6 +576,7 @@ def dispatch_review_round(
                 "detail": (out or err).strip()[:240],
                 "attempts": attempts,
                 "dispatched_at": now_iso,
+                "last_verified_at": datetime.now(timezone.utc).isoformat() if review_verifier is not None else None,
             }
             record_dispatch_state(state_path, key, record)
             return record
@@ -526,11 +595,52 @@ def dispatch_review_round(
         "head": head,
         "ci": ci,
         "status": "failed",
+        "failure_stage": "review_dispatch",
         "attempts": attempts,
         "detail": "; ".join(item["model"] + ": " + item["detail"] for item in attempts)[:240],
+        "last_verified_at": datetime.now(timezone.utc).isoformat(),
     }
     record_dispatch_state(state_path, key, record)
     return record
+
+
+def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+    """Dispatch only while holding the shared claim used by every invocation path."""
+    local_root = Path(kwargs["local_root"])
+    key = round_key(entry)
+    with _round_claim(local_root, key):
+        result = _dispatch_review_round_claimed(entry, **kwargs)
+        result.setdefault("reason", entry.get("reason"))
+        repository = str(kwargs.get("repo") or "")
+        result.setdefault("repo", repository)
+        if repository.count("/") == 1:
+            result.setdefault("pr_url", f"https://github.com/{repository}/pull/{int(entry['number'])}")
+        for field in ("title", "last_review", "last_reviewed", "reviewed_at", "submitted_at"):
+            if entry.get(field) is not None:
+                result.setdefault(field, entry[field])
+        if result.get("status") != "dry_run":
+            record_dispatch_state(default_state_path(local_root), key, result)
+        return result
+
+
+def reconcile_review_round(local_root: Path, round_id: str, *, pr_number: int) -> dict[str, Any]:
+    """Record an operator's explicit confirmation that an unclear round posted no review."""
+    with _round_claim(local_root, round_id):
+        state_path = default_state_path(local_root)
+        record = load_dispatch_state(state_path).get(round_id)
+        if not isinstance(record, dict) or int(record.get("pr") or 0) != pr_number:
+            raise ValueError("review round was not found for this PR")
+        if record.get("status") != "verification_pending":
+            raise ValueError("only a round awaiting outcome reconciliation can be reconciled")
+        reconciled_at = datetime.now(timezone.utc).isoformat()
+        record.update({
+            "status": "reconciled_no_review",
+            "review_outcome": "not_posted",
+            "last_verified_at": reconciled_at,
+            "reconciliation": {"outcome": "no_review", "reconciled_at": reconciled_at},
+        })
+        record_dispatch_state(state_path, round_id, record)
+        return record
 
 
 def consume_local_events(events_dir: Path) -> list[dict[str, Any]]:
@@ -639,12 +749,29 @@ def process_review_events(
         any_change=any_change,
     )
 
-    def verify_bot_review(number: int, head: str) -> bool:
-        return bot_review_matches_head(scoped, number, head, bot_login)
+    def verify_bot_review(number: int, head: str) -> dict[str, Any] | None:
+        return bot_review_for_head(scoped, number, head, bot_login)
 
     ready = queue["ready"]
     if pr_number is not None:
         ready = [entry for entry in ready if int(entry["number"]) == pr_number]
+        if not ready:
+            candidates = [entry for bucket in ("waiting_ci", "skipped") for entry in queue[bucket]
+                          if int(entry["number"]) == pr_number]
+            if not candidates:
+                blocked = {"pr": pr_number, "status": "ineligible", "failure_stage": "eligibility", "detail": "PR is closed or is not visible in the current repository"}
+            else:
+                candidate = candidates[0]
+                reason = str(candidate.get("reason") or "not eligible")
+                detail = {
+                    "draft": "Draft PRs cannot be dispatched",
+                    "already_reviewed": "This review round has already been handled",
+                    "approved": "The PR is already approved and has not been resubmitted",
+                    "not_submitted": "The author has not submitted this round for review",
+                }.get(reason, f"Review is not eligible: {reason}")
+                blocked = {"pr": pr_number, "pr_url": f"https://github.com/{repo}/pull/{pr_number}", "repo": repo, "head": candidate.get("head"), "ci": candidate.get("ci"), "reason": candidate.get("reason"), "last_review": candidate.get("last_review"), "last_reviewed": candidate.get("last_reviewed"), "reviewed_at": candidate.get("reviewed_at"), "submitted_at": candidate.get("submitted_at"), "status": "waiting_ci" if candidate in queue["waiting_ci"] else "ineligible", "failure_stage": "eligibility", "detail": detail, "last_verified_at": datetime.now(timezone.utc).isoformat()}
+                record_dispatch_state(default_state_path(local_root), round_key(candidate), blocked)
+            return {"schema_version": 1, "repo": repo, "local_events_consumed": len(local_events), "ready_count": 0, "dispatched": [blocked], "parked": 0, "failed": 0, "dormant": False}
 
     dispatched: list[dict[str, Any]] = []
     parked = 0

@@ -399,6 +399,77 @@ class ConsoleService(ConsoleQueryMixin):
             raise ConsoleError(error)
         return result
 
+    def recheck_review_round(
+        self, *, pr: int, actor: str = "operator", transport: str = "web"
+    ) -> dict[str, Any]:
+        """Queue an authoritative eligibility recheck through the shared dispatcher."""
+        if isinstance(pr, bool) or not isinstance(pr, int) or pr < 1:
+            raise ConsoleError("pr must be a positive pull request number")
+        from scripts import review_dispatcher
+
+        correlation_id = uuid.uuid4().hex
+        requested_at = utc_now_iso()
+        try:
+            event_path = review_dispatcher.emit_local_review_event(
+                review_dispatcher.default_events_dir(self.local_root),
+                pr=pr,
+                reason="cockpit_recheck",
+                activity_path=review_dispatcher.default_activity_path(self.local_root),
+            )
+            service_state = self.review_service.activate()
+            result = {
+                "ok": True,
+                "status": "queued",
+                "pr": pr,
+                "event_path": str(event_path),
+                "service": service_state,
+                "correlation_id": correlation_id,
+            }
+            outcome = "queued"
+            error = None
+        except Exception as exc:
+            error = str(exc)[:240]
+            result = {"ok": False, "status": "failed", "pr": pr, "reason": error, "correlation_id": correlation_id}
+            outcome = "failed"
+        self.store.enqueue(
+            command="review_round_recheck",
+            target_type="pull_request",
+            target_id=str(pr),
+            payload={"pr": pr, "requested_at": requested_at, "correlation_id": correlation_id, "outcome": outcome, **result},
+            actor=actor,
+            transport=transport,
+        )
+        if error:
+            raise ConsoleError(error)
+        return result
+
+    def reconcile_review_round(
+        self, *, pr: int, round_id: str, outcome: str, actor: str = "operator", transport: str = "web"
+    ) -> dict[str, Any]:
+        """Require an explicit operator finding before releasing an unclear round for retry."""
+        if isinstance(pr, bool) or not isinstance(pr, int) or pr < 1:
+            raise ConsoleError("pr must be a positive pull request number")
+        if outcome != "no_review":
+            raise ConsoleError("outcome must be no_review")
+        if not isinstance(round_id, str) or not round_id or len(round_id) > 240:
+            raise ConsoleError("round_id is invalid")
+        from scripts import review_dispatcher
+
+        try:
+            record = review_dispatcher.reconcile_review_round(self.local_root, round_id, pr_number=pr)
+        except ValueError as exc:
+            raise ConsoleError(str(exc)) from exc
+        correlation_id = uuid.uuid4().hex
+        self.store.enqueue(
+            command="review_round_reconcile",
+            target_type="pull_request",
+            target_id=str(pr),
+            payload={"pr": pr, "round_id": round_id, "outcome": outcome, "reconciled_at": record["last_verified_at"], "correlation_id": correlation_id, "status": record["status"]},
+            actor=actor,
+            transport=transport,
+        )
+        return {"ok": True, "status": record["status"], "pr": pr, "round_id": round_id, "correlation_id": correlation_id}
+
     def _effective_health(
         self,
         *,

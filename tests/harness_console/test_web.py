@@ -123,6 +123,28 @@ class ConsoleWebTests(unittest.TestCase):
         activate.assert_called_once_with(actor="web-operator", transport="web")
         self.assertEqual(json.loads(body)["status"], "starting")
 
+        with mock.patch.object(self.service, "recheck_review_round", return_value={"ok": True, "status": "queued", "pr": 560}) as recheck:
+            status, _, body = self._request(
+                "/api/review-recheck",
+                method="POST",
+                body=b'{"pr":560,"head":"untrusted"}',
+                headers={"Content-Type": "application/json", "Origin": self.base_url},
+            )
+        self.assertEqual(status, 200)
+        recheck.assert_called_once_with(pr=560, actor="web-operator", transport="web")
+        self.assertEqual(json.loads(body)["status"], "queued")
+
+        with mock.patch.object(self.service, "reconcile_review_round", return_value={"ok": True, "status": "reconciled_no_review"}) as reconcile:
+            status, _, body = self._request(
+                "/api/review-reconcile",
+                method="POST",
+                body=b'{"pr":560,"round_id":"560@head:success:new:","outcome":"no_review"}',
+                headers={"Content-Type": "application/json", "Origin": self.base_url},
+            )
+        self.assertEqual(status, 200)
+        reconcile.assert_called_once_with(pr=560, round_id="560@head:success:new:", outcome="no_review", actor="web-operator", transport="web")
+        self.assertEqual(json.loads(body)["status"], "reconciled_no_review")
+
     def test_csrf_host_origin_referer_and_content_type_guards(self) -> None:
         # 1. DNS rebinding Host header rejected.
         status, _, _ = self._request("/api/status", headers={"Host": "evil.example:9096"})

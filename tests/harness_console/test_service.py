@@ -88,6 +88,52 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(command["target_id"], "reviewer-service")
         self.assertEqual(command["payload"]["outcome"], "starting")
 
+    def test_review_recheck_emits_pr_only_event_and_records_receipt(self) -> None:
+        with patch.object(self.service.review_service, "activate", return_value={"operation_id": "op-2", "status": "starting"}):
+            result = self.service.recheck_review_round(pr=42)
+        self.assertEqual(result["status"], "queued")
+        event = json.loads(Path(result["event_path"]).read_text(encoding="utf-8"))
+        self.assertEqual(event["pr"], 42)
+        self.assertEqual(event["event"], "cockpit_recheck")
+        self.assertNotIn("head", event)
+        command = self.service.store.list_commands(limit=1)[0]
+        self.assertEqual(command["command"], "review_round_recheck")
+        self.assertEqual(command["target_id"], "42")
+        self.assertEqual(command["payload"]["outcome"], "queued")
+
+    def test_review_recheck_rejects_invalid_pr_number(self) -> None:
+        with self.assertRaisesRegex(ConsoleError, "positive"):
+            self.service.recheck_review_round(pr=0)
+        self.assertEqual(self.service.store.list_commands(limit=1), [])
+
+    def test_review_reconciliation_requires_pending_round_and_records_operator_action(self) -> None:
+        from scripts import review_dispatcher
+
+        round_entry = {"number": 42, "head": "abc123def456", "ci": "passed", "reason": "new"}
+        round_id = review_dispatcher.round_key(round_entry)
+        review_dispatcher.record_dispatch_state(
+            review_dispatcher.default_state_path(self.env.local_root), round_id,
+            {"pr": 42, "head": round_entry["head"], "status": "verification_pending", "failure_stage": "transport_timeout"},
+        )
+        result = self.service.reconcile_review_round(pr=42, round_id=round_id, outcome="no_review")
+        self.assertEqual(result["status"], "reconciled_no_review")
+        record = review_dispatcher.load_dispatch_state(review_dispatcher.default_state_path(self.env.local_root))[round_id]
+        self.assertEqual(record["reconciliation"]["outcome"], "no_review")
+        command = self.service.store.list_commands(limit=1)[0]
+        self.assertEqual(command["command"], "review_round_reconcile")
+        self.assertEqual(command["actor"], "operator")
+
+    def test_review_reconciliation_cannot_clear_a_verified_or_missing_round(self) -> None:
+        from scripts import review_dispatcher
+
+        path = review_dispatcher.default_state_path(self.env.local_root)
+        key = review_dispatcher.round_key({"number": 42, "head": "abc123def456", "ci": "passed", "reason": "new"})
+        review_dispatcher.record_dispatch_state(path, key, {"pr": 42, "status": "dispatched"})
+        with self.assertRaisesRegex(ConsoleError, "awaiting outcome"):
+            self.service.reconcile_review_round(pr=42, round_id=key, outcome="no_review")
+        with self.assertRaisesRegex(ConsoleError, "not found"):
+            self.service.reconcile_review_round(pr=42, round_id="missing", outcome="no_review")
+
     def test_overview_uses_unknown_quota_when_ledger_is_missing_and_does_not_probe(self) -> None:
         self.service.ledger_db = self.env.root / "missing-ledger.sqlite3"
         with patch("scripts.token_tracker.probe.probe_all_providers") as probe:

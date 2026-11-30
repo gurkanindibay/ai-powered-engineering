@@ -6,7 +6,9 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
+import unittest.mock
 import urllib.request
 
 from scripts import harness_coordinator as hc
@@ -277,7 +279,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(retried["dispatched"][0]["status"], "dispatched")
         self.assertEqual(retried["dispatched"][0]["model"], "claude-opus-5-5")
 
-    def test_legacy_exit_zero_error_dispatch_record_does_not_block_retry(self) -> None:
+    def test_unclear_prior_dispatch_requires_reconciliation_before_retry(self) -> None:
         key = rd.round_key({
             "number": 560,
             "head": "630ddac753b30eec35c5d36f23d615e76e1bac88",
@@ -292,10 +294,10 @@ class ReviewDispatcherTests(unittest.TestCase):
         })
         verification_calls = 0
 
-        def review_appears_after_retry(_number, _head):
+        def review_not_visible(_number, _head):
             nonlocal verification_calls
             verification_calls += 1
-            return verification_calls > 1
+            return False
 
         res = rd.process_review_events(
             repo="owner/repo",
@@ -305,10 +307,11 @@ class ReviewDispatcherTests(unittest.TestCase):
             launchers=self.launchers,
             live_probe=False,
             spawner=lambda argv, prompt: (0, "Review posted", ""),
-            review_verifier=review_appears_after_retry,
+            review_verifier=review_not_visible,
         )
-        self.assertEqual(res["dispatched"][0]["status"], "dispatched")
-        self.assertEqual(res["dispatched"][0]["model"], "claude-opus-5-5")
+        self.assertEqual(res["dispatched"][0]["status"], "verification_pending")
+        self.assertEqual(res["dispatched"][0]["failure_stage"], "review_verification")
+        self.assertEqual(verification_calls, 1)
 
     def test_review_is_not_dispatched_until_bot_posts_on_the_requested_head(self) -> None:
         calls: list[list[str]] = []
@@ -334,15 +337,15 @@ class ReviewDispatcherTests(unittest.TestCase):
             review_verifier=lambda _number, _head: False,
         )
         self.assertEqual(res["failed"], 1)
-        self.assertEqual(res["dispatched"][0]["status"], "failed")
-        self.assertEqual(len(calls), 5)
+        self.assertEqual(res["dispatched"][0]["status"], "verification_pending")
+        self.assertEqual(len(calls), 1)
         key = rd.round_key({
             "number": 560,
             "head": "630ddac753b30eec35c5d36f23d615e76e1bac88",
             "ci": "passed",
             "reason": "new",
         })
-        self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "failed")
+        self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "verification_pending")
 
     def test_event_parks_when_all_reviewers_exhausted(self) -> None:
         res = rd.process_review_events(
@@ -362,7 +365,9 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(res["parked"], 1)
         self.assertEqual(res["dispatched"][0]["status"], "parked_awaiting_quota")
-        self.assertFalse(rd.default_state_path(self.local).exists())
+        record = next(iter(rd.load_dispatch_state(rd.default_state_path(self.local)).values()))
+        self.assertEqual(record["failure_stage"], "provider_capacity")
+        self.assertIn("resume_after", record)
 
     def test_skips_red_ci_until_green_by_default(self) -> None:
         res = rd.process_review_events(
@@ -374,6 +379,56 @@ class ReviewDispatcherTests(unittest.TestCase):
             live_probe=False,
         )
         self.assertEqual(res["dispatched"][0]["status"], "waiting_green_ci")
+
+    def test_listener_and_one_shot_share_atomic_round_claim(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        calls: list[str] = []
+        barrier = threading.Barrier(3)
+        results: list[dict[str, object]] = []
+
+        def spawner(_argv, _prompt):
+            calls.append("launch")
+            return 0, "Review posted", ""
+
+        def dispatch():
+            barrier.wait()
+            results.append(rd.dispatch_review_round(
+                entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+                launchers=self.launchers, live_probe=False, spawner=spawner,
+                review_verifier=lambda _number, _head: True,
+            ))
+
+        workers = [threading.Thread(target=dispatch) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        barrier.wait()
+        for worker in workers:
+            worker.join(timeout=5)
+        self.assertTrue(all(not worker.is_alive() for worker in workers))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual({result["status"] for result in results}, {"dispatched", "already_dispatched"})
+
+    def test_draft_and_pending_ci_rechecks_are_blocked_before_provider_selection(self) -> None:
+        for is_draft, ci_status, expected in (
+            (True, "COMPLETED", "ineligible"),
+            (False, "IN_PROGRESS", "waiting_ci"),
+        ):
+            pr = {"number": 560, "title": "Example", "isDraft": is_draft,
+                  "headRefOid": "630ddac753b30eec35c5d36f23d615e76e1bac88",
+                  "updatedAt": "2026-11-29T00:00:00Z", "author": {"login": "author"},
+                  "statusCheckRollup": [{"__typename": "CheckRun", "status": ci_status,
+                                          "conclusion": "SUCCESS" if ci_status == "COMPLETED" else None}]}
+
+            def gh(args):
+                return json.dumps([pr]) if args[:2] == ["pr", "list"] else ""
+
+            with self.subTest(expected=expected):
+                res = rd.process_review_events(
+                    repo="owner/repo", local_root=self.local, gh=gh, registry=self.registry,
+                    launchers=self.launchers, live_probe=False, pr_number=560,
+                )
+                self.assertEqual(res["dispatched"][0]["status"], expected)
+                self.assertEqual(res["dispatched"][0]["failure_stage"], "eligibility")
 
     def test_local_http_and_dropbox_events_wake_listener(self) -> None:
         events_dir = rd.default_events_dir(self.local)
