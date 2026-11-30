@@ -25,6 +25,8 @@ differ only in whether a process is spawned.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+import fcntl
 import json
 import os
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
@@ -44,6 +46,7 @@ from .routing import (HarnessError, QuotaParkedError, canonical_provider, route,
 SCHEMA_VERSION = 1
 DEFAULT_LAUNCHERS = Path(__file__).resolve().parents[2] / "config" / "engineering-harness" / "launchers.json"
 MAX_HANDOVERS_FALLBACK = 3
+T3_ACCEPT_TIMEOUT_DEFAULT = 900  # seconds a t3 payload may stay queued before the fallback
 ESCALATION_THRESHOLD = 2  # 2+ handovers or 2+ failed repairs wakes the reviewer
 TRANSPORT_ORDER = ("t3", "copilot_cli", "cli")
 TRANSPORTS = (*TRANSPORT_ORDER, "pickup")
@@ -57,9 +60,10 @@ DIRTY_WORKTREE_PRESERVED = "dirty_worktree_preserved"
 STALE_LEASE = "stale_lease"
 T3_LEASE_EXPIRED = "t3_lease_expired"
 DISPATCH_FAILED = "dispatch_failed"
+T3_ACCEPT_TIMEOUT = "t3_accept_timeout"
 ESCALATION_REASONS = (INVALID_CHECKPOINT, THRASH, HANDOVER_CAP, NO_HEALTHY_PROVIDER,
                       NO_QUALIFIED_PROVIDER, DIRTY_WORKTREE_PRESERVED, STALE_LEASE,
-                      T3_LEASE_EXPIRED, DISPATCH_FAILED)
+                      T3_LEASE_EXPIRED, DISPATCH_FAILED, T3_ACCEPT_TIMEOUT)
 PLACEHOLDERS = ("{model}", "{prompt}", "{effort}")
 _RATE_LIMIT = re.compile(r"\b(429|rate[ _-]?limit|quota|usage limit|too many requests)\b", re.IGNORECASE)
 
@@ -420,6 +424,8 @@ class DispatchOptions:
     steering_notes: tuple[str, ...] = ()
     ledger: Path | None = None  # token ledger for a provider failure (default <root>/token_ledger.sqlite3)
     provider_failure_fn: Callable[..., dict] | None = None
+    claim_transfer: tuple[str, ...] | None = None  # issue_claim argv, run on t3-ack (deferred t3 transfer)
+    accept_timeout: int = T3_ACCEPT_TIMEOUT_DEFAULT
 
     def directories(self) -> dict[str, Path]:
         return {"dispatch": self.root / "dispatch", "pickup": self.root / "handovers" / "pickup",
@@ -540,6 +546,14 @@ def dispatch(decision: Decision, envelope: dict, options: DispatchOptions) -> di
                                 "accept": (f"python3 scripts/issue_claim.py accept {issue} "
                                            f"--harness {identity['harness']} --session "
                                            f"{identity['session']}")}}
+        queued = datetime.now(timezone.utc)
+        deadline = (queued + timedelta(seconds=options.accept_timeout)).isoformat()
+        payload.update(state="queued", queued_at=queued.isoformat(), accept_deadline=deadline,
+                       accept_timeout_seconds=options.accept_timeout,
+                       claim_transfer=list(options.claim_transfer) if options.claim_transfer else None)
+        payload["requires"]["ack"] = (f"python3 scripts/harness_coordinator.py t3-ack {handover_id} "
+                                      "--thread <child-thread-id>")
+        record.update(accept_deadline=deadline)
         path = directories["dispatch"] / "t3" / f"{handover_id}.json"
         if not options.dry_run:
             record["payload_path"] = str(_atomic_json(path, payload))
@@ -653,6 +667,175 @@ def _record_rate_limit(options: DispatchOptions, decision: Decision) -> dict:
         return fn(provider=provider, status="EXHAUSTED")
     except Exception as exc:  # recording must never hide the original failure
         return {"provider": provider, "error": str(exc)}
+
+
+# ------------------------------------------------------- t3 acceptance protocol
+
+
+T3_FALLBACK_ORDER = ("copilot_cli", "cli", "pickup")
+
+
+def t3_fallback_decision(signal: Signal, *, targets: Sequence[dict], health: dict | None = None
+                         ) -> tuple[Decision | None, list[str]]:
+    """Re-route an unacknowledged t3 payload with t3 excluded: headless CLI, else pickup.
+
+    Returns the first dispatch decision (or None) and the attempts for the escalation text.
+    The same handover is re-routed, so it does not count against the handover cap.
+    """
+    attempts: list[str] = []
+    for name in T3_FALLBACK_ORDER:
+        attempt = decide(signal, targets=targets, health=health, handover_count=0, transport=name)
+        attempts.append(f"{name}: {attempt.action}")
+        if attempt.action == "dispatch":
+            return attempt, attempts
+    return None, attempts
+
+
+def t3_accept_timeout(registry: dict | None) -> int:
+    """Seconds a t3 payload may stay `queued` (registry `coordinator.t3_accept_timeout_seconds`)."""
+    cfg = (registry or {}).get("coordinator")
+    value = cfg.get("t3_accept_timeout_seconds") if isinstance(cfg, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 \
+        else T3_ACCEPT_TIMEOUT_DEFAULT
+
+
+def _t3_path(root: Path | str, dispatch_id: str) -> Path:
+    return Path(root) / "dispatch" / "t3" / f"{slug(dispatch_id)}.json"
+
+
+@contextmanager
+def _t3_lock(root: Path | str, dispatch_id: str):
+    """Exclusive per-dispatch-id lock: ack and fallback never both pass their state check."""
+    path = _t3_path(root, dispatch_id).with_suffix(".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _read_json(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _parse_time(value: Any) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def t3_pending(root: Path | str, *, now: datetime | None = None) -> list[dict]:
+    """Queued t3 payloads, oldest first, with age and time left before the fallback."""
+    moment = now or datetime.now(timezone.utc)
+    found = []
+    for path in sorted((Path(root) / "dispatch" / "t3").glob("*.json")):
+        payload = _read_json(path)
+        if payload is None or payload.get("state", "queued") != "queued" or payload.get("dry_run"):
+            continue
+        queued = _parse_time(payload.get("queued_at") or payload.get("created_at"))
+        deadline = _parse_time(payload.get("accept_deadline"))
+        found.append({
+            "dispatch_id": payload.get("handover_id") or path.stem, "issue": payload.get("issue"),
+            "created_at": payload.get("created_at"),
+            "pr": payload.get("pr"), "path": str(path), "queued_at": payload.get("queued_at"),
+            "accept_deadline": payload.get("accept_deadline"),
+            "age_seconds": int((moment - queued).total_seconds()) if queued else None,
+            "seconds_to_fallback": int((deadline - moment).total_seconds()) if deadline else None,
+            "delegate_task": payload.get("delegate_task"),
+            "ack": (payload.get("requires") or {}).get("ack")})
+    return sorted(found, key=lambda item: item["queued_at"] or item["created_at"] or "")
+
+
+def t3_ack(root: Path | str, dispatch_id: str, thread: str, *,
+           transfer_fn: Callable[[list[str]], dict] | None = None,
+           now: datetime | None = None) -> dict:
+    """An orchestrator accepted the payload: transfer the deferred claim, mark it accepted.
+
+    Rejected unless the payload is still `queued`, so an ack after the timeout fallback
+    (or a second ack) can never produce a second worker for the same handover.
+    """
+    if not thread.strip():
+        raise CoordinatorError("t3-ack requires the child thread id from delegate_task")
+    with _t3_lock(root, dispatch_id):
+        path = _t3_path(root, dispatch_id)
+        payload = _read_json(path)
+        if payload is None:
+            raise CoordinatorError(f"no t3 payload for {dispatch_id}")
+        state = payload.get("state", "queued")
+        if state != "queued":
+            raise CoordinatorError(
+                f"t3 payload {dispatch_id} is {state}, not queued; "
+                + ("it was re-routed after the accept timeout, so task_cancel the child you started"
+                   if state == "fallback" else "it was already acknowledged"))
+        argv = payload.get("claim_transfer")
+        transfer: dict | None = None
+        if argv and transfer_fn is not None:
+            transfer = transfer_fn(list(argv))
+            if not transfer.get("ok"):
+                raise CoordinatorError(f"claim transfer failed for {dispatch_id}: "
+                                       f"{transfer.get('error') or transfer}")
+        moment = (now or datetime.now(timezone.utc)).isoformat()
+        payload.update(state="accepted", accepted_at=moment, thread_id=thread, transfer=transfer)
+        _atomic_json(path, payload)
+        state_path = Path(root) / "coordinator" / "dispatched" / f"{slug(dispatch_id)}.json"
+        record = _read_json(state_path)
+        if record is not None and record.get("transport") == "t3":
+            record.update(status="accepted", accepted_at=moment, thread_id=thread)
+            _atomic_json(state_path, record)
+        return {"dispatch_id": dispatch_id, "state": "accepted", "thread_id": thread,
+                "accepted_at": moment, "transfer": transfer}
+
+
+def t3_expired(root: Path | str, *, now: datetime | None = None) -> list[dict]:
+    """Queued payloads past their accept deadline (the fallback candidates)."""
+    return [item for item in t3_pending(root, now=now)
+            if item["seconds_to_fallback"] is not None and item["seconds_to_fallback"] <= 0]
+
+
+def t3_mark_state(root: Path | str, dispatch_id: str, state: str) -> None:
+    """Close a queued payload in a terminal state other than accepted/fallback."""
+    with _t3_lock(root, dispatch_id):
+        path = _t3_path(root, dispatch_id)
+        payload = _read_json(path)
+        if payload is not None and payload.get("state", "queued") == "queued":
+            payload["state"] = state
+            _atomic_json(path, payload)
+
+
+def t3_extend_deadline(root: Path | str, dispatch_id: str, seconds: int, *,
+                       now: datetime | None = None) -> bool:
+    """Push the accept deadline out, touching only that field and only while still queued."""
+    with _t3_lock(root, dispatch_id):
+        path = _t3_path(root, dispatch_id)
+        payload = _read_json(path)
+        if payload is None or payload.get("state", "queued") != "queued":
+            return False
+        payload["accept_deadline"] = ((now or datetime.now(timezone.utc))
+                                      + timedelta(seconds=seconds)).isoformat()
+        _atomic_json(path, payload)
+        return True
+
+
+def t3_mark_fallback(root: Path | str, dispatch_id: str, *, to: str | None = None,
+                     now: datetime | None = None) -> dict:
+    """Close a queued payload before re-routing it, so a late ack is rejected."""
+    with _t3_lock(root, dispatch_id):
+        path = _t3_path(root, dispatch_id)
+        payload = _read_json(path)
+        if payload is None or payload.get("state", "queued") != "queued":
+            raise CoordinatorError(f"t3 payload {dispatch_id} is not queued")
+        payload.update(state="fallback", fallback_at=(now or datetime.now(timezone.utc)).isoformat(),
+                       fallback_to=to)
+        _atomic_json(path, payload)
+        return payload
 
 
 def _capture_failure(options: DispatchOptions, decision: Decision, envelope: dict, reason: str) -> dict:
@@ -870,6 +1053,11 @@ def evaluate_case(case: dict, registry: dict | None = None) -> dict:
                       handover_count=int(case.get("handover_count", 0)),
                       transport=case.get("transport", "auto"),
                       available_t3=set(case["available_t3"]) if case.get("available_t3") is not None else None)
+    attempts: list[str] = []
+    if case.get("t3_timeout") and decision.transport == "t3":
+        # The payload stayed queued past t3_accept_timeout: route again without t3.
+        fallback, attempts = t3_fallback_decision(signal, targets=targets, health=case.get("health"))
+        decision = fallback or Decision("park", T3_ACCEPT_TIMEOUT, "; ".join(attempts))
     expect = case.get("expect") or {}
     actual = {"action": decision.action, "transport": decision.transport,
               "provider": (decision.target or {}).get("provider"),
@@ -879,7 +1067,10 @@ def evaluate_case(case: dict, registry: dict | None = None) -> dict:
               "escalation": (decision.escalation or {}).get("reason"),
               "resume_after": decision.resume_after,
               "handover_count": decision.handover_count,
-              "excluded_providers": list(decision.excluded_providers)}
+              "excluded_providers": list(decision.excluded_providers),
+              "claim_transfer": ("deferred" if decision.transport == "t3" else "immediate")
+              if decision.action == "dispatch" else None,
+              "fallback_attempts": attempts}
     mismatches = {key: {"expected": value, "actual": actual.get(key)}
                   for key, value in expect.items() if actual.get(key) != value}
     return {"id": case["id"], "ok": not mismatches, "mismatches": mismatches,

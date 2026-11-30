@@ -47,6 +47,7 @@ Inside T3 Code, role agents run as T3 children on separate models chosen by the 
 3. Loop until the status is terminal:
    - `--json t3-dispatch RUN_ID --catalog catalog.json`. If it returns `delegate_task`, call `delegate_task` with exactly those arguments. Do not change the target, add context or rewrite the prompt.
    - Write the child's final message verbatim to a file and run `--json t3-submit RUN_ID ATTEMPT_ID --output FILE`.
+   - Coordinator handover payloads (`python3 scripts/harness_coordinator.py t3-pending --json`, files under `.agents/local/dispatch/t3/`) are a different queue: after `delegate_task` succeeds for one, you MUST run `python3 scripts/harness_coordinator.py t3-ack <dispatch-id> --thread <child-thread-id>`. The ack moves the issue claim to the child; without it the coordinator re-routes the handover to a headless CLI or a pickup brief after `t3_accept_timeout` (15 min), and a late ack is rejected. The child already exists by then, so when `t3-ack` is rejected or fails (including a failed claim transfer), `task_cancel` the child you just started.
    - A `status` without `delegate_task` is the post-gate result: continue on `QUEUED`/`REPAIRING`, stop on `READY_FOR_REVIEW`, `BLOCKED`, `CANCELLED`, `TIMED_OUT`.
 4. If a child times out, errors or asks a question, do not answer for it. `cancel` the run, `task_cancel` the child and report to the user.
 

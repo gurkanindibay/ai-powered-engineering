@@ -241,7 +241,8 @@ def execute(signal: coordinator.Signal, envelope: dict, path: Path | None,
         incoming_harness=args.to_harness, incoming_session=args.to_session,
         spawn_timeout=args.spawn_timeout,
         ledger=Path(args.ledger).resolve() if getattr(args, "ledger", None) else None,
-        steering_notes=tuple(getattr(args, "_steering_notes", ()) or ()))
+        steering_notes=tuple(getattr(args, "_steering_notes", ()) or ()),
+        accept_timeout=coordinator.t3_accept_timeout(getattr(args, "_registry", None)))
     record: dict[str, Any] = {"decision": decision.to_dict(),
                               "envelope_path": str(path) if path else None}
     if decision.action == "park":
@@ -256,12 +257,18 @@ def execute(signal: coordinator.Signal, envelope: dict, path: Path | None,
             record["incoming_worktree"] = str(options.worktree)
         # Transfer before creating a worktree: a failed transfer must not leave a
         # coordinator-owned worktree behind for the retry to trip over.
-        if not args.dry_run and not args.no_transfer:
-            transfer_args = ["transfer", str(signal.issue), "--harness", signal.from_harness,
-                             "--session", signal.from_session, "--to-harness", identity["harness"],
-                             "--to-session", identity["session"], "--to-model", identity["model"]]
-            if signal.pr:
-                transfer_args += ["--pr", str(signal.pr)]
+        transfer_args = ["transfer", str(signal.issue), "--harness", signal.from_harness,
+                         "--session", signal.from_session, "--to-harness", identity["harness"],
+                         "--to-session", identity["session"], "--to-model", identity["model"]]
+        if signal.pr:
+            transfer_args += ["--pr", str(signal.pr)]
+        if decision.transport == "t3":
+            # Nobody works on a t3 payload until an orchestrator acknowledges it, so the
+            # claim moves on `t3-ack` (the payload carries the argv), not now.
+            if not args.no_transfer:
+                options.claim_transfer = tuple(transfer_args)
+                record["transfer"] = {"ok": True, "deferred": "t3-ack"}
+        elif not args.dry_run and not args.no_transfer:
             transferred = run_issue_claim(transfer_args, repo)
             record["transfer"] = transferred
             if not transferred.get("ok"):
@@ -568,6 +575,94 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
     return actions
 
 
+def fallback_t3(item: dict, *, args: argparse.Namespace, local: Path, repo: Path, registry: dict,
+                launchers: dict, health: dict | None, catalog: dict | None) -> dict:
+    """Re-route a t3 payload nobody acknowledged in time (no t3, so cli else pickup).
+
+    The payload is closed (`fallback`) before the new dispatch runs, so a late `t3-ack`
+    is rejected and the handover is never worked twice. The claim never left the
+    outgoing identity (deferred transfer), so the normal transfer applies to the new target.
+    """
+    from scripts import handover as handover_tool
+    from scripts.engineering_harness.routing import canonical_provider
+
+    dispatch_id = str(item["dispatch_id"])
+    payload = json.loads(Path(item["path"]).read_text(encoding="utf-8"))
+    envelope, errors = handover_tool.validate_file(Path(payload.get("envelope_path", "")))
+    if envelope is None or errors:
+        detail = (f"t3 payload {dispatch_id} was not accepted in time but its handover envelope no longer "
+                  f"validates ({'; '.join(errors) or 'unreadable'}), so it cannot be re-routed. "
+                  "The payload is closed; a human must supply a valid checkpoint.")
+        escalation = coordinator.escalation(coordinator.INVALID_CHECKPOINT, detail,
+                                            issue=payload.get("issue"), pr=payload.get("pr"),
+                                            handover_id=dispatch_id)
+        if not args.dry_run:
+            coordinator.write_escalation(local, escalation, key=f"{dispatch_id}-t3-timeout")
+            coordinator.t3_mark_state(local, dispatch_id, "invalid")
+        return {"envelope": dispatch_id, "status": "t3_fallback_invalid", "errors": errors,
+                "escalation": escalation}
+    signal = pending_signal(envelope)
+    targets = coordinator.targets_from_registry(registry, catalog, health, launchers)
+    decision, attempts = coordinator.t3_fallback_decision(signal, targets=targets, health=health)
+    timeout = int(payload.get("accept_timeout_seconds") or coordinator.t3_accept_timeout(registry))
+    minutes = round(timeout / 60)
+    if decision is None:
+        detail = (f"t3 payload {dispatch_id} for #{signal.issue} was not accepted within {minutes} min "
+                  f"and no fallback transport could take it ({'; '.join(attempts)}). It stays queued.")
+        escalation = coordinator.escalation(coordinator.T3_ACCEPT_TIMEOUT, detail, issue=signal.issue,
+                                            pr=signal.pr, handover_id=dispatch_id)
+        if not args.dry_run:
+            coordinator.write_escalation(local, escalation, key=f"{dispatch_id}-t3-timeout")
+            coordinator.t3_extend_deadline(local, dispatch_id, timeout)
+        return {"envelope": dispatch_id, "status": "t3_fallback_parked", "escalation": escalation}
+    if args.dry_run:
+        return {"envelope": dispatch_id, "status": "t3_fallback_dry_run", "transport": decision.transport}
+    coordinator.t3_mark_fallback(local, dispatch_id, to=decision.transport)
+    try:
+        record = execute(signal, envelope, Path(payload["envelope_path"]), decision, args, local, repo)
+    except Exception as exc:
+        failure = coordinator.escalation(
+            coordinator.DISPATCH_FAILED,
+            f"t3 payload {dispatch_id} for #{signal.issue} was closed as fallback, but the "
+            f"{decision.transport} re-dispatch raised: {exc}. Nothing is working on the handover; "
+            "re-run it with a working transport.", issue=signal.issue, pr=signal.pr,
+            handover_id=dispatch_id)
+        coordinator.write_escalation(local, failure, key=f"{dispatch_id}-t3-timeout")
+        raise
+    detail = (f"t3 payload {dispatch_id} for #{signal.issue} was not accepted by a T3 orchestrator within "
+              f"{minutes} min, so it was re-routed. Attempts: t3 (queued, unacknowledged); "
+              f"{decision.transport} ({canonical_provider(decision.target or {})}) -> "
+              f"{record.get('status')}. A late `t3-ack` is rejected.")
+    escalation = coordinator.escalation(coordinator.T3_ACCEPT_TIMEOUT, detail, issue=signal.issue,
+                                        pr=signal.pr, handover_id=dispatch_id)
+    coordinator.write_escalation(local, escalation, key=f"{dispatch_id}-t3-timeout")
+    record.update(status="t3_fallback", fallback_transport=decision.transport, escalation=escalation)
+    return record
+
+
+def cmd_t3_pending(args: argparse.Namespace) -> int:
+    local = local_root(args.state_root)
+    pending = coordinator.t3_pending(local)
+    if args.json:
+        print(json.dumps({"count": len(pending), "pending": pending}, indent=2, sort_keys=True))
+        return 0
+    if not pending:
+        print("No queued t3 payloads.")
+    for item in pending:
+        print(f"{item['dispatch_id']} #{item['issue']} age {item['age_seconds']}s, "
+              f"fallback in {item['seconds_to_fallback']}s\n  {item['path']}")
+    return 0
+
+
+def cmd_t3_ack(args: argparse.Namespace) -> int:
+    local = local_root(args.state_root)
+    result = coordinator.t3_ack(local, args.dispatch_id, args.thread,
+                                transfer_fn=lambda argv: run_issue_claim(argv, Path(args.repo).resolve()))
+    print(json.dumps(result, indent=2, sort_keys=True) if args.json
+          else f"{args.dispatch_id}: accepted by thread {args.thread}")
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     """The 0-token daemon loop: watchdog pass, then dispatch pending checkpoints."""
     from scripts import handover as handover_tool
@@ -577,6 +672,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     catalog = load_catalog(args)
     registry = coordinator.load_registry(Path(args.registry))
     launchers = coordinator.load_launchers(Path(args.launchers))
+    args._registry = registry
     passes = 1 if args.once else (args.passes or 0)
     completed = 0
     escalated = 0
@@ -630,6 +726,14 @@ def cmd_serve(args: argparse.Namespace) -> int:
                 count_escalations = 1
             handled.append(record)
             escalated += count_escalations
+        for item in coordinator.t3_expired(local):
+            try:
+                record = fallback_t3(item, args=args, local=local, repo=repo, registry=registry,
+                                     launchers=launchers, health=health, catalog=catalog)
+            except (coordinator.CoordinatorError, HarnessError, leases.LeaseError, OSError) as exc:
+                record = {"envelope": item["dispatch_id"], "status": "error", "error": str(exc)}
+            handled.append(record)
+            escalated += int(record["status"] in ("t3_fallback", "t3_fallback_parked", "t3_fallback_invalid", "error"))
         _ack_console_commands(local, dry_run=args.dry_run)
         if args.json:
             print(json.dumps({"schema_version": 1, "pass": completed, "recover": report,
@@ -1027,6 +1131,17 @@ def build_parser() -> argparse.ArgumentParser:
     ho.add_argument("--ledger")
     ho.add_argument("--spawn-timeout", type=int, default=1800)
     ho.set_defaults(func=handover)
+
+    tp = sub.add_parser("t3-pending", help="list queued t3 payloads waiting for an orchestrator")
+    common(tp, defaults=False)
+    tp.set_defaults(func=cmd_t3_pending)
+
+    ta = sub.add_parser("t3-ack", help="acknowledge a t3 payload after delegate_task (moves the claim)")
+    common(ta, defaults=False)
+    ta.add_argument("dispatch_id")
+    ta.add_argument("--thread", required=True, help="child thread id returned by delegate_task")
+    ta.add_argument("--repo", default=".")
+    ta.set_defaults(func=cmd_t3_ack)
 
     rc = sub.add_parser("recover", help="watchdog: snapshot expired workers, never delete work")
     common(rc)
