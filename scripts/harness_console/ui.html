@@ -99,6 +99,12 @@
   <main>
     <div class="status-banner" id="action-status"></div>
 
+    <section class="grid-2">
+      <section class="card"><h2>Needs attention</h2><div id="attention-body" class="meta">Loading...</div></section>
+      <section class="card"><h2>Review dispatch</h2><div id="review-body" class="meta">Loading...</div></section>
+    </section>
+    <section class="card"><h2>Provider quota</h2><div id="quota-body" class="meta">Loading...</div></section>
+
     <section>
       <div class="strip" id="provider-strip"></div>
     </section>
@@ -198,8 +204,24 @@
     }
 
     async function refreshAll() {
-      const res = await fetch('/api/status');
+      const [res, overviewRes] = await Promise.all([fetch('/api/status'), fetch('/api/overview')]);
       const data = await res.json();
+      const overview = await overviewRes.json();
+      const sections = overview.sections || {};
+      const attention = sections.needs_attention || {};
+      document.getElementById('attention-body').innerHTML =
+        (attention.error ? '<p>Error: ' + esc(attention.error) + '</p>' : '') +
+        ((attention.items || []).map(i => '<p><strong>' + esc(i.title) + '</strong> — ' + esc(i.next_action) + '</p>').join('') || '<p>No items need attention.</p>') +
+        '<small>Source: ' + esc(attention.source || 'unknown') + ' · ' + esc(attention.observed_at || 'unknown') + '</small>';
+      const review = sections.review_dispatch || {};
+      document.getElementById('review-body').innerHTML =
+        '<p>Listener: <strong>' + esc((review.listener || {}).state || 'unknown') + '</strong> — ' + esc((review.listener || {}).reason || '') + '</p>' +
+        ((review.rounds || []).map(r => '<p>PR #' + esc(r.pr || r.number || '?') + ' · ' + esc(r.status || 'waiting') + ' · ' + esc(r.head || '') + '</p>').join('') || '<p>No stored review rounds.</p>') +
+        '<small>Source: ' + esc(review.source || 'unknown') + ' · ' + esc(review.observed_at || 'unknown') + (review.error ? ' · Error: ' + esc(review.error) : '') + '</small>';
+      const quota = sections.provider_quota || {};
+      document.getElementById('quota-body').innerHTML =
+        Object.entries(quota.providers || {}).map(([name, info]) => '<p><strong>' + esc(name.toUpperCase()) + '</strong> · ' + esc(info.status || 'unknown') + ' · ' + (info.utilization_pct == null ? 'usage unknown' : esc(info.utilization_pct) + '%') + ' · ' + esc(info.evidence_type || 'unknown') + ' · ' + esc(info.observed_at || 'no observation') + '</p>').join('') +
+        '<small>Source: ' + esc(quota.source || 'unknown') + ' · ' + esc(quota.observed_at || 'unknown') + (quota.error ? ' · Error: ' + esc(quota.error) : '') + '</small>';
       document.getElementById('header-meta').textContent =
         'Checked: ' + data.checked_at + ' | Overall Health: ' + data.provider_health.status +
         ' | Active Pauses: ' + data.controls.pauses.length;

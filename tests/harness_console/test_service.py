@@ -40,6 +40,17 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(relaxed["deepseek_overflow"]["status"], "HEALTHY")
         self.assertGreaterEqual(len(relaxed["t3_instances"]), 1)
 
+    def test_overview_uses_unknown_quota_when_ledger_is_missing_and_does_not_probe(self) -> None:
+        self.service.ledger_db = self.env.root / "missing-ledger.sqlite3"
+        overview = self.service.cockpit_overview()
+        quota = overview["sections"]["provider_quota"]
+        self.assertIsNone(quota["error"])
+        self.assertEqual(quota["providers"]["claude"]["status"], "UNKNOWN")
+        self.assertIsNone(quota["providers"]["claude"]["utilization_pct"])
+        self.assertEqual(quota["providers"]["claude"]["evidence_type"], "none")
+        self.assertEqual(quota["deepseek_overflow"]["status"], "UNKNOWN")
+        self.assertIsNone(quota["deepseek_overflow"]["spent_usd"])
+
     def test_active_board_correlates_reservations_leases_and_handovers(self) -> None:
         board = self.service.active_board(issue=550)
         self.assertEqual(len(board["items"]), 1)
