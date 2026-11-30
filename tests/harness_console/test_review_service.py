@@ -33,6 +33,15 @@ class ReviewServiceManagerTests(unittest.TestCase):
         self.assertEqual(len({result["operation_id"] for result in results}), 1)
         self.assertEqual(sum(bool(result.get("already_running")) for result in results), 7)
 
+    def test_command_does_not_pass_filesystem_path_as_repo_and_runs_in_repo_root(self) -> None:
+        command = self.manager._build_command()
+        self.assertNotIn("--repo", command)
+        self.assertNotIn(str(self.manager.repo_root), command[2:])
+        process = type("Process", (), {"pid": os.getpid()})()
+        with patch("scripts.harness_console.review_service.subprocess.Popen", return_value=process) as popen:
+            self.manager.activate()
+        self.assertEqual(Path(popen.call_args.kwargs["cwd"]), self.manager.repo_root)
+
     def test_status_reports_active_only_with_live_process_identity(self) -> None:
         state_path = self.manager.state_path
         state_path.parent.mkdir(parents=True)

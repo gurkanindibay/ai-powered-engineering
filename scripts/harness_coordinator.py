@@ -718,6 +718,11 @@ def cmd_review_serve(args: argparse.Namespace) -> int:
         if not args.once:
             service_state_path = Path(args.service_state) if args.service_state else local / "review_service_state.json"
             service_lock_path = Path(args.service_lock) if args.service_lock else local / "review_service.lock"
+        if args.repo and Path(args.repo).is_dir():
+            raise coordinator.CoordinatorError(
+                f"--repo must be a GitHub OWNER/REPO slug, not a directory ({args.repo}); "
+                "omit it to resolve the slug from the current checkout"
+            )
         repo = args.repo or repo_slug()
         registry = coordinator.load_registry(Path(args.registry))
         launchers = coordinator.load_launchers(Path(args.launchers))

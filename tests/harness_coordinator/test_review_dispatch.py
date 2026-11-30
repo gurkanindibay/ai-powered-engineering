@@ -568,6 +568,11 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(args.source, "webhook")
         self.assertEqual(args.recheck, 60.0)
 
+    def test_review_serve_rejects_directory_as_repo(self) -> None:
+        args = hc.build_parser().parse_args(["review-serve", "--repo", str(self.local), "--once"])
+        with self.assertRaisesRegex(hc.coordinator.CoordinatorError, "OWNER/REPO"):
+            hc.cmd_review_serve(args)
+
     def test_serve_stops_after_inactivity_and_resumes_on_activate(self) -> None:
         from datetime import datetime, timedelta, timezone
         from scripts.token_tracker.probe import touch_probe_activity
