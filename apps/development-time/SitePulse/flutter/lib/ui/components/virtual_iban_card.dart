@@ -26,10 +26,12 @@ class VirtualIbanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.spaceBetween,
+            runSpacing: AppSpacing.sm,
             children: [
-              Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -63,7 +65,7 @@ class VirtualIbanCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                ])),
+                ]),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(

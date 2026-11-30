@@ -199,30 +199,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     final session = widget.controller.userSession;
     final initial = session.fullName.trim().isEmpty ? '?' : session.fullName.trim().substring(0, 1).toUpperCase();
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    final logo = Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: AppColors.accentCyan.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: const Icon(Icons.domain_rounded, color: AppColors.accentCyan, size: 20),
+    );
     return AppBar(
       titleSpacing: AppSpacing.lg,
       title: Row(
         children: [
-          ExcludeSemantics(
-            child: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppColors.accentCyan.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(10),
+          if (largeText && session.role == UserRole.siteManager && session.siteName.isNotEmpty)
+            Tooltip(
+              message: session.siteName,
+              child: Semantics(
+                label: 'SitePulse. ${session.siteName}',
+                child: logo,
               ),
-              child: const Icon(Icons.domain_rounded, color: AppColors.accentCyan, size: 20),
+            )
+          else
+            ExcludeSemantics(child: logo),
+          if (!largeText) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              'SitePulse',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                letterSpacing: -0.5,
+                color: AppColors.textPrimary(context),
+              ),
             ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Text(
-            'SitePulse',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-              letterSpacing: -0.5,
-              color: AppColors.textPrimary(context),
-            ),
-          ),
+          ],
           const SizedBox(width: AppSpacing.sm),
           Flexible(
             child: Container(
@@ -240,7 +251,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          if (session.role == UserRole.siteManager && session.siteName.isNotEmpty) ...[
+          if (!largeText && session.role == UserRole.siteManager && session.siteName.isNotEmpty) ...[
             const SizedBox(width: 6),
             Flexible(
               child: Tooltip(

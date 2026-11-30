@@ -34,7 +34,6 @@ import '../../domain/services/person_directory_api.dart';
 import '../../domain/services/person_directory_repository.dart';
 import 'sp_person_field.dart';
 import '../../domain/repositories/person_repository.dart';
-import 'person_profile_page.dart';
 import '../design_system/sp_filter_chip.dart';
 import '../design_system/sp_semantics.dart';
 import '../design_system/sp_tone.dart';
@@ -335,18 +334,34 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
                 ),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: testId('module_unit_sort', DropdownButton<String>(
+                  child: Semantics(
+                    label: _sortMode == 'unit'
+                        ? AppStrings.sortByUnitAscending
+                        : AppStrings.sortByUnitDescending,
+                    child: testId('module_unit_sort', DropdownButton<String>(
                     key: const Key('module_unit_sort'),
                     value: _sortMode,
                     isDense: true,
+                    selectedItemBuilder: (context) {
+                      return const ['unit', 'reverse'].map((mode) {
+                        final label = mode == 'unit'
+                            ? AppStrings.sortByUnitAscendingShort
+                            : AppStrings.sortByUnitDescendingShort;
+                        return Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(label),
+                        );
+                      }).toList();
+                    },
                     items: const [
-                      DropdownMenuItem(value: 'unit', child: Text('Blok ve daire no')),
-                      DropdownMenuItem(value: 'reverse', child: Text('Blok ve daire no (ters)')),
+                      DropdownMenuItem(value: 'unit', child: Text(AppStrings.sortByUnitAscending)),
+                      DropdownMenuItem(value: 'reverse', child: Text(AppStrings.sortByUnitDescending)),
                     ],
                     onChanged: (value) {
                       if (value != null) setState(() => _sortModeState.value = value);
                     },
-                  )),
+                    )),
+                  ),
                 ),
               ],
             ),

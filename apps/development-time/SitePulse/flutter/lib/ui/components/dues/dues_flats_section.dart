@@ -319,54 +319,54 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               : AppColors.accentRed.withValues(alpha: 0.3),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runAlignment: WrapAlignment.spaceBetween,
+        runSpacing: AppSpacing.xs,
         children: [
-          Flexible(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              runSpacing: 4,
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: flat.isPaid
-                        ? AppColors.accentGreen.withValues(alpha: 0.15)
-                        : AppColors.accentRed.withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    flat.isPaid ? Icons.check : Icons.priority_high,
-                    color: flat.isPaid
-                        ? AppColors.accentGreen
-                        : AppColors.accentRed,
-                    size: 20,
-                  ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 4,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: flat.isPaid
+                      ? AppColors.accentGreen.withValues(alpha: 0.15)
+                      : AppColors.accentRed.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      flat.flatDesc,
-                      style: TextStyle(
-                        color: AppColors.textPrimary(context),
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      flat.residentName,
-                      style: TextStyle(
-                        color: AppColors.textSecondary(context),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                child: Icon(
+                  flat.isPaid ? Icons.check : Icons.priority_high,
+                  color: flat.isPaid
+                      ? AppColors.accentGreen
+                      : AppColors.accentRed,
+                  size: 20,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    flat.flatDesc,
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    flat.residentName,
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -428,8 +428,9 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                         color: AppColors.accentGreen.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpacing.xs,
                         children: [
                           Icon(
                             Icons.add,
@@ -464,8 +465,9 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                       ),
                     );
                   },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.xs,
                     children: [
                       Icon(
                         Icons.person_search,

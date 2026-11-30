@@ -49,6 +49,7 @@ class _SpDirectoryScaffoldState<T> extends State<SpDirectoryScaffold<T>>
   final RestorableInt _page = RestorableInt(0);
   late final RestorableInt _pageSize;
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _headerKey = GlobalKey();
 
   @override
   void initState() {
@@ -146,10 +147,66 @@ class _SpDirectoryScaffoldState<T> extends State<SpDirectoryScaffold<T>>
         : widget.items.sublist(start, end);
     final pageCount = total == 0 ? 0 : (total + pageSize - 1) ~/ pageSize;
 
+    final compact =
+        MediaQuery.sizeOf(context).height < 700 ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    if (compact) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListView.builder(
+              key: PageStorageKey<String>('${widget.restorationId}-compact'),
+              restorationId: '${widget.restorationId}_compact',
+              controller: _scrollController,
+              itemCount: pageItems.isEmpty ? 3 : pageItems.length + 2,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return KeyedSubtree(key: _headerKey, child: widget.header);
+                }
+                if (index == 1) {
+                  return const SizedBox(height: AppSpacing.md);
+                }
+                if (pageItems.isEmpty) {
+                  return widget.loading
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            semanticsLabel: 'Yükleniyor',
+                          ),
+                        )
+                      : widget.emptyState;
+                }
+                final itemIndex = index - 2;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: widget.itemBuilder(
+                    context,
+                    pageItems[itemIndex],
+                    start + itemIndex,
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _DirectoryPager(
+            start: total == 0 ? 0 : start + 1,
+            end: end,
+            total: total,
+            page: page,
+            pageCount: pageCount,
+            pageSize: pageSize,
+            resultLabel: widget.resultLabel,
+            onPageSizeChanged: _changePageSize,
+            onPageChanged: _changePage,
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        widget.header,
+        KeyedSubtree(key: _headerKey, child: widget.header),
         const SizedBox(height: AppSpacing.md),
         Expanded(
           child: total == 0
@@ -224,21 +281,35 @@ class _DirectoryPager extends StatelessWidget {
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 520;
         final count = Text(label, style: Theme.of(context).textTheme.bodySmall);
-        final size = DropdownButton<int>(
-          value: pageSize,
-          isDense: true,
-          underline: const SizedBox.shrink(),
-          items: const [25, 50, 100]
-              .map(
-                (value) => DropdownMenuItem(
-                  value: value,
-                  child: Text('$value / sayfa'),
-                ),
-              )
-              .toList(),
-          onChanged: (value) {
-            if (value != null) onPageSizeChanged(value);
-          },
+        final size = SizedBox(
+          width: narrow ? 68 : 126,
+          child: DropdownButton<int>(
+            value: pageSize,
+            isDense: true,
+            isExpanded: true,
+            underline: const SizedBox.shrink(),
+            selectedItemBuilder: narrow
+                ? (context) => const [25, 50, 100]
+                      .map(
+                        (value) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text('$value'),
+                        ),
+                      )
+                      .toList()
+                : null,
+            items: const [25, 50, 100]
+                .map(
+                  (value) => DropdownMenuItem(
+                    value: value,
+                    child: Text('$value / sayfa'),
+                  ),
+                )
+                .toList(),
+            onChanged: (value) {
+              if (value != null) onPageSizeChanged(value);
+            },
+          ),
         );
         final previous = testId(
           'directory_previous_page_btn',
