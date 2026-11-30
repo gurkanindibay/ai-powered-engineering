@@ -247,13 +247,13 @@ def _coverage(epics: list[dict]) -> str:
         health = ("failing" if counts["failing"] else "not_specified" if not scenarios
                   else "verified" if counts["passing"] == len(scenarios)
                   else "not_automated" if counts["planned"] == len(scenarios) else "in_progress")
-        covered = sum(bool(story["scenarios"]) for story in epic["stories"])
+        covered = sum(bool(story.get("scenarios")) for story in epic.get("stories", []))
         rows += (f'<tr><td class="epic"><span class="epic-id">{esc(epic["id"])}</span> {esc(epic["title"])}</td>'
-                 f'<td class="num">{covered}/{len(epic["stories"])}</td>{cells(scenarios)}'
+                 f'<td class="num">{covered}/{len(epic.get("stories", []))}</td>{cells(scenarios)}'
                  f'<td><span class="health {health}"><span aria-hidden="true">{product.HEALTH_ICONS[health]}</span> '
                  f'{esc(product.HEALTH_LABELS[health])}</span></td></tr>')
     everything = [scenario for epic in epics for scenario in _scenarios(epic)]
-    stories = [story for epic in epics for story in epic["stories"]]
+    stories = [story for epic in epics for story in epic.get("stories", [])]
     legend = "".join(f'<span class="key"><i class="seg {state}"></i>{BAR_LABELS[state]}</span>'
                      for state in product.STATES)
     return (f'<section><h2>Acceptance coverage by epic</h2><p class="lede">Each bar is the epic\'s acceptance '
@@ -261,7 +261,7 @@ def _coverage(epics: list[dict]) -> str:
             f'<div class="scroll"><table class="epics"><thead><tr><th>Epic</th>'
             f'<th class="num">Stories with scenarios</th><th>Scenarios</th><th class="num">Passing</th><th>Health</th>'
             f'</tr></thead><tbody>{rows}</tbody><tfoot><tr><td class="epic"><b>All epics</b></td>'
-            f'<td class="num">{sum(bool(s["scenarios"]) for s in stories)}/{len(stories)}</td>{cells(everything)}'
+            f'<td class="num">{sum(bool(s.get("scenarios")) for s in stories)}/{len(stories)}</td>{cells(everything)}'
             f'<td></td></tr></tfoot></table></div></section>')
 
 
@@ -298,8 +298,8 @@ def _evidence(epics: list[dict]) -> str:
     blocks = []
     for epic in epics:
         stories = []
-        for story in epic["stories"]:
-            if not story["scenarios"]:
+        for story in epic.get("stories", []):
+            if not story.get("scenarios"):
                 continue
             caption = f'{story["id"]} scenario evidence'
             stories.append(
