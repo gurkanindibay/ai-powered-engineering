@@ -16,7 +16,10 @@ concurrency:
 
 jobs:
   publish-harness:
-    if: vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true'
+    if: >-
+      vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -121,17 +124,29 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        id: deployment
-        with:
-          artifact_name: github-pages-harness-${{ github.run_attempt }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Recheck the candidate against master before deployment
+        id: head
+        run: |
+          git fetch origin master
+          if [ "$(git rev-parse origin/master)" = "${{ github.event.workflow_run.head_sha }}" ]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            echo 'Skipping superseded Pages deployment.'
+          fi
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        if: steps.head.outputs.current == 'true'
+        id: deployment
+        with:
+          artifact_name: github-pages-harness-${{ github.run_attempt }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Verify the deployed harness report
+        if: steps.head.outputs.current == 'true'
         run: |
           python3 scripts/engineering_harness/harness_pages.py verify-remote \
             --url "${{ steps.deployment.outputs.page_url }}" \

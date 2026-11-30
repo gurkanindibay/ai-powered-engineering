@@ -130,14 +130,24 @@ def safe_report(raw: dict, catalogue: dict, evidence: dict, catalogue_path: Path
 def render_page(report: dict, history: list[dict], page: str) -> str:
     esc = lambda value: html.escape(str(value), quote=True)
     current = report
+    links = ('../../../', '../../', '../../history.html') if page == "detail" else ('../', './', 'history.html')
     if page == "history":
         content = "<h1>Engineering harness history</h1><table><thead><tr><th>Run</th><th>Status</th><th>SHA</th><th>Attempt</th></tr></thead><tbody>"
         content += "".join(f'<tr><td><a href="runs/{r["run_id"]}-{r["attempt"]}/">{esc(r["run_id"])}</a> · <a href="{WORKFLOW}{quote(str(r["run_id"]))}">Actions</a></td><td>{esc(r["status"])}</td><td><code>{esc(r["sha"][:12])}</code></td><td>{r["attempt"]}</td></tr>' for r in history)
         content += "</tbody></table>"
-        content += '<h2>Coverage and schema trend</h2><table><thead><tr><th>Run</th><th>Scenarios passing</th><th>Schema boundary</th></tr></thead><tbody>'
-        for item in history:
+        content += '<h2>Coverage and schema trend</h2><table><thead><tr><th>Run</th><th>Scenarios passing</th><th>Schema boundary</th><th>Catalogue hash</th><th>Evidence hash</th></tr></thead><tbody>'
+        for index, item in enumerate(history):
             statuses = [scenario["state"] for epic in item.get("epics", []) for story in epic.get("stories", []) for scenario in story.get("scenarios", [])]
-            content += f'<tr><td>{esc(item["run_id"])} · {item["attempt"]}</td><td>{statuses.count("passing")}/{len(statuses)}</td><td>report {item["report_schema"]}, catalogue {item["catalogue_schema"]}, evidence {item["evidence_schema"]}</td></tr>'
+            older = history[index + 1] if index + 1 < len(history) else None
+            catalogue_hash = item.get("catalogue_hash")
+            evidence_hash = item.get("evidence_hash")
+            catalogue_change = " <strong>changed</strong>" if older and catalogue_hash != older.get("catalogue_hash") else ""
+            evidence_change = " <strong>changed</strong>" if older and evidence_hash != older.get("evidence_hash") else ""
+            content += (f'<tr><td>{esc(item["run_id"])} · {item["attempt"]}</td>'
+                        f'<td>{statuses.count("passing")}/{len(statuses)}</td>'
+                        f'<td>report {esc(item["report_schema"])}, catalogue {esc(item["catalogue_schema"])}, evidence {esc(item["evidence_schema"])}</td>'
+                        f'<td><code>{esc((catalogue_hash or "unavailable")[:12])}</code>{catalogue_change}</td>'
+                        f'<td><code>{esc((evidence_hash or "unavailable")[:12])}</code>{evidence_change}</td></tr>')
         content += '</tbody></table>'
     else:
         actions = f'{WORKFLOW}{quote(current["run_id"])}'
@@ -145,7 +155,7 @@ def render_page(report: dict, history: list[dict], page: str) -> str:
                    f'Run <a href="{actions}">{esc(current["run_id"])} attempt {current["attempt"]}</a> · '
                    f'<code>{esc(current["sha"])}</code></p><p>Report schema {esc(current.get("report_schema", "Unavailable"))}; '
                    f'catalogue {esc(current.get("catalogue_schema", "Unavailable"))}; evidence schema {esc(current.get("evidence_schema", "Unavailable"))}. '
-                   f'<a href="history.html">History and trends</a></p>')
+                   f'<a href="{links[2]}">History and trends</a></p>')
         attention = [s for s in current.get("suites", []) if s["status"] not in {"passed", "skipped"} or s["completion"] != "complete"]
         scenario_attention = [scenario for epic in current.get("epics", []) for story in epic["stories"]
                               for scenario in story["scenarios"] if scenario["state"] not in {"passing", "planned"}]
@@ -172,8 +182,23 @@ def render_page(report: dict, history: list[dict], page: str) -> str:
         content += '<h2>Suite and gate inventory</h2><table><thead><tr><th>Type</th><th>Name</th><th>Status</th><th>Cases</th><th>Duration</th><th>Completion</th></tr></thead><tbody>'
         content += ''.join(f'<tr><td>{esc(s["kind"])}</td><td>{esc(s["name"])}</td><td>{esc(s["status"])}</td><td>{s["observed_count"]}/{s["expected_count"]}</td><td>{format(s["duration_seconds"], ".2f") + "s" if s["duration_seconds"] is not None else "Unavailable"}</td><td>{esc(s["completion"])}</td></tr>' for s in current.get("suites", []))
         content += '</tbody></table><h2>Trends</h2><p>Trend begins with the first structured run; changes in report, catalogue, or evidence schema are shown in each run record.</p>'
-    links = ('../../../', '../../', '../../history.html') if page == "detail" else ('../', './', 'history.html')
     return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Engineering harness status</title><style>body{{font:16px system-ui;max-width:1100px;margin:3rem auto;padding:0 1rem;color:#172033}}a{{color:#1459a6}}code{{overflow-wrap:anywhere}}table{{border-collapse:collapse;width:100%}}td,th{{padding:.6rem;text-align:left;border-bottom:1px solid #d8dee8}}section{{border-top:1px solid #d8dee8}}nav{{margin:1rem 0}}</style><nav><a href="{links[0]}">SitePulse product status</a> · <a href="{links[1]}">Latest harness report</a> · <a href="{links[2]}">History</a></nav><main>{content}</main></html>'''
+
+
+def ensure_product_navigation(site: Path) -> bool:
+    home = site / "index.html"
+    if not home.is_file():
+        return False
+    body = home.read_text(encoding="utf-8")
+    if 'href="harness/">Engineering harness status' in body:
+        return False
+    nav_link = '<nav><a href="harness/">Engineering harness status</a></nav>'
+    if re.search(r"<body[^>]*>", body, flags=re.I):
+        body = re.sub(r"<body[^>]*>", lambda match: match.group(0) + nav_link, body, count=1, flags=re.I)
+    else:
+        body = nav_link + body
+    home.write_text(body, encoding="utf-8")
+    return True
 
 
 def build(site: Path, report_path: Path, catalogue_path: Path, evidence_path: Path,
@@ -182,6 +207,7 @@ def build(site: Path, report_path: Path, catalogue_path: Path, evidence_path: Pa
     root = site / "harness"
     if root.is_symlink():
         raise ValueError("harness route must not be a symbolic link")
+    ensure_product_navigation(site)
     runs = root / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     history_path = root / "data" / "history.json"
@@ -200,6 +226,8 @@ def build(site: Path, report_path: Path, catalogue_path: Path, evidence_path: Pa
     supersedes_retry = bool(previous_latest and previous_latest.get("run_id") == report["run_id"]
                             and previous_latest.get("sha") == report["sha"]
                             and report["attempt"] > previous_latest.get("attempt", 0))
+    if supersedes_retry:
+        latest = report
     promote = not current_sha or report["sha"] == current_sha or supersedes_retry
     if current_sha and report["sha"] != current_sha and previous_latest and not supersedes_retry:
         latest = previous_latest
@@ -225,6 +253,7 @@ def record_missing(site: Path, run_id: str, attempt: int, sha: str, catalogue_pa
     root = site / "harness"
     if root.is_symlink():
         raise ValueError("harness route must not be a symbolic link")
+    ensure_product_navigation(site)
     history_path = root / "data" / "history.json"
     try:
         history = json.loads(history_path.read_text(encoding="utf-8"))
@@ -249,6 +278,8 @@ def record_missing(site: Path, run_id: str, attempt: int, sha: str, catalogue_pa
     previous_latest = load_json(latest_path) if latest_path.is_file() else None
     supersedes_retry = bool(previous_latest and previous_latest.get("run_id") == run_id
                             and previous_latest.get("sha") == sha and attempt > previous_latest.get("attempt", 0))
+    if supersedes_retry:
+        latest = row
     promote = not current_sha or sha == current_sha or supersedes_retry
     if current_sha and sha != current_sha and previous_latest and not supersedes_retry: latest = previous_latest
     latest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -263,7 +294,8 @@ def record_missing(site: Path, run_id: str, attempt: int, sha: str, catalogue_pa
     elif not (root / "index.html").exists():
         placeholder(site)
     (root / "history.html").write_text(render_page(latest, history, "history"), encoding="utf-8")
-    return {"run_id": run_id, "attempt": attempt, "sha": sha, "status": "missing evidence", "latest": key == (latest["run_id"], latest["attempt"])}
+    return {"run_id": run_id, "attempt": attempt, "sha": sha, "status": "missing evidence",
+            "latest": promote and key == (latest["run_id"], latest["attempt"])}
 
 
 def mark_master(site: Path, sha: str) -> dict:

@@ -72,6 +72,7 @@ class HarnessPagesTests(unittest.TestCase):
         self.assertIn('href="../../../"', detail)
         self.assertIn('href="../../">Latest harness report', detail)
         self.assertIn('href="../../history.html"', detail)
+        self.assertNotIn('href="history.html"', detail)
         latest = (self.site / "harness/index.html").read_text()
         self.assertIn("<th>Duration</th>", latest)
         inventory = latest.split("<h2>Suite and gate inventory</h2>", 1)[1].split("</table>", 1)[0]
@@ -98,6 +99,38 @@ class HarnessPagesTests(unittest.TestCase):
         self.assertTrue(result["latest"])
         self.assertEqual(latest["attempt"], 2)
         self.assertEqual(latest["sha"], "a" * 40)
+
+    def test_retry_remains_latest_when_history_contains_a_higher_run(self):
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path, "a" * 40)
+        history_path = self.site / "harness/data/history.json"
+        history = json.loads(history_path.read_text())
+        history.append({**history[0], "run_id": "999999999", "run_number": 999999999, "attempt": 1})
+        history_path.write_text(json.dumps(history))
+        report = json.loads(self.report_path.read_text())
+        report["run_attempt"] = 2
+        self.report_path.write_text(json.dumps(report))
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path, "d" * 40)
+        latest = json.loads((self.site / "harness/data/latest.json").read_text())
+        self.assertEqual((latest["run_id"], latest["attempt"]), ("123456789", 2))
+
+    def test_history_marks_catalogue_and_evidence_hash_changes(self):
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
+        report = json.loads(self.report_path.read_text())
+        report.update(run_id="123456790", tested_sha="d" * 40)
+        report["catalogue_version"]["catalog_sha256"] = "e" * 64
+        report["catalogue_version"]["evidence_sha256"] = "f" * 64
+        self.report_path.write_text(json.dumps(report))
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
+        history = (self.site / "harness/history.html").read_text()
+        self.assertIn("<th>Catalogue hash</th>", history)
+        self.assertIn("<th>Evidence hash</th>", history)
+        self.assertGreaterEqual(history.count("<strong>changed</strong>"), 2)
+
+    def test_legacy_product_home_gets_harness_navigation(self):
+        self.site.mkdir()
+        (self.site / "index.html").write_text("<!doctype html><html><body><h1>Legacy home</h1></body></html>")
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
+        self.assertIn('href="harness/">Engineering harness status', (self.site / "index.html").read_text())
 
     def test_both_pages_build_orders_preserve_harness_history(self):
         for order in (("product", "harness"), ("harness", "product")):
@@ -142,6 +175,11 @@ class HarnessPagesTests(unittest.TestCase):
         self.assertFalse((self.site / "harness/data/latest.json").exists())
         self.assertIn("No structured harness run has been published yet", (self.site / "harness/index.html").read_text())
         self.assertTrue((self.site / "harness/runs/123456789-1/index.html").is_file())
+
+    def test_stale_missing_report_is_not_reported_as_latest(self):
+        result = pages.record_missing(self.site, "123456789", 1, "a" * 40,
+                                      self.catalogue_path, self.evidence_path, "d" * 40)
+        self.assertFalse(result["latest"])
 
     def test_same_run_retry_replaces_attempt_and_history_sort_is_stable(self):
         pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)

@@ -635,7 +635,7 @@ def _render_dashboard(site: Path, current: dict | None) -> None:
 <title>SitePulse product status</title><style>body{{font:16px system-ui,sans-serif;max-width:900px;margin:3rem auto;padding:0 1rem;color:#172033}}a{{color:#1459a6}}.card{{padding:1rem;border:1px solid #d8dee8;border-radius:10px}}</style></head>
 <body><h1>SitePulse product status</h1><p>The safe historical coverage dashboard is being rebuilt from reviewed report data.</p>
 <section class="card"><h2>Latest CI run</h2><p>Run <a href="https://github.com/gurkanindibay/ai-powered-engineering/actions/runs/{run}">{run}</a></p>
-<p><a href="latest.html">Latest report</a> · <a href="history.html">All runs</a></p></section></body></html>\n""", encoding="utf-8")
+<p><a href="latest.html">Latest report</a> · <a href="history.html">All runs</a> · <a href="harness/">Engineering harness status</a></p></section></body></html>\n""", encoding="utf-8")
 
 
 def verify_local(site: Path, expected: dict) -> None:

@@ -628,8 +628,8 @@ Execution needs a digest-pinned bridge/toolchain image and operator policy. The 
 
 - **Executable:** `scripts/engineering_harness/harness_pages.py`
 - **Purpose:** Project validated harness CI artifacts into public-safe latest, history, and per-run Pages routes; escape catalogue and case labels, preserve run/attempt/SHA provenance, retain out-of-order evidence without promoting stale reports, and scan the complete staged site for private diagnostic markers.
-- **Usage:** `python3 scripts/engineering_harness/harness_pages.py build --site PATH --report PATH --catalogue PATH --evidence PATH [--current-sha SHA] [--json]`; use `record-missing`, `verify`, `verify-remote`, `mark-master`, and `placeholder` for missing-artifact handling, publication checks and lifecycle handling. All commands support `--help` and `--json`.
-- **Workflow:** `.github/workflows/sitepulse-ci.yml` publishes after the engineering harness workflow completes and rechecks the public routes and run identity.
+- **Usage:** `python3 scripts/engineering_harness/harness_pages.py build --site PATH --report PATH --catalogue PATH --evidence PATH [--current-sha SHA] [--json]`; use `record-missing`, `verify`, `verify-remote`, `verify-content`, `mark-master`, and `placeholder` for missing-artifact handling, publication checks, complete staged-site credential scans, and lifecycle handling. All commands support `--help` and `--json`.
+- **Workflow:** `.github/workflows/engineering-harness-pages.yml` publishes harness evidence after trusted master runs, while `.github/workflows/sitepulse-ci.yml` publishes SitePulse reports on master pushes. Both publish through the Pages archive and verify the public routes.
 
 ### Core Rules:
 1. **Notice Repetitive Need:** If an ad-hoc query or multi-step command is executed more than once, extract and structure it.
