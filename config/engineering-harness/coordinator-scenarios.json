@@ -153,6 +153,20 @@
       },
       "handover_count": 3,
       "expect": {"action": "park", "escalation": "handover_cap"}
+    },
+    {
+      "id": "quota-handover-excludes-outgoing-provider-without-health",
+      "signal": {
+        "issue": 549,
+        "reason": "provider_quota_exhausted",
+        "role": "developer",
+        "tier": "medium",
+        "from_provider": "claudeAgent",
+        "from_harness": "t3",
+        "from_session": "ses_outgoing"
+      },
+      "handover_count": 0,
+      "expect": {"action": "dispatch", "excluded_providers": ["claude"]}
     }
   ]
 }

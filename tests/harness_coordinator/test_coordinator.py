@@ -238,6 +238,84 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(captured["reason"], "provider_quota_exhausted")
         self.assertEqual(record["captured"], "local/handovers/549-002.json")
 
+    def test_cli_429_records_the_provider_failure(self):
+        def runner(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 1, "", "HTTP 429: usage limit reached")
+
+        recorded = {}
+
+        def failure_fn(**kwargs):
+            recorded.update(kwargs)
+            return kwargs
+
+        options = coordinator.DispatchOptions(**{**self.options.__dict__, "runner": runner,
+                                                 "capture_fn": lambda **kw: "x.json",
+                                                 "provider_failure_fn": failure_fn})
+        decision = coordinator.decide(signal(), targets=coordinator.targets_from_registry(
+            self.registry), transport="cli")
+        record = coordinator.dispatch(decision, self.envelope, options)
+        self.assertEqual(recorded["status"], "EXHAUSTED")
+        self.assertEqual(recorded["provider"], record["provider_failure"]["provider"])
+
+    def test_cli_429_marks_the_provider_exhausted_in_the_ledger(self):
+        from scripts.token_tracker.ledger import TokenLedger
+
+        def runner(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 1, "", "rate limit")
+
+        options = coordinator.DispatchOptions(**{**self.options.__dict__, "runner": runner,
+                                                 "capture_fn": lambda **kw: "x.json"})
+        decision = coordinator.decide(signal(), targets=coordinator.targets_from_registry(
+            self.registry), transport="cli")
+        record = coordinator.dispatch(decision, self.envelope, options)
+        provider = record["provider_failure"]["provider"]
+        health = TokenLedger(Path(options.root) / "token_ledger.sqlite3").get_health()
+        self.assertEqual(health["providers"][provider]["status"], "EXHAUSTED")
+
+    def test_successful_cli_run_records_no_failure(self):
+        def runner(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 0, "ok", "")
+
+        options = coordinator.DispatchOptions(**{**self.options.__dict__, "runner": runner})
+        decision = coordinator.decide(signal(), targets=coordinator.targets_from_registry(
+            self.registry), transport="cli")
+        record = coordinator.dispatch(decision, self.envelope, options)
+        self.assertNotIn("provider_failure", record)
+
+    def test_quota_handover_always_excludes_the_outgoing_provider(self):
+        decision = coordinator.decide(signal(excluded_providers=()), targets=coordinator.targets_from_registry(
+            self.registry), health=None)
+        self.assertIn("claude", decision.excluded_providers)
+        self.assertNotEqual(coordinator.canonical_provider(decision.target), "claude")
+        other = coordinator.with_quota_exclusion(signal(reason="context_ceiling", excluded_providers=()))
+        self.assertEqual(other.excluded_providers, ())
+
+    def test_exhausted_leases_selects_only_live_workers_on_exhausted_providers(self):
+        from scripts.engineering_harness import leases as lease_mod
+
+        now = lease_mod.utc_now()
+        mk = lambda session, harness, **kw: lease_mod.Lease(  # noqa: E731
+            harness=harness, session=session, issue=549, updated_at=lease_mod.isoformat(now), **kw)
+        live = mk("a", "claude", transport="claude")
+        ok = mk("b", "codex", transport="codex")
+        no_issue = lease_mod.Lease(harness="claude", session="c", transport="claude",
+                                   updated_at=lease_mod.isoformat(now))
+        dead = lease_mod.Lease(harness="claude", session="d", transport="claude", issue=549,
+                               updated_at="2020-01-01T00:00:00Z")
+        found = coordinator.exhausted_leases(
+            [live, ok, no_issue, dead], health(claude={"status": "EXHAUSTED"}), now=now)
+        self.assertEqual([(f["lease"].session, f["provider"]) for f in found], [("a", "claude")])
+
+    def test_deepseek_models_map_to_copilot_and_throttled_is_not_exhausted(self):
+        from scripts.engineering_harness import leases as lease_mod
+
+        lease = lease_mod.Lease(harness="cli", session="x", model="deepseek-flash", issue=549)
+        self.assertEqual(coordinator.lease_provider(lease), "copilot")
+        self.assertEqual(coordinator.exhausted_leases(
+            [lease], health(copilot={"status": "THROTTLED"})), [])
+        self.assertEqual(len(coordinator.exhausted_leases(
+            [lease], health(copilot={"status": "EXHAUSTED"}))), 1)
+
     def test_pickup_brief_is_ready_to_paste(self):
         decision = self.decision("pickup")
         record = coordinator.dispatch(decision, self.envelope, self.options)

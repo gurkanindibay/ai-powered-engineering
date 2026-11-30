@@ -235,6 +235,109 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["handled"], [])  # label stays pending until `accept`
 
+    def test_serve_hands_over_a_live_worker_whose_provider_is_exhausted(self):
+        from scripts import handover
+
+        worktree = Path(self.tmp.name) / "worker"
+        worktree.mkdir()
+        call(["heartbeat", "--harness", "claude", "--session", "ses_live", "--model", "claude-sonnet-5-5",
+              "--issue", "549", "--worktree", str(worktree), "--transport", "claude",
+              "--state-root", str(self.state), "--json"])
+        health_file = Path(self.tmp.name) / "health.json"
+        health_file.write_text(json.dumps({"status": "THROTTLED", "providers": {
+            "claude": {"status": "EXHAUSTED", "reset_at": "2099-01-01T00:00:00Z"},
+            "codex": {"status": "HEALTHY"}, "gemini": {"status": "HEALTHY"},
+            "copilot": {"status": "HEALTHY"}}}))
+        seen = {}
+
+        def fake_capture(path, options):
+            seen["options"] = options
+            data = envelope()
+            data["reason"] = options.reason
+            data["from"]["session_id"] = options.session_id
+            data["checksum_sha256"] = handover.checksum(data)
+            out = Path(options.root) / "549-001.json"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(data))
+            return {"envelope": data, "path": str(out)}
+
+        with mock.patch.object(handover, "capture", fake_capture):
+            code, out, _ = call(["serve", "--once", "--offline", "--no-recover", "--no-transfer",
+                                 "--health-file", str(health_file),
+                                 "--state-root", str(self.state), "--json"])
+        self.assertEqual(code, 0, out)
+        payload = json.loads(out)
+        action = payload["recover"]["provider_quota"][0]
+        self.assertEqual(action["action"], "captured")
+        self.assertEqual(seen["options"].reason, "provider_quota_exhausted")
+        self.assertEqual(seen["options"].excluded_providers, ["claude"])
+        self.assertEqual(payload["handled"][0]["status"], "dispatched")
+        target = payload["handled"][0]["decision"]["target"]
+        self.assertNotEqual(target["canonical_provider"] if "canonical_provider" in target
+                            else target["provider"], "claude")
+        self.assertIn("claude", payload["handled"][0]["decision"]["excluded_providers"])
+        lease = json.loads(next((self.state / "sessions").glob("*.json")).read_text())
+        self.assertEqual(lease["handed_over"], "ho-549-001")  # fenced, not deleted
+        # The outgoing session heartbeats again: refused, and the next pass hands nothing over.
+        code, _, err = call(["heartbeat", "--harness", "claude", "--session", "ses_live",
+                             "--model", "claude-sonnet-5-5", "--issue", "549",
+                             "--state-root", str(self.state), "--json"])
+        self.assertEqual(code, 2)
+        self.assertIn("was handed over", err)
+        self.assertEqual(json.loads(next((self.state / "sessions").glob("*.json")).read_text())
+                         ["handed_over"], "ho-549-001")
+        with mock.patch.object(handover, "capture", side_effect=AssertionError("second capture")):
+            code, out, _ = call(["serve", "--once", "--offline", "--no-recover", "--no-transfer",
+                                 "--health-file", str(health_file),
+                                 "--state-root", str(self.state), "--json"])
+        self.assertEqual(json.loads(out)["recover"]["provider_quota"], [])
+
+    def test_serve_does_not_capture_on_throttled_or_a_live_t3_attempt(self):
+        from scripts import handover
+
+        worktree = Path(self.tmp.name) / "worker"
+        worktree.mkdir()
+        call(["heartbeat", "--harness", "claude", "--session", "ses_warn", "--issue", "549",
+              "--model", "claude-sonnet-5-5", "--worktree", str(worktree), "--transport", "claude",
+              "--state-root", str(self.state), "--json"])
+        call(["heartbeat", "--harness", "t3", "--session", "ses_t3", "--issue", "550",
+              "--model", "claude-sonnet-5-5", "--worktree", str(worktree),
+              "--state-root", str(self.state), "--json"])
+        health_file = Path(self.tmp.name) / "health.json"
+        health_file.write_text(json.dumps({"status": "THROTTLED", "providers": {
+            "claude": {"status": "THROTTLED"}}}))
+        arguments = ["serve", "--once", "--offline", "--no-recover", "--no-transfer",
+                     "--health-file", str(health_file), "--state-root", str(self.state), "--json"]
+        with mock.patch.object(handover, "capture", side_effect=AssertionError("must not capture")):
+            code, out, _ = call(arguments)
+            self.assertEqual(json.loads(out)["recover"]["provider_quota"], [])
+            health_file.write_text(json.dumps({"status": "EXHAUSTED", "providers": {
+                "claude": {"status": "EXHAUSTED"}}}))
+            code, out, _ = call(arguments)
+        actions = json.loads(out)["recover"]["provider_quota"]
+        self.assertEqual(code, 1)
+        self.assertEqual([a["action"] for a in actions if a["lease"]["session"] == "ses_t3"], ["escalate"])
+        t3 = [a for a in actions if a["lease"]["session"] == "ses_t3"][0]
+        self.assertIn("task_cancel", t3["escalation"]["detail"])
+        # The T3 escalation is one-shot: the next pass neither repeats it nor fails the exit code.
+        with mock.patch.object(handover, "capture", side_effect=AssertionError("must not capture")):
+            _, out, _ = call(arguments)
+        self.assertEqual([x["lease"]["session"] for x in json.loads(out)["recover"]["provider_quota"]
+                          if x["action"] == "escalate" and x["lease"]["session"] == "ses_t3"], [])
+        self.assertTrue(all(not json.loads(p.read_text()).get("handed_over")
+                            for p in (self.state / "sessions").glob("*.json")))
+
+    def test_serve_leaves_a_worker_on_a_healthy_provider_alone(self):
+        call(["heartbeat", "--harness", "claude", "--session", "ses_ok", "--model", "claude-sonnet-5-5",
+              "--issue", "549", "--transport", "claude", "--state-root", str(self.state), "--json"])
+        health_file = Path(self.tmp.name) / "health.json"
+        health_file.write_text(json.dumps({"status": "HEALTHY", "providers": {
+            "claude": {"status": "HEALTHY"}}}))
+        code, out, _ = call(["serve", "--once", "--offline", "--no-recover", "--no-transfer",
+                             "--health-file", str(health_file), "--state-root", str(self.state), "--json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["recover"]["provider_quota"], [])
+
     def test_handover_parks_and_exits_one_at_the_handover_cap(self):
         code, out, _ = call(["handover", "--issue", "549", "--reason", "provider_quota_exhausted",
                              "--from-harness", "t3", "--from-session", "ses_outgoing",

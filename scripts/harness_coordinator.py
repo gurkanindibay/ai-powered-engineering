@@ -168,13 +168,13 @@ def checkpoint(args: argparse.Namespace, signal: coordinator.Signal, local: Path
 
 
 def handover(args: argparse.Namespace) -> int:
-    signal = coordinator.Signal(
+    signal = coordinator.with_quota_exclusion(coordinator.Signal(
         issue=args.issue, reason=args.reason, role=args.role, tier=args.tier,
         from_provider=args.from_provider, from_harness=args.from_harness,
         from_session=args.from_session, excluded_providers=tuple(args.excluded_provider or ()),
         pr=args.pr, worktree=str(Path(args.worktree or ".").resolve()),
         failed_repairs=args.failed_repairs,
-    ).validate()
+    ).validate())
     local = local_root(args.state_root)
     repo = Path(args.repo).resolve()
     health = load_health(args)
@@ -240,6 +240,7 @@ def execute(signal: coordinator.Signal, envelope: dict, path: Path | None,
         launchers=coordinator.load_launchers(Path(args.launchers)),
         incoming_harness=args.to_harness, incoming_session=args.to_session,
         spawn_timeout=args.spawn_timeout,
+        ledger=Path(args.ledger).resolve() if getattr(args, "ledger", None) else None,
         steering_notes=tuple(getattr(args, "_steering_notes", ()) or ()))
     record: dict[str, Any] = {"decision": decision.to_dict(),
                               "envelope_path": str(path) if path else None}
@@ -346,12 +347,12 @@ def incoming_worktree(args: argparse.Namespace, envelope: dict, local: Path,
 def pending_signal(envelope: dict) -> coordinator.Signal:
     """Rebuild the outgoing identity from a stored envelope."""
     origin, constraints, state = envelope["from"], envelope["target_constraints"], envelope["git_state"]
-    return coordinator.Signal(
+    return coordinator.with_quota_exclusion(coordinator.Signal(
         issue=state["issue"], reason=envelope["reason"], role=constraints["role"],
         tier=constraints["risk_tier"], from_provider=origin["provider"],
         from_harness=origin["harness"], from_session=origin["session_id"] or "unknown",
         excluded_providers=tuple(constraints["excluded_providers"]), pr=state["pr"],
-        worktree=state["worktree_path"] or ".").validate()
+        worktree=state["worktree_path"] or ".").validate())
 
 
 def pending_label_issues() -> list[int]:
@@ -496,6 +497,77 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
     return record, int(escalate)
 
 
+def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path, dry_run: bool = False,
+                              capture_fn=None) -> list[dict]:
+    """Watchdog step: checkpoint live workers whose provider is EXHAUSTED.
+
+    The envelope (reason ``provider_quota_exhausted``, outgoing provider excluded) lands in
+    ``handovers/`` and the normal pending-dispatch step hands it to a healthy provider.
+    Work is committed or patched by ``handover.py``, never deleted. The outgoing lease is kept
+    and fenced (``handed_over``): ``heartbeat`` refuses it and later passes skip it. A live T3
+    attempt is never captured here, because ``task_cancel`` of the child must come first.
+    """
+    store = leases.LeaseStore(sessions_root)
+    actions: list[dict] = []
+    for item in coordinator.exhausted_leases(store.all(), health):
+        lease, provider = item["lease"], item["provider"]
+        entry: dict[str, Any] = {"kind": "provider_quota", "provider": provider,
+                                 "status": item["status"], "lease": lease.to_dict()}
+        key = f"quota-{lease.harness}-{lease.session}"
+        if coordinator.is_parked(local, key):  # already escalated; do not repeat every pass
+            continue
+        worktree = Path(lease.worktree) if lease.worktree else None
+        if coordinator.is_t3_lease(lease):
+            detail = (f"T3 attempt {lease.harness}/{lease.session} runs on {provider} "
+                      f"({item['status']}). task_cancel the child first, then export the candidate "
+                      "with the handover tool; the coordinator never captures a live T3 attempt.")
+            record = coordinator.escalation(coordinator.STALE_LEASE, detail, issue=lease.issue, pr=lease.pr)
+            entry.update(action="escalate", escalation=record)
+            if not dry_run:
+                coordinator.write_escalation(local, record, key=key)
+                coordinator.record_parked(local, key, "quota_escalated", retry=False)
+            actions.append(entry)
+            continue
+        if worktree is None or not worktree.is_dir():
+            detail = (f"{lease.harness}/{lease.session} runs on {provider} ({item['status']}) but its "
+                      f"worktree {lease.worktree or '(unset)'} is not available; nothing was changed.")
+            record = coordinator.escalation(coordinator.STALE_LEASE, detail, issue=lease.issue, pr=lease.pr)
+            entry.update(action="escalate", escalation=record)
+            if not dry_run:
+                coordinator.write_escalation(local, record, key=key)
+                coordinator.record_parked(local, key, "quota_escalated", retry=False)
+            actions.append(entry)
+            continue
+        if dry_run:
+            entry["action"] = "would_capture"
+            actions.append(entry)
+            continue
+        try:
+            if capture_fn is not None:
+                result = capture_fn(lease=lease, provider=provider, worktree=worktree)
+            else:
+                from scripts import handover as handover_tool
+
+                result = handover_tool.capture(worktree, handover_tool.CaptureOptions(
+                    issue=lease.issue or 0, reason=coordinator.QUOTA_REASON, pr=lease.pr,
+                    provider=provider, harness=lease.harness, model=lease.model,
+                    agent_name=lease.agent_name, session_id=lease.session,
+                    role=lease.role or "developer", excluded_providers=[provider],
+                    root=local / "handovers"))
+            store.mark_handed_over(lease, result["envelope"]["handover_id"])
+            entry.update(action="captured", captured=str(result["path"]))
+        except Exception as exc:  # preserve the worktree and the lease; report instead
+            detail = (f"{lease.harness}/{lease.session} runs on {provider} ({item['status']}) but capture "
+                      f"failed: {exc}. The worktree is preserved as-is.")
+            record = coordinator.escalation(coordinator.DIRTY_WORKTREE_PRESERVED, detail,
+                                            issue=lease.issue, pr=lease.pr)
+            entry.update(action="escalate", escalation=record)
+            coordinator.write_escalation(local, record, key=key)
+            coordinator.record_parked(local, key, "capture_failed", retry=True)  # retried later
+        actions.append(entry)
+    return actions
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     """The 0-token daemon loop: watchdog pass, then dispatch pending checkpoints."""
     from scripts import handover as handover_tool
@@ -516,6 +588,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
             report = coordinator.recover(local, dry_run=args.dry_run, t3_db=args.t3_db,
                                          sessions_root=args.sessions_dir or local / "sessions")
         escalated += int(report["counts"].get("escalate", 0))
+        quota_actions = capture_exhausted_workers(
+            local, health, sessions_root=Path(args.sessions_dir or local / "sessions"),
+            dry_run=args.dry_run)
+        escalated += sum(1 for a in quota_actions if a["action"] == "escalate")
+        report = {**report, "provider_quota": quota_actions}
         handled: list[dict] = []
         local_pending = coordinator.pending_handovers(local / "handovers", local)
         local_issues = coordinator.known_handover_issues(local / "handovers")
@@ -576,11 +653,13 @@ def cmd_heartbeat(args: argparse.Namespace) -> int:
         agent_name=args.agent_name, issue=args.issue, pr=args.pr,
         worktree=str(Path(args.worktree).resolve()) if args.worktree else None,
         branch=args.branch, transport=args.transport,
-        context_pct=args.context_pct, quota_pct=args.quota_pct,
+        context_pct=args.context_pct, quota_pct=args.quota_pct, role=args.role,
         ttl_seconds=args.ttl, pid=args.pid if args.pid is not None else None,
         pid_start_ticks=leases.process_start_ticks(args.pid) if args.pid is not None else None,
     ).validate()
-    path = leases.LeaseStore(args.sessions_dir or local_root(args.state_root) / "sessions").write(lease)
+    store = leases.LeaseStore(args.sessions_dir or local_root(args.state_root) / "sessions")
+    store.ensure_not_fenced(harness, session)
+    path = store.write(lease)
     from scripts.token_tracker.probe import touch_probe_activity
 
     touch_probe_activity(local_root(args.state_root) / "probe_activity.json", active=True, reason="heartbeat")
@@ -866,6 +945,7 @@ def build_parser() -> argparse.ArgumentParser:
     hb.add_argument("--quota-pct", help="quota used, 0-100 (decimal string)")
     hb.add_argument("--ttl", type=int, default=leases.DEFAULT_TTL_SECONDS, help="liveness window in seconds")
     hb.add_argument("--pid", type=int)
+    hb.add_argument("--role", help="agent role (developer, tester, reviewer, ...)")
     hb.set_defaults(func=cmd_heartbeat)
 
     st = sub.add_parser("status", help="snapshot leases, pending handovers, escalations and health")
