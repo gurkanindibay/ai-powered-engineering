@@ -86,7 +86,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _emailController.clear();
     _passwordController.clear();
     SpToast.info(context, 'Giriş önbelleği ve form alanları temizlendi.');
-    setState(() {});
   }
 
   Future<void> _submit() async {
