@@ -15,6 +15,8 @@ from scripts.engineering_harness import routing
 from scripts.token_tracker.probe import CACHE_FRESHNESS_SECONDS, DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS
 from scripts.token_tracker.quotas import decimal_str
 
+from scripts.token_tracker.ledger import TokenLedger
+
 from . import review_snapshot
 from .queries import read_json_safe, ro_sqlite
 from .store import utc_now_iso
@@ -101,6 +103,27 @@ def waiting_on(row: dict[str, Any]) -> str:
     return "review_dispatcher"
 
 
+def _duration_text(seconds: float) -> str:
+    minutes = max(int(seconds // 60), 0)
+    days, rest = divmod(minutes, 1440)
+    hours, mins = divmod(rest, 60)
+    if days:
+        return f"{days}d {hours}h"
+    return f"{hours}h {mins}m" if hours else f"{mins}m"
+
+
+def exhaustion_text(info: dict[str, Any], now: Any) -> str:
+    """One sentence on when an exhausted pool recovers (mirrors the cockpit page)."""
+    reset_at = info.get("reset_at")
+    since = f" Exhausted since {info['exhausted_since']}." if info.get("exhausted_since") else ""
+    if reset_at:
+        remaining = (_instant(reset_at) - _instant(now)).total_seconds()
+        label = " (estimated)" if info.get("reset_source") == "estimated" else ""
+        when = f"in {_duration_text(remaining)}" if remaining > 0 else "any moment now"
+        return f"Exhausted until {reset_at} ({when}){label}.{since}"
+    return f"Reset time unknown; last checked {info.get('observed_at') or 'never'}.{since}"
+
+
 class CockpitOverviewMixin:
     """`/api/overview` sections, mixed into ConsoleService."""
 
@@ -138,10 +161,14 @@ class CockpitOverviewMixin:
             blocked = [t for t in info.get("targets", []) if t.get("blocked_by_quota")]
             if blocked:
                 reset = f"wait for the reset at {info['reset_at']}" if info.get("reset_at") else "run an explicit quota check"
-                items.append(_attention(
+                item = _attention(
                     "exhausted_quota", f"{pool} quota is exhausted; {len(blocked)} routing target(s) excluded",
                     f"Route to another pool or {reset}", f"pool-{pool}",
-                ))
+                )
+                item["detail"] = exhaustion_text(info, observed)
+                item["exhaustion"] = {key: info.get(key) for key in
+                                      ("reset_at", "reset_source", "observed_at", "exhausted_since")}
+                items.append(item)
         service = review.get("service") or {}
         if service.get("status") == "failed":
             items.append(_attention(
@@ -215,13 +242,40 @@ class CockpitOverviewMixin:
             info["paid_overflow"] = bool(pool_targets) and all(t.get("priority") == PAID_PRIORITY for t in pool_targets)
             info["targets"] = [self._routing_view(t, info, gate_exhausted, catalog_ids, launchers) for t in pool_targets]
             providers[pool] = info
+        episodes = self._record_exhaustion_episodes(providers, observed) if ledger_ok else []
         return {
             "source": "token ledger, probe cache and configured quotas",
             "observed_at": observed,
             "error": ledger_error,
             "providers": providers,
+            "exhaustion_episodes": episodes,
             "deepseek_overflow": self._overflow_view(health, providers.get("copilot"), ledger_ok),
         }
+
+    def _record_exhaustion_episodes(self, providers: dict[str, Any], observed: str) -> list[dict[str, Any]]:
+        """Persist transitions into and out of EXHAUSTED and return the recent episodes.
+
+        Only pools with fresh evidence count: an unknown or stale observation proves nothing.
+        """
+        ledger = TokenLedger(db_path=self.ledger_db, quota_config=self._quota_config())
+        try:
+            for pool, info in providers.items():
+                if info.get("stale") or info.get("status") in {"UNKNOWN", "UNAVAILABLE"}:
+                    continue
+                ledger.observe_exhaustion(
+                    pool, str(info["status"]), info.get("reset_at"), info.get("reset_source"), observed,
+                )
+            episodes = ledger.list_exhaustion_episodes(limit=20)
+        except sqlite3.Error:
+            LOGGER.exception("Unable to record exhaustion episodes")
+            return []
+        finally:
+            ledger.close()
+        for episode in episodes:
+            info = providers.get(episode["provider"])
+            if info is not None and episode["ended_at"] is None and info.get("status") == "EXHAUSTED":
+                info["exhausted_since"] = episode["started_at"]
+        return episodes
 
     def _cached_probes_by_pool(self, targets: list[dict[str, Any]], pools: set[str]) -> dict[str, dict[str, Any]]:
         """Probe cache entries are keyed by launcher name; map them to their quota pool."""
@@ -286,16 +340,20 @@ class CockpitOverviewMixin:
         # Ledger estimates are recomputed on every read; observations expire.
         stale = evidence != "none" and source != "usage window" and _is_stale(seen)
         utilization, reset_at = None, ledger.get("reset_at") if restricted else None
+        reset_source = ledger.get("reset_source") if reset_at else None
+        probe_reset = (probe or {}).get("reset_at") if evidence == "cached_probe" else None
+        if status == "EXHAUSTED" and probe_reset and _instant(probe_reset) > _instant(observed):
+            reset_at, reset_source = probe_reset, "provider_reported"
         if has_usage:
             utilization = ledger.get("utilization_pct")
         elif usable_snapshot and seen == usable_snapshot.get("observed_at"):
             utilization = usable_snapshot.get("utilization_pct")
-        if status == "HEALTHY":
-            reset_at = None
+        if status not in RESTRICTED:
+            reset_at, reset_source = None, None
         row = {
             "status": status, "evidence_type": evidence, "evidence_source": source,
             "observed_at": seen, "age_seconds": _age_seconds(seen), "stale": stale,
-            "utilization_pct": utilization, "reset_at": reset_at,
+            "utilization_pct": utilization, "reset_at": reset_at, "reset_source": reset_source,
             "window_hours": ledger.get("window_hours"), "burn": burn if has_usage else None,
         }
         gate_exhausted = status == "EXHAUSTED" and not (evidence == "cached_probe" and stale)
@@ -316,7 +374,8 @@ class CockpitOverviewMixin:
         eligible, blocked_by_quota, reason = True, False, "eligible; the live gate checks again at dispatch"
         if gate_exhausted:
             eligible, blocked_by_quota = False, True
-            reset = f", resets {pool['reset_at']}" if pool.get("reset_at") else ""
+            label = " (estimated)" if pool.get("reset_source") == "estimated" else ""
+            reset = f", resets {pool['reset_at']}{label}" if pool.get("reset_at") else ""
             reason = f"quota pool exhausted ({pool['evidence_type']}){reset}"
         elif transport == "t3" and catalog_ids is not None and instance not in catalog_ids:
             eligible, reason = False, "T3 instance cannot run child tasks in the live catalog"

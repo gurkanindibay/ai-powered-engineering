@@ -1,6 +1,7 @@
 """Unit tests for the SQLite-free live canary provider probe."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import io
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ from scripts.token_tracker import main as tracker_main
 from scripts.token_tracker.probe import (
     REPO_ROOT,
     apply_probe_results,
+    parse_reset_at,
     deactivate_probe,
     probe_all_providers,
     probe_provider,
@@ -256,6 +258,27 @@ class TestLiveProbe(unittest.TestCase):
         parsed = json.loads(target.read_text(encoding="utf-8"))
         self.assertTrue(parsed["ok"])
         self.assertEqual(list(self.root.glob(".*.tmp")), [])
+
+    def test_parse_reset_at_reads_provider_reported_durations(self):
+        now = datetime(2026, 11, 30, 20, 0, tzinfo=timezone.utc)
+        text = "Individual quota reached. Please upgrade. Resets in 68h53m26s."
+        self.assertEqual(parse_reset_at(text, now), "2026-12-03T16:53:26+00:00")
+        self.assertEqual(parse_reset_at("Retry-After: 30", now), "2026-11-30T20:00:30+00:00")
+        self.assertEqual(parse_reset_at("try again in 5m", now), "2026-11-30T20:05:00+00:00")
+        self.assertEqual(parse_reset_at("resets at 2026-12-01T10:00:00Z", now), "2026-12-01T10:00:00+00:00")
+        self.assertIsNone(parse_reset_at("resets Nov 30, 1am", now))
+        self.assertIsNone(parse_reset_at("quota reached", now))
+
+    def test_quota_probe_records_the_reset_and_the_merge_keeps_it(self):
+        def runner(argv, timeout):
+            return 1, "", "Individual quota reached. Resets in 2h30m."
+
+        res = probe_provider("gemini", model="gemini-4-neon", cache_path=self.cache_path, runner=runner)
+        self.assertEqual(res["status"], "EXHAUSTED")
+        self.assertIsNotNone(res["reset_at"])
+        merged = apply_probe_results({"status": "HEALTHY", "providers": {"gemini": {"status": "HEALTHY"}}}, {"gemini": res})
+        self.assertEqual(merged["providers"]["gemini"]["reset_at"], res["reset_at"])
+        self.assertEqual(merged["providers"]["gemini"]["reset_source"], "provider_reported")
 
 
 if __name__ == "__main__":

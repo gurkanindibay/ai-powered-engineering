@@ -163,6 +163,50 @@ def detection_window_state(
     return {"active": True, "dormant": False, "reason": str(current.get("reason") or "active")}
 
 
+_RESET_DURATION_RE = re.compile(
+    r"(?:resets?|retry|try again)(?:[- ]after)?(?: in|:)?\s+"
+    r"(?:(?P<d>\d+)\s*d(?:ays?)?\s*)?(?:(?P<h>\d+)\s*h(?:ours?|rs?)?\s*)?"
+    r"(?:(?P<m>\d+)\s*m(?:in(?:ute)?s?)?\s*)?(?:(?P<s>\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?)?",
+    re.IGNORECASE,
+)
+_RETRY_AFTER_SECONDS_RE = re.compile(r"retry[-_ ]after[\"': =]+(\d+)\b", re.IGNORECASE)
+_RESET_ABSOLUTE_RE = re.compile(
+    r"(?:resets?|reset_at|resetAt)(?: at|[\"':= ]+)\s*(\d{4}-\d{2}-\d{2}T[0-9:.]+(?:Z|[+-]\d{2}:?\d{2})?)",
+    re.IGNORECASE,
+)
+
+
+def parse_reset_at(text: str, now: Optional[datetime] = None) -> Optional[str]:
+    """Return the provider-reported reset instant (UTC ISO) found in error text, if any.
+
+    Understands "Resets in 68h53m26s", "retry after 120 seconds" and an absolute
+    ISO timestamp after "resets at" / "reset_at".
+    """
+    if not text:
+        return None
+    base = now or datetime.now(timezone.utc)
+    absolute = _RESET_ABSOLUTE_RE.search(text)
+    if absolute:
+        raw = absolute.group(1)
+        parsed = _parse_iso_utc(raw if raw.endswith("Z") or "+" in raw[10:] or "-" in raw[10:] else raw + "Z")
+        if parsed is not None and parsed > base:
+            return parsed.isoformat()
+    for match in _RESET_DURATION_RE.finditer(text):
+        parts = {k: v for k, v in match.groupdict().items() if v}
+        if not parts:
+            continue
+        delta = timedelta(
+            days=int(parts.get("d", 0)), hours=int(parts.get("h", 0)),
+            minutes=int(parts.get("m", 0)), seconds=float(parts.get("s", 0)),
+        )
+        if delta.total_seconds() > 0:
+            return (base + delta).isoformat()
+    seconds = _RETRY_AFTER_SECONDS_RE.search(text)
+    if seconds and int(seconds.group(1)) > 0:
+        return (base + timedelta(seconds=int(seconds.group(1)))).isoformat()
+    return None
+
+
 def is_quota_error_text(text: str) -> bool:
     """Return True when CLI output indicates a quota/rate-limit failure."""
     return bool(text and RATE_LIMIT_RE.search(text))
@@ -417,6 +461,7 @@ def probe_provider(
             "observed_at": now_iso,
             "reason": "quota_error",
             "detail": error_surface[:240],
+            "reset_at": parse_reset_at(error_surface, now),
         }
         _write_probe_cache(cache_path, canon, result)
         return result
@@ -534,6 +579,9 @@ def apply_probe_results(
         entry["status"] = status
         entry["probe_observed_at"] = res.get("observed_at")
         entry["probe_reason"] = res.get("reason")
+        if status == "EXHAUSTED" and res.get("reset_at") and not entry.get("reset_at"):
+            entry["reset_at"] = res.get("reset_at")
+            entry["reset_source"] = "provider_reported"
 
     statuses = {str(info.get("status", "HEALTHY")).upper() for info in providers.values() if isinstance(info, dict)}
     if "EXHAUSTED" in statuses:

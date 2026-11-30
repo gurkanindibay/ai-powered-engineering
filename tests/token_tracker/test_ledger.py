@@ -122,6 +122,57 @@ class TestTokenLedger(unittest.TestCase):
             "EXHAUSTED",
         )
 
+    def _usage(self, key, at, provider="gemini", **tokens):
+        self.ledger.record_usage_event(
+            source_event_key=key, recorded_at=at, provider=provider, harness="antigravity",
+            model="gemini-4-neon", **tokens,
+        )
+
+    def test_rolling_window_exhaustion_gets_an_estimated_reset(self):
+        now = datetime.now(timezone.utc)
+        # Limit is 15M. 10M leaves the window in 2h; 8M in 100h. Dropping the first brings 18M to 8M.
+        self._usage("a", (now - timedelta(hours=166)).isoformat(), input_tokens=10_000_000)
+        self._usage("b", (now - timedelta(hours=68)).isoformat(), input_tokens=8_000_000)
+        info = self.ledger.get_health("gemini")["providers"]["gemini"]
+        self.assertEqual(info["status"], "EXHAUSTED")
+        self.assertEqual(info["reset_source"], "estimated")
+        expected = now - timedelta(hours=166) + timedelta(hours=168)
+        got = datetime.fromisoformat(info["reset_at"].replace("Z", "+00:00"))
+        self.assertLess(abs((got - expected).total_seconds()), 5)
+
+    def test_provider_reported_reset_wins_over_the_estimate(self):
+        reset_at = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
+        self.ledger.record_quota_snapshot("gemini", "gemini-flash", "EXHAUSTED", reset_at=reset_at, source="429_event")
+        info = self.ledger.get_health("gemini")["providers"]["gemini"]
+        self.assertEqual((info["reset_at"], info["reset_source"]), (reset_at, "provider_reported"))
+
+    def test_gemini_cache_reads_are_not_counted_against_the_limit(self):
+        now = datetime.now(timezone.utc).isoformat()
+        self._usage("c", now, input_tokens=1_000_000, cache_read_tokens=600_000_000)
+        gemini = self.ledger.get_health("gemini")["providers"]["gemini"]
+        self.assertEqual(gemini["utilization_pct"], "6.67")
+        self.assertEqual(gemini["status"], "HEALTHY")
+        self.assertEqual(gemini["burn"]["cache_read_tokens"], 600_000_000)
+        # Providers that do not opt out keep counting cache reads.
+        self._usage("d", now, provider="claude", input_tokens=1_000_000, cache_read_tokens=20_000_000)
+        self.assertEqual(self.ledger.get_health("claude")["providers"]["claude"]["status"], "EXHAUSTED")
+
+    def test_exhaustion_episodes_record_start_expected_end_and_actual_end(self):
+        t0 = "2026-11-30T10:00:00+00:00"
+        opened = self.ledger.observe_exhaustion("gemini", "EXHAUSTED", None, None, t0)
+        self.assertEqual(opened["started_at"], "2026-11-30T10:00:00+00:00")
+        self.assertIsNone(self.ledger.observe_exhaustion("gemini", "EXHAUSTED", None, None, "2026-11-30T10:05:00+00:00"))
+        learned = self.ledger.observe_exhaustion(
+            "gemini", "EXHAUSTED", "2026-11-30T14:00:00+00:00", "provider_reported", "2026-11-30T10:10:00+00:00")
+        self.assertEqual((learned["expected_end"], learned["expected_end_source"]),
+                         ("2026-11-30T14:00:00+00:00", "provider_reported"))
+        closed = self.ledger.observe_exhaustion("gemini", "HEALTHY", None, None, "2026-11-30T14:20:00+00:00")
+        self.assertEqual(closed["ended_at"], "2026-11-30T14:20:00+00:00")
+        self.assertIsNone(self.ledger.observe_exhaustion("gemini", "HEALTHY", None, None, "2026-11-30T15:00:00+00:00"))
+        self.assertEqual(len(self.ledger.list_exhaustion_episodes()), 1)
+        self.ledger.observe_exhaustion("gemini", "EXHAUSTED", None, None, "2026-11-30T16:00:00+00:00")
+        self.assertEqual(len(self.ledger.list_exhaustion_episodes()), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
