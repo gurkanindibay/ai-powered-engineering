@@ -128,7 +128,7 @@
 
     <section class="grid-2">
       <section class="card"><h2>Needs attention</h2><div id="attention-body" class="meta">Loading...</div></section>
-      <section class="card"><h2>Review dispatch</h2><p class="help">Shows pull requests waiting for the review bot and the listener status. Older dispatch attempts are kept in the history below.</p><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div><button id="review-activate" type="button" onclick="activateReviewService()">Activate review service</button></section>
+      <section class="card"><h2>Review dispatch</h2><p class="help">Shows PRs waiting for review and the listener status. Enter an open PR number to queue a fresh eligibility check; the dispatcher evaluates its current state and may send a review if it qualifies. This does not edit past records.</p><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div><button id="review-activate" type="button" onclick="activateReviewService()">Activate review service</button></section>
     </section>
     <section class="card"><h2>Provider quota</h2><div class="controls"><select id="provider-check-target"></select><button type="button" onclick="checkProvider()">Check provider</button><button type="button" onclick="checkProvider(true)">Check all</button></div><div id="quota-body" class="meta">Loading...</div></section>
 
@@ -423,7 +423,6 @@
           '<p>Last verified activity: ' + esc(r.last_verified_at || r.dispatched_at || 'not recorded') + ' · Review outcome: ' + esc(r.review_outcome || 'not recorded') + (posted.state ? ' (' + esc(posted.state) + ')' : '') + (posted.submitted_at ? ' at ' + esc(posted.submitted_at) : '') + (r.failure_stage ? ' · Failure stage: ' + esc(r.failure_stage) : '') + '</p>' +
           (r.detail ? '<p>' + esc(r.detail) + '</p>' : '') + (r.resume_after ? '<p>Estimated retry: ' + esc(r.resume_after) + '</p>' : '') +
           (evidenceLink ? '<p><a href="' + esc(evidenceLink) + '" target="_blank" rel="noreferrer">' + esc(evidenceLabel) + '</a></p>' : (evidenceLabel ? '<p>' + evidenceLabel + '</p>' : '')) +
-          (Number.isInteger(pr) && pr > 0 ? '<button type="button" onclick="recheckReview(' + pr + ')">Recheck eligibility</button>' : '') +
           (r.status === 'verification_pending' && Number.isInteger(pr) && r.round_id ? ' <button type="button" data-round="' + esc(r.round_id) + '" onclick="reconcileReview(' + pr + ', this.dataset.round)">Confirm no review was posted after checking worker</button>' : '') + '</article>';
       }).join('');
       document.getElementById('review-body').innerHTML =
