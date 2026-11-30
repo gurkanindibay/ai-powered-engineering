@@ -29,7 +29,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
         border: Border.all(color: AppColors.border(context)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),
@@ -44,7 +44,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
             decoration: BoxDecoration(
               color: AppColors.card(context),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-              border: Border(bottom: BorderSide(color: AppColors.border(context).withOpacity(0.6))),
+              border: Border(bottom: BorderSide(color: AppColors.border(context).withValues(alpha: 0.6))),
             ),
             child: Row(
               children: [
@@ -52,9 +52,9 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: statusColor.withOpacity(0.12),
+                    color: statusColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: statusColor.withOpacity(0.3)),
+                    border: Border.all(color: statusColor.withValues(alpha: 0.3)),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -101,7 +101,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: statusColor.withOpacity(0.12),
+                              color: statusColor.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
@@ -169,9 +169,9 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.accentCyan.withOpacity(0.06),
+                    color: AppColors.accentCyan.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.accentCyan.withOpacity(0.35)),
+                    border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.35)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,7 +252,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                   decoration: BoxDecoration(
                     color: AppColors.background(context),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.border(context).withOpacity(0.6)),
+                    border: Border.all(color: AppColors.border(context).withValues(alpha: 0.6)),
                   ),
                   padding: const EdgeInsets.all(3),
                   child: Row(
@@ -267,7 +267,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                             decoration: BoxDecoration(
                               color: cardTab == 0 ? AppColors.card(context) : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
-                              border: cardTab == 0 ? Border.all(color: AppColors.accentGreen.withOpacity(0.5)) : null,
+                              border: cardTab == 0 ? Border.all(color: AppColors.accentGreen.withValues(alpha: 0.5)) : null,
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -301,12 +301,12 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                             decoration: BoxDecoration(
                               color: cardTab == 1 ? AppColors.card(context) : Colors.transparent,
                               borderRadius: BorderRadius.circular(8),
-                              border: cardTab == 1 ? Border.all(color: AppColors.accentCyan.withOpacity(0.5)) : null,
+                              border: cardTab == 1 ? Border.all(color: AppColors.accentCyan.withValues(alpha: 0.5)) : null,
                             ),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.vpn_key_outlined, size: 14, color: cardTab == 1 ? AppColors.accentCyan : AppColors.textSecondary(context)),
+                                Icon(SpIcons.accessKey, size: 14, color: cardTab == 1 ? AppColors.accentCyan : AppColors.textSecondary(context)),
                                 const SizedBox(width: 6),
                                 Flexible(
                                   child: Text(
@@ -340,14 +340,14 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                       decoration: BoxDecoration(
                         color: AppColors.card(context),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.accentGreen.withOpacity(0.35)),
+                        border: Border.all(color: AppColors.accentGreen.withValues(alpha: 0.35)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.key, size: 14, color: AppColors.accentGreen),
+                              const Icon(SpIcons.accessKey, size: 14, color: AppColors.accentGreen),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
@@ -360,7 +360,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                               testId('module_edit_residents_${ho.unitId}', OutlinedButton.icon(
                                 key: Key('module_edit_residents_${ho.unitId}'),
                                 onPressed: () => _openEditHomeOwner(ho, initialTab: 0),
-                                icon: const Icon(Icons.edit_outlined, size: 11),
+                                icon: const Icon(SpIcons.edit, size: 11),
                                 label: const Text('Düzenle', style: TextStyle(fontSize: 12)),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.accentGreen,
@@ -401,16 +401,16 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.accentOrange.withOpacity(0.08),
+                        color: AppColors.accentOrange.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.accentOrange.withOpacity(0.3)),
+                        border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.3)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.info_outline, color: AppColors.accentOrange, size: 18),
+                              const Icon(SpIcons.info, color: AppColors.accentOrange, size: 18),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -431,7 +431,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                                 testId('module_move_in_${ho.unitId}', ElevatedButton.icon(
                                   key: Key('module_move_in_${ho.unitId}'),
                                   onPressed: () => _openMoveIn(ho),
-                                  icon: const Icon(Icons.key, size: 12),
+                                  icon: const Icon(SpIcons.accessKey, size: 12),
                                   label: const Text('Kiracı Girişi', style: TextStyle(fontSize: 12)),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppColors.successFill,
@@ -466,7 +466,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                       decoration: BoxDecoration(
                         color: AppColors.card(context),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.accentCyan.withOpacity(0.35)),
+                        border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.35)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,7 +486,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                               testId('module_edit_owner_res_${ho.unitId}', OutlinedButton.icon(
                                 key: Key('module_edit_owner_res_${ho.unitId}'),
                                 onPressed: () => _openEditHomeOwner(ho, initialTab: 0),
-                                icon: const Icon(Icons.edit_outlined, size: 11),
+                                icon: const Icon(SpIcons.edit, size: 11),
                                 label: const Text('Düzenle', style: TextStyle(fontSize: 12)),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.accentCyan,
@@ -499,7 +499,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                               testId('module_add_tenant_${ho.unitId}', OutlinedButton.icon(
                                 key: Key('module_add_tenant_${ho.unitId}'),
                                 onPressed: () => _openMoveIn(ho, command: OccupancyCommand.ownerRentsOut),
-                                icon: const Icon(Icons.person_add_alt, size: 11),
+                                icon: const Icon(SpIcons.personAdd, size: 11),
                                 label: const Text('Kiraya Ver', style: TextStyle(fontSize: 12)),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.accentGreen,
@@ -544,7 +544,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                     decoration: BoxDecoration(
                       color: AppColors.background(context),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border(context).withOpacity(0.6)),
+                      border: Border.all(color: AppColors.border(context).withValues(alpha: 0.6)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -596,7 +596,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                                     ),
                                     testId('module_edit_member_${m.id.isNotEmpty ? m.id : m.fullName}', IconButton(
                                       key: Key('module_edit_member_${m.id.isNotEmpty ? m.id : m.fullName}'),
-                                      icon: const Icon(Icons.edit_outlined, size: 14, color: AppColors.accentCyan),
+                                      icon: const Icon(SpIcons.edit, size: 14, color: AppColors.accentCyan),
                                       tooltip: '${m.fullName} düzenle',
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
@@ -605,7 +605,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                                     const SizedBox(width: 6),
                                     testId('module_delete_member_${m.id.isNotEmpty ? m.id : m.fullName}', IconButton(
                                       key: Key('module_delete_member_${m.id.isNotEmpty ? m.id : m.fullName}'),
-                                      icon: const Icon(Icons.close, size: 14, color: AppColors.accentRed),
+                                      icon: const Icon(SpIcons.close, size: 14, color: AppColors.accentRed),
                                       tooltip: '${m.fullName} sil',
                                       padding: EdgeInsets.zero,
                                       constraints: const BoxConstraints(),
@@ -631,14 +631,14 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                     decoration: BoxDecoration(
                       color: AppColors.card(context),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.accentCyan.withOpacity(0.35)),
+                      border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.35)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.vpn_key_outlined, size: 14, color: AppColors.accentCyan),
+                            const Icon(SpIcons.accessKey, size: 14, color: AppColors.accentCyan),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -651,7 +651,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                             testId('module_edit_owner_${ho.unitId}', OutlinedButton.icon(
                               key: Key('module_edit_owner_${ho.unitId}'),
                               onPressed: () => _openEditHomeOwner(ho, initialTab: 1),
-                              icon: const Icon(Icons.edit_outlined, size: 11),
+                              icon: const Icon(SpIcons.edit, size: 11),
                               label: const Text('Düzenle', style: TextStyle(fontSize: 12)),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: AppColors.accentCyan,
@@ -714,7 +714,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                       child: testId('module_workspace_info_${ho.unitId}', OutlinedButton.icon(
                         key: Key('module_workspace_info_${ho.unitId}'),
                         onPressed: () => _openUnitWorkspace(ho, mode: UnitWorkspaceMode.information),
-                        icon: const Icon(Icons.info_outline, size: 16),
+                        icon: const Icon(SpIcons.info, size: 16),
                         label: const Text('Detay'),
                         style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                       )),
@@ -733,7 +733,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                       testId('module_quick_move_in_${ho.unitId}', OutlinedButton.icon(
                         key: Key('module_quick_move_in_${ho.unitId}'),
                         onPressed: () => _openMoveIn(ho, command: OccupancyCommand.replaceTenant),
-                        icon: const Icon(Icons.key, size: 13, color: AppColors.accentGreen),
+                        icon: const Icon(SpIcons.accessKey, size: 13, color: AppColors.accentGreen),
                         label: const Text('Kiracı Değişikliği', style: TextStyle(fontSize: 12)),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.accentGreen,
@@ -786,7 +786,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                     testId('module_delete_ho_${ho.unitId}', OutlinedButton.icon(
                       key: Key('module_delete_ho_${ho.unitId}'),
                       onPressed: () => _openDeleteUnit(ho),
-                      icon: const Icon(Icons.delete_outline, size: 13, color: AppColors.accentRed),
+                      icon: const Icon(SpIcons.delete, size: 13, color: AppColors.accentRed),
                       label: const Text(AppStrings.delete, style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.accentRed,

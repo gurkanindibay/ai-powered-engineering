@@ -4,6 +4,7 @@ import '../../testing/test_id.dart';
 import 'dart:async';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 import '../../l10n/app_strings.dart';
 import '../../domain/models/auth_models.dart';
 import '../../domain/models/dues_models.dart';
@@ -751,7 +752,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ElevatedButton.icon(
                 key: const Key('add_resident_btn'),
                 onPressed: _openAddResident,
-                icon: const Icon(Icons.person_add_outlined, size: 15),
+                icon: const Icon(SpIcons.personAdd, size: 15),
                 label: const Text('Yeni Sakin Ekle', style: TextStyle(fontSize: 12)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryFill,
@@ -841,7 +842,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       IconButton(
                         key: const Key('resident_search_clear_btn'),
                         tooltip: 'Aramayı temizle',
-                        icon: const Icon(Icons.clear, size: 16),
+                        icon: const Icon(SpIcons.close, size: 16),
                         onPressed: () {
                           _residentSearchController.clear();
                           setState(() {
@@ -909,7 +910,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ElevatedButton.icon(
                         key: const Key('empty_state_add_resident_btn'),
                         onPressed: _openAddResident,
-                        icon: const Icon(Icons.person_add_outlined, size: 16),
+                        icon: const Icon(SpIcons.personAdd, size: 16),
                         label: const Text('Yeni Sakin Ekle'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryFill,
@@ -1245,7 +1246,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     testId('btn_manual_add_resident', ElevatedButton.icon(
                       key: const Key('btn_manual_add_resident'),
                       onPressed: () => showResidentHouseholdMemberPage(context, widget.controller),
-                      icon: const Icon(Icons.person_add_alt_1, size: 13, color: Colors.white),
+                      icon: const Icon(SpIcons.personAdd, size: 13, color: Colors.white),
                       label: const Text(
                         'Sakin Ekle',
                         style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
@@ -1353,7 +1354,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           const SizedBox(width: 4),
                           testId('btn_delete_resident_${r.id}', IconButton(
                             key: Key('btn_delete_resident_${r.id}'),
-                            icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.accentRed),
+                            icon: const Icon(SpIcons.delete, size: 18, color: AppColors.accentRed),
                             tooltip: 'Sakini Sil',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
@@ -1612,7 +1613,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.info_outline, size: 18, color: AppColors.accentCyan),
+                          const Icon(SpIcons.info, size: 18, color: AppColors.accentCyan),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -2214,7 +2215,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline, size: 16, color: AppColors.accentCyan),
+                    const Icon(SpIcons.info, size: 16, color: AppColors.accentCyan),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -2491,7 +2492,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final subtitle = creds.isRenewal
         ? '${creds.siteName} yöneticisi için yeni bir geçici şifre üretildi. Yönetici ilk girişte şifresini değiştirmek zorundadır.'
         : '${creds.siteName} başarıyla platforma kaydedildi.';
-    final icon = creds.isRenewal ? Icons.key : Icons.apartment;
+    final icon = creds.isRenewal ? SpIcons.accessKey : Icons.apartment;
 
     AppFullscreenPage.push(
       context: context,
@@ -2562,7 +2563,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             color: AppColors.accentGreen.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: const Icon(Icons.person_add, color: AppColors.accentGreen, size: 20),
+          child: const Icon(SpIcons.personAdd, color: AppColors.accentGreen, size: 20),
         ),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: ctx,
@@ -2592,7 +2593,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             for (final warning in creds.warnings) ...[
               const SizedBox(height: AppSpacing.md),
               testId('resident_warning_${warning.toLowerCase()}', SpGuidanceCard(
-                icon: Icons.info_outline,
+                icon: SpIcons.info,
                 title: 'Kontrol edin',
                 message: registrationWarningMessage(warning),
                 tone: SpTone.warning,
@@ -3139,7 +3140,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       confirmLabel: 'Evet, Sil',
       cancelLabel: AppStrings.cancel,
       confirmColor: AppColors.dangerFill,
-      icon: Icons.delete_forever,
+      icon: SpIcons.delete,
       iconColor: AppColors.accentRed,
     ).then((confirmed) {
       if (confirmed == true && mounted) {

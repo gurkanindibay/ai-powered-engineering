@@ -22,6 +22,7 @@ import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse/ui/design_system/sp_metric.dart';
 import 'package:sitepulse/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse/ui/design_system/sp_status_badge.dart';
@@ -379,6 +380,15 @@ void main() {
   });
 
   group('design-system widgets', () {
+    test('SpIcons uses the canonical Material icon for each concept', () {
+      expect(SpIcons.close, Icons.close);
+      expect(SpIcons.delete, Icons.delete_outline);
+      expect(SpIcons.personAdd, Icons.person_add_alt_1);
+      expect(SpIcons.accessKey, Icons.key);
+      expect(SpIcons.edit, Icons.edit_outlined);
+      expect(SpIcons.info, Icons.info_outline);
+    });
+
     testWidgets('SpMetricValue and SpIconMetric show label and value', (tester) async {
       await _pump(tester, const Row(children: [
         SpMetricValue(label: 'Kalan Borç', value: '₺1.423,33', tone: SpTone.warning),

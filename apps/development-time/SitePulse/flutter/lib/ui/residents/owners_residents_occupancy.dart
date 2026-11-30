@@ -415,7 +415,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                           ];
                           return testId('history_item_${item.id}', ListTile(
                             leading: CircleAvatar(
-                              backgroundColor: item.isActive ? AppColors.accentGreen.withOpacity(0.15) : AppColors.border(context),
+                              backgroundColor: item.isActive ? AppColors.accentGreen.withValues(alpha: 0.15) : AppColors.border(context),
                               child: Icon(item.isActive ? Icons.person : Icons.person_outline, color: item.isActive ? AppColors.accentGreen : AppColors.textSecondary(context)),
                             ),
                             title: Text(item.personName, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -453,7 +453,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
               decoration: BoxDecoration(
                 color: AppColors.surface(ctx),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.accentCyan.withOpacity(0.4)),
+                border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.4)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -646,16 +646,16 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.teal.withOpacity(0.08),
+                      color: Colors.teal.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Colors.teal.withOpacity(0.3)),
+                      border: Border.all(color: Colors.teal.withValues(alpha: 0.3)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.info_outline, color: AppColors.accentGreen, size: 20),
+                            const Icon(SpIcons.info, color: AppColors.accentGreen, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(

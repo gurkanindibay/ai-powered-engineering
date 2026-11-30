@@ -45,6 +45,11 @@ Paths below are relative to `apps/development-time/SitePulse/flutter/lib/`.
 | `AppColors.accentCyan` / `Colors.blue` | `SpTone.info` |
 | `AppColors.accentPurple` / `Colors.indigo` | `SpTone.accent` |
 
+### Icons: `SpIcons` (`ui/design_system/sp_icons.dart`)
+Use the canonical constants when the same concept needs an icon: `SpIcons.close`,
+`SpIcons.delete`, `SpIcons.personAdd`, `SpIcons.accessKey`, `SpIcons.edit` and `SpIcons.info`.
+This keeps close/clear, delete, person-add, key, edit and info icon choices consistent.
+
 ### Module headers: `SpPageHeader` (`ui/design_system/sp_page_header.dart`)
 `SpPageHeader(title:, icon:, subtitle:, actions:)` is the full-width bordered module identity
 card. Titles wrap; actions wrap beneath the title. Place it after any context switcher and before

@@ -5,6 +5,7 @@ import '../../testing/test_id.dart';
 import '../design_system/sp_status_badge.dart';
 import '../design_system/sp_tone.dart';
 import '../theme/app_theme.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 /// Compact, responsive summary row for a unit directory entry.
 class UnitDirectoryRow extends StatelessWidget {
@@ -188,7 +189,7 @@ class UnitDirectoryRow extends StatelessWidget {
                 key: Key('module_unit_details_${unit.unitId}'),
                 focusNode: detailsFocusNode,
                 onPressed: onDetails,
-                icon: const Icon(Icons.info_outline, size: 16),
+                icon: const Icon(SpIcons.info, size: 16),
                 label: const Text('Detay'),
               ),
               label: '$_unitLabel detaylarını aç',

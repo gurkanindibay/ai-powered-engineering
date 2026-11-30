@@ -13,6 +13,7 @@ import '../design_system/money_formatter.dart';
 import '../design_system/sp_feedback.dart';
 import 'sp_dialog_pages.dart';
 import '../design_system/sp_money_field.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 class CapitalProjectsView extends StatefulWidget {
   final DashboardController controller;
 
@@ -68,18 +69,18 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
         title: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
-                color: AppColors.accentCyan.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.accentCyan.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(AppRadius.chip),
               ),
               child: const Icon(Icons.gavel_rounded, color: AppColors.accentCyan, size: 22),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Text(
                 'Taksit Tahakkuk Onayı',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize),
               ),
             ),
           ],
@@ -94,23 +95,23 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
             ),
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: AppColors.accentOrange.withOpacity(0.1),
+                color: AppColors.accentOrange.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.accentOrange.withOpacity(0.3)),
+                border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.3)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.info_outline, color: AppColors.accentOrange, size: 18),
+                  const Icon(SpIcons.info, color: AppColors.accentOrange, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'KMK Madde 20/b uyarınca demirbaş borçları münhasıran Kat Maliklerine (Ev Sahipleri) yansıtılır. Kiracılar muaftır. Arsa payı dağılımında kuruş sapması garantilenir.',
                       style: TextStyle(
                         color: AppColors.warningText(context),
-                        fontSize: 12,
+                        fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -130,7 +131,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryFill,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.chip)),
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Tahakkuk Ettir'),
@@ -182,11 +183,11 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
           children: [
             // 1. Legal Directive & Statutory Notice Banner
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.md),
               decoration: BoxDecoration(
-                color: AppColors.accentCyan.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.accentCyan.withOpacity(0.25)),
+                color: AppColors.accentCyan.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppRadius.control),
+                border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.25)),
               ),
               child: Row(
                 children: [
@@ -197,7 +198,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                       '634 Sayılı Kat Mülkiyeti Kanunu (KMK 20/b) Standardı: Demirbaş ve yenileme giderleri yasal olarak doğrudan kat maliklerine borçlandırılır; bağımsız hesap havuzunda toplanır.',
                       style: TextStyle(
                         color: AppColors.textPrimary(context),
-                        fontSize: 12,
+                        fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -209,7 +210,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
 
             // 2. Reserve Fund Treasury Metrics KPI Header
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
                 color: AppColors.card(context),
                 borderRadius: BorderRadius.circular(16),
@@ -225,10 +226,10 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                         child: Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.all(8),
+                              padding: const EdgeInsets.all(AppSpacing.sm),
                               decoration: BoxDecoration(
-                                color: AppColors.accentCyan.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(8),
+                                color: AppColors.accentCyan.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(AppRadius.chip),
                               ),
                               child: const Icon(Icons.account_balance, color: AppColors.accentCyan, size: 18),
                             ),
@@ -254,7 +255,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryFill,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.sm),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           elevation: 0,
                         ),
@@ -395,14 +396,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                       child: testId('project_tab_${proj.id}', InkWell(
                         key: Key('project_tab_${proj.id}'),
                         onTap: () => widget.controller.selectCapitalProject(proj),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppColors.accentCyan.withOpacity(0.15)
+                                ? AppColors.accentCyan.withValues(alpha: 0.15)
                                 : AppColors.card(context),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(AppRadius.control),
                             border: Border.all(
                               color: isSelected ? AppColors.accentCyan : AppColors.border(context),
                               width: isSelected ? 1.5 : 1.0,
@@ -429,14 +430,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
                                   color: isSelected
-                                      ? AppColors.accentCyan.withOpacity(0.2)
-                                      : Colors.grey.withOpacity(0.1),
+                                      ? AppColors.accentCyan.withValues(alpha: 0.2)
+                                      : Colors.grey.withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   '%${proj.collectionProgressPercentage.toStringAsFixed(0)}',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                     fontWeight: FontWeight.bold,
                                     color: isSelected ? AppColors.primaryText(context) : AppColors.textSecondary(context),
                                   ),
@@ -466,7 +467,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                   children: [
                     // Project Title & Meta Header
                     Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -476,8 +477,8 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: AppColors.accentCyan.withOpacity(0.12),
-                                  borderRadius: BorderRadius.circular(12),
+                                  color: AppColors.accentCyan.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(AppRadius.control),
                                 ),
                                 child: Icon(_getCategoryIcon(activeProj.category), color: AppColors.accentCyan, size: 24),
                               ),
@@ -501,16 +502,16 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                       runSpacing: 4,
                                       children: [
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 3),
                                           decoration: BoxDecoration(
-                                            color: AppColors.accentCyan.withOpacity(0.15),
+                                            color: AppColors.accentCyan.withValues(alpha: 0.15),
                                             borderRadius: BorderRadius.circular(6),
                                           ),
                                           child: Text(
                                             activeProj.categoryLabel,
                                             style: TextStyle(
                                               color: AppColors.primaryText(context),
-                                              fontSize: 12,
+                                              fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
@@ -519,7 +520,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                           'Dağıtım: ${activeProj.allocationBasisLabel}',
                                           style: TextStyle(
                                             color: AppColors.textSecondary(context),
-                                            fontSize: 12,
+                                            fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                           ),
                                         ),
                                       ],
@@ -543,7 +544,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                     '${activeProj.installmentsCount} Taksit',
                                     style: TextStyle(
                                       color: AppColors.textSecondary(context),
-                                      fontSize: 12,
+                                      fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                     ),
                                   ),
                                 ],
@@ -567,7 +568,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                 'Tahsilat İlerlemesi',
                                 style: TextStyle(
                                   color: AppColors.textSecondary(context),
-                                  fontSize: 12,
+                                  fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                   fontWeight: FontWeight.w600,
                                 ),
                               )),
@@ -575,7 +576,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                                 '${formatTry(activeProj.collectedAmount)} / ${formatTry(activeProj.totalBudget)} (%${activeProj.collectionProgressPercentage.toStringAsFixed(1)})',
                                 style: TextStyle(
                                   color: AppColors.primaryText(context),
-                                  fontSize: 12,
+                                  fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                   fontWeight: FontWeight.bold,
                                 ),
                               )),
@@ -586,7 +587,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             borderRadius: BorderRadius.circular(6),
                             child: LinearProgressIndicator(
                               value: (activeProj.collectionProgressPercentage / 100.0).clamp(0.0, 1.0),
-                              backgroundColor: Colors.grey.withOpacity(0.15),
+                              backgroundColor: Colors.grey.withValues(alpha: 0.15),
                               valueColor: const AlwaysStoppedAnimation<Color>(AppColors.accentCyan),
                               minHeight: 8,
                             ),
@@ -599,7 +600,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
 
                     // Sub-tabs switcher (Taksit Planı / Kat Malikleri / Müteahhit Hakedişleri)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                       color: AppColors.isDark(context) ? Colors.black12 : Colors.grey.shade50,
                       child: Row(
                         children: [
@@ -622,7 +623,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
 
                     // Sub-tab content
                     Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
                       child: _buildSubTabContent(activeProj, installments, shares, disbursements),
                     ),
                   ],
@@ -631,14 +632,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
             ] else ...[
               Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(32),
+                  padding: const EdgeInsets.all(AppSpacing.xxl),
                   child: Column(
                     children: [
                       const Icon(Icons.apartment_outlined, size: 48, color: Colors.grey),
                       const SizedBox(height: 12),
                       Text(
                         'Henüz tanımlanmış bir demirbaş projesi bulunmuyor.',
-                        style: TextStyle(color: AppColors.textSecondary(context), fontSize: 14),
+                        style: TextStyle(color: AppColors.textSecondary(context), fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize),
                       ),
                       const SizedBox(height: 16),
                       testId('btn_open_first_capital_project', ElevatedButton.icon(
@@ -669,13 +670,13 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     String? metricId,
   }) {
     return testId('capital_metric_${metricId ?? "unnamed"}', Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: isHighlight
-            ? AppColors.accentCyan.withOpacity(0.12)
-            : (AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100),
-        borderRadius: BorderRadius.circular(12),
-        border: isHighlight ? Border.all(color: AppColors.accentCyan.withOpacity(0.3)) : null,
+            ? AppColors.accentCyan.withValues(alpha: 0.12)
+            : (AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: isHighlight ? Border.all(color: AppColors.accentCyan.withValues(alpha: 0.3)) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -688,7 +689,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                     fontWeight: FontWeight.w600,
                     color: isHighlight ? AppColors.primaryText(context) : AppColors.textSecondary(context),
                   ),
@@ -717,18 +718,18 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     return testId('subtab_button_$index', selectableSemantics(selected: isSelected, child: InkWell(
       key: Key('subtab_button_$index'),
       onTap: () => setState(() => _activeSubTab = index),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.chip),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: isSelected ? AppColors.accentCyan : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.chip),
         ),
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             color: isSelected ? Colors.white : AppColors.textSecondary(context),
           ),
@@ -755,7 +756,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                 'Taksitlendirme Planı (${installments.length} Taksit)',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  fontSize: 14,
+                  fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                   color: AppColors.textPrimary(context),
                 ),
               )),
@@ -774,21 +775,21 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
             itemBuilder: (context, idx) {
               final inst = installments[idx];
               return Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: AppColors.isDark(context) ? Colors.white.withOpacity(0.03) : Colors.grey.shade50,
+                  color: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.03) : Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: AppColors.border(context)),
                 ),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
                       decoration: BoxDecoration(
                         color: inst.isAccrued
-                            ? AppColors.accentGreen.withOpacity(0.15)
-                            : AppColors.accentOrange.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(8),
+                            ? AppColors.accentGreen.withValues(alpha: 0.15)
+                            : AppColors.accentOrange.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
                       ),
                       child: Icon(
                         inst.isAccrued ? Icons.check_circle_outline : Icons.schedule,
@@ -805,14 +806,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             '${inst.installmentNumber}. Taksit (%${inst.percentage.toStringAsFixed(0)})',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                              fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                               color: AppColors.textPrimary(context),
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             'Son Ödeme: ${inst.dueDate.year}-${inst.dueDate.month.toString().padLeft(2, '0')}-${inst.dueDate.day.toString().padLeft(2, '0')}',
-                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                           ),
                         ],
                       ),
@@ -824,7 +825,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           formatTry(inst.installmentBudget),
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                            fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                             color: AppColors.textPrimary(context),
                           ),
                         ),
@@ -833,12 +834,12 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           testId('installment_accrued_${inst.installmentNumber}', Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppColors.accentGreen.withOpacity(0.15),
+                              color: AppColors.accentGreen.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
                               'Tahakkuk Etti',
-                              style: TextStyle(color: AppColors.successText(context), fontSize: 12, fontWeight: FontWeight.bold),
+                              style: TextStyle(color: AppColors.successText(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.bold),
                             ),
                           ))
                         else
@@ -848,11 +849,11 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primaryFill,
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: AppSpacing.xs),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
                               elevation: 0,
                             ),
-                            child: const Text('Tahakkuk Ettir', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            child: Text('Tahakkuk Ettir', style: TextStyle(fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.bold)),
                           )),
                       ],
                     ),
@@ -876,7 +877,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                   'Kat Malikleri Demirbaş Dağılım Tablosu',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                    fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                     color: AppColors.textPrimary(context),
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -884,14 +885,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                 decoration: BoxDecoration(
-                  color: AppColors.accentCyan.withOpacity(0.12),
+                  color: AppColors.accentCyan.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   'Yalnızca Ev Sahipleri Borçlandırılır (KMK 20)',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primaryText(context)),
+                  style: TextStyle(fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.bold, color: AppColors.primaryText(context)),
                 ),
               ),
             ],
@@ -905,23 +906,23 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
             itemBuilder: (context, idx) {
               final share = shares[idx];
               return Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: AppColors.isDark(context) ? Colors.white.withOpacity(0.02) : Colors.grey.shade50,
+                  color: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.02) : Colors.grey.shade50,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: AppColors.border(context)),
                 ),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
                       decoration: BoxDecoration(
-                        color: AppColors.accentCyan.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
+                        color: AppColors.accentCyan.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
                       ),
                       child: Text(
                         '${share.block}-${share.unitNumber}',
-                        style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primaryText(context), fontSize: 12),
+                        style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primaryText(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -940,7 +941,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           const SizedBox(height: 2),
                           testId('unit_share_${share.block}_${share.unitNumber}', Text(
                             'Arsa Payı: ${share.landShare}/1000 • Toplam Pay: ${formatTry(share.totalProjectShare)}',
-                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                           )),
                         ],
                       ),
@@ -952,7 +953,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                           'Ödenen: ${formatTry(share.totalPaid)}',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                            fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                             color: AppColors.successText(context),
                           ),
                         ),
@@ -960,7 +961,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                         Text(
                           share.isSettled ? 'Tamamı Ödendi' : 'Kalan: ${formatTry(share.remainingDebt)}',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                             fontWeight: FontWeight.bold,
                             color: share.isSettled ? AppColors.successText(context) : AppColors.warningText(context),
                           ),
@@ -987,7 +988,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                   'Müteahhit / Tedarikçi Hakediş Ödemeleri',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                    fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                     color: AppColors.textPrimary(context),
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -1001,11 +1002,11 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                   backgroundColor: AppColors.warningFill,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.chip)),
                   elevation: 0,
                 ),
                 icon: const Icon(Icons.add, size: 14),
-                label: const Text('Hakediş Kaydet', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                label: Text('Hakediş Kaydet', style: TextStyle(fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.bold)),
               )),
             ],
           ),
@@ -1013,7 +1014,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
           if (disbursements.isEmpty)
             Center(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(AppSpacing.xl),
                 child: Text(
                   'Bu proje için henüz kaydedilmiş bir hakediş ödemesi yok.',
                   style: TextStyle(color: AppColors.textSecondary(context), fontSize: 13),
@@ -1029,19 +1030,19 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
               itemBuilder: (context, idx) {
                 final d = disbursements[idx];
                 return Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
-                    color: AppColors.isDark(context) ? Colors.white.withOpacity(0.02) : Colors.grey.shade50,
+                    color: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.02) : Colors.grey.shade50,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppColors.border(context)),
                   ),
                   child: Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(AppSpacing.sm),
                         decoration: BoxDecoration(
-                          color: AppColors.accentOrange.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(8),
+                          color: AppColors.accentOrange.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(AppRadius.chip),
                         ),
                         child: const Icon(Icons.receipt_long, color: AppColors.accentOrange, size: 20),
                       ),
@@ -1061,7 +1062,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             const SizedBox(height: 2),
                             Text(
                               'Alıcı: ${d.recipientName} • Fatura: ${d.invoiceNumber ?? 'Belirtilmedi'}',
-                              style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                              style: TextStyle(color: AppColors.textSecondary(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                             ),
                           ],
                         ),
@@ -1073,14 +1074,14 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
                             formatTry(d.amount),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                              fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                               color: AppColors.warningText(context),
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '${d.disbursementDate.year}-${d.disbursementDate.month.toString().padLeft(2, '0')}-${d.disbursementDate.day.toString().padLeft(2, '0')}',
-                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                           ),
                         ],
                       ),
@@ -1226,9 +1227,9 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
       title: 'Yeni Demirbaş Projesi',
       subtitle: 'KMK 20/b Uyumlu Demirbaş ve Yatırım Planı Tanımlayın',
       icon: Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         decoration: BoxDecoration(
-          color: AppColors.accentCyan.withOpacity(0.15),
+          color: AppColors.accentCyan.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Icon(Icons.handyman_rounded, color: AppColors.accentCyan, size: 20),
@@ -1247,7 +1248,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               decoration: InputDecoration(
                 hintText: 'Örn: Asansör Revizyonu ve Yeşil Etiketleme',
                 filled: true,
-                fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
               ),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Başlık zorunludur' : null,
@@ -1262,7 +1263,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               value: _selectedCategory,
               decoration: InputDecoration(
                 filled: true,
-                fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
               ),
               items: const [
@@ -1330,19 +1331,19 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
                     padding: const EdgeInsets.only(right: 8.0),
                     child: testId('chip_installments_$cnt', InkWell(
                       onTap: () => setState(() => _installmentsCount = cnt),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.sm),
                         decoration: BoxDecoration(
-                          color: isSelected ? AppColors.accentCyan : Colors.grey.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8),
+                          color: isSelected ? AppColors.accentCyan : Colors.grey.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(AppRadius.chip),
                         ),
                         child: Text(
                           '$cnt Taksit',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: isSelected ? Colors.white : AppColors.textPrimary(context),
-                            fontSize: 12,
+                            fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                           ),
                         ),
                       ),
@@ -1361,7 +1362,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               decoration: InputDecoration(
                 labelText: 'Müteahhit Firma Unvanı',
                 filled: true,
-                fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
               ),
             ),
@@ -1371,7 +1372,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               decoration: InputDecoration(
                 labelText: 'Müteahhit IBAN',
                 filled: true,
-                fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
               ),
               validator: (value) => validateTrIban(value, required: false),
@@ -1387,7 +1388,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
               decoration: InputDecoration(
                 hintText: 'Örn: 2026/04 sayılı Olağanüstü Genel Kurul Kararı gereğince başlatılmıştır.',
                 filled: true,
-                fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
               ),
             ),
@@ -1403,7 +1404,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryFill,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
                   elevation: 0,
                 ),
                 child: _isSubmitting
@@ -1517,7 +1518,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                     child: Text(
                       'Müteahhit Hakediş / İlerleme Ödemesi',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize,
                         fontWeight: FontWeight.bold,
                         color: AppColors.textPrimary(context),
                       ),
@@ -1534,7 +1535,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                   labelText: 'Aşama / Hakediş Tanımı *',
                   hintText: 'Örn: 1. Hakediş - Malzeme Temini ve Montaj',
                   filled: true,
-                  fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                  fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Aşama tanımı zorunludur' : null,
@@ -1559,7 +1560,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                 decoration: InputDecoration(
                   labelText: 'Alıcı Firma / Kişi *',
                   filled: true,
-                  fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                  fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Alıcı zorunludur' : null,
@@ -1572,7 +1573,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                   labelText: 'Alıcı IBAN *',
                   hintText: 'TR..',
                   filled: true,
-                  fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                  fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                 ),
                 validator: (v) => validateTrIban(v),
@@ -1583,7 +1584,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                 decoration: InputDecoration(
                   labelText: 'Fatura No (Opsiyonel)',
                   filled: true,
-                  fillColor: AppColors.isDark(context) ? Colors.white.withOpacity(0.04) : Colors.grey.shade100,
+                  fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                 ),
               ),
@@ -1597,7 +1598,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.warningFill,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
                   ),
                   child: _isSubmitting
                       ? const CircularProgressIndicator(color: Colors.white)

@@ -18,6 +18,7 @@ import 'activation_status.dart';
 import 'person_preferences_page.dart';
 import 'sp_person_form.dart';
 import 'sp_person_picker.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 /// One person: contact, login state and every unit they own, rent or live in, as a
 /// timeline (person module U3/U4/U10).
@@ -322,7 +323,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
           child: testId('person_edit_btn', TextButton.icon(
             key: const Key('person_edit_btn'),
             onPressed: () => _edit(profile),
-            icon: const Icon(Icons.edit_outlined, size: 16),
+            icon: const Icon(SpIcons.edit, size: 16),
             label: const Text('Kişiyi düzenle'),
           ), label: 'Kişi bilgilerini düzenle'),
         ),
@@ -474,7 +475,7 @@ extension on _PersonProfilePageState {
             testId('person_preferences_btn', TextButton.icon(
               key: const Key('person_preferences_btn'),
               onPressed: () => _editPreferences(profile),
-              icon: const Icon(Icons.edit_outlined, size: 16),
+              icon: const Icon(SpIcons.edit, size: 16),
               label: const Text('Düzenle'),
             ), label: 'İletişim tercihlerini düzenle'),
           ],

@@ -71,17 +71,17 @@ List<_WorkspaceAction> _workspaceActions(
       row('edit_residents', people, 'Sakinleri Düzenle', 'Sakin bilgilerini güncelle', Icons.people_alt_outlined,
           AppColors.accentGreen, () => editResidents(ho)),
     if (hasOwner)
-      row('edit_owner', people, 'Kat Maliki Bilgileri', 'Kat maliki bilgilerini güncelle', Icons.vpn_key_outlined,
+      row('edit_owner', people, 'Kat Maliki Bilgileri', 'Kat maliki bilgilerini güncelle', SpIcons.accessKey,
           AppColors.accentCyan, () => editOwner(ho)),
     if (ho.allows(OccupancyCommand.tenantMoveIn))
       row('tenant_move_in', residence, OccupancyCommand.tenantMoveIn.label, 'Kiracıyı daireye yerleştir',
-          Icons.key, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.tenantMoveIn)),
+          SpIcons.accessKey, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.tenantMoveIn)),
     if (ho.allows(OccupancyCommand.replaceTenant))
       row('replace_tenant', residence, OccupancyCommand.replaceTenant.label, 'Yeni kiracıyla devam et',
           Icons.swap_horiz, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.replaceTenant)),
     if (ho.allows(OccupancyCommand.ownerRentsOut))
       row('owner_rents_out', residence, OccupancyCommand.ownerRentsOut.label, 'Daireyi bir kiracıya ver',
-          Icons.key, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.ownerRentsOut)),
+          SpIcons.accessKey, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.ownerRentsOut)),
     if (ho.allows(OccupancyCommand.ownerMoveIn))
       row('owner_move_in', residence, OccupancyCommand.ownerMoveIn.label, 'Kat maliki daireye taşınsın',
           Icons.home_outlined, AppColors.accentCyan, () => ownerMoveIn(ho, OccupancyCommand.ownerMoveIn)),
@@ -100,7 +100,7 @@ List<_WorkspaceAction> _workspaceActions(
         AppColors.accentPurple, () => iban(ho)),
     row('statement', unit, 'Hesap Ekstresi', 'Borç yaşlandırma, gecikme ve makbuzlar', Icons.receipt_long,
         AppColors.accentCyan, () => statement(ho)),
-    row('delete', other, AppStrings.delete, 'Daireyi sil', Icons.delete_outline, AppColors.accentRed,
+    row('delete', other, AppStrings.delete, 'Daireyi sil', SpIcons.delete, AppColors.accentRed,
         () => delete(ho)),
   ];
 }
@@ -369,7 +369,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
       decoration: BoxDecoration(
         color: AppColors.background(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border(context).withOpacity(0.6)),
+        border: Border.all(color: AppColors.border(context).withValues(alpha: 0.6)),
       ),
       padding: const EdgeInsets.all(3),
       child: Column(
@@ -390,7 +390,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                         decoration: BoxDecoration(
                           color: _cardTab == 0 ? AppColors.card(context) : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
-                          border: _cardTab == 0 ? Border.all(color: AppColors.accentGreen.withOpacity(0.5)) : null,
+                          border: _cardTab == 0 ? Border.all(color: AppColors.accentGreen.withValues(alpha: 0.5)) : null,
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -432,12 +432,12 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                         decoration: BoxDecoration(
                           color: _cardTab == 1 ? AppColors.card(context) : Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
-                          border: _cardTab == 1 ? Border.all(color: AppColors.accentCyan.withOpacity(0.5)) : null,
+                          border: _cardTab == 1 ? Border.all(color: AppColors.accentCyan.withValues(alpha: 0.5)) : null,
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.vpn_key_outlined, size: 14, color: _cardTab == 1 ? AppColors.accentCyan : AppColors.textSecondary(context)),
+                            Icon(SpIcons.accessKey, size: 14, color: _cardTab == 1 ? AppColors.accentCyan : AppColors.textSecondary(context)),
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
@@ -489,7 +489,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                     OutlinedButton.icon(
                       key: Key('module_edit_residents_${ho.unitId}'),
                       onPressed: editResidentsAction.first.onTap,
-                      icon: const Icon(Icons.edit_outlined, size: 11),
+                      icon: const Icon(SpIcons.edit, size: 11),
                       label: const Text('Düzenle', style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.accentGreen,
@@ -527,7 +527,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                     OutlinedButton.icon(
                       key: Key('module_edit_owner_${ho.unitId}'),
                       onPressed: editOwnerAction.first.onTap,
-                      icon: const Icon(Icons.edit_outlined, size: 11),
+                      icon: const Icon(SpIcons.edit, size: 11),
                       label: const Text('Düzenle', style: TextStyle(fontSize: 12)),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.accentCyan,
@@ -563,7 +563,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
                 decoration: BoxDecoration(
                   color: selected ? AppColors.card(context) : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
-                  border: selected ? Border.all(color: AppColors.accentCyan.withOpacity(0.5)) : null,
+                  border: selected ? Border.all(color: AppColors.accentCyan.withValues(alpha: 0.5)) : null,
                 ),
                 child: Text(
                   label,
@@ -585,7 +585,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
       decoration: BoxDecoration(
         color: AppColors.background(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border(context).withOpacity(0.6)),
+        border: Border.all(color: AppColors.border(context).withValues(alpha: 0.6)),
       ),
       child: Row(
         children: [
@@ -670,7 +670,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
             decoration: BoxDecoration(
               color: AppColors.surface(context),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: a.color.withOpacity(0.4)),
+              border: Border.all(color: a.color.withValues(alpha: 0.4)),
             ),
             child: Row(
               children: [

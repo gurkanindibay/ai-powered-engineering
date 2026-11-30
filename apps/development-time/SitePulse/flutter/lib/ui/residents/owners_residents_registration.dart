@@ -65,7 +65,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(
-                Icons.person_add_alt_1_outlined,
+                SpIcons.personAdd,
                 color: AppColors.accentCyan,
                 size: 20,
               ),
@@ -457,7 +457,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                         Row(
                           children: [
                             const Icon(
-                              Icons.vpn_key_outlined,
+                              SpIcons.accessKey,
                               size: 16,
                               color: AppColors.accentCyan,
                             ),
@@ -493,7 +493,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                           child: Row(
                             children: [
                               const Icon(
-                                Icons.info_outline,
+                                SpIcons.info,
                                 size: 15,
                                 color: AppColors.accentCyan,
                               ),
@@ -602,7 +602,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                 ButtonSegment<String>(
                                   value: 'TENANT_OCCUPIED',
                                   label: Text('Daire Kirada'),
-                                  icon: Icon(Icons.key, size: 16),
+                                  icon: Icon(SpIcons.accessKey, size: 16),
                                 ),
                                 ButtonSegment<String>(
                                   value: 'VACANT',
@@ -680,7 +680,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                 Row(
                                   children: [
                                     const Icon(
-                                      Icons.key,
+                                      SpIcons.accessKey,
                                       size: 15,
                                       color: AppColors.accentGreen,
                                     ),
@@ -736,7 +736,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                             child: Row(
                               children: [
                                 const Icon(
-                                  Icons.info_outline,
+                                  SpIcons.info,
                                   size: 15,
                                   color: AppColors.accentOrange,
                                 ),
@@ -797,7 +797,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                               OutlinedButton.icon(
                                 key: const Key('module_add_co_resident_btn'),
                                 icon: const Icon(
-                                  Icons.person_add_alt_1,
+                                  SpIcons.personAdd,
                                   size: 14,
                                   color: AppColors.accentCyan,
                                 ),
@@ -854,13 +854,13 @@ extension _Registration on _OwnersResidentsModulePageState {
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: AppColors.border(context)
-                                    .withOpacity(0.5),
+                                    .withValues(alpha: 0.5),
                               ),
                             ),
                             child: Row(
                               children: [
                                 Icon(
-                                  Icons.info_outline,
+                                  SpIcons.info,
                                   size: 16,
                                   color: AppColors.textSecondary(context),
                                 ),
@@ -888,7 +888,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                 color: AppColors.surface(context),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: AppColors.accentCyan.withOpacity(0.35),
+                                  color: AppColors.accentCyan.withValues(alpha: 0.35),
                                 ),
                               ),
                               child: Column(
@@ -903,7 +903,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                         ),
                                         decoration: BoxDecoration(
                                           color: AppColors.accentCyan
-                                              .withOpacity(0.15),
+                                              .withValues(alpha: 0.15),
                                           borderRadius: BorderRadius.circular(
                                             6,
                                           ),
@@ -922,7 +922,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                       const Spacer(),
                                       IconButton(
                                         icon: const Icon(
-                                          Icons.delete_outline,
+                                          SpIcons.delete,
                                           size: 18,
                                           color: AppColors.accentRed,
                                         ),

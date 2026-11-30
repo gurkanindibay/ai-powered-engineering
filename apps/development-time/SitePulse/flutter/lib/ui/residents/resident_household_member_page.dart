@@ -8,6 +8,7 @@ import '../dashboard/dashboard_controller.dart';
 import '../design_system/sp_feedback.dart';
 import '../theme/app_theme.dart';
 import 'household_relationship_items.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 /// Resident self-service: a home owner or resident adds a person who lives in their own unit.
 ///
@@ -38,10 +39,10 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
           icon: Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColors.accentPurple.withOpacity(0.12),
+              color: AppColors.accentPurple.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.person_add_alt_1_outlined, color: AppColors.accentPurple, size: 20),
+            child: const Icon(SpIcons.personAdd, color: AppColors.accentPurple, size: 20),
           ),
           bottomBar: AppFullscreenPage.buildBottomBar(
             context: ctx,
@@ -135,7 +136,7 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
                     margin: const EdgeInsets.only(bottom: 14),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.accentRed.withOpacity(0.12),
+                      color: AppColors.accentRed.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: AppColors.accentRed),
                     ),

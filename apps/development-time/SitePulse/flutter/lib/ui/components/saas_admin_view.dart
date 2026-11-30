@@ -9,6 +9,7 @@ import 'package:decimal/decimal.dart';
 import '../design_system/money_formatter.dart';
 import '../design_system/sp_metric.dart';
 import '../design_system/sp_tone.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 class SaasAdminView extends StatelessWidget {
   final DashboardController controller;
@@ -50,12 +51,12 @@ class SaasAdminView extends StatelessWidget {
                 : null,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: isDark ? AppColors.accentCyan.withOpacity(0.4) : AppColors.lightBorder,
+              color: isDark ? AppColors.accentCyan.withValues(alpha: 0.4) : AppColors.lightBorder,
               width: 1.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: isDark ? Colors.black.withOpacity(0.3) : Colors.black.withOpacity(0.04),
+                color: isDark ? Colors.black.withValues(alpha: 0.3) : Colors.black.withValues(alpha: 0.04),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -83,7 +84,7 @@ class SaasAdminView extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.accentCyan.withOpacity(0.15),
+                      color: AppColors.accentCyan.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -233,7 +234,7 @@ class SaasAdminView extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.15),
+                        color: AppColors.primary.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.domain, color: AppColors.accentCyan, size: 20),
@@ -267,7 +268,7 @@ class SaasAdminView extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.accentGreen.withOpacity(0.15),
+                  color: AppColors.accentGreen.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -342,14 +343,14 @@ class SaasAdminView extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: AppColors.accentGreen.withOpacity(0.12),
+                            color: AppColors.accentGreen.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.accentGreen.withOpacity(0.4)),
+                            border: Border.all(color: AppColors.accentGreen.withValues(alpha: 0.4)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.edit_outlined, size: 13, color: AppColors.accentGreen),
+                              Icon(SpIcons.edit, size: 13, color: AppColors.accentGreen),
                               SizedBox(width: 4),
                               Text(
                                 'Düzenle',
@@ -372,14 +373,14 @@ class SaasAdminView extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: AppColors.accentCyan.withOpacity(0.12),
+                            color: AppColors.accentCyan.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.accentCyan.withOpacity(0.4)),
+                            border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.4)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.key, size: 13, color: AppColors.accentCyan),
+                              Icon(SpIcons.accessKey, size: 13, color: AppColors.accentCyan),
                               SizedBox(width: 4),
                               Text(
                                 'Şifre Yenile',
@@ -402,14 +403,14 @@ class SaasAdminView extends StatelessWidget {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
-                              color: Colors.red.withOpacity(0.12),
+                              color: Colors.red.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.red.withOpacity(0.3)),
+                              border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.delete_outline, size: 13, color: AppColors.accentRed),
+                                Icon(SpIcons.delete, size: 13, color: AppColors.accentRed),
                                 SizedBox(width: 4),
                                 Text(AppStrings.delete, style: TextStyle(color: AppColors.dangerText(context), fontSize: 12, fontWeight: FontWeight.bold)),
                               ],

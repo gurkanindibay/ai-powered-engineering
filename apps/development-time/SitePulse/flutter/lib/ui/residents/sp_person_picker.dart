@@ -10,6 +10,7 @@ import '../components/app_fullscreen_page.dart';
 import '../design_system/sp_guidance_card.dart';
 import 'sp_person_card.dart';
 import 'sp_person_form.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 /// Opens the full-screen person search and returns an existing card reference.
 Future<PersonRef?> showSpPersonPicker({
@@ -160,7 +161,7 @@ class _SpPersonPickerPageState extends State<_SpPersonPickerPage> {
           OutlinedButton.icon(
             key: const Key('sp_person_create'),
             onPressed: _create,
-            icon: const Icon(Icons.person_add_alt_1),
+            icon: const Icon(SpIcons.personAdd),
             label: const Text('Yeni kişi oluştur'),
           ),
         ),

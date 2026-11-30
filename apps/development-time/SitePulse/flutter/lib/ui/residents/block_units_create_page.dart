@@ -11,6 +11,7 @@ import '../design_system/sp_guidance_card.dart';
 import '../design_system/sp_money_field.dart';
 import '../design_system/sp_tone.dart';
 import '../theme/app_theme.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 /// Opens the manager's block & units form and reports whether a structure was
 /// created, so the calling screen can show the confirmation toast.
@@ -210,7 +211,7 @@ class _BlockUnitsCreatePageState extends State<BlockUnitsCreatePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SpGuidanceCard(
-              icon: Icons.info_outline,
+              icon: SpIcons.info,
               tone: SpTone.info,
               title: 'Blok ve daireler birlikte oluşturulur',
               message:

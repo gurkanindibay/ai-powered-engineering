@@ -5,6 +5,7 @@ import '../../l10n/app_strings.dart';
 import '../design_system/sp_metric.dart';
 import '../design_system/sp_tone.dart';
 import '../theme/app_theme.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 /// Occupancy filter codes shared by the dashboard directory and the
 /// standalone owners & residents module.
@@ -197,8 +198,8 @@ class ResidentSummary extends StatelessWidget {
           Row(
             children: [
               metric(AppStrings.totalUnits, stats.totalUnits, Icons.apartment, SpTone.info),
-              metric(AppStrings.tenantOccupied, stats.tenantCount, Icons.key, SpTone.success),
-              metric(AppStrings.ownerOccupied, stats.ownerCount, Icons.vpn_key, SpTone.accent),
+              metric(AppStrings.tenantOccupied, stats.tenantCount, SpIcons.accessKey, SpTone.success),
+              metric(AppStrings.ownerOccupied, stats.ownerCount, SpIcons.accessKey, SpTone.accent),
               metric(AppStrings.vacantUnit, stats.vacantCount, Icons.door_back_door, SpTone.warning),
               metric(AppStrings.householdResidents, stats.totalCoResidents, Icons.family_restroom, SpTone.info),
             ],

@@ -10,6 +10,7 @@ import 'app_fullscreen_page.dart';
 import '../design_system/money_formatter.dart';
 import 'sp_dialog_pages.dart';
 import '../design_system/sp_money_field.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 Future<void> showManageHouseTypesFullscreen(BuildContext context, DashboardController controller) async {
   await AppFullscreenPage.push(
     context: context,
@@ -138,12 +139,12 @@ Future<void> showManageHouseTypesFullscreen(BuildContext context, DashboardContr
                           ),
                           testId('btn_edit_house_type_${item.typeName}', IconButton(
                             tooltip: 'Tarifeyi düzenle',
-                            icon: const Icon(Icons.edit_outlined, size: 20, color: AppColors.accentPurple),
+                            icon: const Icon(SpIcons.edit, size: 20, color: AppColors.accentPurple),
                             onPressed: () => _showEditHouseTypeDialog(context, controller, item, setDialogState),
                           )),
                           IconButton(
                             tooltip: 'Tarifeyi sil',
-                            icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.accentRed),
+                            icon: const Icon(SpIcons.delete, size: 20, color: AppColors.accentRed),
                             onPressed: () async {
                               final confirm = await showSpPage<bool>(
                                 context: context,

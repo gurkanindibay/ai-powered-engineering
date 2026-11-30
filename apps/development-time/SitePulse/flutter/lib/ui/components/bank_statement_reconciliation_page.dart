@@ -14,6 +14,7 @@ import '../design_system/sp_feedback.dart';
 import 'sp_dialog_pages.dart';
 import '../design_system/sp_status_badge.dart';
 import '../design_system/sp_tone.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 class BankStatementReconciliationPage extends StatefulWidget {
   final DashboardController controller;
 
@@ -121,9 +122,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       title: 'Banka Ekstresi & Eşleştirme',
       subtitle: 'Excel, CSV veya SWIFT MT940 formatında yükleyin',
       icon: Container(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(AppSpacing.sm),
         decoration: BoxDecoration(
-          color: AppColors.accentCyan.withOpacity(0.15),
+          color: AppColors.accentCyan.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Icon(Icons.account_balance, color: AppColors.accentCyan, size: 20),
@@ -140,13 +141,13 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
               _selectedMatchIds.isEmpty
                   ? 'Seçili İşlem Yok'
                   : 'Seçilenleri Onayla & Aidatları Düş (${formatTry(selectedTotal)})',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.successFill,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
             ),
           ),
         ],
@@ -156,7 +157,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
         children: [
           // 1. Info Card
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSpacing.lg),
             decoration: BoxDecoration(
               color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
               borderRadius: BorderRadius.circular(16),
@@ -174,7 +175,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         'Sıfır Onaylı (Zero-Approval) Akıllı Eşleştirici',
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
-                          fontSize: 14,
+                          fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -183,7 +184,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         'Banka internet şubenizden indirdiğiniz hareketleri yapıştırın. Sistem blok, daire no ve sakin adını analiz ederek aidat borçlarını eşleştirir.',
                         style: TextStyle(
                           color: AppColors.textSecondary(context),
-                          fontSize: 12,
+                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         ),
                       ),
                     ],
@@ -215,7 +216,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                 decoration: BoxDecoration(
                   color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.accentCyan.withOpacity(0.4)),
+                  border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.4)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -224,9 +225,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(AppSpacing.sm),
                           decoration: BoxDecoration(
-                            color: AppColors.accentCyan.withOpacity(0.15),
+                            color: AppColors.accentCyan.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: const Icon(Icons.account_balance, color: AppColors.accentCyan, size: 20),
@@ -245,22 +246,22 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                     bankName,
                                     style: TextStyle(
                                       color: AppColors.textPrimary(context),
-                                      fontSize: 14,
+                                      fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                     decoration: BoxDecoration(
-                                      color: formatColor.withOpacity(0.15),
+                                      color: formatColor.withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(color: formatColor.withOpacity(0.4)),
+                                      border: Border.all(color: formatColor.withValues(alpha: 0.4)),
                                     ),
                                     child: Text(
                                       'Format: $formatStr',
                                       style: TextStyle(
                                         color: formatColor,
-                                        fontSize: 12,
+                                        fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -272,7 +273,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                 'IBAN: $iban • $holder',
                                 style: TextStyle(
                                   color: AppColors.textSecondary(context),
-                                  fontSize: 12,
+                                  fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                   fontFamily: 'monospace',
                                 ),
                               ),
@@ -282,13 +283,13 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         const SizedBox(width: 8),
                         OutlinedButton.icon(
                           onPressed: () => _showChangeBankAccountDialog(context),
-                          icon: const Icon(Icons.edit, size: 13),
-                          label: const Text('Değiştir', style: TextStyle(fontSize: 12)),
+                          icon: const Icon(SpIcons.edit, size: 13),
+                          label: Text('Değiştir', style: TextStyle(fontSize: Theme.of(context).textTheme.bodySmall!.fontSize)),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.accentCyan,
-                            side: BorderSide(color: AppColors.accentCyan.withOpacity(0.5)),
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            side: BorderSide(color: AppColors.accentCyan.withValues(alpha: 0.5)),
+                            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 6),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.chip)),
                           ),
                         ),
                       ],
@@ -297,8 +298,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                     Text(
                       'Tek aktif banka hesabı kuralı geçerlidir. Banka değiştirildiğinde yeni bankanın ekstre formatı otomatik olarak izinli hale gelir.',
                       style: TextStyle(
-                        color: AppColors.textSecondary(context).withOpacity(0.7),
-                        fontSize: 12,
+                        color: AppColors.textSecondary(context).withValues(alpha: 0.7),
+                        fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         fontStyle: FontStyle.italic,
                       ),
                     ),
@@ -311,11 +312,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           if (widget.controller.bankStatementError != null) ...[
             const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: AppColors.accentRed.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.accentRed.withOpacity(0.4)),
+                color: AppColors.accentRed.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadius.control),
+                border: Border.all(color: AppColors.accentRed.withValues(alpha: 0.4)),
               ),
               child: Row(
                 children: [
@@ -324,12 +325,12 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                   Expanded(
                     child: Text(
                       widget.controller.bankStatementError!,
-                      style: TextStyle(color: AppColors.dangerText(context), fontSize: 12, fontWeight: FontWeight.w600),
+                      style: TextStyle(color: AppColors.dangerText(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.w600),
                     ),
                   ),
                   IconButton(
                     tooltip: AppStrings.close,
-                    icon: const Icon(Icons.close, color: AppColors.accentRed, size: 16),
+                    icon: const Icon(SpIcons.close, color: AppColors.accentRed, size: 16),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: () => widget.controller.clearBankStatementError(),
@@ -344,18 +345,18 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           // 2. Direct File Upload Action
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
               color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.accentCyan.withOpacity(0.35)),
+              border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(AppSpacing.sm),
                   decoration: BoxDecoration(
-                    color: AppColors.accentCyan.withOpacity(0.15),
+                    color: AppColors.accentCyan.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(Icons.file_upload_outlined, color: AppColors.accentCyan, size: 22),
@@ -379,7 +380,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             : 'Kuveyt Türk (.xlsx), İş Bankası (.xls), CSV veya MT940',
                         style: TextStyle(
                           color: AppColors.textSecondary(context),
-                          fontSize: 12,
+                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         ),
                       ),
                     ],
@@ -412,7 +413,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                   Expanded(
                                     child: Text(
                                       widget.controller.bankStatementError ?? 'Format uyuşmazlığı nedeniyle dosya reddedildi.',
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
+                                      style: TextStyle(fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ],
@@ -462,13 +463,13 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: AppColors.border(context)),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.sm),
             child: TextField(
               controller: _textController,
               maxLines: 4,
               style: TextStyle(
                 fontFamily: 'monospace',
-                fontSize: 12,
+                fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                 color: AppColors.textPrimary(context),
               ),
               decoration: const InputDecoration(
@@ -502,7 +503,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             Expanded(
                               child: Text(
                                 widget.controller.bankStatementError!,
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                                style: TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ),
                           ],
@@ -523,8 +524,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.accentCyan,
                 side: const BorderSide(color: AppColors.accentCyan),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
               ),
             ),
           ),
@@ -534,7 +535,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           // 4. Ara Adım: Eşleştirme Analiz Raporu & Filtreleme (Intermediate Step)
           if (queue.isNotEmpty) ...[
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpacing.lg),
               decoration: BoxDecoration(
                 color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
                 borderRadius: BorderRadius.circular(16),
@@ -551,7 +552,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         'Eşleştirme Analiz Raporu (Ara Adım)',
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
-                          fontSize: 14,
+                          fontSize: Theme.of(context).textTheme.bodyMedium!.fontSize,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -657,11 +658,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                   if (alreadyUploadedCount > 0) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                       decoration: BoxDecoration(
-                        color: Colors.blue.withOpacity(0.12),
+                        color: Colors.blue.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.blue.withOpacity(0.3)),
+                        border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         children: [
@@ -670,9 +671,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                           Expanded(
                             child: Text(
                               '$alreadyUploadedCount aidat işlemi daha önce zaten yüklenmiş / ödenmiş olarak tespit edildi. Mükerrer tahsilatı önlemek için bu işlemler onaya sunulmadı.',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Colors.blue,
-                                fontSize: 12,
+                                fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -684,11 +685,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                   if (unmatchedCount > 0) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                       decoration: BoxDecoration(
-                        color: AppColors.accentOrange.withOpacity(0.12),
+                        color: AppColors.accentOrange.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.accentOrange.withOpacity(0.3)),
+                        border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         children: [
@@ -699,7 +700,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                               '$unmatchedCount işlem daire ile eşleşmedi. Aşağıdaki "Daire Seç & Eşle" butonundan ilgili daireyi belirleyin.',
                               style: TextStyle(
                                 color: AppColors.warningText(context),
-                                fontSize: 12,
+                                fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -753,14 +754,14 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
                     decoration: BoxDecoration(
                       color: displayedQueue.isNotEmpty ? AppColors.accentCyan : AppColors.border(context),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       '${displayedQueue.length}',
-                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: Colors.white, fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ])),
@@ -778,7 +779,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                   },
                   child: Text(
                     _selectedMatchIds.isNotEmpty ? 'Seçimi Düzenle' : 'Tümünü Seç',
-                    style: TextStyle(fontSize: 12, color: AppColors.primaryText(context)),
+                    style: TextStyle(fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, color: AppColors.primaryText(context)),
                   ),
                 ),
             ],
@@ -789,7 +790,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           // 6. Results List
           if (displayedQueue.isEmpty)
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpacing.xl),
               decoration: BoxDecoration(
                 color: AppColors.surface(context),
                 borderRadius: BorderRadius.circular(16),
@@ -825,8 +826,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
     final isAlreadyUploaded = item.isAlreadyUploaded;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(16),
@@ -836,7 +837,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
               : (isAlreadyUploaded
                   ? Colors.blueAccent
                   : (isUnmatched
-                      ? AppColors.accentOrange.withOpacity(0.6)
+                      ? AppColors.accentOrange.withValues(alpha: 0.6)
                       : (isSelected ? AppColors.accentCyan : AppColors.border(context)))),
           width: isApproved || isSelected || isUnmatched || isAlreadyUploaded ? 1.5 : 1.0,
         ),
@@ -850,16 +851,16 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
             children: [
               Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 3),
                     decoration: BoxDecoration(
                       color: isAlreadyUploaded
-                          ? Colors.blue.withOpacity(0.15)
+                          ? Colors.blue.withValues(alpha: 0.15)
                           : (item.confidenceScore == 100
-                              ? AppColors.accentGreen.withOpacity(0.15)
+                              ? AppColors.accentGreen.withValues(alpha: 0.15)
                               : (isUnmatched
-                                  ? AppColors.accentOrange.withOpacity(0.2)
-                                  : AppColors.accentOrange.withOpacity(0.15))),
-                      borderRadius: BorderRadius.circular(8),
+                                  ? AppColors.accentOrange.withValues(alpha: 0.2)
+                                  : AppColors.accentOrange.withValues(alpha: 0.15))),
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
                     ),
                     child: Text(
                       isAlreadyUploaded
@@ -871,7 +872,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             : (item.confidenceScore == 100
                                 ? AppColors.successText(context)
                                 : (isUnmatched ? AppColors.warningText(context) : AppColors.warningText(context))),
-                        fontSize: 12,
+                        fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -910,12 +911,12 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                 Tooltip(
                   message: 'Bu aidat daha önce zaten yüklendi / ödendi. Mükerrer işleme alınamaz.',
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
                     decoration: BoxDecoration(
-                      color: Colors.blue.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
+                      color: Colors.blue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.history, color: Colors.blueAccent, size: 16),
@@ -924,7 +925,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                           'Mükerrer Kayıt',
                           style: TextStyle(
                             color: Colors.blueAccent,
-                            fontSize: 12,
+                            fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -980,7 +981,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             ' • ${item.matchedResidentName}',
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
-                              fontSize: 12,
+                              fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                             ),
                           ),
                         ],
@@ -994,7 +995,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                           color: isAlreadyUploaded
                               ? Colors.blueAccent
                               : (isUnmatched ? AppColors.warningText(context) : AppColors.successText(context)),
-                          fontSize: 12,
+                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         ),
                       ),
                     ],
@@ -1006,7 +1007,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                 formatTry(item.transaction.amount),
                 style: TextStyle(
                   color: isExpense ? AppColors.dangerText(context) : AppColors.textPrimary(context),
-                  fontSize: 16,
+                  fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize,
                   fontWeight: FontWeight.bold,
                 ),
               )),
@@ -1044,12 +1045,12 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       'Eşleşmeyi Onayla',
                       style: TextStyle(
                         color: AppColors.successText(context),
-                        fontSize: 12,
+                        fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1061,12 +1062,12 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                     'Daireyi Değiştir',
                     style: TextStyle(
                       color: AppColors.primaryText(context),
-                      fontSize: 12,
+                      fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
                   ),
                 ),
               ],
@@ -1156,10 +1157,10 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
             final isDark = AppColors.isDark(dialogCtx);
             return SpDialogPage(
               backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 520),
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(AppSpacing.xl),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1171,8 +1172,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: AppColors.accentGreen.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(12),
+                              color: AppColors.accentGreen.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(AppRadius.control),
                             ),
                             child: const Icon(Icons.verified_user_outlined, color: AppColors.accentGreen, size: 24),
                           ),
@@ -1185,7 +1186,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                   'Ev Sahibi & Ödeme Eşleştirme Onayı',
                                   style: TextStyle(
                                     color: AppColors.textPrimary(dialogCtx),
-                                    fontSize: 16,
+                                    fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -1194,7 +1195,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                   '$unitDesc ($residentName) için ödeme onayı',
                                   style: TextStyle(
                                     color: AppColors.textSecondary(dialogCtx),
-                                    fontSize: 12,
+                                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                   ),
                                 ),
                               ],
@@ -1232,11 +1233,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                     const SizedBox(width: 6),
                                     Text(
                                       unitDesc,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                     ),
                                     Text(
                                       ' • $residentName',
-                                      style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: 12),
+                                      style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                                     ),
                                   ])),
                                 Flexible(child: Text(
@@ -1248,7 +1249,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             const SizedBox(height: 6),
                             Text(
                               txn.description,
-                              style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: 12),
+                              style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                             ),
                           ],
                         ),
@@ -1273,7 +1274,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
                             style: TextStyle(
                               color: AppColors.textPrimary(dialogCtx),
-                              fontSize: 12,
+                              fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -1284,16 +1285,16 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         TextField(
                           controller: messageController,
                           maxLines: 3,
-                          style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
+                          style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                           decoration: InputDecoration(
                             hintText: 'Ev sahibine iletilecek mesaj metnini düzenleyebilirsiniz...',
                             filled: true,
                             fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppRadius.control),
                               borderSide: BorderSide(color: AppColors.border(dialogCtx)),
                             ),
-                            contentPadding: const EdgeInsets.all(12),
+                            contentPadding: const EdgeInsets.all(AppSpacing.md),
                           ),
                         ),
                       ],
@@ -1307,8 +1308,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             child: OutlinedButton(
                               onPressed: () => Navigator.pop(dialogCtx, false),
                               style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
                               ),
                               child: const Text(AppStrings.cancel),
                             ),
@@ -1322,8 +1323,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.successFill,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
                               ),
                             ),
                           ),
@@ -1387,10 +1388,10 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
             final isDark = AppColors.isDark(dialogCtx);
             return SpDialogPage(
               backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 520),
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(AppSpacing.xl),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1402,8 +1403,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: AppColors.accentGreen.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(12),
+                              color: AppColors.accentGreen.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(AppRadius.control),
                             ),
                             child: const Icon(Icons.check_circle_outline, color: AppColors.accentGreen, size: 24),
                           ),
@@ -1416,7 +1417,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                   'Eşleştirme ve Tahsilat Onayı',
                                   style: TextStyle(
                                     color: AppColors.textPrimary(dialogCtx),
-                                    fontSize: 16,
+                                    fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -1425,7 +1426,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                   '${selectedItems.length} daire için ödeme onayı ve opsiyonel bildirim',
                                   style: TextStyle(
                                     color: AppColors.textSecondary(dialogCtx),
-                                    fontSize: 12,
+                                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                   ),
                                 ),
                               ],
@@ -1447,10 +1448,10 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       // Selected Items Summary
                       Container(
                         constraints: const BoxConstraints(maxHeight: 180),
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
                           color: AppColors.surface(dialogCtx),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(AppRadius.control),
                           border: Border.all(color: AppColors.border(dialogCtx)),
                         ),
                         child: ListView.separated(
@@ -1467,18 +1468,18 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                     const SizedBox(width: 6),
                                     Text(
                                       item.matchedUnitDesc,
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                                     ),
                                     if (item.matchedResidentName != null) ...[
                                       Text(
                                         ' • ${item.matchedResidentName}',
-                                        style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: 12),
+                                        style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                                       ),
                                     ],
                                   ])),
                                 Flexible(child: Text(
                                   formatTry(item.transaction.amount),
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.successText(context)),
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, color: AppColors.successText(context)),
                                 )),
                               ],
                             );
@@ -1491,8 +1492,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Flexible(child: Text('Toplam Onaylanacak:', style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: 12, fontWeight: FontWeight.w600))),
-                          Flexible(child: Text(formatTry(totalAmount), style: TextStyle(color: AppColors.successText(context), fontSize: 16, fontWeight: FontWeight.bold))),
+                          Flexible(child: Text('Toplam Onaylanacak:', style: TextStyle(color: AppColors.textSecondary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.w600))),
+                          Flexible(child: Text(formatTry(totalAmount), style: TextStyle(color: AppColors.successText(context), fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize, fontWeight: FontWeight.bold))),
                         ],
                       ),
 
@@ -1516,7 +1517,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             'Ev Sahiplerine / Sakinlere Bilgilendirme Mesajı Gönder (Opsiyonel)',
                             style: TextStyle(
                               color: AppColors.textPrimary(dialogCtx),
-                              fontSize: 12,
+                              fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -1527,16 +1528,16 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         TextField(
                           controller: messageController,
                           maxLines: 3,
-                          style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
+                          style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                           decoration: InputDecoration(
                             hintText: 'Ev sahiplerine iletilecek mesaj metnini düzenleyebilirsiniz...',
                             filled: true,
                             fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(AppRadius.control),
                               borderSide: BorderSide(color: AppColors.border(dialogCtx)),
                             ),
-                            contentPadding: const EdgeInsets.all(12),
+                            contentPadding: const EdgeInsets.all(AppSpacing.md),
                           ),
                         ),
                       ],
@@ -1550,8 +1551,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                             child: OutlinedButton(
                               onPressed: () => Navigator.pop(dialogCtx, false),
                               style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
                               ),
                               child: const Text(AppStrings.cancel),
                             ),
@@ -1565,8 +1566,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.successFill,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
                               ),
                             ),
                           ),
@@ -1611,11 +1612,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
     required IconData icon,
   }) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.25)),
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1631,7 +1632,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: color,
-                    fontSize: 12,
+                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1654,7 +1655,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: AppColors.textSecondary(context),
-              fontSize: 12,
+              fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -1673,7 +1674,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       },
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 7),
         decoration: BoxDecoration(
           color: isSelected ? AppColors.accentCyan : AppColors.surface(context),
           borderRadius: BorderRadius.circular(10),
@@ -1685,7 +1686,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           label,
           style: TextStyle(
             color: isSelected ? Colors.white : AppColors.textPrimary(context),
-            fontSize: 12,
+            fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
           ),
         ),
@@ -1709,10 +1710,10 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
           builder: (dialogCtx, setDialogState) {
             return SpDialogPage(
               backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
               child: Container(
                 constraints: const BoxConstraints(maxWidth: 480),
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(AppSpacing.xl),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -1721,9 +1722,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(8),
+                            padding: const EdgeInsets.all(AppSpacing.sm),
                             decoration: BoxDecoration(
-                              color: AppColors.accentCyan.withOpacity(0.15),
+                              color: AppColors.accentCyan.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(Icons.account_balance, color: AppColors.accentCyan, size: 22),
@@ -1737,7 +1738,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                   'Site Banka Hesabı Tanımla',
                                   style: TextStyle(
                                     color: AppColors.textPrimary(context),
-                                    fontSize: 16,
+                                    fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -1745,7 +1746,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                   'Banka seçimine göre ekstre formatı otomatik belirlenir',
                                   style: TextStyle(
                                     color: AppColors.textSecondary(context),
-                                    fontSize: 12,
+                                    fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                   ),
                                 ),
                               ],
@@ -1759,13 +1760,13 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         'Banka Seçimi',
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
-                          fontSize: 12,
+                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                         decoration: BoxDecoration(
                           color: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
                           borderRadius: BorderRadius.circular(10),
@@ -1794,14 +1795,14 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: AppColors.accentCyan.withOpacity(0.15),
+                                        color: AppColors.accentCyan.withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
                                         bank.statementFormat,
                                         style: TextStyle(
                                           color: AppColors.primaryText(context),
-                                          fontSize: 12,
+                                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
@@ -1823,11 +1824,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       const SizedBox(height: 14),
                       // Derived Format Banner
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
-                          color: AppColors.accentCyan.withOpacity(0.08),
+                          color: AppColors.accentCyan.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: AppColors.accentCyan.withOpacity(0.3)),
+                          border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
@@ -1838,7 +1839,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                                 'Bu banka için ekstre formatı otomatik olarak ${selectedBank.statementFormat} (${selectedBank.fileExtension}) olarak tanımlanacaktır.',
                                 style: TextStyle(
                                   color: AppColors.primaryText(context),
-                                  fontSize: 12,
+                                  fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -1852,7 +1853,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         'IBAN Numarası',
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
-                          fontSize: 12,
+                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1866,10 +1867,10 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         ),
                         decoration: InputDecoration(
                           hintText: 'TR000000000000000000000000',
-                          hintStyle: TextStyle(color: AppColors.textSecondary(context).withOpacity(0.5)),
+                          hintStyle: TextStyle(color: AppColors.textSecondary(context).withValues(alpha: 0.5)),
                           filled: true,
                           fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(color: AppColors.border(context)),
@@ -1882,7 +1883,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         'Hesap Sahibi / Site Unvanı',
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
-                          fontSize: 12,
+                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1895,10 +1896,10 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         ),
                         decoration: InputDecoration(
                           hintText: 'Örn. Site Yönetimi',
-                          hintStyle: TextStyle(color: AppColors.textSecondary(context).withOpacity(0.5)),
+                          hintStyle: TextStyle(color: AppColors.textSecondary(context).withValues(alpha: 0.5)),
                           filled: true,
                           fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 10),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(10),
                             borderSide: BorderSide(color: AppColors.border(context)),
@@ -1908,11 +1909,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       if (dialogError != null) ...[
                         const SizedBox(height: 12),
                         Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(AppSpacing.sm),
                           decoration: BoxDecoration(
-                            color: AppColors.accentRed.withOpacity(0.12),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.accentRed.withOpacity(0.3)),
+                            color: AppColors.accentRed.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(AppRadius.chip),
+                            border: Border.all(color: AppColors.accentRed.withValues(alpha: 0.3)),
                           ),
                           child: Row(
                             children: [
@@ -1921,7 +1922,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                               Expanded(
                                 child: Text(
                                   dialogError!,
-                                  style: TextStyle(color: AppColors.dangerText(context), fontSize: 12),
+                                  style: TextStyle(color: AppColors.dangerText(context), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                                 ),
                               ),
                             ],
