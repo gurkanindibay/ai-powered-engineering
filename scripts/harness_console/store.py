@@ -43,6 +43,8 @@ COMMAND_TYPES = (
     "mark_status",
     "set_gate",
     "approve",
+    "provider_check",
+    "review_service_activate",
 )
 TARGET_TYPES = ("all", "issue", "run", "provider", "tier", "command", "task")
 TRANSPORTS = ("cli", "web", "mcp", "coordinator")

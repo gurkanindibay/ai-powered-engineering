@@ -287,7 +287,8 @@ class ConsoleQueryMixin:
                     pass
             dormant = active is False or (age is not None and age > 1800)
             listener = {"state": "dormant" if dormant else "ready", "reason": activity.get("reason") or ("Inactivity timeout" if dormant else "Recent activity"), "observed_at": stamp, "age_seconds": age}
-        return {"source": "local review-dispatch state", "observed_at": observed, "error": None, "listener": listener, "rounds": rounds}
+        service_state = self.review_service_status() if hasattr(self, "review_service_status") else {"status": "unknown"}
+        return {"source": "local review-dispatch state", "observed_at": observed, "error": None, "listener": listener, "service": service_state, "rounds": rounds}
 
     def _empty_health(self, cfg: QuotaConfig) -> dict[str, Any]:
         providers: dict[str, Any] = {}

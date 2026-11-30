@@ -42,6 +42,52 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(relaxed["deepseek_overflow"]["status"], "HEALTHY")
         self.assertGreaterEqual(len(relaxed["t3_instances"]), 1)
 
+    def test_explicit_provider_check_is_scoped_and_records_receipt(self) -> None:
+        probe_result = {"provider": "claude", "model": "claude-haiku-5-5", "status": "HEALTHY", "healthy": True, "cached": True, "probed": False, "observed_at": "2026-11-30T12:00:00Z"}
+        with patch("scripts.harness_console.service.probe_provider", return_value=probe_result):
+            result = self.service.check_provider_quota(provider="claude", force=False)
+        self.assertEqual(result["scope"], "claude")
+        self.assertEqual(result["providers"]["claude"]["status"], "HEALTHY")
+        command = self.service.store.list_commands(limit=1)[0]
+        self.assertEqual(command["command"], "provider_check")
+        self.assertEqual(command["target_id"], "claude")
+        self.assertEqual(command["payload"]["outcome"], "completed")
+        self.assertEqual(command["payload"]["correlation_id"], result["correlation_id"])
+
+    def test_explicit_provider_check_rejects_unconfigured_pool(self) -> None:
+        with self.assertRaisesRegex(ConsoleError, "not configured"):
+            self.service.check_provider_quota(provider="unlisted-provider")
+        self.assertEqual(self.service.store.list_commands(limit=1), [])
+
+    def test_check_all_covers_every_configured_quota_pool(self) -> None:
+        with patch("scripts.harness_console.service.probe_provider", return_value={"healthy": True, "status": "HEALTHY", "cached": False, "probed": True}) as probe:
+            result = self.service.check_provider_quota(force=True)
+        self.assertEqual(set(result["providers"]), {"claude", "codex", "gemini", "copilot", "gemini-api"})
+        self.assertEqual(probe.call_count, 5)
+        opencode_probe = next(call for call in probe.call_args_list if call.args[0] == "opencode")
+        self.assertTrue(str(opencode_probe.kwargs["model"]).startswith("google/"))
+        copilot_probe = next(call for call in probe.call_args_list if call.args[0] == "copilot")
+        self.assertEqual(copilot_probe.kwargs["model"], "deepseek-chat")
+        self.assertIn("may consume", result["warning"])
+
+    def test_provider_check_failure_is_recorded_before_error_is_returned(self) -> None:
+        with patch("scripts.harness_console.service.probe_provider", side_effect=TimeoutError("probe timeout")):
+            with self.assertRaisesRegex(ConsoleError, "probe timeout"):
+                self.service.check_provider_quota(provider="claude", force=True)
+        receipt = self.service.store.list_commands(limit=1)[0]
+        self.assertEqual(receipt["payload"]["outcome"], "failed")
+        self.assertEqual(receipt["payload"]["scope"], "claude")
+        self.assertTrue(receipt["payload"]["correlation_id"])
+
+    def test_review_activation_records_typed_action_receipt(self) -> None:
+        with patch.object(self.service.review_service, "activate", return_value={"operation_id": "op-1", "status": "starting"}):
+            result = self.service.activate_review_service()
+        self.assertEqual(result["status"], "starting")
+        command = self.service.store.list_commands(limit=1)[0]
+        self.assertEqual(command["command"], "review_service_activate")
+        self.assertEqual(command["target_id"], "reviewer-service")
+        self.assertEqual(command["payload"]["outcome"], "starting")
+
     def test_overview_uses_unknown_quota_when_ledger_is_missing_and_does_not_probe(self) -> None:
         self.service.ledger_db = self.env.root / "missing-ledger.sqlite3"
         with patch("scripts.token_tracker.probe.probe_all_providers") as probe:

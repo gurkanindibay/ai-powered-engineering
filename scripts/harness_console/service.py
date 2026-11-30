@@ -8,6 +8,7 @@ import signal
 import subprocess
 import time
 from typing import Any, Callable
+import uuid
 
 from scripts import handover as handover_tool
 from scripts.engineering_harness import leases, routing, t3
@@ -16,6 +17,7 @@ from scripts.engineering_harness.engine import Engine
 from scripts.engineering_harness.store import Store as RunsStore
 from scripts.token_tracker.ledger import TokenLedger
 from scripts.token_tracker.probe import (
+    DEFAULT_PROBE_MODELS,
     DEFAULT_PROBE_TIMEOUT_SECONDS,
     DEFAULT_PROBE_TTL_SECONDS,
     ProbeRunner,
@@ -26,6 +28,7 @@ from scripts.token_tracker.probe import (
 from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
 
 from .queries import ConsoleQueryMixin, read_json_safe
+from .review_service import ReviewServiceManager
 from .store import (
     ConsoleError,
     ConsoleStore,
@@ -33,6 +36,7 @@ from .store import (
     default_local_root,
     find_main_checkout,
     normalize_budget_provider,
+    utc_now_iso,
 )
 
 DEFAULT_QUOTAS_PATH = Path(__file__).resolve().parents[2] / "config" / "provider-quotas.json"
@@ -52,7 +56,11 @@ def _resolve_canonical_provider(target_name: str, registry: dict[str, Any] | Non
         for target in registry.get("targets", []):
             if not isinstance(target, dict):
                 continue
-            if str(target.get("provider", "")).strip().lower() == raw or str(target.get("model", "")).strip().lower() == raw:
+            if (
+                str(target.get("provider", "")).strip().lower() == raw
+                or str(target.get("canonical_provider", "")).strip().lower() == raw
+                or str(target.get("model", "")).strip().lower() == raw
+            ):
                 return routing.canonical_provider(target)
     if "claude" in raw or "opus" in raw or "sonnet" in raw or "haiku" in raw:
         return "claude"
@@ -188,6 +196,7 @@ class ConsoleService(ConsoleQueryMixin):
         self._gh_runner = gh_runner
         self.kill_wait_seconds = float(kill_wait_seconds)
         self.store = ConsoleStore(self.console_db)
+        self.review_service = ReviewServiceManager(self.local_root, self.repo_root)
 
     def close(self) -> None:
         self.store.close()
@@ -264,6 +273,131 @@ class ConsoleService(ConsoleQueryMixin):
             "providers": results,
             "healthy": [p for p, info in results.items() if info.get("healthy")],
         }
+
+    def check_provider_quota(
+        self,
+        *,
+        provider: str | None = None,
+        force: bool = False,
+        actor: str = "operator",
+        transport: str = "web",
+        runner: ProbeRunner | None = None,
+    ) -> dict[str, Any]:
+        """Explicitly check one configured quota pool or every configured pool."""
+        registry_raw = read_json_safe(self.registry_path)
+        registry = registry_raw if isinstance(registry_raw, dict) else {"targets": []}
+        launchers_raw = read_json_safe(self.launchers_path)
+        configured = set((launchers_raw or {}).get("launchers", {})) if isinstance(launchers_raw, dict) else set()
+        quota_pools = set(self._quota_config().data.get("quotas", {}))
+        configured_pools = {
+            pool for pool in quota_pools
+            if pool in configured or any(
+                isinstance(target, dict)
+                and routing.canonical_provider(target) == pool
+                and str(target.get("provider", "")).lower() in configured
+                for target in registry.get("targets", [])
+            )
+        }
+        chosen = _resolve_canonical_provider(provider, registry) if provider else None
+        if chosen and chosen not in configured_pools:
+            raise ConsoleError(f"provider pool is not configured: {provider}")
+
+        correlation_id = uuid.uuid4().hex
+        requested_at = utc_now_iso()
+        outcome = "failed"
+        error = None
+        try:
+            pools = [chosen] if chosen else sorted(configured_pools)
+            results = {pool: self._probe_quota_pool(pool, registry, force=force, runner=runner) for pool in pools}
+            outcome = "completed"
+            return_value = {
+                "ok": True,
+                "scope": chosen or "all",
+                "correlation_id": correlation_id,
+                "requested_at": requested_at,
+                "force": force,
+                "warning": "A live check may consume provider usage." if any(info.get("probed") for info in results.values()) else None,
+                "providers": results,
+                "healthy": [pool for pool, info in results.items() if info.get("healthy")],
+            }
+        except Exception as exc:
+            error = str(exc)[:240]
+            return_value = {"ok": False, "scope": chosen or "all", "correlation_id": correlation_id, "requested_at": requested_at, "force": force, "error": error}
+        self.store.enqueue(
+            command="provider_check",
+            target_type="provider" if chosen else "all",
+            target_id=chosen,
+            payload={**return_value, "outcome": outcome},
+            actor=actor,
+            transport=transport,
+        )
+        if error:
+            raise ConsoleError(error)
+        return return_value
+
+    def _probe_quota_pool(
+        self,
+        pool: str,
+        registry: dict[str, Any],
+        *,
+        force: bool,
+        runner: ProbeRunner | None,
+    ) -> dict[str, Any]:
+        """Probe one quota pool through its configured launcher and model."""
+        launchers_raw = read_json_safe(self.launchers_path)
+        launchers = (launchers_raw or {}).get("launchers", {}) if isinstance(launchers_raw, dict) else {}
+        probe_name = pool if pool in launchers else None
+        model = DEFAULT_PROBE_MODELS.get(pool)
+        if probe_name is None or model is None:
+            for target in registry.get("targets", []):
+                if not isinstance(target, dict) or routing.canonical_provider(target) != pool:
+                    continue
+                candidate = str(target.get("provider", "")).lower()
+                if candidate in launchers:
+                    probe_name = probe_name or candidate
+                    model = model or str(target.get("model") or "") or None
+                    break
+        if probe_name is None:
+            return {"provider": pool, "status": "UNAVAILABLE", "healthy": False, "cached": False, "probed": False, "reason": "missing_launcher"}
+        info = probe_provider(
+            probe_name,
+            model=model,
+            launchers_path=self.launchers_path,
+            cache_path=self._probe_cache_path(True),
+            force=force,
+            runner=runner,
+        )
+        if info.get("detail"):
+            info["detail"] = redact(str(info["detail"]))[:240]
+        return {**info, "quota_pool": pool}
+
+    def review_service_status(self) -> dict[str, Any]:
+        return self.review_service.status()
+
+    def activate_review_service(self, *, actor: str = "operator", transport: str = "web") -> dict[str, Any]:
+        """Start or join the managed local review dispatcher, recording the action."""
+        correlation_id = uuid.uuid4().hex
+        requested_at = utc_now_iso()
+        outcome = "failed"
+        error = None
+        try:
+            state = self.review_service.activate()
+            outcome = "already_running" if state.get("already_running") else "starting"
+            result = {"ok": True, **state, "correlation_id": correlation_id}
+        except Exception as exc:
+            error = str(exc)[:240]
+            result = {"ok": False, "status": "failed", "reason": error, "correlation_id": correlation_id}
+        self.store.enqueue(
+            command="review_service_activate",
+            target_type="task",
+            target_id="reviewer-service",
+            payload={"scope": "reviewer-service", "requested_at": requested_at, "correlation_id": correlation_id, "outcome": outcome, **result},
+            actor=actor,
+            transport=transport,
+        )
+        if error:
+            raise ConsoleError(error)
+        return result
 
     def _effective_health(
         self,
