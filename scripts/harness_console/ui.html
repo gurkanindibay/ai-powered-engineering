@@ -403,6 +403,8 @@
     function closeDetail() {
       selected = null;
       document.getElementById('detail-drawer').hidden = true;
+      // Leave no item hash behind: a reload would reopen the drawer.
+      if (/^#issue-/.test(location.hash)) history.replaceState(null, '', '#overview');
     }
     document.getElementById('detail-close').onclick = closeDetail;
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && selected) closeDetail(); });
@@ -455,7 +457,7 @@
       document.getElementById('attention-body').innerHTML =
         ((attention.items || []).map(i =>
           '<p><a href="' + esc(i.url) + '"><strong>' + esc(i.title) + '</strong></a> — ' + esc(i.next_action) +
-          ' <a href="' + esc(i.url) + '">Go fix it</a></p>').join('')
+          '</p>').join('')
           || '<p>Nothing needs attention: no blocked quota, failed reviews, stale leases or paused work were found.</p>') + sourceLine(attention);
     }
 
@@ -612,7 +614,7 @@
       const attention = ((sections.needs_attention || {}).items || []).length;
       const providers = Object.values((sections.provider_quota || {}).providers || {});
       const exhausted = providers.filter(p => p.status === 'EXHAUSTED').length;
-      const waiting = ((sections.review_dispatch || {}).rounds || []).length;
+      const waiting = ((sections.review_dispatch || {}).rounds || []).filter(r => r.waiting_on !== 'green_ci').length;
       const active = (data.board.items || []).length + (data.board.runs || []).length;
       const state = allPaused ? ['Paused', 'THROTTLED'] : (attention ? ['Needs attention', 'EXHAUSTED'] : ['Running', 'HEALTHY']);
       const pill = document.getElementById('sb-state');
@@ -641,7 +643,7 @@
     // Where each linked row lives, so links from the attention list switch to the right tab.
     function tabForAnchor(id) {
       if (id.startsWith('pool-')) return 'providers';
-      if (id.startsWith('review-pr-')) return 'reviews';
+      if (id.startsWith('review-')) return 'reviews';
       if (id.startsWith('pickup-')) return 'activity';
       return 'overview';
     }
@@ -663,7 +665,10 @@
     }
     document.addEventListener('click', ev => {
       const tab = ev.target.closest && ev.target.closest('[data-tab]');
-      if (tab) { location.hash = tab.dataset.tab; applyHash(); }
+      if (tab) { location.hash = tab.dataset.tab; return; }
+      // Re-clicking a link to the current hash fires no hashchange, so apply it directly.
+      const link = ev.target.closest && ev.target.closest('#attention-body a[href^="#"]');
+      if (link && link.getAttribute('href') === location.hash) applyHash();
     });
     window.addEventListener('hashchange', applyHash);
 

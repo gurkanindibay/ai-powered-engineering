@@ -111,6 +111,31 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertIn(b"event: status\n", body)
         self.assertNotIn(b"SECRET_SHOULD_BE_REDACTED", body)
 
+    def test_attention_anchors_resolve_to_the_tab_holding_them(self) -> None:
+        _, _, body = self._request("/")
+        html = body.decode("utf-8")
+        rules = re.findall(r"startsWith\('([\w-]+)'\)\) return '(\w+)'", html)
+
+        def tab_for(anchor: str) -> str:
+            return next((tab for prefix, tab in rules if anchor.startswith(prefix)), "overview")
+
+        def tab_holding(container: str) -> str:
+            at = html.index(f'id="{container}"')
+            return re.findall(r'data-panel="(\w+)"', html[:at])[-1]
+
+        # Every anchor `_attention_section` emits, with the element that holds it.
+        anchors = {
+            "pool-codex": "quota-body",
+            "review-pr-12": "review-body",
+            "review-service": "review-body",
+            "pickup-h1": "pickups-body",
+            "issue-550": "board-body",
+            "board-body": "board-body",
+        }
+        for anchor, container in anchors.items():
+            self.assertEqual(tab_for(anchor), tab_holding(container), anchor)
+        self.assertEqual(html.count("Go fix it"), 0)
+
     def test_services_status_and_lifecycle_action_routes(self) -> None:
         status, _, body = self._request("/api/services")
         self.assertEqual(status, 200)
