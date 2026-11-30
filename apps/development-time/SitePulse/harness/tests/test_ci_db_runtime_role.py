@@ -38,9 +38,12 @@ class CiDatabaseRoleTests(unittest.TestCase):
     def test_database_jobs_provision_a_role_that_cannot_bypass_rls(self):
         for name in JOBS:
             with self.subTest(job=name):
-                self.assertRegex(job_block(name),
-                                 r"CREATE ROLE sitepulse_runtime LOGIN PASSWORD '[^']+'\s+"
-                                 r"NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;")
+                block = job_block(name)
+                match = re.search(r"CREATE ROLE sitepulse_runtime LOGIN PASSWORD '([^']+)'\s+"
+                                  r"NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;", block)
+                self.assertIsNotNone(match, "the runtime role must be unable to bypass RLS")
+                # The gates log in with the job's DB_PASS, so it must be the provisioned one.
+                self.assertEqual(job_env(block).get("DB_PASS"), match.group(1))
 
 
 if __name__ == "__main__":
