@@ -1,0 +1,508 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
+
+import '../../../domain/models/dues_models.dart';
+import '../../../l10n/app_strings.dart';
+import '../../../testing/test_id.dart';
+import '../../components/app_fullscreen_page.dart';
+import '../../design_system/sp_feedback.dart';
+import '../../theme/app_theme.dart';
+import '../dashboard_controller.dart';
+
+void showEditSiteDialog(
+  BuildContext context,
+  DashboardController controller,
+  TenantSiteItem site,
+) {
+  final nameCtrl = TextEditingController(text: site.name);
+  final cityCtrl = TextEditingController(text: site.city);
+  final addressCtrl = TextEditingController(text: site.address);
+  final adminNameCtrl = TextEditingController(text: site.adminName);
+  final adminEmailCtrl = TextEditingController(text: site.adminEmail);
+  final adminPhoneCtrl = TextEditingController(text: site.adminPhone);
+  final blocksCtrl = TextEditingController(text: site.blocks.join(', '));
+  String selectedStatus = site.status;
+  String selectedPlanType = site.planType;
+
+  Future<void> submitSiteChanges(
+    BuildContext ctx,
+    StateSetter setDialogState,
+  ) async {
+    final siteName = nameCtrl.text.trim();
+    final adminName = adminNameCtrl.text.trim();
+    if (siteName.isEmpty || adminName.isEmpty) {
+      SpToast.error(
+        context,
+        'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.',
+      );
+      return;
+    }
+    final rawBlocks = blocksCtrl.text
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final blocks = rawBlocks.isNotEmpty ? rawBlocks : site.blocks;
+    Navigator.pop(ctx);
+    await controller.updateSite(
+      siteId: site.id,
+      name: siteName,
+      city: cityCtrl.text.trim().isEmpty ? site.city : cityCtrl.text.trim(),
+      address: addressCtrl.text.trim(),
+      adminName: adminName,
+      adminEmail: adminEmailCtrl.text.trim(),
+      adminPhone: adminPhoneCtrl.text.trim(),
+      status: selectedStatus,
+      planType: selectedPlanType,
+      blocks: blocks,
+    );
+  }
+
+  AppFullscreenPage.push(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AppFullscreenPage(
+        title: '${site.name} Bilgilerini Düzenle',
+        subtitle: 'Site yapılandırması, yönetici iletişim ve blok ayarları',
+        icon: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.accentGreen.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.edit_note,
+            color: AppColors.accentGreen,
+            size: 20,
+          ),
+        ),
+        bottomBar: AppFullscreenPage.buildBottomBar(
+          context: ctx,
+          children: [
+            OutlinedButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                side: BorderSide(color: AppColors.border(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                AppStrings.cancel,
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            testId(
+              'btn_save_site_edit',
+              ElevatedButton(
+                key: const Key('btn_save_site_edit'),
+                onPressed: () => submitSiteChanges(ctx, setDialogState),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.successFill,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Değişiklikleri Kaydet',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            testId(
+              'edit_site_name_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('edit_site_name_field'),
+                controller: nameCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Site / Proje Adı',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value:
+                        [
+                          'ACTIVE',
+                          'TRIAL',
+                          'SUSPENDED',
+                        ].contains(selectedStatus)
+                        ? selectedStatus
+                        : 'ACTIVE',
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'ACTIVE',
+                        child: Text('ACTIVE (Aktif)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'TRIAL',
+                        child: Text('TRIAL (Deneme)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'SUSPENDED',
+                        child: Text('SUSPENDED (Askıda)'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null)
+                        setDialogState(() => selectedStatus = val);
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Durum',
+                      labelStyle: TextStyle(
+                        color: AppColors.textSecondary(context),
+                      ),
+                      filled: true,
+                      fillColor: AppColors.card(context),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    dropdownColor: AppColors.card(context),
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    value:
+                        [
+                          'ENTERPRISE',
+                          'PRO',
+                          'STARTER',
+                          'COMMUNITY',
+                        ].contains(selectedPlanType)
+                        ? selectedPlanType
+                        : 'ENTERPRISE',
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'ENTERPRISE',
+                        child: Text('ENTERPRISE'),
+                      ),
+                      DropdownMenuItem(value: 'PRO', child: Text('PRO')),
+                      DropdownMenuItem(
+                        value: 'STARTER',
+                        child: Text('STARTER'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'COMMUNITY',
+                        child: Text('COMMUNITY'),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      if (val != null)
+                        setDialogState(() => selectedPlanType = val);
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Paket / Plan',
+                      labelStyle: TextStyle(
+                        color: AppColors.textSecondary(context),
+                      ),
+                      filled: true,
+                      fillColor: AppColors.card(context),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    dropdownColor: AppColors.card(context),
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'edit_site_city_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('edit_site_city_field'),
+                controller: cityCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Şehir',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'edit_site_address_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('edit_site_address_field'),
+                controller: addressCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Adres',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'edit_site_blocks_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('edit_site_blocks_field'),
+                controller: blocksCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText:
+                      'Bloklar (Virgülle ayırarak giriniz: A Blok, B Blok)',
+                  helperText: 'Sitede yer alan blokları belirleyin.',
+                  helperStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                    fontSize: 12,
+                  ),
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.domain,
+                    size: 20,
+                    color: AppColors.accentGreen,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'edit_site_admin_name_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('edit_site_admin_name_field'),
+                controller: adminNameCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Yönetici Ad Soyad',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'edit_site_admin_email_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('edit_site_admin_email_field'),
+                controller: adminEmailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Yönetici E-posta',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'edit_site_admin_phone_field',
+              TextFormField(
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => submitSiteChanges(ctx, setDialogState),
+                key: const Key('edit_site_admin_phone_field'),
+                controller: adminPhoneCtrl,
+                keyboardType: TextInputType.phone,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Yönetici Telefon',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void confirmDeleteSite(
+  BuildContext context,
+  DashboardController controller,
+  TenantSiteItem site,
+) {
+  if (site.hasActions) {
+    AppFullscreenPage.push(
+      context: context,
+      builder: (ctx) => AppFullscreenPage(
+        title: 'Site Silinemez',
+        subtitle: 'KMK mevzuatı ve veri bütünlüğü uyarısı',
+        icon: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.orangeAccent.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.warning_amber_rounded,
+            color: Colors.orangeAccent,
+            size: 20,
+          ),
+        ),
+        bottomBar: AppFullscreenPage.buildBottomBar(
+          context: ctx,
+          children: [
+            testId(
+              'btn_ack_delete_blocked',
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryFill,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Anladım',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+        ),
+        child: Text(
+          '${site.name} sitesine ait aktif daireler (${site.totalUnits}) veya finansal tahsilat hareketleri bulunmaktadır. KMK mevzuatı ve veri bütünlüğü gereği işlem kaydı bulunan siteler silinemez.',
+          style: TextStyle(
+            color: AppColors.textSecondary(context),
+            fontSize: 13,
+            height: 1.5,
+          ),
+        ),
+      ),
+    );
+    return;
+  }
+
+  AppFullscreenPage.pushConfirmation(
+    context: context,
+    title: 'Siteyi Sil',
+    message:
+        '${site.name} sitesini platformdan tamamen silmek istediğinize emin misiniz?\n\nBu sitede henüz herhangi bir daire veya finansal hareket bulunmamaktadır. Bu işlem geri alınamaz.',
+    confirmLabel: 'Evet, Sil',
+    cancelLabel: AppStrings.cancel,
+    confirmColor: AppColors.dangerFill,
+    icon: SpIcons.deleteForever,
+    iconColor: AppColors.accentRed,
+  ).then((confirmed) {
+    if (confirmed == true && context.mounted) {
+      controller.deleteSite(site.id);
+    }
+  });
+}
+
+void confirmResetAdminPassword(
+  BuildContext context,
+  DashboardController controller,
+  TenantSiteItem site,
+) {
+  AppFullscreenPage.pushConfirmation(
+    context: context,
+    title: 'Geçici Şifre Yenile',
+    message:
+        '${site.name} yöneticisi ${site.adminName} (${site.adminEmail}) için yeni bir geçici yönetim şifresi üretilecektir.\n\nMevcut şifre geçersiz kılınır ve yönetici sisteme girdiğinde yeni şifre belirlemeye yönlendirilir.\n\nOnaylıyor musunuz?',
+    confirmLabel: 'Şifreyi Yenile',
+    cancelLabel: AppStrings.cancel,
+    confirmColor: AppColors.accentCyan,
+    icon: Icons.lock_reset,
+    iconColor: AppColors.accentCyan,
+  ).then((confirmed) {
+    if (confirmed == true && context.mounted) {
+      controller.resetSiteManagerPassword(site.id);
+    }
+  });
+}
