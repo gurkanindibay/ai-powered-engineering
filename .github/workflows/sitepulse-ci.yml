@@ -759,6 +759,13 @@ jobs:
     if: github.event_name == 'push'
     needs: [verify, test-report]
     runs-on: ubuntu-24.04
+    # Same role split as the `rust` job: the gates run as a non-superuser, because a
+    # superuser bypasses row-level security and the tenant isolation tests then fail.
+    env:
+      DB_USER: sitepulse_runtime
+      DB_PASS: ci-runtime-password
+      DB_ADMIN_USER: sitepulse_user
+      DB_ADMIN_PASS: ci-only-password
     services:
       postgres:
         image: postgres:16-alpine
@@ -798,6 +805,17 @@ jobs:
             sleep 15
           done
           exit 1
+      - name: Provision the runtime role
+        env:
+          PGPASSWORD: ${{ env.DB_ADMIN_PASS }}
+        run: |
+          psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_ADMIN_USER" -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          -- Production runs the service as a role that is neither superuser, table owner
+          -- nor BYPASSRLS, so row-level security applies to it.
+          CREATE ROLE sitepulse_runtime LOGIN PASSWORD 'ci-runtime-password'
+            NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
+          SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'sitepulse_runtime';
+          SQL
       - name: Install cargo-nextest
         uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
