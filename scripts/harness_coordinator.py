@@ -280,7 +280,7 @@ def execute(signal: coordinator.Signal, envelope: dict, path: Path | None,
                     "now held by a session that never ran. Re-run with a working transport, or release "
                     f"it: `python3 scripts/issue_claim.py release {signal.issue} --harness "
                     f"{identity['harness']} --session {identity['session']}"
-                    + (f" --pr {signal.pr}" if signal.pr else "") + "`.")
+                    + (f" --pr {signal.pr}" if signal.pr else "") + "`." + RETRY_SENTENCE)
                 escalation = coordinator.escalation(coordinator.DISPATCH_FAILED, detail,
                                                     issue=signal.issue, pr=signal.pr,
                                                     handover_id=envelope["handover_id"])
@@ -379,11 +379,15 @@ def _ack_console_commands(local: Path, *, dry_run: bool) -> list[dict]:
     acked = []
     try:
         for cmd in cstore.list_commands(limit=100, unacked_only=True):
-            if cmd["command"] in ("pause", "resume", "set_budget", "mark_status", "set_gate", "approve", "unpin", "takeover", "kill"):
+            if cmd["command"] in ("pause", "resume", "set_budget", "mark_status", "set_gate", "approve", "unpin"):
                 acked.append(cstore.acknowledge(cmd["command_id"], status="applied", result={"observed_by": "coordinator"}))
     finally:
         cstore.close()
     return acked
+
+
+# Operators re-arm a terminal failed/invalid item by deleting its parked record.
+RETRY_SENTENCE = " To retry after fixing it, delete `.agents/local/coordinator/parked/<id>.json`."
 
 
 def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: Path,
@@ -394,14 +398,18 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
     from scripts.engineering_harness.routing import canonical_provider
 
     if item.get("errors") or "handover_id" not in item:
+        if not args.dry_run:
+            coordinator.record_parked(local, Path(item.get("path", "")).stem, "invalid_checkpoint")
         return {"envelope": item.get("handover_id"), "status": "invalid_checkpoint"}, 1
     envelope, errors = handover_tool.validate_file(Path(item["path"]))
     if envelope is None or errors:
         escalation = coordinator.escalation(
             coordinator.INVALID_CHECKPOINT,
-            f"{item.get('handover_id')} failed envelope validation: {'; '.join(errors)}")
+            f"{item.get('handover_id')} failed envelope validation: {'; '.join(errors)}."
+            + RETRY_SENTENCE)
         if not args.dry_run:
             coordinator.write_escalation(local, escalation, key=str(item.get("handover_id")))
+            coordinator.record_parked(local, str(item.get("handover_id")), "invalid_checkpoint")
         return {"envelope": item.get("handover_id"), "status": "invalid_checkpoint",
                 "escalation": escalation}, 1
     signal = pending_signal(envelope)
@@ -409,9 +417,10 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
         escalation = coordinator.escalation(
             coordinator.INVALID_CHECKPOINT,
             f"{envelope['handover_id']} records no outgoing session, so the claim cannot be "
-            "transferred safely; a human or the outgoing session must supply it.")
+            "transferred safely; a human or the outgoing session must supply it." + RETRY_SENTENCE)
         if not args.dry_run:
             coordinator.write_escalation(local, escalation, key=envelope["handover_id"])
+            coordinator.record_parked(local, envelope["handover_id"], "invalid_checkpoint")
         return {"envelope": envelope["handover_id"], "status": "invalid_checkpoint",
                 "escalation": escalation}, 1
 
@@ -480,6 +489,10 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
             finally:
                 cstore_ack.close()
     escalate = decision.action == "park" or record["status"] in ("transfer_failed", "failed")
+    if escalate and not args.dry_run:
+        status = "parked" if decision.action == "park" else str(record["status"])
+        coordinator.record_parked(local, envelope["handover_id"], status,
+                                  retry=status in ("parked", "transfer_failed"))
     return record, int(escalate)
 
 

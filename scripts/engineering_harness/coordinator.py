@@ -27,8 +27,8 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import asdict, dataclass, field, is_dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
 import subprocess
@@ -526,6 +526,57 @@ def dispatch(decision: Decision, envelope: dict, options: DispatchOptions) -> di
     return record
 
 
+def _json_safe_capture(result: dict) -> dict:
+    """Make a `handover.capture` result JSON-serializable (its `wip` is a dataclass)."""
+    wip = result.get("wip")
+    if is_dataclass(wip) and not isinstance(wip, type):
+        return {**result, "wip": asdict(wip)}
+    return result
+
+
+PARK_RESUME_SECONDS = 900
+
+
+def record_parked(root: Path | str, handover_id: str, status: str, *,
+                  resume_after: datetime | None = None, now: datetime | None = None,
+                  retry: bool | None = None) -> Path:
+    """Record that a pending handover was evaluated but not dispatched.
+
+    `resume_after` is set for retryable outcomes (`parked`, `transfer_failed`: quota
+    or a claim conflict may clear); failed or invalid outcomes carry none and stay
+    skipped (already escalated once) until an operator removes the record.
+    """
+    moment = now or datetime.now(timezone.utc)
+    if (status == "parked" if retry is None else retry) and resume_after is None:
+        resume_after = moment + timedelta(seconds=PARK_RESUME_SECONDS)
+    return _atomic_json(Path(root) / "coordinator" / "parked" / f"{slug(handover_id)}.json", {
+        "schema_version": SCHEMA_VERSION, "handover_id": handover_id, "status": status,
+        "recorded_at": moment.isoformat(),
+        "resume_after": resume_after.isoformat() if resume_after else None})
+
+
+def is_parked(root: Path | str, handover_id: str, *, now: datetime | None = None) -> bool:
+    path = Path(root) / "coordinator" / "parked" / f"{slug(handover_id)}.json"
+    if not path.is_file():
+        return False
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+        resume = record.get("resume_after")
+        if not resume:
+            return True
+        until = _as_utc(datetime.fromisoformat(resume))
+    except (OSError, ValueError, AttributeError):
+        return False
+    return _as_utc(now or datetime.now(timezone.utc)) < until
+
+
+def _as_utc(moment: datetime) -> datetime:
+    """Compare-safe form: a naive datetime is taken to be UTC, an aware one is converted."""
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
+
+
 def _capture_failure(options: DispatchOptions, decision: Decision, envelope: dict, reason: str) -> dict:
     """Layer-2 defense: deterministically checkpoint a failed CLI worker."""
     if options.capture_fn is not None:
@@ -632,6 +683,7 @@ def recover(root: Path | str | None = None, *, now: datetime | None = None, dry_
                     provider=lease.transport, harness=lease.harness, model=lease.model,
                     agent_name=lease.agent_name, session_id=lease.session,
                     root=local_root / "handovers"))
+                captured = _json_safe_capture(captured)
             entry.update(action="captured", changed=changed[:20], captured=captured)
         except Exception as exc:
             detail = (f"Expired session {lease.harness}/{lease.session} has uncommitted work in "
@@ -693,8 +745,12 @@ def known_handover_issues(handover_root: Path | str) -> set[int]:
     return issues
 
 
-def pending_handovers(handover_root: Path | str, state_root: Path | str) -> list[dict]:
-    """Envelopes whose checkpoint exists but has no dispatch record yet."""
+def pending_handovers(handover_root: Path | str, state_root: Path | str,
+                      now: datetime | None = None) -> list[dict]:
+    """Envelopes whose checkpoint exists but has no dispatch record yet.
+
+    Items recorded as parked (before `resume_after`) or as failed/invalid are skipped.
+    """
     from scripts import handover as handover_tool
 
     handover_dir = Path(handover_root)
@@ -705,7 +761,10 @@ def pending_handovers(handover_root: Path | str, state_root: Path | str) -> list
     for path in sorted(handover_dir.glob("*.json")):
         envelope, errors = handover_tool.validate_file(path)
         if envelope is None:
-            pending.append({"path": str(path), "errors": errors})
+            if not is_parked(state_root, path.stem, now=now):
+                pending.append({"path": str(path), "errors": errors})
+            continue
+        if is_parked(state_root, envelope["handover_id"], now=now):
             continue
         if not (state_dir / f"{envelope['handover_id']}.json").exists():
             pending.append({"path": str(path), "handover_id": envelope["handover_id"],
