@@ -10,7 +10,7 @@ import sqlite3
 import subprocess
 from typing import Any
 
-from scripts.engineering_harness import leases, routing
+from scripts.engineering_harness import coordinator as harness_coordinator, leases, routing
 from scripts.engineering_harness.contracts import redact
 from scripts.token_tracker.ledger import TokenLedger
 from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
@@ -583,6 +583,21 @@ class ConsoleQueryMixin:
             )
         return out
 
+    def list_t3_pending(self) -> list[dict[str, Any]]:
+        """Queued t3 payloads: `delegate_task` arguments waiting for an orchestrator.
+
+        Each item carries its age and the seconds left before the coordinator re-routes it
+        (`t3_accept_timeout`); the cockpit offers the arguments for copy.
+        """
+        try:
+            pending = harness_coordinator.t3_pending(self.local_root)
+        except OSError:
+            return []
+        for item in pending:
+            item.pop("path", None)
+            item["delegate_task"] = json.loads(redact(json.dumps(item.get("delegate_task") or {})))
+        return pending
+
     def status(
         self,
         *,
@@ -598,6 +613,7 @@ class ConsoleQueryMixin:
             "board": self.active_board(issue=issue, run_id=run_id, include_github=include_github),
             "controls": self.store.state_snapshot(),
             "pickups": self.list_pickups(),
+            "t3_pending": self.list_t3_pending(),
             "recent_commands": self.store.list_commands(limit=25),
         }
 

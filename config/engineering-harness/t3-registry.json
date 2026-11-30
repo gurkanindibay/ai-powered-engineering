@@ -1,6 +1,9 @@
 {
   "schema_version": 1,
   "_comment": "Unified provider and T3 child-agent routing registry. canonical_provider maps T3 providerInstanceId to Track B provider health keys. priority=1 is subscription pools (Claude, Codex, Gemini); priority=2 is paid overflow: budget-capped DeepSeek via Copilot CLI and the Google AI Studio API key through the OpenCode T3 instance (canonical_provider gemini-api, a separate quota pool from Antigravity and the Gemini CLI; Track B has no quota row for it, so it always reports HEALTHY). Prices are relative cost units for budget ordering, not billed currency; replace them and benchmark_id after a held-out pilot. New 2026-11 T3 catalog entries are provisional route candidates only: held-out role/tier evaluations are still required before raising their qualification or price assertions.",
+  "coordinator": {
+    "t3_accept_timeout_seconds": 900
+  },
   "targets": [
     {
       "provider": "claudeAgent",

@@ -167,6 +167,61 @@
       },
       "handover_count": 0,
       "expect": {"action": "dispatch", "excluded_providers": ["claude"]}
+    },
+    {
+      "id": "t3-dispatch-defers-the-claim-until-ack",
+      "signal": {
+        "issue": 641,
+        "reason": "context_ceiling",
+        "role": "developer",
+        "tier": "medium",
+        "from_provider": "claudeAgent",
+        "from_harness": "t3",
+        "from_session": "ses_outgoing",
+        "excluded_providers": ["claude"]
+      },
+      "handover_count": 0,
+      "expect": {"action": "dispatch", "transport": "t3", "claim_transfer": "deferred"}
+    },
+    {
+      "id": "t3-accept-timeout-falls-back-to-headless-cli",
+      "signal": {
+        "issue": 641,
+        "reason": "context_ceiling",
+        "role": "developer",
+        "tier": "medium",
+        "from_provider": "claudeAgent",
+        "from_harness": "t3",
+        "from_session": "ses_outgoing",
+        "excluded_providers": ["claude"]
+      },
+      "handover_count": 0,
+      "t3_timeout": true,
+      "expect": {"action": "dispatch", "transport": "copilot_cli", "claim_transfer": "immediate",
+                 "fallback_attempts": ["copilot_cli: dispatch"]}
+    },
+    {
+      "id": "t3-accept-timeout-falls-back-to-pickup-without-a-cli",
+      "signal": {
+        "issue": 641,
+        "reason": "context_ceiling",
+        "role": "developer",
+        "tier": "medium",
+        "from_provider": "claudeAgent",
+        "from_harness": "t3",
+        "from_session": "ses_outgoing",
+        "excluded_providers": ["claude"]
+      },
+      "handover_count": 0,
+      "t3_timeout": true,
+      "targets": [
+        {"provider": "fixture-t3", "model": "fixture-model", "transport": "t3", "priority": 1,
+          "roles": ["developer"], "tiers": ["medium"], "options": {}, "max_tokens": 1000,
+          "input_per_million": "1", "output_per_million": "1", "price_date": "2026-11-30",
+          "benchmark_id": "fixture"}
+      ],
+      "expect": {"action": "dispatch", "transport": "pickup",
+                 "fallback_attempts": ["copilot_cli: park", "cli: park", "pickup: dispatch"]}
     }
   ]
 }
