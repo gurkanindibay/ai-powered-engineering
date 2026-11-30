@@ -555,7 +555,11 @@ def verify_content(site: Path) -> int:
 
 
 def rerender(site: Path) -> dict:
-    """Redraw the archived pages from their stored data, so they follow the current template."""
+    """Redraw the archived pages from their stored data, so they follow the current template.
+
+    A malformed archive record raises before any page is written and so stops the whole Pages
+    deploy; inspect harness/data/history.json and latest.json on the Pages archive.
+    """
     root = site / "harness"
     if root.is_symlink():
         raise ValueError("harness route must not be a symbolic link")
