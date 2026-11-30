@@ -23,6 +23,37 @@ class ConsoleServiceTests(unittest.TestCase):
         self.service.close()
         self.env.cleanup()
 
+    def _stack_status(self, coordinator: dict) -> dict:
+        return {"status": "degraded", "services": {"console": {"pid": 1, "alive": False}, "coordinator": coordinator}}
+
+    def test_dead_coordinator_pid_is_stopped_and_startable(self) -> None:
+        log = Path(self.env.root) / "coord.log"
+        log.write_text("x")
+        dead = {"pid": 424242, "alive": False, "reason": "not_running", "log": str(log)}
+        with patch("scripts.harness_stack.run_status", return_value=self._stack_status(dead)):
+            coordinator = self.service.services_status()["services"]["coordinator"]
+        self.assertEqual(coordinator["status"], "stopped")
+        self.assertTrue(coordinator["managed"])
+        self.assertIsNone(coordinator["pid"])
+        self.assertIn("exited without a clean shutdown", coordinator["reason"])
+        self.assertIn("last log", coordinator["reason"])
+        with patch("scripts.harness_console.service.threading.Timer") as timer:
+            result = self.service.service_lifecycle_action(name="coordinator", action="start")
+        self.assertEqual(result["status"], "scheduled")
+        timer.assert_called_once()
+
+    def test_never_started_coordinator_is_stopped(self) -> None:
+        with patch("scripts.harness_stack.run_status", return_value=self._stack_status({"alive": False, "reason": "not_started"})):
+            coordinator = self.service.services_status()["services"]["coordinator"]
+        self.assertEqual((coordinator["status"], coordinator["reason"]), ("stopped", "not started"))
+
+    def test_unmanaged_console_gets_a_restart_hint(self) -> None:
+        with patch("scripts.harness_stack.run_status", return_value=self._stack_status({"alive": False})):
+            console = self.service.services_status()["services"]["console"]
+        self.assertFalse(console["managed"])
+        self.assertEqual(console["status"], "running")
+        self.assertIn("harness_stack.py up", console["hint"])
+
     def test_provider_health_and_budget_override(self) -> None:
         health = self.service.provider_health()
         self.assertEqual(health["deepseek_overflow"]["spent_usd"], "12.000000")
