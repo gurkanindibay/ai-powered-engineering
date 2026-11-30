@@ -258,7 +258,7 @@
           (r.detail ? '<p>' + esc(r.detail) + '</p>' : '') + (r.resume_after ? '<p>Estimated retry: ' + esc(r.resume_after) + '</p>' : '') +
           (evidenceLink ? '<p><a href="' + esc(evidenceLink) + '" target="_blank" rel="noreferrer">' + esc(evidenceLabel) + '</a></p>' : (evidenceLabel ? '<p>' + evidenceLabel + '</p>' : '')) +
           (Number.isInteger(pr) && pr > 0 ? '<button type="button" onclick="recheckReview(' + pr + ')">Recheck eligibility</button>' : '') +
-          (r.status === 'verification_pending' && Number.isInteger(pr) && r.round_id ? ' <button type="button" data-round="' + esc(r.round_id) + '" onclick="reconcileReview(' + pr + ', this.dataset.round)">Confirm no review was posted</button>' : '') + '</article>';
+          (r.status === 'verification_pending' && Number.isInteger(pr) && r.round_id ? ' <button type="button" data-round="' + esc(r.round_id) + '" onclick="reconcileReview(' + pr + ', this.dataset.round)">Confirm no review was posted after checking worker</button>' : '') + '</article>';
       }).join('');
       document.getElementById('review-body').innerHTML =
         '<div id="review-service"><p>Listener: <strong>' + esc(listener.state || 'unknown') + '</strong> — ' + esc(listener.explanation || '') +
@@ -392,7 +392,7 @@
     }
 
     async function reconcileReview(pr, roundId) {
-      if (!confirm('Confirm you checked GitHub and no review was posted for this round. The dispatcher may retry after this reconciliation.')) return;
+      if (!confirm('Confirm no review was posted and the reviewer worker is no longer running. Check GitHub and worker status first; reconciliation allows the dispatcher to retry this round.')) return;
       await postAction('/api/review-reconcile', {pr, round_id: roundId, outcome: 'no_review'});
     }
 

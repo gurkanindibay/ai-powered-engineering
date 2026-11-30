@@ -374,15 +374,27 @@ def _dispatch_review_round_claimed(
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
         if review_verifier is not None:
             try:
+                # Keep the round claim while checking GitHub so a concurrent caller cannot relaunch it.
                 verified_review = review_verifier(num, head)
                 if verified_review:
                     previous.update({"status": "dispatched", "review_outcome": "posted", "last_verified_at": datetime.now(timezone.utc).isoformat()})
                     if isinstance(verified_review, dict):
                         previous["posted_review"] = verified_review
                     record_dispatch_state(state_path, key, previous)
-                    return {"pr": num, "head": head, "ci": ci, "status": "already_dispatched", "review_outcome": "posted"}
+                    return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "posted"}
             except Exception as exc:
                 previous["detail"] = f"Could not verify the existing reviewer launch: {exc}"[:240]
+        if (previous.get("transport") == "t3_payload"
+                and previous.get("dispatch_state") == "accepted"
+                and previous.get("worker_state") in {None, "unknown", "running"}
+                and previous.get("review_outcome") == "pending"):
+            previous.update({
+                "status": "dispatched",
+                "detail": "T3 accepted this reviewer payload; the worker may still be running. Reconciliation stays unavailable until worker completion or a posted review is visible.",
+                "last_verified_at": datetime.now(timezone.utc).isoformat(),
+            })
+            record_dispatch_state(state_path, key, previous)
+            return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "pending", "detail": previous["detail"]}
         previous.update({"status": "verification_pending", "failure_stage": "review_verification", "last_verified_at": datetime.now(timezone.utc).isoformat()})
         previous.setdefault("detail", "A prior dispatch has no verified posted review; reconcile its outcome before retrying")
         record_dispatch_state(state_path, key, previous)
@@ -620,7 +632,14 @@ def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any
             if entry.get(field) is not None:
                 result.setdefault(field, entry[field])
         if result.get("status") != "dry_run":
-            record_dispatch_state(default_state_path(local_root), key, result)
+            state_path = default_state_path(local_root)
+            existing = load_dispatch_state(state_path).get(key)
+            if isinstance(existing, dict):
+                # Re-entry summaries must not erase the evidence stored by the original dispatch.
+                result = {**existing, **result}
+                if result.get("review_outcome") == "posted":
+                    result["status"] = "dispatched"
+            record_dispatch_state(state_path, key, result)
         return result
 
 

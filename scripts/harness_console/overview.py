@@ -48,6 +48,12 @@ def _instant(stamp: Any) -> datetime:
     return _parse_stamp(stamp) or datetime.min.replace(tzinfo=timezone.utc)
 
 
+def _github_pr_url(repository: Any, number: Any) -> str | None:
+    if not repository:
+        return None
+    return f"https://github.com/{repository}/pull/{number}"
+
+
 def _is_stale(stamp: Any) -> bool:
     age = _age_seconds(stamp)
     return age is None or age > CACHE_FRESHNESS_SECONDS
@@ -361,14 +367,14 @@ class CockpitOverviewMixin:
                 "queue_age_seconds": _age_seconds(row.get("queued_since")),
                 "waiting_on": waiting_on(row),
                 "retry_at": dispatch.get("resume_after"),
-                "github_url": f"https://github.com/{repo}/pull/{row.get('pr')}" if repo else None,
+                "github_url": _github_pr_url(repo, row.get("pr")),
             })
         rounds.sort(key=lambda r: r.get("queue_age_seconds") or 0, reverse=True)
         dispatch_state = read_json_safe(self.local_root / "review_dispatch_state.json")
         stored = dispatch_state.get("dispatches", {}) if isinstance(dispatch_state, dict) else {}
         history = [
             {**row, "round_id": key,
-             "pr_url": f"https://github.com/{snapshot.get('repo') or row.get('repo')}/pull/{row.get('pr')}" if snapshot.get("repo") or row.get("repo") else None}
+             "pr_url": _github_pr_url(snapshot.get("repo") or row.get("repo"), row.get("pr"))}
             for key, row in stored.items() if isinstance(row, dict)
         ] if isinstance(stored, dict) else []
         history.sort(key=lambda row: str(row.get("last_verified_at") or row.get("dispatched_at") or ""), reverse=True)

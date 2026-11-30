@@ -238,7 +238,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             spawner=fake_spawner,
             review_verifier=lambda _number, _head: True,
         )
-        self.assertEqual(second["dispatched"][0]["status"], "already_dispatched")
+        self.assertEqual(second["dispatched"][0]["status"], "dispatched")
         self.assertEqual(len(dispatched_calls), 1)
 
     def test_structured_exit_zero_error_falls_through_model_order_and_is_retryable(self) -> None:
@@ -406,7 +406,62 @@ class ReviewDispatcherTests(unittest.TestCase):
             worker.join(timeout=5)
         self.assertTrue(all(not worker.is_alive() for worker in workers))
         self.assertEqual(len(calls), 1)
-        self.assertEqual({result["status"] for result in results}, {"dispatched", "already_dispatched"})
+        self.assertEqual({result["status"] for result in results}, {"dispatched"})
+        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[rd.round_key(entry)]
+        self.assertEqual(stored["status"], "dispatched")
+        self.assertEqual(stored["review_outcome"], "posted")
+        self.assertTrue(stored["provider"])
+        self.assertTrue(stored["model"])
+        self.assertEqual(stored["transport"], "cli")
+        self.assertEqual(stored["posted_review"], {"outcome": "posted"})
+
+    def test_rechecking_unclear_round_preserves_dispatch_evidence(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        key = rd.round_key(entry)
+        rd.record_dispatch_state(rd.default_state_path(self.local), key, {
+            "pr": 560, "head": entry["head"], "ci": "passed", "status": "verification_pending",
+            "failure_stage": "review_verification", "transport": "cli", "provider": "gemini",
+            "canonical_provider": "google", "model": "google/gemini-3.6-flash",
+            "payload_path": "/tmp/review-payload.json", "dispatched_at": "2026-11-30T12:00:00+00:00",
+            "worker_state": "exited", "review_outcome": "unknown", "detail": "review not visible",
+        })
+
+        result = rd.dispatch_review_round(
+            entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+            launchers=self.launchers, live_probe=False, review_verifier=lambda _number, _head: False,
+        )
+
+        self.assertEqual(result["status"], "verification_pending")
+        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[key]
+        self.assertEqual(stored["provider"], "gemini")
+        self.assertEqual(stored["model"], "google/gemini-3.6-flash")
+        self.assertEqual(stored["transport"], "cli")
+        self.assertEqual(stored["payload_path"], "/tmp/review-payload.json")
+        self.assertEqual(stored["worker_state"], "exited")
+
+    def test_rechecking_accepted_t3_payload_stays_blocked_while_worker_is_unknown(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        key = rd.round_key(entry)
+        rd.record_dispatch_state(rd.default_state_path(self.local), key, {
+            "pr": 560, "head": entry["head"], "ci": "passed", "status": "dispatched",
+            "dispatch_state": "accepted", "worker_state": "unknown", "review_outcome": "pending",
+            "transport": "t3_payload", "provider": "codex", "model": "gpt-6.2-sol",
+            "payload_path": "/tmp/review-payload.json", "dispatched_at": "2026-11-30T12:00:00+00:00",
+        })
+
+        result = rd.dispatch_review_round(
+            entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+            launchers=self.launchers, live_probe=False, review_verifier=lambda _number, _head: False,
+        )
+
+        self.assertEqual(result["status"], "dispatched")
+        self.assertIn("worker may still be running", result["detail"])
+        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[key]
+        self.assertEqual(stored["status"], "dispatched")
+        self.assertEqual(stored["transport"], "t3_payload")
+        self.assertEqual(stored["payload_path"], "/tmp/review-payload.json")
+        with self.assertRaises(ValueError):
+            rd.reconcile_review_round(self.local, key, pr_number=560)
 
     def test_draft_and_pending_ci_rechecks_are_blocked_before_provider_selection(self) -> None:
         for is_draft, ci_status, expected in (
@@ -608,7 +663,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             spawner=fake_spawner,
             review_verifier=lambda _number, _head: True,
         )
-        self.assertEqual(r2_dup["dispatched"][0]["status"], "already_dispatched")
+        self.assertEqual(r2_dup["dispatched"][0]["status"], "dispatched")
         self.assertEqual(len(dispatched), 2)
 
 
