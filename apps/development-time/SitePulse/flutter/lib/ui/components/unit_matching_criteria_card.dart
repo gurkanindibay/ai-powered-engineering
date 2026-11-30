@@ -478,10 +478,12 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runAlignment: WrapAlignment.spaceBetween,
+                  runSpacing: AppSpacing.xs,
                   children: [
-                    Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
+                    Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
                         const Icon(Icons.flash_on, color: AppColors.accentCyan, size: 16),
                         const SizedBox(width: 6),
                         Text(
@@ -492,7 +494,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ])),
+                      ]),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
@@ -540,10 +542,12 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
           const SizedBox(height: 14),
 
           // 2. Remembered Sender IBANs (Priority 2)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.spaceBetween,
+            runSpacing: AppSpacing.xs,
             children: [
-              Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
                   const Icon(Icons.credit_card, size: 16, color: AppColors.accentOrange),
                   const SizedBox(width: 6),
                   Text(
@@ -554,7 +558,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                ])),
+                ]),
               if (_canEditPaymentProfile) TextButton.icon(
                 onPressed: () => _showAddIbanDialog(context),
                 icon: const Icon(Icons.add, size: 14, color: AppColors.accentOrange),
@@ -686,12 +690,15 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: Colors.blue.withValues(alpha: 0.25)),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(SpIcons.info, color: Colors.blueAccent, size: 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
+                Row(
+                  children: [
+                    const Icon(SpIcons.info, color: Colors.blueAccent, size: 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
@@ -703,10 +710,15 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                         'Farklı bir banka hesabından site genel IBAN\'ına transfer yaparken açıklamaya "${criteria.recommendedDescription}" yazmanız eşleşme için yeterlidir.',
                         style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
                       ),
-                    ],
+                      ],
+                    ),
                   ),
+                ],
                 ),
-                buttonSemantics(child: InkWell(
+                const SizedBox(height: AppSpacing.xs),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: buttonSemantics(child: InkWell(
                   onTap: () => _copyToClipboard(context, criteria.recommendedDescription, 'Açıklama Metni'),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -727,6 +739,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                     ),
                   ),
                 )),
+                ),
               ],
             ),
           ),

@@ -282,8 +282,10 @@ class _DebtorCard extends StatelessWidget {
   Widget _line(BuildContext context, String label, Decimal amount, {bool bold = false, String? id}) {
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runAlignment: WrapAlignment.spaceBetween,
+        runSpacing: AppSpacing.xs,
         children: [
           Text(label, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.body)),
           Text(formatTry(amount),

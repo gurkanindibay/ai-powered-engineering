@@ -225,12 +225,11 @@ class SaasAdminView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Row(
-                  children: [
+              Row(
+                children: [
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
@@ -261,11 +260,12 @@ class SaasAdminView extends StatelessWidget {
                         ],
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Container(
+              const SizedBox(height: AppSpacing.xs),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: AppColors.accentGreen.withValues(alpha: 0.15),
@@ -278,6 +278,7 @@ class SaasAdminView extends StatelessWidget {
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
+                ),
                 ),
               ),
             ],
@@ -377,20 +378,25 @@ class SaasAdminView extends StatelessWidget {
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.4)),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 160),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(SpIcons.accessKey, size: 13, color: AppColors.accentCyan),
                               SizedBox(width: 4),
-                              Text(
+                              Flexible(child: Text(
                                 'Şifre Yenile',
                                 style: TextStyle(
                                   color: AppColors.primaryText(context),
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
-                              ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              )),
                             ],
+                          ),
                           ),
                         ),
                       )),

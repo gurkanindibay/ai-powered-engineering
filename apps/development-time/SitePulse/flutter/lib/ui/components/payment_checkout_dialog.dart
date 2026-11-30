@@ -251,17 +251,19 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.spaceBetween,
+            runSpacing: AppSpacing.xs,
             children: [
-              Flexible(child: Text(
+              Text(
                 'Ödemek İstediğiniz Tutar',
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                 ),
-              )),
+              ),
               if (debt > Decimal.zero)
                 Text(
                   'Mevcut Borç: ${formatTry(debt)}',

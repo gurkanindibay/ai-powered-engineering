@@ -190,17 +190,17 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
           const SizedBox(height: 12),
 
           // Multi-Auth Section
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.spaceBetween,
+            runSpacing: AppSpacing.xs,
             children: [
-              Flexible(
-                child: Text(
-                  AppStrings.signInOptions,
-                  style: TextStyle(
-                    color: AppColors.textSecondary(context),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+              Text(
+                AppStrings.signInOptions,
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               TextButton(

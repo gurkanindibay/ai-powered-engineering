@@ -220,6 +220,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     final session = widget.controller.userSession;
     final initial = session.fullName.trim().isEmpty ? '?' : session.fullName.trim().substring(0, 1).toUpperCase();
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     return AppBar(
       titleSpacing: AppSpacing.lg,
       title: Row(
@@ -234,16 +235,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: const Icon(Icons.domain_rounded, color: AppColors.accentCyan, size: 20),
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Text(
-            'SitePulse',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-              letterSpacing: -0.5,
-              color: AppColors.textPrimary(context),
+          if (!largeText) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              'SitePulse',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                letterSpacing: -0.5,
+                color: AppColors.textPrimary(context),
+              ),
             ),
-          ),
+          ],
           const SizedBox(width: AppSpacing.sm),
           Flexible(
             child: Container(
@@ -261,7 +264,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-          if (session.role == UserRole.siteManager && session.siteName.isNotEmpty) ...[
+          if (!largeText && session.role == UserRole.siteManager && session.siteName.isNotEmpty) ...[
             const SizedBox(width: 6),
             Flexible(
               child: Tooltip(
@@ -1119,47 +1122,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     borderRadius: BorderRadius.circular(12),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              icon,
-                              color: color,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.title,
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary(context),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                          Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: color.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  item.subtitle,
-                                  style: TextStyle(
-                                    color: AppColors.textSecondary(context),
-                                    fontSize: 12,
-                                  ),
+                                child: Icon(icon, color: color, size: 20),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.title,
+                                      style: TextStyle(
+                                        color: AppColors.textPrimary(context),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      item.subtitle,
+                                      style: TextStyle(
+                                        color: AppColors.textSecondary(context),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                          const SizedBox(height: AppSpacing.xs),
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            runSpacing: AppSpacing.xs,
                             children: [
                               Text(
                                 item.amountStr,
@@ -1169,7 +1175,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              const SizedBox(height: 2),
                               Text(
                                 item.date,
                                 style: TextStyle(
