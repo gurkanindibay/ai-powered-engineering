@@ -33,6 +33,8 @@ Examples:
   python3 scripts/mutation_scenarios.py run --id MUT-RS-001 --id MUT-RS-002
   python3 scripts/mutation_scenarios.py run --layer python --markdown out.md --output out.json
   python3 scripts/mutation_scenarios.py run --with postgres   # include DB suites
+  python3 scripts/mutation_scenarios.py run --root . \\
+      --catalogue config/engineering-harness/mutation-scenarios.toml   # engineering harness
 
 The working tree must be clean for every file a run mutates; the original text
 is journalled before each mutation so ``restore`` can undo an interrupted run.
@@ -59,9 +61,14 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CATALOGUE = PROJECT_ROOT / "harness" / "mutation" / "scenarios.toml"
 # One journal per checkout: worktrees run mutations side by side, and one run must
 # never overwrite, delete or restore another checkout's entry.
-JOURNAL = Path(tempfile.gettempdir()) / (
-    "sitepulse-mutation-journal-" + hashlib.sha256(str(PROJECT_ROOT).encode()).hexdigest()[:16] + ".json"
-)
+
+
+def journal_path(root: Path) -> Path:
+    digest = hashlib.sha256(str(root).encode()).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / f"sitepulse-mutation-journal-{digest}.json"
+
+
+JOURNAL = journal_path(PROJECT_ROOT)
 # Set while a mutant is applied, so self-checks that read production code
 # (such as the catalogue drift test) do not count as a kill.
 ACTIVE_ENV = "SITEPULSE_MUTATION_ACTIVE"
@@ -334,7 +341,9 @@ Runner = Callable[[Suite, Path], SuiteResult]
 
 
 def run_suite(suite: Suite, root: Path) -> SuiteResult:
-    env = dict(os.environ, **{ACTIVE_ENV: "1"})
+    # No bytecode from a mutated source: a same-size edit within one second would
+    # otherwise let the next mutant run against this one's cached .pyc.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **{ACTIVE_ENV: "1"})
     started = time.monotonic()
     # Own process group, so a timeout also stops the test binaries cargo/flutter
     # started instead of leaving them running into the next mutant.
@@ -587,6 +596,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=["list", "validate", "baseline", "run", "restore"])
     parser.add_argument("--catalogue", type=Path, default=DEFAULT_CATALOGUE)
+    parser.add_argument("--root", type=Path, default=PROJECT_ROOT,
+                        help="directory that scenario files and suite cwds are relative to (default: SitePulse)")
     parser.add_argument("--id", action="append", default=[], help="scenario id (repeatable)")
     parser.add_argument("--layer", action="append", default=[], help="rust, flutter, python, db (repeatable)")
     parser.add_argument("--area", action="append", default=[], help="functional area (repeatable)")
@@ -619,13 +630,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.direct_only and args.changed is None:
         parser.error("--direct-only requires --changed")
 
+    root = args.root.resolve()
+    journal = journal_path(root)
+
     if args.command == "restore":
-        restored = restore()
+        restored = restore(journal, root)
         print(f"restored {restored}" if restored else "nothing to restore")
         return 0
 
     catalogue = load_catalogue(args.catalogue)
-    problems = validate(catalogue)
+    problems = validate(catalogue, root)
     if args.command == "validate":
         if args.json:
             print(json.dumps({"scenarios": len(catalogue.scenarios), "problems": problems}, indent=2))
@@ -636,7 +650,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     changed_files = None
     if args.changed is not None:
         try:
-            changed_files = detect_changed_files(PROJECT_ROOT, base=args.changed if args.changed else None)
+            changed_files = detect_changed_files(root, base=args.changed if args.changed else None)
         except ValueError as err:
             print(f"error: {err}", file=sys.stderr)
             return 2
@@ -676,7 +690,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "baseline":
         names = sorted({n for s in chosen for n in s.suites})
-        baselines = run_clean_baselines(names, catalogue, capabilities, runner=run_suite)
+        baselines = run_clean_baselines(names, catalogue, capabilities, root, runner=run_suite)
         results = [baselines[name] for name in names]
         for result in results:
             print(f"{result.suite}: {result.status} ({result.seconds:.0f}s)", file=sys.stderr)
@@ -687,17 +701,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"baseline {r.suite} {r.status}:\n{r.tail}", file=sys.stderr)
         return 1 if failing else 0
 
-    if _journal_entry(JOURNAL, PROJECT_ROOT) is not None:
-        print(f"an interrupted run left {JOURNAL}; run `restore` first", file=sys.stderr)
+    if _journal_entry(journal, root) is not None:
+        print(f"an interrupted run left {journal}; run `restore` first", file=sys.stderr)
         return 2
     if not args.allow_dirty:
-        dirty = sorted({s.file for s in chosen if _git_dirty(PROJECT_ROOT, s.file)})
+        dirty = sorted({s.file for s in chosen if _git_dirty(root, s.file)})
         if dirty:
             print("refusing to mutate files with uncommitted changes:\n  " + "\n  ".join(dirty), file=sys.stderr)
             return 2
 
     suite_names = sorted({name for scenario in chosen for name in scenario.suites})
-    clean_baselines = run_clean_baselines(suite_names, catalogue, capabilities, runner=run_suite)
+    clean_baselines = run_clean_baselines(suite_names, catalogue, capabilities, root, runner=run_suite)
     for baseline in clean_baselines.values():
         print(f"baseline {baseline.suite}: {baseline.status} ({baseline.seconds:.0f}s)", file=sys.stderr)
         if baseline.status not in ("passed", "skipped"):
@@ -706,8 +720,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     results: list[ScenarioResult] = []
     for index, scenario in enumerate(chosen, 1):
         result = run_scenario(
-            scenario, catalogue, capabilities=capabilities, all_suites=args.all_suites,
-            clean_baselines=clean_baselines,
+            scenario, catalogue, root, capabilities=capabilities, all_suites=args.all_suites,
+            journal=journal, clean_baselines=clean_baselines,
         )
         results.append(result)
         if not args.json:

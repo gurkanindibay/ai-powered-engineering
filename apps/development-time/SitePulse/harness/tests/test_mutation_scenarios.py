@@ -594,5 +594,32 @@ class MutationWorkflowTest(unittest.TestCase):
         self.assertIn("python3 scripts/mutation_scenarios.py run --layer rust --with postgres", rust_job)
 
 
+class RootOptionTest(unittest.TestCase):
+    """A catalogue outside SitePulse (the engineering harness) names its own root."""
+
+    def test_validate_resolves_files_against_the_given_root(self):
+        tmp, root, _ = _sandbox()
+        with tmp, mock.patch("builtins.print"):
+            args = ["validate", "--catalogue", str(root / "scenarios.toml")]
+            self.assertEqual(ms.main([*args, "--root", str(root)]), 0)
+            self.assertEqual(ms.main(args), 1)
+
+    def test_run_mutates_and_restores_the_file_under_the_given_root(self):
+        catalogue = CATALOGUE.replace(
+            'cmd = ["true"]\n\n[suites.db]',
+            'cmd = ["python3", "-c", "from code import positive; assert not positive(0)"]\n\n[suites.db]')
+        tmp, root, _ = _sandbox(catalogue=catalogue)
+        with tmp, mock.patch("builtins.print"):
+            code = ms.main(["run", "--root", str(root), "--catalogue", str(root / "scenarios.toml"),
+                            "--allow-dirty", "--strict", "--output", str(root / "out.json")])
+            self.assertEqual(code, 0)
+            payload = json.loads((root / "out.json").read_text())
+            self.assertEqual(payload["results"][0]["outcome"], "killed")
+            self.assertIn("return x > 0", (root / "code.py").read_text())
+            self.assertFalse(ms.journal_path(root.resolve()).exists())
+            # A cached .pyc of a mutant could be reused for the next same-size mutant.
+            self.assertFalse((root / "__pycache__").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
