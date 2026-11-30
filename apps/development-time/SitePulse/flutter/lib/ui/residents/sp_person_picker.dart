@@ -144,7 +144,8 @@ class _SpPersonPickerPageState extends State<_SpPersonPickerPage> {
       children: [
         testId(
           'sp_person_search',
-          TextField(
+          TextFormField(
+            textInputAction: TextInputAction.search,
             key: const Key('sp_person_search'),
             controller: _search,
             onChanged: _onQueryChanged,

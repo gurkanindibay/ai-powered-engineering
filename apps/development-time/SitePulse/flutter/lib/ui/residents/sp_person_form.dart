@@ -193,7 +193,8 @@ class _SpPersonFormState extends State<SpPersonForm> {
       children: [
         testId(
           'person_form_name',
-          TextField(
+          TextFormField(
+            textInputAction: TextInputAction.next,
             key: const Key('person_form_name'),
             controller: _name,
             onChanged: (_) => _checkDuplicates(),
@@ -207,7 +208,8 @@ class _SpPersonFormState extends State<SpPersonForm> {
         const SizedBox(height: 12),
         testId(
           'person_form_phone',
-          TextField(
+          TextFormField(
+            textInputAction: TextInputAction.next,
             key: const Key('person_form_phone'),
             controller: _phone,
             onChanged: (_) => _checkDuplicates(),
@@ -221,7 +223,9 @@ class _SpPersonFormState extends State<SpPersonForm> {
         const SizedBox(height: 12),
         testId(
           'person_form_email',
-          TextField(
+          TextFormField(
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _saving ? null : _save(),
             key: const Key('person_form_email'),
             controller: _email,
             onChanged: (_) => _checkDuplicates(),

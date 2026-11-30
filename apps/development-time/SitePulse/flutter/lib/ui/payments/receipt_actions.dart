@@ -44,7 +44,8 @@ Future<String?> reverseReceiptWithReason(BuildContext context, String receiptNum
             style: const TextStyle(fontSize: SpFontSize.body),
           ),
           const SizedBox(height: 12),
-          testId('reverse_reason_input', TextField(
+          testId('reverse_reason_input', TextFormField(
+            textInputAction: TextInputAction.done,
             controller: reasonCtrl,
             autofocus: true,
             decoration: const InputDecoration(labelText: 'Gerekçe (zorunlu)', border: OutlineInputBorder()),

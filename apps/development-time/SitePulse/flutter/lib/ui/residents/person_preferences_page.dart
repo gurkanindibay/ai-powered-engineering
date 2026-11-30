@@ -100,6 +100,7 @@ class _PersonPreferencesPageState extends State<PersonPreferencesPage> {
             Text('Acil durumda aranacak kişi', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: AppSpacing.sm),
             testId('person_pref_emergency_name', TextFormField(
+              textInputAction: TextInputAction.next,
               key: const Key('person_pref_emergency_name'),
               controller: _name,
               decoration: const InputDecoration(labelText: 'Ad soyad (isteğe bağlı)'),
@@ -109,6 +110,8 @@ class _PersonPreferencesPageState extends State<PersonPreferencesPage> {
             )),
             const SizedBox(height: AppSpacing.md),
             testId('person_pref_emergency_phone', TextFormField(
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _saving ? null : _save(),
               key: const Key('person_pref_emergency_phone'),
               controller: _phone,
               keyboardType: TextInputType.phone,

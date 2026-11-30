@@ -112,7 +112,8 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
             message: widget.reason,
           ),
           const SizedBox(height: AppSpacing.xl),
-          testId('step_up_password', TextField(
+          testId('step_up_password', TextFormField(
+            textInputAction: TextInputAction.done,
             key: const Key('step_up_password'),
             controller: _password,
             obscureText: true,
@@ -121,7 +122,7 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
             autocorrect: false,
             autofillHints: const [AutofillHints.password],
             enabled: !_busy,
-            onSubmitted: (_) => _busy ? null : _verify(),
+            onFieldSubmitted: (_) => _busy ? null : _verify(),
             decoration: const InputDecoration(labelText: 'Şifreniz'),
           )),
           if (_error != null) ...[

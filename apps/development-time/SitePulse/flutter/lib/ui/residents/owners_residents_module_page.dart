@@ -278,11 +278,14 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
               children: [
                 ResidentSummary(stats: stats, dense: true),
                 const SizedBox(height: 16),
-                testId('module_search_input', TextField(
+                testId('module_search_input', TextFormField(
+                  textInputAction: TextInputAction.search,
                   key: const Key('module_search_input'),
                   controller: _searchController.value,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
+                    labelText: 'Sakin ara',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
                     hintText: 'Sakin, malik, hane sakini, daire no veya telefon ara...',
                     hintStyle: TextStyle(color: AppColors.textSecondary(context), fontSize: 13),
                     prefixIcon: const Icon(Icons.search, size: 20),

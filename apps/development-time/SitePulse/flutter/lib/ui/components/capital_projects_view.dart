@@ -1230,12 +1230,13 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Proje Başlığı
-            Text('Proje Başlığı *', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary(context))),
-            const SizedBox(height: 6),
             testId('input_capital_project_title', TextFormField(
+              textInputAction: TextInputAction.next,
               key: const Key('input_capital_project_title'),
               controller: _titleController,
               decoration: InputDecoration(
+                labelText: 'Proje Başlığı *',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 hintText: 'Örn: Asansör Revizyonu ve Yeşil Etiketleme',
                 filled: true,
                 fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
@@ -1272,14 +1273,14 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
             const SizedBox(height: 16),
 
             // Toplam Bütçe
-            Text('Toplam Proje Bütçesi (₺) *', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary(context))),
-            const SizedBox(height: 6),
             testId('input_capital_project_budget', SpMoneyFormField(
               key: const Key('input_capital_project_budget'),
               controller: _budgetController,
               requiredMessage: 'Bütçe zorunludur',
               invalidMessage: 'Geçerli bir tutar girin',
               decoration: InputDecoration(
+                labelText: 'Toplam Proje Bütçesi (₺) *',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 hintText: 'Örn: 120.000,00',
                 filled: true,
                 fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
@@ -1348,6 +1349,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
             Text('Yüklenici / Müteahhit Bilgileri (Opsiyonel)', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary(context))),
             const SizedBox(height: 8),
             TextFormField(
+              textInputAction: TextInputAction.next,
               controller: _contractorNameController,
               decoration: InputDecoration(
                 labelText: 'Müteahhit Firma Unvanı',
@@ -1358,6 +1360,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
             ),
             const SizedBox(height: 8),
             TextFormField(
+              textInputAction: TextInputAction.next,
               controller: _contractorIbanController,
               decoration: InputDecoration(
                 labelText: 'Müteahhit IBAN',
@@ -1370,12 +1373,13 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
             const SizedBox(height: 16),
 
             // Açıklama
-            Text('Açıklama / Karar Defteri Maddesi', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary(context))),
-            const SizedBox(height: 6),
             TextFormField(
+              textInputAction: TextInputAction.newline,
               controller: _descController,
               maxLines: 2,
               decoration: InputDecoration(
+                labelText: 'Açıklama / Karar Defteri Maddesi',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 hintText: 'Örn: 2026/04 sayılı Olağanüstü Genel Kurul Kararı gereğince başlatılmıştır.',
                 filled: true,
                 fillColor: AppColors.isDark(context) ? Colors.white.withValues(alpha: 0.04) : Colors.grey.shade100,
@@ -1513,6 +1517,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
               ),
               const SizedBox(height: 12),
               testId('input_disbursement_milestone', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('input_disbursement_milestone'),
                 controller: _milestoneController,
                 decoration: InputDecoration(
@@ -1539,6 +1544,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
               )),
               const SizedBox(height: 10),
               testId('input_disbursement_recipient', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('input_disbursement_recipient'),
                 controller: _recipientController,
                 decoration: InputDecoration(
@@ -1551,6 +1557,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
               )),
               const SizedBox(height: 10),
               testId('input_disbursement_iban', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('input_disbursement_iban'),
                 controller: _ibanController,
                 decoration: InputDecoration(
@@ -1564,6 +1571,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
               )),
               const SizedBox(height: 10),
               TextFormField(
+                textInputAction: TextInputAction.done,
                 controller: _invoiceController,
                 decoration: InputDecoration(
                   labelText: 'Fatura No (Opsiyonel)',

@@ -448,8 +448,11 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
               border: Border.all(color: AppColors.border(context)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: AppSpacing.sm),
-            child: TextField(
+            child: TextFormField(
+              textInputAction: TextInputAction.newline,
               controller: _textController,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (value) => (value ?? '').trim().isEmpty ? 'Ekstre içeriği boş olamaz.' : null,
               maxLines: 4,
               style: TextStyle(
                 fontFamily: 'monospace',
@@ -457,6 +460,8 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                 color: AppColors.textPrimary(context),
               ),
               decoration: const InputDecoration(
+                labelText: 'Ekstre içeriği',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 border: InputBorder.none,
                 hintText: 'Banka ekstresi satırlarını veya MT940 içeriğini buraya yapıştırın...',
               ),
@@ -1245,11 +1250,14 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       ),
                       if (sendMessage) ...[
                         const SizedBox(height: 6),
-                        TextField(
+                        TextFormField(
+                          textInputAction: TextInputAction.newline,
                           controller: messageController,
                           maxLines: 3,
                           style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                           decoration: InputDecoration(
+                            labelText: 'Mesaj metni',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                             hintText: 'Ev sahibine iletilecek mesaj metnini düzenleyebilirsiniz...',
                             filled: true,
                             fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
@@ -1484,11 +1492,14 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       ),
                       if (sendMessage) ...[
                         const SizedBox(height: 6),
-                        TextField(
+                        TextFormField(
+                          textInputAction: TextInputAction.newline,
                           controller: messageController,
                           maxLines: 3,
                           style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: Theme.of(context).textTheme.bodySmall!.fontSize),
                           decoration: InputDecoration(
+                            labelText: 'Mesaj metni',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                             hintText: 'Ev sahiplerine iletilecek mesaj metnini düzenleyebilirsiniz...',
                             filled: true,
                             fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
@@ -1663,6 +1674,26 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       builder: (ctx) {
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
+            void saveBankAccount() {
+              final success = widget.controller.configureBankAccount(
+                bankCode: selectedBank.code,
+                iban: ibanController.text,
+                accountHolder: holderController.text,
+              );
+              if (success) {
+                Navigator.of(dialogCtx).pop();
+
+                SpToast.success(
+                  context,
+                  'Banka hesabı ${selectedBank.displayName} olarak güncellendi. Yeni ekstre formatı: ${selectedBank.statementFormat}',
+                );
+              } else {
+                setDialogState(() {
+                  dialogError = widget.controller.bankStatementError;
+                });
+              }
+            }
+
             return SpDialogPage(
               backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card)),
@@ -1804,23 +1835,24 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       ),
                       const SizedBox(height: 14),
                       // IBAN
-                      Text(
-                        'IBAN Numarası',
-                        style: TextStyle(
-                          color: AppColors.textPrimary(context),
-                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
+                      TextFormField(
+                        textInputAction: TextInputAction.next,
                         controller: ibanController,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (value) {
+                          final iban = (value ?? '').replaceAll(' ', '').toUpperCase();
+                          return iban.startsWith('TR') && iban.length == 26
+                              ? null
+                              : 'IBAN TR ile başlamalı ve 26 karakter olmalı.';
+                        },
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
                           fontFamily: 'monospace',
                           fontSize: 13,
                         ),
                         decoration: InputDecoration(
+                          labelText: 'IBAN Numarası',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
                           hintText: 'TR000000000000000000000000',
                           hintStyle: TextStyle(color: AppColors.textSecondary(context).withValues(alpha: 0.5)),
                           filled: true,
@@ -1834,22 +1866,19 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                       ),
                       const SizedBox(height: 14),
                       // Account Holder
-                      Text(
-                        'Hesap Sahibi / Site Unvanı',
-                        style: TextStyle(
-                          color: AppColors.textPrimary(context),
-                          fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
+                      TextFormField(
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => saveBankAccount(),
                         controller: holderController,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: (value) => (value ?? '').trim().isEmpty ? 'Hesap sahibi gerekli.' : null,
                         style: TextStyle(
                           color: AppColors.textPrimary(context),
                           fontSize: 13,
                         ),
                         decoration: InputDecoration(
+                          labelText: 'Hesap Sahibi / Site Unvanı',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
                           hintText: 'Örn. Site Yönetimi',
                           hintStyle: TextStyle(color: AppColors.textSecondary(context).withValues(alpha: 0.5)),
                           filled: true,
@@ -1897,25 +1926,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                           ),
                           const SizedBox(width: 8),
                           ElevatedButton.icon(
-                            onPressed: () {
-                              final success = widget.controller.configureBankAccount(
-                                bankCode: selectedBank.code,
-                                iban: ibanController.text,
-                                accountHolder: holderController.text,
-                              );
-                              if (success) {
-                                Navigator.of(dialogCtx).pop();
-
-                                SpToast.success(
-                                  context,
-                                  'Banka hesabı ${selectedBank.displayName} olarak güncellendi. Yeni ekstre formatı: ${selectedBank.statementFormat}',
-                                );
-                              } else {
-                                setDialogState(() {
-                                  dialogError = widget.controller.bankStatementError;
-                                });
-                              }
-                            },
+                            onPressed: saveBankAccount,
                             icon: const Icon(Icons.check, size: 16),
                             label: const Text('Kaydet & Formatı Uygula'),
                             style: ElevatedButton.styleFrom(

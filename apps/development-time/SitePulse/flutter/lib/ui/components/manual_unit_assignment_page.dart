@@ -130,7 +130,8 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
               border: Border.all(color: AppColors.border(context)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: TextField(
+            child: TextFormField(
+              textInputAction: TextInputAction.search,
               controller: _searchController,
               onChanged: (val) {
                 setState(() {
@@ -138,6 +139,8 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                 });
               },
               decoration: InputDecoration(
+                labelText: 'Daire ara',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
                 icon: const Icon(Icons.search, size: 18, color: AppColors.accentCyan),
                 border: InputBorder.none,
                 hintText: 'Daire no, blok veya sakin adı ile filtreleyin...',
@@ -496,11 +499,14 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                       ),
                       if (sendMessage) ...[
                         const SizedBox(height: 6),
-                        TextField(
+                        TextFormField(
+                          textInputAction: TextInputAction.newline,
                           controller: messageController,
                           maxLines: 3,
                           style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
                           decoration: InputDecoration(
+                            labelText: 'Mesaj metni',
+                            floatingLabelBehavior: FloatingLabelBehavior.always,
                             hintText: 'Ev sahibine iletilecek mesaj metnini düzenleyebilirsiniz...',
                             filled: true,
                             fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),

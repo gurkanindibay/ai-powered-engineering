@@ -66,6 +66,18 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     return null;
   }
 
+  String? _validateCurrent(String? value) =>
+      (value ?? '').trim().isEmpty ? 'Mevcut şifrenizi girin.' : null;
+
+  String? _validateNew(String? value) {
+    final next = (value ?? '').trim();
+    if (next.length < kMinPasswordLength) return 'En az $kMinPasswordLength karakter girin.';
+    return next == _current.text.trim() ? 'Mevcut şifreden farklı bir şifre girin.' : null;
+  }
+
+  String? _validateConfirm(String? value) =>
+      (value ?? '').trim() == _new.text.trim() ? null : 'Tekrar, yeni şifreyle aynı olmalı.';
+
   Future<void> _submit() async {
     final invalid = _validate();
     if (invalid != null) {
@@ -94,18 +106,26 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
     }
   }
 
-  Widget _field(String id, TextEditingController controller, String label, {required TextInputAction action}) {
-    return testId(id, TextField(
+  Widget _field(
+    String id,
+    TextEditingController controller,
+    String label, {
+    required TextInputAction action,
+    required FormFieldValidator<String> validator,
+  }) {
+    return testId(id, TextFormField(
       key: Key(id),
       controller: controller,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: validator,
       obscureText: _obscure,
       autocorrect: false,
       enableSuggestions: false,
       textInputAction: action,
-      onSubmitted: action == TextInputAction.done ? (_) => _submitting ? null : _submit() : null,
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
+      onFieldSubmitted: action == TextInputAction.done ? (_) => _submitting ? null : _submit() : null,
+      // Rebuild on every edit: that re-validates the other fields the user has
+      // touched, so the repeat-password message clears when the new one changes.
+      onChanged: (_) => setState(() => _error = null),
       decoration: InputDecoration(
         labelText: label,
         filled: true,
@@ -134,11 +154,14 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
             )),
             const SizedBox(height: AppSpacing.md),
           ],
-          _field('${widget.idPrefix}_current', _current, widget.currentLabel, action: TextInputAction.next),
+          _field('${widget.idPrefix}_current', _current, widget.currentLabel,
+              action: TextInputAction.next, validator: _validateCurrent),
           const SizedBox(height: AppSpacing.md),
-          _field('${widget.idPrefix}_new', _new, 'Yeni Şifre (en az $kMinPasswordLength karakter)', action: TextInputAction.next),
+          _field('${widget.idPrefix}_new', _new, 'Yeni Şifre (en az $kMinPasswordLength karakter)',
+              action: TextInputAction.next, validator: _validateNew),
           const SizedBox(height: AppSpacing.md),
-          _field('${widget.idPrefix}_confirm', _confirm, 'Yeni Şifre Tekrar', action: TextInputAction.done),
+          _field('${widget.idPrefix}_confirm', _confirm, 'Yeni Şifre Tekrar',
+              action: TextInputAction.done, validator: _validateConfirm),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(

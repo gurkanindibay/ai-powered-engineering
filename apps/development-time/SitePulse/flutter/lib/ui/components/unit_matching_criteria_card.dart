@@ -42,6 +42,21 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
       context: context,
       builder: (dialogCtx) {
         final isDark = AppColors.isDark(dialogCtx);
+        void saveSenderIban() {
+          final rawIban = ibanController.text.trim();
+          if (rawIban.length < 15) {
+            SpToast.error(context, 'Lütfen geçerli bir IBAN giriniz.');
+            return;
+          }
+          widget.controller.addSenderIbanToUnit(
+            iban: rawIban,
+            label: labelController.text.trim().isNotEmpty ? labelController.text.trim() : null,
+            bankName: bankController.text.trim().isNotEmpty ? bankController.text.trim() : null,
+          );
+          Navigator.pop(dialogCtx);
+          SpToast.success(context, 'Gönderici IBAN başarıyla kaydedildi!');
+        }
+
         return SpDialogPage(
           backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -84,12 +99,8 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                   const SizedBox(height: 16),
 
                   // IBAN Input
-                  Text(
-                    'Gönderici IBAN',
-                    style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  TextFormField(
+                    textInputAction: TextInputAction.next,
                     controller: ibanController,
                     style: TextStyle(
                       fontFamily: 'monospace',
@@ -98,6 +109,8 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       fontWeight: FontWeight.bold,
                     ),
                     decoration: InputDecoration(
+                      labelText: 'Gönderici IBAN',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       hintText: 'TR00 0000 0000 0000 0000 0000 00',
                       filled: true,
                       fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
@@ -111,15 +124,13 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                   const SizedBox(height: 12),
 
                   // Label Input
-                  Text(
-                    'Hesap Tanımı / Etiketi (Opsiyonel)',
-                    style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  TextFormField(
+                    textInputAction: TextInputAction.next,
                     controller: labelController,
                     style: TextStyle(fontSize: 13, color: AppColors.textPrimary(dialogCtx)),
                     decoration: InputDecoration(
+                      labelText: 'Hesap Tanımı / Etiketi (Opsiyonel)',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       hintText: 'Örn: İş Bankası Maaş Hesabım',
                       filled: true,
                       fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
@@ -133,15 +144,14 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                   const SizedBox(height: 12),
 
                   // Bank Name Input
-                  Text(
-                    'Banka Adı (Opsiyonel)',
-                    style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
+                  TextFormField(
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => saveSenderIban(),
                     controller: bankController,
                     style: TextStyle(fontSize: 13, color: AppColors.textPrimary(dialogCtx)),
                     decoration: InputDecoration(
+                      labelText: 'Banka Adı (Opsiyonel)',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       hintText: 'Örn: Türkiye İş Bankası',
                       filled: true,
                       fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
@@ -166,20 +176,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: () {
-                            final rawIban = ibanController.text.trim();
-                            if (rawIban.length < 15) {
-                              SpToast.error(context, 'Lütfen geçerli bir IBAN giriniz.');
-                              return;
-                            }
-                            widget.controller.addSenderIbanToUnit(
-                              iban: rawIban,
-                              label: labelController.text.trim().isNotEmpty ? labelController.text.trim() : null,
-                              bankName: bankController.text.trim().isNotEmpty ? bankController.text.trim() : null,
-                            );
-                            Navigator.pop(dialogCtx);
-                            SpToast.success(context, 'Gönderici IBAN başarıyla kaydedildi!');
-                          },
+                          onPressed: saveSenderIban,
                           icon: const Icon(Icons.check, size: 16),
                           label: const Text(AppStrings.save),
                           style: ElevatedButton.styleFrom(
@@ -210,6 +207,16 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             final isDark = AppColors.isDark(ctx);
+            void addPayerName() {
+              final text = nameController.text.trim();
+              if (text.isNotEmpty && !names.contains(text)) {
+                setDialogState(() {
+                  names.add(text);
+                  nameController.clear();
+                });
+              }
+            }
+
             return SpDialogPage(
               backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -276,10 +283,14 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       Row(
                         children: [
                           Expanded(
-                            child: testId('payer_name_input', TextField(
+                            child: testId('payer_name_input', TextFormField(
+                              textInputAction: TextInputAction.done,
+                              onFieldSubmitted: (_) => addPayerName(),
                               controller: nameController,
                               style: TextStyle(fontSize: 13, color: AppColors.textPrimary(ctx)),
                               decoration: InputDecoration(
+                                labelText: 'Gönderen adı',
+                                floatingLabelBehavior: FloatingLabelBehavior.always,
                                 hintText: 'Ad Soyad (Örn: Fatma Yılmaz)',
                                 filled: true,
                                 fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
@@ -293,15 +304,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                           ),
                           const SizedBox(width: 8),
                           testId('btn_add_payer_name', ElevatedButton(
-                            onPressed: () {
-                              final text = nameController.text.trim();
-                              if (text.isNotEmpty && !names.contains(text)) {
-                                setDialogState(() {
-                                  names.add(text);
-                                  nameController.clear();
-                                });
-                              }
-                            },
+                            onPressed: addPayerName,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.successFill,
                               foregroundColor: Colors.white,

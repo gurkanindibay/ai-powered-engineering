@@ -77,6 +77,7 @@ void _assertRatchet(UxScreenAuditResult result) {
   expect(result.fontFloorViolationCount, 0, reason: result.toPrettyJson());
   expect(result.unlabeledTapTargetCount, 0, reason: result.toPrettyJson());
   expect(result.nonTabularMoneyCount, 0, reason: result.toPrettyJson());
+  expect(result.formUsabilityViolationCount, 0, reason: result.toPrettyJson());
   expect(
     result.overflowCount,
     lessThanOrEqualTo(cap.overflows),

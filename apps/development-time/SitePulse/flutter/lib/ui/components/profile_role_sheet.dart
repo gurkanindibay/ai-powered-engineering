@@ -249,7 +249,8 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
 
           if (_showLoginForm) ...[
             const SizedBox(height: 12),
-            TextField(
+            TextFormField(
+              textInputAction: TextInputAction.next,
               controller: _emailController,
               style: TextStyle(
                 color: AppColors.textPrimary(context),
@@ -270,7 +271,9 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
               ),
             ),
             const SizedBox(height: 8),
-            TextField(
+            TextFormField(
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _submitPasswordLogin(),
               controller: _passwordController,
               obscureText: true,
               style: TextStyle(
@@ -295,13 +298,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
-                  widget.controller.loginWithPassword(
-                    _emailController.text,
-                    _passwordController.text,
-                  );
-                  Navigator.pop(context);
-                },
+                onPressed: _submitPasswordLogin,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryFill,
                   foregroundColor: Colors.white,
@@ -569,6 +566,11 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
       ),
     ),
   );
+
+  void _submitPasswordLogin() {
+    widget.controller.loginWithPassword(_emailController.text, _passwordController.text);
+    Navigator.pop(context);
+  }
 
   Future<void> _confirmLogout(BuildContext context) async {
     final navigator = Navigator.of(context);

@@ -323,12 +323,16 @@ class _SpTextPromptPageState extends State<SpTextPromptPage> {
               Text(widget.message!, style: TextStyle(color: AppColors.textSecondary(context))),
               const SizedBox(height: AppSpacing.md),
             ],
-            testId(spPromptFieldKey, TextField(
+            testId(spPromptFieldKey, TextFormField(
+              textInputAction: widget.maxLines > 1 ? TextInputAction.newline : TextInputAction.done,
               key: const Key(spPromptFieldKey),
               controller: _text,
               autofocus: true,
               minLines: 1,
               maxLines: widget.maxLines,
+              onFieldSubmitted: (_) {
+                if (widget.maxLines == 1 && _valid) Navigator.pop(context, _text.text.trim());
+              },
               decoration: InputDecoration(labelText: widget.label, border: const OutlineInputBorder()),
               onChanged: (_) => setState(() {}),
             )),

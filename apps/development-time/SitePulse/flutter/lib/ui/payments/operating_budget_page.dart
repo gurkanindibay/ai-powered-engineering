@@ -292,7 +292,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
       context: context,
       builder: (ctx) => SpAlertPage(
         title: Text(title),
-        content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
+        content: TextFormField(textInputAction: TextInputAction.done, onFieldSubmitted: (_) => Navigator.pop(ctx, true), controller: ctrl, autofocus: true, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
           ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet')),
@@ -476,7 +476,8 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
-            child: testId('budget_line_amount_$i', TextField(
+            child: testId('budget_line_amount_$i', TextFormField(
+              textInputAction: TextInputAction.next,
               controller: l.amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Yıllık tutar (₺)', border: OutlineInputBorder()),

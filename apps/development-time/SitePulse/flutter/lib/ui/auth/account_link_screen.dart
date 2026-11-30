@@ -189,6 +189,7 @@ class _AccountLinkScreenState extends State<AccountLinkScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             testId('account_link_password', TextFormField(
+              textInputAction: TextInputAction.next,
               key: const Key('account_link_password'),
               controller: _password,
               obscureText: _obscure,
@@ -207,6 +208,7 @@ class _AccountLinkScreenState extends State<AccountLinkScreen> {
             )),
             const SizedBox(height: AppSpacing.md),
             testId('account_link_password_repeat', TextFormField(
+              textInputAction: TextInputAction.done,
               key: const Key('account_link_password_repeat'),
               controller: _repeat,
               obscureText: _obscure,

@@ -110,7 +110,8 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
             return ListView(
               padding: const EdgeInsets.only(bottom: AppSpacing.lg),
               children: [
-                testId('seller_pays_decision_note', TextField(
+                testId('seller_pays_decision_note', TextFormField(
+                  textInputAction: TextInputAction.done,
                   key: const Key('seller_pays_decision_note'),
                   controller: _noteController,
                   decoration: const InputDecoration(

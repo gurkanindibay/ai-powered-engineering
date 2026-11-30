@@ -207,24 +207,25 @@ class PaymentTrackingPage extends StatefulWidget {
                     onChanged: (value) => setDialogState(() => unitId = value ?? unitId),
                   )),
                   const SizedBox(height: 16),
-                  const Text('Tahsil Edilen Tutar (₺)', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
                   testId('payment_manual_amount', SpMoneyFormField(
                     controller: amountCtrl,
                     autovalidateMode: AutovalidateMode.onUserInteraction,
                     restrictInput: true,
                     decoration: const InputDecoration(
+                      labelText: 'Tahsil Edilen Tutar (₺)',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       prefixText: '₺ ',
                       hintText: '1400,00',
                       border: OutlineInputBorder(),
                     ),
                   )),
                   const SizedBox(height: 16),
-                  const Text('Ödeyen Kişi Adı', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  testId('payment_manual_payer_name', TextField(
+                  testId('payment_manual_payer_name', TextFormField(
+                    textInputAction: TextInputAction.next,
                     controller: nameCtrl,
                     decoration: const InputDecoration(
+                      labelText: 'Ödeyen Kişi Adı',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       hintText: 'Örn: Kerem Yılmaz',
                       border: OutlineInputBorder(),
                     ),
@@ -279,11 +280,12 @@ class PaymentTrackingPage extends StatefulWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text('Açıklama / Dekont Notu', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
-                  TextField(
+                  TextFormField(
+                    textInputAction: TextInputAction.done,
                     controller: descCtrl,
                     decoration: const InputDecoration(
+                      labelText: 'Açıklama / Dekont Notu',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       hintText: 'Örn: Asansör ve Demirbaş Harcaması Payı',
                       border: OutlineInputBorder(),
                     ),
@@ -418,12 +420,12 @@ class PaymentTrackingPage extends StatefulWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Daire', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 6),
                   testId('virman_unit_dropdown', DropdownButtonFormField<String>(
                     initialValue: unitId,
                     isExpanded: true,
                     decoration: InputDecoration(
+                      labelText: 'Daire',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
                       border: const OutlineInputBorder(),
                       hintText: units.isEmpty ? 'Sitede daire bulunamadı' : null,
                     ),
@@ -462,7 +464,8 @@ class PaymentTrackingPage extends StatefulWidget {
                   const SizedBox(height: 16),
                   const Text('Açıklama / Mutabakat Notu', style: TextStyle(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
-                  TextField(
+                  TextFormField(
+                    textInputAction: TextInputAction.done,
                     controller: noteCtrl,
                     decoration: const InputDecoration(border: OutlineInputBorder()),
                   ),
@@ -1170,9 +1173,12 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
         ),
         const SizedBox(height: 12),
         // Search textfield
-        TextField(
+        TextFormField(
+          textInputAction: TextInputAction.search,
           controller: _searchController,
           decoration: InputDecoration(
+            labelText: 'Ödeme ara',
+            floatingLabelBehavior: FloatingLabelBehavior.always,
             hintText: 'Sakin adı, daire no, makbuz no veya açıklama ara...',
             prefixIcon: const Icon(Icons.search, size: 20),
             suffixIcon: _searchController.text.isNotEmpty
@@ -1193,7 +1199,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
               borderSide: BorderSide(color: AppColors.border(context)),
             ),
           ),
-          onSubmitted: (_) => _loadData(),
+          onFieldSubmitted: (_) => _loadData(),
         ),
         const SizedBox(height: 12),
         if (widget.isEmbedded)
