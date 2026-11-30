@@ -770,6 +770,11 @@ python3 scripts/token_tracker.py report --by issue --since 7d --json
 
 ### Quick Usage Examples:
 ```bash
+# Phone-friendly shortcuts for the local harness
+./h s       # console, coordinator, and review status
+./h rr      # restart the review dispatcher
+./h up      # start the harness stack
+
 # Single command: ingest telemetry + start loopback web console + start coordinator
 python3 scripts/harness_stack.py up
 python3 scripts/harness_stack.py up --open
