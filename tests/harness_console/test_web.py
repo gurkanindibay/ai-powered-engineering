@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import unittest
 import urllib.error
@@ -64,6 +65,22 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"Harness Control Console", body)
         self.assertIn(b"Service status &amp; controls", body)
+        html = body.decode("utf-8")
+        self.assertIn('id="status-bar"', html)
+        self.assertIn('id="pause-toggle"', html)
+        tabs = re.findall(r'data-tab="(\w+)"', html)
+        self.assertEqual(tabs, ["overview", "reviews", "providers", "policies", "activity"])
+        for panel in tabs:
+            self.assertEqual(html.count(f'data-panel="{panel}"'), 1)
+        self.assertLess(html.index('id="attention-body"'), html.index('id="board-body"'))
+        self.assertEqual(html.count('id="receipts-body"'), 1)
+        self.assertIn('id="detail-drawer"', html)
+        for control in ("detail-takeover", "detail-kill", "detail-approve", "detail-handover", "detail-steer"):
+            self.assertIn(f'id="{control}"', html)
+        for removed in ("ctl-issue", "ctl-run", "Operator Intervention", "Gate Tier", "IDE Pickup Queue", "Coordinator log stream", "Correlated Tokens"):
+            self.assertNotIn(removed, html)
+        self.assertIn("Require human approval for risk level", html)
+        self.assertIn("Waiting for an IDE session", html)
 
         status, _, body = self._request("/healthz")
         self.assertEqual(status, 200)

@@ -24,15 +24,18 @@
       color: var(--text);
       line-height: 1.45;
     }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 14px 20px;
-      border-bottom: 1px solid var(--border);
-      background: var(--panel);
-    }
-    header h1 { margin: 0; font-size: 1.1rem; }
+    .topbar { position: sticky; top: 0; z-index: 10; background: var(--panel); border-bottom: 1px solid var(--border); }
+    .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 20px; }
+    .status-bar h1 { margin: 0; font-size: 1.05rem; }
+    .sb-actions { margin-left: auto; display: flex; gap: 8px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; }
+    .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 8px 12px; color: var(--muted); }
+    .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+    .tab-panel { display: grid; gap: 16px; }
+    .tab-panel[hidden], .drawer[hidden] { display: none; }
+    .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); z-index: 20; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--border); padding: 14px 16px; box-shadow: -8px 0 24px rgba(0,0,0,0.4); }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .drawer-head h2 { margin: 0; font-size: 1rem; color: var(--accent); }
     .meta { color: var(--muted); font-size: 0.85rem; }
     main { padding: 16px 20px; display: grid; gap: 16px; }
     .table-scroll { overflow-x: auto; }
@@ -111,106 +114,152 @@
     .service-actions { display: flex; flex-wrap: wrap; gap: 6px; }
     .service-actions button { padding: 5px 8px; }
     @media (max-width: 700px) { .service-row { grid-template-columns: 1fr; } }
-    @media (max-width: 600px) { main { padding: 10px; } .grid-2 { grid-template-columns: 1fr; } header { align-items: flex-start; gap: 10px; flex-direction: column; } }
+    @media (max-width: 600px) { main { padding: 10px; } .grid-2 { grid-template-columns: 1fr; }  }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>Harness Control Console (Loopback Only)</h1>
-      <div class="meta" id="header-meta">Loading status...</div>
+  <header class="topbar">
+    <div class="status-bar" id="status-bar" role="status" aria-live="polite">
+      <h1>Harness cockpit</h1>
+      <span id="sb-state" class="pill UNKNOWN">Loading</span>
+      <span class="sb-counts" id="sb-counts">Loading status...</span>
+      <span class="meta" id="header-meta">Last refreshed: never</span>
+      <span class="sb-actions">
+        <button type="button" id="pause-toggle" title="Pause or resume harness dispatch across all scopes">Pause all</button>
+        <button type="button" onclick="refreshAll()">Refresh</button>
+      </span>
     </div>
-    <div class="controls">
-      <button type="button" title="Pause harness dispatch across all scopes" onclick="postAction('/api/pause', {all: true})">Pause all dispatch</button>
-      <button type="button" title="Resume harness dispatch across all scopes" onclick="postAction('/api/resume', {all: true})">Resume all dispatch</button>
-      <button type="button" onclick="refreshAll()">Refresh</button>
-    </div>
+    <nav class="tabs" role="tablist" aria-label="Cockpit sections">
+      <button type="button" role="tab" data-tab="overview">Overview</button>
+      <button type="button" role="tab" data-tab="reviews">Reviews</button>
+      <button type="button" role="tab" data-tab="providers">Providers &amp; budget</button>
+      <button type="button" role="tab" data-tab="policies">Policies</button>
+      <button type="button" role="tab" data-tab="activity">Activity</button>
+    </nav>
   </header>
 
   <main>
     <div class="status-banner" id="action-status"></div>
 
-    <section class="card">
-      <h2>Service status &amp; controls</h2>
-      <p class="help">Console and Coordinator actions use the harness stack. Stopping or restarting Console disconnects this page; if it is stopped, start it from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>. Review Dispatcher stop and restart can take up to one polling interval.</p>
-      <div id="services-body" class="meta">Loading service status...</div>
-    </section>
-
-    <section class="grid-2">
-      <section class="card"><h2>Needs attention</h2><div id="attention-body" class="meta">Loading...</div></section>
-      <section class="card"><h2>Review dispatch</h2><p class="help">Shows PRs waiting for review and the listener status. Enter an open PR number to queue a fresh eligibility check; the dispatcher evaluates its current state and may send a review if it qualifies. This does not edit past records.</p><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div></section>
-    </section>
-    <section class="card"><h2>Provider quota</h2><div class="controls"><select id="provider-check-target"></select><button type="button" onclick="checkProvider()">Check provider</button><button type="button" onclick="checkProvider(true)">Check all</button></div><div id="quota-body" class="meta">Loading...</div></section>
-
-    <section class="card">
-      <h2>Operator Intervention &amp; Overrides</h2>
-      <p class="help">These controls enqueue requests for the coordinator. Pause affects harness dispatch across the selected scope; it does not kill a running worker. “All” is global. Use issue or run IDs to target one item.</p>
-      <div class="controls" style="margin-bottom: 10px;">
-        <input id="ctl-issue" type="number" min="1" placeholder="Issue #">
-        <input id="ctl-run" type="text" placeholder="Run ID">
-        <button type="button" title="Pause automation and hand this issue to an operator" onclick="doTakeover()">Take over issue</button>
-        <button type="button" class="danger" title="Stop the selected active run and capture its current work" onclick="doKill()">Stop run</button>
-      </div>
-      <div class="controls">
-        <label title="Maximum estimated spend for paid DeepSeek overflow">DeepSeek spend limit (USD): <input id="ctl-usd" type="text" value="25.00" style="width: 90px;"></label>
-        <button type="button" onclick="doBudget()">Save spend limit</button>
-        <label>Gate Tier:
-          <select id="ctl-tier">
-            <option value="critical">critical</option>
-            <option value="high">high</option>
-            <option value="medium">medium</option>
-            <option value="low">low</option>
-          </select>
-        </label>
-        <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: true})">Require approval for tier</button>
-        <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: false})">Remove tier gate</button>
-        <button type="button" onclick="doApprove()">Approve selected issue/run</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Harness activity, T3 runs &amp; handovers</h2>
-      <p class="help">Local leases, reservations, and handover records are shown here. They can outlive a GitHub issue, so this board does not confirm whether an issue is open or active.</p>
-      <div id="board-body"></div>
-    </section>
-
-    <section class="card" id="detail-card" hidden>
-      <h2 id="detail-title">Work detail</h2>
-      <div id="detail-summary"></div>
-      <div class="controls">
-        <strong id="detail-scope"></strong>
-        <button type="button" id="detail-pause">Pause</button>
-        <button type="button" id="detail-resume">Resume</button>
-        <input id="detail-note" type="text" placeholder="Steering note..." style="min-width: 240px;">
-        <button type="button" id="detail-steer">Steer</button>
-      </div>
-      <h3>Handover</h3>
-      <div id="detail-checkpoint"></div>
-      <div class="controls">
-        <label>Destination: <select id="detail-destination"></select></label>
-        <button type="button" id="detail-handover">Hand over</button>
-      </div>
-      <h3>Receipts for this scope</h3>
-      <div id="detail-receipts"></div>
-    </section>
-
-    <section class="card">
-      <h2>Command Receipts</h2>
-      <div id="receipts-body"></div>
-    </section>
-
-    <div class="grid-2">
-      <section class="card">
-        <div class="stream-head"><h2>Coordinator log stream</h2><span id="stream-state" class="pill UNAVAILABLE">Connecting…</span></div>
-        <p class="help">Live, redacted coordinator logs and run events appear here while this page is open. “Connecting” is the browser connection to this page’s local <code>/api/stream</code> endpoint; errors show if it cannot connect.</p>
-        <pre id="tail-log">Waiting for the first log event…</pre>
+    <div class="tab-panel" id="tab-overview" data-panel="overview">
+      <section class="card" id="attention-card">
+        <h2>Needs attention</h2>
+        <p class="help">Things that are blocked or need a person to act. Each item links to where it can be fixed.</p>
+        <div id="attention-body" class="meta">Loading...</div>
       </section>
       <section class="card">
-        <h2>IDE Pickup Queue</h2>
-        <div id="pickups-body"></div>
+        <h2>Active work</h2>
+        <p class="help">Issues and runs the harness is working on, from local leases and records. A lease can outlive its GitHub issue, so this does not prove an issue is still open. Select an issue or run to open its actions.</p>
+        <div id="board-body"></div>
+      </section>
+      <section class="card">
+        <h2>Service status &amp; controls</h2>
+        <p class="help">Whether the console, coordinator and review dispatcher are running. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>. Review dispatcher stop and restart can take up to one polling interval.</p>
+        <div id="services-body" class="meta">Loading service status...</div>
       </section>
     </div>
+
+    <div class="tab-panel" id="tab-reviews" data-panel="reviews" hidden>
+      <section class="card">
+        <h2>Review dispatch</h2>
+        <p class="help">Pull requests waiting for a review and whether the review listener is running. Enter an open PR number to queue a fresh eligibility check; the dispatcher looks at its current state and may send a review if it qualifies. Past records are not edited.</p>
+        <div class="controls">
+          <input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number">
+          <button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button>
+          <button type="button" title="Start or join the managed review dispatcher" onclick="controlService('review_dispatcher', 'start')">Activate review service</button>
+        </div>
+        <div id="review-body" class="meta">Loading...</div>
+      </section>
+    </div>
+
+    <div class="tab-panel" id="tab-providers" data-panel="providers" hidden>
+      <section class="card">
+        <h2>Provider quota</h2>
+        <p class="help">How much usage each AI provider has left, and which routing targets can be used right now. A check asks the provider live and may use some of its quota.</p>
+        <div class="controls"><select id="provider-check-target" aria-label="Provider pool"></select><button type="button" onclick="checkProvider()">Check provider</button><button type="button" onclick="checkProvider(true)">Check all</button></div>
+        <div id="quota-body" class="meta">Loading...</div>
+      </section>
+      <section class="card">
+        <h2>Paid overflow budget</h2>
+        <p class="help">The most the harness may spend on paid DeepSeek overflow once subscription pools run out. Changing it asks for confirmation.</p>
+        <div class="controls">
+          <label title="Maximum estimated spend for paid DeepSeek overflow">DeepSeek spend limit (USD): <input id="ctl-usd" type="text" value="25.00" style="width: 90px;"></label>
+          <button type="button" onclick="doBudget()">Save spend limit</button>
+        </div>
+        <p class="meta" id="budget-current"></p>
+      </section>
+    </div>
+
+    <div class="tab-panel" id="tab-policies" data-panel="policies" hidden>
+      <section class="card">
+        <h2>Require human approval for risk level</h2>
+        <p class="help">Work at a gated risk level waits for a person to approve it before the coordinator dispatches it. Choose a level and turn its gate on or off.</p>
+        <div class="controls">
+          <label>Risk level:
+            <select id="ctl-tier">
+              <option value="critical">critical</option>
+              <option value="high">high</option>
+              <option value="medium">medium</option>
+              <option value="low">low</option>
+            </select>
+          </label>
+          <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: true})">Require approval</button>
+          <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: false})">Remove approval requirement</button>
+        </div>
+        <div id="gates-body" class="meta">Loading...</div>
+      </section>
+    </div>
+
+    <div class="tab-panel" id="tab-activity" data-panel="activity" hidden>
+      <section class="card">
+        <h2>Command receipts</h2>
+        <p class="help">Every request sent from this page or the CLI, whether the coordinator acknowledged it, and what was observed afterwards.</p>
+        <div id="receipts-body"></div>
+      </section>
+      <div class="grid-2">
+        <section class="card">
+          <div class="stream-head"><h2>Live activity log</h2><span id="stream-state" class="pill UNAVAILABLE">Connecting…</span></div>
+          <p class="help">Redacted coordinator logs and run events, live while this page is open. “Connecting” refers to the browser connection to this page’s local <code>/api/stream</code> endpoint.</p>
+          <pre id="tail-log">Waiting for the first log event…</pre>
+        </section>
+        <section class="card">
+          <h2>Waiting for an IDE session</h2>
+          <p class="help">Handover briefs that no IDE session has picked up yet. Copy a brief into the session that should continue the work.</p>
+          <div id="pickups-body"></div>
+        </section>
+      </div>
+    </div>
   </main>
+
+  <aside class="drawer" id="detail-drawer" aria-labelledby="detail-title" hidden>
+    <div class="drawer-head">
+      <h2 id="detail-title">Work detail</h2>
+      <button type="button" id="detail-close" aria-label="Close detail panel">Close</button>
+    </div>
+    <strong id="detail-scope"></strong>
+    <div id="detail-summary"></div>
+    <h3>Actions</h3>
+    <p class="help">Pause stops new dispatch for this item; it does not kill a running worker. Stop run and Take over ask for confirmation.</p>
+    <div class="controls">
+      <button type="button" id="detail-pause">Pause</button>
+      <button type="button" id="detail-resume">Resume</button>
+      <button type="button" id="detail-approve" title="Approve this item past its approval gate">Approve</button>
+      <button type="button" id="detail-takeover" title="Pause automation and hand this item to an operator">Take over</button>
+      <button type="button" class="danger" id="detail-kill" title="Stop the active run and capture its current work">Stop run</button>
+    </div>
+    <div class="controls" style="margin-top: 8px;">
+      <input id="detail-note" type="text" placeholder="Steering note..." style="min-width: 220px; flex: 1;">
+      <button type="button" id="detail-steer">Steer</button>
+    </div>
+    <h3>Hand over</h3>
+    <div id="detail-checkpoint"></div>
+    <div class="controls">
+      <label>Destination: <select id="detail-destination"></select></label>
+      <button type="button" id="detail-handover">Hand over</button>
+    </div>
+    <h3>Receipts for this item</h3>
+    <div id="detail-receipts"></div>
+  </aside>
 
   <script>
     function val(id) { return document.getElementById(id).value.trim(); }
@@ -279,7 +328,7 @@
         '<td>' + esc(r.observed || 'not observed') + '</td></tr>').join('');
       document.getElementById(elementId).innerHTML = rows
         ? '<div class="table-scroll"><table><thead><tr><th>Command</th><th>Scope</th><th>Request accepted</th><th>Acknowledgement</th><th>Observed outcome</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
-        : '<p class="meta">No commands yet.</p>';
+        : '<p class="meta">No commands have been sent yet.</p>';
     }
 
     async function refreshReceipts() {
@@ -294,13 +343,13 @@
 
     // Controls stay disabled until the selected target resolves.
     function setDetailControls(enabled) {
-      for (const name of ['pause', 'resume', 'steer', 'handover']) {
+      for (const name of ['pause', 'resume', 'steer', 'handover', 'approve', 'takeover', 'kill']) {
         document.getElementById('detail-' + name).disabled = !enabled;
       }
     }
 
     async function refreshDetail() {
-      const card = document.getElementById('detail-card');
+      const card = document.getElementById('detail-drawer');
       if (!selected) { card.hidden = true; return; }
       const wanted = selected;
       const res = await fetch('/api/detail?' + (wanted.type === 'issue' ? 'issue=' : 'run=') + encodeURIComponent(wanted.id));
@@ -348,8 +397,15 @@
       setDetailControls(false);
       document.getElementById('detail-note').value = '';
       document.getElementById('detail-destination').value = '';
-      refreshDetail().then(() => document.getElementById('detail-card').scrollIntoView({block: 'nearest'}));
+      document.getElementById('detail-drawer').hidden = false;
+      refreshDetail();
     }
+    function closeDetail() {
+      selected = null;
+      document.getElementById('detail-drawer').hidden = true;
+    }
+    document.getElementById('detail-close').onclick = closeDetail;
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && selected) closeDetail(); });
 
     document.addEventListener('click', ev => {
       const button = ev.target.closest && ev.target.closest('[data-detail-type]');
@@ -368,18 +424,16 @@
       postAction('/api/handover', {...selectedScope(), to});
     };
 
-    function doTakeover() {
-      postAction('/api/takeover', {issue: intVal('ctl-issue'), run_id: val('ctl-run') || null});
-    }
-    function doKill() {
-      postAction('/api/kill', {issue: intVal('ctl-issue'), run_id: val('ctl-run') || null});
-    }
     function doBudget() {
       postAction('/api/set-budget', {provider: 'copilot-deepseek', usd: val('ctl-usd')});
     }
-    function doApprove() {
-      postAction('/api/approve', {issue: intVal('ctl-issue'), run_id: val('ctl-run') || null});
+    // Takeover, stop and approve name both keys; the unused one is null.
+    function itemPayload() {
+      return {issue: selected.type === 'issue' ? parseInt(selected.id, 10) : null, run_id: selected.type === 'run' ? selected.id : null};
     }
+    document.getElementById('detail-takeover').onclick = () => postAction('/api/takeover', itemPayload());
+    document.getElementById('detail-kill').onclick = () => postAction('/api/kill', itemPayload());
+    document.getElementById('detail-approve').onclick = () => postAction('/api/approve', itemPayload());
 
     async function copyPickup(text) {
       if (navigator.clipboard) await navigator.clipboard.writeText(text);
@@ -400,8 +454,9 @@
     function renderAttention(attention) {
       document.getElementById('attention-body').innerHTML =
         ((attention.items || []).map(i =>
-          '<p><a href="' + esc(i.url) + '"><strong>' + esc(i.title) + '</strong></a> — ' + esc(i.next_action) + '</p>').join('')
-          || '<p>No items need attention.</p>') + sourceLine(attention);
+          '<p><a href="' + esc(i.url) + '"><strong>' + esc(i.title) + '</strong></a> — ' + esc(i.next_action) +
+          ' <a href="' + esc(i.url) + '">Go fix it</a></p>').join('')
+          || '<p>Nothing needs attention: no blocked quota, failed reviews, stale leases or paused work were found.</p>') + sourceLine(attention);
     }
 
     function renderReview(review) {
@@ -486,11 +541,6 @@
       renderQuota(sections.provider_quota || {});
     }
 
-    function openLinkedPool() {
-      const target = location.hash && document.getElementById(location.hash.slice(1));
-      if (target && target.tagName === 'DETAILS') target.open = true;
-    }
-    window.addEventListener('hashchange', openLinkedPool);
 
     function renderServices(payload) {
       const services = payload.services || {};
@@ -555,6 +605,68 @@
       }
     }
 
+    let allPaused = false;
+    function updateStatusBar(data, sections) {
+      const pauses = data.controls.pauses || [];
+      allPaused = pauses.some(p => p.scope_key === 'all');
+      const attention = ((sections.needs_attention || {}).items || []).length;
+      const providers = Object.values((sections.provider_quota || {}).providers || {});
+      const exhausted = providers.filter(p => p.status === 'EXHAUSTED').length;
+      const waiting = ((sections.review_dispatch || {}).rounds || []).length;
+      const active = (data.board.items || []).length + (data.board.runs || []).length;
+      const state = allPaused ? ['Paused', 'THROTTLED'] : (attention ? ['Needs attention', 'EXHAUSTED'] : ['Running', 'HEALTHY']);
+      const pill = document.getElementById('sb-state');
+      pill.textContent = state[0];
+      pill.className = 'pill ' + state[1];
+      document.getElementById('sb-counts').textContent = active + ' active, ' + waiting + ' PR(s) waiting for review, ' +
+        exhausted + ' provider(s) exhausted, ' + attention + ' need attention';
+      document.getElementById('header-meta').textContent = 'Last refreshed: ' + data.checked_at;
+      const toggle = document.getElementById('pause-toggle');
+      toggle.textContent = allPaused ? 'Resume all' : 'Pause all';
+      toggle.title = allPaused ? 'All dispatch is paused; resume it across all scopes' : 'Pause harness dispatch across all scopes';
+      const paid = (sections.provider_quota || {}).deepseek_overflow || {};
+      document.getElementById('budget-current').textContent = paid.budget_usd == null ? '' : 'Current limit: $' + paid.budget_usd;
+    }
+    document.getElementById('pause-toggle').onclick = () =>
+      postAction(allPaused ? '/api/resume' : '/api/pause', {all: true});
+
+    function renderGates(gates) {
+      document.getElementById('gates-body').innerHTML = gates.length
+        ? '<ul>' + gates.map(g => '<li><strong>' + esc(g.tier) + '</strong>: ' +
+            (g.require_approval ? 'human approval required' : 'no approval required') + '</li>').join('') + '</ul>'
+        : '<p>No risk level requires human approval right now.</p>';
+    }
+
+    const tabNames = ['overview', 'reviews', 'providers', 'policies', 'activity'];
+    // Where each linked row lives, so links from the attention list switch to the right tab.
+    function tabForAnchor(id) {
+      if (id.startsWith('pool-')) return 'providers';
+      if (id.startsWith('review-pr-')) return 'reviews';
+      if (id.startsWith('pickup-')) return 'activity';
+      return 'overview';
+    }
+    function showTab(name) {
+      for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
+      for (const tab of document.querySelectorAll('[data-tab]')) tab.setAttribute('aria-selected', String(tab.dataset.tab === name));
+    }
+    function applyHash() {
+      const id = decodeURIComponent((location.hash || '').slice(1));
+      if (tabNames.includes(id)) { showTab(id); return; }
+      if (!id) { showTab('overview'); return; }
+      showTab(tabForAnchor(id));
+      const target = document.getElementById(id);
+      if (target) {
+        if (target.tagName === 'DETAILS') target.open = true;
+        target.scrollIntoView({block: 'nearest'});
+      }
+      if (id.startsWith('issue-')) openDetail('issue', id.slice(6));
+    }
+    document.addEventListener('click', ev => {
+      const tab = ev.target.closest && ev.target.closest('[data-tab]');
+      if (tab) { location.hash = tab.dataset.tab; applyHash(); }
+    });
+    window.addEventListener('hashchange', applyHash);
+
     async function refreshAll() {
       const [res, overviewRes, servicesRes] = await Promise.all([fetch('/api/status'), fetch('/api/overview'), fetch('/api/services')]);
       const data = await res.json();
@@ -562,8 +674,8 @@
       const services = await servicesRes.json();
       renderOverview(overview.sections || {});
       renderServices(services);
-      document.getElementById('header-meta').textContent =
-        'Checked: ' + data.checked_at + ' | Active Pauses: ' + data.controls.pauses.length;
+      updateStatusBar(data, overview.sections || {});
+      renderGates(data.controls.approval_gates || []);
 
       const boardEl = document.getElementById('board-body');
       const items = data.board.items || [];
@@ -578,15 +690,15 @@
           '<td>' + (item.paused ? 'PAUSED ' : '') + (item.pinned_to ? 'PIN:' + esc(item.pinned_to) : '') + '</td>' +
           '</tr>';
       }
-      if (!items.length) html += '<tr><td colspan="5" class="meta">No active issues or leases.</td></tr>';
+      if (!items.length) html += '<tr><td colspan="5" class="meta">Nothing is running: no issue holds a lease right now.</td></tr>';
       html += '</tbody></table></div>';
 
       if (runs.length) {
-        html += '<h3 style="margin:12px 0 6px;font-size:0.9rem;">Durable / T3 Runs</h3><table><thead><tr><th>Run ID</th><th>Status</th><th>Candidate</th><th>Reserved vs Correlated Tokens</th></tr></thead><tbody>';
+        html += '<h3 style="margin:12px 0 6px;font-size:0.9rem;">Durable / T3 Runs</h3><table><thead><tr><th>Run ID</th><th>Status</th><th>Candidate</th><th>Tokens (reserved / matched usage)</th></tr></thead><tbody>';
         for (const r of runs) {
           html += '<tr><td><button type="button" data-detail-type="run" data-detail-id="' + esc(r.run_id) + '">' + esc(r.run_id.slice(0, 12)) + '</button></td><td><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
             '<td><code>' + esc((r.candidate || '').slice(0, 10)) + '</code></td>' +
-            '<td>' + esc(r.reserved_tokens) + ' reserved / ' + esc(r.correlated_tokens) + ' correlated</td></tr>';
+            '<td>' + esc(r.reserved_tokens) + ' reserved / ' + esc(r.correlated_tokens) + ' matched</td></tr>';
         }
         html += '</tbody></table>';
       }
@@ -598,9 +710,8 @@
         phtml += '<div id="pickup-' + esc(p.handover_id) + '" style="margin-bottom:8px;"><strong>' + esc(p.handover_id) + '</strong> ' +
           '<button type="button" onclick=\'copyPickup(' + JSON.stringify(p.brief) + ')\'>Copy Brief</button></div>';
       }
-      if (!(data.pickups || []).length) phtml = '<div class="meta">No pending IDE pickup briefs.</div>';
+      if (!(data.pickups || []).length) phtml = '<div class="meta">Nothing is waiting: every handover brief has been picked up.</div>';
       pickupsEl.innerHTML = phtml;
-      openLinkedPool();
       await Promise.all([refreshReceipts(), refreshDetail()]);
     }
 
@@ -655,7 +766,8 @@
       });
     }
 
-    refreshAll();
+    applyHash();
+    refreshAll().then(applyHash);
     connectStream();
   </script>
 </body>
