@@ -1,6 +1,7 @@
 """Unified Control Console service shared by Web UI, CLI, and MCP Adapter."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 import logging
 import os
@@ -381,6 +382,15 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
     def review_service_status(self) -> dict[str, Any]:
         return self.review_service.status()
 
+    @staticmethod
+    def _last_log_suffix(log: Any) -> str:
+        """Describe the last write time of a service log, or an empty string."""
+        try:
+            stamp = datetime.fromtimestamp(Path(str(log)).stat().st_mtime, tz=timezone.utc)
+        except (OSError, ValueError, TypeError):
+            return ""
+        return f" (last log {stamp.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+
     def services_status(self) -> dict[str, Any]:
         """Return lifecycle state for the console, coordinator, and review dispatcher."""
         import argparse
@@ -396,14 +406,22 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
         if not console.get("alive"):
             console.update({"alive": True, "healthy": True, "reason": "serving (not tracked by harness_stack)"})
         console["status"] = "running" if console.get("alive") and console.get("healthy") else "unhealthy"
-        coordinator["managed"] = bool(coordinator.get("alive") or coordinator.get("stopped"))
+        if not console["managed"]:
+            console["hint"] = (
+                "Started outside harness_stack; restart it with `python3 scripts/harness_stack.py up`. "
+                "Stop and Restart stay disabled because this page cannot safely manage itself."
+            )
+        # A dead or never-started coordinator is simply stopped: Start runs harness_stack for it.
+        coordinator["managed"] = True
         if coordinator.get("alive"):
             coordinator["status"] = "running"
-        elif coordinator.get("stopped") or not coordinator.get("pid"):
-            coordinator["status"] = "stopped"
         else:
-            coordinator["status"] = "unknown"
-            coordinator["reason"] = "Process state is not verified; inspect with harness_stack status"
+            coordinator["status"] = "stopped"
+            if coordinator.get("pid"):
+                coordinator["reason"] = "exited without a clean shutdown" + self._last_log_suffix(coordinator.get("log"))
+            else:
+                coordinator["reason"] = "not started"
+            coordinator["pid"] = None
 
         review = self.review_service.status()
         detection = detection_window_state(review_dispatcher.default_activity_path(self.local_root))

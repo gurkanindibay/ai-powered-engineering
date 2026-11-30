@@ -33,6 +33,7 @@
     .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
     .tab-panel { display: grid; gap: 16px; }
     .tab-panel[hidden], .drawer[hidden] { display: none; }
+    [hidden] { display: none !important; }
     .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); z-index: 20; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--border); padding: 14px 16px; box-shadow: -8px 0 24px rgba(0,0,0,0.4); }
     .drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .drawer-head h2 { margin: 0; font-size: 1rem; color: var(--accent); }
@@ -123,6 +124,7 @@
       <h1>Harness cockpit</h1>
       <span id="sb-state" class="pill UNKNOWN">Loading</span>
       <span class="sb-counts" id="sb-counts">Loading status...</span>
+      <span class="pill EXHAUSTED" id="sb-coordinator" role="alert" hidden>The coordinator is not running. Queued requests wait until it starts.</span>
       <span class="meta" id="header-meta">Last refreshed: never</span>
       <span class="sb-actions">
         <button type="button" id="pause-toggle" title="Pause or resume harness dispatch across all scopes">Pause all</button>
@@ -239,6 +241,7 @@
     <strong id="detail-scope"></strong>
     <div id="detail-summary"></div>
     <h3>Actions</h3>
+    <p class="help coordinator-warning" hidden>The coordinator is not running; this request will wait until it starts. Start it from the Services panel.</p>
     <p class="help">Pause stops new dispatch for this item; it does not kill a running worker. Stop run and Take over ask for confirmation.</p>
     <div class="controls">
       <button type="button" id="detail-pause">Pause</button>
@@ -300,7 +303,8 @@
       const commandId = (data.command || {}).command_id;
       await refreshAll();
       const receipt = latestReceipts.find(r => r.command_id === commandId);
-      setBanner(receipt ? receiptHeadline(receipt) : 'Request accepted: ' + path);
+      const accepted = receipt ? receiptHeadline(receipt) : 'Request accepted: ' + path;
+      setBanner(coordinatorDown && COORDINATOR_COMMANDS.has(path) ? accepted + ' ' + COORDINATOR_WAIT : accepted);
       return data;
     }
 
@@ -544,8 +548,22 @@
     }
 
 
+    const COORDINATOR_WAIT = 'The coordinator is not running; this request will wait until it starts.';
+    // Only these commands are consumed by the coordinator; kill and takeover are executed by the console itself.
+    const COORDINATOR_COMMANDS = new Set([
+      '/api/pause', '/api/resume', '/api/steer', '/api/handover', '/api/approve',
+      '/api/set-gate', '/api/pin', '/api/unpin', '/api/dispatch',
+    ]);
+    let coordinatorDown = false;
+    function applyCoordinatorState(services) {
+      coordinatorDown = ((services.coordinator || {}).status || 'unknown') !== 'running';
+      document.getElementById('sb-coordinator').hidden = !coordinatorDown;
+      document.querySelectorAll('.coordinator-warning').forEach(el => { el.hidden = !coordinatorDown; });
+    }
+
     function renderServices(payload) {
       const services = payload.services || {};
+      applyCoordinatorState(services);
       const labels = {console: 'Console', coordinator: 'Coordinator', review_dispatcher: 'Review Dispatcher'};
       const known = ['console', 'coordinator', 'review_dispatcher'];
       const statusClass = status => ['running', 'active', 'healthy'].includes(status) ? 'HEALTHY' :
@@ -557,15 +575,17 @@
         const detail = item.reason || (item.healthy === false ? 'Health check failed' : (item.pid ? 'Process ' + item.pid : 'No process is recorded'));
         const managed = item.managed !== false;
         const disabledStart = ['running', 'active', 'starting', 'restarting'].includes(status);
-        const disabledStop = ['stopped', 'failed', 'unknown', 'stopping'].includes(status);
-        const disabledRestart = ['stopped', 'failed', 'unknown', 'stopping', 'restarting'].includes(status);
-        const cannotManageService = name !== 'review_dispatcher' && !managed;
+        const selfManaged = name === 'console' && !managed;
+        const disabledStop = selfManaged || ['stopped', 'failed', 'unknown', 'stopping'].includes(status);
+        const disabledRestart = selfManaged || ['stopped', 'failed', 'unknown', 'stopping', 'restarting'].includes(status);
+        const cannotManageService = name === 'coordinator' && !managed;
         const button = (action, disabled) => '<button type="button" ' + (disabled || cannotManageService ? 'disabled ' : '') +
           'onclick="controlService(\'' + name + '\', \'' + action + '\')">' + action[0].toUpperCase() + action.slice(1) + '</button>';
         return '<div class="service-row"><strong>' + labels[name] + ' <span class="pill ' + statusClass(status) + '">' + esc(status) + '</span></strong>' +
           '<span>' + esc(detail) + (item.pid ? ' · PID ' + esc(item.pid) : '') + '</span>' +
           '<div class="service-actions">' + button('start', disabledStart) + button('stop', disabledStop) + button('restart', disabledRestart) + '</div>' +
-          (cannotManageService ? '<small class="help">This process is not tracked by the stack manager; use the terminal to start the harness stack first.</small>' : '') + '</div>';
+          (cannotManageService ? '<small class="help">This process is not tracked by the stack manager; use the terminal to start the harness stack first.</small>' : '') +
+          (item.hint ? '<small class="help">' + esc(item.hint) + '</small>' : '') + '</div>';
       }).join('');
       document.getElementById('services-body').innerHTML = rows + '<small class="help">Checked ' + esc(payload.checked_at || 'unknown') + '</small>';
     }

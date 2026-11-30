@@ -162,6 +162,30 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertEqual(json.loads(body)["status"], "scheduled")
         action.assert_called_once_with(name="coordinator", action="restart")
 
+    def test_ui_warns_when_coordinator_is_down_and_hints_unmanaged_console(self) -> None:
+        _, _, body = self._request("/")
+        html = body.decode() if isinstance(body, bytes) else body
+        self.assertIn('id="sb-coordinator"', html)
+        self.assertIn("The coordinator is not running; this request will wait until it starts.", html)
+        self.assertIn("coordinator-warning", html)
+        self.assertIn("item.hint", html)
+
+    def test_coordinator_down_notice_is_limited_to_coordinator_commands(self) -> None:
+        _, _, body = self._request("/")
+        html = body.decode() if isinstance(body, bytes) else body
+        match = re.search(r"COORDINATOR_COMMANDS = new Set\(\[(.*?)\]\)", html, re.DOTALL)
+        self.assertIsNotNone(match, "COORDINATOR_COMMANDS set is not defined in the served HTML")
+        endpoints = set(re.findall(r"'(/api/[^']+)'", match.group(1)))
+        self.assertEqual(
+            endpoints,
+            {
+                "/api/pause", "/api/resume", "/api/steer", "/api/handover", "/api/approve",
+                "/api/set-gate", "/api/pin", "/api/unpin", "/api/dispatch",
+            },
+        )
+        self.assertNotIn("/api/provider-check", endpoints)
+        self.assertNotIn("/api/kill", endpoints)
+
     def test_passive_console_traffic_never_runs_provider_checks(self) -> None:
         with mock.patch.object(self.service, "probe_providers") as probe:
             for path in ("/api/status", "/api/overview", "/api/review-service", "/api/services"):
