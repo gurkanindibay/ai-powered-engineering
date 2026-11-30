@@ -45,8 +45,10 @@ COMMAND_TYPES = (
     "approve",
     "provider_check",
     "review_service_activate",
+    "review_round_recheck",
+    "review_round_reconcile",
 )
-TARGET_TYPES = ("all", "issue", "run", "provider", "tier", "command", "task")
+TARGET_TYPES = ("all", "issue", "run", "provider", "tier", "command", "task", "pull_request")
 TRANSPORTS = ("cli", "web", "mcp", "coordinator")
 ACK_STATUSES = ("applied", "deferred", "failed")
 

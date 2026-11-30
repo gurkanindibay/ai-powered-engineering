@@ -77,6 +77,8 @@ POST_ROUTES = (
     "/api/approve",
     "/api/provider-check",
     "/api/review-service/activate",
+    "/api/review-recheck",
+    "/api/review-reconcile",
 )
 
 
@@ -514,6 +516,22 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                 )
             elif path == "/api/review-service/activate":
                 res = service.activate_review_service(actor=actor, transport="web")
+            elif path == "/api/review-recheck":
+                pr = _optional_int_param(payload.get("pr"), "pr")
+                if pr is None:
+                    raise ConsoleError("pr is required")
+                res = service.recheck_review_round(pr=pr, actor=actor, transport="web")
+            elif path == "/api/review-reconcile":
+                pr = _optional_int_param(payload.get("pr"), "pr")
+                if pr is None:
+                    raise ConsoleError("pr is required")
+                res = service.reconcile_review_round(
+                    pr=pr,
+                    round_id=str(payload.get("round_id") or ""),
+                    outcome=str(payload.get("outcome") or ""),
+                    actor=actor,
+                    transport="web",
+                )
             elif path in GET_ROUTES:
                 self._method_not_allowed("GET")
                 return

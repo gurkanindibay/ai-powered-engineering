@@ -152,7 +152,7 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
 
 
 def last_bot_review(gh: Gh, number: int, bot_login: str) -> dict[str, Any] | None:
-    jq = '.[]|select(.state!="PENDING")|{state,commit_id,submitted_at,login:.user.login}'
+    jq = '.[]|select(.state!="PENDING")|{state,commit_id,submitted_at,html_url,login:.user.login}'
     out = gh(["api", f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews", "--paginate", "--jq", jq])
     reviews = [json.loads(line) for line in out.splitlines() if line.strip()]
     reviews.sort(key=lambda r: r.get("submitted_at") or "")
