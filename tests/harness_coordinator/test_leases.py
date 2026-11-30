@@ -1,6 +1,7 @@
 """Lease lifecycle for the 0-token coordinator (Phase 4, Layer 3)."""
 from datetime import datetime, timedelta, timezone
 import json
+from unittest import mock
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -83,6 +84,33 @@ class LeaseTests(unittest.TestCase):
         store.write(self.lease(updated_at=leases.isoformat(moment()), context_pct="81"))
         self.assertEqual(store.for_session("ses_abc").context_pct, "81")
         self.assertIsNone(store.for_session("missing"))
+
+    def test_prune_removes_only_old_fenced_leases(self):
+        store = leases.LeaseStore(self.root, now=lambda: moment())
+        old = self.lease(session="old", handed_over="ho-old",
+                         handed_over_at=leases.isoformat(moment(-31 * 86400)))
+        recent = self.lease(session="recent", handed_over="ho-new",
+                            handed_over_at=leases.isoformat(moment(-86400)))
+        active = self.lease(session="active")
+        paths = [store.write(value) for value in (old, recent, active)]
+        self.assertEqual(store.prune_handed_over(), [str(paths[0])])
+        self.assertFalse(paths[0].exists())
+        self.assertTrue(paths[1].exists())
+        self.assertTrue(paths[2].exists())
+
+    def test_verified_cli_worker_signal_requires_matching_process_identity(self):
+        store = leases.LeaseStore(self.root)
+        lease = self.lease(transport="cli", pid=1234, pid_start_ticks=77,
+                           worktree="/tmp/worker")
+        with mock.patch.object(leases, "process_start_ticks", return_value=77), \
+             mock.patch.object(leases, "process_cwd", return_value=Path("/tmp/worker")), \
+             mock.patch.object(leases.os, "kill") as kill:
+            self.assertTrue(store.terminate_verified_cli_worker(lease))
+            kill.assert_called_once_with(1234, leases.signal.SIGTERM)
+        with mock.patch.object(leases, "process_start_ticks", return_value=78), \
+             mock.patch.object(leases.os, "kill") as kill:
+            self.assertFalse(store.terminate_verified_cli_worker(lease))
+            kill.assert_not_called()
 
     def test_leases_at_or_above_both_soft_gates(self):
         cold = self.lease(session="cold", context_pct="40", quota_pct="10")

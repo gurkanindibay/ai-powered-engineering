@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import re
+import signal
 import sqlite3
 from typing import Any, Callable, Iterable
 
@@ -314,6 +315,37 @@ class LeaseStore:
                           "handed_over_at": isoformat(self._now())})
         self.write(fenced)
         return fenced
+
+    def terminate_verified_cli_worker(self, lease: Lease) -> bool:
+        """Stop a fenced CLI worker only when its pid, start time and cwd still match."""
+        if lease.transport not in ("cli", "copilot_cli") or not lease.pid or not lease.pid_start_ticks:
+            return False
+        if process_start_ticks(lease.pid) != lease.pid_start_ticks:
+            return False
+        cwd = process_cwd(lease.pid)
+        worktree = Path(lease.worktree).resolve() if lease.worktree else None
+        if cwd is None or worktree is None or cwd != worktree:
+            return False
+        try:
+            os.kill(lease.pid, signal.SIGTERM)
+            return True
+        except (ProcessLookupError, PermissionError):
+            return False
+
+    def prune_handed_over(self, *, older_than_seconds: int = 30 * 24 * 60 * 60) -> list[str]:
+        """Delete fenced lease records after their handover history has aged out."""
+        now = self._now()
+        removed: list[str] = []
+        for lease in self.all():
+            if not lease.handed_over or not lease.handed_over_at:
+                continue
+            if (now - parse_timestamp(lease.handed_over_at)).total_seconds() < older_than_seconds:
+                continue
+            path = lease_path(self.root, lease.harness, lease.session)
+            if path.exists():
+                path.unlink()
+                removed.append(str(path))
+        return removed
 
     def remove(self, lease: Lease) -> bool:
         path = lease_path(self.root, lease.harness, lease.session)
