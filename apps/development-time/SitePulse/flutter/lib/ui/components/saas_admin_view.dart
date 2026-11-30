@@ -225,47 +225,48 @@ class SaasAdminView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 520 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.3;
+              final identity = Row(
                 children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(Icons.domain, color: AppColors.accentCyan, size: 20),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          testId('site_card_name_${site.id}', Text(
-                            site.name,
-                            style: TextStyle(
-                              color: AppColors.textPrimary(context),
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          )),
-                          Text(
-                            '${site.city} • ${site.totalUnits} Daire',
-                            style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
-                            overflow: TextOverflow.ellipsis,
+                    child: const Icon(Icons.domain,
+                        color: AppColors.accentCyan, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        testId('site_card_name_${site.id}', Text(
+                          site.name,
+                          style: TextStyle(
+                            color: AppColors.textPrimary(context),
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
                           ),
-                        ],
-                      ),
+                          overflow: TextOverflow.ellipsis,
+                        )),
+                        Text(
+                          '${site.city} • ${site.totalUnits} Daire',
+                          style: TextStyle(
+                              color: AppColors.textSecondary(context),
+                              fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
+                  ),
                 ],
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Container(
+              );
+              final planBadge = Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: AppColors.accentGreen.withValues(alpha: 0.15),
@@ -279,9 +280,27 @@ class SaasAdminView extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                ),
-              ),
-            ],
+              );
+              return compact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        identity,
+                        const SizedBox(height: AppSpacing.xs),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: planBadge,
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: identity),
+                        const SizedBox(width: AppSpacing.sm),
+                        planBadge,
+                      ],
+                    );
+            },
           ),
           const SizedBox(height: 12),
           Container(

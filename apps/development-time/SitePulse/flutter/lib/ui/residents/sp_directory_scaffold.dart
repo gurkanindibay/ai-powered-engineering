@@ -148,41 +148,42 @@ class _SpDirectoryScaffoldState<T> extends State<SpDirectoryScaffold<T>>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxHeight < 600 ||
+        final compact = MediaQuery.sizeOf(context).height < 700 ||
             MediaQuery.textScalerOf(context).scale(1) > 1.3;
         if (compact) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: ListView(
+                child: ListView.builder(
                   key: PageStorageKey<String>('${widget.restorationId}-compact'),
                   restorationId: '${widget.restorationId}_compact',
                   controller: _scrollController,
-                  children: [
-                    widget.header,
-                    const SizedBox(height: AppSpacing.md),
-                    if (total == 0)
-                      widget.loading
+                  itemCount: pageItems.isEmpty ? 3 : pageItems.length + 2,
+                  itemBuilder: (context, index) {
+                    if (index == 0) return widget.header;
+                    if (index == 1) {
+                      return const SizedBox(height: AppSpacing.md);
+                    }
+                    if (pageItems.isEmpty) {
+                      return widget.loading
                           ? const Center(
                               child: CircularProgressIndicator(
                                 semanticsLabel: 'Yükleniyor',
                               ),
                             )
-                          : widget.emptyState
-                    else
-                      for (var index = 0; index < pageItems.length; index++)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: AppSpacing.sm,
-                          ),
-                          child: widget.itemBuilder(
-                            context,
-                            pageItems[index],
-                            start + index,
-                          ),
-                        ),
-                  ],
+                          : widget.emptyState;
+                    }
+                    final itemIndex = index - 2;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: widget.itemBuilder(
+                        context,
+                        pageItems[itemIndex],
+                        start + itemIndex,
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),

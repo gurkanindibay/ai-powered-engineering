@@ -336,25 +336,26 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
                   alignment: Alignment.centerRight,
                   child: Semantics(
                     label: _sortMode == 'unit'
-                        ? 'Sıralama: Blok ve daire no'
-                        : 'Sıralama: Blok ve daire no, tersten',
+                        ? AppStrings.sortByUnitAscending
+                        : AppStrings.sortByUnitDescending,
                     child: testId('module_unit_sort', DropdownButton<String>(
                     key: const Key('module_unit_sort'),
                     value: _sortMode,
                     isDense: true,
                     selectedItemBuilder: (context) {
-                      final iconOnly = MediaQuery.textScalerOf(context).scale(1) > 1.3;
                       return const ['unit', 'reverse'].map((mode) {
-                        final label = mode == 'unit' ? '↑' : '↓';
+                        final label = mode == 'unit'
+                            ? AppStrings.sortByUnitAscendingShort
+                            : AppStrings.sortByUnitDescendingShort;
                         return Align(
                           alignment: Alignment.centerLeft,
-                          child: Text(iconOnly ? label : 'Daire $label'),
+                          child: Text(label),
                         );
                       }).toList();
                     },
                     items: const [
-                      DropdownMenuItem(value: 'unit', child: Text('Blok ve daire no')),
-                      DropdownMenuItem(value: 'reverse', child: Text('Blok ve daire no (ters)')),
+                      DropdownMenuItem(value: 'unit', child: Text(AppStrings.sortByUnitAscending)),
+                      DropdownMenuItem(value: 'reverse', child: Text(AppStrings.sortByUnitDescending)),
                     ],
                     onChanged: (value) {
                       if (value != null) setState(() => _sortModeState.value = value);

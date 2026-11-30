@@ -31,6 +31,10 @@ class AppStrings {
   static const householdResidents = 'Hane Sakini';
   static const residentSummaryTitle = 'Sakin & Mülkiyet Durum Özeti';
   static const noManagedSiteTitle = 'Yönetilen Site Bulunmuyor';
+  static const sortByUnitAscending = 'Blok ve daire no (artan)';
+  static const sortByUnitDescending = 'Blok ve daire no (azalan)';
+  static const sortByUnitAscendingShort = '↑ Daire';
+  static const sortByUnitDescendingShort = '↓ Daire';
 
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {

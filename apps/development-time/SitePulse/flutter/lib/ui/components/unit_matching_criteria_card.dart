@@ -478,14 +478,17 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  runAlignment: WrapAlignment.spaceBetween,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
-                        const Icon(Icons.flash_on, color: AppColors.accentCyan, size: 16),
-                        const SizedBox(width: 6),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 520 ||
+                        MediaQuery.textScalerOf(context).scale(1) > 1.3;
+                    final title = Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        const Icon(Icons.flash_on,
+                            color: AppColors.accentCyan, size: 16),
                         Text(
                           'Daireme Özel Sanal IBAN (1. Öncelik)',
                           style: TextStyle(
@@ -494,19 +497,40 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ]),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      ],
+                    );
+                    final badge = Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
                         color: AppColors.accentCyan.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         '%100 Güvenli',
-                        style: TextStyle(color: AppColors.primaryText(context), fontSize: 12, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            color: AppColors.primaryText(context),
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold),
                       ),
-                    ),
-                  ],
+                    );
+                    return compact
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              title,
+                              const SizedBox(height: AppSpacing.xs),
+                              badge,
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Expanded(child: title),
+                              const SizedBox(width: AppSpacing.sm),
+                              badge,
+                            ],
+                          );
+                  },
                 ),
                 const SizedBox(height: 6),
                 Row(
@@ -542,14 +566,17 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
           const SizedBox(height: 14),
 
           // 2. Remembered Sender IBANs (Priority 2)
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            runAlignment: WrapAlignment.spaceBetween,
-            runSpacing: AppSpacing.xs,
-            children: [
-              Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
-                  const Icon(Icons.credit_card, size: 16, color: AppColors.accentOrange),
-                  const SizedBox(width: 6),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 520 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.3;
+              final title = Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  const Icon(Icons.credit_card,
+                      size: 16, color: AppColors.accentOrange),
                   Text(
                     'Kayıtlı Gönderici IBAN\'larım (${criteria.rememberedIbans.length})',
                     style: TextStyle(
@@ -558,16 +585,41 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                ]),
-              if (_canEditPaymentProfile) TextButton.icon(
-                onPressed: () => _showAddIbanDialog(context),
-                icon: const Icon(Icons.add, size: 14, color: AppColors.accentOrange),
-                label: Text(
-                  'Yeni IBAN Ekle',
-                  style: TextStyle(fontSize: 12, color: AppColors.warningText(context), fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
+                ],
+              );
+              final addButton = _canEditPaymentProfile
+                  ? TextButton.icon(
+                      onPressed: () => _showAddIbanDialog(context),
+                      icon: const Icon(Icons.add,
+                          size: 14, color: AppColors.accentOrange),
+                      label: Text(
+                        'Yeni IBAN Ekle',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.warningText(context),
+                            fontWeight: FontWeight.bold),
+                      ),
+                    )
+                  : const SizedBox.shrink();
+              return compact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        title,
+                        if (_canEditPaymentProfile)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: addButton,
+                          ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: title),
+                        if (_canEditPaymentProfile) addButton,
+                      ],
+                    );
+            },
           ),
           const SizedBox(height: 4),
           if (criteria.rememberedIbans.isEmpty)
@@ -690,57 +742,91 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: Colors.blue.withValues(alpha: 0.25)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 520 ||
+                    MediaQuery.textScalerOf(context).scale(1) > 1.3;
+                final description = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(SpIcons.info, color: Colors.blueAccent, size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Genel Site IBAN\'ına Gönderim Açıklama Kuralı',
-                        style: TextStyle(color: Colors.blueAccent, fontSize: 12, fontWeight: FontWeight.bold),
+                    const Text(
+                      'Genel Site IBAN\'ına Gönderim Açıklama Kuralı',
+                      style: TextStyle(
+                          color: Colors.blueAccent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Farklı bir banka hesabından site genel IBAN\'ına transfer yaparken açıklamaya "${criteria.recommendedDescription}" yazmanız eşleşme için yeterlidir.',
+                      style: TextStyle(
+                          color: AppColors.textSecondary(context),
+                          fontSize: 12),
+                    ),
+                  ],
+                );
+                final copyButton = buttonSemantics(
+                  child: InkWell(
+                    onTap: () => _copyToClipboard(
+                      context,
+                      criteria.recommendedDescription,
+                      'Açıklama Metni',
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: Colors.blueAccent.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Farklı bir banka hesabından site genel IBAN\'ına transfer yaparken açıklamaya "${criteria.recommendedDescription}" yazmanız eşleşme için yeterlidir.',
-                        style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.copy,
+                              size: 12, color: Colors.blueAccent),
+                          SizedBox(width: 4),
+                          Text(
+                            AppStrings.copy,
+                            style: TextStyle(
+                                color: Colors.blueAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        ],
                       ),
-                      ],
                     ),
                   ),
-                ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: buttonSemantics(child: InkWell(
-                  onTap: () => _copyToClipboard(context, criteria.recommendedDescription, 'Açıklama Metni'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Colors.blueAccent.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.copy, size: 12, color: Colors.blueAccent),
-                        SizedBox(width: 4),
-                        Text(
-                          AppStrings.copy,
-                          style: TextStyle(color: Colors.blueAccent, fontSize: 12, fontWeight: FontWeight.bold),
-                        ),
-                      ],
-                    ),
-                  ),
-                )),
-                ),
-              ],
+                );
+                const icon = Icon(SpIcons.info,
+                    color: Colors.blueAccent, size: 18);
+                return compact
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              icon,
+                              const SizedBox(width: 10),
+                              Expanded(child: description),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: copyButton,
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          icon,
+                          const SizedBox(width: 10),
+                          Expanded(child: description),
+                          const SizedBox(width: AppSpacing.sm),
+                          copyButton,
+                        ],
+                      );
+              },
             ),
           ),
         ],

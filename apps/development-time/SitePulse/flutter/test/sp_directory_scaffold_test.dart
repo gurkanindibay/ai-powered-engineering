@@ -101,6 +101,53 @@ void main() {
     },
   );
 
+  testWidgets(
+    'when the keyboard opens then the directory search keeps focus and text',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const searchKey = Key('directory_search');
+      final searchController = TextEditingController();
+      addTearDown(searchController.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SpDirectoryScaffold<int>(
+              restorationId: 'directory_keyboard_test',
+              items: List<int>.generate(30, (index) => index),
+              header: TextField(
+                key: searchKey,
+                controller: searchController,
+              ),
+              emptyState: const Text('No matches'),
+              itemBuilder: (context, item, index) => ListTile(
+                title: Text('Unit $item'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(searchKey));
+      await tester.enterText(find.byKey(searchKey), 'Unit 14');
+      await tester.pump();
+      final focusedNode = FocusManager.instance.primaryFocus;
+      expect(focusedNode, isNotNull);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(searchKey), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus, same(focusedNode));
+      expect(FocusManager.instance.primaryFocus!.hasFocus, isTrue);
+      expect(searchController.text, 'Unit 14');
+    },
+  );
+
   // covers: SC-12-02-04
   testWidgets(
     'when a directory contains one or ten thousand units then only visible rows are built',
