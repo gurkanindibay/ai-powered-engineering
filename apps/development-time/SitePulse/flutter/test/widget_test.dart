@@ -25,7 +25,7 @@ void main() {
     // Verify Login Screen branding and persona section
     expect(find.text('SitePulse'), findsOneWidget);
     expect(find.text('Test Kullanıcıları ile Hızlı Giriş'), findsOneWidget);
-    expect(find.text('SaaS Platform Admin'), findsWidgets);
+    expect(find.text('Platform Yöneticisi'), findsWidgets);
     expect(find.text('Site Yöneticisi'), findsWidgets);
     expect(find.text('Kat Maliki (Ev Sahibi)'), findsWidgets);
     expect(find.text('Ev Sakini (Aile / Kiracı)'), findsWidgets);
@@ -338,8 +338,8 @@ void main() {
     controller.switchSessionRole(UserRole.saasAdmin);
     await tester.pumpAndSettle();
 
-    expect(find.text('SaaS Platform Admin'), findsWidgets);
-    expect(find.text('SitePulse Multi-Tenant Platform'), findsOneWidget);
+    expect(find.text('Platform Yöneticisi'), findsWidgets);
+    expect(find.text('SitePulse Çok Siteli Platform'), findsOneWidget);
     expect(find.text('Kayıtlı Siteler & Yöneticiler'), findsOneWidget);
     expect(find.text('Begonya Sitesi'), findsOneWidget);
     expect(find.text('Kardelen Rezidans'), findsOneWidget);

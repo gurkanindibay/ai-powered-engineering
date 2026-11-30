@@ -2624,7 +2624,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AppFullscreenPage(
           title: 'Yeni Site / Kompleks Kaydet',
-          subtitle: 'SaaS tenant kurulumu ve yetkili atama',
+          subtitle: 'Yeni Site Kurulumu ve Yönetici Atama',
           icon: Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(

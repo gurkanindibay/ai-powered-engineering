@@ -2,7 +2,7 @@ enum UserRole {
   homeOwner('Kat Maliki (Ev Sahibi)', 'AY'),
   homeResident('Ev Sakini (Aile / Kiracı)', 'ZY'),
   siteManager('Site Yöneticisi', 'MD'),
-  saasAdmin('SaaS Platform Admin', 'SA'),
+  saasAdmin('Platform Yöneticisi', 'SA'),
   /// Denetçi (KMK 41): read-only books and large-expense approval (SPEC-009).
   auditor('Denetçi', 'DN');
 

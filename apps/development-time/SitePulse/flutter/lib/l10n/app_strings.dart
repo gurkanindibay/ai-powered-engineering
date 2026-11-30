@@ -7,6 +7,10 @@
 class AppStrings {
   const AppStrings._();
 
+  static const platformAdmin = 'Platform Yöneticisi';
+  static const platformAdministration = 'Platform Yönetimi';
+  static const enterPlatformPanel = 'Platform Paneline Gir';
+  static const signInOptions = 'Çoklu Giriş Seçenekleri';
   static const cancel = 'Vazgeç';
   static const close = 'Kapat';
   static const save = 'Kaydet';

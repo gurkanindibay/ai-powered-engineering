@@ -194,7 +194,7 @@ NON_AA_FILL_RE = re.compile(
 ICON_USAGE_RE = re.compile(r"\bIcons\.([a-zA-Z0-9_]+)\b")
 ROW_RE = re.compile(r"(?<![A-Za-z0-9_])Row\s*\(")
 DIRECT_TEXT_RE = re.compile(r"(?<![A-Za-z0-9_])Text\s*\(")
-ROLE_SIM_RE = re.compile(r"Rol Simülasyonu|switchSessionRole\s*\(")
+ROLE_SIM_RE = re.compile(r"Rol (?:Simülasyonu|Önizleme)|switchSessionRole\s*\(")
 PREFILLED_EMAIL_RE = re.compile(
     r"TextEditingController\s*\(\s*text\s*:\s*['\"][^'\"$]*@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}['\"]\s*\)"
 )
@@ -477,6 +477,7 @@ def audit(ui_root: Path, baseline_path: Path | None = None) -> dict[str, Any]:
                 if any(tok in raw_line for tok in (
                     "AppLogger.", "debugPrint(", "testId(", "Key(", "/api/",
                     "route", "AppRoutes", "case '", "==", "!=", "Uri.parse",
+                    "RegExp(",  # a pattern that strips jargon is not copy
                 )):
                     continue
                 record("technical-jargon-copy", match.start())
