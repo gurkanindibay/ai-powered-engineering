@@ -101,7 +101,7 @@ Primary user jobs MUST be achievable within explicit interaction budgets from th
 
 ### UX-08 — Financial Readability, Precision & Trust
 - **Single formatter & exact precision:** All currency values MUST be represented as `Decimal` and formatted exclusively via `formatTry` / `MoneyFormatter` (`₺1.423,33` in `tr_TR`). Floating-point `double` formatting or string interpolation (`₺$x`) is forbidden (`ui-style-lint` `money-format`).
-- **Tabular numerals:** Every rendered currency figure (`₺...`) MUST specify `FontFeature.tabularFigures()` (via `AppTheme.textTheme` or explicit `fontFeatures`) so vertical columns of amounts align cleanly.
+- **Tabular numerals:** Every rendered currency figure (`₺...`) MUST specify `FontFeature.tabularFigures()` (inherited from `AppTheme`, or `SpTypography.tabularFigures` on a style that does not inherit) so vertical columns of amounts align cleanly.
 - **Explicit polarity & breakdown:** Overdue balances MUST clearly separate principal (`Ana Para`) from statutory KMK 5% delay penalty (`Gecikme Tazminatı`) and days overdue; credits/advances MUST carry `+` and `SpTone.success`.
 
 ### UX-09 — Feedback, Loading, Empty & Offline States
