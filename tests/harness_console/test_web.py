@@ -72,6 +72,11 @@ class ConsoleWebTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertEqual(payload["board"]["items"][0]["issue"], 550)
 
+        status, _, body = self._request("/api/overview")
+        self.assertEqual(status, 200)
+        overview = json.loads(body)
+        self.assertEqual(set(overview["sections"]), {"needs_attention", "provider_quota", "review_dispatch"})
+
         status, _, body = self._request(f"/api/timeline?issue=550&run={self.env.run_id}")
         self.assertEqual(status, 200)
         self.assertGreaterEqual(len(json.loads(body)["events"]), 2)

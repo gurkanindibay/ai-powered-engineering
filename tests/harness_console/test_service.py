@@ -6,9 +6,11 @@ import json
 from pathlib import Path
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from scripts.engineering_harness import leases
 from scripts.harness_console.store import ConsoleError
+from scripts.token_tracker.ledger import TokenLedger
 from tests.harness_console.fixtures import SyntheticHarnessEnv
 
 
@@ -39,6 +41,76 @@ class ConsoleServiceTests(unittest.TestCase):
         relaxed = self.service.provider_health()
         self.assertEqual(relaxed["deepseek_overflow"]["status"], "HEALTHY")
         self.assertGreaterEqual(len(relaxed["t3_instances"]), 1)
+
+    def test_overview_uses_unknown_quota_when_ledger_is_missing_and_does_not_probe(self) -> None:
+        self.service.ledger_db = self.env.root / "missing-ledger.sqlite3"
+        with patch("scripts.token_tracker.probe.probe_all_providers") as probe:
+            overview = self.service.cockpit_overview()
+        probe.assert_not_called()
+        quota = overview["sections"]["provider_quota"]
+        self.assertIsNone(quota["error"])
+        self.assertEqual(quota["providers"]["claude"]["status"], "UNKNOWN")
+        self.assertIsNone(quota["providers"]["claude"]["utilization_pct"])
+        self.assertEqual(quota["providers"]["claude"]["evidence_type"], "none")
+        self.assertEqual(quota["deepseek_overflow"]["status"], "UNKNOWN")
+        self.assertIsNone(quota["deepseek_overflow"]["spent_usd"])
+        dispatch_health = self.service.provider_health()
+        self.assertEqual(dispatch_health["providers"]["claude"]["status"], "HEALTHY")
+        self.assertEqual(dispatch_health["deepseek_overflow"]["budget_usd"], "25.00")
+
+    def test_overview_sections_fail_independently(self) -> None:
+        with self.assertLogs("scripts.harness_console.queries", level="ERROR"), patch.object(
+            self.service, "_attention_section", side_effect=RuntimeError("board unavailable")
+        ):
+            overview = self.service.cockpit_overview()
+        self.assertEqual(overview["sections"]["needs_attention"]["error"], "board unavailable")
+        self.assertIsNone(overview["sections"]["provider_quota"]["error"])
+        self.assertIsNone(overview["sections"]["review_dispatch"]["error"])
+
+    def test_overview_reads_dormant_listener_and_parked_rounds(self) -> None:
+        (self.env.local_root / "probe_activity.json").write_text(
+            json.dumps({"active": False, "reason": "stopped_inactive", "last_activity_at": "2026-11-30T10:00:00Z"}),
+            encoding="utf-8",
+        )
+        (self.env.local_root / "review_dispatch_state.json").write_text(
+            json.dumps({"dispatches": {"pr-42": {"pr": 42, "head": "abc123", "ci": "success", "status": "parked_awaiting_quota", "dispatched_at": "2026-11-30T10:10:00Z"}}}),
+            encoding="utf-8",
+        )
+        review = self.service.cockpit_overview()["sections"]["review_dispatch"]
+        self.assertEqual(review["listener"]["state"], "dormant")
+        self.assertEqual(review["listener"]["reason"], "stopped_inactive")
+        self.assertEqual(review["rounds"][0]["status"], "parked_awaiting_quota")
+
+    def test_overview_marks_expired_cached_probe_evidence_stale(self) -> None:
+        (self.env.local_root / "probe_cache.json").write_text(
+            json.dumps({"providers": {"claude": {"status": "HEALTHY", "observed_at": "2000-01-01T00:00:00Z"}}}),
+            encoding="utf-8",
+        )
+        provider = self.service.cockpit_overview()["sections"]["provider_quota"]["providers"]["claude"]
+        self.assertEqual(provider["evidence_type"], "cached_probe")
+        self.assertTrue(provider["stale"])
+
+    def test_overview_staleness_uses_the_selected_ledger_evidence(self) -> None:
+        ledger = TokenLedger(db_path=self.env.ledger_db)
+        try:
+            ledger.record_quota_snapshot(
+                provider="claude",
+                model_family="claude-sonnet",
+                status="HEALTHY",
+                source="manual_status",
+                observed_at="2000-01-01T00:00:00Z",
+            )
+        finally:
+            ledger.close()
+        recent = datetime.now(timezone.utc).isoformat()
+        (self.env.local_root / "probe_cache.json").write_text(
+            json.dumps({"providers": {"claude": {"status": "HEALTHY", "observed_at": recent}}}),
+            encoding="utf-8",
+        )
+        provider = self.service.cockpit_overview()["sections"]["provider_quota"]["providers"]["claude"]
+        self.assertEqual(provider["evidence_type"], "manual_status")
+        self.assertEqual(provider["observed_at"], "2000-01-01T00:00:00+00:00")
+        self.assertTrue(provider["stale"])
 
     def test_active_board_correlates_reservations_leases_and_handovers(self) -> None:
         board = self.service.active_board(issue=550)

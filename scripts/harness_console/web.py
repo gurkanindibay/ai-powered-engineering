@@ -49,6 +49,7 @@ GET_ROUTES = (
     "/index.html",
     "/healthz",
     "/api/status",
+    "/api/overview",
     "/api/health",
     "/api/board",
     "/api/timeline",
@@ -281,6 +282,8 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                 run_id = (query.get("run") or [None])[0]
                 include_gh = (query.get("github") or ["0"])[0] in ("1", "true", "yes")
                 self._send_json(200, service.status(issue=issue, run_id=run_id, include_github=include_gh))
+            elif path == "/api/overview":
+                self._send_json(200, service.cockpit_overview())
             elif path == "/api/health":
                 self._send_json(200, service.provider_health())
             elif path == "/api/board":
