@@ -3124,7 +3124,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       confirmLabel: 'Evet, Sil',
       cancelLabel: AppStrings.cancel,
       confirmColor: AppColors.dangerFill,
-      icon: SpIcons.delete,
+      icon: SpIcons.deleteForever,
       iconColor: AppColors.accentRed,
     ).then((confirmed) {
       if (confirmed == true && mounted) {

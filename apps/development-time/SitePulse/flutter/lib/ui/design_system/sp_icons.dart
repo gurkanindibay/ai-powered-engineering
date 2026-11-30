@@ -6,8 +6,10 @@ class SpIcons {
 
   static const IconData close = Icons.close;
   static const IconData delete = Icons.delete_outline;
+  static const IconData deleteForever = Icons.delete_forever;
   static const IconData personAdd = Icons.person_add_alt_1;
   static const IconData accessKey = Icons.key;
   static const IconData edit = Icons.edit_outlined;
   static const IconData info = Icons.info_outline;
+  static const IconData home = Icons.home_outlined;
 }

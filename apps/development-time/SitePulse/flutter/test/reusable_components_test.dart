@@ -383,10 +383,12 @@ void main() {
     test('SpIcons uses the canonical Material icon for each concept', () {
       expect(SpIcons.close, Icons.close);
       expect(SpIcons.delete, Icons.delete_outline);
+      expect(SpIcons.deleteForever, Icons.delete_forever);
       expect(SpIcons.personAdd, Icons.person_add_alt_1);
       expect(SpIcons.accessKey, Icons.key);
       expect(SpIcons.edit, Icons.edit_outlined);
       expect(SpIcons.info, Icons.info_outline);
+      expect(SpIcons.home, Icons.home_outlined);
     });
 
     testWidgets('SpMetricValue and SpIconMetric show label and value', (tester) async {

@@ -199,7 +199,7 @@ class ResidentSummary extends StatelessWidget {
             children: [
               metric(AppStrings.totalUnits, stats.totalUnits, Icons.apartment, SpTone.info),
               metric(AppStrings.tenantOccupied, stats.tenantCount, SpIcons.accessKey, SpTone.success),
-              metric(AppStrings.ownerOccupied, stats.ownerCount, SpIcons.accessKey, SpTone.accent),
+              metric(AppStrings.ownerOccupied, stats.ownerCount, SpIcons.home, SpTone.accent),
               metric(AppStrings.vacantUnit, stats.vacantCount, Icons.door_back_door, SpTone.warning),
               metric(AppStrings.householdResidents, stats.totalCoResidents, Icons.family_restroom, SpTone.info),
             ],

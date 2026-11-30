@@ -47,8 +47,10 @@ Paths below are relative to `apps/development-time/SitePulse/flutter/lib/`.
 
 ### Icons: `SpIcons` (`ui/design_system/sp_icons.dart`)
 Use the canonical constants when the same concept needs an icon: `SpIcons.close`,
-`SpIcons.delete`, `SpIcons.personAdd`, `SpIcons.accessKey`, `SpIcons.edit` and `SpIcons.info`.
-This keeps close/clear, delete, person-add, key, edit and info icon choices consistent.
+`SpIcons.delete`, `SpIcons.deleteForever`, `SpIcons.personAdd`, `SpIcons.accessKey`,
+`SpIcons.edit`, `SpIcons.info` and `SpIcons.home`. This keeps close/clear, delete, person-add,
+key, edit and info choices consistent while preserving a distinct icon for irreversible deletion
+and home ownership.
 
 ### Module headers: `SpPageHeader` (`ui/design_system/sp_page_header.dart`)
 `SpPageHeader(title:, icon:, subtitle:, actions:)` is the full-width bordered module identity
