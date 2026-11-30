@@ -65,17 +65,21 @@ class SaasAdminView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              // A Wrap, so the role badge moves to its own line on narrow phones.
+              SizedBox(width: double.infinity, child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  Flexible(child: Text(
-                    'SitePulse Multi-Tenant Platform',
+                  Text(
+                    'SitePulse Çok Siteli Platform',
                     style: TextStyle(
                       color: AppColors.primaryText(context),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
-                  )),
+                  ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
@@ -83,7 +87,7 @@ class SaasAdminView extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'SaaS SuperAdmin',
+                      AppStrings.platformAdmin,
                       style: TextStyle(
                         color: AppColors.primaryText(context),
                         fontSize: 12,
@@ -92,7 +96,7 @@ class SaasAdminView extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
+              )),
               const SizedBox(height: 12),
               Text(
                 'Sistem Geneli Yönetilen Siteler',

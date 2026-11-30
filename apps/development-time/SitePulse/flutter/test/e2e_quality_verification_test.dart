@@ -33,7 +33,7 @@ void main() {
       expect(find.text('Test Kullanıcıları ile Hızlı Giriş'), findsOneWidget);
 
       // 2. Login as SaaS SuperAdmin directly from persona card
-      final saasLoginBtn = find.text('SaaS Paneline Gir');
+      final saasLoginBtn = find.text('Platform Paneline Gir');
       expect(saasLoginBtn, findsOneWidget);
       await tester.ensureVisible(saasLoginBtn);
       await tester.pumpAndSettle();

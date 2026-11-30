@@ -508,7 +508,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Kat Maliki, Site Yöneticisi veya Platform Admin giriş ekranını seçerek doğrudan portala erişebilirsiniz.',
+                        'Kat Maliki, Site Yöneticisi veya Platform Yöneticisi giriş ekranını seçerek doğrudan portala erişebilirsiniz.',
                         style: TextStyle(
                           color: AppColors.textSecondary(context),
                           fontSize: 13,
@@ -581,7 +581,7 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(width: 8),
           _buildRoleTabButton(
             tab: LoginTab.saasAdmin,
-            label: 'SaaS Admin',
+            label: AppStrings.platformAdministration,
             icon: Icons.hub,
             color: AppColors.accentPurple,
           ),
@@ -1170,7 +1170,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   // =========================================================================
-  // VIEW 3: DEDICATED SAAS PLATFORM ADMIN VIEW (🌐 SaaS Platform Admin)
+  // VIEW 3: DEDICATED PLATFORM ADMIN VIEW
   // =========================================================================
   Widget _buildDedicatedSaasAdminView(BuildContext context) {
     return Column(
@@ -1179,8 +1179,8 @@ class _LoginScreenState extends State<LoginScreen> {
         _buildSectionHeader(
           icon: Icons.hub,
           color: AppColors.accentPurple,
-          title: 'SaaS Platform Süper Yönetici',
-          subtitle: 'Platform geneli çok kiracılı (multi-tenant) site kurulumu, lisans denetimi ve yetkilendirme.',
+          title: AppStrings.platformAdmin,
+          subtitle: 'Platform geneli çok siteli kurulum, lisans denetimi ve yetkilendirme.',
         ),
         const SizedBox(height: 16),
 
@@ -1206,7 +1206,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'SaaS Süper Yönetici Kimlik Doğrulama',
+                    '${AppStrings.platformAdmin} Kimlik Doğrulama',
                     style: TextStyle(
                       color: AppColors.textPrimary(context),
                       fontSize: 14,
@@ -1234,7 +1234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     fontSize: 13,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Süper Yönetici E-posta',
+                    labelText: '${AppStrings.platformAdmin} E-posta',
                     labelStyle: TextStyle(
                       color: AppColors.textSecondary(context),
                       fontSize: 12,
@@ -1291,7 +1291,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _isSubmitting ? null : _submitSaas,
                     icon: const Icon(Icons.admin_panel_settings, size: 18),
                     label: const Text(
-                      'SaaS Paneline Gir',
+                      AppStrings.enterPlatformPanel,
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
@@ -1356,16 +1356,16 @@ class _LoginScreenState extends State<LoginScreen> {
         ],
 
         if (_shouldShowDemoPersonas) ...[
-          // 1. SaaS Platform Admin Card
+          // 1. Platform admin card
           _buildPersonaCard(
-            title: 'SaaS Platform Admin',
+            title: AppStrings.platformAdministration,
             subtitle: 'Platform geneli tüm siteleri yönetme, yeni site açılışı ve geçici şifre yenileme',
-            name: 'SaaS Süper Yönetici',
+            name: AppStrings.platformAdmin,
             email: 'admin@sitepulse.io',
             badgeText: 'Platform Geneli',
             badgeColor: AppColors.accentPurple,
             icon: Icons.hub,
-            buttonText: 'SaaS Paneline Gir',
+            buttonText: AppStrings.enterPlatformPanel,
             onLogin: () => widget.controller.loginAs(role: UserRole.saasAdmin),
           ),
 

@@ -147,7 +147,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             const SizedBox(height: 12),
             // Role Switcher Chips
             Text(
-              'Rol Simülasyonu (Hızlı Değiştir)',
+              'Rol Önizleme (Hızlı Değiştir)',
               style: TextStyle(
                 color: AppColors.textSecondary(context),
                 fontSize: 12,
@@ -195,7 +195,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             children: [
               Flexible(
                 child: Text(
-                  'Kimlik Doğrulama (Multi-Auth)',
+                  AppStrings.signInOptions,
                   style: TextStyle(
                     color: AppColors.textSecondary(context),
                     fontSize: 12,

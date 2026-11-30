@@ -257,7 +257,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Rol Simülasyonu (Hızlı Değiştir)'), findsNothing);
+      expect(find.text('Rol Önizleme (Hızlı Değiştir)'), findsNothing);
       expect(find.byType(ChoiceChip), findsNothing);
     });
 
@@ -272,7 +272,7 @@ void main() {
           home: LoginScreen(controller: controller),
         ),
       );
-      final saasTab = find.text('SaaS Admin');
+      final saasTab = find.text('Platform Yönetimi');
       await tester.ensureVisible(saasTab);
       await tester.tap(saasTab);
       await tester.pumpAndSettle();
@@ -281,7 +281,7 @@ void main() {
         find.byWidgetPredicate(
           (widget) =>
               widget is TextField &&
-              widget.decoration?.labelText == 'Süper Yönetici E-posta',
+              widget.decoration?.labelText == 'Platform Yöneticisi E-posta',
         ),
       );
       expect(emailField.controller?.text, isEmpty);
