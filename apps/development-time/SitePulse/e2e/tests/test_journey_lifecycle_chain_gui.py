@@ -79,8 +79,8 @@ def _fresh_manager_session(page, login_page, fixture) -> None:
     a query string forces a document load, and the app boots signed out.
     """
     page.goto(f"{login_page.base_url}/?fresh=1")
-    page.wait_for_selector('[flt-semantics-identifier="login_tab_quickAll"]', timeout=30_000)
-    login_page.login("manager", fixture.manager_email, fixture.manager_password)
+    page.wait_for_selector('[flt-semantics-identifier="login_submit"]', timeout=30_000)
+    login_page.login(fixture.manager_email, fixture.manager_password)
     by_id(page, "cockpit_remaining_debt").wait_for(timeout=30_000)
     page.wait_for_load_state("networkidle")
 
@@ -538,7 +538,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             resident_page = page.context.new_page()
             try:
                 LoginPage(resident_page, login_page.base_url).open().login(
-                    "homeowner", resident_email(stack, fixture, "Ayşe Kaya"), fixture.manager_password)
+                    resident_email(stack, fixture, "Ayşe Kaya"), fixture.manager_password)
                 assert ResidentHome(resident_page).wait().balance() == D("0.00")
                 elif_session = api.login(resident_email(stack, fixture, "Elif Aydın"), fixture.manager_password)
                 elif_owner = current_section(
@@ -571,7 +571,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             other_page = page.context.new_page()
             try:
                 LoginPage(other_page, login_page.base_url).open().login(
-                    "manager", email, "Other-Manager-Permanent-1!")
+                    email, "Other-Manager-Permanent-1!")
                 by_id(other_page, "cockpit_total_units").wait_for(timeout=20_000)
                 assert id_text(other_page, "cockpit_total_units").endswith("0"), (
                     "another manager's cockpit must show none of this site's units"

@@ -5,7 +5,7 @@ from playwright.sync_api import expect
 
 from pages import ManagerCockpit, ResidentHome, SaasAdmin, Shell
 from support.api import ApiError
-from support.flutter import by_id, input_value, nav_tab_count, text_of
+from support.flutter import by_id, fill, input_value, nav_tab_count, text_of
 from support.stack import E2E_GOOGLE_TOKEN_KEY
 from support.money import parse_try
 
@@ -17,7 +17,7 @@ from support.money import parse_try
 @pytest.mark.gui_id("GUI-06-01")
 def test_manager_login_reaches_cockpit(login_page, actors, page):
     actor = actors["manager"]
-    login_page.login("manager", actor["email"], actor["password"])
+    login_page.login(actor["email"], actor["password"])
     expect(by_id(page, "btn_open_unified_dues_center")).to_be_visible(timeout=20_000)
     assert nav_tab_count(page) == 3
     assert by_id(page, "btn_cockpit_manage_residents").is_visible()
@@ -30,7 +30,7 @@ def test_manager_login_reaches_cockpit(login_page, actors, page):
 @pytest.mark.gui_id("GUI-06-02")
 def test_homeowner_login_reaches_dashboard(login_page, actors, page):
     actor = actors["homeowner"]
-    login_page.login("homeowner", actor["email"], actor["password"])
+    login_page.login(actor["email"], actor["password"])
     expect(by_id(page, "hero_balance_amount")).to_be_visible(timeout=20_000)
     assert nav_tab_count(page) == 2
     assert by_id(page, "btn_open_unified_dues_center").count() == 0
@@ -42,7 +42,7 @@ def test_homeowner_login_reaches_dashboard(login_page, actors, page):
 @pytest.mark.covers("SC-06-02-04")
 @pytest.mark.gui_id("GUI-06-03")
 def test_wrong_password_shows_error_and_stays_on_login(login_page, actors):
-    login_page.login("manager", actors["manager"]["email"], "definitely-wrong-password")
+    login_page.login(actors["manager"]["email"], "definitely-wrong-password")
     login_page.error_banner.wait_for(timeout=10_000)
     assert login_page.is_shown()
 
@@ -63,7 +63,6 @@ def test_google_sign_in_option_completes_with_the_fake_provider(login_page, page
     stack.restart_backend()
     login_page.open()
 
-    by_id(page, "login_tab_homeOwner").click()
     google_option = by_id(page, "btn_google_sign_in")
     expect(google_option).to_be_visible()
     google_option.click()
@@ -90,7 +89,7 @@ def test_logout_returns_to_login_screen(login_as, login_page, page):
     login_as("homeowner")
     ResidentHome(page).wait()
     Shell(page).logout()
-    page.wait_for_selector('[flt-semantics-identifier="login_tab_quickAll"]', timeout=10_000)
+    page.wait_for_selector('[flt-semantics-identifier="login_submit"]', timeout=10_000)
     assert ResidentHome(page).page.locator('[flt-semantics-identifier="hero_balance_amount"]').count() == 0
 
 
@@ -100,7 +99,7 @@ def test_logout_returns_to_login_screen(login_as, login_page, page):
 @pytest.mark.gui_id("GUI-06-06")
 def test_saas_admin_must_change_bootstrap_password(login_page, page, api, actors, stack):
     stack.sql("UPDATE users SET must_change_password=true WHERE email='admin@sitepulse.io';")
-    login_page.login("saas", actors["saas"]["email"], actors["saas"]["password"])
+    login_page.login(actors["saas"]["email"], actors["saas"]["password"])
     saas = SaasAdmin(page)
     saas.must_change_password_banner.wait_for(timeout=10_000)
 
@@ -121,16 +120,15 @@ def test_saas_admin_must_change_bootstrap_password(login_page, page, api, actors
 @pytest.mark.role_manager
 @pytest.mark.covers("SC-06-02-05")
 @pytest.mark.gui_id("GUI-06-05")
-@pytest.mark.parametrize("role, tab", [("homeowner", "homeOwner"), ("manager", "siteManager")])
-def test_clear_login_cache_empties_the_fields(login_page, page, role, tab):
-    prefix = {"homeowner": "homeowner", "manager": "manager"}[role]
-    by_id(page, f"login_tab_{tab}").click()
-    by_id(page, f"btn_clear_login_cache_{role}").click()
+def test_clear_login_cache_empties_the_fields(login_page, page):
+    fill(page, "login_email", "mehmet.demir@begonya.com")
+    fill(page, "login_password", "to-be-cleared")
+    by_id(page, "btn_clear_login_cache").click()
     page.wait_for_function(
         "id => (document.querySelector(`[flt-semantics-identifier=\"${id}\"] input`)?.value ?? '') === ''",
-        arg=f"login_{prefix}_email", timeout=10_000)
-    assert input_value(page, f"login_{prefix}_email") == ""
-    assert input_value(page, f"login_{prefix}_password") == ""
+        arg="login_email", timeout=10_000)
+    assert input_value(page, "login_email") == ""
+    assert input_value(page, "login_password") == ""
 
 
 @pytest.mark.core
@@ -146,8 +144,8 @@ def test_homeowner_changes_password_from_profile_and_logs_in_again(login_as, log
     profile = Shell(page).open_profile()
     profile.change_password(homeowner["password"], new_password)
     profile.logout()
-    by_id(page, "login_tab_quickAll").wait_for(timeout=10_000)
-    login_page.login("homeowner", homeowner["email"], new_password)
+    by_id(page, "login_submit").wait_for(timeout=10_000)
+    login_page.login(homeowner["email"], new_password)
 
     ResidentHome(page).wait()
     with pytest.raises(ApiError):
@@ -163,9 +161,9 @@ def test_profile_logout_and_browser_back_stay_logged_out(login_as, page):
     ManagerCockpit(page).wait()
 
     Shell(page).open_profile().logout()
-    by_id(page, "login_tab_quickAll").wait_for(timeout=10_000)
+    by_id(page, "login_submit").wait_for(timeout=10_000)
     page.go_back()
-    by_id(page, "login_tab_quickAll").wait_for(timeout=10_000)
+    by_id(page, "login_submit").wait_for(timeout=10_000)
     assert by_id(page, "btn_open_unified_dues_center").count() == 0
 
 
@@ -214,7 +212,7 @@ def test_logout_asks_for_confirmation_and_cancel_keeps_the_session(login_as, pag
 
     Shell(page).open_profile().logout(confirm=False)
     by_id(page, "btn_confirmation_cancel").wait_for(state="detached", timeout=5_000)
-    assert by_id(page, "login_tab_quickAll").count() == 0
+    assert by_id(page, "login_submit").count() == 0
     by_id(page, "btn_logout").wait_for(timeout=5_000)  # still on the profile sheet, still signed in
 
 

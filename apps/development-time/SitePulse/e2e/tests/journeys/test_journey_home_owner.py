@@ -21,7 +21,7 @@ def test_home_owner_journey(journey, first_sign_in, sign_in_again, page, api, ac
     builders.overdue_dues(unit_number=14, principal=Decimal("1400.00"), days_overdue=10)
     # SQL arrange: an owner whose temporary password was renewed (issuing paths: GUI-04-05, GUI-08-01).
     stack.sql(f"UPDATE users SET must_change_password=true WHERE email='{owner['email']}';")
-    account = Account("homeowner", owner["email"], owner["password"], "Journey-Home-Owner-3")
+    account = Account(owner["email"], owner["password"], "Journey-Home-Owner-3")
     home = ResidentHome(page)
 
     first_sign_in(j, account, home_route="/resident/home", wait_home=home.wait,

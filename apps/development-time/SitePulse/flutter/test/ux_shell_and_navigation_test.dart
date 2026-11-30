@@ -317,7 +317,8 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('login role tabs announce selected state', (tester) async {
+    // covers: SC-06-05-04
+    testWidgets('sign-in is one form with no role choice', (tester) async {
       final handle = tester.ensureSemantics();
       final c = _controller(signedIn: false);
       await tester.pumpWidget(
@@ -327,19 +328,23 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final tab = tester.getSemantics(
-        find.bySemanticsLabel('Kat Maliki Girişi'),
-      );
-      expect(tab.getSemanticsData().flagsCollection.isButton, isTrue);
-      await tester.tap(find.text('Kat Maliki Girişi'));
+      // Collapse the developer shortcuts: only the real sign-in form is under test.
+      final devToggle = find.byKey(const Key('btn_toggle_dev_quick_login'));
+      await tester.ensureVisible(devToggle);
+      await tester.tap(devToggle);
       await tester.pumpAndSettle();
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(find.byType(Radio<SiteAdminActivePath>), findsNothing);
+      for (final label in ['Kat Maliki Girişi', 'Site Yöneticisi Girişi']) {
+        expect(find.text(label), findsNothing);
+      }
       expect(
         tester
-            .getSemantics(find.bySemanticsLabel('Kat Maliki Girişi'))
+            .getSemantics(find.widgetWithText(ElevatedButton, 'Giriş Yap'))
             .getSemanticsData()
             .flagsCollection
-            .isSelected,
-        Tristate.isTrue,
+            .isButton,
+        isTrue,
       );
       handle.dispose();
     });
@@ -355,27 +360,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Kat Maliki Girişi'));
-      await tester.pumpAndSettle();
 
       expect(find.byType(AutofillGroup), findsOneWidget);
       final email = tester.widget<TextField>(
-        find
-            .descendant(
-              of:
-                  find
-                      .byKey(const Key('login_homeowner_email_field'))
-                      .evaluate()
-                      .isEmpty
-                  ? find.byType(LoginScreen)
-                  : find.byKey(const Key('login_homeowner_email_field')),
-              matching: find.byWidgetPredicate(
-                (w) =>
-                    w is TextField &&
-                    (w.autofillHints?.contains(AutofillHints.email) ?? false),
-              ),
-            )
-            .first,
+        find.byWidgetPredicate(
+          (w) =>
+              w is TextField &&
+              (w.autofillHints?.contains(AutofillHints.email) ?? false),
+        ),
       );
       expect(email.keyboardType, TextInputType.emailAddress);
       expect(email.textInputAction, TextInputAction.next);

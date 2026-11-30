@@ -282,7 +282,7 @@ def test_published_announcement_appears_on_the_resident_feed(login_as, page, act
     resident = page.context.new_page()
     try:
         LoginPage(resident, login_page.base_url).open().login(
-            "homeowner", actors["homeowner"]["email"], actors["homeowner"]["password"]
+            actors["homeowner"]["email"], actors["homeowner"]["password"]
         )
         ResidentHome(resident).wait()
         by_id(resident, "resident_action_announcements").click()

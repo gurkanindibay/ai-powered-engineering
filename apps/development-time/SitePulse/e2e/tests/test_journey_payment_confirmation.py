@@ -49,7 +49,7 @@ def test_confirmed_payment_appears_in_resident_and_manager_views(
         resident_login = resident_email(stack, fixture, "Deniz Arslan")
 
         # Before the transfer: the manager's debt-aging grand total.
-        login_page.login("manager", fixture.manager_email, fixture.manager_password)
+        login_page.login(fixture.manager_email, fixture.manager_password)
         ManagerCockpit(page).wait()
         DuesManagement(page).open().segment(2)
         by_id(page, "aging_grand_total").wait_for(timeout=15_000)
@@ -60,7 +60,7 @@ def test_confirmed_payment_appears_in_resident_and_manager_views(
         resident = page.context.new_page()
         try:
             LoginPage(resident, login_page.base_url).open().login(
-                "resident", resident_login, fixture.manager_password
+                resident_login, fixture.manager_password
             )
             ResidentHome(resident).wait()
             by_id(resident, "resident_statement_entry").click()
@@ -92,7 +92,7 @@ def test_confirmed_payment_appears_in_resident_and_manager_views(
         resident = page.context.new_page()
         try:
             LoginPage(resident, login_page.base_url).open().login(
-                "resident", resident_login, fixture.manager_password
+                resident_login, fixture.manager_password
             )
             home = ResidentHome(resident).wait()
             assert home.balance() > Decimal("0.00"), "the resident dashboard still shows the remaining debt"
@@ -113,7 +113,7 @@ def test_confirmed_payment_appears_in_resident_and_manager_views(
 
         # Manager view: the collection total drops by the payment and the unit statement lists
         # the same receipt the resident saw.
-        login_page.open().login("manager", fixture.manager_email, fixture.manager_password)
+        login_page.open().login(fixture.manager_email, fixture.manager_password)
         ManagerCockpit(page).wait()
         DuesManagement(page).open().segment(2)
         by_id(page, "aging_grand_total").wait_for(timeout=15_000)

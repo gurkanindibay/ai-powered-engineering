@@ -22,10 +22,12 @@ Feature: Cross-platform Flutter login and registration experience
     Then the role's dashboard is shown
 
   @SC-06-05-04 @layer:gui @linked @smoke @role_manager
-  Scenario: Sign-in role choices have accessible names
+  Scenario: Sign-in is a single form with no role choice
     Given the user is on the SitePulse login screen
-    When the role choices are shown
-    Then each choice exposes its visible label to assistive technology
+    When the sign-in form is shown
+    Then only the email and password are asked for, with Google sign-in offered
+    And the sign-in button is exposed to assistive technology as a button
+    And the account's role, as returned by the server, decides which dashboard opens
 
   @SC-06-05-05 @linked @layer:gui @edge
   Scenario: Production profile hides developer role simulation controls
@@ -34,13 +36,13 @@ Feature: Cross-platform Flutter login and registration experience
     Then role simulation choices are hidden
 
   @SC-06-05-06 @linked @layer:gui @edge
-  Scenario: SaaS login does not prefill an administrator email in production
-    Given a user opens the SaaS login tab outside test mode
-    When the SaaS administrator email field is displayed
-    Then the field starts empty
+  Scenario: The sign-in form does not prefill credentials in production
+    Given a user opens the login screen outside test mode
+    When the email and password fields are displayed
+    Then both fields start empty
 
   @SC-06-05-07 @linked @layer:gui @edge
   Scenario: Login screen fits narrow phones and large text
     Given the login screen is shown at phone and desktop widths in light and dark themes
-    When the user opens any sign-in tab at normal or double text size
+    When the developer shortcuts are open or closed at normal or double text size
     Then no content overflows horizontally

@@ -21,7 +21,7 @@ def test_site_manager_journey(journey, first_sign_in, sign_in_again, page, api, 
     manager = actors["manager"]
     # SQL arrange: the state a SaaS password reset leaves (issuing it through the UI is covered by GUI-J-01).
     stack.sql(f"UPDATE users SET must_change_password=true WHERE email='{manager['email']}';")
-    account = Account("manager", manager["email"], manager["password"], "Journey-Site-Manager-2")
+    account = Account(manager["email"], manager["password"], "Journey-Site-Manager-2")
     cockpit = ManagerCockpit(page)
 
     # A SaaS admin link is not the manager's: after the change it falls back to the cockpit.

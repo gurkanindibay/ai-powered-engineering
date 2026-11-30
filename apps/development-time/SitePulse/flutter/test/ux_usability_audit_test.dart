@@ -265,7 +265,8 @@ void main() {
     });
 
     // covers: SC-06-05-06
-    testWidgets('SaaS login email is empty outside test mode', (tester) async {
+    testWidgets('sign-in form is empty and call-free outside test mode',
+        (tester) async {
       final controller = DashboardController(startAuthenticated: false);
       addTearDown(controller.dispose);
 
@@ -275,19 +276,13 @@ void main() {
           home: LoginScreen(controller: controller),
         ),
       );
-      final saasTab = find.text('Platform Yönetimi');
-      await tester.ensureVisible(saasTab);
-      await tester.tap(saasTab);
       await tester.pumpAndSettle();
 
-      final emailField = tester.widget<TextField>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration?.labelText == 'Platform Yöneticisi E-posta',
-        ),
-      );
-      expect(emailField.controller?.text, isEmpty);
+      final fields = tester.widgetList<TextField>(find.byType(TextField));
+      expect(fields, hasLength(2));
+      for (final field in fields) {
+        expect(field.controller?.text, isEmpty);
+      }
     });
 
     testWidgets('LoginScreen holds UX ratchet across 12 matrix cells',
@@ -312,44 +307,40 @@ void main() {
       _assertRatchet(result);
     });
 
-    for (final tab in const [
-      'Tümü & Hızlı Giriş',
-      'Kat Maliki Girişi',
-      'Site Yöneticisi Girişi',
-      AppStrings.platformAdministration,
-    ]) {
-      // covers: SC-06-05-07
-      testWidgets('LoginScreen "$tab" tab has no overflow in any matrix cell',
-          (tester) async {
-        final controllers = <DashboardController>[];
-        addTearDown(() {
-          for (final c in controllers) {
-            c.dispose();
-          }
-        });
-
-        final result = await UxAuditRunner.auditScreen(
-          tester,
-          screenName: 'LoginScreen',
-          config: UxMatrixConfig.standard(),
-          buildScreen: () {
-            final c = _populatedController(signedIn: false);
-            controllers.add(c);
-            return LoginScreen(controller: c);
-          },
-          afterPump: (tester) async {
-            // The tab button comes first; some panels repeat its label.
-            final button = find.text(tab).first;
-            await tester.ensureVisible(button);
-            await tester.tap(button);
-          },
-        );
-
-        expect(result.cellsEvaluated, 12);
-        expect(result.overflowCount, 0, reason: result.toPrettyJson());
-        expect(result.exceptionCount, 0, reason: result.toPrettyJson());
+    // covers: SC-06-05-07
+    testWidgets('LoginScreen demo shortcuts have no overflow when toggled',
+        (tester) async {
+      final controllers = <DashboardController>[];
+      addTearDown(() {
+        for (final c in controllers) {
+          c.dispose();
+        }
       });
-    }
+
+      final result = await UxAuditRunner.auditScreen(
+        tester,
+        screenName: 'LoginScreen',
+        config: UxMatrixConfig.standard(),
+        buildScreen: () {
+          final c = _populatedController(signedIn: false);
+          controllers.add(c);
+          return LoginScreen(controller: c);
+        },
+        afterPump: (tester) async {
+          // Collapse and reopen so both states are laid out.
+          final toggle = find.byKey(const Key('btn_toggle_dev_quick_login'));
+          for (var i = 0; i < 2; i++) {
+            await tester.ensureVisible(toggle);
+            await tester.tap(toggle);
+            await tester.pumpAndSettle();
+          }
+        },
+      );
+
+      expect(result.cellsEvaluated, 12);
+      expect(result.overflowCount, 0, reason: result.toPrettyJson());
+      expect(result.exceptionCount, 0, reason: result.toPrettyJson());
+    });
 
     // covers: SC-06-05-07
     testWidgets('LoginScreen newly provisioned cards have no overflow',

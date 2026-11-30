@@ -242,5 +242,5 @@ def login_as(page, api, actors):
         )
         page.goto(st.web_base())
         wait_for_app(page)
-        by_id(page, "login_tab_quickAll").wait_for(state="detached", timeout=20_000)
+        by_id(page, "login_submit").wait_for(state="detached", timeout=20_000)
     return _login

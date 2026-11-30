@@ -143,7 +143,7 @@ def test_unit_directory_distinguishes_loading_failure_and_recovery(
                 route.continue_()
 
         page.route("**/api/v1/site-admin/home-owners*", hold_directory_response)
-        login_page.login("manager", fixture.manager_email, fixture.manager_password)
+        login_page.login(fixture.manager_email, fixture.manager_password)
         ManagerCockpit(page).wait()
         Shell(page).nav("residents")
         assert held_routes, "unit directory responses must be held until its loading state is visible"
@@ -324,7 +324,7 @@ def test_stale_move_in_refreshes_to_the_first_managers_occupancy(
         second_page.bring_to_front()
         second_page.clock.install(time=browser_time)
         second_login = LoginPage(second_page, login_page.base_url).open()
-        second_login.login("manager", actors["homeowner"]["email"], actors["homeowner"]["password"])
+        second_login.login(actors["homeowner"]["email"], actors["homeowner"]["password"])
         ManagerCockpit(second_page).wait()
 
         ResidentsTab(page).open()
@@ -393,7 +393,7 @@ def test_stale_move_in_refreshes_to_the_first_managers_occupancy(
         second_page.bring_to_front()
         second_page.reload()
         LoginPage(second_page, login_page.base_url).open().login(
-            "manager", actors["homeowner"]["email"], actors["homeowner"]["password"]
+            actors["homeowner"]["email"], actors["homeowner"]["password"]
         )
         ManagerCockpit(second_page).wait()
         ResidentsTab(second_page).open()
