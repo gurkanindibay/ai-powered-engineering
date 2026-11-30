@@ -15,7 +15,7 @@ from typing import Any
 from scripts.engineering_harness import leases, routing
 from scripts.engineering_harness.contracts import redact
 from scripts.token_tracker.ledger import TokenLedger
-from scripts.token_tracker.probe import DEFAULT_PROBE_TTL_SECONDS
+from scripts.token_tracker.probe import CACHE_FRESHNESS_SECONDS, DEFAULT_PROBE_TTL_SECONDS
 from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
 
 from .store import ConsoleError, utc_now_iso
@@ -242,19 +242,23 @@ class ConsoleQueryMixin:
         for name, info in providers.items():
             snapshot = self._latest_quota_snapshot(name) if ledger_available else None
             probe = cached.get(name) if isinstance(cached, dict) else None
-            info["evidence_type"] = (snapshot or {}).get("source") or ("cached_probe" if probe else ("ledger_estimate" if ledger_available else "none"))
-            info["observed_at"] = (snapshot or {}).get("observed_at") or (probe or {}).get("observed_at") or health.get("checked_at")
+            if snapshot:
+                info["evidence_type"] = snapshot.get("source") or "ledger_snapshot"
+                info["observed_at"] = snapshot.get("observed_at")
+                freshness_seconds = CACHE_FRESHNESS_SECONDS
+            elif probe:
+                info["evidence_type"] = "cached_probe"
+                info["observed_at"] = probe.get("observed_at")
+                freshness_seconds = DEFAULT_PROBE_TTL_SECONDS
+            else:
+                info["evidence_type"] = "ledger_estimate" if ledger_available else "none"
+                info["observed_at"] = health.get("checked_at") if ledger_available else None
+                freshness_seconds = None
             info["stale"] = False
-            source_expiry = (snapshot or {}).get("expires_at")
-            if source_expiry:
+            if freshness_seconds is not None and info["observed_at"]:
                 try:
-                    info["stale"] = datetime.now(timezone.utc) >= datetime.fromisoformat(str(source_expiry).replace("Z", "+00:00"))
-                except ValueError:
-                    info["stale"] = True
-            elif probe and probe.get("observed_at"):
-                try:
-                    age = datetime.now(timezone.utc) - datetime.fromisoformat(str(probe["observed_at"]).replace("Z", "+00:00"))
-                    info["stale"] = age.total_seconds() > DEFAULT_PROBE_TTL_SECONDS
+                    age = datetime.now(timezone.utc) - datetime.fromisoformat(str(info["observed_at"]).replace("Z", "+00:00"))
+                    info["stale"] = age.total_seconds() > freshness_seconds
                 except ValueError:
                     info["stale"] = True
             if not ledger_available:

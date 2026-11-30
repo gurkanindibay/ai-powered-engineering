@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from scripts.engineering_harness import leases
 from scripts.harness_console.store import ConsoleError
+from scripts.token_tracker.ledger import TokenLedger
 from tests.harness_console.fixtures import SyntheticHarnessEnv
 
 
@@ -87,6 +88,28 @@ class ConsoleServiceTests(unittest.TestCase):
         )
         provider = self.service.cockpit_overview()["sections"]["provider_quota"]["providers"]["claude"]
         self.assertEqual(provider["evidence_type"], "cached_probe")
+        self.assertTrue(provider["stale"])
+
+    def test_overview_staleness_uses_the_selected_ledger_evidence(self) -> None:
+        ledger = TokenLedger(db_path=self.env.ledger_db)
+        try:
+            ledger.record_quota_snapshot(
+                provider="claude",
+                model_family="claude-sonnet",
+                status="HEALTHY",
+                source="manual_status",
+                observed_at="2000-01-01T00:00:00Z",
+            )
+        finally:
+            ledger.close()
+        recent = datetime.now(timezone.utc).isoformat()
+        (self.env.local_root / "probe_cache.json").write_text(
+            json.dumps({"providers": {"claude": {"status": "HEALTHY", "observed_at": recent}}}),
+            encoding="utf-8",
+        )
+        provider = self.service.cockpit_overview()["sections"]["provider_quota"]["providers"]["claude"]
+        self.assertEqual(provider["evidence_type"], "manual_status")
+        self.assertEqual(provider["observed_at"], "2000-01-01T00:00:00+00:00")
         self.assertTrue(provider["stale"])
 
     def test_active_board_correlates_reservations_leases_and_handovers(self) -> None:

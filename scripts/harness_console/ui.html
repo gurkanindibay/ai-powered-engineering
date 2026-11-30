@@ -220,7 +220,7 @@
         '<small>Source: ' + esc(review.source || 'unknown') + ' · ' + esc(review.observed_at || 'unknown') + (review.error ? ' · Error: ' + esc(review.error) : '') + '</small>';
       const quota = sections.provider_quota || {};
       document.getElementById('quota-body').innerHTML =
-        Object.entries(quota.providers || {}).map(([name, info]) => '<p><strong>' + esc(name.toUpperCase()) + '</strong> · ' + esc(info.status || 'unknown') + ' · ' + (info.utilization_pct == null ? 'usage unknown' : esc(info.utilization_pct) + '%') + ' · ' + esc(info.evidence_type || 'unknown') + ' · ' + esc(info.observed_at || 'no observation') + '</p>').join('') +
+        Object.entries(quota.providers || {}).map(([name, info]) => '<p><strong>' + esc(name.toUpperCase()) + '</strong> · ' + esc(info.status || 'unknown') + ' · ' + (info.utilization_pct == null ? 'usage unknown' : esc(info.utilization_pct) + '%') + ' · reset ' + esc(info.reset_at || 'unknown') + ' · ' + esc(info.evidence_type || 'unknown') + ' · ' + esc(info.observed_at || 'no observation') + (info.stale ? ' · STALE' : '') + '</p>').join('') +
         '<small>Source: ' + esc(quota.source || 'unknown') + ' · ' + esc(quota.observed_at || 'unknown') + (quota.error ? ' · Error: ' + esc(quota.error) : '') + '</small>';
       document.getElementById('header-meta').textContent =
         'Checked: ' + data.checked_at + ' | Overall Health: ' + data.provider_health.status +
