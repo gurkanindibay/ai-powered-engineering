@@ -41,6 +41,7 @@ import '../design_system/sp_tone.dart';
 import '../design_system/sp_guidance_card.dart';
 import 'advance_exit_settlement_fields.dart';
 import 'sale_clearance_panel.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 part 'owners_residents_unit_card.dart';
 part 'owners_residents_unit_workspace.dart';
@@ -254,7 +255,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
               testId('module_add_new_resident_btn', ElevatedButton.icon(
                 key: const Key('module_add_new_resident_btn'),
                 onPressed: () => _openAddResident(context),
-                icon: const Icon(Icons.person_add_alt_1, size: 18),
+                icon: const Icon(SpIcons.personAdd, size: 18),
                 label: const Text('Yeni Sakin Ekle'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryFill,
@@ -288,7 +289,7 @@ class _OwnersResidentsModulePageState extends State<OwnersResidentsModulePage> w
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
                             tooltip: 'Aramayı temizle',
-                            icon: const Icon(Icons.clear, size: 18),
+                            icon: const Icon(SpIcons.close, size: 18),
                             onPressed: () {
                               _searchController.value.clear();
                               setState(() {});

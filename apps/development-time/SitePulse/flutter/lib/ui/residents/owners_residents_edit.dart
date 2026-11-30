@@ -74,7 +74,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                           Row(
                             children: [
                               const Icon(
-                                Icons.key,
+                                SpIcons.accessKey,
                                 size: 16,
                                 color: AppColors.accentCyan,
                               ),
@@ -120,7 +120,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                         Row(
                           children: [
                             const Icon(
-                              Icons.vpn_key_outlined,
+                              SpIcons.accessKey,
                               size: 16,
                               color: AppColors.accentGreen,
                             ),
@@ -165,7 +165,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                           color: AppColors.card(ctx),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppColors.accentPurple.withOpacity(0.35),
+                            color: AppColors.accentPurple.withValues(alpha: 0.35),
                           ),
                         ),
                         child: Column(
@@ -201,7 +201,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                                       setDlgState(() {});
                                     },
                                     icon: const Icon(
-                                      Icons.person_add_alt,
+                                      SpIcons.personAdd,
                                       size: 12,
                                     ),
                                     label: const Text(
@@ -238,7 +238,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
                                       color: AppColors.border(ctx)
-                                          .withOpacity(0.5),
+                                          .withValues(alpha: 0.5),
                                     ),
                                   ),
                                   child: Row(
@@ -278,7 +278,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                                       ),
                                       IconButton(
                                         icon: const Icon(
-                                          Icons.edit_outlined,
+                                          SpIcons.edit,
                                           size: 14,
                                           color: AppColors.accentCyan,
                                         ),
@@ -296,7 +296,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                                       const SizedBox(width: 6),
                                       IconButton(
                                         icon: const Icon(
-                                          Icons.close,
+                                          SpIcons.close,
                                           size: 14,
                                           color: AppColors.accentRed,
                                         ),

@@ -21,6 +21,7 @@ import '../design_system/sp_status_badge.dart';
 import '../design_system/sp_tone.dart';
 import '../design_system/sp_money_field.dart';
 import '../design_system/sp_semantics.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 class PaymentTrackingPage extends StatefulWidget {
   final DashboardController controller;
   final String? initialUnitId;
@@ -399,13 +400,13 @@ class PaymentTrackingPage extends StatefulWidget {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.indigo.withOpacity(0.1),
+                      color: Colors.indigo.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.indigo.withOpacity(0.3)),
+                      border: Border.all(color: Colors.indigo.withValues(alpha: 0.3)),
                     ),
                     child: const Row(
                       children: [
-                        Icon(Icons.info_outline, color: Colors.indigo, size: 20),
+                        Icon(SpIcons.info, color: Colors.indigo, size: 20),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -534,10 +535,10 @@ class PaymentTrackingPage extends StatefulWidget {
                 decoration: BoxDecoration(
                   color: AppColors.surface(ctx),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.08),
+                      color: Colors.black.withValues(alpha: 0.08),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -566,7 +567,7 @@ class PaymentTrackingPage extends StatefulWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.15),
+                            color: AppColors.primary.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: testId('receipt_number', Text(
@@ -580,7 +581,7 @@ class PaymentTrackingPage extends StatefulWidget {
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.08),
+                        color: AppColors.primary.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
@@ -618,9 +619,9 @@ class PaymentTrackingPage extends StatefulWidget {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.purple.withOpacity(0.1),
+                          color: Colors.purple.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Colors.purple.withOpacity(0.4)),
+                          border: Border.all(color: Colors.purple.withValues(alpha: 0.4)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -880,14 +881,14 @@ class _PaymentTrackingPageState extends State<PaymentTrackingPage>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            AppColors.primary.withOpacity(0.12),
+            AppColors.primary.withValues(alpha: 0.12),
             AppColors.surface(context),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -897,7 +898,7 @@ class _PaymentTrackingPageState extends State<PaymentTrackingPage>
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.2),
+                  color: AppColors.primary.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Icon(Icons.account_balance, color: AppColors.primary, size: 22),
@@ -930,7 +931,7 @@ class _PaymentTrackingPageState extends State<PaymentTrackingPage>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppColors.accentGreen.withOpacity(0.15),
+                  color: AppColors.accentGreen.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -1063,16 +1064,16 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.accentOrange.withOpacity(0.12),
+              color: AppColors.accentOrange.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.accentOrange.withOpacity(0.4)),
+              border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.4)),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.accentOrange.withOpacity(0.2),
+                    color: AppColors.accentOrange.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(Icons.warning_amber_rounded, color: AppColors.accentOrange, size: 20),
@@ -1177,7 +1178,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
             suffixIcon: _searchController.text.isNotEmpty
                 ? IconButton(
                     tooltip: 'Aramayı temizle',
-                    icon: const Icon(Icons.clear, size: 18),
+                    icon: const Icon(SpIcons.close, size: 18),
                     onPressed: () {
                       _searchController.clear();
                       _loadData();
@@ -1290,7 +1291,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: PaymentTrackingPage.channelColor(entry.paymentChannel).withOpacity(0.15),
+                    color: PaymentTrackingPage.channelColor(entry.paymentChannel).withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
@@ -1361,7 +1362,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(0.1),
+                      color: AppColors.primary.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
@@ -1386,9 +1387,9 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: Colors.purple.withOpacity(0.12),
+                      color: Colors.purple.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Colors.purple.withOpacity(0.4)),
+                      border: Border.all(color: Colors.purple.withValues(alpha: 0.4)),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -1420,7 +1421,7 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.inbox_outlined, size: 48, color: AppColors.textSecondary(context).withOpacity(0.5)),
+            Icon(Icons.inbox_outlined, size: 48, color: AppColors.textSecondary(context).withValues(alpha: 0.5)),
             const SizedBox(height: 12),
             Text(msg, textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSecondary(context))),
           ],
@@ -1591,7 +1592,7 @@ class DebtAgingWidget extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.inbox_outlined, size: 48, color: AppColors.textSecondary(context).withOpacity(0.5)),
+                  Icon(Icons.inbox_outlined, size: 48, color: AppColors.textSecondary(context).withValues(alpha: 0.5)),
                   const SizedBox(height: 12),
                   Text('Sitede vadesi geçmiş veya açık borç bulunmuyor. Tebrikler!', textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSecondary(context))),
                 ],
@@ -1647,7 +1648,7 @@ class DebtAgingWidget extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surface(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.4)),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 import '../components/sp_dialog_pages.dart';
 
@@ -498,7 +499,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
             IconButton(
               tooltip: 'Kalemi sil',
               onPressed: () => setState(() => _lines.removeAt(i).amount.dispose()),
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(SpIcons.delete),
             ),
         ]),
       ]),

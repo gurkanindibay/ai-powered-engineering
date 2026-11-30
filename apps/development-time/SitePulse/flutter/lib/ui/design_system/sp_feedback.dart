@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 import '../../domain/errors/app_exception.dart';
 import '../../l10n/app_strings.dart';
@@ -20,7 +21,7 @@ extension ToastKindStyle on ToastKind {
 
   IconData get icon => switch (this) {
     ToastKind.success => Icons.check_circle_rounded,
-    ToastKind.info => Icons.info_rounded,
+    ToastKind.info => SpIcons.info,
     ToastKind.warning => Icons.warning_rounded,
     ToastKind.error => Icons.error_rounded,
   };

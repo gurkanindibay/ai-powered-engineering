@@ -113,7 +113,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.accentCyan.withOpacity(0.15),
+                            color: AppColors.accentCyan.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -341,7 +341,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: perm.isGranted
-                      ? AppColors.accentGreen.withOpacity(0.3)
+                      ? AppColors.accentGreen.withValues(alpha: 0.3)
                       : AppColors.border(context),
                 ),
               ),
@@ -405,7 +405,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                 ),
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
-                    color: AppColors.accentCyan.withOpacity(0.4),
+                    color: AppColors.accentCyan.withValues(alpha: 0.4),
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
@@ -544,7 +544,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: AppColors.accentRed.withOpacity(0.4)),
+                  side: BorderSide(color: AppColors.accentRed.withValues(alpha: 0.4)),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),

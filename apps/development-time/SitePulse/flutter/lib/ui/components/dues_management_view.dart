@@ -24,6 +24,7 @@ import '../design_system/sp_metric.dart';
 import '../design_system/sp_tone.dart';
 import '../design_system/sp_guidance_card.dart';
 import '../design_system/sp_status_badge.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
 class DuesManagementView extends StatefulWidget {
   final DashboardController controller;
@@ -175,7 +176,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.accentCyan.withOpacity(0.15),
+                      color: AppColors.accentCyan.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(Icons.file_upload_outlined, color: AppColors.accentCyan),
@@ -280,7 +281,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppColors.accentCyan.withOpacity(0.15),
+                        color: AppColors.accentCyan.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.analytics_outlined, color: AppColors.accentCyan, size: 22),
@@ -312,9 +313,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 testId('import_summary_matched', Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.accentGreen.withOpacity(0.08),
+                    color: AppColors.accentGreen.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.accentGreen.withOpacity(0.3)),
+                    border: Border.all(color: AppColors.accentGreen.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -338,9 +339,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 testId('import_summary_unmatched', Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.accentOrange.withOpacity(0.08),
+                    color: AppColors.accentOrange.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.accentOrange.withOpacity(0.3)),
+                    border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -365,9 +366,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.grey.withOpacity(0.08),
+                      color: Colors.grey.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.withOpacity(0.3)),
+                      border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -542,7 +543,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.accentGreen.withOpacity(0.12),
+                      color: AppColors.accentGreen.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Icon(Icons.event_repeat, color: AppColors.accentGreen, size: 22),
@@ -644,14 +645,14 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppColors.accentCyan.withOpacity(0.08),
+                      color: AppColors.accentCyan.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.accentCyan.withOpacity(0.2)),
+                      border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.2)),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.info_outline, color: AppColors.accentCyan, size: 18),
+                        const Icon(SpIcons.info, color: AppColors.accentCyan, size: 18),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -861,13 +862,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.accentOrange.withOpacity(0.12),
+              color: AppColors.accentOrange.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.accentOrange.withOpacity(0.35)),
+              border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.info_outline, color: AppColors.accentOrange, size: 20),
+                const Icon(SpIcons.info, color: AppColors.accentOrange, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1022,7 +1023,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: AppColors.accentGreen.withOpacity(0.15),
+                      color: AppColors.accentGreen.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -1087,9 +1088,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: AppColors.accentOrange.withOpacity(0.12),
+                color: AppColors.accentOrange.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.accentOrange.withOpacity(0.4)),
+                border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.4)),
               ),
               child: Row(
                 children: [
@@ -1204,9 +1205,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.accentCyan.withOpacity(0.08),
+                color: AppColors.accentCyan.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.accentCyan.withOpacity(0.3)),
+                border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [
@@ -1264,7 +1265,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
                       tooltip: 'Aramayı temizle',
-                      icon: const Icon(Icons.clear, size: 16),
+                      icon: const Icon(SpIcons.close, size: 16),
                       onPressed: () {
                         _searchController.clear();
                         setState(() => _searchQuery = '');
@@ -1566,7 +1567,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: flat.isPaid ? AppColors.accentGreen.withOpacity(0.3) : AppColors.accentRed.withOpacity(0.3),
+          color: flat.isPaid ? AppColors.accentGreen.withValues(alpha: 0.3) : AppColors.accentRed.withValues(alpha: 0.3),
         ),
       ),
       child: Row(
@@ -1577,7 +1578,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: flat.isPaid ? AppColors.accentGreen.withOpacity(0.15) : AppColors.accentRed.withOpacity(0.15),
+                  color: flat.isPaid ? AppColors.accentGreen.withValues(alpha: 0.15) : AppColors.accentRed.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -1623,7 +1624,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: flat.isPaid ? AppColors.accentGreen.withOpacity(0.15) : AppColors.accentRed.withOpacity(0.15),
+                  color: flat.isPaid ? AppColors.accentGreen.withValues(alpha: 0.15) : AppColors.accentRed.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: testId(
@@ -1655,7 +1656,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     margin: const EdgeInsets.only(bottom: 4),
                     decoration: BoxDecoration(
-                      color: AppColors.accentGreen.withOpacity(0.15),
+                      color: AppColors.accentGreen.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
@@ -1724,7 +1725,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.info_outline, color: AppColors.accentCyan, size: 20),
+              const Icon(SpIcons.info, color: AppColors.accentCyan, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1779,7 +1780,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.accentOrange.withOpacity(0.5), width: 1.5),
+        border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.5), width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1790,7 +1791,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppColors.accentOrange.withOpacity(0.15),
+                  color: AppColors.accentOrange.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(

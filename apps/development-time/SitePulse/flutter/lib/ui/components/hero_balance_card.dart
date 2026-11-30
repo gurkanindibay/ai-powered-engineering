@@ -8,6 +8,7 @@ import '../design_system/money_formatter.dart';
 import '../design_system/sp_clipboard.dart';
 import '../design_system/sp_status_badge.dart';
 import '../design_system/sp_tone.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 class HeroBalanceCard extends StatelessWidget {
   final DuesLiability dues;
   final String siteName;
@@ -564,7 +565,7 @@ class _IbanRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
-            hasIban ? Icons.account_balance_outlined : Icons.info_outline,
+            hasIban ? Icons.account_balance_outlined : SpIcons.info,
             size: 13,
             color: AppColors.textSecondary(ctx),
           ),

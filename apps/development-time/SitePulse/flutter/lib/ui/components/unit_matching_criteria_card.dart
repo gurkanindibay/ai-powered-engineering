@@ -10,6 +10,7 @@ import '../design_system/sp_feedback.dart';
 import 'sp_dialog_pages.dart';
 import '../design_system/sp_clipboard.dart';
 import '../design_system/sp_semantics.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 /// Card component allowing homeowners to see their automated payment
 /// matching criteria (Virtual IBAN, registered sender IBANs, payer names, and description format)
 /// and modify them at will.
@@ -57,7 +58,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: AppColors.accentCyan.withOpacity(0.15),
+                          color: AppColors.accentCyan.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: const Icon(Icons.account_balance, color: AppColors.accentCyan, size: 20),
@@ -250,8 +251,8 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                         runSpacing: 8,
                         children: names.map((name) {
                           return Chip(
-                            backgroundColor: AppColors.accentGreen.withOpacity(0.12),
-                            side: BorderSide(color: AppColors.accentGreen.withOpacity(0.3)),
+                            backgroundColor: AppColors.accentGreen.withValues(alpha: 0.12),
+                            side: BorderSide(color: AppColors.accentGreen.withValues(alpha: 0.3)),
                             label: Text(
                               name,
                               style: TextStyle(
@@ -260,7 +261,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            deleteIcon: const Icon(Icons.close, size: 14, color: AppColors.accentGreen),
+                            deleteIcon: const Icon(SpIcons.close, size: 14, color: AppColors.accentGreen),
                             onDeleted: () {
                               setDialogState(() {
                                 names.remove(name);
@@ -412,7 +413,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.accentCyan.withOpacity(0.12),
+                      color: AppColors.accentCyan.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(Icons.tune, color: AppColors.accentCyan, size: 20),
@@ -443,9 +444,9 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.accentGreen.withOpacity(0.12),
+                  color: AppColors.accentGreen.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.accentGreen.withOpacity(0.3)),
+                  border: Border.all(color: AppColors.accentGreen.withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -469,7 +470,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
             decoration: BoxDecoration(
               color: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.accentCyan.withOpacity(0.35)),
+              border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.35)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -492,7 +493,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppColors.accentCyan.withOpacity(0.15),
+                        color: AppColors.accentCyan.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -571,7 +572,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.info_outline, size: 16, color: AppColors.textSecondary(context)),
+                  Icon(SpIcons.info, size: 16, color: AppColors.textSecondary(context)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -620,7 +621,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                       ),
                     ),
                     if (_canEditPaymentProfile) IconButton(
-                      icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.accentRed),
+                      icon: const Icon(SpIcons.delete, size: 16, color: AppColors.accentRed),
                       tooltip: 'IBAN\'ı Kaldır',
                       onPressed: () => _confirmDeleteIban(context, ibanItem),
                     ),
@@ -648,7 +649,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                 ])),
               if (_canEditPaymentProfile) testId('btn_edit_payer_names', TextButton.icon(
                 onPressed: () => _showEditPayerNamesDialog(context, criteria.registeredPayerNames),
-                icon: const Icon(Icons.edit, size: 13, color: AppColors.accentGreen),
+                icon: const Icon(SpIcons.edit, size: 13, color: AppColors.accentGreen),
                 label: Text(
                   'Düzenle',
                   style: TextStyle(fontSize: 12, color: AppColors.successText(context), fontWeight: FontWeight.bold),
@@ -662,8 +663,8 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
             runSpacing: AppSpacing.sm,
             children: criteria.registeredPayerNames.map((name) {
               return Chip(
-                backgroundColor: AppColors.accentGreen.withOpacity(0.08),
-                side: BorderSide(color: AppColors.accentGreen.withOpacity(0.25)),
+                backgroundColor: AppColors.accentGreen.withValues(alpha: 0.08),
+                side: BorderSide(color: AppColors.accentGreen.withValues(alpha: 0.25)),
                 labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                 label: Text(
                   name,
@@ -680,11 +681,11 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF131D2E) : const Color(0xFFEFF6FF),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.blue.withOpacity(0.25)),
+              border: Border.all(color: Colors.blue.withValues(alpha: 0.25)),
             ),
             child: Row(
               children: [
-                const Icon(Icons.info_outline, color: Colors.blueAccent, size: 18),
+                const Icon(SpIcons.info, color: Colors.blueAccent, size: 18),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -707,7 +708,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.blueAccent.withOpacity(0.15),
+                      color: Colors.blueAccent.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Row(

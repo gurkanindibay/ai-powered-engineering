@@ -51,7 +51,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
       icon: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: AppColors.accentCyan.withOpacity(0.15),
+          color: AppColors.accentCyan.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Icon(Icons.apartment, color: AppColors.accentCyan, size: 20),
@@ -198,8 +198,8 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: isExactAmount
-                            ? AppColors.accentGreen.withOpacity(0.15)
-                            : AppColors.accentCyan.withOpacity(0.15),
+                            ? AppColors.accentGreen.withValues(alpha: 0.15)
+                            : AppColors.accentCyan.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
@@ -245,7 +245,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: AppColors.accentGreen.withOpacity(0.15),
+                                color: AppColors.accentGreen.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -307,7 +307,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: AppColors.accentCyan.withOpacity(0.15),
+                              color: AppColors.accentCyan.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(Icons.verified_user_outlined, color: AppColors.accentCyan, size: 24),
@@ -384,9 +384,9 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppColors.accentGreen.withOpacity(0.08),
+                          color: AppColors.accentGreen.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.accentGreen.withOpacity(0.3)),
+                          border: Border.all(color: AppColors.accentGreen.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -426,12 +426,12 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           decoration: BoxDecoration(
                             color: rememberIban
-                                ? AppColors.accentCyan.withOpacity(0.08)
+                                ? AppColors.accentCyan.withValues(alpha: 0.08)
                                 : AppColors.surface(dialogCtx),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: rememberIban
-                                  ? AppColors.accentCyan.withOpacity(0.35)
+                                  ? AppColors.accentCyan.withValues(alpha: 0.35)
                                   : AppColors.border(dialogCtx),
                             ),
                           ),

@@ -15,6 +15,7 @@ import '../design_system/sp_money_field.dart';
 import '../../domain/models/payments_phase2_models.dart';
 import '../payments/card_payment_panel.dart';
 import '../design_system/sp_semantics.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
 enum CheckoutPaymentMethod {
   card,
   virtualIban,
@@ -295,7 +296,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
               suffixIcon: _amountCtrl.text.isNotEmpty
                   ? IconButton(
                       tooltip: 'Tutarı temizle',
-                      icon: const Icon(Icons.clear, size: 16),
+                      icon: const Icon(SpIcons.close, size: 16),
                       onPressed: () {
                         _amountCtrl.text = '';
                       },
@@ -420,7 +421,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.info_outline, size: 16, color: Colors.orange),
+              const Icon(SpIcons.info, size: 16, color: Colors.orange),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -661,7 +662,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.info_outline, size: 16, color: AppColors.accentCyan),
+              const Icon(SpIcons.info, size: 16, color: AppColors.accentCyan),
               const SizedBox(width: 8),
               Expanded(
                 child: testId('checkout_fast_note', Text(

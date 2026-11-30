@@ -108,7 +108,7 @@ class ManagerCockpitView extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: isDark ? Colors.black.withOpacity(0.3) : Colors.black.withOpacity(0.04),
+                color: isDark ? Colors.black.withValues(alpha: 0.3) : Colors.black.withValues(alpha: 0.04),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -147,7 +147,7 @@ class ManagerCockpitView extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.04),
+                        color: isDark ? Colors.white.withValues(alpha: 0.06) : Colors.black.withValues(alpha: 0.04),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
@@ -176,8 +176,8 @@ class ManagerCockpitView extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: summary.totalExpected == Decimal.zero && summary.totalAdvanceBalance > Decimal.zero
-                          ? AppColors.accentCyan.withOpacity(0.15)
-                          : AppColors.accentGreen.withOpacity(0.15),
+                          ? AppColors.accentCyan.withValues(alpha: 0.15)
+                          : AppColors.accentGreen.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: testId('cockpit_collection_badge', Text(
@@ -223,9 +223,9 @@ class ManagerCockpitView extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: AppColors.accentCyan.withOpacity(0.15),
+                        color: AppColors.accentCyan.withValues(alpha: 0.15),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.accentCyan.withOpacity(0.3)),
+                        border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -305,9 +305,9 @@ class ManagerCockpitView extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: AppColors.accentCyan.withOpacity(0.12),
+                      color: AppColors.accentCyan.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.accentCyan.withOpacity(0.35)),
+                      border: Border.all(color: AppColors.accentCyan.withValues(alpha: 0.35)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -344,16 +344,16 @@ class ManagerCockpitView extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: AppColors.accentOrange.withOpacity(0.12),
+                color: AppColors.accentOrange.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.accentOrange.withOpacity(0.4)),
+                border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.4)),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: AppColors.accentOrange.withOpacity(0.2),
+                      color: AppColors.accentOrange.withValues(alpha: 0.2),
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(Icons.sync_problem, color: AppColors.accentOrange, size: 20),
