@@ -936,7 +936,7 @@ report on, such as Rust or Flutter unit tests, or were skipped. They count as au
 <div id="tip" role="status" hidden></div>
 </main>
 <script>const DATA={data};
-{JS}</script>
+{JS}{EVIDENCE_FILTER_JS}</script>
 </body></html>
 """
 
@@ -1126,6 +1126,10 @@ function draw(){
     {key:'stories_with_scenarios',label:'With acceptance scenarios',color:'--s2'}]);
   runChart('chart-runs','legend-runs',DATA.runs)}
 draw();matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);
+"""
+
+# Search, status filter and expand-all of an evidence browser; shared with the engineering harness pages.
+EVIDENCE_FILTER_JS = r"""
 (function(){
   const section=document.getElementById('named-evidence');if(!section)return;
   const input=document.getElementById('ne-filter'),countEl=document.getElementById('ne-count'),
