@@ -119,6 +119,12 @@ fails the `selection-page` rule.
   "Kopyala" pill. It shows an empty label when the IBAN is empty.
 - A raw `Clipboard.setData(` fails the `clipboard` rule.
 
+### Amount digits: `SpTypography.tabularFigures` (`ui/design_system/sp_typography.dart`)
+`AppTheme` enables tabular figures on every text style, so a `Text` showing `formatTry(amount)`
+needs nothing extra, even with an inline `TextStyle`. Add `fontFeatures: SpTypography.tabularFigures`
+only to a style that does not inherit from the theme (`inherit: false`, a bare `RichText`, a
+`TextPainter`, or a new component-theme style). The UX audit requires `nonTabularMoney == 0`.
+
 ### Feedback: `SpToast`, `spSnackBar(kind:)` (`ui/design_system/sp_feedback.dart`)
 New code calls `SpToast.success/info/warning/error(context, message)` or `spSnackBar(kind: ...)`.
 Prefer `SpToast`: it replaces the toast on screen, so a persistent error never blocks the next

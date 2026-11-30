@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../design_system/sp_typography.dart';
+
 /// Colour tokens.
 ///
 /// Two tiers exist for every status colour:
@@ -237,20 +239,28 @@ class StatusColors extends ThemeExtension<StatusColors> {
 class AppTheme {
   /// Type scale: Amount 32/700 · Title 20/600 · Subtitle 16/600 · Body 14/400 · Label 12/500.
   /// 12 px is the floor for any text in the app.
+  /// Every style uses [SpTypography.tabularFigures], so amounts line up in
+  /// columns. A `Text` with its own inline style inherits the setting.
   static TextTheme textTheme(Color primary, Color secondary) {
+    TextStyle style(double size, FontWeight weight, [Color? color, double? height]) => TextStyle(
+          fontSize: size,
+          fontWeight: weight,
+          color: color,
+          height: height,
+          fontFeatures: SpTypography.tabularFigures,
+        );
     return TextTheme(
-      displaySmall: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: primary, height: 1.15,
-          fontFeatures: const [FontFeature.tabularFigures()]),
-      headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: primary),
-      titleLarge: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: primary),
-      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: primary),
-      titleSmall: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: primary),
-      bodyLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: primary),
-      bodyMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: primary),
-      bodySmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: secondary),
-      labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-      labelMedium: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: secondary),
-      labelSmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: secondary),
+      displaySmall: style(32, FontWeight.w700, primary, 1.15),
+      headlineSmall: style(24, FontWeight.w700, primary),
+      titleLarge: style(20, FontWeight.w600, primary),
+      titleMedium: style(16, FontWeight.w600, primary),
+      titleSmall: style(14, FontWeight.w600, primary),
+      bodyLarge: style(16, FontWeight.w400, primary),
+      bodyMedium: style(14, FontWeight.w400, primary),
+      bodySmall: style(12, FontWeight.w400, secondary),
+      labelLarge: style(14, FontWeight.w600),
+      labelMedium: style(12, FontWeight.w500, secondary),
+      labelSmall: style(12, FontWeight.w500, secondary),
     );
   }
 
@@ -305,14 +315,14 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
-        helperStyle: TextStyle(fontSize: 12, color: textSecondary),
-        errorStyle: TextStyle(fontSize: 12, color: status.danger),
+        helperStyle: TextStyle(fontSize: 12, color: textSecondary, fontFeatures: SpTypography.tabularFigures),
+        errorStyle: TextStyle(fontSize: 12, color: status.danger, fontFeatures: SpTypography.tabularFigures),
         errorMaxLines: 3,
       ),
       snackBarTheme: const SnackBarThemeData(
-        contentTextStyle: TextStyle(fontSize: 14, color: AppColors.onFill),
+        contentTextStyle: TextStyle(fontSize: 14, color: AppColors.onFill, fontFeatures: SpTypography.tabularFigures),
       ),
-      tooltipTheme: const TooltipThemeData(textStyle: TextStyle(fontSize: 12, color: Colors.white)),
+      tooltipTheme: const TooltipThemeData(textStyle: TextStyle(fontSize: 12, color: Colors.white, fontFeatures: SpTypography.tabularFigures)),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surface,
         selectedLabelTextStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textPrimary),

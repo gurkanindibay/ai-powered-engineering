@@ -76,6 +76,7 @@ void _assertRatchet(UxScreenAuditResult result) {
   expect(result.exceptionCount, 0, reason: result.toPrettyJson());
   expect(result.fontFloorViolationCount, 0, reason: result.toPrettyJson());
   expect(result.unlabeledTapTargetCount, 0, reason: result.toPrettyJson());
+  expect(result.nonTabularMoneyCount, 0, reason: result.toPrettyJson());
   expect(
     result.overflowCount,
     lessThanOrEqualTo(cap.overflows),
@@ -172,7 +173,8 @@ void main() {
           body: Column(
             children: [
               Text('Tiny caption', style: TextStyle(fontSize: 10)),
-              Text('₺1.423,33', style: TextStyle(fontSize: 16)),
+              // The theme enables tabular figures, so a violation has to drop them.
+              Text('₺1.423,33', style: TextStyle(fontSize: 16, fontFeatures: [])),
             ],
           ),
         ),

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/design_system/sp_typography.dart';
 import 'package:sitepulse/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/theme/app_theme.dart';
@@ -147,6 +148,32 @@ void main() {
         }
         expect(t.bodyMedium?.fontSize, 14);
         expect(t.displaySmall?.fontFeatures, contains(const FontFeature.tabularFigures()));
+      }
+    });
+  });
+
+  group('Money digits (UX-08)', () {
+    test('every theme text style uses tabular figures', () {
+      final theme = AppTheme.textTheme(Colors.black, Colors.grey);
+      final styles = [
+        theme.displaySmall, theme.headlineSmall, theme.titleLarge, theme.titleMedium,
+        theme.titleSmall, theme.bodyLarge, theme.bodyMedium, theme.bodySmall,
+        theme.labelLarge, theme.labelMedium, theme.labelSmall,
+      ];
+      for (final style in styles) {
+        expect(style!.fontFeatures, SpTypography.tabularFigures);
+      }
+    });
+
+    test('component styles that can show amounts use tabular figures', () {
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final styles = [
+          theme.inputDecorationTheme.helperStyle, theme.inputDecorationTheme.errorStyle,
+          theme.snackBarTheme.contentTextStyle, theme.tooltipTheme.textStyle,
+        ];
+        for (final style in styles) {
+          expect(style!.fontFeatures, SpTypography.tabularFigures);
+        }
       }
     });
   });
