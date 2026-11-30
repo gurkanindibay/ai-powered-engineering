@@ -94,7 +94,7 @@ class ConsoleServiceTests(unittest.TestCase):
             overview = self.service.cockpit_overview()
         probe.assert_not_called()
         quota = overview["sections"]["provider_quota"]
-        self.assertIsNone(quota["error"])
+        self.assertEqual(quota["error"], "token ledger is missing")
         self.assertEqual(quota["providers"]["claude"]["status"], "UNKNOWN")
         self.assertIsNone(quota["providers"]["claude"]["utilization_pct"])
         self.assertEqual(quota["providers"]["claude"]["evidence_type"], "none")
@@ -105,7 +105,7 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(dispatch_health["deepseek_overflow"]["budget_usd"], "25.00")
 
     def test_overview_sections_fail_independently(self) -> None:
-        with self.assertLogs("scripts.harness_console.queries", level="ERROR"), patch.object(
+        with self.assertLogs("scripts.harness_console.overview", level="ERROR"), patch.object(
             self.service, "_attention_section", side_effect=RuntimeError("board unavailable")
         ):
             overview = self.service.cockpit_overview()
@@ -125,7 +125,7 @@ class ConsoleServiceTests(unittest.TestCase):
         review = self.service.cockpit_overview()["sections"]["review_dispatch"]
         self.assertEqual(review["listener"]["state"], "dormant")
         self.assertEqual(review["listener"]["reason"], "stopped_inactive")
-        self.assertEqual(review["rounds"][0]["status"], "parked_awaiting_quota")
+        self.assertIn("idle timeout", review["listener"]["explanation"])
 
     def test_overview_marks_expired_cached_probe_evidence_stale(self) -> None:
         (self.env.local_root / "probe_cache.json").write_text(
@@ -148,13 +148,14 @@ class ConsoleServiceTests(unittest.TestCase):
             )
         finally:
             ledger.close()
-        recent = datetime.now(timezone.utc).isoformat()
+        older = "1999-01-01T00:00:00Z"
         (self.env.local_root / "probe_cache.json").write_text(
-            json.dumps({"providers": {"claude": {"status": "HEALTHY", "observed_at": recent}}}),
+            json.dumps({"providers": {"claude": {"status": "HEALTHY", "observed_at": older}}}),
             encoding="utf-8",
         )
         provider = self.service.cockpit_overview()["sections"]["provider_quota"]["providers"]["claude"]
-        self.assertEqual(provider["evidence_type"], "manual_status")
+        self.assertEqual(provider["evidence_type"], "manual_snapshot")
+        self.assertEqual(provider["evidence_source"], "manual_status")
         self.assertEqual(provider["observed_at"], "2000-01-01T00:00:00+00:00")
         self.assertTrue(provider["stale"])
 
