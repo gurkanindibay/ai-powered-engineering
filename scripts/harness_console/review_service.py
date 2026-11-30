@@ -135,7 +135,6 @@ class ReviewServiceManager:
             sys.executable,
             str(self.repo_root / "scripts" / "harness_coordinator.py"),
             "review-serve",
-            "--repo", str(self.repo_root),
             "--state-root", str(self.local_root),
             "--source", "local",
             "--activate",
