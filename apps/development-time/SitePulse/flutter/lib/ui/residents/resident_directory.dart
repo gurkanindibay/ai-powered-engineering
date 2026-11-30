@@ -161,25 +161,30 @@ class ResidentSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              ExcludeSemantics(
-                child: Icon(Icons.analytics_outlined, size: dense ? 16 : 18, color: SpTone.info.accent(context)),
-              ),
-              SizedBox(width: dense ? 6 : AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  AppStrings.residentSummaryTitle,
-                  style: text.labelMedium?.copyWith(
-                    color: AppColors.textPrimary(context),
-                    fontSize: dense ? 12 : 13,
-                    fontWeight: FontWeight.bold,
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final title = Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(Icons.analytics_outlined,
+                        size: dense ? 16 : 18,
+                        color: SpTone.info.accent(context)),
                   ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Container(
+                  SizedBox(width: dense ? 6 : AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      AppStrings.residentSummaryTitle,
+                      style: text.labelMedium?.copyWith(
+                        color: AppColors.textPrimary(context),
+                        fontSize: dense ? 12 : 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              );
+              final occupancy = Container(
                 padding: dense
                     ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
                     : const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 3),
@@ -191,8 +196,22 @@ class ResidentSummary extends StatelessWidget {
                   'Doluluk: %${stats.occupancyRate}',
                   style: text.labelMedium?.copyWith(color: SpTone.success.foreground(context), fontWeight: FontWeight.bold),
                 ),
-              ),
-            ],
+              );
+              final stacked = constraints.maxWidth < 520 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.3;
+              return stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [title, const SizedBox(height: AppSpacing.xs), occupancy],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(child: title),
+                        const SizedBox(width: AppSpacing.sm),
+                        occupancy,
+                      ],
+                    );
+            },
           ),
           SizedBox(height: dense ? AppSpacing.sm : AppSpacing.md + 2),
           Row(

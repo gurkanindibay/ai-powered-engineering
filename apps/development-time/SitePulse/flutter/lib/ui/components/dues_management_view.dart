@@ -1013,13 +1013,15 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                runAlignment: WrapAlignment.spaceBetween,
+                runSpacing: AppSpacing.xs,
                 children: [
-                  Flexible(child: Text(
+                  Text(
                     '$selectedMonth Tahsilat Performansı',
                     style: TextStyle(color: AppColors.textSecondary(context), fontSize: 13, fontWeight: FontWeight.w500),
-                  )),
+                  ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
@@ -1574,10 +1576,12 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           color: flat.isPaid ? AppColors.accentGreen.withValues(alpha: 0.3) : AppColors.accentRed.withValues(alpha: 0.3),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runAlignment: WrapAlignment.spaceBetween,
+        runSpacing: AppSpacing.xs,
         children: [
-          Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
               Container(
                 width: 38,
                 height: 38,
@@ -1612,7 +1616,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                   ),
                 ],
               ),
-            ])),
+            ]),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -1663,8 +1667,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                       color: AppColors.accentGreen.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.xs,
                       children: [
                         Icon(Icons.add, size: 12, color: AppColors.accentGreen),
                         SizedBox(width: 2),
@@ -1692,8 +1697,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     ),
                   );
                 },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.xs,
                   children: [
                     Icon(Icons.person_search, size: 12, color: AppColors.accentCyan),
                     SizedBox(width: 2),

@@ -101,7 +101,10 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                 ),
                 if (txn.senderName != null) ...[
                   const SizedBox(height: 4),
-                  Row(
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Icon(Icons.person_outline, size: 14, color: AppColors.accentCyan),
                       const SizedBox(width: 4),
@@ -211,7 +214,10 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                         size: 20,
                       ),
                     ),
-                    title: Row(
+                    title: Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           flat.flatDesc,
