@@ -268,6 +268,8 @@ class TestLiveProbe(unittest.TestCase):
         self.assertEqual(parse_reset_at("resets at 2026-12-01T10:00:00Z", now), "2026-12-01T10:00:00+00:00")
         self.assertIsNone(parse_reset_at("resets Nov 30, 1am", now))
         self.assertIsNone(parse_reset_at("quota reached", now))
+        self.assertIsNone(parse_reset_at("try again in 2 more minutes later", now))
+        self.assertEqual(parse_reset_at("Resets in 5 minutes", now), "2026-11-30T20:05:00+00:00")
 
     def test_quota_probe_records_the_reset_and_the_merge_keeps_it(self):
         def runner(argv, timeout):
