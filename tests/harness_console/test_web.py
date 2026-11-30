@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import unittest
 import urllib.error
@@ -64,6 +65,22 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"Harness Control Console", body)
         self.assertIn(b"Service status &amp; controls", body)
+        html = body.decode("utf-8")
+        self.assertIn('id="status-bar"', html)
+        self.assertIn('id="pause-toggle"', html)
+        tabs = re.findall(r'data-tab="(\w+)"', html)
+        self.assertEqual(tabs, ["overview", "reviews", "providers", "policies", "activity"])
+        for panel in tabs:
+            self.assertEqual(html.count(f'data-panel="{panel}"'), 1)
+        self.assertLess(html.index('id="attention-body"'), html.index('id="board-body"'))
+        self.assertEqual(html.count('id="receipts-body"'), 1)
+        self.assertIn('id="detail-drawer"', html)
+        for control in ("detail-takeover", "detail-kill", "detail-approve", "detail-handover", "detail-steer"):
+            self.assertIn(f'id="{control}"', html)
+        for removed in ("ctl-issue", "ctl-run", "Operator Intervention", "Gate Tier", "IDE Pickup Queue", "Coordinator log stream", "Correlated Tokens"):
+            self.assertNotIn(removed, html)
+        self.assertIn("Require human approval for risk level", html)
+        self.assertIn("Waiting for an IDE session", html)
 
         status, _, body = self._request("/healthz")
         self.assertEqual(status, 200)
@@ -93,6 +110,31 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertIn(b"event: log\n", body)
         self.assertIn(b"event: status\n", body)
         self.assertNotIn(b"SECRET_SHOULD_BE_REDACTED", body)
+
+    def test_attention_anchors_resolve_to_the_tab_holding_them(self) -> None:
+        _, _, body = self._request("/")
+        html = body.decode("utf-8")
+        rules = re.findall(r"startsWith\('([\w-]+)'\)\) return '(\w+)'", html)
+
+        def tab_for(anchor: str) -> str:
+            return next((tab for prefix, tab in rules if anchor.startswith(prefix)), "overview")
+
+        def tab_holding(container: str) -> str:
+            at = html.index(f'id="{container}"')
+            return re.findall(r'data-panel="(\w+)"', html[:at])[-1]
+
+        # Every anchor `_attention_section` emits, with the element that holds it.
+        anchors = {
+            "pool-codex": "quota-body",
+            "review-pr-12": "review-body",
+            "review-service": "review-body",
+            "pickup-h1": "pickups-body",
+            "issue-550": "board-body",
+            "board-body": "board-body",
+        }
+        for anchor, container in anchors.items():
+            self.assertEqual(tab_for(anchor), tab_holding(container), anchor)
+        self.assertEqual(html.count("Go fix it"), 0)
 
     def test_services_status_and_lifecycle_action_routes(self) -> None:
         status, _, body = self._request("/api/services")
