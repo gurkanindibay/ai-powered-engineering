@@ -404,15 +404,15 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
     if console_alive:
         if existing.get("host") != args.host or existing.get("port") != args.port:
             raise StackError(
-                f"harness-console is already running at {existing.get('url')}; run `down` before changing host/port"
+                f"harness-console is already running at {existing.get('url')}; run `down --service console` before changing host/port"
             )
         healthy, health_detail = _probe_healthz(url, timeout=1.0)
         if not healthy:
             raise StackRuntimeError(
                 f"harness-console (pid={existing_console.get('pid')}) is running at {url} "
-                f"but /healthz failed ({health_detail}); run `down` before restarting"
+                f"but /healthz failed ({health_detail}); restart the console service"
             )
-        if coord_alive:
+        if coord_alive and args.service == "all":
             if args.open:
                 webbrowser.open(url)
             return {
@@ -448,7 +448,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
     try:
         if console_alive:
             console_entry = dict(existing_console)
-        else:
+        elif args.service in ("all", "console"):
             console_cmd = (
                 specs.console_cmd(repo_root, args)
                 if specs.console_cmd
@@ -463,10 +463,12 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
                 "log": str(console_log),
                 "command": console_cmd,
             }
+        else:
+            console_entry = dict(existing_console) if existing_console else None
 
         if coord_alive:
             coord_entry = dict(existing_coord)
-        else:
+        elif args.service in ("all", "coordinator"):
             coord_cmd = (
                 specs.coordinator_cmd(repo_root, args)
                 if specs.coordinator_cmd
@@ -487,6 +489,8 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
                 "log": str(coordinator_log),
                 "command": coord_cmd,
             }
+        else:
+            coord_entry = dict(existing_coord) if existing_coord else None
 
         state_payload: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
@@ -497,10 +501,10 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
             "repo_root": str(repo_root),
             "state_root": str(state_root),
             "services": {
-                "console": console_entry,
-                "coordinator": coord_entry,
+                **({"console": console_entry} if console_entry else {}),
+                **({"coordinator": coord_entry} if coord_entry else {}),
             },
-            "last_ingest": ingest_result,
+            "last_ingest": ingest_result or existing.get("last_ingest"),
         }
         try:
             _write_private_json(state_path, state_payload)
@@ -514,6 +518,24 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
     if args.open:
         webbrowser.open(url)
 
+    service_summary: dict[str, Any] = {}
+    if console_entry:
+        console_running, console_reason = _service_alive(console_entry)
+        console_healthy, health_reason = _probe_healthz(url, timeout=1.0) if console_running else (False, console_reason)
+        service_summary["console"] = {
+            **console_entry,
+            "alive": console_running,
+            "healthy": console_healthy,
+            "reason": "ok" if console_healthy else health_reason,
+        }
+    if coord_entry:
+        coordinator_running, coordinator_reason = _service_alive(coord_entry)
+        service_summary["coordinator"] = {
+            **coord_entry,
+            "alive": coordinator_running,
+            "reason": coordinator_reason,
+        }
+
     return {
         "ok": True,
         "already_running": False,
@@ -521,10 +543,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
         "state_path": str(state_path),
         "mcp_command": f"python3 {repo_root / 'scripts' / 'harness_mcp.py'}",
         "last_ingest": ingest_result,
-        "services": {
-            "console": {**console_entry, "alive": True, "healthy": True},
-            "coordinator": {**coord_entry, "alive": True},
-        },
+        "services": service_summary,
     }
 
 
@@ -543,26 +562,57 @@ def run_down(args: argparse.Namespace) -> dict[str, Any]:
         }
 
     services = state.get("services") if isinstance(state.get("services"), dict) else {}
+    selected = ("coordinator", "console") if args.service == "all" else (args.service,)
     results: dict[str, Any] = {}
+    updated_services = dict(services)
     all_stopped = True
-    for name in ("coordinator", "console"):
-        res = _terminate_entry(services.get(name), timeout=args.timeout)
-        results[name] = res
-        if not res.get("stopped"):
+    for name in selected:
+        result = _terminate_entry(services.get(name), timeout=args.timeout)
+        results[name] = result
+        entry = updated_services.get(name)
+        if result.get("stopped"):
+            if isinstance(entry, dict):
+                updated_services[name] = {**entry, "stopped": True}
+        else:
             all_stopped = False
 
-    if all_stopped:
+    if args.service == "all" and all_stopped:
         try:
             state_path.unlink()
         except FileNotFoundError:
             pass
+    else:
+        state["services"] = updated_services
+        _write_private_json(state_path, state)
 
+    any_running = any(_service_alive(entry)[0] for entry in updated_services.values())
     return {
         "ok": all_stopped,
-        "running": not all_stopped,
+        "running": any_running,
         "state_path": str(state_path),
         "services": results,
     }
+
+
+def run_restart(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> dict[str, Any]:
+    state_root = _resolve_state_root(args)
+    existing = _read_state(state_root / STATE_FILENAME) or {}
+    if args.service in ("all", "console") and existing.get("host"):
+        args.host = existing["host"]
+        args.port = existing.get("port", args.port)
+    down_args = argparse.Namespace(
+        timeout=args.timeout,
+        service=args.service,
+        state_root=args.state_root,
+        repo=args.repo,
+    )
+    stopped = run_down(down_args)
+    if not stopped["ok"]:
+        return {"ok": False, "stopped": stopped, "started": None}
+    args.no_ingest = True
+    args.open = False
+    started = run_up(args, specs=specs)
+    return {"ok": True, "stopped": stopped, "started": started}
 
 
 def run_status(args: argparse.Namespace) -> dict[str, Any]:
@@ -646,14 +696,19 @@ def run_logs(args: argparse.Namespace) -> dict[str, Any]:
 def _format_human(command: str, payload: dict[str, Any]) -> str:
     if command == "up":
         prefix = "Harness stack already running" if payload.get("already_running") else "Harness stack started"
-        c = payload["services"]["console"]
-        k = payload["services"]["coordinator"]
-        lines = [
-            f"{prefix}:",
-            f"  Control Console : {payload['url']} (pid={c.get('pid')}, log={c.get('log')})",
-            f"  Coordinator     : pid={k.get('pid')} (log={k.get('log')})",
-            f"  MCP (stdio)     : {payload['mcp_command']}",
-        ]
+        services = payload.get("services", {})
+        lines = [f"{prefix}:"]
+        c = services.get("console")
+        k = services.get("coordinator")
+        if c and c.get("alive"):
+            lines.append(f"  Control Console : {payload.get('url')} (pid={c.get('pid')}, log={c.get('log')})")
+        elif c:
+            lines.append("  Control Console : stopped")
+        if k and k.get("alive"):
+            lines.append(f"  Coordinator     : pid={k.get('pid')} (log={k.get('log')})")
+        elif k:
+            lines.append("  Coordinator     : stopped")
+        lines.append(f"  MCP (stdio)     : {payload['mcp_command']}")
         ingest = payload.get("last_ingest")
         if isinstance(ingest, dict) and "total_new_events" in ingest:
             lines.append(
@@ -673,8 +728,9 @@ def _format_human(command: str, payload: dict[str, Any]) -> str:
         lines = [f"Harness stack status: {payload['status']}"]
         if payload.get("url"):
             lines.append(f"  Console URL     : {payload['url']}")
-        c = payload["services"]["console"]
-        k = payload["services"]["coordinator"]
+        services = payload["services"]
+        c = services["console"]
+        k = services["coordinator"]
         lines.append(
             f"  console         : alive={c['alive']} healthy={c['healthy']} pid={c.get('pid')} ({c['reason']})"
         )
@@ -706,7 +762,7 @@ def build_parser() -> argparse.ArgumentParser:
         target.add_argument("--repo", help="repository checkout path (default: main checkout)")
         target.add_argument("--json", action="store_true", help="machine-readable JSON output")
 
-    up = sub.add_parser("up", help="ingest token telemetry and start console + coordinator")
+    up = sub.add_parser("up", help="ingest token telemetry and start selected stack service(s)")
     add_common(up)
     up.add_argument("--host", default=DEFAULT_UI_HOST, help=f"loopback host (default: {DEFAULT_UI_HOST})")
     up.add_argument("--port", type=int, default=DEFAULT_UI_PORT, help=f"console port (default: {DEFAULT_UI_PORT})")
@@ -719,10 +775,26 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("--no-ingest", action="store_true", help="skip initial token_tracker ingest")
     up.add_argument("--no-recover", action="store_true", help="skip Layer-3 watchdog in coordinator")
     up.add_argument("--open", action="store_true", help="open Control Console URL in default browser once healthy")
+    up.add_argument("--service", choices=("all", "console", "coordinator"), default="all", help="service(s) to ensure started")
 
     dn = sub.add_parser("down", help="stop running harness stack services")
     add_common(dn)
+    dn.add_argument("--service", choices=("all", "console", "coordinator"), default="all", help="service(s) to stop")
     dn.add_argument("--timeout", type=float, default=DEFAULT_STOP_TIMEOUT_SECONDS, help="SIGTERM grace period seconds")
+
+    restart = sub.add_parser("restart", help="restart one or both harness stack services")
+    add_common(restart)
+    restart.add_argument("--service", choices=("all", "console", "coordinator"), default="all", help="service(s) to restart")
+    restart.add_argument("--timeout", type=float, default=DEFAULT_STOP_TIMEOUT_SECONDS, help="SIGTERM grace period seconds")
+    restart.add_argument("--host", default=DEFAULT_UI_HOST, help=f"loopback host (default: {DEFAULT_UI_HOST})")
+    restart.add_argument("--port", type=int, default=DEFAULT_UI_PORT, help=f"console port (default: {DEFAULT_UI_PORT})")
+    restart.add_argument("--interval", type=float, default=DEFAULT_INTERVAL_SECONDS, help="coordinator poll interval seconds")
+    restart.add_argument("--wait-seconds", type=float, default=DEFAULT_WAIT_SECONDS, help="health check timeout seconds")
+    restart.add_argument("--ledger")
+    restart.add_argument("--t3-db")
+    restart.add_argument("--t3-catalog")
+    restart.add_argument("--offline", action="store_true")
+    restart.add_argument("--no-recover", action="store_true")
 
     st = sub.add_parser("status", help="inspect running stack processes and console /healthz")
     add_common(st)
@@ -743,6 +815,8 @@ def main(argv: list[str] | None = None, *, specs: CommandSpecs | None = None) ->
             payload = run_up(args, specs=specs)
         elif args.command == "down":
             payload = run_down(args)
+        elif args.command == "restart":
+            payload = run_restart(args, specs=specs)
         elif args.command == "status":
             payload = run_status(args)
         elif args.command == "logs":

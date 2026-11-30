@@ -149,7 +149,10 @@ python3 scripts/harness_stack.py up [--open]
 python3 scripts/harness_stack.py status --json
 python3 scripts/harness_stack.py logs --lines 50
 python3 scripts/harness_stack.py down
+python3 scripts/harness_stack.py restart --service coordinator
 ```
+
+The cockpit's **Service status & controls** panel shows the Console, Coordinator and Review Dispatcher states and offers Start, Stop and Restart actions. The stack manager can control Console and Coordinator separately with `--service console` or `--service coordinator`; the Review Dispatcher is managed by the cockpit. Starting or stopping Console from its own page will disconnect the browser. If Console is stopped, restart it from a terminal with `python3 scripts/harness_stack.py up --service console`.
 
 ## Create and run
 

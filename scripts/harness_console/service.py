@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
+import threading
 import time
 from typing import Any, Callable
 import uuid
@@ -40,6 +43,8 @@ from .store import (
     normalize_budget_provider,
     utc_now_iso,
 )
+
+LOGGER = logging.getLogger(__name__)
 
 DEFAULT_QUOTAS_PATH = Path(__file__).resolve().parents[2] / "config" / "provider-quotas.json"
 DEFAULT_REGISTRY_PATH = t3.DEFAULT_REGISTRY
@@ -376,6 +381,121 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
     def review_service_status(self) -> dict[str, Any]:
         return self.review_service.status()
 
+    def services_status(self) -> dict[str, Any]:
+        """Return lifecycle state for the console, coordinator, and review dispatcher."""
+        import argparse
+        from scripts import harness_stack, review_dispatcher
+        from scripts.token_tracker.probe import detection_window_state
+
+        stack = harness_stack.run_status(argparse.Namespace(state_root=str(self.local_root), repo=str(self.repo_root)))
+        stack_services = stack.get("services", {})
+        console = dict(stack_services.get("console", {}))
+        coordinator = dict(stack_services.get("coordinator", {}))
+        # A successful request proves the console is serving even when launched manually.
+        console["managed"] = bool(console.get("alive") and console.get("pid") == os.getpid())
+        if not console.get("alive"):
+            console.update({"alive": True, "healthy": True, "reason": "serving (not tracked by harness_stack)"})
+        console["status"] = "running" if console.get("alive") and console.get("healthy") else "unhealthy"
+        coordinator["managed"] = bool(coordinator.get("alive") or coordinator.get("stopped"))
+        if coordinator.get("alive"):
+            coordinator["status"] = "running"
+        elif coordinator.get("stopped") or not coordinator.get("pid"):
+            coordinator["status"] = "stopped"
+        else:
+            coordinator["status"] = "unknown"
+            coordinator["reason"] = "Process state is not verified; inspect with harness_stack status"
+
+        review = self.review_service.status()
+        detection = detection_window_state(review_dispatcher.default_activity_path(self.local_root))
+        review["managed"] = True
+        review["detection_active"] = bool(detection.get("active"))
+        if detection.get("dormant") and review.get("status") in {"starting", "active"}:
+            review["status"] = "stopping"
+            review["reason"] = "Review detection is deactivated; listener is shutting down"
+        return {
+            "checked_at": utc_now_iso(),
+            "overall": stack.get("status", "unknown"),
+            "services": {
+                "console": console,
+                "coordinator": coordinator,
+                "review_dispatcher": review,
+            },
+        }
+
+    def service_lifecycle_action(self, *, name: str, action: str) -> dict[str, Any]:
+        """Schedule a validated lifecycle action for one harness service."""
+        allowed_names = {"console", "coordinator", "review_dispatcher"}
+        if name not in allowed_names or action not in {"start", "stop", "restart"}:
+            raise ConsoleError("service action requires a known service and start, stop, or restart")
+        if name == "review_dispatcher":
+            return self._review_lifecycle_action(action)
+        status = self.services_status()["services"][name]
+        if not status.get("managed"):
+            raise ConsoleError(f"{name} is not tracked by harness_stack and cannot be controlled from this cockpit")
+
+        command = {"start": "up", "stop": "down", "restart": "restart"}[action]
+        argv = [
+            sys.executable,
+            str(self.repo_root / "scripts" / "harness_stack.py"),
+            command,
+            "--service", name,
+            "--state-root", str(self.local_root),
+            "--repo", str(self.repo_root),
+            "--json",
+        ]
+        if action == "start":
+            argv.append("--no-ingest")
+        log_path = self.local_root / "logs" / f"service-{name}-{action}.log"
+
+        def launch() -> None:
+            try:
+                log_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                with log_path.open("ab") as log:
+                    os.chmod(log_path, 0o600)
+                    subprocess.Popen(
+                        argv,
+                        cwd=self.repo_root,
+                        stdin=subprocess.DEVNULL,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=True,
+                        close_fds=True,
+                    )
+            except OSError:
+                LOGGER.exception("Could not schedule %s service %s", name, action)
+
+        # Give the HTTP response time to reach the browser before stopping or restarting Console.
+        delay = 3.0 if name == "console" and action in {"stop", "restart"} else 0.75
+        timer = threading.Timer(delay, launch)
+        timer.daemon = True
+        timer.start()
+        return {"ok": True, "service": name, "action": action, "status": "scheduled", "log": str(log_path)}
+
+    def _review_lifecycle_action(self, action: str) -> dict[str, Any]:
+        from scripts import review_dispatcher
+
+        if action == "stop":
+            state = review_dispatcher.deactivate_review_flow(self.local_root, reason="cockpit_stop")
+            return {"ok": True, "service": "review_dispatcher", "action": action, "status": "stopping", "detection": state}
+
+        if action == "start":
+            return self.activate_review_service(actor="web-operator", transport="web")
+
+        def restart_after_graceful_stop() -> None:
+            review_dispatcher.deactivate_review_flow(self.local_root, reason="cockpit_restart")
+            deadline = time.monotonic() + 70
+            while time.monotonic() < deadline:
+                state = self.review_service.status()
+                if state.get("status") in {"stopped", "failed"}:
+                    break
+                time.sleep(0.25)
+            if state.get("status") in {"stopped", "failed"}:
+                self.activate_review_service(actor="web-operator", transport="web")
+
+        thread = threading.Thread(target=restart_after_graceful_stop, name="review-service-restart", daemon=True)
+        thread.start()
+        return {"ok": True, "service": "review_dispatcher", "action": action, "status": "restarting"}
+
     def activate_review_service(self, *, actor: str = "operator", transport: str = "web") -> dict[str, Any]:
         """Start or join the managed local review dispatcher, recording the action."""
         correlation_id = uuid.uuid4().hex
@@ -383,6 +503,9 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
         outcome = "failed"
         error = None
         try:
+            from scripts import review_dispatcher
+
+            review_dispatcher.activate_review_flow(self.local_root, reason="cockpit_activate")
             state = self.review_service.activate()
             outcome = "already_running" if state.get("already_running") else "starting"
             result = {"ok": True, **state, "correlation_id": correlation_id}

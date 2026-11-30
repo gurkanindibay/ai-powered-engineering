@@ -63,6 +63,7 @@ class ConsoleWebTests(unittest.TestCase):
         status, _, body = self._request("/")
         self.assertEqual(status, 200)
         self.assertIn(b"Harness Control Console", body)
+        self.assertIn(b"Service status &amp; controls", body)
 
         status, _, body = self._request("/healthz")
         self.assertEqual(status, 200)
@@ -93,9 +94,35 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertIn(b"event: status\n", body)
         self.assertNotIn(b"SECRET_SHOULD_BE_REDACTED", body)
 
+    def test_services_status_and_lifecycle_action_routes(self) -> None:
+        status, _, body = self._request("/api/services")
+        self.assertEqual(status, 200)
+        payload = json.loads(body)
+        self.assertEqual(set(payload["services"]), {"console", "coordinator", "review_dispatcher"})
+        self.assertEqual(payload["services"]["console"]["status"], "running")
+
+        with mock.patch.object(self.service, "service_lifecycle_action", return_value={"ok": True, "status": "scheduled"}) as action:
+            status, _, body = self._request(
+                "/api/services/action",
+                method="POST",
+                body=b'{"service":"coordinator","action":"restart"}',
+                headers={"Content-Type": "application/json", "Origin": self.base_url},
+            )
+            self.assertEqual(status, 409)
+            confirmation = json.loads(body)["confirmation"]["phrase"]
+            status, _, body = self._request(
+                "/api/services/action",
+                method="POST",
+                body=json.dumps({"service": "coordinator", "action": "restart", "confirm": confirmation}).encode(),
+                headers={"Content-Type": "application/json", "Origin": self.base_url},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["status"], "scheduled")
+        action.assert_called_once_with(name="coordinator", action="restart")
+
     def test_passive_console_traffic_never_runs_provider_checks(self) -> None:
         with mock.patch.object(self.service, "probe_providers") as probe:
-            for path in ("/api/status", "/api/overview", "/api/review-service"):
+            for path in ("/api/status", "/api/overview", "/api/review-service", "/api/services"):
                 status, _, _ = self._request(path)
                 self.assertEqual(status, 200)
         probe.assert_not_called()

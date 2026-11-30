@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import redirect_stderr, redirect_stdout
+import argparse
 import io
 import json
 import os
@@ -91,6 +92,7 @@ class HarnessStackTests(unittest.TestCase):
         code, out, _ = _run_cli(["--help"])
         self.assertEqual(code, 0)
         self.assertIn("harness_stack.py", out)
+        self.assertIn("restart", out)
 
         code, out, _ = _run_cli([
             "up", "--host", "0.0.0.0", "--state-root", str(self.state_root), "--repo", str(self.repo_root), "--json"
@@ -151,6 +153,48 @@ class HarnessStackTests(unittest.TestCase):
         code, out, _ = _run_cli(["status", *common])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["status"], "stopped")
+
+    def test_scoped_service_start_stop_and_restart(self) -> None:
+        port = _free_port()
+        common = ["--state-root", str(self.state_root), "--repo", str(self.repo_root), "--json"]
+
+        code, out, err = _run_cli(["up", "--service", "console", "--no-ingest", "--port", str(port), *common], specs=self.specs)
+        self.assertEqual(code, 0, err or out)
+        started = json.loads(out)
+        self.assertIn("console", started["services"])
+        self.assertNotIn("coordinator", started["services"])
+
+        code, out, err = _run_cli(["up", "--service", "coordinator", "--no-ingest", "--port", str(port), *common], specs=self.specs)
+        self.assertEqual(code, 0, err or out)
+        self.assertIn("coordinator", json.loads(out)["services"])
+
+        code, out, err = _run_cli(["down", "--service", "coordinator", *common], specs=self.specs)
+        self.assertEqual(code, 0, err or out)
+        self.assertTrue(json.loads(out)["ok"])
+        self.assertTrue((self.state_root / stack.STATE_FILENAME).exists())
+        self.assertTrue(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["console"]["healthy"])
+        self.assertFalse(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["coordinator"]["alive"])
+
+        code, out, err = _run_cli(["restart", "--service", "coordinator", "--port", str(port), *common], specs=self.specs)
+        self.assertEqual(code, 0, err or out)
+        self.assertTrue(json.loads(out)["ok"])
+        status = stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))
+        self.assertTrue(status["services"]["console"]["healthy"])
+        self.assertTrue(status["services"]["coordinator"]["alive"])
+
+        previous_console_pid = status["services"]["console"]["pid"]
+        code, out, err = _run_cli(["restart", "--service", "console", "--port", str(port), *common], specs=self.specs)
+        self.assertEqual(code, 0, err or out)
+        restarted = stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))
+        self.assertTrue(restarted["services"]["console"]["healthy"])
+        self.assertNotEqual(restarted["services"]["console"]["pid"], previous_console_pid)
+        self.assertTrue(restarted["services"]["coordinator"]["alive"])
+
+        code, out, err = _run_cli(["down", "--service", "console", *common], specs=self.specs)
+        self.assertEqual(code, 0, err or out)
+        status = stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))
+        self.assertFalse(status["services"]["console"]["alive"])
+        self.assertTrue(status["services"]["coordinator"]["alive"])
 
     def test_rollback_when_coordinator_exits_early(self) -> None:
         port = _free_port()
