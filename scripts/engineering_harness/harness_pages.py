@@ -554,6 +554,32 @@ def verify_content(site: Path) -> int:
     return checked
 
 
+def rerender(site: Path) -> dict:
+    """Redraw the archived pages from their stored data, so they follow the current template."""
+    root = site / "harness"
+    if root.is_symlink():
+        raise ValueError("harness route must not be a symbolic link")
+    history_path = root / "data" / "history.json"
+    if not history_path.is_file():
+        return {"rendered": 0}
+    history = json.loads(history_path.read_text(encoding="utf-8"))
+    if not isinstance(history, list) or not history:
+        return {"rendered": 0}
+    pages = {root / "history.html": render_page(history[0], history, "history")}
+    for record in history:
+        identity = (str(record.get("run_id")), record.get("attempt"))
+        if not RUN_ID.fullmatch(identity[0]) or type(identity[1]) is not int:
+            raise ValueError("invalid archived report identity")
+        pages[root / "runs" / f"{identity[0]}-{identity[1]}" / "index.html"] = render_page(record, history, "detail")
+    latest_path = root / "data" / "latest.json"
+    if latest_path.is_file():
+        pages[root / "index.html"] = render_page(load_json(latest_path), history, "latest")
+    for path, body in pages.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    return {"rendered": len(pages)}
+
+
 def placeholder(site: Path) -> dict:
     root = site / "harness"
     if root.is_symlink():
@@ -598,6 +624,9 @@ def main() -> int:
     mark.add_argument("--site", type=Path, required=True)
     mark.add_argument("--sha", required=True)
     mark.add_argument("--json", action="store_true", help="emit machine-readable output (the default)")
+    rerender_parser = sub.add_parser("rerender", help="redraw archived pages with the current template")
+    rerender_parser.add_argument("--site", type=Path, required=True)
+    rerender_parser.add_argument("--json", action="store_true", help="emit machine-readable output (the default)")
     placeholder_parser = sub.add_parser("placeholder")
     placeholder_parser.add_argument("--site", type=Path, required=True)
     placeholder_parser.add_argument("--json", action="store_true", help="emit machine-readable output (the default)")
@@ -638,6 +667,8 @@ def main() -> int:
             result = {"routes": 3, "run_id": args.expected_run_id, "attempt": args.expected_attempt, "sha": args.expected_sha}
         elif args.command == "mark-master":
             result = mark_master(args.site, args.sha)
+        elif args.command == "rerender":
+            result = rerender(args.site)
         elif args.command == "placeholder":
             result = placeholder(args.site)
         elif args.command == "verify-content":
