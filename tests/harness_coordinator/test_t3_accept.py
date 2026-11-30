@@ -223,6 +223,49 @@ class T3AcceptTests(unittest.TestCase):
         code, _, _ = self.serve_raw()
         self.assertEqual(code, 1)
 
+    def test_deadline_extension_never_reverts_an_accepted_payload(self):
+        self.serve()
+        stale = self.payload()
+        coordinator.t3_ack(self.state, HANDOVER, "thr")
+        self.assertFalse(coordinator.t3_extend_deadline(self.state, HANDOVER, 900))
+        after = self.payload()
+        self.assertEqual(after["state"], "accepted")
+        self.assertEqual(after["accept_deadline"], stale["accept_deadline"])
+
+    def test_no_target_branch_extends_only_the_deadline(self):
+        self.serve()
+        self.expire()
+        parked = coordinator.Decision("park", coordinator.NO_QUALIFIED_PROVIDER, "none")
+        real = cli.coordinator.t3_extend_deadline
+
+        def ack_then_extend(root, dispatch_id, seconds, **kw):
+            coordinator.t3_ack(root, dispatch_id, "thr")  # the ack lands before the extension
+            return real(root, dispatch_id, seconds, **kw)
+
+        with mock.patch.object(cli.coordinator, "t3_fallback_decision", return_value=(None, ["cli: park"])), \
+                mock.patch.object(cli.coordinator, "t3_extend_deadline", ack_then_extend):
+            self.serve_raw()
+        self.assertEqual(self.payload()["state"], "accepted")
+
+    def test_execute_failure_after_fallback_is_escalated(self):
+        self.serve()
+        self.expire()
+        with mock.patch.object(cli, "execute", side_effect=OSError("boom")):
+            _, out, _ = self.serve_raw()
+        self.assertEqual(json.loads(out)["handled"][0]["status"], "error")
+        escalation = json.loads((self.state / "coordinator" / "escalations"
+                                 / f"{HANDOVER}-t3-timeout.json").read_text())
+        self.assertEqual(escalation["reason"], coordinator.DISPATCH_FAILED)
+
+    def test_pending_sorts_by_queued_at_falling_back_to_created_at(self):
+        self.serve()
+        legacy = self.payload()
+        legacy.update(handover_id="ho-000", created_at="2000-01-01T00:00:00+00:00")
+        legacy.pop("queued_at")
+        (self.state / "dispatch" / "t3" / "ho-000.json").write_text(json.dumps(legacy))
+        ids = [p["dispatch_id"] for p in coordinator.t3_pending(self.state)]
+        self.assertEqual(ids, ["ho-000", HANDOVER])
+
     def serve_raw(self):
         with mock.patch.object(cli, "run_issue_claim", self.transfer):
             return call(["serve", "--once", "--offline", "--no-recover", "--repo", str(self.repo),

@@ -43,7 +43,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import subprocess
 import sys
@@ -605,7 +604,8 @@ def fallback_t3(item: dict, *, args: argparse.Namespace, local: Path, repo: Path
     signal = pending_signal(envelope)
     targets = coordinator.targets_from_registry(registry, catalog, health, launchers)
     decision, attempts = coordinator.t3_fallback_decision(signal, targets=targets, health=health)
-    minutes = round(int(payload.get("accept_timeout_seconds") or 0) / 60)
+    timeout = int(payload.get("accept_timeout_seconds") or coordinator.t3_accept_timeout(registry))
+    minutes = round(timeout / 60)
     if decision is None:
         detail = (f"t3 payload {dispatch_id} for #{signal.issue} was not accepted within {minutes} min "
                   f"and no fallback transport could take it ({'; '.join(attempts)}). It stays queued.")
@@ -613,14 +613,22 @@ def fallback_t3(item: dict, *, args: argparse.Namespace, local: Path, repo: Path
                                             pr=signal.pr, handover_id=dispatch_id)
         if not args.dry_run:
             coordinator.write_escalation(local, escalation, key=f"{dispatch_id}-t3-timeout")
-            payload["accept_deadline"] = (datetime.now(timezone.utc) + timedelta(
-                seconds=coordinator.t3_accept_timeout(registry))).isoformat()
-            coordinator._atomic_json(Path(item["path"]), payload)
+            coordinator.t3_extend_deadline(local, dispatch_id, timeout)
         return {"envelope": dispatch_id, "status": "t3_fallback_parked", "escalation": escalation}
     if args.dry_run:
         return {"envelope": dispatch_id, "status": "t3_fallback_dry_run", "transport": decision.transport}
     coordinator.t3_mark_fallback(local, dispatch_id, to=decision.transport)
-    record = execute(signal, envelope, Path(payload["envelope_path"]), decision, args, local, repo)
+    try:
+        record = execute(signal, envelope, Path(payload["envelope_path"]), decision, args, local, repo)
+    except Exception as exc:
+        failure = coordinator.escalation(
+            coordinator.DISPATCH_FAILED,
+            f"t3 payload {dispatch_id} for #{signal.issue} was closed as fallback, but the "
+            f"{decision.transport} re-dispatch raised: {exc}. Nothing is working on the handover; "
+            "re-run it with a working transport.", issue=signal.issue, pr=signal.pr,
+            handover_id=dispatch_id)
+        coordinator.write_escalation(local, failure, key=f"{dispatch_id}-t3-timeout")
+        raise
     detail = (f"t3 payload {dispatch_id} for #{signal.issue} was not accepted by a T3 orchestrator within "
               f"{minutes} min, so it was re-routed. Attempts: t3 (queued, unacknowledged); "
               f"{decision.transport} ({canonical_provider(decision.target or {})}) -> "

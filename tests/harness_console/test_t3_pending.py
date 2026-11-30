@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 import unittest
 
 from tests.harness_console.fixtures import SyntheticHarnessEnv
@@ -42,6 +43,16 @@ class T3PendingTests(unittest.TestCase):
 
     def test_empty_when_nothing_is_queued(self) -> None:
         self.assertEqual(self.service.list_t3_pending(), [])
+
+    def test_apostrophes_survive_and_buttons_do_not_embed_json(self) -> None:
+        self.write("ho-641-001", delegate_task={"title": "It's", "prompt": "don't break 'quotes'"})
+        item = self.service.list_t3_pending()[0]
+        self.assertEqual(item["delegate_task"]["prompt"], "don't break 'quotes'")
+        html = (Path(__file__).resolve().parents[2] / "scripts" / "harness_console" / "ui.html"
+                ).read_text(encoding="utf-8")
+        self.assertNotIn("onclick=\\'copyPickup(", html)
+        self.assertIn('data-copy-kind="t3"', html)
+        self.assertIn('data-copy-kind="pickup"', html)
 
 
 if __name__ == "__main__":

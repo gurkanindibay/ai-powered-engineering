@@ -744,13 +744,14 @@ def t3_pending(root: Path | str, *, now: datetime | None = None) -> list[dict]:
         deadline = _parse_time(payload.get("accept_deadline"))
         found.append({
             "dispatch_id": payload.get("handover_id") or path.stem, "issue": payload.get("issue"),
+            "created_at": payload.get("created_at"),
             "pr": payload.get("pr"), "path": str(path), "queued_at": payload.get("queued_at"),
             "accept_deadline": payload.get("accept_deadline"),
             "age_seconds": int((moment - queued).total_seconds()) if queued else None,
             "seconds_to_fallback": int((deadline - moment).total_seconds()) if deadline else None,
             "delegate_task": payload.get("delegate_task"),
             "ack": (payload.get("requires") or {}).get("ack")})
-    return sorted(found, key=lambda item: item["queued_at"] or "")
+    return sorted(found, key=lambda item: item["queued_at"] or item["created_at"] or "")
 
 
 def t3_ack(root: Path | str, dispatch_id: str, thread: str, *,
@@ -807,6 +808,20 @@ def t3_mark_state(root: Path | str, dispatch_id: str, state: str) -> None:
         if payload is not None and payload.get("state", "queued") == "queued":
             payload["state"] = state
             _atomic_json(path, payload)
+
+
+def t3_extend_deadline(root: Path | str, dispatch_id: str, seconds: int, *,
+                       now: datetime | None = None) -> bool:
+    """Push the accept deadline out, touching only that field and only while still queued."""
+    with _t3_lock(root, dispatch_id):
+        path = _t3_path(root, dispatch_id)
+        payload = _read_json(path)
+        if payload is None or payload.get("state", "queued") != "queued":
+            return False
+        payload["accept_deadline"] = ((now or datetime.now(timezone.utc))
+                                      + timedelta(seconds=seconds)).isoformat()
+        _atomic_json(path, payload)
+        return True
 
 
 def t3_mark_fallback(root: Path | str, dispatch_id: str, *, to: str | None = None,

@@ -446,6 +446,14 @@
     document.getElementById('detail-kill').onclick = () => postAction('/api/kill', itemPayload());
     document.getElementById('detail-approve').onclick = () => postAction('/api/approve', itemPayload());
 
+    const copyTexts = {pickup: {}, t3: {}};
+    document.addEventListener('click', (event) => {
+      const button = event.target.closest && event.target.closest('button[data-copy-kind]');
+      if (!button) return;
+      const text = (copyTexts[button.dataset.copyKind] || {})[button.dataset.copyId];
+      if (text !== undefined) copyPickup(text);
+    });
+
     async function copyPickup(text) {
       if (navigator.clipboard) await navigator.clipboard.writeText(text);
       setBanner('Copied handover brief to clipboard.');
@@ -736,9 +744,12 @@
 
       const pickupsEl = document.getElementById('pickups-body');
       let phtml = '';
+      copyTexts.pickup = {};
+      copyTexts.t3 = {};
       for (const p of (data.pickups || [])) {
         phtml += '<div id="pickup-' + esc(p.handover_id) + '" style="margin-bottom:8px;"><strong>' + esc(p.handover_id) + '</strong> ' +
-          '<button type="button" onclick=\'copyPickup(' + JSON.stringify(p.brief) + ')\'>Copy Brief</button></div>';
+          '<button type="button" data-copy-kind="pickup" data-copy-id="' + esc(p.handover_id) + '">Copy Brief</button></div>';
+        copyTexts.pickup[p.handover_id] = p.brief;
       }
       if (!(data.pickups || []).length) phtml = '<div class="meta">Nothing is waiting: every handover brief has been picked up.</div>';
       pickupsEl.innerHTML = phtml;
@@ -746,11 +757,12 @@
       const t3El = document.getElementById('t3-pending-body');
       let thtml = '';
       for (const q of (data.t3_pending || [])) {
+        copyTexts.t3[q.dispatch_id] = JSON.stringify(q.delegate_task, null, 2);
         const left = q.seconds_to_fallback;
         thtml += '<div id="t3-' + esc(q.dispatch_id) + '" style="margin-bottom:8px;"><strong>' + esc(q.dispatch_id) + '</strong> ' +
           '<span class="meta">issue #' + esc(q.issue) + ' · queued ' + esc(Math.round((q.age_seconds || 0) / 60)) + ' min · ' +
           (left === null || left === undefined ? 'no deadline' : (left > 0 ? 'fallback in ' + Math.ceil(left / 60) + ' min' : 'falls back on the next coordinator pass')) +
-          '</span> <button type="button" onclick=\'copyPickup(' + JSON.stringify(JSON.stringify(q.delegate_task, null, 2)) + ')\'>Copy delegate_task</button>' +
+          '</span> <button type="button" data-copy-kind="t3" data-copy-id="' + esc(q.dispatch_id) + '">Copy delegate_task</button>' +
           '<div class="meta">After delegate_task: <code>' + esc(q.ack || '') + '</code></div></div>';
       }
       if (!(data.t3_pending || []).length) thtml = '<div class="meta">Nothing is waiting for a T3 orchestrator.</div>';
