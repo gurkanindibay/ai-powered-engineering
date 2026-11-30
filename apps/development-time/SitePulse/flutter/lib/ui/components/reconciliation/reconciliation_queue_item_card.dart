@@ -1,0 +1,389 @@
+import 'package:flutter/material.dart';
+
+import '../../../domain/models/dues_models.dart';
+import '../../dashboard/dashboard_controller.dart';
+import '../../design_system/money_formatter.dart';
+import '../../design_system/sp_status_badge.dart';
+import '../../design_system/sp_tone.dart';
+import '../../theme/app_theme.dart';
+import 'reconciliation_approval_flows.dart';
+
+/// One statement line with its match and the actions available for it.
+class ReconciliationQueueItemCard extends StatelessWidget {
+  final DashboardController controller;
+  final ReconciliationQueueItem item;
+  final Set<String> selectedMatchIds;
+
+  /// The page's `setState`: selection changes also redraw its bottom bar.
+  final void Function(VoidCallback) update;
+
+  const ReconciliationQueueItemCard({
+    super.key,
+    required this.controller,
+    required this.item,
+    required this.selectedMatchIds,
+    required this.update,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = AppColors.isDark(context);
+    final isSelected = selectedMatchIds.contains(item.matchId);
+    final isApproved = item.isApproved;
+    final isUnmatched = item.status == 'ESLESTIRILEMEDI';
+    final isExpense = item.status == 'GIDER';
+    final isAlreadyUploaded = item.isAlreadyUploaded;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isApproved
+              ? AppColors.accentGreen
+              : (isAlreadyUploaded
+                    ? Colors.blueAccent
+                    : (isUnmatched
+                          ? AppColors.accentOrange.withValues(alpha: 0.6)
+                          : (isSelected
+                                ? AppColors.accentCyan
+                                : AppColors.border(context)))),
+          width: isApproved || isSelected || isUnmatched || isAlreadyUploaded
+              ? 1.5
+              : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Top Row: Badges & Checkbox
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: 4,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isAlreadyUploaded
+                            ? Colors.blue.withValues(alpha: 0.15)
+                            : (item.confidenceScore == 100
+                                  ? AppColors.accentGreen.withValues(
+                                      alpha: 0.15,
+                                    )
+                                  : (isUnmatched
+                                        ? AppColors.accentOrange.withValues(
+                                            alpha: 0.2,
+                                          )
+                                        : AppColors.accentOrange.withValues(
+                                            alpha: 0.15,
+                                          ))),
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
+                      ),
+                      child: Text(
+                        isAlreadyUploaded
+                            ? 'Daha Önce İşlendi'
+                            : (isUnmatched
+                                  ? 'Daire Bulunamadı'
+                                  : '%${item.confidenceScore} Güven'),
+                        style: TextStyle(
+                          color: isAlreadyUploaded
+                              ? Colors.blueAccent
+                              : (item.confidenceScore == 100
+                                    ? AppColors.successText(context)
+                                    : (isUnmatched
+                                          ? AppColors.warningText(context)
+                                          : AppColors.warningText(context))),
+                          fontSize: Theme.of(context)
+                              .textTheme
+                              .bodySmall!
+                              .fontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SpStatusBadge(
+                      label: isAlreadyUploaded
+                          ? 'ZATEN YÜKLENDİ'
+                          : (isExpense
+                                ? 'GİDEN / MASRAF'
+                                : (isUnmatched
+                                      ? 'ESLESTIRILEMEDI'
+                                      : item.status)),
+                      tone: isApproved
+                          ? SpTone.success
+                          : (isAlreadyUploaded
+                                ? SpTone.info
+                                : (isExpense
+                                      ? SpTone.neutral
+                                      : (isUnmatched
+                                            ? SpTone.warning
+                                            : SpTone.info))),
+                    ),
+                  ],
+                ),
+              ),
+              if (!isApproved &&
+                  !isExpense &&
+                  !isUnmatched &&
+                  !isAlreadyUploaded)
+                Checkbox(
+                  value: isSelected,
+                  activeColor: AppColors.accentCyan,
+                  onChanged: (val) {
+                    update(() {
+                      if (val == true) {
+                        selectedMatchIds.add(item.matchId);
+                      } else {
+                        selectedMatchIds.remove(item.matchId);
+                      }
+                    });
+                  },
+                )
+              else if (isApproved)
+                const Icon(
+                  Icons.check_circle,
+                  color: AppColors.accentGreen,
+                  size: 22,
+                )
+              else if (isAlreadyUploaded)
+                Tooltip(
+                  message: 'Bu aidat daha önce zaten yüklendi / ödendi. Mükerrer işleme alınamaz.',
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.chip),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.history, color: Colors.blueAccent, size: 16),
+                        SizedBox(width: 4),
+                        Text(
+                          'Mükerrer Kayıt',
+                          style: TextStyle(
+                            color: Colors.blueAccent,
+                            fontSize: Theme.of(context)
+                                .textTheme
+                                .bodySmall!
+                                .fontSize,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+
+          // Narrative / Description
+          Text(
+            item.transaction.description,
+            style: TextStyle(
+              color: AppColors.textPrimary(context),
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          // Matched Details
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 2,
+                      children: [
+                        Icon(
+                          isUnmatched
+                              ? Icons.home_work_outlined
+                              : Icons.apartment,
+                          size: 14,
+                          color: isUnmatched
+                              ? AppColors.accentOrange
+                              : AppColors.accentCyan,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          item.matchedUnitDesc,
+                          style: TextStyle(
+                            color: isUnmatched
+                                ? AppColors.warningText(context)
+                                : AppColors.primaryText(context),
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (item.matchedResidentName != null) ...[
+                          Text(
+                            ' • ${item.matchedResidentName}',
+                            style: TextStyle(
+                              color: AppColors.textSecondary(context),
+                              fontSize: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall!
+                                  .fontSize,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (item.notes != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        item.notes!,
+                        style: TextStyle(
+                          color: isAlreadyUploaded
+                              ? Colors.blueAccent
+                              : (isUnmatched
+                                    ? AppColors.warningText(context)
+                                    : AppColors.successText(context)),
+                          fontSize: Theme.of(context)
+                              .textTheme
+                              .bodySmall!
+                              .fontSize,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  formatTry(item.transaction.amount),
+                  style: TextStyle(
+                    color: isExpense
+                        ? AppColors.dangerText(context)
+                        : AppColors.textPrimary(context),
+                    fontSize: Theme.of(context).textTheme.bodyLarge!.fontSize,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // Action Buttons: Manual Unit Assignment & Edit
+          if (isUnmatched) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => openManualAssignment(
+                  context,
+                  controller,
+                  selectedMatchIds,
+                  update,
+                  item,
+                ),
+                icon: const Icon(Icons.add_home_work_outlined, size: 16),
+                label: const Text('Daire Seç & Eşle'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.warningFill,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ] else if (!isApproved && !isExpense && !isAlreadyUploaded) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (item.matchedUnitNumber != null) ...[
+                  TextButton.icon(
+                    onPressed: () => showSingleItemConfirmationDialog(
+                      context,
+                      controller,
+                      selectedMatchIds,
+                      update,
+                      item,
+                    ),
+                    icon: const Icon(
+                      Icons.check_circle_outline,
+                      size: 15,
+                      color: AppColors.accentGreen,
+                    ),
+                    label: Text(
+                      'Eşleşmeyi Onayla',
+                      style: TextStyle(
+                        color: AppColors.successText(context),
+                        fontSize: Theme.of(context)
+                            .textTheme
+                            .bodySmall!
+                            .fontSize,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                TextButton.icon(
+                  onPressed: () => openManualAssignment(
+                    context,
+                    controller,
+                    selectedMatchIds,
+                    update,
+                    item,
+                  ),
+                  icon: const Icon(
+                    Icons.edit_note,
+                    size: 15,
+                    color: AppColors.accentCyan,
+                  ),
+                  label: Text(
+                    'Daireyi Değiştir',
+                    style: TextStyle(
+                      color: AppColors.primaryText(context),
+                      fontSize: Theme.of(context).textTheme.bodySmall!.fontSize,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
