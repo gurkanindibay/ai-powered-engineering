@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from copy import deepcopy
 from decimal import Decimal
 import json
-import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -15,13 +13,11 @@ from typing import Any
 from scripts.engineering_harness import leases, routing
 from scripts.engineering_harness.contracts import redact
 from scripts.token_tracker.ledger import TokenLedger
-from scripts.token_tracker.probe import CACHE_FRESHNESS_SECONDS, DEFAULT_PROBE_TTL_SECONDS
 from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
 
 from .store import ConsoleError, utc_now_iso
 
 SCHEMA_VERSION = 1
-LOGGER = logging.getLogger(__name__)
 _PICKUP_ISSUE_RE = re.compile(r"^#\s*Handover pickup:\s*issue\s*#(\d+)", re.MULTILINE)
 _HO_ISSUE_RE = re.compile(r"^ho-(\d+)-(\d+)")
 
@@ -84,11 +80,7 @@ class ConsoleQueryMixin:
 
         override = self.store.get_budget_override("copilot")
         copilot_cfg = cfg.get_quota("copilot")
-        default_budget = money(
-            (copilot_cfg.get("deepseek_overflow") or {}).get("budget_usd")
-            or copilot_cfg.get("budget_usd", "25.00")
-        )
-        effective_budget = override if override is not None else default_budget
+        effective_budget = self._effective_paid_budget(cfg)
 
         copilot_info = health.get("providers", {}).get("copilot")
         if copilot_info is not None:
@@ -190,105 +182,15 @@ class ConsoleQueryMixin:
         }
         return health
 
-    def cockpit_overview(self) -> dict[str, Any]:
-        """Assemble stored read-model data for the overview; never probes providers."""
-        observed = utc_now_iso()
-        sections: dict[str, Any] = {}
-        try:
-            sections["needs_attention"] = self._attention_section(observed)
-        except Exception as exc:  # independent section failures remain visible
-            LOGGER.exception("Unable to read cockpit needs-attention section")
-            sections["needs_attention"] = {"source": "local harness state", "observed_at": observed, "error": str(exc)[:200], "items": []}
-        try:
-            sections["provider_quota"] = self._quota_section(observed)
-        except Exception as exc:
-            LOGGER.exception("Unable to read cockpit provider-quota section")
-            sections["provider_quota"] = {"source": "token ledger and configured quotas", "observed_at": observed, "error": str(exc)[:200], "providers": {}}
-        try:
-            sections["review_dispatch"] = self._review_section(observed)
-        except Exception as exc:
-            LOGGER.exception("Unable to read cockpit review-dispatch section")
-            sections["review_dispatch"] = {"source": "local review-dispatch state", "observed_at": observed, "error": str(exc)[:200], "listener": {"state": "unknown"}, "rounds": []}
-        return {"schema_version": 1, "checked_at": observed, "sections": sections}
-
-    def _attention_section(self, observed: str) -> dict[str, Any]:
-        board = self.active_board(include_github=False)
-        items = []
-        for item in board.get("items", []):
-            issue_url = f"/?issue={item.get('issue')}"
-            if item.get("lease_state") in {"stale", "expired"}:
-                items.append({"kind": "stale_lease", "title": f"Issue #{item.get('issue')} has a stale lease", "next_action": "Inspect or recover the worker lease", "url": issue_url, "item": item})
-            if item.get("paused"):
-                items.append({"kind": "paused_work", "title": f"Issue #{item.get('issue')} is paused", "next_action": "Review the pause and resume when ready", "url": issue_url, "item": item})
-        for item in board.get("escalations", []):
-            items.append({"kind": "escalation", "title": f"Escalation for issue #{item.get('issue', '?')}", "next_action": "Resolve the escalation", "url": f"/?issue={item.get('issue')}", "item": item})
-        return {"source": "local harness state", "observed_at": observed, "error": None, "items": items}
-
-    def _quota_section(self, observed: str) -> dict[str, Any]:
-        health = deepcopy(self.provider_health())
-        cfg = self._quota_config()
-        registry = read_json_safe(self.registry_path) or {}
-        models: dict[str, list[dict[str, Any]]] = {}
-        providers = health.setdefault("providers", {})
-        for target in registry.get("targets", []) if isinstance(registry, dict) else []:
-            if not isinstance(target, dict):
-                continue
-            pool = routing.canonical_provider(target)
-            models.setdefault(pool, []).append({"provider": target.get("provider"), "model": target.get("model"), "tiers": target.get("tiers", []), "roles": target.get("roles", [])})
-            providers.setdefault(pool, {"status": "UNKNOWN", "reset_at": None, "utilization_pct": None, "burn": {}, "quota_type": cfg.get_quota(pool).get("type", "unknown")})
-        ledger_available = self.ledger_db.is_file()
-        cache = read_json_safe(self.local_root / "probe_cache.json")
-        cached = cache.get("providers", {}) if isinstance(cache, dict) else {}
-        for name, info in providers.items():
-            snapshot = self._latest_quota_snapshot(name) if ledger_available else None
-            probe = cached.get(name) if isinstance(cached, dict) else None
-            if snapshot:
-                info["evidence_type"] = snapshot.get("source") or "ledger_snapshot"
-                info["observed_at"] = snapshot.get("observed_at")
-                freshness_seconds = CACHE_FRESHNESS_SECONDS
-            elif probe:
-                info["evidence_type"] = "cached_probe"
-                info["observed_at"] = probe.get("observed_at")
-                freshness_seconds = DEFAULT_PROBE_TTL_SECONDS
-            else:
-                info["evidence_type"] = "ledger_estimate" if ledger_available else "none"
-                info["observed_at"] = health.get("checked_at") if ledger_available else None
-                freshness_seconds = None
-            info["stale"] = False
-            if freshness_seconds is not None and info["observed_at"]:
-                try:
-                    age = datetime.now(timezone.utc) - datetime.fromisoformat(str(info["observed_at"]).replace("Z", "+00:00"))
-                    info["stale"] = age.total_seconds() > freshness_seconds
-                except ValueError:
-                    info["stale"] = True
-            if not ledger_available:
-                info.update({"status": "UNKNOWN", "utilization_pct": None, "reset_at": None})
-        deepseek = health.get("deepseek_overflow", {})
-        if not ledger_available:
-            deepseek.update({"status": "UNKNOWN", "spent_usd": None, "remaining_usd": None, "utilization_pct": None})
-        return {"source": "token ledger and configured quotas", "observed_at": health.get("checked_at", observed), "error": None, "providers": providers, "models_by_pool": models, "t3_instances": health.get("t3_instances", []), "deepseek_overflow": deepseek}
-
-    def _review_section(self, observed: str) -> dict[str, Any]:
-        state_path = self.local_root / "review_dispatch_state.json"
-        activity_path = self.local_root / "probe_activity.json"
-        dispatch_state = read_json_safe(state_path)
-        activity = read_json_safe(activity_path)
-        rounds = list((dispatch_state or {}).get("dispatches", {}).values()) if isinstance(dispatch_state, dict) else []
-        rounds.sort(key=lambda row: str(row.get("dispatched_at") or ""), reverse=True)
-        listener = {"state": "unknown", "reason": "No listener activity snapshot is available", "observed_at": None}
-        if isinstance(activity, dict):
-            stamp = activity.get("last_activity_at") or activity.get("updated_at")
-            active = activity.get("active")
-            age = None
-            if stamp:
-                try:
-                    age = max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))).total_seconds())
-                except ValueError:
-                    pass
-            dormant = active is False or (age is not None and age > 1800)
-            listener = {"state": "dormant" if dormant else "ready", "reason": activity.get("reason") or ("Inactivity timeout" if dormant else "Recent activity"), "observed_at": stamp, "age_seconds": age}
-        service_state = self.review_service_status() if hasattr(self, "review_service_status") else {"status": "unknown"}
-        return {"source": "local review-dispatch state", "observed_at": observed, "error": None, "listener": listener, "service": service_state, "rounds": rounds}
+    def _effective_paid_budget(self, cfg: QuotaConfig) -> Decimal:
+        override = self.store.get_budget_override("copilot")
+        if override is not None:
+            return override
+        copilot_cfg = cfg.get_quota("copilot")
+        return money(
+            (copilot_cfg.get("deepseek_overflow") or {}).get("budget_usd")
+            or copilot_cfg.get("budget_usd", "25.00")
+        )
 
     def _empty_health(self, cfg: QuotaConfig) -> dict[str, Any]:
         providers: dict[str, Any] = {}

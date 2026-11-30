@@ -42,6 +42,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 import pr_review_queue as queue_tool  # noqa: E402
 import pr_review_watch as watch_tool  # noqa: E402
 from scripts.engineering_harness import routing, t3  # noqa: E402
+from scripts.harness_console import review_snapshot  # noqa: E402
 from scripts.token_tracker.probe import (  # noqa: E402
     DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
     DEFAULT_PROBE_TTL_SECONDS,
@@ -631,13 +632,30 @@ def process_review_events(
                 "reason": win["reason"],
             }
     scoped = watch_tool.scoped_gh(gh, repo)
-    queue = queue_tool.build_queue(
-        scoped,
-        bot_login=bot_login,
-        skip_authors=skip_authors or set(),
-        limit=limit,
-        any_change=any_change,
-    )
+    try:
+        queue = queue_tool.build_queue(
+            scoped,
+            bot_login=bot_login,
+            skip_authors=skip_authors or set(),
+            limit=limit,
+            any_change=any_change,
+        )
+    except Exception as exc:
+        if not dry_run:
+            review_snapshot.record_failure(local_root, repo=repo, error=str(exc),
+                                           idle_timeout_seconds=idle_timeout_seconds)
+        raise
+
+    def store_snapshot(results: list[dict[str, Any]]) -> None:
+        if not dry_run:
+            review_snapshot.record_queue(
+                local_root, repo=repo, queue=queue, results=results,
+                stored_dispatches=load_dispatch_state(default_state_path(local_root)),
+                idle_timeout_seconds=idle_timeout_seconds,
+            )
+
+    # Stored before dispatching too: a CLI reviewer can hold this pass for minutes.
+    store_snapshot([])
 
     def verify_bot_review(number: int, head: str) -> bool:
         return bot_review_matches_head(scoped, number, head, bot_login)
@@ -676,6 +694,7 @@ def process_review_events(
             parked += 1
         elif res.get("status") in {"failed", "verification_pending"}:
             failed += 1
+    store_snapshot(dispatched)
 
     return {
         "schema_version": 1,
