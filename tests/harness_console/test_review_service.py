@@ -5,7 +5,9 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +18,7 @@ class ReviewServiceManagerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        (self.root / "repo").mkdir()
         self.manager = ReviewServiceManager(self.root / "local", self.root / "repo")
 
     def tearDown(self) -> None:
@@ -70,3 +73,26 @@ class ReviewServiceManagerTests(unittest.TestCase):
         self.assertEqual(state["status"], "failed")
         self.assertIn("before listener readiness", state["reason"])
         self.assertIn("listener bind failed", state["log_excerpt"])
+
+    def test_real_short_lived_child_is_reaped_and_can_be_restarted(self) -> None:
+        with patch.object(self.manager, "_build_command", return_value=[sys.executable, "-c", "raise SystemExit(2)"]):
+            first = self.manager.activate()
+            self.assertEqual(first["status"], "starting")
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                state = self.manager.status()
+                if state["status"] == "failed":
+                    break
+                time.sleep(0.01)
+            self.assertEqual(state["status"], "failed")
+            self.assertIn("before listener readiness", state["reason"])
+
+            second = self.manager.activate()
+            self.assertNotEqual(second["operation_id"], first["operation_id"])
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                state = self.manager.status()
+                if state["status"] == "failed":
+                    break
+                time.sleep(0.01)
+            self.assertEqual(state["status"], "failed")

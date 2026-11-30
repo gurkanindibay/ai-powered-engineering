@@ -31,13 +31,18 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
     os.replace(temporary, path)
 
 
-def _pid_start_ticks(pid: int) -> int | None:
+def _process_identity(pid: int) -> tuple[str, int] | None:
     try:
         raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
         fields = raw[raw.rfind(")") + 2 :].split()
-        return int(fields[19])
+        return fields[0], int(fields[19])
     except (OSError, ValueError, IndexError):
         return None
+
+
+def _pid_start_ticks(pid: int) -> int | None:
+    identity = _process_identity(pid)
+    return identity[1] if identity else None
 
 
 def _pid_matches(record: dict[str, Any]) -> bool:
@@ -49,7 +54,8 @@ def _pid_matches(record: dict[str, Any]) -> bool:
         os.kill(pid, 0)
     except (ProcessLookupError, PermissionError):
         return False
-    return _pid_start_ticks(pid) == ticks
+    identity = _process_identity(pid)
+    return identity is not None and identity[0] not in {"Z", "X"} and identity[1] == ticks
 
 
 def _log_excerpt(path: Path, limit: int = 1200) -> str:
@@ -71,6 +77,22 @@ def _exclusive_lock(path: Path) -> Iterator[None]:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+@contextmanager
+def _review_owner_lock(path: Path) -> Iterator[bool]:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with path.open("a", encoding="utf-8") as handle:
+        os.chmod(path, 0o600)
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 class ReviewServiceManager:
     def __init__(self, local_root: Path, repo_root: Path) -> None:
         self.local_root = local_root.resolve()
@@ -78,43 +100,68 @@ class ReviewServiceManager:
         self.state_path = self.local_root / "review_service_state.json"
         self.lock_path = self.local_root / "review_service.lock"
         self.log_path = self.local_root / "review_service.log"
+        self._process: subprocess.Popen[bytes] | None = None
+        self._process_operation_id: str | None = None
+
+    def _refresh(self, current: dict[str, Any]) -> dict[str, Any]:
+        operation_id = current.get("operation_id")
+        code = None
+        if self._process is not None and self._process_operation_id == operation_id:
+            poll = getattr(self._process, "poll", None)
+            code = poll() if callable(poll) else None
+            if code is not None:
+                current["exit_code"] = code
+                self._process = None
+                self._process_operation_id = None
+        if current.get("status") in {"starting", "active"} and not _pid_matches(current):
+            code = current.get("exit_code", code)
+            if code is not None and code == 0 and current.get("status") == "active":
+                current.update({"status": "stopped", "reason": "Review service exited cleanly", "stopped_at": utc_now_iso()})
+            else:
+                if current.get("status") == "starting":
+                    reason = f"Review service exited before listener readiness (code {code})" if code is not None else "Review service exited before listener readiness"
+                elif code is not None:
+                    reason = f"Review service exited with code {code}"
+                else:
+                    reason = "Review service process exited unexpectedly"
+                current.update({"status": "failed", "reason": reason, "log_excerpt": _log_excerpt(self.log_path), "stopped_at": utc_now_iso()})
+            _write_json(self.state_path, current)
+        if current.get("status") == "failed":
+            current["log_excerpt"] = _log_excerpt(self.log_path)
+        return current
+
+    def _build_command(self) -> list[str]:
+        return [
+            sys.executable,
+            str(self.repo_root / "scripts" / "harness_coordinator.py"),
+            "review-serve",
+            "--repo", str(self.repo_root),
+            "--state-root", str(self.local_root),
+            "--source", "local",
+            "--activate",
+            "--json",
+            "--service-state", str(self.state_path),
+            "--service-lock", str(self.lock_path),
+        ]
 
     def status(self) -> dict[str, Any]:
         with _exclusive_lock(self.lock_path):
             current = _read_json(self.state_path)
             if current is None:
                 return {"status": "stopped", "reason": "Review service has not been started"}
-            if current.get("status") in {"starting", "active"} and not _pid_matches(current):
-                code = current.get("exit_code")
-                if current.get("status") == "starting" or (code is not None and code != 0):
-                    reason = f"Review service exited with code {code}" if code is not None else "Review service exited before listener readiness"
-                    current.update({"status": "failed", "reason": reason, "log_excerpt": _log_excerpt(self.log_path), "stopped_at": utc_now_iso()})
-                else:
-                    current.update({"status": "stopped", "reason": "Review service process is no longer running", "stopped_at": utc_now_iso()})
-                _write_json(self.state_path, current)
-            if current.get("status") == "failed":
-                current["log_excerpt"] = _log_excerpt(self.log_path)
-            return current
+            return self._refresh(current)
 
     def activate(self) -> dict[str, Any]:
         with _exclusive_lock(self.lock_path):
             current = _read_json(self.state_path)
+            if current:
+                current = self._refresh(current)
             if current and current.get("status") in {"starting", "active"} and _pid_matches(current):
                 return {**current, "already_running": True}
 
             operation_id = uuid.uuid4().hex
             requested_at = utc_now_iso()
-            command = [
-                sys.executable,
-                str(self.repo_root / "scripts" / "harness_coordinator.py"),
-                "review-serve",
-                "--repo", str(self.repo_root),
-                "--state-root", str(self.local_root),
-                "--source", "local",
-                "--activate",
-                "--json",
-                "--service-state", str(self.state_path),
-            ]
+            command = self._build_command()
             self.local_root.mkdir(parents=True, exist_ok=True, mode=0o700)
             record = {
                 "schema_version": 1,
@@ -142,6 +189,10 @@ class ReviewServiceManager:
                 _write_json(self.state_path, record)
                 raise
             latest = _read_json(self.state_path) or record
+            self._process = proc
+            self._process_operation_id = operation_id
+            if latest.get("status") in {"failed", "stopped"}:
+                return latest
             record = {
                 **latest,
                 "operation_id": operation_id,
