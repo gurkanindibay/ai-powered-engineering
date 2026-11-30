@@ -511,6 +511,10 @@ class ConsoleQueryMixin:
         for num in sorted(issue_numbers):
             matching_leases = [l for l in all_leases if l.get("issue") == num]
             latest_lease = max(matching_leases, key=lambda l: l.get("updated_at") or "") if matching_leases else None
+            # Reservations and handovers are durable history. They must not make a
+            # closed/finished issue look like active work after its lease expires.
+            if latest_lease is None or latest_lease.get("state") != "alive":
+                continue
             matching_envs = [e for e in envelopes if e.get("issue") == num]
             latest_env = matching_envs[-1] if matching_envs else None
             matching_res = [r for r in reservations if num in (r.get("issues") or [])]
