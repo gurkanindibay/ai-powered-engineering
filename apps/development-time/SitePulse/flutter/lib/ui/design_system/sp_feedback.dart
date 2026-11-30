@@ -94,33 +94,6 @@ SnackBar spSnackBar({
   );
 }
 
-/// Compatibility builder used where a screen still passes a colour.
-///
-/// The kind is taken from [backgroundColor] when it is a status colour, and
-/// otherwise from the message wording, so legacy call sites get the right
-/// icon and fill without each one restating its kind.
-SnackBar appSnackBar({
-  required Widget content,
-  Color? backgroundColor,
-  Duration? duration,
-  SnackBarAction? action,
-  SnackBarBehavior? behavior,
-  ToastKind? kind,
-}) {
-  return spSnackBar(
-    kind:
-        kind ??
-        inferToastKind(
-          backgroundColor: backgroundColor,
-          message: content is Text ? content.data : null,
-        ),
-    content: content,
-    duration: duration,
-    action: action,
-    behavior: behavior,
-  );
-}
-
 const _errorWords = [
   'hata',
   'başarısız',
@@ -143,18 +116,10 @@ const _errorWords = [
 ];
 const _warningWords = ['uyarı', 'dikkat', 'çevrimdışı', 'bekl'];
 
-/// Picks a [ToastKind] for a legacy snackbar.
-ToastKind inferToastKind({Color? backgroundColor, String? message}) {
-  final argb = backgroundColor?.toARGB32();
-  const success = [0xFF10B981, 0xFF047857, 0xFF4CAF50, 0xFF009688];
-  const error = [0xFFEF4444, 0xFFB91C1C, 0xFFDC2626, 0xFFFF5252, 0xFFF44336];
-  const warning = [0xFFF59E0B, 0xFFB45309, 0xFFFF9800];
-  if (argb != null) {
-    if (success.contains(argb)) return ToastKind.success;
-    if (error.contains(argb)) return ToastKind.error;
-    if (warning.contains(argb)) return ToastKind.warning;
-  }
-  final text = (message ?? '').toLowerCase();
+/// Picks a [ToastKind] from the wording of a controller message that carries no
+/// kind of its own. Call sites that know the outcome use [SpToast] directly.
+ToastKind inferToastKind(String message) {
+  final text = message.toLowerCase();
   if (_errorWords.any(text.contains)) return ToastKind.error;
   if (_warningWords.any(text.contains)) return ToastKind.warning;
   if (text.contains('başarı') ||
@@ -180,8 +145,16 @@ class SpToast {
     String message,
     ToastKind kind, {
     SnackBarAction? action,
+  }) => showOn(ScaffoldMessenger.of(context), message, kind, action: action);
+
+  /// Same as [show] for a messenger captured before an async gap.
+  static void showOn(
+    ScaffoldMessengerState messenger,
+    String message,
+    ToastKind kind, {
+    SnackBarAction? action,
   }) {
-    ScaffoldMessenger.of(context)
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         spSnackBar(kind: kind, content: Text(message), action: action),

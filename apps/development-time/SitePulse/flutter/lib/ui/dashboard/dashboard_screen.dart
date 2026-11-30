@@ -121,7 +121,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // Check for auth message
     if (widget.controller.authMessage != null) {
       final message = widget.controller.authMessage!;
-      SpToast.show(context, message, inferToastKind(message: message));
+      SpToast.show(context, message, inferToastKind(message));
       widget.controller.clearAuthMessage();
     }
 
@@ -1388,12 +1388,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Navigator.pop(ctx);
               final success = await widget.controller.deleteHouseholdMember(residentId: member.id);
               if (success && mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  appSnackBar(
-                    content: Text('Hane sakini başarıyla kaldırıldı.'),
-                    backgroundColor: AppColors.successFill,
-                  ),
-                );
+                SpToast.success(context, 'Hane sakini başarıyla kaldırıldı.');
               }
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerFill),
@@ -1435,13 +1430,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   : (dues.totalAmount <= Decimal.zero
                       ? '${formatTry(paidAmount)} tutarı avans bakiyenize başarıyla aktarıldı.'
                       : '${formatTry(paidAmount)} tutarındaki kart ödemeniz başarıyla alındı! Borcunuz kapatıldı.'));
-          ScaffoldMessenger.of(context).showSnackBar(
-            appSnackBar(
-              content: Text(snackMsg),
-              backgroundColor: AppColors.successFill,
-              duration: const Duration(seconds: 4),
-            ),
-          );
+          SpToast.success(context, snackMsg);
         },
       ),
     );
@@ -2143,12 +2132,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    appSnackBar(
-                      content: Text('Talebiniz #TLP-842 numarasıyla site yönetimine iletildi.'),
-                      backgroundColor: AppColors.successFill,
-                      duration: Duration(seconds: 3),
-                    ),
+                  SpToast.success(
+                    context,
+                    'Talebiniz #TLP-842 numarasıyla site yönetimine iletildi.',
                   );
                 },
                 style: ElevatedButton.styleFrom(
@@ -2904,11 +2890,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   final siteName = nameCtrl.text.trim();
                   final adminName = adminNameCtrl.text.trim();
                   if (siteName.isEmpty || adminName.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      appSnackBar(
-                        content: Text('Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.'),
-                        backgroundColor: AppColors.dangerFill,
-                      ),
+                    SpToast.error(
+                      context,
+                      'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.',
                     );
                     return;
                   }

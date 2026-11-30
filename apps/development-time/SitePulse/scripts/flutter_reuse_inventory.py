@@ -5,7 +5,7 @@ Two parts:
 
 * **Inventory** (always printed): lexical counts of design-token adoption and
   repeated UI patterns under `flutter/lib/ui`, e.g. `EdgeInsets.` vs
-  `AppSpacing.`, raw Material colours, `appSnackBar(` vs `spSnackBar(`. Counts
+  `AppSpacing.`, raw Material colours, `spSnackBar(` / `SpToast.`. Counts
   are signals for tracking migration progress, not findings.
 
 * **Reuse rules** (fail with `--check`): patterns the shared components replaced
@@ -21,6 +21,8 @@ Two parts:
   - `filter-chip`   a raw Material `FilterChip(` in `lib/ui`; use `SpFilterChip`.
   - `selection-page` building `SpSelectionPage(` by hand; use `showSpSelection<T>`.
   - `raw-snackbar`  constructing `SnackBar(` directly; use `SpToast` / `spSnackBar(kind:)`.
+  - `legacy-snackbar` the removed `appSnackBar(` helper, which guessed the severity; state it with
+                    `SpToast` / `spSnackBar(kind:)`.
   - `person-inputs` a text input for a person's name, phone or email (a `labelText`/`hintText`
                     such as 'Ad Soyad', 'Telefon', 'E-posta', or a `Key('..._name_field')`-style
                     id) outside the shared person form. REQ-042 / acceptance criterion 16 of
@@ -67,7 +69,6 @@ INVENTORY: dict[str, str] = {
     "Color(0x": r"\bColor\(0x",
     "SpTone.": r"\bSpTone\.",
     "StatusColors": r"\bStatusColors\b",
-    "appSnackBar(": r"\bappSnackBar\s*\(",
     "spSnackBar(": r"\bspSnackBar\s*\(",
     "SpToast.": r"\bSpToast\.",
     "AppStrings.": r"\bAppStrings\.",
@@ -92,6 +93,7 @@ RULES: dict[str, tuple[str, str | tuple[str, ...], tuple[str, ...]]] = {
     "bank-amount": (r"\.replaceAll\('\.',\s*''\)\.replaceAll\(',',\s*'\.'\)", "", ("domain/formatting/money_formatter.dart",)),
     "filter-chip": (r"(?<![A-Za-z0-9_])FilterChip\s*\(", "ui", ("ui/design_system/sp_filter_chip.dart",)),
     "selection-page": (r"(?<![A-Za-z0-9_])SpSelectionPage\s*\(", "ui", ("ui/components/sp_dialog_pages.dart",)),
+    "legacy-snackbar": (r"\bappSnackBar\s*\(", "", ()),
     "raw-snackbar": (r"(?<![A-Za-z0-9_])SnackBar\s*\(", "ui", ("ui/design_system/sp_feedback.dart",)),
     "person-inputs": (
         r"(?:labelText|hintText)\s*:\s*'[^']*(?:Ad[ıi]? ?[Ss]oyad|Telefon|E-posta)"

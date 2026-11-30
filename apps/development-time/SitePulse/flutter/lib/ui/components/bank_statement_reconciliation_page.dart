@@ -403,23 +403,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                           _selectedMatchIds.clear();
                         });
                         if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            appSnackBar(
-                              content: Row(
-                                children: [
-                                  const Icon(Icons.error_outline, color: Colors.white),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      widget.controller.bankStatementError ?? 'Format uyuşmazlığı nedeniyle dosya reddedildi.',
-                                      style: const TextStyle(fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              backgroundColor: AppColors.dangerFill,
-                              duration: const Duration(seconds: 5),
-                            ),
+                          SpToast.error(
+                            context,
+                            widget.controller.bankStatementError ?? 'Format uyuşmazlığı nedeniyle dosya reddedildi.',
                           );
                         }
                         return;
@@ -429,11 +415,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                         _selectAllPending();
                       });
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          appSnackBar(
-                            content: Text('${picked.name} başarıyla yüklendi ve dairelerle eşleştirildi!'),
-                            backgroundColor: AppColors.successFill,
-                          ),
+                        SpToast.success(
+                          context,
+                          '${picked.name} başarıyla yüklendi ve dairelerle eşleştirildi!',
                         );
                       }
                     }
@@ -493,24 +477,7 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                     _selectedMatchIds.clear();
                   });
                   if (mounted && widget.controller.bankStatementError != null) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      appSnackBar(
-                        content: Row(
-                          children: [
-                            const Icon(Icons.error_outline, color: Colors.white),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                widget.controller.bankStatementError!,
-                                style: const TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ],
-                        ),
-                        backgroundColor: AppColors.dangerFill,
-                        duration: const Duration(seconds: 4),
-                      ),
-                    );
+                    SpToast.error(context, widget.controller.bankStatementError!);
                   }
                   return;
                 }
@@ -1121,13 +1088,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       final msgNote = (sendMsg && msgText != null && msgText.trim().isNotEmpty)
           ? ' Ev sahibine (${selectedFlat.residentName}) bilgilendirme mesajı iletildi.'
           : '';
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          content: Text(
-            '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentName}) ile eşleştirildi ve onaylandı!$msgNote',
-          ),
-          backgroundColor: AppColors.successFill,
-        ),
+      SpToast.success(
+        context,
+        '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentName}) ile eşleştirildi ve onaylandı!$msgNote',
       );
     }
   }
@@ -1349,13 +1312,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       setState(() {
         _selectedMatchIds.remove(item.matchId);
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          content: Text(
-            widget.controller.reconciliationSuccessMessage ?? 'Banka işlemi başarıyla onaylandı!',
-          ),
-          backgroundColor: AppColors.successFill,
-        ),
+      SpToast.success(
+        context,
+        widget.controller.reconciliationSuccessMessage ?? 'Banka işlemi başarıyla onaylandı!',
       );
     }
   }
@@ -1592,13 +1551,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
       setState(() {
         _selectedMatchIds.clear();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          content: Text(
-            widget.controller.reconciliationSuccessMessage ?? 'Banka işlemleri başarıyla onaylandı!',
-          ),
-          backgroundColor: AppColors.successFill,
-        ),
+      SpToast.success(
+        context,
+        widget.controller.reconciliationSuccessMessage ?? 'Banka işlemleri başarıyla onaylandı!',
       );
     }
   }
@@ -1950,13 +1905,9 @@ class _BankStatementReconciliationPageState extends State<BankStatementReconcili
                               if (success) {
                                 Navigator.of(dialogCtx).pop();
 
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  appSnackBar(
-                                    content: Text(
-                                      'Banka hesabı ${selectedBank.displayName} olarak güncellendi. Yeni ekstre formatı: ${selectedBank.statementFormat}',
-                                    ),
-                                    backgroundColor: AppColors.successFill,
-                                  ),
+                                SpToast.success(
+                                  context,
+                                  'Banka hesabı ${selectedBank.displayName} olarak güncellendi. Yeni ekstre formatı: ${selectedBank.statementFormat}',
                                 );
                               } else {
                                 setDialogState(() {

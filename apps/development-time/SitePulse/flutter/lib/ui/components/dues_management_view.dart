@@ -113,24 +113,20 @@ class _DuesManagementViewState extends State<DuesManagementView> {
       );
       if (!success) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            appSnackBar(
-              content: testId('snackbar_import_error', Row(
-                children: [
-                  const Icon(Icons.error_outline, color: Colors.white),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.controller.bankStatementError ?? 'Format uyuşmazlığı nedeniyle dosya reddedildi.',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              spSnackBar(
+                kind: ToastKind.error,
+                content: testId(
+                  'snackbar_import_error',
+                  Text(
+                    widget.controller.bankStatementError ??
+                        'Format uyuşmazlığı nedeniyle dosya reddedildi.',
                   ),
-                ],
-              )),
-              backgroundColor: AppColors.dangerFill,
-              duration: const Duration(seconds: 5),
-            ),
-          );
+                ),
+              ),
+            );
         }
         return;
       }
@@ -403,11 +399,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                         Navigator.pop(ctx);
                         await widget.controller.confirmReconciliation(ids);
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          appSnackBar(
-                            content: Text('${matchedItems.length} dairenin aidat tahsilatı onaylandı!'),
-                            backgroundColor: AppColors.successFill,
-                          ),
+                        SpToast.success(
+                          context,
+                          '${matchedItems.length} dairenin aidat tahsilatı onaylandı!',
                         );
                       },
                       icon: const Icon(Icons.done_all, size: 16),
@@ -502,13 +496,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         final msgNote = (sendMsg && msgText != null && msgText.trim().isNotEmpty)
             ? ' Ev sahibine (${selectedFlat.residentName}) bilgilendirme mesajı iletildi.'
             : '';
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(
-            content: Text(
-              '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentName}) ile eşleştirildi ve onaylandı!$msgNote',
-            ),
-            backgroundColor: AppColors.successFill,
-          ),
+        SpToast.success(
+          context,
+          '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentName}) ile eşleştirildi ve onaylandı!$msgNote',
         );
       }
     }
@@ -706,35 +696,21 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                             final alreadyAccrued = result['already_accrued'] == true;
                             final failed = result['success'] == false;
                             final msg = result['message'] as String? ?? '';
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              appSnackBar(
-                                content: testId('snackbar_accrual_result', Row(
-                                  children: [
-                                    Icon(
-                                      failed
-                                          ? Icons.error_outline
-                                          : alreadyAccrued
-                                              ? Icons.info_outline
-                                              : Icons.check_circle,
-                                      color: Colors.white,
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        msg,
-                                        style: const TextStyle(fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                  ],
-                                )),
-                                backgroundColor: failed
-                                    ? AppColors.accentRed
-                                    : alreadyAccrued
-                                        ? AppColors.accentOrange
-                                        : AppColors.accentGreen,
-                                duration: const Duration(seconds: 4),
-                              ),
-                            );
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                spSnackBar(
+                                  kind: failed
+                                      ? ToastKind.error
+                                      : alreadyAccrued
+                                      ? ToastKind.info
+                                      : ToastKind.success,
+                                  content: testId(
+                                    'snackbar_accrual_result',
+                                    Text(msg),
+                                  ),
+                                ),
+                              );
                           }
                         },
                   child: isSubmitting
