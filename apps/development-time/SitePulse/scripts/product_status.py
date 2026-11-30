@@ -894,7 +894,7 @@ def render_html(snapshots: list[dict], links: dict | None = None) -> str:
 <style>{CSS}</style></head>
 <body><main>
 <header><div><h1>SitePulse product status</h1><p class="meta">{meta}</p></div>
-<nav><a href="{_esc(links["detail"])}">Detailed feature test report</a><a href="{_esc(links["history"])}">All test runs</a></nav></header>
+<nav><a href="{_esc(links["detail"])}">Detailed feature test report</a><a href="{_esc(links["history"])}">All test runs</a><a href="harness/">Engineering harness status</a></nav></header>
 
 <section class="tiles">{tiles}</section>
 

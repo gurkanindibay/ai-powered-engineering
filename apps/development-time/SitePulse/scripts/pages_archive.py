@@ -25,6 +25,7 @@ SEED_BRANCH = "gh-pages"
 BOT_NAME = "github-actions[bot]"
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
 REPORT_SUMMARY = re.compile(r"^reports/(\d+-\d+)/summary\.json$")
+HARNESS_CONTENT = re.compile(r"^harness/.+")
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -65,6 +66,11 @@ def _reports(site: Path, treeish: str) -> set[str]:
     return {match.group(1) for name in names if (match := REPORT_SUMMARY.match(name))}
 
 
+def _harness_content(site: Path, treeish: str) -> set[str]:
+    names = _git(site, "ls-tree", "-r", "--name-only", treeish, "--", "harness").splitlines()
+    return {name for name in names if HARNESS_CONTENT.fullmatch(name)}
+
+
 def publish(site: Path, message: str, remote: str = "origin") -> dict:
     """Replace the archive branch with one parentless commit of the `site` worktree."""
     has_base = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"],
@@ -77,6 +83,9 @@ def publish(site: Path, message: str, remote: str = "origin") -> dict:
         missing = sorted(_reports(site, base) - _reports(site, tree))
         if missing:
             raise ValueError(f"refusing to publish: archived reports would be lost: {', '.join(missing[:10])}")
+        missing_harness = sorted(_harness_content(site, base) - _harness_content(site, tree))
+        if missing_harness:
+            raise ValueError(f"refusing to publish: harness pages would be lost: {', '.join(missing_harness[:10])}")
     tip = _remote_tip(site, remote, ARCHIVE_BRANCH)
     if tip and tip != base:
         raise ValueError(f"refusing to publish: {ARCHIVE_BRANCH} changed since the archive was restored")

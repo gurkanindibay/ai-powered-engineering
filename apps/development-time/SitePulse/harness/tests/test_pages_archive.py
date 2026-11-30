@@ -133,6 +133,18 @@ class PagesArchiveTests(unittest.TestCase):
 
         self.assertEqual(git(self.remote, "for-each-ref", "refs/heads/gh-pages-archive"), "")
 
+    def test_refuses_to_publish_when_harness_history_would_be_lost(self):
+        repo, site = self.checkout()
+        archive.restore(repo, site)
+        write(site, "harness/runs/123-1/index.html", "run detail")
+        archive.publish(site, "harness report")
+        next_repo, next_site = self.checkout()
+        archive.restore(next_repo, next_site)
+        (next_site / "harness/runs/123-1/index.html").unlink()
+
+        with self.assertRaisesRegex(ValueError, "harness pages would be lost: harness/runs/123-1/index.html"):
+            archive.publish(next_site, "lossy harness update")
+
     def test_refuses_to_overwrite_a_concurrent_publish(self):
         self.publish_run(1)
         stale_repo, stale = self.checkout()

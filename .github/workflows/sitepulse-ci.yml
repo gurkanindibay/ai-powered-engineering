@@ -569,7 +569,9 @@ jobs:
   # PR reports stay reviewable as the `e2e-test-report` artifact produced above. Pages migration is
   # gated until the repository Pages source and the public inventory contract are ready.
   build-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true'
+    if: >-
+      vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' &&
+      (github.event_name == 'push' && github.ref == 'refs/heads/master')
     needs: [test-report, serenity-report]
     runs-on: ubuntu-24.04
     permissions:
@@ -599,7 +601,9 @@ jobs:
         run: |
           echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           git fetch origin master
-          if [ "$(git rev-parse origin/master)" = "$ACTIONS_SHA" ]; then
+          MASTER_SHA="$(git rev-parse origin/master)"
+          echo "master_sha=$MASTER_SHA" >> "$GITHUB_OUTPUT"
+          if [ "$MASTER_SHA" = "$ACTIONS_SHA" ]; then
             echo 'current=true' >> "$GITHUB_OUTPUT"
           else
             echo 'current=false' >> "$GITHUB_OUTPUT"
@@ -623,23 +627,31 @@ jobs:
             --run-id "${{ github.run_id }}" --attempt "${{ github.run_attempt }}" \
             --run-number "${{ github.run_number }}" --commit "${{ github.sha }}" \
             --action-run-id "${{ github.run_id }}" --require-public-report
-      # The archive branch is replaced by one parentless commit so old report trees do not pile up.
-      - name: Publish sanitized archive state
+      - name: Keep the public harness route explicit before first evidence
         if: steps.head.outputs.current == 'true'
+        working-directory: .
         env:
           REPORT_SITE: ${{ runner.temp }}/pages-state
         run: |
-          python3 scripts/pages_archive.py publish --site "$REPORT_SITE" \
-            --message "Publish SitePulse report ${{ github.run_id }}"
+          python3 scripts/engineering_harness/harness_pages.py placeholder --site "$REPORT_SITE"
+          python3 scripts/engineering_harness/harness_pages.py mark-master --site "$REPORT_SITE" --sha "${{ steps.head.outputs.master_sha }}"
       - name: Prepare and verify Pages artifact
         if: steps.head.outputs.current == 'true'
+        working-directory: .
         env:
           REPORT_SITE: ${{ runner.temp }}/pages-state
           ARTIFACT_SITE: ${{ runner.temp }}/sitepulse-pages-artifact
         run: |
           mkdir -p "$ARTIFACT_SITE"
-          git -C "$REPORT_SITE" archive HEAD | tar -x -C "$ARTIFACT_SITE"
-          python3 scripts/pages_site.py verify-local --site "$ARTIFACT_SITE"
+          tar --exclude=.git -C "$REPORT_SITE" -cf - . | tar -xf - -C "$ARTIFACT_SITE"
+          python3 apps/development-time/SitePulse/scripts/pages_site.py verify-local --site "$ARTIFACT_SITE"
+          python3 scripts/engineering_harness/harness_pages.py verify-content --site "$ARTIFACT_SITE"
+      # Publish only after the complete staged artifact has passed route and privacy checks.
+      - name: Publish sanitized archive state
+        if: steps.head.outputs.current == 'true'
+        env:
+          REPORT_SITE: ${{ runner.temp }}/pages-state
+        run: python3 scripts/pages_archive.py publish --site "$REPORT_SITE" --message "Publish SitePulse report ${{ github.run_id }}"
       - name: Upload GitHub Pages artifact
         if: steps.head.outputs.current == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -648,7 +660,7 @@ jobs:
           path: ${{ runner.temp }}/sitepulse-pages-artifact
 
   deploy-pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' && needs['build-pages'].outputs.current == 'true'
+    if: vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' && needs['build-pages'].outputs.current == 'true'
     needs: build-pages
     runs-on: ubuntu-24.04
     permissions:
