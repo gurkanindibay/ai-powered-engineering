@@ -197,6 +197,13 @@ class CliTests(unittest.TestCase):
             first, _, _ = call(arguments)
             self.assertEqual(first, 1)
             self.assertFalse((self.state / "coordinator" / "worktrees" / "ho-549-001").exists())
+            parked = self.state / "coordinator" / "parked" / "ho-549-001.json"
+            record = json.loads(parked.read_text())
+            self.assertEqual(record["status"], "transfer_failed")
+            skipped, _, _ = call(arguments)  # inside the retry window nothing is re-run
+            self.assertEqual((skipped, calls["transfer"]), (0, 1))
+            record["resume_after"] = "2000-01-01T00:00:00+00:00"
+            parked.write_text(json.dumps(record))
             second, out, _ = call(arguments)
             self.assertEqual(second, 0)
             third, _, _ = call(arguments)

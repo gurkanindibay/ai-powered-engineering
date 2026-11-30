@@ -61,6 +61,14 @@ class CoordinatorConsoleIntegrationTests(unittest.TestCase):
         self.assertIn("budget_usd", health["providers"]["copilot"])
         self.assertIn("budget_override_active", health["providers"]["copilot"])
 
+    def test_coordinator_acks_only_commands_it_applies(self) -> None:
+        kill = self.service.store.enqueue(command="kill", target_type="issue", target_id="550")
+        pause = self.service.store.enqueue(command="pause", target_type="issue", target_id="550")
+        self._serve_once()
+        by_id = {c["command_id"]: c for c in self.service.store.list_commands(limit=50)}
+        self.assertIsNone(by_id[kill["command_id"]]["ack"])
+        self.assertEqual(by_id[pause["command_id"]]["ack"]["status"], "applied")
+
     def test_pause_and_approval_gate_block_dispatch_until_cleared(self) -> None:
         # 1. Pause issue #550: coordinator must not dispatch ho-550-001.
         self.service.pause(issue=550, reason="hold")

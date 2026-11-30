@@ -379,7 +379,7 @@ def _ack_console_commands(local: Path, *, dry_run: bool) -> list[dict]:
     acked = []
     try:
         for cmd in cstore.list_commands(limit=100, unacked_only=True):
-            if cmd["command"] in ("pause", "resume", "set_budget", "mark_status", "set_gate", "approve", "unpin", "takeover", "kill"):
+            if cmd["command"] in ("pause", "resume", "set_budget", "mark_status", "set_gate", "approve", "unpin"):
                 acked.append(cstore.acknowledge(cmd["command_id"], status="applied", result={"observed_by": "coordinator"}))
     finally:
         cstore.close()
@@ -394,6 +394,8 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
     from scripts.engineering_harness.routing import canonical_provider
 
     if item.get("errors") or "handover_id" not in item:
+        if not args.dry_run:
+            coordinator.record_parked(local, Path(item.get("path", "")).stem, "invalid_checkpoint")
         return {"envelope": item.get("handover_id"), "status": "invalid_checkpoint"}, 1
     envelope, errors = handover_tool.validate_file(Path(item["path"]))
     if envelope is None or errors:
@@ -402,6 +404,8 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
             f"{item.get('handover_id')} failed envelope validation: {'; '.join(errors)}")
         if not args.dry_run:
             coordinator.write_escalation(local, escalation, key=str(item.get("handover_id")))
+        if not args.dry_run:
+            coordinator.record_parked(local, str(item.get("handover_id")), "invalid_checkpoint")
         return {"envelope": item.get("handover_id"), "status": "invalid_checkpoint",
                 "escalation": escalation}, 1
     signal = pending_signal(envelope)
@@ -412,6 +416,8 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
             "transferred safely; a human or the outgoing session must supply it.")
         if not args.dry_run:
             coordinator.write_escalation(local, escalation, key=envelope["handover_id"])
+        if not args.dry_run:
+            coordinator.record_parked(local, envelope["handover_id"], "invalid_checkpoint")
         return {"envelope": envelope["handover_id"], "status": "invalid_checkpoint",
                 "escalation": escalation}, 1
 
@@ -480,6 +486,10 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
             finally:
                 cstore_ack.close()
     escalate = decision.action == "park" or record["status"] in ("transfer_failed", "failed")
+    if escalate and not args.dry_run:
+        status = "parked" if decision.action == "park" else str(record["status"])
+        coordinator.record_parked(local, envelope["handover_id"], status,
+                                  retry=status in ("parked", "transfer_failed"))
     return record, int(escalate)
 
 

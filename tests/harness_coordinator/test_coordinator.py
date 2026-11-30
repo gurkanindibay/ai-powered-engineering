@@ -317,6 +317,29 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(worktree.is_dir())
         self.assertEqual(self.store.all(), [])
 
+    def test_recover_report_with_a_real_capture_is_json_serializable(self):
+        worktree = git_repo(self.root / "worktree")
+        (worktree / "app.py").write_text("VALUE = 2\n")
+        self.expired()
+        report = coordinator.recover(self.local, now=moment())
+        encoded = json.loads(json.dumps(report))
+        captured = [a for a in encoded["actions"] if a["action"] == "captured"][0]["captured"]
+        self.assertIs(captured["wip"]["committed"], True)
+
+    def test_parked_and_failed_items_are_skipped_until_resume_after(self):
+        handovers = self.local / "handovers"
+        handovers.mkdir(parents=True)
+        (handovers / "549-001.json").write_text(json.dumps(envelope()))
+        self.assertEqual([p["handover_id"] for p in
+                          coordinator.pending_handovers(handovers, self.local, now=moment())],
+                         ["ho-549-001"])
+        coordinator.record_parked(self.local, "ho-549-001", "parked", now=moment())
+        self.assertEqual(coordinator.pending_handovers(handovers, self.local, now=moment(60)), [])
+        after = moment(coordinator.PARK_RESUME_SECONDS + 1)
+        self.assertEqual(len(coordinator.pending_handovers(handovers, self.local, now=after)), 1)
+        coordinator.record_parked(self.local, "ho-549-001", "failed", now=moment())
+        self.assertEqual(coordinator.pending_handovers(handovers, self.local, now=after), [])
+
     def test_dirty_expired_session_is_captured_and_its_worktree_preserved(self):
         worktree = git_repo(self.root / "worktree")
         (worktree / "app.py").write_text("VALUE = 2\n")
