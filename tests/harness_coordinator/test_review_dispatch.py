@@ -439,6 +439,30 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(stored["payload_path"], "/tmp/review-payload.json")
         self.assertEqual(stored["worker_state"], "exited")
 
+    def test_successful_retry_clears_stale_parked_round_fields(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        key = rd.round_key(entry)
+        rd.record_dispatch_state(rd.default_state_path(self.local), key, {
+            "pr": 560, "head": entry["head"], "ci": "passed", "status": "parked_awaiting_quota",
+            "failure_stage": "provider_capacity", "resume_after": "2026-12-01T00:00:00+00:00",
+            "exhausted_providers": ["claude"],
+        })
+
+        result = rd.dispatch_review_round(
+            entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+            launchers=self.launchers, live_probe=False, spawner=lambda _argv, _prompt: (0, "Review posted", ""),
+            review_verifier=lambda _number, _head: True,
+        )
+
+        self.assertEqual(result["status"], "dispatched")
+        self.assertEqual(result["review_outcome"], "posted")
+        for stale_field in ("failure_stage", "resume_after", "exhausted_providers", "reconciliation"):
+            self.assertNotIn(stale_field, result)
+        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[key]
+        self.assertEqual(stored["review_outcome"], "posted")
+        self.assertNotIn("failure_stage", stored)
+        self.assertNotIn("resume_after", stored)
+
     def test_rechecking_accepted_t3_payload_stays_blocked_while_worker_is_unknown(self) -> None:
         entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
         key = rd.round_key(entry)

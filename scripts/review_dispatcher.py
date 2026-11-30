@@ -622,6 +622,9 @@ def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any
     local_root = Path(kwargs["local_root"])
     key = round_key(entry)
     with _round_claim(local_root, key):
+        state_path = default_state_path(local_root)
+        prior = load_dispatch_state(state_path).get(key)
+        is_reentry = isinstance(prior, dict) and prior.get("status") in {"dispatched", "verification_pending"}
         result = _dispatch_review_round_claimed(entry, **kwargs)
         result.setdefault("reason", entry.get("reason"))
         repository = str(kwargs.get("repo") or "")
@@ -632,9 +635,8 @@ def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any
             if entry.get(field) is not None:
                 result.setdefault(field, entry[field])
         if result.get("status") != "dry_run":
-            state_path = default_state_path(local_root)
             existing = load_dispatch_state(state_path).get(key)
-            if isinstance(existing, dict):
+            if is_reentry and isinstance(existing, dict):
                 # Re-entry summaries must not erase the evidence stored by the original dispatch.
                 result = {**existing, **result}
                 if result.get("review_outcome") == "posted":
