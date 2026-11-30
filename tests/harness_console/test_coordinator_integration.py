@@ -46,6 +46,21 @@ class CoordinatorConsoleIntegrationTests(unittest.TestCase):
         code, out, err = call_coordinator(argv)
         return code, json.loads(out)
 
+    def test_coordinator_health_input_stays_healthy_without_ledger(self) -> None:
+        from types import SimpleNamespace
+
+        health = coord_cli.load_health(
+            SimpleNamespace(
+                health_file=None,
+                state_root=str(self.env.local_root),
+                ledger=str(self.env.root / "missing-ledger.sqlite3"),
+            )
+        )
+        self.assertEqual(health["providers"]["claude"]["status"], "HEALTHY")
+        self.assertEqual(health["providers"]["copilot"]["status"], "HEALTHY")
+        self.assertIn("budget_usd", health["providers"]["copilot"])
+        self.assertIn("budget_override_active", health["providers"]["copilot"])
+
     def test_pause_and_approval_gate_block_dispatch_until_cleared(self) -> None:
         # 1. Pause issue #550: coordinator must not dispatch ho-550-001.
         self.service.pause(issue=550, reason="hold")
