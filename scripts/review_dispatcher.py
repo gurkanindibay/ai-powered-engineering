@@ -45,6 +45,7 @@ if str(REPO_ROOT / "scripts") not in sys.path:
 import pr_review_queue as queue_tool  # noqa: E402
 import pr_review_watch as watch_tool  # noqa: E402
 from scripts.engineering_harness import routing, t3  # noqa: E402
+from scripts.harness_console import review_snapshot  # noqa: E402
 from scripts.token_tracker.probe import (  # noqa: E402
     DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
     DEFAULT_PROBE_TTL_SECONDS,
@@ -741,39 +742,67 @@ def process_review_events(
                 "reason": win["reason"],
             }
     scoped = watch_tool.scoped_gh(gh, repo)
-    queue = queue_tool.build_queue(
-        scoped,
-        bot_login=bot_login,
-        skip_authors=skip_authors or set(),
-        limit=limit,
-        any_change=any_change,
-    )
+    try:
+        queue = queue_tool.build_queue(
+            scoped,
+            bot_login=bot_login,
+            skip_authors=skip_authors or set(),
+            limit=limit,
+            any_change=any_change,
+        )
+    except Exception as exc:
+        if not dry_run:
+            review_snapshot.record_failure(local_root, repo=repo, error=str(exc),
+                                           idle_timeout_seconds=idle_timeout_seconds)
+        raise
+
+    def store_snapshot(results: list[dict[str, Any]]) -> None:
+        if not dry_run:
+            review_snapshot.record_queue(
+                local_root, repo=repo, queue=queue, results=results,
+                stored_dispatches=load_dispatch_state(default_state_path(local_root)),
+                idle_timeout_seconds=idle_timeout_seconds,
+            )
+
+    # Stored before dispatching too: a CLI reviewer can hold this pass for minutes.
+    store_snapshot([])
 
     def verify_bot_review(number: int, head: str) -> dict[str, Any] | None:
         return bot_review_for_head(scoped, number, head, bot_login)
 
-    ready = queue["ready"]
+    requested_prs = {int(event["pr"]) for event in local_events
+                     if event.get("pr") is not None and str(event.get("pr")).isdigit()}
     if pr_number is not None:
-        ready = [entry for entry in ready if int(entry["number"]) == pr_number]
-        if not ready:
-            candidates = [entry for bucket in ("waiting_ci", "skipped") for entry in queue[bucket]
-                          if int(entry["number"]) == pr_number]
-            if not candidates:
-                blocked = {"pr": pr_number, "status": "ineligible", "failure_stage": "eligibility", "detail": "PR is closed or is not visible in the current repository"}
-            else:
-                candidate = candidates[0]
-                reason = str(candidate.get("reason") or "not eligible")
-                detail = {
-                    "draft": "Draft PRs cannot be dispatched",
-                    "already_reviewed": "This review round has already been handled",
-                    "approved": "The PR is already approved and has not been resubmitted",
-                    "not_submitted": "The author has not submitted this round for review",
-                }.get(reason, f"Review is not eligible: {reason}")
-                blocked = {"pr": pr_number, "pr_url": f"https://github.com/{repo}/pull/{pr_number}", "repo": repo, "head": candidate.get("head"), "ci": candidate.get("ci"), "reason": candidate.get("reason"), "last_review": candidate.get("last_review"), "last_reviewed": candidate.get("last_reviewed"), "reviewed_at": candidate.get("reviewed_at"), "submitted_at": candidate.get("submitted_at"), "status": "waiting_ci" if candidate in queue["waiting_ci"] else "ineligible", "failure_stage": "eligibility", "detail": detail, "last_verified_at": datetime.now(timezone.utc).isoformat()}
-                record_dispatch_state(default_state_path(local_root), round_key(candidate), blocked)
-            return {"schema_version": 1, "repo": repo, "local_events_consumed": len(local_events), "ready_count": 0, "dispatched": [blocked], "parked": 0, "failed": 0, "dormant": False}
+        requested_prs.add(pr_number)
+    if any(event.get("pr") is None for event in local_events):
+        requested_prs.clear()
+    ready = queue["ready"]
+    if requested_prs:
+        ready = [entry for entry in ready if int(entry["number"]) in requested_prs]
+    blocked_results: list[dict[str, Any]] = []
+    for requested_pr in sorted(requested_prs - {int(entry["number"]) for entry in ready}):
+        candidates = [entry for bucket in ("waiting_ci", "skipped") for entry in queue[bucket]
+                      if int(entry["number"]) == requested_pr]
+        if not candidates:
+            blocked = {"pr": requested_pr, "pr_url": f"https://github.com/{repo}/pull/{requested_pr}", "repo": repo, "status": "ineligible", "failure_stage": "eligibility", "detail": "PR is closed or is not visible in the current repository", "last_verified_at": datetime.now(timezone.utc).isoformat()}
+        else:
+            candidate = candidates[0]
+            reason = str(candidate.get("reason") or "not eligible")
+            detail = {
+                "draft": "Draft PRs cannot be dispatched",
+                "already_reviewed": "This review round has already been handled",
+                "approved": "The PR is already approved and has not been resubmitted",
+                "not_submitted": "The author has not submitted this round for review",
+            }.get(reason, f"Review is not eligible: {reason}")
+            blocked = {"pr": requested_pr, "pr_url": f"https://github.com/{repo}/pull/{requested_pr}", "repo": repo, "head": candidate.get("head"), "ci": candidate.get("ci"), "reason": candidate.get("reason"), "last_review": candidate.get("last_review"), "last_reviewed": candidate.get("last_reviewed"), "reviewed_at": candidate.get("reviewed_at"), "submitted_at": candidate.get("submitted_at"), "status": "waiting_ci" if candidate in queue["waiting_ci"] else "ineligible", "failure_stage": "eligibility", "detail": detail, "last_verified_at": datetime.now(timezone.utc).isoformat()}
+            record_dispatch_state(default_state_path(local_root), round_key(candidate), blocked)
+        blocked_results.append(blocked)
+    if blocked_results:
+        store_snapshot(blocked_results)
+    if requested_prs and not ready:
+        return {"schema_version": 1, "repo": repo, "local_events_consumed": len(local_events), "ready_count": 0, "dispatched": blocked_results, "parked": 0, "failed": 0, "dormant": False}
 
-    dispatched: list[dict[str, Any]] = []
+    dispatched: list[dict[str, Any]] = list(blocked_results)
     parked = 0
     failed = 0
     for entry in ready:
@@ -803,6 +832,7 @@ def process_review_events(
             parked += 1
         elif res.get("status") in {"failed", "verification_pending"}:
             failed += 1
+    store_snapshot(dispatched)
 
     return {
         "schema_version": 1,

@@ -430,6 +430,31 @@ class ReviewDispatcherTests(unittest.TestCase):
                 self.assertEqual(res["dispatched"][0]["status"], expected)
                 self.assertEqual(res["dispatched"][0]["failure_stage"], "eligibility")
 
+    def test_targeted_local_recheck_does_not_dispatch_other_ready_prs(self) -> None:
+        prs = [
+            {"number": number, "title": f"PR {number}", "isDraft": False,
+             "headRefOid": f"{number:040d}", "updatedAt": "2026-11-30T00:00:00Z",
+             "author": {"login": "author"},
+             "statusCheckRollup": [{"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}]}
+            for number in (560, 561)
+        ]
+
+        def gh(args):
+            if args[:2] == ["pr", "list"]:
+                return json.dumps(prs)
+            return ""
+
+        rd.emit_local_review_event(rd.default_events_dir(self.local), pr=560, reason="cockpit_recheck")
+        launched: list[int] = []
+        result = rd.process_review_events(
+            repo="owner/repo", local_root=self.local, gh=gh, registry=self.registry,
+            launchers=self.launchers, live_probe=False,
+            spawner=lambda _argv, prompt: (launched.append(560 if "#560" in prompt else 561) or 0, "Review posted", ""),
+            review_verifier=lambda _number, _head: True,
+        )
+        self.assertEqual(result["ready_count"], 1)
+        self.assertEqual(launched, [560])
+
     def test_local_http_and_dropbox_events_wake_listener(self) -> None:
         events_dir = rd.default_events_dir(self.local)
         listener = rd.ReviewEventListener(events_dir=events_dir).start()
