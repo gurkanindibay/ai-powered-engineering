@@ -49,8 +49,22 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 14px;
+      min-height: 0;
+      max-height: 460px;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
     }
-    .card h2 { margin: 0 0 10px 0; font-size: 0.95rem; color: var(--accent); }
+    .card > h2 {
+      position: sticky;
+      top: -14px;
+      z-index: 2;
+      margin: -14px -14px 10px;
+      padding: 14px 14px 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.95rem;
+      color: var(--accent);
+    }
     .pill {
       display: inline-block;
       padding: 2px 8px;
