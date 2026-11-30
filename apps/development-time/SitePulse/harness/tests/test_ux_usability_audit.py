@@ -74,6 +74,24 @@ class UxUsabilityAuditTests(unittest.TestCase):
         report = _run_audit({"flagged.dart": flagged, "accepted.dart": accepted})
         self.assertEqual(report["counts"]["unlabelled-gesture"], 1)
 
+    def test_jargon_matches_any_case_but_not_constants_or_patterns(self):
+        report = _run_audit({
+            "copy.dart": (
+                "final a = Text('Çok kiracılı (multi-tenant) kurulum');\n"
+                "final b = Text('saas paneli');\n"
+                "final c = Text('MULTI-AUTH');\n"
+            ),
+            "ignored.dart": (
+                "const relation = 'TENANT';\n"
+                "final d = message.replaceFirst(RegExp(r'^Exception: '), '');\n"
+            ),
+        })
+        self.assertEqual(report["counts"]["technical-jargon-copy"], 3)
+
+    def test_role_simulation_guard_covers_the_renamed_heading(self):
+        report = _run_audit({"sheet.dart": "final a = Text('Rol Önizleme (Hızlı Değiştir)');\n"})
+        self.assertEqual(report["counts"]["unguarded-role-simulation"], 1)
+
     def test_detects_form_usability_gaps(self):
         report = _run_audit({
             "form.dart": (

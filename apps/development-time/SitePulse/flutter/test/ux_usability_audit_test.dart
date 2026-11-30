@@ -281,7 +281,7 @@ void main() {
         find.byWidgetPredicate(
           (widget) =>
               widget is TextField &&
-              widget.decoration?.labelText == 'Süper Yönetici E-posta',
+              widget.decoration?.labelText == 'Platform Yöneticisi E-posta',
         ),
       );
       expect(emailField.controller?.text, isEmpty);

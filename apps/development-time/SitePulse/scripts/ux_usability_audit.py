@@ -199,7 +199,7 @@ PREFILLED_EMAIL_RE = re.compile(
     r"TextEditingController\s*\(\s*text\s*:\s*['\"][^'\"$]*@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}['\"]\s*\)"
 )
 JARGON_COPY_RE = re.compile(
-    r"\b(?:Multi-Auth|Rol Simülasyonu|SaaS|Tenant|Exception|StackTrace|NullPointer|"
+    r"\b(?:(?i:multi-auth|multi-tenant|saas)|Rol Simülasyonu|Tenant|Exception|StackTrace|NullPointer|"
     r"SQL|JWT|UUID|API Key|HTTP \d{3}|Debug|Mock|Demo Modu|Fixture)\b"
 )
 LITERAL_FONT_RE = re.compile(r"\bfontSize\s*:\s*\d")

@@ -1180,7 +1180,7 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.hub,
           color: AppColors.accentPurple,
           title: AppStrings.platformAdmin,
-          subtitle: 'Platform geneli çok kiracılı (multi-tenant) site kurulumu, lisans denetimi ve yetkilendirme.',
+          subtitle: 'Platform geneli çok siteli kurulum, lisans denetimi ve yetkilendirme.',
         ),
         const SizedBox(height: 16),
 
@@ -1234,7 +1234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     fontSize: 13,
                   ),
                   decoration: InputDecoration(
-                    labelText: 'Süper Yönetici E-posta',
+                    labelText: '${AppStrings.platformAdmin} E-posta',
                     labelStyle: TextStyle(
                       color: AppColors.textSecondary(context),
                       fontSize: 12,
