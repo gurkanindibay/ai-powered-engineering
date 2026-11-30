@@ -380,9 +380,7 @@ class PaymentTrackingPage extends StatefulWidget {
 
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (res != null && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          appSnackBar(content: Text(res['message']?.toString() ?? 'Virman başarılı')),
-                        );
+                        SpToast.success(context, res['message']?.toString() ?? 'Virman başarılı');
                         onCompleted?.call();
                         final rcp = res['receipt_number']?.toString();
                         if (rcp != null) {

@@ -152,14 +152,11 @@ void main() {
   });
 
   group('Toasts (finding 12: errors never look like success)', () {
-    test('kind comes from colour, then from wording', () {
-      expect(inferToastKind(backgroundColor: AppColors.accentGreen), ToastKind.success);
-      expect(inferToastKind(backgroundColor: AppColors.accentRed), ToastKind.error);
-      expect(inferToastKind(backgroundColor: AppColors.accentOrange), ToastKind.warning);
-      expect(inferToastKind(message: 'Kayıt sırasında bir hata oluştu'), ToastKind.error);
-      expect(inferToastKind(message: 'Lütfen e-posta adresinizi giriniz'), ToastKind.error);
-      expect(inferToastKind(message: 'Sakin başarıyla eklendi'), ToastKind.success);
-      expect(inferToastKind(message: 'Ekstre yükleniyor'), ToastKind.info);
+    test('an untyped controller message gets its kind from the wording', () {
+      expect(inferToastKind('Kayıt sırasında bir hata oluştu'), ToastKind.error);
+      expect(inferToastKind('Lütfen e-posta adresinizi giriniz'), ToastKind.error);
+      expect(inferToastKind('Sakin başarıyla eklendi'), ToastKind.success);
+      expect(inferToastKind('Ekstre yükleniyor'), ToastKind.info);
     });
 
     test('each kind has its own fill and icon; errors stay until dismissed', () {

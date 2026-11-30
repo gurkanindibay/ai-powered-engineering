@@ -151,12 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _homeownerPasswordController.clear();
     _emailController.clear();
     _passwordController.clear();
-    ScaffoldMessenger.of(context).showSnackBar(
-      appSnackBar(
-        content: Text('Giriş önbelleği ve form alanları temizlendi.'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    SpToast.info(context, 'Giriş önbelleği ve form alanları temizlendi.');
     setState(() {});
   }
 
@@ -231,28 +226,7 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() {
           _localError = errorMsg;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.error_outline, color: Colors.white, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    errorMsg,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppColors.dangerFill,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 4),
-          ),
-        );
+        SpToast.error(context, errorMsg);
       }
     } catch (e) {
       if (mounted) {
@@ -260,13 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() {
           _localError = errorMsg;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(
-            content: Text(errorMsg),
-            backgroundColor: AppColors.dangerFill,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        SpToast.error(context, errorMsg);
       }
     } finally {
       if (mounted) {
@@ -2074,13 +2042,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           }
                           _localError = null;
                         });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          appSnackBar(
-                            content: Text(
-                              '${site.name} yöneticisi (${site.adminEmail}) seçildi. Lütfen şifrenizi giriniz.',
-                            ),
-                            duration: const Duration(seconds: 2),
-                          ),
+                        SpToast.info(
+                          context,
+                          '${site.name} yöneticisi (${site.adminEmail}) seçildi. Lütfen şifrenizi giriniz.',
                         );
                       },
                       style: ElevatedButton.styleFrom(

@@ -387,11 +387,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                       }
                       if (success && ctx.mounted) {
                         Navigator.pop(ctx);
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          appSnackBar(
-                            content: Text('Hane sakini başarıyla eklendi.'),
-                          ),
-                        );
+                        SpToast.success(this.context, 'Hane sakini başarıyla eklendi.');
                       }
                     },
                     child: const Text('Ekle'),
@@ -541,11 +537,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
                 );
                 if (success && ctx.mounted) {
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(this.context).showSnackBar(
-                    appSnackBar(
-                      content: Text('Hane sakini bilgileri güncellendi.'),
-                    ),
-                  );
+                  SpToast.success(this.context, 'Hane sakini bilgileri güncellendi.');
                 }
               },
               child: const Text(AppStrings.save),
@@ -599,9 +591,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
         residentId: member.id,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(content: Text('${member.fullName} kaydı silindi.')),
-        );
+        SpToast.success(context, '${member.fullName} kaydı silindi.');
       }
     }
   }

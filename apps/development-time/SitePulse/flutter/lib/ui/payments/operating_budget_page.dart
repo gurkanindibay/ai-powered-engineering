@@ -69,10 +69,10 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await action();
-      messenger.showSnackBar(appSnackBar(content: Text(success), backgroundColor: AppColors.successFill));
+      SpToast.showOn(messenger, success, ToastKind.success);
       await _load();
     } catch (e) {
-      messenger.showSnackBar(appSnackBar(content: Text(e.toString()), backgroundColor: AppColors.dangerFill, duration: const Duration(seconds: 6)));
+      SpToast.showOn(messenger, e.toString(), ToastKind.error);
     }
   }
 
@@ -411,7 +411,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
       await PaymentsPhase2Api.createBudget(_year, lines, siteId: widget.siteId);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      messenger.showSnackBar(appSnackBar(content: Text(e.toString()), backgroundColor: AppColors.dangerFill));
+      SpToast.showOn(messenger, e.toString(), ToastKind.error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }

@@ -1,4 +1,5 @@
 """EPIC-07 Bank integration & reconciliation, STORY-07-07 period accrual."""
+import re
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -165,6 +166,8 @@ def test_wrong_statement_format_is_rejected_and_excel_accepted(login_as, page, t
     error.wait_for(timeout=10_000)
     assert "Format Reddedildi" in text_of(error)
     assert by_id(page, "import_summary_matched").count() == 0
+    # An error toast stays on screen until the user dismisses it.
+    page.get_by_role("button", name=re.compile(r"^(Kapat|Close)$")).last.click()
     error.wait_for(state="detached", timeout=15_000)
 
     assert dues.upload_statement(_statement(tmp_path)).matched()[0] == 1

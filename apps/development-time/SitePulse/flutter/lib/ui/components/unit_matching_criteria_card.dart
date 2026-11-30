@@ -169,9 +169,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                           onPressed: () {
                             final rawIban = ibanController.text.trim();
                             if (rawIban.length < 15) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                appSnackBar(content: Text('Lütfen geçerli bir IBAN giriniz.')),
-                              );
+                              SpToast.error(context, 'Lütfen geçerli bir IBAN giriniz.');
                               return;
                             }
                             widget.controller.addSenderIbanToUnit(
@@ -180,12 +178,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                               bankName: bankController.text.trim().isNotEmpty ? bankController.text.trim() : null,
                             );
                             Navigator.pop(dialogCtx);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              appSnackBar(
-                                content: Text('Gönderici IBAN başarıyla kaydedildi!'),
-                                backgroundColor: AppColors.successFill,
-                              ),
-                            );
+                            SpToast.success(context, 'Gönderici IBAN başarıyla kaydedildi!');
                           },
                           icon: const Icon(Icons.check, size: 16),
                           label: const Text(AppStrings.save),
@@ -336,12 +329,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
                               onPressed: () {
                                 widget.controller.updateUnitPayerNames(names: names);
                                 Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  appSnackBar(
-                                    content: Text('Gönderen isimleri başarıyla güncellendi!'),
-                                    backgroundColor: AppColors.successFill,
-                                  ),
-                                );
+                                SpToast.success(context, 'Gönderen isimleri başarıyla güncellendi!');
                               },
                               icon: const Icon(Icons.check, size: 16),
                               label: const Text(AppStrings.save),
@@ -384,9 +372,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
             onPressed: () {
               widget.controller.deleteSenderIbanFromUnit(iban: ibanItem.senderIban);
               Navigator.pop(dialogCtx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                appSnackBar(content: Text('Gönderici IBAN başarıyla kaldırıldı.')),
-              );
+              SpToast.success(context, 'Gönderici IBAN başarıyla kaldırıldı.');
             },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerFill, foregroundColor: Colors.white),
             child: const Text('Kaldır'),

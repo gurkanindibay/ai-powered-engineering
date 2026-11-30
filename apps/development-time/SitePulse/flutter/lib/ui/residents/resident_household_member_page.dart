@@ -90,11 +90,10 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
 
                           if (ok && ctx.mounted) {
                             Navigator.pop(ctx);
-                            messenger.showSnackBar(
-                              appSnackBar(
-                                content: Text('Hane sakini başarıyla eklendi.'),
-                                backgroundColor: AppColors.successFill,
-                              ),
+                            SpToast.showOn(
+                              messenger,
+                              'Hane sakini başarıyla eklendi.',
+                              ToastKind.success,
                             );
                           } else if (ctx.mounted) {
                             setDialogState(() {

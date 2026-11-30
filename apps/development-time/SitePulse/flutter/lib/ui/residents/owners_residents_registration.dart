@@ -211,12 +211,9 @@ extension _Registration on _OwnersResidentsModulePageState {
                         final coResidentMsg = addedCoResidentsCount > 0
                             ? ' ve $addedCoResidentsCount hane sakini'
                             : '';
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          appSnackBar(
-                            content: Text(
-                              'Yeni daire ($selectedBlock Daire $unitNo)$coResidentMsg başarıyla eklendi.',
-                            ),
-                          ),
+                        SpToast.success(
+                          context,
+                          'Yeni daire ($selectedBlock Daire $unitNo)$coResidentMsg başarıyla eklendi.',
                         );
                       }
                     },
