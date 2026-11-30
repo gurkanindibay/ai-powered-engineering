@@ -124,11 +124,14 @@ def test_clear_login_cache_empties_the_fields(login_page, page):
     fill(page, "login_email", "mehmet.demir@begonya.com")
     fill(page, "login_password", "to-be-cleared")
     by_id(page, "btn_clear_login_cache").click()
-    page.wait_for_function(
-        "id => (document.querySelector(`[flt-semantics-identifier=\"${id}\"] input`)?.value ?? '') === ''",
-        arg="login_email", timeout=10_000)
-    assert input_value(page, "login_email") == ""
-    assert input_value(page, "login_password") == ""
+    # Flutter web leaves the old text in the DOM input of a field without focus.
+    # Focusing a field again makes the app write its current value into the input.
+    for field in ("login_email", "login_password"):
+        by_id(page, field).first.click()
+        page.wait_for_function(
+            "id => document.querySelector(`[flt-semantics-identifier=\"${id}\"] input`)?.value === ''",
+            arg=field, timeout=10_000)
+        assert input_value(page, field) == ""
 
 
 @pytest.mark.core
