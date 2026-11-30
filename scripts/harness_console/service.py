@@ -29,6 +29,7 @@ from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
 
 from .overview import CockpitOverviewMixin
 from .queries import ConsoleQueryMixin, read_json_safe
+from .run_controls import RunControlsMixin
 from .review_service import ReviewServiceManager
 from .store import (
     ConsoleError,
@@ -148,7 +149,7 @@ def _verify_and_kill_lease(lease: dict[str, Any], *, wait_seconds: float = DEFAU
     return {"attempted": True, "pid": pid, "signal": "SIGTERM", "exited": exited}
 
 
-class ConsoleService(CockpitOverviewMixin, ConsoleQueryMixin):
+class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
     """Unified observability and operator control facade for Phase 5."""
 
     def __init__(
