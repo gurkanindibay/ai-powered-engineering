@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/domain/models/auth_models.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/auth/force_password_change_screen.dart';
 import 'package:sitepulse/ui/auth/login_screen.dart';
 import 'package:sitepulse/ui/components/announcement_composer_page.dart';
@@ -33,9 +34,7 @@ const bool _dumpAuditJson =
 /// new overflow, contrast violation or undersized touch target fails CI.
 const Map<String, ({int overflows, int contrast, int touchTargets})>
     _kUxRatchetBaseline = {
-  // The 4 LoginScreen hits are persona-card text squeezed to zero width by
-  // its badge, a layout defect tracked with the login overflows (#565).
-  'LoginScreen': (overflows: 46, contrast: 4, touchTargets: 0),
+  'LoginScreen': (overflows: 0, contrast: 0, touchTargets: 0),
   'ResidentHome(HomeOwner)': (overflows: 18, contrast: 0, touchTargets: 28),
   'ResidentMyUnit': (overflows: 18, contrast: 0, touchTargets: 24),
   'SiteManagerCockpit': (overflows: 2, contrast: 0, touchTargets: 2),
@@ -308,6 +307,45 @@ void main() {
       );
       _assertRatchet(result);
     });
+
+    for (final tab in const [
+      'Tümü & Hızlı Giriş',
+      'Kat Maliki Girişi',
+      'Site Yöneticisi Girişi',
+      AppStrings.platformAdministration,
+    ]) {
+      // covers: SC-06-05-07
+      testWidgets('LoginScreen "$tab" tab has no overflow in any matrix cell',
+          (tester) async {
+        final controllers = <DashboardController>[];
+        addTearDown(() {
+          for (final c in controllers) {
+            c.dispose();
+          }
+        });
+
+        final result = await UxAuditRunner.auditScreen(
+          tester,
+          screenName: 'LoginScreen',
+          config: UxMatrixConfig.standard(),
+          buildScreen: () {
+            final c = _populatedController(signedIn: false);
+            controllers.add(c);
+            return LoginScreen(controller: c);
+          },
+          afterPump: (tester) async {
+            // The tab button comes first; some panels repeat its label.
+            final button = find.text(tab).first;
+            await tester.ensureVisible(button);
+            await tester.tap(button);
+          },
+        );
+
+        expect(result.cellsEvaluated, 12);
+        expect(result.overflowCount, 0, reason: result.toPrettyJson());
+        expect(result.exceptionCount, 0, reason: result.toPrettyJson());
+      });
+    }
 
     testWidgets('HomeOwner dashboard holds UX ratchet across 12 matrix cells',
         (tester) async {
