@@ -66,6 +66,23 @@ class HarnessPagesTests(unittest.TestCase):
         self.assertIn("HSC-01-01-01", detail)
         self.assertIn("test_full_flow_integrates_and_verifies_without_touching_user_tree", detail)
 
+    def test_pages_share_the_product_report_style_and_filter_script(self):
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
+        latest = (self.site / "harness/index.html").read_text()
+        history = (self.site / "harness/history.html").read_text()
+        for body in (latest, history):
+            self.assertIn(pages.product.CSS, body)
+        self.assertIn(pages.product.EVIDENCE_FILTER_JS, latest)
+        for hook in ('id="named-evidence"', 'id="ne-filter"', 'id="ne-count"', 'id="ne-toggle-all"',
+                     'class="evidence-epic"', 'class="evidence-story"', "data-ne-status=", "data-ne-epic-count",
+                     "data-ne-story-count", "<tr data-status="):
+            self.assertIn(hook, latest)
+        snapshot = {"status": "PASS", "generated_at": "2026-01-01T00:00:00Z", "epics": [], "scenarios": {}, "catalogue_history": {},
+                    "totals": {key: 0 for key in ("stories", "stories_with_scenarios", "scenarios", "automated",
+                                                  "passing", "failing", "no_result", "planned",
+                                                  "epics", "epics_verified")}}
+        self.assertIn(pages.product.EVIDENCE_FILTER_JS, pages.product.render_html([snapshot]))
+
     def test_detail_navigation_and_inventory_columns_are_correct(self):
         pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
         detail = (self.site / "harness/runs/123456789-1/index.html").read_text()

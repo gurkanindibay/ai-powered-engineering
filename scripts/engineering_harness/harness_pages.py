@@ -13,6 +13,10 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+# The product status report owns the look of the published site; the harness pages reuse it.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/development-time/SitePulse/scripts"))
+import product_status as product  # noqa: E402
+
 SHA = re.compile(r"^[0-9a-f]{40}$")
 RUN_ID = re.compile(r"^\d{1,20}$")
 WORKFLOW = "https://github.com/gurkanindibay/ai-powered-engineering/actions/runs/"
@@ -127,62 +131,259 @@ def safe_report(raw: dict, catalogue: dict, evidence: dict, catalogue_path: Path
             "evidence_hash": cv.get("evidence_sha256"), "suites": cases, "epics": stories}
 
 
+# Harness result vocabulary mapped to the product report's visual states.
+TONES = {"passed": "passing", "passing": "passing", "failed": "failing", "failing": "failing", "error": "failing",
+         "unexpected_success": "failing", "planned": "planned", "skipped": "planned", "running": "in_progress",
+         "expected_failure": "passing"}
+ICONS = {"passing": "✓", "failing": "✕", "planned": "○", "in_progress": "◐", "no_result": "?"}
+BAR_LABELS = {"passing": "Passing", "failing": "Failing", "no_result": "No passing result", "planned": "Planned"}
+# Additions only: everything else comes from the product report stylesheet.
+HARNESS_CSS = """
+code{overflow-wrap:anywhere}.master-freshness{background:var(--surface);border:1px solid var(--grid);
+border-left:4px solid var(--warn);border-radius:10px;padding:10px 14px;font-size:13px}.master-freshness:empty{display:none}
+.evidence-table.lanes{--label-4:"Lane"}header>div{flex:1 1 480px;min-width:0}
+"""
+
+
+def _tone(status: object) -> str:
+    return TONES.get(str(status), "no_result")
+
+
+def _health(status: object, label: str | None = None) -> str:
+    tone = _tone(status)
+    return (f'<span class="health {tone}"><span aria-hidden="true">{ICONS[tone]}</span> '
+            f'{html.escape(str(status) if label is None else label)}</span>')
+
+
+def _scenarios(epic: dict) -> list[dict]:
+    return [scenario for story in epic.get("stories", []) for scenario in story.get("scenarios", [])]
+
+
+def _counts(scenarios: list[dict]) -> dict:
+    row = {state: 0 for state in product.STATES}
+    for scenario in scenarios:
+        row[_tone(scenario["state"]) if _tone(scenario["state"]) in row else "no_result"] += 1
+    return {**row, "scenarios": len(scenarios)}
+
+
+def _duration(value: float | None) -> str:
+    return f"{value:.2f}s" if value is not None else "Unavailable"
+
+
+def _document(title: str, meta: str, links: tuple[str, str, str], body: str, script: str = "") -> str:
+    nav = (f'<nav><a href="{links[0]}">SitePulse product status</a><a href="{links[1]}">Latest harness report</a>'
+           f'<a href="{links[2]}">History and trends</a></nav>')
+    script_tag = f"<script>{script}</script>" if script else ""
+    return (f'<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+            f'<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>{title}</title>\n'
+            f'<style>{product.CSS}{HARNESS_CSS}</style></head>\n'
+            f'<body><main><header><div><h1>{title}</h1><p class="meta">{meta}</p></div>\n{nav}</header>\n'
+            f'{body}</main>\n{script_tag}</body></html>\n')
+
+
+def _history_body(history: list[dict]) -> str:
+    esc = lambda value: html.escape(str(value), quote=True)
+    runs = "".join(
+        f'<tr><td><a href="runs/{r["run_id"]}-{r["attempt"]}/">{esc(r["run_id"])}</a> · '
+        f'<a href="{WORKFLOW}{quote(str(r["run_id"]))}">Actions</a></td><td>{_health(r["status"])}</td>'
+        f'<td><code>{esc(r["sha"][:12])}</code></td><td class="num">{r["attempt"]}</td></tr>' for r in history)
+    trend = ""
+    for index, item in enumerate(history):
+        scenarios = [scenario for epic in item.get("epics", []) for scenario in _scenarios(epic)]
+        counts = _counts(scenarios)
+        older = history[index + 1] if index + 1 < len(history) else None
+        hashes = ""
+        for key in ("catalogue_hash", "evidence_hash"):
+            changed = " <strong>changed</strong>" if older and item.get(key) != older.get(key) else ""
+            hashes += f'<td><code>{esc((item.get(key) or "unavailable")[:12])}</code>{changed}</td>'
+        bar = product._bar(counts) if scenarios else ""
+        trend += (f'<tr><td>{esc(item["run_id"])} · {item["attempt"]}</td>'
+                  f'<td class="mix">{bar}<span class="counts">{counts["passing"]}/{len(scenarios)} passing</span></td>'
+                  f'<td>report {esc(item["report_schema"])}, catalogue {esc(item["catalogue_schema"])}, '
+                  f'evidence {esc(item["evidence_schema"])}</td>{hashes}</tr>')
+    return (f'<section><h2>Published runs</h2><p class="lede">Newest first; open a run for its full report.</p>'
+            f'<div class="scroll"><table><thead><tr><th>Run</th><th>Status</th><th>SHA</th><th class="num">Attempt</th>'
+            f'</tr></thead><tbody>{runs}</tbody></table></div></section>'
+            f'<section><h2>Coverage and schema trend</h2><p class="lede">Scenario results and schema boundaries '
+            f'of each structured run.</p><div class="scroll"><table><thead><tr><th>Run</th><th>Scenarios passing</th>'
+            f'<th>Schema boundary</th><th>Catalogue hash</th><th>Evidence hash</th></tr></thead>'
+            f'<tbody>{trend}</tbody></table></div></section>')
+
+
+def _tiles(report: dict) -> str:
+    suites, epics = report.get("suites", []), report.get("epics", [])
+    scenarios = [scenario for epic in epics for scenario in _scenarios(epic)]
+    counts = _counts(scenarios)
+    passed = sum(s["status"] == "passed" for s in suites)
+    verified = sum(bool(_scenarios(e)) and _counts(_scenarios(e))["passing"] == len(_scenarios(e)) for e in epics)
+    stories = [story for epic in epics for story in epic.get("stories", [])]
+    specified = sum(bool(story.get("scenarios")) for story in stories)
+    return '<section class="tiles">' + "".join([
+        product._tile("Latest harness run", _health(report["status"], str(report["status"]).upper()),
+                      f"{passed} of {len(suites)} suites and gates passed"),
+        product._tile("Epics verified", f'{verified}<small>/{len(epics)}</small>', "every scenario passing"),
+        product._tile("Stories specified", f'{specified}<small>/{len(stories)}</small>',
+                      f"{product._pct(specified, len(stories))}% have acceptance scenarios"),
+        product._tile("Acceptance scenarios", str(len(scenarios)), "in the harness catalogue"),
+        product._tile("Passing", f'{product._pct(counts["passing"], len(scenarios))}%',
+                      f'{counts["passing"]} of {len(scenarios)} scenarios · {counts["planned"]} planned'),
+        product._tile("Failing", str(counts["failing"]), "scenarios in this run"),
+    ]) + "</section>"
+
+
+def _coverage(epics: list[dict]) -> str:
+    esc = lambda value: html.escape(str(value), quote=True)
+
+    def cells(scenarios: list[dict]) -> str:
+        counts = _counts(scenarios)
+        text = " · ".join(f"{counts[s]} {BAR_LABELS[s].lower()}" for s in product.STATES if counts[s]) or "no scenarios"
+        return (f'<td class="mix">{product._bar(counts)}<span class="counts">{esc(text)}</span></td>'
+                f'<td class="num">{product._pct(counts["passing"], counts["scenarios"])}%</td>')
+
+    rows = ""
+    for epic in epics:
+        scenarios = _scenarios(epic)
+        counts = _counts(scenarios)
+        health = ("failing" if counts["failing"] else "not_specified" if not scenarios
+                  else "verified" if counts["passing"] == len(scenarios)
+                  else "not_automated" if counts["planned"] == len(scenarios) else "in_progress")
+        covered = sum(bool(story.get("scenarios")) for story in epic.get("stories", []))
+        rows += (f'<tr><td class="epic"><span class="epic-id">{esc(epic["id"])}</span> {esc(epic["title"])}</td>'
+                 f'<td class="num">{covered}/{len(epic.get("stories", []))}</td>{cells(scenarios)}'
+                 f'<td><span class="health {health}"><span aria-hidden="true">{product.HEALTH_ICONS[health]}</span> '
+                 f'{esc(product.HEALTH_LABELS[health])}</span></td></tr>')
+    everything = [scenario for epic in epics for scenario in _scenarios(epic)]
+    stories = [story for epic in epics for story in epic.get("stories", [])]
+    legend = "".join(f'<span class="key"><i class="seg {state}"></i>{BAR_LABELS[state]}</span>'
+                     for state in product.STATES)
+    return (f'<section><h2>Acceptance coverage by epic</h2><p class="lede">Each bar is the epic\'s acceptance '
+            f'scenarios, split by their state in this harness run.</p><div class="legend">{legend}</div>'
+            f'<div class="scroll"><table class="epics"><thead><tr><th>Epic</th>'
+            f'<th class="num">Stories with scenarios</th><th>Scenarios</th><th class="num">Passing</th><th>Health</th>'
+            f'</tr></thead><tbody>{rows}</tbody><tfoot><tr><td class="epic"><b>All epics</b></td>'
+            f'<td class="num">{sum(bool(s.get("scenarios")) for s in stories)}/{len(stories)}</td>{cells(everything)}'
+            f'<td></td></tr></tfoot></table></div></section>')
+
+
+def _chips(scenarios: list[dict], marker: str) -> str:
+    issues = sum(s["state"] not in {"passing", "planned"} for s in scenarios)
+    planned = sum(s["state"] == "planned" for s in scenarios)
+    chip = (f'<span class="chip bad">{issues} non-passing</span>' if issues
+            else f'<span class="chip">{planned} planned</span>' if planned
+            else '<span class="chip good">all passing</span>')
+    word = "scenario" if len(scenarios) == 1 else "scenarios"
+    return f'<span class="chip" {marker}>{len(scenarios)} {word}</span>{chip}'
+
+
+def _scenario_row(scenario: dict) -> str:
+    esc = lambda value: html.escape(str(value), quote=True)
+    cases = []
+    for ev in scenario["evidence"]:
+        duration = f', {ev["duration_seconds"]:.2f}s' if ev["duration_seconds"] is not None else ""
+        cases.append(f'<li><code class="test-name">{esc(ev["id"])}</code> '
+                     f'<span class="muted">[{esc(ev["status"])}{duration}]</span></li>')
+    missing = "planned; no deterministic evidence" if scenario["state"] == "planned" else "named evidence missing"
+    tests = f'<ul class="test-list">{"".join(cases)}</ul>' if cases else f'<span class="muted">{missing}</span>'
+    return (f'<tr data-status="{esc(scenario["state"])}"><th scope="row" class="sc-cell"><code>{esc(scenario["id"])}</code>'
+            f'<span class="sc-name">{esc(scenario["title"])}</span></th><td class="tests-cell">{tests}</td>'
+            f'<td class="result-cell">{_health(scenario["state"])}</td>'
+            f'<td class="prov-cell">{esc(scenario["lane"])}</td></tr>')
+
+
+def _evidence(epics: list[dict]) -> str:
+    esc = lambda value: html.escape(str(value), quote=True)
+    scenarios = [scenario for epic in epics for scenario in _scenarios(epic)]
+    if not scenarios:
+        return ""
+    blocks = []
+    for epic in epics:
+        stories = []
+        for story in epic.get("stories", []):
+            if not story.get("scenarios"):
+                continue
+            caption = f'{story["id"]} scenario evidence'
+            stories.append(
+                f'<details class="evidence-story" data-story="{esc(story["id"])}" data-total="{len(story["scenarios"])}">'
+                f'<summary><span class="story-summary-main"><span class="epic-id">{esc(story["id"])}</span> '
+                f'<span class="story-title">{esc(story["title"])}</span></span>'
+                f'<span class="chips">{_chips(story["scenarios"], "data-ne-story-count")}</span></summary>'
+                f'<div class="scroll evidence-table-wrap" tabindex="0" role="region" aria-label="{esc(caption)}">'
+                f'<table class="evidence-table lanes"><thead><tr><th scope="col">Scenario</th><th scope="col">Test cases</th>'
+                f'<th scope="col">Result</th><th scope="col">Lane</th></tr></thead>'
+                f'<tbody>{"".join(map(_scenario_row, story["scenarios"]))}</tbody></table></div></details>')
+        if stories:
+            blocks.append(
+                f'<details class="evidence-epic" data-epic="{esc(epic["id"])}" data-total="{len(_scenarios(epic))}">'
+                f'<summary><span class="epic-summary-main"><span class="epic-id">{esc(epic["id"])}</span> '
+                f'<span class="epic-title">{esc(epic["title"])}</span></span>'
+                f'<span class="chips">{_chips(_scenarios(epic), "data-ne-epic-count")}</span></summary>'
+                f'<div class="evidence-epic-body">{"".join(stories)}</div></details>')
+    states = sorted({s["state"] for s in scenarios})
+    buttons = f'<button type="button" class="chip-btn" data-ne-status="all" aria-pressed="true">All ({len(scenarios)})</button>'
+    if len(states) > 1:
+        buttons += "".join(
+            f'<button type="button" class="chip-btn" data-ne-status="{esc(state)}" aria-pressed="false">'
+            f'{esc(state.replace("_", " ").capitalize())} ({sum(s["state"] == state for s in scenarios)})</button>'
+            for state in states)
+    return (
+        '<section id="named-evidence"><h2>Named scenario evidence</h2>'
+        '<p class="lede">Named harness test cases linked to acceptance scenarios.</p>'
+        f'<details class="evidence-browser"><summary>Browse all {len(scenarios)} scenarios across {len(blocks)} '
+        f'epic{"" if len(blocks) == 1 else "s"}</summary><div class="evidence-browser-body">'
+        '<search role="search" class="evidence-controls"><div class="evidence-search-field">'
+        '<label for="ne-filter">Filter all scenarios or tests</label>'
+        '<input id="ne-filter" type="search" placeholder="Scenario ID, story, title, or test name" autocomplete="off"></div>'
+        f'<div class="evidence-filter-row" role="group" aria-label="Filter by status">{buttons}'
+        '<button type="button" class="chip-btn" id="ne-toggle-all" aria-expanded="false">Expand all</button></div>'
+        f'<output id="ne-count" for="ne-filter" aria-live="polite">Showing {len(scenarios)} of {len(scenarios)} scenarios</output>'
+        f'</search>{"".join(blocks)}</div></details></section>')
+
+
+def _attention_body(report: dict) -> str:
+    esc = lambda value: html.escape(str(value), quote=True)
+    items = [f'<li>{esc(s["name"])}: {esc(s["status"])} ({esc(s["completion"])})</li>'
+             for s in report.get("suites", [])
+             if s["status"] not in {"passed", "skipped"} or s["completion"] != "complete"]
+    items += [f'<li><span class="epic-id">{esc(s["id"])}</span> {esc(s["state"])}</li>'
+              for epic in report.get("epics", []) for s in _scenarios(epic)
+              if s["state"] not in {"passing", "planned"}]
+    if items:
+        note = f'<div class="note bad"><h3>✕ {len(items)} to review</h3><ul>{"".join(items)}</ul></div>'
+    elif report["status"] == "missing evidence":
+        note = ('<div class="note bad"><h3>✕ Missing evidence</h3><ul><li>Structured report artifact: missing; '
+                'scenario results are unavailable.</li></ul></div>')
+    else:
+        note = ('<div class="note good"><h3>✓ Nothing needs attention</h3><p>None in the latest structured run. '
+                'Planned live qualification remains visible above.</p></div>')
+    return f'<section><h2>Needs attention</h2><div class="notes">{note}</div></section>'
+
+
+def _suite_inventory(suites: list[dict]) -> str:
+    esc = lambda value: html.escape(str(value), quote=True)
+    rows = "".join(
+        f'<tr><td>{esc(s["kind"])}</td><td><b>{esc(s["name"])}</b></td><td>{_health(s["status"])}</td>'
+        f'<td>{s["observed_count"]}/{s["expected_count"]}</td><td>{_duration(s["duration_seconds"])}</td>'
+        f'<td>{esc(s["completion"])}</td></tr>' for s in suites)
+    return ('<section><h2>Suite and gate inventory</h2><p class="lede">Every suite and gate of this run.</p>'
+            '<div class="scroll"><table><thead><tr><th>Type</th><th>Name</th><th>Status</th><th>Cases</th>'
+            f'<th>Duration</th><th>Completion</th></tr></thead><tbody>{rows}</tbody></table></div></section>')
+
+
 def render_page(report: dict, history: list[dict], page: str) -> str:
     esc = lambda value: html.escape(str(value), quote=True)
-    current = report
     links = ('../../../', '../../', '../../history.html') if page == "detail" else ('../', './', 'history.html')
     if page == "history":
-        content = "<h1>Engineering harness history</h1><table><thead><tr><th>Run</th><th>Status</th><th>SHA</th><th>Attempt</th></tr></thead><tbody>"
-        content += "".join(f'<tr><td><a href="runs/{r["run_id"]}-{r["attempt"]}/">{esc(r["run_id"])}</a> · <a href="{WORKFLOW}{quote(str(r["run_id"]))}">Actions</a></td><td>{esc(r["status"])}</td><td><code>{esc(r["sha"][:12])}</code></td><td>{r["attempt"]}</td></tr>' for r in history)
-        content += "</tbody></table>"
-        content += '<h2>Coverage and schema trend</h2><table><thead><tr><th>Run</th><th>Scenarios passing</th><th>Schema boundary</th><th>Catalogue hash</th><th>Evidence hash</th></tr></thead><tbody>'
-        for index, item in enumerate(history):
-            statuses = [scenario["state"] for epic in item.get("epics", []) for story in epic.get("stories", []) for scenario in story.get("scenarios", [])]
-            older = history[index + 1] if index + 1 < len(history) else None
-            catalogue_hash = item.get("catalogue_hash")
-            evidence_hash = item.get("evidence_hash")
-            catalogue_change = " <strong>changed</strong>" if older and catalogue_hash != older.get("catalogue_hash") else ""
-            evidence_change = " <strong>changed</strong>" if older and evidence_hash != older.get("evidence_hash") else ""
-            content += (f'<tr><td>{esc(item["run_id"])} · {item["attempt"]}</td>'
-                        f'<td>{statuses.count("passing")}/{len(statuses)}</td>'
-                        f'<td>report {esc(item["report_schema"])}, catalogue {esc(item["catalogue_schema"])}, evidence {esc(item["evidence_schema"])}</td>'
-                        f'<td><code>{esc((catalogue_hash or "unavailable")[:12])}</code>{catalogue_change}</td>'
-                        f'<td><code>{esc((evidence_hash or "unavailable")[:12])}</code>{evidence_change}</td></tr>')
-        content += '</tbody></table>'
-    else:
-        actions = f'{WORKFLOW}{quote(current["run_id"])}'
-        content = (f'<h1>Engineering harness status</h1><p><b>{esc(current["status"]).upper()}</b> · '
-                   f'Run <a href="{actions}">{esc(current["run_id"])} attempt {current["attempt"]}</a> · '
-                   f'<code>{esc(current["sha"])}</code></p><p>Report schema {esc(current.get("report_schema", "Unavailable"))}; '
-                   f'catalogue {esc(current.get("catalogue_schema", "Unavailable"))}; evidence schema {esc(current.get("evidence_schema", "Unavailable"))}. '
-                   f'<a href="{links[2]}">History and trends</a></p>')
-        attention = [s for s in current.get("suites", []) if s["status"] not in {"passed", "skipped"} or s["completion"] != "complete"]
-        scenario_attention = [scenario for epic in current.get("epics", []) for story in epic["stories"]
-                              for scenario in story["scenarios"] if scenario["state"] not in {"passing", "planned"}]
-        content += '<h2>Items needing attention</h2>'
-        if attention or scenario_attention:
-            content += '<ul>' + ''.join(f'<li>{esc(s["name"])}: {esc(s["status"])} ({esc(s["completion"])})</li>' for s in attention)
-            content += ''.join(f'<li>{esc(s["id"])}: {esc(s["state"])}</li>' for s in scenario_attention) + '</ul>'
-        elif current["status"] == "missing evidence":
-            content += '<ul><li>Structured report artifact: missing; scenario results are unavailable.</li></ul>'
-        else:
-            content += '<p>None in the latest structured run. Planned live qualification remains visible below.</p>'
-        content += '<h2>Acceptance coverage by epic</h2>'
-        for epic in current.get("epics", []):
-            content += f'<section><h3>{esc(epic["id"])} · {esc(epic["title"])}</h3>'
-            for story in epic["stories"]:
-                content += f'<h4>{esc(story["id"])} · {esc(story["title"])}</h4><ul>'
-                for scenario in story["scenarios"]:
-                    named = ", ".join(f'{ev["id"]} [{ev["status"]}{", " + format(ev["duration_seconds"], ".2f") + "s" if ev["duration_seconds"] is not None else ""}]' for ev in scenario["evidence"])
-                    if not named:
-                        named = "planned; no deterministic evidence" if scenario["state"] == "planned" else "named evidence missing"
-                    content += f'<li>{esc(scenario["id"])} · {esc(scenario["title"])}: {esc(scenario["state"])} ({esc(scenario["lane"])}) — {esc(named or "named evidence missing")}</li>'
-                content += '</ul>'
-            content += '</section>'
-        content += '<h2>Suite and gate inventory</h2><table><thead><tr><th>Type</th><th>Name</th><th>Status</th><th>Cases</th><th>Duration</th><th>Completion</th></tr></thead><tbody>'
-        content += ''.join(f'<tr><td>{esc(s["kind"])}</td><td>{esc(s["name"])}</td><td>{esc(s["status"])}</td><td>{s["observed_count"]}/{s["expected_count"]}</td><td>{format(s["duration_seconds"], ".2f") + "s" if s["duration_seconds"] is not None else "Unavailable"}</td><td>{esc(s["completion"])}</td></tr>' for s in current.get("suites", []))
-        content += '</tbody></table><h2>Trends</h2><p>Trend begins with the first structured run; changes in report, catalogue, or evidence schema are shown in each run record.</p>'
-    return f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Engineering harness status</title><style>body{{font:16px system-ui;max-width:1100px;margin:3rem auto;padding:0 1rem;color:#172033}}a{{color:#1459a6}}code{{overflow-wrap:anywhere}}table{{border-collapse:collapse;width:100%}}td,th{{padding:.6rem;text-align:left;border-bottom:1px solid #d8dee8}}section{{border-top:1px solid #d8dee8}}nav{{margin:1rem 0}}</style><nav><a href="{links[0]}">SitePulse product status</a> · <a href="{links[1]}">Latest harness report</a> · <a href="{links[2]}">History</a></nav><main>{content}</main></html>'''
+        return _document("Engineering harness history",
+                         f'{len(history)} published run{"" if len(history) == 1 else "s"}', links,
+                         _history_body(history))
+    meta = (f'Run <a href="{WORKFLOW}{quote(report["run_id"])}">{esc(report["run_id"])} attempt {report["attempt"]}</a> · '
+            f'commit <code>{esc(report["sha"])}</code> · report schema {esc(report.get("report_schema", "Unavailable"))} · '
+            f'catalogue {esc(report.get("catalogue_schema", "Unavailable"))} · '
+            f'evidence schema {esc(report.get("evidence_schema", "Unavailable"))}')
+    epics = report.get("epics", [])
+    body = (_tiles(report) + _coverage(epics) + _evidence(epics) + _suite_inventory(report.get("suites", []))
+            + _attention_body(report))
+    return _document("Engineering harness status", meta, links, body, product.EVIDENCE_FILTER_JS)
 
 
 def ensure_product_navigation(site: Path) -> bool:
@@ -360,15 +561,12 @@ def placeholder(site: Path) -> dict:
     if (root / "index.html").exists():
         return {"created": False}
     root.mkdir(parents=True, exist_ok=True)
-    (root / "index.html").write_text(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Engineering harness status</title>'
-        '<main><h1>Engineering harness status</h1><p><strong>Missing evidence:</strong> '
-        'No structured harness run has been published yet.</p></main><nav><a href="../">SitePulse product status</a> · '
-        '<a href="history.html">History</a></nav></html>', encoding="utf-8")
-    (root / "history.html").write_text(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><title>Engineering harness history</title>'
-        '<main><h1>Engineering harness history</h1><p>Missing evidence: no structured runs are available.</p></main>'
-        '<nav><a href="../">SitePulse product status</a> · <a href="./">Latest</a></nav></html>', encoding="utf-8")
+    pages = (("index.html", "Engineering harness status", "No structured harness run has been published yet."),
+             ("history.html", "Engineering harness history", "No structured runs are available."))
+    for name, title, message in pages:
+        note = (f'<section class="notes"><div class="note"><h3>Missing evidence</h3><p>{message}</p></div></section>')
+        (root / name).write_text(_document(title, "Waiting for the first run", ("../", "./", "history.html"), note),
+                                 encoding="utf-8")
     return {"created": True}
 
 
