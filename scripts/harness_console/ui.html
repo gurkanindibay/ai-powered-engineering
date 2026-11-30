@@ -49,8 +49,22 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 14px;
+      min-height: 0;
+      max-height: 460px;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
     }
-    .card h2 { margin: 0 0 10px 0; font-size: 0.95rem; color: var(--accent); }
+    .card > h2 {
+      position: sticky;
+      top: -14px;
+      z-index: 2;
+      margin: -14px -14px 10px;
+      padding: 14px 14px 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.95rem;
+      color: var(--accent);
+    }
     .pill {
       display: inline-block;
       padding: 2px 8px;
@@ -91,6 +105,9 @@
     .status-banner { font-size: 0.85rem; color: var(--muted); min-height: 1.2em; }
     .review-round { border-top: 1px solid var(--border); padding: 8px 0; }
     .review-round h3 { margin: 4px 0; font-size: 0.9rem; }
+    .help { color: var(--muted); margin: 4px 0 10px; font-size: 0.82rem; }
+    .stream-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    @media (max-width: 600px) { main { padding: 10px; } .grid-2 { grid-template-columns: 1fr; } header { align-items: flex-start; gap: 10px; flex-direction: column; } }
   </style>
 </head>
 <body>
@@ -100,8 +117,8 @@
       <div class="meta" id="header-meta">Loading status...</div>
     </div>
     <div class="controls">
-      <button type="button" onclick="postAction('/api/pause', {all: true})">Pause All</button>
-      <button type="button" onclick="postAction('/api/resume', {all: true})">Resume All</button>
+      <button type="button" title="Pause harness dispatch across all scopes" onclick="postAction('/api/pause', {all: true})">Pause all dispatch</button>
+      <button type="button" title="Resume harness dispatch across all scopes" onclick="postAction('/api/resume', {all: true})">Resume all dispatch</button>
       <button type="button" onclick="refreshAll()">Refresh</button>
     </div>
   </header>
@@ -111,21 +128,22 @@
 
     <section class="grid-2">
       <section class="card"><h2>Needs attention</h2><div id="attention-body" class="meta">Loading...</div></section>
-      <section class="card"><h2>Review dispatch</h2><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div><button id="review-activate" type="button" onclick="activateReviewService()">Activate review service</button></section>
+      <section class="card"><h2>Review dispatch</h2><p class="help">Shows PRs waiting for review and the listener status. Enter an open PR number to queue a fresh eligibility check; the dispatcher evaluates its current state and may send a review if it qualifies. This does not edit past records.</p><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div><button id="review-activate" type="button" onclick="activateReviewService()">Activate review service</button></section>
     </section>
     <section class="card"><h2>Provider quota</h2><div class="controls"><select id="provider-check-target"></select><button type="button" onclick="checkProvider()">Check provider</button><button type="button" onclick="checkProvider(true)">Check all</button></div><div id="quota-body" class="meta">Loading...</div></section>
 
     <section class="card">
       <h2>Operator Intervention &amp; Overrides</h2>
+      <p class="help">These controls enqueue requests for the coordinator. Pause affects harness dispatch across the selected scope; it does not kill a running worker. “All” is global. Use issue or run IDs to target one item.</p>
       <div class="controls" style="margin-bottom: 10px;">
         <input id="ctl-issue" type="number" min="1" placeholder="Issue #">
         <input id="ctl-run" type="text" placeholder="Run ID">
-        <button type="button" onclick="doTakeover()">Takeover</button>
-        <button type="button" class="danger" onclick="doKill()">Kill</button>
+        <button type="button" title="Pause automation and hand this issue to an operator" onclick="doTakeover()">Take over issue</button>
+        <button type="button" class="danger" title="Stop the selected active run and capture its current work" onclick="doKill()">Stop run</button>
       </div>
       <div class="controls">
-        <label>DeepSeek USD Cap: <input id="ctl-usd" type="text" value="25.00" style="width: 90px;"></label>
-        <button type="button" onclick="doBudget()">Set Budget</button>
+        <label title="Maximum estimated spend for paid DeepSeek overflow">DeepSeek spend limit (USD): <input id="ctl-usd" type="text" value="25.00" style="width: 90px;"></label>
+        <button type="button" onclick="doBudget()">Save spend limit</button>
         <label>Gate Tier:
           <select id="ctl-tier">
             <option value="critical">critical</option>
@@ -134,14 +152,15 @@
             <option value="low">low</option>
           </select>
         </label>
-        <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: true})">Require Approval</button>
-        <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: false})">Clear Gate</button>
-        <button type="button" onclick="doApprove()">Approve Issue/Run</button>
+        <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: true})">Require approval for tier</button>
+        <button type="button" onclick="postAction('/api/set-gate', {tier: val('ctl-tier'), require_approval: false})">Remove tier gate</button>
+        <button type="button" onclick="doApprove()">Approve selected issue/run</button>
       </div>
     </section>
 
     <section class="card">
-      <h2>Active Work, T3 Runs &amp; Handover Board</h2>
+      <h2>Harness activity, T3 runs &amp; handovers</h2>
+      <p class="help">Local leases, reservations, and handover records are shown here. They can outlive a GitHub issue, so this board does not confirm whether an issue is open or active.</p>
       <div id="board-body"></div>
     </section>
 
@@ -172,8 +191,9 @@
 
     <div class="grid-2">
       <section class="card">
-        <h2>Real-Time Stream &amp; Tail</h2>
-        <pre id="tail-log">Connecting to /api/stream...</pre>
+        <div class="stream-head"><h2>Coordinator log stream</h2><span id="stream-state" class="pill UNAVAILABLE">Connecting…</span></div>
+        <p class="help">Live, redacted coordinator logs and run events appear here while this page is open. “Connecting” is the browser connection to this page’s local <code>/api/stream</code> endpoint; errors show if it cannot connect.</p>
+        <pre id="tail-log">Waiting for the first log event…</pre>
       </section>
       <section class="card">
         <h2>IDE Pickup Queue</h2>
@@ -403,7 +423,6 @@
           '<p>Last verified activity: ' + esc(r.last_verified_at || r.dispatched_at || 'not recorded') + ' · Review outcome: ' + esc(r.review_outcome || 'not recorded') + (posted.state ? ' (' + esc(posted.state) + ')' : '') + (posted.submitted_at ? ' at ' + esc(posted.submitted_at) : '') + (r.failure_stage ? ' · Failure stage: ' + esc(r.failure_stage) : '') + '</p>' +
           (r.detail ? '<p>' + esc(r.detail) + '</p>' : '') + (r.resume_after ? '<p>Estimated retry: ' + esc(r.resume_after) + '</p>' : '') +
           (evidenceLink ? '<p><a href="' + esc(evidenceLink) + '" target="_blank" rel="noreferrer">' + esc(evidenceLabel) + '</a></p>' : (evidenceLabel ? '<p>' + evidenceLabel + '</p>' : '')) +
-          (Number.isInteger(pr) && pr > 0 ? '<button type="button" onclick="recheckReview(' + pr + ')">Recheck eligibility</button>' : '') +
           (r.status === 'verification_pending' && Number.isInteger(pr) && r.round_id ? ' <button type="button" data-round="' + esc(r.round_id) + '" onclick="reconcileReview(' + pr + ', this.dataset.round)">Confirm no review was posted after checking worker</button>' : '') + '</article>';
       }).join('');
       document.getElementById('review-body').innerHTML =
@@ -417,7 +436,7 @@
         (rows ? '<div class="table-scroll"><table><thead><tr><th>PR</th><th>Head</th><th>CI</th><th>Readiness</th><th>Queue age</th><th>Next</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '<p>' + esc(review.note || 'No PR is waiting for review.') + '</p>') +
         sourceLine(review) + (review.age_seconds != null ? '<small> · rows are ' + esc(age(review.age_seconds)) + ' old</small>' : '') +
-        '<h3>Review round history</h3>' + (history || '<p>No stored review rounds.</p>');
+        '<details><summary>Past review attempts (' + (review.history || []).length + ')</summary>' + (history || '<p>No stored review rounds.</p>') + '</details>';
       document.getElementById('review-activate').textContent = managed.status === 'failed' ? 'Retry review service' : (managed.status === 'active' || managed.status === 'starting' ? 'Review service ' + managed.status : 'Activate review service');
     }
 
@@ -475,7 +494,7 @@
       const boardEl = document.getElementById('board-body');
       const items = data.board.items || [];
       const runs = data.board.runs || [];
-      let html = '<table><thead><tr><th>Issue</th><th>Agent / Model</th><th>Context / Heartbeat</th><th>Handovers</th><th>Flags</th></tr></thead><tbody>';
+      let html = '<div class="table-scroll"><table><thead><tr><th>Issue</th><th>Agent / Model</th><th>Context / Heartbeat</th><th>Handovers</th><th>Flags</th></tr></thead><tbody>';
       for (const item of items) {
         html += '<tr id="issue-' + esc(item.issue) + '">' +
           '<td><button type="button" data-detail-type="issue" data-detail-id="' + esc(item.issue) + '">#' + esc(item.issue) + '</button>' + (item.pr ? ' (PR #' + esc(item.pr) + ')' : '') + '</td>' +
@@ -486,7 +505,7 @@
           '</tr>';
       }
       if (!items.length) html += '<tr><td colspan="5" class="meta">No active issues or leases.</td></tr>';
-      html += '</tbody></table>';
+      html += '</tbody></table></div>';
 
       if (runs.length) {
         html += '<h3 style="margin:12px 0 6px;font-size:0.9rem;">Durable / T3 Runs</h3><table><thead><tr><th>Run ID</th><th>Status</th><th>Candidate</th><th>Reserved vs Correlated Tokens</th></tr></thead><tbody>';
@@ -547,11 +566,16 @@
 
     function connectStream() {
       const logEl = document.getElementById('tail-log');
+      const stateEl = document.getElementById('stream-state');
       const lines = [];
       const es = new EventSource('/api/stream');
+      es.onopen = () => { stateEl.textContent = 'Connected'; stateEl.className = 'pill HEALTHY'; };
+      es.onerror = () => { stateEl.textContent = 'Reconnecting'; stateEl.className = 'pill THROTTLED'; };
       es.addEventListener('log', (ev) => {
-        const item = JSON.parse(ev.data);
-        lines.push('[' + item.timestamp + '] [' + item.source + '] ' + item.message);
+        try {
+          const item = JSON.parse(ev.data);
+          lines.push('[' + item.timestamp + '] [' + item.source + '] ' + item.message);
+        } catch (_) { return; }
         if (lines.length > 80) lines.shift();
         logEl.textContent = lines.join('\n');
       });

@@ -221,6 +221,14 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(run["correlated_tokens"], 1500)
         self.assertEqual(run["active_attempt"]["transport"], "t3")
 
+    def test_active_board_omits_reservations_without_a_live_lease(self) -> None:
+        self.env.agent_names_path.write_text(
+            json.dumps({"reservations": [{"name": "Old Agent", "model": "old-model", "issues": [523]}]}),
+            encoding="utf-8",
+        )
+        board = self.service.active_board()
+        self.assertEqual([item["issue"] for item in board["items"]], [550])
+
     def test_kill_cancels_t3_run_and_snapshots_dirty_worktree(self) -> None:
         # Make the repo worktree dirty before kill.
         (self.env.repo_root / "dirty.txt").write_text("uncommitted change\n", encoding="utf-8")
