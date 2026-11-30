@@ -16,12 +16,13 @@ Future<void> downloadReceiptPdf(BuildContext context, String receiptNumber, {Str
   try {
     final bytes = await PaymentsPhase2Api.receiptPdf(receiptNumber, siteId: siteId);
     final saved = downloadBytes('$receiptNumber.pdf', bytes, 'application/pdf');
-    messenger.showSnackBar(appSnackBar(
-      content: Text(saved ? '$receiptNumber.pdf indirildi.' : 'PDF indirme bu platformda desteklenmiyor.'),
-      backgroundColor: saved ? AppColors.successFill : AppColors.warningFill,
-    ));
+    SpToast.showOn(
+      messenger,
+      saved ? '$receiptNumber.pdf indirildi.' : 'PDF indirme bu platformda desteklenmiyor.',
+      saved ? ToastKind.success : ToastKind.warning,
+    );
   } catch (e) {
-    messenger.showSnackBar(appSnackBar(content: Text('Makbuz PDF alınamadı: $e'), backgroundColor: AppColors.dangerFill));
+    SpToast.showOn(messenger, 'Makbuz PDF alınamadı: $e', ToastKind.error);
   }
 }
 
@@ -66,10 +67,10 @@ Future<String?> reverseReceiptWithReason(BuildContext context, String receiptNum
   final messenger = ScaffoldMessenger.of(context);
   try {
     final number = await PaymentsPhase2Api.reverseReceipt(receiptNumber, reason, siteId: siteId);
-    messenger.showSnackBar(appSnackBar(content: Text('$receiptNumber iptal edildi: $number'), backgroundColor: AppColors.successFill));
+    SpToast.showOn(messenger, '$receiptNumber iptal edildi: $number', ToastKind.success);
     return number;
   } catch (e) {
-    messenger.showSnackBar(appSnackBar(content: Text('İptal edilemedi: $e'), backgroundColor: AppColors.dangerFill));
+    SpToast.showOn(messenger, 'İptal edilemedi: $e', ToastKind.error);
     return null;
   }
 }

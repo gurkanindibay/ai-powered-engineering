@@ -678,12 +678,9 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
           child: ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                appSnackBar(
-                  content: Text('FAST transferiniz ulaştığında sistem borcunuzu otomatik kapatacak ve bildirim gönderecektir.'),
-                  backgroundColor: AppColors.successFill,
-                  duration: Duration(seconds: 4),
-                ),
+              SpToast.success(
+                context,
+                'FAST transferiniz ulaştığında sistem borcunuzu otomatik kapatacak ve bildirim gönderecektir.',
               );
             },
             style: ElevatedButton.styleFrom(

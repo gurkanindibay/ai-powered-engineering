@@ -105,7 +105,7 @@ Primary user jobs MUST be achievable within explicit interaction budgets from th
 - **Explicit polarity & breakdown:** Overdue balances MUST clearly separate principal (`Ana Para`) from statutory KMK 5% delay penalty (`Gecikme Tazminatı`) and days overdue; credits/advances MUST carry `+` and `SpTone.success`.
 
 ### UX-09 — Feedback, Loading, Empty & Offline States
-- **Semantic feedback:** All toast notifications MUST use `SpToast.success`, `SpToast.info`, `SpToast.warning`, or `SpToast.error` (or `spSnackBar(kind:)`). Legacy `appSnackBar(...)` MUST NOT be added to new or modified code.
+- **Semantic feedback:** All toast notifications MUST use `SpToast.success`, `SpToast.info`, `SpToast.warning`, or `SpToast.error` (or `spSnackBar(kind:)`). The legacy `appSnackBar(...)` helper was removed, and the `flutter-reuse` gate rejects it.
 - **Persistence by severity:** Success/info toasts auto-dismiss (~4 s); error toasts remain visible until dismissed and offer recovery guidance (including `trace_id` when backed by an API error).
 - **Skeletons over blank spinners:** List and dashboard initial loads MUST render `SpSkeletonList`; spinners belong inside in-flight action buttons only.
 - **Actionable empty states:** Zero-data and filtered-empty views MUST render `SpGuidanceCard` with an icon, clear title, one-line explanation, and next-step CTA.

@@ -121,9 +121,10 @@ fails the `selection-page` rule.
 
 ### Feedback: `SpToast`, `spSnackBar(kind:)` (`ui/design_system/sp_feedback.dart`)
 New code calls `SpToast.success/info/warning/error(context, message)` or `spSnackBar(kind: ...)`.
-`appSnackBar` (which infers the kind from colour or wording) exists only for legacy call sites. Do
-not add new calls to it, and convert nearby ones when you touch a file. Constructing `SnackBar(`
-directly fails the `raw-snackbar` rule.
+Prefer `SpToast`: it replaces the toast on screen, so a persistent error never blocks the next
+message (`SpToast.showOn` takes a messenger captured before an async gap). The old `appSnackBar`
+helper is gone and fails the `legacy-snackbar` rule; constructing `SnackBar(` directly fails
+`raw-snackbar`.
 
 ### Confirmations: `AppFullscreenPage.pushConfirmation` (`ui/components/app_fullscreen_page.dart`)
 This is the single confirmation implementation. `showSpConfirmDialog` (sp_feedback.dart) is an
@@ -259,7 +260,7 @@ contract.
 - [ ] Copying goes through `sp_clipboard.dart`, and only IBANs are normalised.
 - [ ] Colours are expressed as `SpTone` / `StatusColors` / `AppColors` helpers, never raw
       `Colors.*` or `Color(0x…)` in feature code.
-- [ ] New feedback uses `SpToast` / `spSnackBar(kind:)`; no new `appSnackBar`.
+- [ ] New feedback uses `SpToast` / `spSnackBar(kind:)`.
 - [ ] Interactions are full-screen (`AppFullscreenPage`, `showSpPage`, `showSpSelection`,
       `pushConfirmation`).
 - [ ] Keys and `testId`s are preserved; shared widgets have isolated tests.
@@ -279,4 +280,4 @@ Run these before concluding a Flutter change. All of them are gates in `run_test
 
 Use the inventory table (`./scripts/flutter_reuse_inventory.py`, without `--check`) to track
 adoption: `AppSpacing.` should rise relative to `EdgeInsets.`, `SpTone.` should rise relative to
-raw colours, and `spSnackBar(` / `SpToast.` should rise relative to `appSnackBar(`.
+raw colours, and `spSnackBar(` / `SpToast.` should rise.

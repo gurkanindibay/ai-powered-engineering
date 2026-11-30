@@ -41,9 +41,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
               onPressed: isSubmitting ? null : () async {
                 if (settlementChoice != AdvanceExitSettlementChoice.keep &&
                     (settlementAmount == null || settlementAmount! <= Decimal.zero)) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    appSnackBar(content: const Text('İade veya aktarım için geçerli bir tutar girin.')),
-                  );
+                  SpToast.error(ctx, 'İade veya aktarım için geçerli bir tutar girin.');
                   return;
                 }
                 setMoveOutState(() => isSubmitting = true);
@@ -52,9 +50,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                   if (!success) {
                     if (ctx.mounted) {
                       setMoveOutState(() => isSubmitting = false);
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        appSnackBar(content: const Text('Tahliye işlemi kaydedilemedi.')),
-                      );
+                      SpToast.error(ctx, 'Tahliye işlemi kaydedilemedi.');
                     }
                     return;
                   }
@@ -81,17 +77,16 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                   if (requestError != null) {
                     if (ctx.mounted) {
                       setMoveOutState(() => isSubmitting = false);
-                      ScaffoldMessenger.of(ctx).showSnackBar(
-                        appSnackBar(content: Text(requestError)),
-                      );
+                      SpToast.error(ctx, requestError);
                     }
                     return;
                   }
                 }
                 if (ctx.mounted) {
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(this.context).showSnackBar(
-                    appSnackBar(content: Text('Sakin tahliye işlemi kaydedildi.$settlementMessage')),
+                  SpToast.success(
+                    this.context,
+                    'Sakin tahliye işlemi kaydedildi.$settlementMessage',
                   );
                 }
               },
@@ -234,7 +229,11 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                             return;
                           }
                           Navigator.pop(ctx);
-                          messenger.showSnackBar(appSnackBar(content: const Text('Kiracı girişi başarıyla yapıldı.')));
+                          SpToast.showOn(
+                            messenger,
+                            'Kiracı girişi başarıyla yapıldı.',
+                            ToastKind.success,
+                          );
                         },
                   child: const Text('Girişi Tamamla'),
                 )),
@@ -314,7 +313,11 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                 return;
                               }
                               Navigator.pop(ctx);
-                              messenger.showSnackBar(appSnackBar(content: Text('${ownerName ?? 'Kat maliki'} daireye taşındı.')));
+                              SpToast.showOn(
+                                messenger,
+                                '${ownerName ?? 'Kat maliki'} daireye taşındı.',
+                                ToastKind.success,
+                              );
                             },
                       child: const Text('Onayla'),
                     )),
@@ -514,22 +517,19 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                       ? null
                       : () async {
                           if (newOwner == null) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              appSnackBar(content: const Text('Yeni kat malikini seçin veya oluşturun.')),
-                            );
+                            SpToast.error(ctx, 'Yeni kat malikini seçin veya oluşturun.');
                             return;
                           }
                           if (sellerPaysRemaining && sellerPaysReasonCtrl.text.trim().length < 5) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              appSnackBar(content: const Text('Satıcı öder talebi için en az 5 karakterlik gerekçe girin.')),
+                            SpToast.error(
+                              ctx,
+                              'Satıcı öder talebi için en az 5 karakterlik gerekçe girin.',
                             );
                             return;
                           }
                           if (settlementChoice != AdvanceExitSettlementChoice.keep &&
                               (settlementAmount == null || settlementAmount! <= Decimal.zero)) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              appSnackBar(content: const Text('İade veya aktarım için geçerli bir tutar girin.')),
-                            );
+                            SpToast.error(ctx, 'İade veya aktarım için geçerli bir tutar girin.');
                             return;
                           }
                           setDlgState(() => isSubmitting = true);
@@ -541,7 +541,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                   ? null
                                   : await widget.personRepository.getById(selected.personId!);
                               if (details == null) {
-                                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(appSnackBar(content: const Text('Kişi kartı yüklenemedi.')));
+                                if (ctx.mounted) SpToast.error(ctx, 'Kişi kartı yüklenemedi.');
                                 return;
                               }
                               if (!ctx.mounted) return;
@@ -565,13 +565,11 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                               if (res == null) return;
                               if (res['success'] == false) {
                                 if (ctx.mounted) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    appSnackBar(
-                                      content: Text(res['needs_step_up'] == true
-                                          ? 'Şifre doğrulaması gerekli. Devir yapılmadı.'
-                                          : 'Hata: ${res['message']}'),
-                                      backgroundColor: AppColors.dangerFill,
-                                    ),
+                                  SpToast.error(
+                                    ctx,
+                                    res['needs_step_up'] == true
+                                        ? 'Şifre doğrulaması gerekli. Devir yapılmadı.'
+                                        : 'Hata: ${res['message']}',
                                   );
                                 }
                                 return;
@@ -605,8 +603,9 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                               );
                               if (requestError != null) {
                                 if (ctx.mounted) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    appSnackBar(content: Text('Devir tamamlandı. Avans talebini yeniden deneyin: $requestError')),
+                                  SpToast.warning(
+                                    ctx,
+                                    'Devir tamamlandı. Avans talebini yeniden deneyin: $requestError',
                                   );
                                 }
                                 return;
@@ -615,17 +614,10 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                             }
                             if (!ctx.mounted) return;
                             Navigator.pop(ctx);
-                            messenger.showSnackBar(
-                              appSnackBar(
-                                content: Text(transferMessage),
-                                backgroundColor: AppColors.successFill,
-                              ),
-                            );
+                            SpToast.showOn(messenger, transferMessage, ToastKind.success);
                           } catch (e) {
                             if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                appSnackBar(content: Text('Hata: $e'), backgroundColor: AppColors.dangerFill),
-                              );
+                              SpToast.error(ctx, 'Hata: $e');
                             }
                           } finally {
                             if (ctx.mounted) {
@@ -769,13 +761,12 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     if (confirmed == true) {
       final success = await widget.controller.deleteHomeOwner(unitId: ho.unitId);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(
-            content: Text(success
-                ? 'Kat maliki başarıyla silindi.'
-                : (widget.controller.lastDeleteHomeOwnerError ?? 'Kat maliki silinirken bir hata oluştu.')),
-            backgroundColor: success ? AppColors.successFill : AppColors.dangerFill,
-          ),
+        SpToast.show(
+          context,
+          success
+              ? 'Kat maliki başarıyla silindi.'
+              : (widget.controller.lastDeleteHomeOwnerError ?? 'Kat maliki silinirken bir hata oluştu.'),
+          success ? ToastKind.success : ToastKind.error,
         );
       }
     }

@@ -142,12 +142,9 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
     if (confirmed == true && mounted) {
       final res = await widget.controller.accrueCapitalInstallment(projectId, installmentNumber);
       if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          appSnackBar(
-            content: Text(res['message']?.toString() ?? 'Taksit başarıyla tahakkuk ettirildi.'),
-            backgroundColor: AppColors.successFill,
-          ),
+        SpToast.success(
+          context,
+          res['message']?.toString() ?? 'Taksit başarıyla tahakkuk ettirildi.',
         );
       }
     }
@@ -1160,9 +1157,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
 
     final budgetVal = MoneyInput.parse(_budgetController.text).amount;
     if (budgetVal == null || budgetVal <= Decimal.zero) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(content: Text('Lütfen geçerli bir bütçe tutarı giriniz.')),
-      );
+      SpToast.error(context, 'Lütfen geçerli bir bütçe tutarı giriniz.');
       return;
     }
 
@@ -1210,12 +1205,7 @@ class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
     setState(() => _isSubmitting = false);
 
     if (created != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          content: Text('${created.title} projesi başarıyla oluşturuldu.'),
-          backgroundColor: AppColors.successFill,
-        ),
-      );
+      SpToast.success(context, '${created.title} projesi başarıyla oluşturuldu.');
       Navigator.of(context).pop();
     }
   }
@@ -1470,7 +1460,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
     if (!_formKey.currentState!.validate()) return;
     final amt = MoneyInput.parse(_amountController.text).amount;
     if (amt == null || amt <= Decimal.zero) {
-      ScaffoldMessenger.of(context).showSnackBar(appSnackBar(content: Text('Geçerli bir tutar girin.')));
+      SpToast.error(context, 'Geçerli bir tutar girin.');
       return;
     }
 
@@ -1488,13 +1478,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
     setState(() => _isSubmitting = false);
 
     if (res != null && mounted) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        appSnackBar(
-          content: Text('${formatTry(amt)} hakediş ödemesi başarıyla kaydedildi.'),
-          backgroundColor: AppColors.successFill,
-        ),
-      );
+      SpToast.success(context, '${formatTry(amt)} hakediş ödemesi başarıyla kaydedildi.');
       Navigator.of(context).pop();
     }
   }

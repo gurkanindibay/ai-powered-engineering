@@ -46,6 +46,10 @@ class FlutterReuseInventoryTests(unittest.TestCase):
         self.assertEqual(_rules(report), ["clipboard"])
         self.assertEqual(report["findings"][0]["file"], "ui/components/card.dart")
 
+    def test_removed_legacy_snackbar_helper_is_banned(self):
+        report = _scan({"ui/a.dart": "messenger.showSnackBar(appSnackBar(content: Text('x')));"})
+        self.assertEqual(_rules(report), ["legacy-snackbar"])
+
     def test_money_parse_in_ui_but_not_domain(self):
         report = _scan({
             "ui/form.dart": "final v = Decimal.tryParse(ctrl.text);",
