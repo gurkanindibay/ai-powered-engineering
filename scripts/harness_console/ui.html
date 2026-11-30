@@ -107,6 +107,10 @@
     .review-round h3 { margin: 4px 0; font-size: 0.9rem; }
     .help { color: var(--muted); margin: 4px 0 10px; font-size: 0.82rem; }
     .stream-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .service-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(180px, 2fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .service-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .service-actions button { padding: 5px 8px; }
+    @media (max-width: 700px) { .service-row { grid-template-columns: 1fr; } }
     @media (max-width: 600px) { main { padding: 10px; } .grid-2 { grid-template-columns: 1fr; } header { align-items: flex-start; gap: 10px; flex-direction: column; } }
   </style>
 </head>
@@ -126,9 +130,15 @@
   <main>
     <div class="status-banner" id="action-status"></div>
 
+    <section class="card">
+      <h2>Service status &amp; controls</h2>
+      <p class="help">Console and Coordinator actions use the harness stack. Stopping or restarting Console disconnects this page; if it is stopped, start it from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>. Review Dispatcher stop and restart can take up to one polling interval.</p>
+      <div id="services-body" class="meta">Loading service status...</div>
+    </section>
+
     <section class="grid-2">
       <section class="card"><h2>Needs attention</h2><div id="attention-body" class="meta">Loading...</div></section>
-      <section class="card"><h2>Review dispatch</h2><p class="help">Shows PRs waiting for review and the listener status. Enter an open PR number to queue a fresh eligibility check; the dispatcher evaluates its current state and may send a review if it qualifies. This does not edit past records.</p><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div><button id="review-activate" type="button" onclick="activateReviewService()">Activate review service</button></section>
+      <section class="card"><h2>Review dispatch</h2><p class="help">Shows PRs waiting for review and the listener status. Enter an open PR number to queue a fresh eligibility check; the dispatcher evaluates its current state and may send a review if it qualifies. This does not edit past records.</p><div class="controls"><input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number"><button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button></div><div id="review-body" class="meta">Loading...</div></section>
     </section>
     <section class="card"><h2>Provider quota</h2><div class="controls"><select id="provider-check-target"></select><button type="button" onclick="checkProvider()">Check provider</button><button type="button" onclick="checkProvider(true)">Check all</button></div><div id="quota-body" class="meta">Loading...</div></section>
 
@@ -437,7 +447,6 @@
           : '<p>' + esc(review.note || 'No PR is waiting for review.') + '</p>') +
         sourceLine(review) + (review.age_seconds != null ? '<small> · rows are ' + esc(age(review.age_seconds)) + ' old</small>' : '') +
         '<details><summary>Past review attempts (' + (review.history || []).length + ')</summary>' + (history || '<p>No stored review rounds.</p>') + '</details>';
-      document.getElementById('review-activate').textContent = managed.status === 'failed' ? 'Retry review service' : (managed.status === 'active' || managed.status === 'starting' ? 'Review service ' + managed.status : 'Activate review service');
     }
 
     function renderPool(name, info) {
@@ -483,11 +492,76 @@
     }
     window.addEventListener('hashchange', openLinkedPool);
 
+    function renderServices(payload) {
+      const services = payload.services || {};
+      const labels = {console: 'Console', coordinator: 'Coordinator', review_dispatcher: 'Review Dispatcher'};
+      const known = ['console', 'coordinator', 'review_dispatcher'];
+      const statusClass = status => ['running', 'active', 'healthy'].includes(status) ? 'HEALTHY' :
+        (['starting', 'stopping', 'restarting'].includes(status) ? 'THROTTLED' :
+          (['failed', 'unhealthy'].includes(status) ? 'EXHAUSTED' : 'UNAVAILABLE'));
+      const rows = known.map(name => {
+        const item = services[name] || {};
+        const status = item.status || 'unknown';
+        const detail = item.reason || (item.healthy === false ? 'Health check failed' : (item.pid ? 'Process ' + item.pid : 'No process is recorded'));
+        const managed = item.managed !== false;
+        const disabledStart = ['running', 'active', 'starting', 'restarting'].includes(status);
+        const disabledStop = ['stopped', 'failed', 'unknown', 'stopping'].includes(status);
+        const disabledRestart = ['stopped', 'failed', 'unknown', 'stopping', 'restarting'].includes(status);
+        const cannotManageService = name !== 'review_dispatcher' && !managed;
+        const button = (action, disabled) => '<button type="button" ' + (disabled || cannotManageService ? 'disabled ' : '') +
+          'onclick="controlService(\'' + name + '\', \'' + action + '\')">' + action[0].toUpperCase() + action.slice(1) + '</button>';
+        return '<div class="service-row"><strong>' + labels[name] + ' <span class="pill ' + statusClass(status) + '">' + esc(status) + '</span></strong>' +
+          '<span>' + esc(detail) + (item.pid ? ' · PID ' + esc(item.pid) : '') + '</span>' +
+          '<div class="service-actions">' + button('start', disabledStart) + button('stop', disabledStop) + button('restart', disabledRestart) + '</div>' +
+          (cannotManageService ? '<small class="help">This process is not tracked by the stack manager; use the terminal to start the harness stack first.</small>' : '') + '</div>';
+      }).join('');
+      document.getElementById('services-body').innerHTML = rows + '<small class="help">Checked ' + esc(payload.checked_at || 'unknown') + '</small>';
+    }
+
+    async function pollServiceStatus(name, action) {
+      const maxAttempts = name === 'review_dispatcher' ? 50 : 16;
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        try {
+          const response = await fetch('/api/services', {cache: 'no-store'});
+          if (!response.ok) throw new Error('service status unavailable');
+          const payload = await response.json();
+          renderServices(payload);
+          const status = (payload.services[name] || {}).status;
+          const active = name === 'review_dispatcher' ? status === 'active' : status === 'running';
+          const finished = action === 'start' || action === 'restart'
+            ? active || status === 'failed'
+            : status === 'stopped' || status === 'failed';
+          if (finished) return {status};
+        } catch (_) {
+          if (name !== 'console' || action !== 'restart') return null;
+        }
+        await new Promise(resolve => window.setTimeout(resolve, 1500));
+      }
+      return null;
+    }
+
+    async function controlService(name, action) {
+      const result = await postAction('/api/services/action', {service: name, action});
+      if (result && name === 'console' && (action === 'stop' || action === 'restart')) {
+        setBanner('Console ' + action + ' requested. This page will disconnect; reopen it after the service starts.');
+      } else if (result && result.status) {
+        setBanner(name.replaceAll('_', ' ') + ' ' + action + ' request: ' + result.status + '.');
+      }
+      if (result) {
+        const finalStatus = await pollServiceStatus(name, action);
+        if (finalStatus && !(name === 'console' && action === 'stop')) {
+          setBanner(name.replaceAll('_', ' ') + ' status: ' + finalStatus.status + '.');
+        }
+      }
+    }
+
     async function refreshAll() {
-      const [res, overviewRes] = await Promise.all([fetch('/api/status'), fetch('/api/overview')]);
+      const [res, overviewRes, servicesRes] = await Promise.all([fetch('/api/status'), fetch('/api/overview'), fetch('/api/services')]);
       const data = await res.json();
       const overview = await overviewRes.json();
+      const services = await servicesRes.json();
       renderOverview(overview.sections || {});
+      renderServices(services);
       document.getElementById('header-meta').textContent =
         'Checked: ' + data.checked_at + ' | Active Pauses: ' + data.controls.pauses.length;
 
@@ -538,15 +612,6 @@
       if (result && result.providers) {
         setBanner(Object.entries(result.providers).map(([name, info]) => name + ': ' + info.status + ' (' + (info.cached ? 'cached' : info.probed ? 'live' : 'unknown source') + ')').join(' · '));
       }
-    }
-
-    async function activateReviewService() {
-      const button = document.getElementById('review-activate');
-      button.disabled = true;
-      try {
-        await postAction('/api/review-service/activate', {});
-        await refreshAll();
-      } finally { button.disabled = false; }
     }
 
     async function recheckReviewFromInput() {

@@ -53,6 +53,7 @@ GET_ROUTES = (
     "/api/detail",
     "/api/receipts",
     "/api/review-service",
+    "/api/services",
     "/api/health",
     "/api/board",
     "/api/timeline",
@@ -77,6 +78,7 @@ POST_ROUTES = (
     "/api/approve",
     "/api/provider-check",
     "/api/review-service/activate",
+    "/api/services/action",
     "/api/review-recheck",
     "/api/review-reconcile",
 )
@@ -303,6 +305,8 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                 self._send_json(200, service.cockpit_overview())
             elif path == "/api/review-service":
                 self._send_json(200, service.review_service_status())
+            elif path == "/api/services":
+                self._send_json(200, service.services_status())
             elif path == "/api/health":
                 self._send_json(200, service.provider_health())
             elif path == "/api/board":
@@ -384,6 +388,22 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
         def _handle_post(self, path: str) -> None:
             payload = self._read_json_body()
             actor = str(payload.get("actor") or "web-operator")
+            if path == "/api/services/action" and payload.get("action") in {"stop", "restart"}:
+                service_name = str(payload.get("service") or "")
+                service_action = str(payload.get("action"))
+                phrase = f"{service_action.upper()} {service_name.upper()}"
+                confirmation = {
+                    "title": f"Confirm {service_action} service",
+                    "details": [f"This will {service_action} the {service_name.replace('_', ' ')} service."],
+                    "phrase": phrase,
+                }
+                if payload.get("confirm") != phrase:
+                    self._send_json(409, {
+                        "error": f"Confirm this action: {phrase}",
+                        "code": "confirmation_required",
+                        "confirmation": confirmation,
+                    })
+                    return
             action = CONFIRMED_ROUTES.get(path)
             if action:
                 confirmation = service.confirmation_for(action, payload)
@@ -516,6 +536,11 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                 )
             elif path == "/api/review-service/activate":
                 res = service.activate_review_service(actor=actor, transport="web")
+            elif path == "/api/services/action":
+                res = service.service_lifecycle_action(
+                    name=str(payload.get("service") or ""),
+                    action=str(payload.get("action") or ""),
+                )
             elif path == "/api/review-recheck":
                 pr = _optional_int_param(payload.get("pr"), "pr")
                 if pr is None:
