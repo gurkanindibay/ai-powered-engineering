@@ -139,6 +139,9 @@ def build_review_prompt(entry: dict[str, Any], repo: str, model: str, *, bot_log
         f"Head Commit: {head}\n"
         f"Round Reason: {reason} | CI State: {ci}\n"
         f"Reviewing Model: {model}\n\n"
+        f"Shell rules: your working directory is already the repository. Run one command per call: "
+        f"no `cd`, `;`, `&&`, `echo` or file redirects, because your permissions may reject the whole call. "
+        f"Create the review file with your file-writing tool.\n\n"
         f"1. Verify `python3 scripts/review_bot.py whoami` succeeds.\n"
         f"2. Inspect PR #{num} diff, checks, and acceptance criteria.\n"
         f"3. Explicitly mention your model name (`{model}`) in your review comment body (e.g. `Reviewed by model: {model}`).\n"
@@ -289,12 +292,15 @@ def _is_temporary_error(detail: str) -> bool:
 def _build_cli_argv(launchers: dict[str, Any], canon_provider: str, model: str, prompt: str,
                     options: dict[str, Any] | None = None) -> list[str] | None:
     entry = (launchers.get("launchers") or launchers).get(canon_provider)
-    if not isinstance(entry, dict) or not isinstance(entry.get("argv"), list):
+    if not isinstance(entry, dict):
+        return None
+    template = entry.get("review_argv", entry.get("argv"))
+    if not isinstance(template, list):
         return None
     selected = options or {}
     effort = selected.get("reasoningEffort", selected.get("effort", "medium"))
     subs = {"prompt": prompt, "model": model, "effort": str(effort)}
-    return [str(tok).format(**subs) for tok in entry["argv"]]
+    return [str(tok).format(**subs) for tok in template]
 
 
 def dispatch_review_round(

@@ -532,5 +532,38 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(len(dispatched), 2)
 
 
+class ReviewLauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.launchers = json.loads(rd.DEFAULT_LAUNCHERS_PATH.read_text(encoding="utf-8"))
+
+    def argv(self, provider):
+        return rd._build_cli_argv(self.launchers, provider, "m", "do the review")
+
+    def test_claude_reviewer_gets_scoped_tools_without_bypass(self):
+        argv = self.argv("claude")
+        allowed = next(tok for tok in argv if tok.startswith("--allowedTools="))
+        self.assertIn("Bash(python3 scripts/review_bot.py:*)", allowed)
+        self.assertIn("Bash(gh pr view:*)", allowed)
+        self.assertNotIn("Bash(gh:*)", allowed)
+        self.assertNotIn("--dangerously-skip-permissions", argv)
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(argv[-1], "do the review")
+
+    def test_codex_reviewer_is_sandboxed_with_network(self):
+        argv = self.argv("codex")
+        self.assertEqual(argv[argv.index("--sandbox") + 1], "workspace-write")
+        self.assertIn("sandbox_workspace_write.network_access=true", argv)
+        self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", argv)
+
+    def test_review_permissions_stay_out_of_shared_argv(self):
+        for provider in ("claude", "codex"):
+            shared = " ".join(self.launchers["launchers"][provider]["argv"])
+            self.assertNotIn("--allowedTools", shared)
+            self.assertNotIn("network_access", shared)
+
+    def test_provider_without_review_argv_uses_argv(self):
+        self.assertEqual(self.argv("opencode"), ["opencode", "run", "--model", "m", "do the review"])
+
+
 if __name__ == "__main__":
     unittest.main()

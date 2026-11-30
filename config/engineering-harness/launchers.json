@@ -1,14 +1,16 @@
 {
   "schema_version": 1,
-  "_comment": "Headless CLI argv templates used by scripts/harness_coordinator.py. {prompt}, {model} and {effort} are substituted; the prompt is always the rendered handover envelope. Operators may adapt these to a local wrapper, but they must stay non-interactive and must not be shell-evaluated (argv only). These are the safe read-only/non-interactive defaults: `claude -p` and `codex exec` will not edit files without their own permission flags, so an operator who wants unattended edits must add those flags deliberately (for example Claude's --permission-mode or Codex's sandbox/approval options) after reviewing the isolation; the coordinator never adds a bypass flag itself.",
+  "_comment": "Headless CLI argv templates used by scripts/harness_coordinator.py. {prompt}, {model} and {effort} are substituted; the prompt is always the rendered handover envelope. Operators may adapt these to a local wrapper, but they must stay non-interactive and must not be shell-evaluated (argv only). These are the safe read-only/non-interactive defaults: `claude -p` and `codex exec` will not edit files without their own permission flags, so an operator who wants unattended edits must add those flags deliberately (for example Claude's --permission-mode or Codex's sandbox/approval options) after reviewing the isolation; the coordinator never adds a bypass flag itself. `review_argv`, when present, replaces `argv` for PR review dispatch only (scripts/review_dispatcher.py): reviewers must reach GitHub and post through scripts/review_bot.py, while handover workers and quota probes keep `argv`.",
   "launchers": {
     "claude": {
       "transport": "cli",
-      "argv": ["claude", "-p", "--output-format", "json", "--model", "{model}", "{prompt}"]
+      "argv": ["claude", "-p", "--output-format", "json", "--model", "{model}", "{prompt}"],
+      "review_argv": ["claude", "-p", "--output-format", "json", "--model", "{model}", "--permission-mode", "dontAsk", "--allowedTools=Bash(python3 scripts/review_bot.py:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh run view:*),Bash(gh issue view:*),Bash(head:*),Bash(tail:*),Bash(grep:*),Read(//tmp/**),Edit(//tmp/**)", "{prompt}"]
     },
     "codex": {
       "transport": "cli",
-      "argv": ["codex", "exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"]
+      "argv": ["codex", "exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"],
+      "review_argv": ["codex", "exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "{prompt}"]
     },
     "gemini": {
       "transport": "cli",

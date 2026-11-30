@@ -27,6 +27,7 @@ How each event works:
 2. **Inactivity auto-stop & reactivation:** token expiration detection + `review-serve` automatically pause/stop after `--idle-timeout` seconds of inactivity (default `1800`s, returning `DORMANT` / `stopped_inactive` with zero ongoing probes) and start/resume immediately on any activation (`review-activate`, `review-emit`, `review-event`, `probe --activate`, `heartbeat`, or HTTP webhook/trigger).
 3. **Quota gate (live canary probe):** before spawning any reviewer, the dispatcher probes candidates without SQLite (`scripts/token_tracker/probe.py`, cached in `probe_cache.json`). Exhausted providers (for example Claude Opus at weekly limit) are skipped, routing to the highest-priority healthy reviewer or parking (`parked_awaiting_quota`).
 4. **Round deduplication:** dispatches are recorded by `(pr_number, head[:12], ci)` in `.agents/local/review_dispatch_state.json`, so each round dispatches at most once; red CI heads wait until green (`waiting_green_ci`).
+5. **Reviewer permissions:** the dispatcher launches with `review_argv` from `config/engineering-harness/launchers.json` when a provider has one (handover workers and quota probes keep `argv`). Claude runs in `dontAsk` mode with an allow-list (`review_bot.py`, read-only `gh` commands, `/tmp` writes); Codex runs in the `workspace-write` sandbox with network access, which is not limited to GitHub. Run the dispatcher from a checkout outside `/tmp`, so reviewers cannot edit the code that launches them.
 
 ## Standalone watcher (legacy / manual sessions)
 
