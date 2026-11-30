@@ -345,7 +345,7 @@ void main() {
       await tester.tap(clearBtn);
       await tester.pumpAndSettle();
 
-      final TextField field = tester.widget(searchField);
+      final TextFormField field = tester.widget(searchField);
       expect(field.controller?.text, isEmpty);
       expect(find.byKey(const Key('resident_search_clear_btn')), findsNothing);
     });

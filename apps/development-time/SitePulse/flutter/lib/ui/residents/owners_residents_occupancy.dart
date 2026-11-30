@@ -161,7 +161,8 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
               onAmountChanged: (amount) => setMoveOutState(() => settlementAmount = amount),
             ),
             const SizedBox(height: 12),
-            TextField(
+            TextFormField(
+              textInputAction: TextInputAction.newline,
               controller: notesCtrl,
               maxLines: 3,
               decoration: const InputDecoration(labelText: 'Tahliye Notları / Anahtar Teslim Durumu'),
@@ -705,7 +706,8 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                     subtitle: const Text('İkinci bir yetkili onaylayana kadar varsayılan kural geçerli kalır.'),
                   )),
                   if (sellerPaysRemaining)
-                    testId('module_transfer_seller_pays_reason', TextField(
+                    testId('module_transfer_seller_pays_reason', TextFormField(
+                      textInputAction: TextInputAction.next,
                       key: const Key('module_transfer_seller_pays_reason'),
                       controller: sellerPaysReasonCtrl,
                       decoration: const InputDecoration(
@@ -714,7 +716,8 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                       ),
                     )),
                   const SizedBox(height: 12),
-                  testId('module_transfer_notes_input', TextField(
+                  testId('module_transfer_notes_input', TextFormField(
+                    textInputAction: TextInputAction.newline,
                     key: const Key('module_transfer_notes_input'),
                     controller: notesCtrl,
                     maxLines: 3,

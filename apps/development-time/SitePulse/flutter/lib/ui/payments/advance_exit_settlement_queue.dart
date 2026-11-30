@@ -235,7 +235,8 @@ class _AdvanceExitSettlementCardState
           if (item.note?.isNotEmpty == true) Text('Not: ${item.note}'),
           const SizedBox(height: AppSpacing.sm),
           if (_isPayout) ...[
-            testId('advance_exit_payment_reference_${item.id}', TextField(
+            testId('advance_exit_payment_reference_${item.id}', TextFormField(
+              textInputAction: TextInputAction.next,
               key: Key('advance_exit_payment_reference_${item.id}'),
               controller: _referenceController,
               decoration: const InputDecoration(
@@ -246,7 +247,8 @@ class _AdvanceExitSettlementCardState
             )),
             const SizedBox(height: AppSpacing.sm),
           ],
-          testId('advance_exit_decision_note_${item.id}', TextField(
+          testId('advance_exit_decision_note_${item.id}', TextFormField(
+            textInputAction: TextInputAction.done,
             key: Key('advance_exit_decision_note_${item.id}'),
             controller: _noteController,
             decoration: const InputDecoration(

@@ -19,6 +19,15 @@ import '../design_system/sp_semantics.dart';
 
 enum LoginTab { quickAll, homeOwner, siteManager, saasAdmin }
 
+String? _validateLoginEmail(String? value) {
+  final email = (value ?? '').trim();
+  if (email.isEmpty) return 'E-posta adresi gerekli.';
+  return email.contains('@') ? null : 'E-posta adresi @ içermeli.';
+}
+
+String? _validateLoginPassword(String? value) =>
+    (value ?? '').isEmpty ? 'Şifre alanı boş bırakılamaz.' : null;
+
 class LoginScreen extends StatefulWidget {
   final DashboardController controller;
 
@@ -729,8 +738,10 @@ class _LoginScreenState extends State<LoginScreen> {
               _buildErrorBanner(context),
               testId(
                 'login_homeowner_email',
-                TextField(
+                TextFormField(
                   controller: _homeownerEmailController,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: _validateLoginEmail,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -771,11 +782,13 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 12),
               testId(
                 'login_homeowner_password',
-                TextField(
+                TextFormField(
                   controller: _homeownerPasswordController,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: _validateLoginPassword,
                   autofillHints: const [AutofillHints.password],
                   textInputAction: TextInputAction.done,
-                  onSubmitted: (_) {
+                  onFieldSubmitted: (_) {
                     if (!_isSubmitting) _submitHomeowner();
                   },
                   obscureText: _obscureHomeownerPassword,
@@ -1005,8 +1018,10 @@ class _LoginScreenState extends State<LoginScreen> {
               _buildErrorBanner(context),
               testId(
                 'login_manager_email',
-                TextField(
+                TextFormField(
                   controller: _managerEmailController,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: _validateLoginEmail,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -1047,11 +1062,13 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 12),
               testId(
                 'login_manager_password',
-                TextField(
+                TextFormField(
                   controller: _managerPasswordController,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: _validateLoginPassword,
                   autofillHints: const [AutofillHints.password],
                   textInputAction: TextInputAction.done,
-                  onSubmitted: (_) {
+                  onFieldSubmitted: (_) {
                     if (!_isSubmitting) _submitManager();
                   },
                   obscureText: _obscureManagerPassword,
@@ -1198,8 +1215,10 @@ class _LoginScreenState extends State<LoginScreen> {
               _buildErrorBanner(context),
               testId(
                 'login_saas_email',
-                TextField(
+                TextFormField(
                   controller: _saasEmailController,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: _validateLoginEmail,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -1232,11 +1251,13 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 12),
               testId(
                 'login_saas_password',
-                TextField(
+                TextFormField(
                   controller: _saasPasswordController,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: _validateLoginPassword,
                   autofillHints: const [AutofillHints.password],
                   textInputAction: TextInputAction.done,
-                  onSubmitted: (_) {
+                  onFieldSubmitted: (_) {
                     if (!_isSubmitting) _submitSaas();
                   },
                   obscureText: true,
@@ -1451,8 +1472,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      TextField(
+                      TextFormField(
                         controller: _emailController,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: _validateLoginEmail,
                         keyboardType: TextInputType.emailAddress,
                         autocorrect: false,
                         enableSuggestions: false,
@@ -1481,11 +1504,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      TextField(
+                      TextFormField(
                         controller: _passwordController,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        validator: _validateLoginPassword,
                         autofillHints: const [AutofillHints.password],
                         textInputAction: TextInputAction.done,
-                        onSubmitted: (_) {
+                        onFieldSubmitted: (_) {
                           if (!_isSubmitting) _submitGeneral();
                         },
                         obscureText: _obscureGeneralPassword,

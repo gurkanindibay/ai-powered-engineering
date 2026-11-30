@@ -824,7 +824,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // Search & Filter
         testId(
           'resident_search_field',
-          TextField(
+          TextFormField(
+            textInputAction: TextInputAction.search,
             controller: _residentSearchController,
             key: const Key('resident_search_field'),
             onChanged: (val) {
@@ -833,6 +834,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               });
             },
             decoration: InputDecoration(
+              labelText: 'Sakin ara',
+              floatingLabelBehavior: FloatingLabelBehavior.always,
               hintText: 'İsim, daire no, telefon veya e-posta ile ara...',
               hintStyle: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
               prefixIcon: const Icon(Icons.search, size: 18),
@@ -2177,7 +2180,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
-              TextField(
+              TextFormField(
+                textInputAction: TextInputAction.newline,
                 controller: descCtrl,
                 maxLines: 4,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -2606,6 +2610,80 @@ class _DashboardScreenState extends State<DashboardScreen> {
     bool isSaving = false;
     String? localError;
 
+    Future<void> submitNewSite(BuildContext ctx, StateSetter setDialogState) async {
+      // Enter reaches this even while the button is disabled.
+      if (isSaving) return;
+      final siteName = nameCtrl.text.trim();
+      final adminName = adminNameCtrl.text.trim();
+      final adminEmail = adminEmailCtrl.text.trim();
+
+      if (siteName.isEmpty || adminName.isEmpty) {
+        setDialogState(() {
+          localError = 'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.';
+        });
+        return;
+      }
+
+      if (adminEmail.isNotEmpty && !adminEmail.contains('@')) {
+        setDialogState(() {
+          localError = 'Lütfen geçerli bir yönetici e-posta adresi giriniz.';
+        });
+        return;
+      }
+
+      final cleanSiteTag = siteName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final effectiveAdminEmail = adminEmail.isNotEmpty
+          ? adminEmail
+          : (widget.controller.isTestMode
+              ? 'yonetici@sitepulse.internal'
+              : 'yonetici.${cleanSiteTag.isNotEmpty ? cleanSiteTag : "site"}@sitepulse.internal');
+
+      setDialogState(() {
+        isSaving = true;
+        localError = null;
+      });
+
+      final rawBlocks = blocksCtrl.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+      final blocks = rawBlocks.isNotEmpty ? rawBlocks : ['A Blok', 'B Blok'];
+
+      bool isClosed = false;
+      try {
+        final success = await widget.controller.registerNewSite(
+          name: siteName,
+          city: cityCtrl.text.trim().isEmpty ? 'İstanbul' : cityCtrl.text.trim(),
+          address: addressCtrl.text.trim(),
+          adminName: adminName,
+          adminEmail: effectiveAdminEmail,
+          adminPhone: adminPhoneCtrl.text.trim().isEmpty ? '+90 532 000 00 00' : adminPhoneCtrl.text.trim(),
+          blocks: blocks,
+        );
+
+        if (success) {
+          if (ctx.mounted) {
+            isClosed = true;
+            Navigator.pop(ctx);
+          }
+          widget.controller.fetchSaasSites();
+        } else {
+          setDialogState(() {
+            isSaving = false;
+            localError = widget.controller.lastSiteRegistrationError ?? 'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+          });
+        }
+      } catch (e) {
+        setDialogState(() {
+          isSaving = false;
+          localError = 'Bir hata oluştu: $e';
+        });
+      } finally {
+        if (!isClosed && ctx.mounted) {
+          setDialogState(() {
+            isSaving = false;
+          });
+        }
+      }
+    }
+
     AppFullscreenPage.push(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -2636,77 +2714,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 key: const Key('btn_save_new_site'),
                 onPressed: isSaving
                     ? null
-                    : () async {
-                        final siteName = nameCtrl.text.trim();
-                        final adminName = adminNameCtrl.text.trim();
-                        final adminEmail = adminEmailCtrl.text.trim();
-
-                        if (siteName.isEmpty || adminName.isEmpty) {
-                          setDialogState(() {
-                            localError = 'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.';
-                          });
-                          return;
-                        }
-
-                        if (adminEmail.isNotEmpty && !adminEmail.contains('@')) {
-                          setDialogState(() {
-                            localError = 'Lütfen geçerli bir yönetici e-posta adresi giriniz.';
-                          });
-                          return;
-                        }
-
-                        final cleanSiteTag = siteName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-                        final effectiveAdminEmail = adminEmail.isNotEmpty
-                            ? adminEmail
-                            : (widget.controller.isTestMode
-                                ? 'yonetici@sitepulse.internal'
-                                : 'yonetici.${cleanSiteTag.isNotEmpty ? cleanSiteTag : "site"}@sitepulse.internal');
-
-                        setDialogState(() {
-                          isSaving = true;
-                          localError = null;
-                        });
-
-                        final rawBlocks = blocksCtrl.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-                        final blocks = rawBlocks.isNotEmpty ? rawBlocks : ['A Blok', 'B Blok'];
-
-                        bool isClosed = false;
-                        try {
-                          final success = await widget.controller.registerNewSite(
-                            name: siteName,
-                            city: cityCtrl.text.trim().isEmpty ? 'İstanbul' : cityCtrl.text.trim(),
-                            address: addressCtrl.text.trim(),
-                            adminName: adminName,
-                            adminEmail: effectiveAdminEmail,
-                            adminPhone: adminPhoneCtrl.text.trim().isEmpty ? '+90 532 000 00 00' : adminPhoneCtrl.text.trim(),
-                            blocks: blocks,
-                          );
-
-                          if (success) {
-                            if (ctx.mounted) {
-                              isClosed = true;
-                              Navigator.pop(ctx);
-                            }
-                            widget.controller.fetchSaasSites();
-                          } else {
-                            setDialogState(() {
-                              isSaving = false;
-                              localError = widget.controller.lastSiteRegistrationError ?? 'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
-                            });
-                          }
-                        } catch (e) {
-                          setDialogState(() {
-                            isSaving = false;
-                            localError = 'Bir hata oluştu: $e';
-                          });
-                        } finally {
-                          if (!isClosed && ctx.mounted) {
-                            setDialogState(() {
-                              isSaving = false;
-                            });
-                          }
-                        }
-                      },
+                    : () => submitNewSite(ctx, setDialogState),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryFill,
                   foregroundColor: Colors.white,
@@ -2750,7 +2758,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                 ),
               ],
-              testId('add_site_name_field', TextField(
+              testId('add_site_name_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 controller: nameCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
                 decoration: InputDecoration(
@@ -2762,7 +2771,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('add_site_city_field', TextField(
+              testId('add_site_city_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 controller: cityCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
                 decoration: InputDecoration(
@@ -2774,7 +2784,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('add_site_address_field', TextField(
+              testId('add_site_address_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 controller: addressCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
                 decoration: InputDecoration(
@@ -2786,7 +2797,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('add_site_blocks_field', TextField(
+              testId('add_site_blocks_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('add_site_blocks_field'),
                 controller: blocksCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -2802,7 +2814,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('add_site_admin_name_field', TextField(
+              testId('add_site_admin_name_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 controller: adminNameCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
                 decoration: InputDecoration(
@@ -2814,7 +2827,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('add_site_admin_email_field', TextField(
+              testId('add_site_admin_email_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 controller: adminEmailCtrl,
                 keyboardType: TextInputType.emailAddress,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -2829,7 +2843,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('add_site_admin_phone_field', TextField(
+              testId('add_site_admin_phone_field', TextFormField(
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => submitNewSite(ctx, setDialogState),
                 controller: adminPhoneCtrl,
                 keyboardType: TextInputType.phone,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -2859,6 +2875,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
     String selectedStatus = site.status;
     String selectedPlanType = site.planType;
 
+    Future<void> submitSiteChanges(BuildContext ctx, StateSetter setDialogState) async {
+      final siteName = nameCtrl.text.trim();
+      final adminName = adminNameCtrl.text.trim();
+      if (siteName.isEmpty || adminName.isEmpty) {
+        SpToast.error(
+          context,
+          'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.',
+        );
+        return;
+      }
+      final rawBlocks = blocksCtrl.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+      final blocks = rawBlocks.isNotEmpty ? rawBlocks : site.blocks;
+      Navigator.pop(ctx);
+      await widget.controller.updateSite(
+        siteId: site.id,
+        name: siteName,
+        city: cityCtrl.text.trim().isEmpty ? site.city : cityCtrl.text.trim(),
+        address: addressCtrl.text.trim(),
+        adminName: adminName,
+        adminEmail: adminEmailCtrl.text.trim(),
+        adminPhone: adminPhoneCtrl.text.trim(),
+        status: selectedStatus,
+        planType: selectedPlanType,
+        blocks: blocks,
+      );
+    }
+
     AppFullscreenPage.push(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -2887,32 +2930,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               testId('btn_save_site_edit', ElevatedButton(
                 key: const Key('btn_save_site_edit'),
-                onPressed: () async {
-                  final siteName = nameCtrl.text.trim();
-                  final adminName = adminNameCtrl.text.trim();
-                  if (siteName.isEmpty || adminName.isEmpty) {
-                    SpToast.error(
-                      context,
-                      'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.',
-                    );
-                    return;
-                  }
-                  final rawBlocks = blocksCtrl.text.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-                  final blocks = rawBlocks.isNotEmpty ? rawBlocks : site.blocks;
-                  Navigator.pop(ctx);
-                  await widget.controller.updateSite(
-                    siteId: site.id,
-                    name: siteName,
-                    city: cityCtrl.text.trim().isEmpty ? site.city : cityCtrl.text.trim(),
-                    address: addressCtrl.text.trim(),
-                    adminName: adminName,
-                    adminEmail: adminEmailCtrl.text.trim(),
-                    adminPhone: adminPhoneCtrl.text.trim(),
-                    status: selectedStatus,
-                    planType: selectedPlanType,
-                    blocks: blocks,
-                  );
-                },
+                onPressed: () => submitSiteChanges(ctx, setDialogState),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.successFill,
                   foregroundColor: Colors.white,
@@ -2925,7 +2943,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           child: Column(
             children: [
-              testId('edit_site_name_field', TextField(
+              testId('edit_site_name_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('edit_site_name_field'),
                 controller: nameCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -2989,7 +3008,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              testId('edit_site_city_field', TextField(
+              testId('edit_site_city_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('edit_site_city_field'),
                 controller: cityCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -3002,7 +3022,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('edit_site_address_field', TextField(
+              testId('edit_site_address_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('edit_site_address_field'),
                 controller: addressCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -3015,7 +3036,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('edit_site_blocks_field', TextField(
+              testId('edit_site_blocks_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('edit_site_blocks_field'),
                 controller: blocksCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -3031,7 +3053,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('edit_site_admin_name_field', TextField(
+              testId('edit_site_admin_name_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('edit_site_admin_name_field'),
                 controller: adminNameCtrl,
                 style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
@@ -3044,7 +3067,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('edit_site_admin_email_field', TextField(
+              testId('edit_site_admin_email_field', TextFormField(
+                textInputAction: TextInputAction.next,
                 key: const Key('edit_site_admin_email_field'),
                 controller: adminEmailCtrl,
                 keyboardType: TextInputType.emailAddress,
@@ -3058,7 +3082,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               )),
               const SizedBox(height: 12),
-              testId('edit_site_admin_phone_field', TextField(
+              testId('edit_site_admin_phone_field', TextFormField(
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => submitSiteChanges(ctx, setDialogState),
                 key: const Key('edit_site_admin_phone_field'),
                 controller: adminPhoneCtrl,
                 keyboardType: TextInputType.phone,

@@ -7,6 +7,7 @@ import '../components/app_fullscreen_page.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../design_system/sp_feedback.dart';
 import '../theme/app_theme.dart';
+import '../../domain/validation/person_validators.dart';
 import 'household_relationship_items.dart';
 import 'package:sitepulse/ui/design_system/sp_icons.dart';
 
@@ -33,6 +34,63 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
     context: hostContext,
     builder: (ctx) => StatefulBuilder(
       builder: (context, setDialogState) {
+        Future<void> saveMember() async {
+          // Enter reaches this even while the button is disabled.
+          if (isSaving) return;
+          final name = nameCtrl.text.trim();
+          if (name.isEmpty) {
+            setDialogState(() {
+              nameError = 'Ad Soyad zorunludur.';
+            });
+            return;
+          }
+          setDialogState(() {
+            isSaving = true;
+            generalError = null;
+            nameError = null;
+          });
+
+          try {
+            final messenger = ScaffoldMessenger.of(hostContext);
+            final ok = await controller.addHouseholdMember(
+              unitId: effectiveUnitId,
+              block: effectiveBlock,
+              unitNo: effectiveUnitNo,
+              fullName: name,
+              phone: phoneCtrl.text.trim(),
+              email: emailCtrl.text.trim().isNotEmpty
+                  ? emailCtrl.text.trim()
+                  : 'sakin.$effectiveUnitNo@example.com',
+              relationship: selectedRelationship,
+            );
+
+            if (ok && ctx.mounted) {
+              Navigator.pop(ctx);
+              SpToast.showOn(
+                messenger,
+                'Hane sakini başarıyla eklendi.',
+                ToastKind.success,
+              );
+            } else if (ctx.mounted) {
+              setDialogState(() {
+                isSaving = false;
+                generalError = 'Kayıt sırasında bir hata oluştu.';
+              });
+            }
+          } catch (e) {
+            if (ctx.mounted) {
+              setDialogState(() {
+                isSaving = false;
+                generalError = 'Beklenmeyen hata: $e';
+              });
+            }
+          } finally {
+            if (ctx.mounted && isSaving) {
+              setDialogState(() => isSaving = false);
+            }
+          }
+        }
+
         return AppFullscreenPage(
           title: 'Yeni Hane Sakini Ekle',
           subtitle: '$effectiveBlock Blok Daire $effectiveUnitNo • Birlikte Yaşayan Kişi',
@@ -60,60 +118,7 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
                 key: const Key('household_save_button'),
                 onPressed: isSaving
                     ? null
-                    : () async {
-                        final name = nameCtrl.text.trim();
-                        if (name.isEmpty) {
-                          setDialogState(() {
-                            nameError = 'Ad Soyad zorunludur.';
-                          });
-                          return;
-                        }
-                        setDialogState(() {
-                          isSaving = true;
-                          generalError = null;
-                          nameError = null;
-                        });
-
-                        try {
-                          final messenger = ScaffoldMessenger.of(hostContext);
-                          final ok = await controller.addHouseholdMember(
-                            unitId: effectiveUnitId,
-                            block: effectiveBlock,
-                            unitNo: effectiveUnitNo,
-                            fullName: name,
-                            phone: phoneCtrl.text.trim(),
-                            email: emailCtrl.text.trim().isNotEmpty
-                                ? emailCtrl.text.trim()
-                                : 'sakin.$effectiveUnitNo@example.com',
-                            relationship: selectedRelationship,
-                          );
-
-                          if (ok && ctx.mounted) {
-                            Navigator.pop(ctx);
-                            SpToast.showOn(
-                              messenger,
-                              'Hane sakini başarıyla eklendi.',
-                              ToastKind.success,
-                            );
-                          } else if (ctx.mounted) {
-                            setDialogState(() {
-                              isSaving = false;
-                              generalError = 'Kayıt sırasında bir hata oluştu.';
-                            });
-                          }
-                        } catch (e) {
-                          if (ctx.mounted) {
-                            setDialogState(() {
-                              isSaving = false;
-                              generalError = 'Beklenmeyen hata: $e';
-                            });
-                          }
-                        } finally {
-                          if (ctx.mounted && isSaving) {
-                            setDialogState(() => isSaving = false);
-                          }
-                        }
-                      },
+                    : saveMember,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.accentPurple,
                   foregroundColor: Colors.white,
@@ -160,12 +165,15 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
                     ],
                   ),
                 ),
-                Text('Ad Soyad *', style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12)),
-                const SizedBox(height: 6),
-                testId('household_name_field', TextField(
+                testId('household_name_field', TextFormField(
+                  textInputAction: TextInputAction.next,
                   key: const Key('household_name_field'),
                   controller: nameCtrl,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) => (value ?? '').trim().isEmpty ? 'Ad Soyad zorunludur.' : null,
                   decoration: InputDecoration(
+                    labelText: 'Ad Soyad *',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
                     hintText: 'Örn: Ahmet Yılmaz',
                     errorText: nameError,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -189,26 +197,33 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
                   ),
                 ),
                 const SizedBox(height: 14),
-                Text('Telefon Numarası', style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12)),
-                const SizedBox(height: 6),
-                testId('household_phone_field', TextField(
+                testId('household_phone_field', TextFormField(
+                  textInputAction: TextInputAction.next,
                   key: const Key('household_phone_field'),
                   controller: phoneCtrl,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) => validateTrMobile(value, required: false),
                   keyboardType: TextInputType.phone,
                   decoration: InputDecoration(
+                    labelText: 'Telefon Numarası',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
                     hintText: 'Örn: 0532 123 45 67',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   ),
                 )),
                 const SizedBox(height: 14),
-                Text('E-posta Adresi', style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12)),
-                const SizedBox(height: 6),
-                testId('household_email_field', TextField(
+                testId('household_email_field', TextFormField(
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => saveMember(),
                   key: const Key('household_email_field'),
                   controller: emailCtrl,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) => validatePersonEmail(value, required: false),
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
+                    labelText: 'E-posta Adresi',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
                     hintText: 'Örn: sakin@example.com',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

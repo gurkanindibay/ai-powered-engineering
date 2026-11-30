@@ -165,7 +165,8 @@ class _PersonImportPageState extends State<PersonImportPage> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          testId('person_import_text', TextField(
+          testId('person_import_text', TextFormField(
+            textInputAction: TextInputAction.newline,
             key: const Key('person_import_text'),
             controller: _text,
             minLines: 4,

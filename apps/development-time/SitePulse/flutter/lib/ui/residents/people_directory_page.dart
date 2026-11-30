@@ -330,7 +330,8 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
           children: [
             testId(
               'people_search_input',
-              TextField(
+              TextFormField(
+                textInputAction: TextInputAction.search,
                 key: const Key('people_search_input'),
                 controller: _search.value,
                 onChanged: _onSearchChanged,

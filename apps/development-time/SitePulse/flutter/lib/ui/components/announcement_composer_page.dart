@@ -78,6 +78,7 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
             testId(
               'announcement_title_field',
               TextFormField(
+                textInputAction: TextInputAction.next,
                 controller: _titleController,
                 maxLength: 120,
                 decoration: const InputDecoration(labelText: 'Başlık'),
@@ -90,6 +91,7 @@ class _AnnouncementComposerPageState extends State<AnnouncementComposerPage> {
             testId(
               'announcement_body_field',
               TextFormField(
+                textInputAction: TextInputAction.newline,
                 controller: _bodyController,
                 minLines: 4,
                 maxLines: 8,

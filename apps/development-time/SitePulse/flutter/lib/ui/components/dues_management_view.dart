@@ -1253,11 +1253,14 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppColors.border(context)),
           ),
-          child: TextField(
+          child: TextFormField(
+            textInputAction: TextInputAction.search,
             controller: _searchController,
             onChanged: (val) => setState(() => _searchQuery = val),
             style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
             decoration: InputDecoration(
+              labelText: 'Aidat kaydı ara',
+              floatingLabelBehavior: FloatingLabelBehavior.always,
               icon: const Icon(Icons.search, size: 18),
               hintText: 'Daire No veya Sakin Adı ile Ara...',
               hintStyle: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
@@ -1419,6 +1422,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           child: testId(
             'period_reopen_reason_${period.id}',
             TextFormField(
+              textInputAction: TextInputAction.newline,
               key: Key('period_reopen_reason_${period.id}'),
               controller: reasonController,
               autofocus: true,

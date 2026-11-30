@@ -352,7 +352,8 @@ extension _Registration on _OwnersResidentsModulePageState {
                               flex: 4,
                               child: testId(
                                 'module_new_resident_unit',
-                                TextField(
+                                TextFormField(
+                                  textInputAction: TextInputAction.next,
                                   key: const Key('module_new_resident_unit'),
                                   controller: unitCtrl,
                                   keyboardType: TextInputType.number,
@@ -520,7 +521,8 @@ extension _Registration on _OwnersResidentsModulePageState {
                         const SizedBox(height: 10),
                         testId(
                           'module_new_resident_land_share',
-                          TextField(
+                          TextFormField(
+                            textInputAction: TextInputAction.next,
                             key: const Key('module_new_resident_land_share'),
                             controller: landShareCtrl,
                             keyboardType: TextInputType.number,

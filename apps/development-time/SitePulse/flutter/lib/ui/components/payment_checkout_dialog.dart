@@ -273,7 +273,8 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
             ],
           ),
           const SizedBox(height: 10),
-          TextField(
+          TextFormField(
+            textInputAction: TextInputAction.done,
             controller: _amountCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [

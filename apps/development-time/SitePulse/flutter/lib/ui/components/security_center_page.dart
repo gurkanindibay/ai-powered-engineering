@@ -109,7 +109,11 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Text('Verify sensitive actions', style: TextStyle(fontWeight: FontWeight.w600)),
       const SizedBox(height: AppSpacing.md),
-      testId('security_password', TextField(
+      testId('security_password', TextFormField(
+        textInputAction: TextInputAction.done,
+        onFieldSubmitted: (_) {
+      if (!_busy) _verify();
+    },
         key: const Key('security_password'), controller: _password,
         obscureText: true, enableSuggestions: false, autocorrect: false,
         decoration: const InputDecoration(labelText: 'Current password'),

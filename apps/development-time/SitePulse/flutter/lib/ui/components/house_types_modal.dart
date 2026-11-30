@@ -280,17 +280,21 @@ void _showEditHouseTypeDialog(BuildContext context, DashboardController controll
                       ],
                     ),
                   ),
-                testId('house_type_name_field', TextField(
+                testId('house_type_name_field', TextFormField(
+                  textInputAction: TextInputAction.next,
                   controller: typeNameCtrl,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (value) => (value ?? '').trim().isEmpty ? 'Konut tipi adı gerekli.' : null,
                   decoration: InputDecoration(
                     labelText: 'Konut Tipi Adı (örn: 1+1, 2+1, 3+1, Dubleks)',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 )),
                 const SizedBox(height: 16),
-                testId('house_type_amount_field', TextField(
+                testId('house_type_amount_field', SpMoneyFormField(
                   controller: duesCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.next,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   decoration: InputDecoration(
                     labelText: 'Aylık Aidat Tutarı (₺)',
                     prefixText: '₺ ',
@@ -298,7 +302,8 @@ void _showEditHouseTypeDialog(BuildContext context, DashboardController controll
                   ),
                 )),
                 const SizedBox(height: 16),
-                TextField(
+                TextFormField(
+                  textInputAction: TextInputAction.newline,
                   controller: descCtrl,
                   maxLines: 2,
                   decoration: InputDecoration(

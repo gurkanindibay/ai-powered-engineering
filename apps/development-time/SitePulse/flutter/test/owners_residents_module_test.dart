@@ -138,7 +138,7 @@ void main() {
       await tester.restartAndRestore();
       await tester.pumpAndSettle();
 
-      expect(tester.widget<TextField>(search).controller?.text, '14');
+      expect(tester.widget<TextFormField>(search).controller?.text, '14');
     });
 
     testWidgets('Site Manager can navigate to Sakinler & Malikler tab via Cockpit button', (tester) async {
