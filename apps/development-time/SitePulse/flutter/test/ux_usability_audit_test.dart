@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/domain/models/auth_models.dart';
@@ -346,6 +347,52 @@ void main() {
         expect(result.exceptionCount, 0, reason: result.toPrettyJson());
       });
     }
+
+    // covers: SC-06-05-07
+    testWidgets('LoginScreen newly provisioned cards have no overflow',
+        (tester) async {
+      final controllers = <DashboardController>[];
+      addTearDown(() {
+        for (final c in controllers) {
+          c.dispose();
+        }
+      });
+
+      final result = await UxAuditRunner.auditScreen(
+        tester,
+        screenName: 'LoginScreen',
+        config: UxMatrixConfig.standard(),
+        buildScreen: () {
+          final c = _populatedController(signedIn: false);
+          controllers.add(c);
+          c.registerNewSite(
+            name: 'Nilüfer Vadisi Konutları Toplu Yaşam Sitesi',
+            city: 'Bursa',
+            address: 'Nilüfer, Çamlık Cad. No:12',
+            adminName: 'Serdar Akın',
+            adminEmail: 'serdar@nilufervadisi.com',
+            adminPhone: '0532 999 88 77',
+            planType: 'PREMIUM',
+          );
+          c.registerHomeOwner(
+            block: 'Kuzey Manzara Rezidans Blok',
+            unitNo: 12,
+            ownerName: 'Caner Yurt',
+            email: 'caner@example.com',
+            phone: '0543 222 33 44',
+            duesAmount: Decimal.parse('1400.00'),
+            isResident: true,
+          );
+          expect(c.provisionedCredentials, isNotNull);
+          expect(c.provisionedHomeOwner, isNotNull);
+          return LoginScreen(controller: c);
+        },
+      );
+
+      expect(result.cellsEvaluated, 12);
+      expect(result.overflowCount, 0, reason: result.toPrettyJson());
+      expect(result.exceptionCount, 0, reason: result.toPrettyJson());
+    });
 
     testWidgets('HomeOwner dashboard holds UX ratchet across 12 matrix cells',
         (tester) async {

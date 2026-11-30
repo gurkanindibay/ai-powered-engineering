@@ -394,35 +394,35 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-              'SitePulse',
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-                letterSpacing: -0.5,
-                color: AppColors.textPrimary(context),
-              ),
+                'SitePulse',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  letterSpacing: -0.5,
+                  color: AppColors.textPrimary(context),
+                ),
               ),
             ),
             const SizedBox(width: 8),
             Flexible(
               child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.card(context),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: AppColors.border(context)),
-              ),
-              child: Text(
-                'Giriş & Rol Seçimi',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary(context),
-                  fontWeight: FontWeight.w500,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppColors.border(context)),
+                ),
+                child: Text(
+                  'Giriş & Rol Seçimi',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary(context),
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-            ),
             ),
           ],
         ),
@@ -482,25 +482,25 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Flexible(
                             child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.accentCyan.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              _shouldShowDemoPersonas
-                                  ? 'AI-Powered Engineering Demo'
-                                  : 'SitePulse Portal',
-                              style: TextStyle(
-                                color: AppColors.primaryText(context),
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.accentCyan.withOpacity(0.15),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                _shouldShowDemoPersonas
+                                    ? 'AI-Powered Engineering Demo'
+                                    : 'SitePulse Portal',
+                                style: TextStyle(
+                                  color: AppColors.primaryText(context),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                          ),
                           ),
                         ],
                       ),
@@ -1664,11 +1664,15 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Wrap(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   runSpacing: 4,
                   children: [
@@ -1688,23 +1692,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.accentGreen.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '${p.block} D:${p.unitNo}',
-                  style: TextStyle(
-                    color: AppColors.successText(context),
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentGreen.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${p.block} D:${p.unitNo}',
+                    style: TextStyle(
+                      color: AppColors.successText(context),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -1761,11 +1765,15 @@ class _LoginScreenState extends State<LoginScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Wrap(
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
                   runSpacing: 4,
                   children: [
@@ -1785,23 +1793,23 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.accentCyan.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  p.siteName,
-                  style: TextStyle(
-                    color: AppColors.primaryText(context),
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentCyan.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    p.siteName,
+                    style: TextStyle(
+                      color: AppColors.primaryText(context),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 8),
           Text(
@@ -2296,7 +2304,6 @@ class _LoginScreenState extends State<LoginScreen> {
     required String title,
     required String name,
     required IconData icon,
-    required Color iconColor,
     required String badgeText,
     required Color badgeColor,
     required Color badgeTextColor,
@@ -2317,10 +2324,10 @@ class _LoginScreenState extends State<LoginScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.15),
+                  color: badgeColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, color: iconColor, size: 18),
+                child: Icon(icon, color: badgeColor, size: 18),
               ),
               const SizedBox(width: 10),
               Flexible(
@@ -2393,7 +2400,6 @@ class _LoginScreenState extends State<LoginScreen> {
             title: title,
             name: name,
             icon: icon,
-            iconColor: badgeColor,
             badgeText: badgeText,
             badgeColor: badgeColor,
             badgeTextColor: AppColors.accentText(context, badgeColor),
@@ -2454,7 +2460,6 @@ class _LoginScreenState extends State<LoginScreen> {
             title: 'Site Yöneticisi',
             name: 'Mehmet Demir (mehmet.demir@begonya.com)',
             icon: Icons.admin_panel_settings,
-            iconColor: AppColors.accentCyan,
             badgeText: 'Yönetici & Maliki',
             badgeColor: AppColors.accentCyan,
             badgeTextColor: AppColors.primaryText(context),
