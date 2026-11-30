@@ -38,3 +38,9 @@ Feature: Cross-platform Flutter login and registration experience
     Given a user opens the SaaS login tab outside test mode
     When the SaaS administrator email field is displayed
     Then the field starts empty
+
+  @SC-06-05-07 @linked @layer:gui @edge
+  Scenario: Login screen fits narrow phones and large text
+    Given the login screen is shown at phone and desktop widths in light and dark themes
+    When the user opens any sign-in tab at normal or double text size
+    Then no content overflows horizontally
