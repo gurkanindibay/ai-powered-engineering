@@ -104,13 +104,31 @@ class LeaseTests(unittest.TestCase):
                            worktree="/tmp/worker")
         with mock.patch.object(leases, "process_start_ticks", return_value=77), \
              mock.patch.object(leases, "process_cwd", return_value=Path("/tmp/worker")), \
+             mock.patch.object(leases.os, "getpgid", return_value=1234), \
+             mock.patch.object(leases.os, "killpg") as killpg, \
+             mock.patch.object(leases.os, "kill") as kill:
+            self.assertTrue(store.terminate_verified_cli_worker(lease))
+            killpg.assert_called_once_with(1234, leases.signal.SIGTERM)
+            kill.assert_not_called()
+        with mock.patch.object(leases, "process_start_ticks", return_value=77), \
+             mock.patch.object(leases, "process_cwd", return_value=Path("/tmp/worker")), \
+             mock.patch.object(leases.os, "getpgid", return_value=1), \
+             mock.patch.object(leases.os, "killpg") as killpg, \
              mock.patch.object(leases.os, "kill") as kill:
             self.assertTrue(store.terminate_verified_cli_worker(lease))
             kill.assert_called_once_with(1234, leases.signal.SIGTERM)
+            killpg.assert_not_called()
         with mock.patch.object(leases, "process_start_ticks", return_value=78), \
              mock.patch.object(leases.os, "kill") as kill:
             self.assertFalse(store.terminate_verified_cli_worker(lease))
             kill.assert_not_called()
+
+    def test_prune_skips_malformed_handover_timestamps(self):
+        store = leases.LeaseStore(self.root, now=lambda: moment())
+        path = store.write(self.lease(session="malformed", handed_over="ho-malformed",
+                                      handed_over_at="not-a-time"))
+        self.assertEqual(store.prune_handed_over(), [])
+        self.assertTrue(path.exists())
 
     def test_leases_at_or_above_both_soft_gates(self):
         cold = self.lease(session="cold", context_pct="40", quota_pct="10")

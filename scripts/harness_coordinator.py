@@ -514,9 +514,10 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
         lease, provider = item["lease"], item["provider"]
         entry: dict[str, Any] = {"kind": "provider_quota", "provider": provider,
                                  "status": item["status"], "lease": lease.to_dict()}
-        provider_health = (health.get("providers", {}).get(provider, {})
-                           if isinstance(health, dict) else {})
-        cycle = item.get("reset_at") or provider_health.get("updated_at") or "unspecified-cycle"
+        # reset_at is the stable quota-cycle identifier. Some providers don't expose
+        # one; in that case dedupe remains session-scoped because polling timestamps
+        # would create a new escalation on every coordinator pass.
+        cycle = item.get("reset_at") or "no-reset-at"
         key = f"quota-{lease.harness}-{lease.session}-{leases.slug(str(cycle))}"
         if coordinator.is_parked(local, key):  # already escalated; do not repeat every pass
             continue

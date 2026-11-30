@@ -317,7 +317,11 @@ class LeaseStore:
         return fenced
 
     def terminate_verified_cli_worker(self, lease: Lease) -> bool:
-        """Stop a fenced CLI worker only when its pid, start time and cwd still match."""
+        """Stop a fenced CLI worker only when its pid, start time and cwd still match.
+
+        A worker that is its own process-group leader gets a group signal so its
+        subprocesses stop with it. Otherwise only the verified worker process is signalled.
+        """
         if lease.transport not in ("cli", "copilot_cli") or not lease.pid or not lease.pid_start_ticks:
             return False
         if process_start_ticks(lease.pid) != lease.pid_start_ticks:
@@ -327,19 +331,26 @@ class LeaseStore:
         if cwd is None or worktree is None or cwd != worktree:
             return False
         try:
-            os.kill(lease.pid, signal.SIGTERM)
+            if os.getpgid(lease.pid) == lease.pid:
+                os.killpg(lease.pid, signal.SIGTERM)
+            else:
+                os.kill(lease.pid, signal.SIGTERM)
             return True
-        except (ProcessLookupError, PermissionError):
+        except OSError:
             return False
 
     def prune_handed_over(self, *, older_than_seconds: int = 30 * 24 * 60 * 60) -> list[str]:
-        """Delete fenced lease records after their handover history has aged out."""
+        """Delete accepted handover leases after their 30-day retention period."""
         now = self._now()
         removed: list[str] = []
         for lease in self.all():
             if not lease.handed_over or not lease.handed_over_at:
                 continue
-            if (now - parse_timestamp(lease.handed_over_at)).total_seconds() < older_than_seconds:
+            try:
+                handed_over_at = parse_timestamp(lease.handed_over_at)
+            except LeaseError:
+                continue
+            if (now - handed_over_at).total_seconds() < older_than_seconds:
                 continue
             path = lease_path(self.root, lease.harness, lease.session)
             if path.exists():
