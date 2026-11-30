@@ -83,6 +83,19 @@ class HarnessPagesTests(unittest.TestCase):
                                                   "epics", "epics_verified")}}
         self.assertIn(pages.product.EVIDENCE_FILTER_JS, pages.product.render_html([snapshot]))
 
+    def test_rerender_redraws_stale_archived_pages_from_stored_data(self):
+        self.assertEqual(pages.rerender(self.site), {"rendered": 0})
+        pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
+        routes = ("harness/index.html", "harness/history.html", "harness/runs/123456789-1/index.html")
+        built = {route: (self.site / route).read_text() for route in routes}
+        for route in routes:
+            (self.site / route).write_text("<main>old template</main>")
+        self.assertEqual(pages.rerender(self.site), {"rendered": 3})
+        for route in routes:
+            self.assertEqual((self.site / route).read_text(), built[route], route)
+        pages.mark_master(self.site, "d" * 40)
+        self.assertIn("Historical evidence", (self.site / "harness/index.html").read_text())
+
     def test_detail_navigation_and_inventory_columns_are_correct(self):
         pages.build(self.site, self.report_path, self.catalogue_path, self.evidence_path)
         detail = (self.site / "harness/runs/123456789-1/index.html").read_text()

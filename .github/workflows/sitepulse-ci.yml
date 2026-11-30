@@ -634,6 +634,7 @@ jobs:
           REPORT_SITE: ${{ runner.temp }}/pages-state
         run: |
           python3 scripts/engineering_harness/harness_pages.py placeholder --site "$REPORT_SITE"
+          python3 scripts/engineering_harness/harness_pages.py rerender --site "$REPORT_SITE"
           python3 scripts/engineering_harness/harness_pages.py mark-master --site "$REPORT_SITE" --sha "${{ steps.head.outputs.master_sha }}"
       - name: Prepare and verify Pages artifact
         if: steps.head.outputs.current == 'true'
