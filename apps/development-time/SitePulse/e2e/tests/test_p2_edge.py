@@ -34,15 +34,14 @@ def _plain(text: str) -> Decimal:
 def test_empty_credentials_are_rejected_without_a_request(login_page, page):
     login_calls: list[str] = []
     page.on("request", lambda r: login_calls.append(r.url) if "/api/v1/auth/login" in r.url else None)
-    by_id(page, "login_tab_siteManager").click()
-    fill(page, "login_manager_email", "mehmet.demir@begonya.com")
-    for field in ("login_manager_password",):
+    fill(page, "login_email", "mehmet.demir@begonya.com")
+    for field in ("login_password",):
         by_id(page, field).first.click()
         page.keyboard.press("Control+a")
         page.keyboard.press("Delete")
-    assert input_value(page, "login_manager_password") == ""
+    assert input_value(page, "login_password") == ""
 
-    by_id(page, "login_manager_submit").click()
+    by_id(page, "login_submit").click()
 
     login_page.error_banner.wait_for(timeout=5_000)
     assert "eksiksiz" in text_of(login_page.error_banner)
@@ -53,7 +52,6 @@ def test_empty_credentials_are_rejected_without_a_request(login_page, page):
 @pytest.mark.covers("SC-06-03-02")
 @pytest.mark.gui_id("GUI-06-11")
 def test_google_sign_in_redirects_to_the_provider(login_page, page):
-    by_id(page, "login_tab_homeOwner").click()
     by_id(page, "btn_google_sign_in").click()
     # The fake provider is the sign-in host in CI: the browser navigates away
     # from the app and shows its account chooser.
@@ -153,7 +151,7 @@ def test_co_resident_joins_through_a_unit_invite(login_page, page, api, actors, 
     assert other_unit_id, "the seed must include another unit for the cross-unit authorization check"
     with pytest.raises(ApiError, match="-> (403|404)"):
         api.call("GET", f"/api/v1/residents/{other_unit_id}/dashboard", zeynep.token)
-    login_page.login("homeowner", "zeynep.kaya@e2e.test", "E2E-Zeynep-Kaya-7")
+    login_page.login("zeynep.kaya@e2e.test", "E2E-Zeynep-Kaya-7")
     ResidentHome(page).wait()
 
 
@@ -294,7 +292,7 @@ def test_reload_never_leaves_a_broken_screen(login_as, page):
     login_as("manager")
     ManagerCockpit(page).wait()
     page.reload()
-    page.wait_for_selector('[flt-semantics-identifier="login_tab_quickAll"], '
+    page.wait_for_selector('[flt-semantics-identifier="login_submit"], '
                            '[flt-semantics-identifier="btn_open_unified_dues_center"]', timeout=20_000)
 
 

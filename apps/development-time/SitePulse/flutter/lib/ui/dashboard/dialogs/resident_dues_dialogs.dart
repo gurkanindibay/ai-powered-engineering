@@ -1,0 +1,535 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
+
+import '../../../domain/models/auth_models.dart';
+import '../../../domain/models/dues_models.dart';
+import '../../../l10n/app_strings.dart';
+import '../../../testing/test_id.dart';
+import '../../components/app_fullscreen_page.dart';
+import '../../components/payment_checkout_dialog.dart';
+import '../../design_system/money_formatter.dart';
+import '../../design_system/sp_feedback.dart';
+import '../../theme/app_theme.dart';
+import '../dashboard_controller.dart';
+
+void showPaymentDialog(
+  BuildContext context,
+  DashboardController controller,
+  DuesLiability dues, {
+  CheckoutPaymentMethod initialMethod = CheckoutPaymentMethod.card,
+}) {
+  AppFullscreenPage.push(
+    context: context,
+    builder: (ctx) => PaymentCheckoutDialog(
+      dues: dues,
+      siteName: controller.activeUnit.siteName,
+      unitDesc:
+          '${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo}',
+      virtualIban:
+          controller.userRole == UserRole.siteManager &&
+              controller.siteAdminPath == SiteAdminActivePath.myFlatOwner
+          ? 'TR12 0006 2000 0000 0000 0001'
+          : 'TR12 0006 2000 0000 0000 0014',
+      initialMethod: initialMethod,
+      unitId: controller.activeUnit.id,
+      onCardPaymentCaptured: (intent) {
+        // The provider's capture already issued the receipt; reload the balances.
+        controller.fetchResidentDashboard();
+        final paidAmount = intent.amount;
+        final snackMsg =
+            paidAmount > dues.totalAmount && dues.totalAmount > Decimal.zero
+            ? '${formatTry(paidAmount)} tutarındaki kart ödemeniz alındı! Borcunuz kapatıldı, ${formatTry((paidAmount - dues.totalAmount))} avans bakiyenize aktarıldı.'
+            : (paidAmount < dues.totalAmount
+                  ? '${formatTry(paidAmount)} tutarındaki kısmi ödemeniz alındı. Kalan borç: ${formatTry((dues.totalAmount - paidAmount))}'
+                  : (dues.totalAmount <= Decimal.zero
+                        ? '${formatTry(paidAmount)} tutarı avans bakiyenize başarıyla aktarıldı.'
+                        : '${formatTry(paidAmount)} tutarındaki kart ödemeniz başarıyla alındı! Borcunuz kapatıldı.'));
+        SpToast.success(context, snackMsg);
+      },
+    ),
+  );
+}
+
+void showDuesDetailDialog(
+  BuildContext context,
+  DashboardController controller,
+  DuesLiability dues,
+) {
+  final advPayment = controller.activeUnit.advancePayment ?? Decimal.zero;
+  final totalDebt = dues.totalAmount;
+  final hasDebt = totalDebt > Decimal.zero;
+  final duesList = controller.duesList;
+
+  if (!hasDebt) {
+    AppFullscreenPage.push(
+      context: context,
+      builder: (ctx) => AppFullscreenPage(
+        title: 'Hesap & Bakiye Özeti',
+        subtitle:
+            '${controller.activeUnit.siteName} • ${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo}',
+        icon: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.accentGreen.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.account_balance_wallet_outlined,
+            color: AppColors.accentGreen,
+            size: 20,
+          ),
+        ),
+        bottomBar: AppFullscreenPage.buildBottomBar(
+          context: ctx,
+          children: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.successFill,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                AppStrings.close,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 1. Borç Durum Banner
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.accentGreen.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: AppColors.accentGreen.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentGreen.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.check_circle_outline,
+                      color: AppColors.accentGreen,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Borç Durumu: Güncel',
+                          style: TextStyle(
+                            color: AppColors.successText(context),
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Dairenize ait vadesi geçmiş veya bekleyen herhangi bir aidat borcu bulunmamaktadır.',
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 2. Avans Bakiye Kartı
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: AppColors.surface(context),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border(context)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Mevcut Avans Bakiyesi (Alacak)',
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.accentGreen.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Kullanıma Hazır',
+                          style: TextStyle(
+                            color: AppColors.successText(context),
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '+${formatTry(advPayment)}',
+                    style: TextStyle(
+                      color: AppColors.successText(context),
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.card(context),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border(context)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          SpIcons.info,
+                          size: 18,
+                          color: AppColors.accentCyan,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Avans bakiyeniz, gelecek aylarda yeni aidatlar tahakkuk ettiğinde (ör. ay başında) otomatik olarak borçtan mahsup edilir. Herhangi bir ek işlem yapmanıza gerek kalmaz.',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(context),
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Dönemsel Aidat Durumu
+            Text(
+              'DÖNEMSEL AİDAT DURUMU',
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface(context),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border(context)),
+              ),
+              child: Column(
+                children: duesList.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final d = entry.value;
+                  final isPaid =
+                      d.status == DebtStatus.paid ||
+                      d.totalAmount <= Decimal.zero;
+
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  d.period,
+                                  style: TextStyle(
+                                    color: AppColors.textPrimary(context),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isPaid
+                                      ? 'Ödendi • Borç Bulunmuyor'
+                                      : 'Vadesi: ${d.dueDate.day}.${d.dueDate.month}.${d.dueDate.year}',
+                                  style: TextStyle(
+                                    color: AppColors.textSecondary(context),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Flexible(
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                runSpacing: 4,
+                                children: [
+                                  Text(
+                                    formatTry(d.principalAmount),
+                                    style: TextStyle(
+                                      color: AppColors.textPrimary(context),
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isPaid
+                                          ? AppColors.accentGreen.withValues(
+                                              alpha: 0.15,
+                                            )
+                                          : AppColors.accentRed.withValues(
+                                              alpha: 0.15,
+                                            ),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      isPaid ? 'Ödendi' : 'Bekliyor',
+                                      style: TextStyle(
+                                        color: isPaid
+                                            ? AppColors.successText(context)
+                                            : AppColors.dangerText(context),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (idx < duesList.length - 1)
+                        Divider(
+                          height: 1,
+                          thickness: 1,
+                          indent: 14,
+                          endIndent: 14,
+                          color: AppColors.border(context),
+                        ),
+                    ],
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  } else {
+    AppFullscreenPage.push(
+      context: context,
+      builder: (ctx) => AppFullscreenPage(
+        title: 'Aidat Borç Detayı',
+        subtitle: '${dues.period} • KMK Madde 20 Yasal Gecikme Cetveli',
+        icon: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.accentCyan.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.calculate_outlined,
+            color: AppColors.accentCyan,
+            size: 20,
+          ),
+        ),
+        bottomBar: AppFullscreenPage.buildBottomBar(
+          context: ctx,
+          children: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryFill,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                AppStrings.close,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.card(context),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border(context)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Kat Mülkiyeti Kanunu (KMK) Madde 20 Uyarınca:',
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    '• Dönem: ${dues.period}',
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '• Ana Para Aidat: ${formatTry(dues.principalAmount)}',
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '• Son Ödeme Tarihi: ${dues.dueDate.day.toString().padLeft(2, '0')}.${dues.dueDate.month.toString().padLeft(2, '0')}.${dues.dueDate.year}',
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (dues.delayPenalty > Decimal.zero) ...[
+                    const SizedBox(height: 8),
+                    testId(
+                      'penalty_days',
+                      Text(
+                        '• Gecikme Durumu: ${dues.daysOverdue} Gün Gecikme',
+                        style: TextStyle(
+                          color: AppColors.dangerText(context),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '• Aylık Yasal Gecikme Oranı: %5 (KMK Madde 20/c)',
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentRed.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.accentRed.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: testId(
+                        'penalty_formula',
+                        Text(
+                          '• Gecikme Tazminatı: (${formatTry(dues.principalAmount)} × %5 / 30) * ${dues.daysOverdue} = ${formatTry(dues.delayPenalty)}',
+                          style: TextStyle(
+                            color: AppColors.dangerText(context),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Divider(color: AppColors.border(context)),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: const Text(
+                          'Ödenecek Toplam Tutar:',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          formatTry(dues.totalAmount),
+                          style: TextStyle(
+                            color: AppColors.dangerText(context),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

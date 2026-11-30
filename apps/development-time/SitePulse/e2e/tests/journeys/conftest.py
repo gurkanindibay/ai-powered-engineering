@@ -40,7 +40,7 @@ def first_sign_in(page, net: NetworkLog, login_page: LoginPage):
 
         with j.step("sign in with the temporary password opens only the change screen"):
             mark = net.mark()
-            login_page.login(account.login_role, account.email, account.temporary_password)
+            login_page.login(account.email, account.temporary_password)
             gate.wait()
             page.wait_for_load_state("networkidle")
             assert route(page) == "/change-password", route(page)
@@ -87,11 +87,11 @@ def sign_in_again(page, net: NetworkLog, login_page: LoginPage, api: Api):
     def _run(j: Journey, account: Account, *, wait_home: Callable[[], object]) -> None:
         with j.step("log out from the profile sheet"):
             Shell(page).logout()
-            page.wait_for_selector('[flt-semantics-identifier="login_tab_quickAll"]', timeout=10_000)
+            page.wait_for_selector('[flt-semantics-identifier="login_submit"]', timeout=10_000)
 
         with j.step("sign in with the new password goes straight to the home page"):
             mark = net.mark()
-            login_page.login(account.login_role, account.email, account.new_password)
+            login_page.login(account.email, account.new_password)
             wait_home()
             assert ForcePasswordChange(page).screen.count() == 0
             assert_no_failures(net, mark, "home page on the next sign-in")

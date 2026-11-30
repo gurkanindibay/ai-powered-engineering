@@ -17,7 +17,7 @@ def test_saas_admin_journey(journey, first_sign_in, sign_in_again, page, api, ac
     saas = actors["saas"]
     # The bootstrap admin always starts with the password printed at first boot (01-system-seed.sql).
     stack.sql(f"UPDATE users SET must_change_password=true WHERE email='{saas['email']}';")
-    account = Account("saas", saas["email"], saas["password"], "Journey-Saas-Admin-1")
+    account = Account(saas["email"], saas["password"], "Journey-Saas-Admin-1")
     portfolio = SaasAdmin(page)
 
     first_sign_in(j, account, home_route="/admin/home", wait_home=portfolio.wait,

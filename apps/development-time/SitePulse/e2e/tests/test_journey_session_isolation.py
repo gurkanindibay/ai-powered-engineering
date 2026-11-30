@@ -44,7 +44,7 @@ def _install_held_fetch(page: Page, path: str) -> None:
         })();"""
     page.add_init_script(script.replace("__HELD_PATH__", json.dumps(path)))
     page.reload()
-    by_id(page, "login_tab_quickAll").wait_for(timeout=10_000)
+    by_id(page, "login_submit").wait_for(timeout=10_000)
 
 
 @pytest.mark.core
@@ -72,19 +72,19 @@ def test_expired_manager_session_clears_previous_site_data(request, api, actors,
 
         page.route("**/api/v1/**", refuse_session_requests)
         Shell(page).nav("dues")
-        by_id(page, "login_tab_quickAll").wait_for(timeout=20_000)
+        by_id(page, "login_submit").wait_for(timeout=20_000)
         assert by_id(page, "cockpit_remaining_debt").count() == 0
         assert "4.567,50" not in page_text(page)
 
         page.go_back()
-        by_id(page, "login_tab_quickAll").wait_for(timeout=10_000)
+        by_id(page, "login_submit").wait_for(timeout=10_000)
         assert by_id(page, "cockpit_remaining_debt").count() == 0
         page.goto(f"{login_page.base_url.rstrip('/')}/#/manager/dues")
-        by_id(page, "login_tab_quickAll").wait_for(timeout=10_000)
+        by_id(page, "login_submit").wait_for(timeout=10_000)
         assert by_id(page, "cockpit_remaining_debt").count() == 0
 
         page.unroute("**/api/v1/**", refuse_session_requests)
-        LoginPage(page, login_page.base_url).login("manager", next_site.manager_email, next_site.manager_password)
+        LoginPage(page, login_page.base_url).login(next_site.manager_email, next_site.manager_password)
         Shell(page).nav("home")
         ManagerCockpit(page).wait()
         assert amount_of(page, "cockpit_remaining_debt") == Decimal("8800.00")
@@ -115,7 +115,7 @@ def test_late_statement_response_cannot_replace_next_resident(request, api, acto
         email_b = resident_email(stack, site_b, "Selin Demir")
 
         _install_held_fetch(page, f"/api/v1/residents/{unit_a}/statement")
-        LoginPage(page, login_page.base_url).open().login("resident", email_a, site_a.manager_password)
+        LoginPage(page, login_page.base_url).open().login(email_a, site_a.manager_password)
         ResidentHome(page).wait()
         by_id(page, "resident_statement_entry").click()
         receipt_a_row = by_id(page, f"statement_receipt_{receipt_a['receipt_number']}")
@@ -130,8 +130,8 @@ def test_late_statement_response_cannot_replace_next_resident(request, api, acto
 
         page.keyboard.press("Escape")
         Shell(page).open_profile().logout()
-        by_id(page, "login_tab_quickAll").wait_for(timeout=10_000)
-        LoginPage(page, login_page.base_url).login("resident", email_b, site_b.manager_password)
+        by_id(page, "login_submit").wait_for(timeout=10_000)
+        LoginPage(page, login_page.base_url).login(email_b, site_b.manager_password)
         ResidentHome(page).wait()
         by_id(page, "resident_statement_entry").click()
         receipt_b_row = by_id(page, f"statement_receipt_{receipt_b['receipt_number']}")
@@ -148,14 +148,14 @@ def test_late_statement_response_cannot_replace_next_resident(request, api, acto
         page.go_back()
         page.wait_for_function(
             "document.querySelector('[flt-semantics-identifier=\\\"hero_balance_amount\\\"]') || "
-            "document.querySelector('[flt-semantics-identifier=\\\"login_tab_quickAll\\\"]')",
+            "document.querySelector('[flt-semantics-identifier=\\\"login_submit\\\"]')",
             timeout=10_000,
         )
         assert "510,00" not in page_text(page)
         page.reload()
         page.wait_for_function(
             "document.querySelector('[flt-semantics-identifier=\\\"hero_balance_amount\\\"]') || "
-            "document.querySelector('[flt-semantics-identifier=\\\"login_tab_quickAll\\\"]')",
+            "document.querySelector('[flt-semantics-identifier=\\\"login_submit\\\"]')",
             timeout=20_000,
         )
         assert "510,00" not in page_text(page)

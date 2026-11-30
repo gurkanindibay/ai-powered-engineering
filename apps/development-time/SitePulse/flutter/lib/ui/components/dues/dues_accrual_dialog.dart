@@ -1,0 +1,351 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
+
+import '../../../l10n/app_strings.dart';
+import '../../../testing/test_id.dart';
+import '../../dashboard/dashboard_controller.dart';
+import '../../design_system/sp_feedback.dart';
+import '../../theme/app_theme.dart';
+import '../sp_dialog_pages.dart';
+
+const List<String> _turkishMonthNames = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+String _formatTurkishMonth(DateTime date) =>
+    '${_turkishMonthNames[date.month - 1]} ${date.year}';
+
+DateTime _parseTurkishMonth(String period) {
+  final parts = period.split(' ');
+  final monthIndex = _turkishMonthNames.indexOf(parts.first);
+  final year = parts.length > 1 ? int.tryParse(parts.last) : null;
+  if (monthIndex < 0 || year == null) return DateTime.now();
+  return DateTime(year, monthIndex + 1);
+}
+
+Future<void> showAccrueDuesDialog(
+  BuildContext context,
+  DashboardController controller,
+) async {
+  String selectedMonth = controller.selectedDuesMonth;
+  if (selectedMonth.isEmpty)
+    selectedMonth = _formatTurkishMonth(DateTime.now());
+  final initialPeriod = _parseTurkishMonth(selectedMonth);
+  DateTime selectedDueDate = DateTime(
+    initialPeriod.year,
+    initialPeriod.month,
+    15,
+  );
+  final isDark = AppColors.isDark(context);
+
+  await showSpPage(
+    context: context,
+    builder: (ctx) {
+      bool isSubmitting = false;
+
+      return StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          return SpAlertPage(
+            backgroundColor: isDark ? AppColors.darkCard : AppColors.lightCard,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentGreen.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.event_repeat,
+                    color: AppColors.accentGreen,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Toplu Aidat Tahakkuku',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tüm bağımsız bölümler için aylık aidat borç tahakkukunu başlatın.',
+                  style: TextStyle(
+                    color: AppColors.textSecondary(context),
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.darkSurface
+                        : AppColors.lightSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border(context)),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Tahakkuk Dönemi:',
+                              style: TextStyle(
+                                color: AppColors.textSecondary(context),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          testId(
+                            'accrual_dialog_period',
+                            TextButton.icon(
+                              onPressed: isSubmitting
+                                  ? null
+                                  : () async {
+                                      final now = DateTime.now();
+                                      final options = List<DateTime>.generate(
+                                        13,
+                                        (index) => DateTime(
+                                          now.year,
+                                          now.month - 6 + index,
+                                        ),
+                                      );
+                                      final choice =
+                                          await showSpSelection<DateTime>(
+                                            context: dialogCtx,
+                                            title: 'Tahakkuk Dönemi Seçin',
+                                            options: options,
+                                            selected: _parseTurkishMonth(
+                                              selectedMonth,
+                                            ),
+                                            labelOf: _formatTurkishMonth,
+                                            idOf: (month) =>
+                                                'accrual_month_${month.year}_${month.month}',
+                                          );
+                                      if (choice != null) {
+                                        setDialogState(() {
+                                          selectedMonth = _formatTurkishMonth(
+                                            choice,
+                                          );
+                                          selectedDueDate = DateTime(
+                                            choice.year,
+                                            choice.month,
+                                            15,
+                                          );
+                                        });
+                                      }
+                                    },
+                              icon: const Icon(
+                                Icons.calendar_month_outlined,
+                                size: 18,
+                              ),
+                              label: Text(
+                                selectedMonth,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Daire Başı Aidat:',
+                              style: TextStyle(
+                                color: AppColors.textSecondary(context),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              '₺1.400,00',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.successText(context),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Son Ödeme Tarihi:',
+                              style: TextStyle(
+                                color: AppColors.textSecondary(context),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          testId(
+                            'accrual_dialog_due_date',
+                            TextButton.icon(
+                              onPressed: isSubmitting
+                                  ? null
+                                  : () async {
+                                      final choice = await showDatePicker(
+                                        context: dialogCtx,
+                                        initialDate: selectedDueDate,
+                                        firstDate: DateTime(2000),
+                                        lastDate: DateTime(2100),
+                                        helpText: 'Son ödeme tarihini seçin',
+                                      );
+                                      if (choice != null)
+                                        setDialogState(
+                                          () => selectedDueDate = choice,
+                                        );
+                                    },
+                              icon: const Icon(Icons.event_outlined, size: 18),
+                              label: Text(
+                                '${selectedDueDate.day.toString().padLeft(2, '0')}.${selectedDueDate.month.toString().padLeft(2, '0')}.${selectedDueDate.year}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.accentCyan.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppColors.accentCyan.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        SpIcons.info,
+                        color: AppColors.accentCyan,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Avans bakiyesi bulunan daireler tahakkuk anında otomatik olarak mahsup edilecektir. Mükerrer tahakkuklar sistem tarafından engellenir.',
+                          style: TextStyle(
+                            color: AppColors.textPrimary(context),
+                            fontSize: 12,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              testId(
+                'btn_cancel_period_accrual',
+                TextButton(
+                  key: const Key('btn_cancel_period_accrual'),
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.pop(dialogCtx),
+                  child: const Text(AppStrings.cancel),
+                ),
+              ),
+              testId(
+                'btn_confirm_period_accrual',
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.successFill,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          setDialogState(() => isSubmitting = true);
+                          final result = await controller.accrueMonthlyDues(
+                            period: selectedMonth,
+                            dueDate: selectedDueDate,
+                          );
+                          if (context.mounted) {
+                            Navigator.pop(dialogCtx);
+                            final alreadyAccrued =
+                                result['already_accrued'] == true;
+                            final failed = result['success'] == false;
+                            final msg = result['message'] as String? ?? '';
+                            ScaffoldMessenger.of(context)
+                              ..hideCurrentSnackBar()
+                              ..showSnackBar(
+                                spSnackBar(
+                                  kind: failed
+                                      ? ToastKind.error
+                                      : alreadyAccrued
+                                      ? ToastKind.info
+                                      : ToastKind.success,
+                                  content: testId(
+                                    'snackbar_accrual_result',
+                                    Text(msg),
+                                  ),
+                                ),
+                              );
+                          }
+                        },
+                  child: isSubmitting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Tahakkuk Ettir'),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    },
+  );
+}

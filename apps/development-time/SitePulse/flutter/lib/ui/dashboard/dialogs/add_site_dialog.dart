@@ -1,0 +1,401 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../l10n/app_strings.dart';
+import '../../../testing/test_id.dart';
+import '../../components/app_fullscreen_page.dart';
+import '../../theme/app_theme.dart';
+import '../dashboard_controller.dart';
+
+void showAddSiteDialog(BuildContext context, DashboardController controller) {
+  final nameCtrl = TextEditingController();
+  final cityCtrl = TextEditingController(text: 'İstanbul');
+  final addressCtrl = TextEditingController();
+  final adminNameCtrl = TextEditingController();
+  final adminEmailCtrl = TextEditingController();
+  final adminPhoneCtrl = TextEditingController();
+  final blocksCtrl = TextEditingController(text: 'A Blok, B Blok');
+  bool isSaving = false;
+  String? localError;
+
+  Future<void> submitNewSite(
+    BuildContext ctx,
+    StateSetter setDialogState,
+  ) async {
+    // Enter reaches this even while the button is disabled.
+    if (isSaving) return;
+    final siteName = nameCtrl.text.trim();
+    final adminName = adminNameCtrl.text.trim();
+    final adminEmail = adminEmailCtrl.text.trim();
+
+    if (siteName.isEmpty || adminName.isEmpty) {
+      setDialogState(() {
+        localError =
+            'Lütfen Site Adı ve Yönetici Ad Soyad alanlarını doldurunuz.';
+      });
+      return;
+    }
+
+    if (adminEmail.isNotEmpty && !adminEmail.contains('@')) {
+      setDialogState(() {
+        localError = 'Lütfen geçerli bir yönetici e-posta adresi giriniz.';
+      });
+      return;
+    }
+
+    final cleanSiteTag = siteName.toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9]'),
+      '',
+    );
+    final effectiveAdminEmail = adminEmail.isNotEmpty
+        ? adminEmail
+        : (controller.isTestMode
+              ? 'yonetici@sitepulse.internal'
+              : 'yonetici.${cleanSiteTag.isNotEmpty ? cleanSiteTag : "site"}@sitepulse.internal');
+
+    setDialogState(() {
+      isSaving = true;
+      localError = null;
+    });
+
+    final rawBlocks = blocksCtrl.text
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    final blocks = rawBlocks.isNotEmpty ? rawBlocks : ['A Blok', 'B Blok'];
+
+    bool isClosed = false;
+    try {
+      final success = await controller.registerNewSite(
+        name: siteName,
+        city: cityCtrl.text.trim().isEmpty ? 'İstanbul' : cityCtrl.text.trim(),
+        address: addressCtrl.text.trim(),
+        adminName: adminName,
+        adminEmail: effectiveAdminEmail,
+        adminPhone: adminPhoneCtrl.text.trim().isEmpty
+            ? '+90 532 000 00 00'
+            : adminPhoneCtrl.text.trim(),
+        blocks: blocks,
+      );
+
+      if (success) {
+        if (ctx.mounted) {
+          isClosed = true;
+          Navigator.pop(ctx);
+        }
+        controller.fetchSaasSites();
+      } else {
+        setDialogState(() {
+          isSaving = false;
+          localError =
+              controller.lastSiteRegistrationError ??
+              'Site kaydedilemedi. Lütfen bilgileri kontrol ediniz.';
+        });
+      }
+    } catch (e) {
+      setDialogState(() {
+        isSaving = false;
+        localError = 'Bir hata oluştu: $e';
+      });
+    } finally {
+      if (!isClosed && ctx.mounted) {
+        setDialogState(() {
+          isSaving = false;
+        });
+      }
+    }
+  }
+
+  AppFullscreenPage.push(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AppFullscreenPage(
+        title: 'Yeni Site / Kompleks Kaydet',
+        subtitle: 'Yeni Site Kurulumu ve Yönetici Atama',
+        icon: Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppColors.accentCyan.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: const Icon(
+            Icons.apartment,
+            color: AppColors.accentCyan,
+            size: 20,
+          ),
+        ),
+        bottomBar: AppFullscreenPage.buildBottomBar(
+          context: ctx,
+          children: [
+            OutlinedButton(
+              onPressed: isSaving ? null : () => Navigator.pop(ctx),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                side: BorderSide(color: AppColors.border(context)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                AppStrings.cancel,
+                style: TextStyle(
+                  color: AppColors.textSecondary(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            testId(
+              'btn_save_new_site',
+              ElevatedButton(
+                key: const Key('btn_save_new_site'),
+                onPressed: isSaving
+                    ? null
+                    : () => submitNewSite(ctx, setDialogState),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryFill,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: isSaving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Siteyi Kaydet & Yetkilendir',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+              ),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (localError != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.accentRed),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: AppColors.accentRed,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        localError!,
+                        style: TextStyle(
+                          color: AppColors.dangerText(context),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            testId(
+              'add_site_name_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                controller: nameCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Site / Proje Adı',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'add_site_city_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                controller: cityCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Şehir',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'add_site_address_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                controller: addressCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Adres',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'add_site_blocks_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('add_site_blocks_field'),
+                controller: blocksCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText:
+                      'Bloklar (Virgülle ayırarak giriniz: A Blok, B Blok)',
+                  helperText: 'Sitede yer alan blokları belirleyin. Sakin eklerken bu bloklar seçilecektir.',
+                  helperStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                    fontSize: 12,
+                  ),
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.domain,
+                    size: 20,
+                    color: AppColors.accentCyan,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'add_site_admin_name_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                controller: adminNameCtrl,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Yönetici Ad Soyad',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'add_site_admin_email_field',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                controller: adminEmailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Yönetici E-posta',
+                  helperText: 'Yöneticinin sisteme giriş yapacağı benzersiz e-posta adresi.',
+                  helperStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                    fontSize: 12,
+                  ),
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            testId(
+              'add_site_admin_phone_field',
+              TextFormField(
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => submitNewSite(ctx, setDialogState),
+                controller: adminPhoneCtrl,
+                keyboardType: TextInputType.phone,
+                style: TextStyle(
+                  color: AppColors.textPrimary(context),
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Yönetici Telefon',
+                  labelStyle: TextStyle(
+                    color: AppColors.textSecondary(context),
+                  ),
+                  filled: true,
+                  fillColor: AppColors.card(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

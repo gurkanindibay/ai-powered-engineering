@@ -1,0 +1,319 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
+
+import '../../../domain/models/auth_models.dart';
+import '../../../domain/models/dues_models.dart';
+import '../../../domain/models/household_relationship.dart';
+import '../../../l10n/app_strings.dart';
+import '../../../testing/test_id.dart';
+import '../../components/sp_dialog_pages.dart';
+import '../../design_system/sp_feedback.dart';
+import '../../residents/resident_household_member_page.dart';
+import '../../theme/app_theme.dart';
+import '../dashboard_controller.dart';
+
+/// Household members of the active unit, with add, invite and remove actions.
+class UnitHouseholdCard extends StatelessWidget {
+  final DashboardController controller;
+
+  const UnitHouseholdCard({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final residents = controller.unitResidents;
+    final isHomeUser =
+        controller.userRole == UserRole.homeOwner ||
+        controller.userRole == UserRole.homeResident ||
+        (controller.userRole == UserRole.siteManager &&
+            controller.siteAdminPath == SiteAdminActivePath.myFlatOwner);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.people_outline,
+                    color: AppColors.accentCyan,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Hane Sakinleri (${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo})',
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              if (isHomeUser)
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    testId(
+                      'btn_manual_add_resident',
+                      ElevatedButton.icon(
+                        key: const Key('btn_manual_add_resident'),
+                        onPressed: () => showResidentHouseholdMemberPage(
+                          context,
+                          controller,
+                        ),
+                        icon: const Icon(
+                          SpIcons.personAdd,
+                          size: 13,
+                          color: Colors.white,
+                        ),
+                        label: const Text(
+                          'Sakin Ekle',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryFill,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ),
+                    testId(
+                      'btn_invite_resident_link',
+                      OutlinedButton.icon(
+                        key: const Key('btn_invite_resident_link'),
+                        onPressed: () => controller.generateUnitInviteLink(),
+                        icon: const Icon(
+                          Icons.share,
+                          size: 13,
+                          color: AppColors.accentOrange,
+                        ),
+                        label: Text(
+                          'Davet Linki',
+                          style: TextStyle(
+                            color: AppColors.warningText(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: AppColors.accentOrange),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (residents.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              alignment: Alignment.center,
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.group_outlined,
+                    size: 36,
+                    color: AppColors.textSecondary(context)
+                        .withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Henüz kayıtlı hane sakini bulunmuyor.',
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Yukarıdaki "Sakin Ekle" veya "Davet Linki" butonlarını kullanarak hane sakinlerinizi ekleyebilirsiniz.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context)
+                          .withValues(alpha: 0.8),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ...residents.map(
+            (r) => Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.card(context),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border(context)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          r.fullName,
+                          style: TextStyle(
+                            color: AppColors.textPrimary(context),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          HouseholdRelationship.labelFor(r.relationship),
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (r.phone.isNotEmpty || r.email.isNotEmpty)
+                          Text(
+                            [
+                              if (r.phone.isNotEmpty) r.phone,
+                              if (r.email.isNotEmpty) r.email,
+                            ].join(' • '),
+                            style: TextStyle(
+                              color: AppColors.textSecondary(context),
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Flexible(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      runSpacing: 4,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: r.isOwner
+                                ? AppColors.accentCyan.withValues(alpha: 0.15)
+                                : AppColors.card(context),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            r.isOwner ? 'Malik' : 'Sakin',
+                            style: TextStyle(
+                              color: r.isOwner
+                                  ? AppColors.primaryText(context)
+                                  : AppColors.textSecondary(context),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (!r.isOwner && isHomeUser) ...[
+                          const SizedBox(width: 4),
+                          testId(
+                            'btn_delete_resident_${r.id}',
+                            IconButton(
+                              key: Key('btn_delete_resident_${r.id}'),
+                              icon: const Icon(
+                                SpIcons.delete,
+                                size: 18,
+                                color: AppColors.accentRed,
+                              ),
+                              tooltip: 'Sakini Sil',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              onPressed: () => _confirmDelete(context, r),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDelete(BuildContext context, UnitResidentMember member) {
+    showSpPage(
+      context: context,
+      builder: (ctx) => SpAlertPage(
+        backgroundColor: AppColors.surface(context),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Hane Sakinini Sil',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: Text(
+          '${member.fullName} kişisini hane sakinlerinden kaldırmak istediğinize emin misiniz?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(AppStrings.cancel),
+          ),
+          testId(
+            'btn_confirm_delete_resident',
+            ElevatedButton(
+              key: const Key('btn_confirm_delete_resident'),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final success = await controller.deleteHouseholdMember(
+                  residentId: member.id,
+                );
+                if (success && context.mounted) {
+                  SpToast.success(context, 'Hane sakini başarıyla kaldırıldı.');
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.dangerFill,
+              ),
+              child: const Text(
+                AppStrings.delete,
+                style: TextStyle(color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

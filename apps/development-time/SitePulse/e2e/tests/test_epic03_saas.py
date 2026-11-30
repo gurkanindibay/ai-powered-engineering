@@ -43,7 +43,7 @@ def test_onboarding_a_site_issues_working_manager_credentials(login_page, page, 
     saas = actors["saas"]
     new_password = "E2E-Saas-Onboard-3"
     api.change_password(saas["email"], saas["password"], new_password)
-    login_page.login("saas", saas["email"], new_password)
+    login_page.login(saas["email"], new_password)
     portfolio = SaasAdmin(page).wait()
     before = set(portfolio.site_ids())
 
@@ -126,7 +126,7 @@ def saas_ready(api, actors):
 
 @pytest.fixture
 def saas_ui(saas_ready, login_page, page, actors):
-    login_page.login("saas", actors["saas"]["email"], SAAS_PASSWORD)
+    login_page.login(actors["saas"]["email"], SAAS_PASSWORD)
     return SaasAdmin(page).wait()
 
 
@@ -139,7 +139,7 @@ def test_new_manager_must_change_password_and_lands_on_an_empty_site(login_page,
     from pages import ManagerCockpit, ResidentsTab
     created = api.create_site(saas_ready, "Palmiye Evleri", "murat.yildirim@e2e.test")
 
-    login_page.login("manager", "murat.yildirim@e2e.test", created["temporary_password"])
+    login_page.login("murat.yildirim@e2e.test", created["temporary_password"])
     # A temporary password opens only the change screen, never the cockpit.
     SaasAdmin(page).must_change_password_banner.wait_for(timeout=10_000)
     SaasAdmin(page).change_password(created["temporary_password"], "E2E-New-Manager-5")
@@ -185,7 +185,7 @@ def test_edit_site_updates_the_card(saas_ui, stack):
 @pytest.mark.gui_id("GUI-03-06")
 def test_empty_site_can_be_deleted(api, saas_ready, login_page, page, actors, stack):
     site_id = str(api.create_site(saas_ready, "Silinecek Site", "silinecek@e2e.test")["site_id"])
-    login_page.login("saas", actors["saas"]["email"], SAAS_PASSWORD)
+    login_page.login(actors["saas"]["email"], SAAS_PASSWORD)
     portfolio = SaasAdmin(page).wait()
     assert site_id in portfolio.site_ids()
 

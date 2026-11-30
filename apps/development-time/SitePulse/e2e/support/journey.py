@@ -101,7 +101,6 @@ def assert_no_failures(log: NetworkLog, mark: int, what: str, allowed: tuple[str
 
 @dataclass
 class Account:
-    login_role: str      # login tab key in pages/login.py
     email: str
     temporary_password: str
     new_password: str

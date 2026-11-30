@@ -25,7 +25,7 @@ def _create_auditor(stack) -> None:
 def test_auditor_journey(journey, first_sign_in, sign_in_again, page, api, stack):
     j = journey("auditor")
     _create_auditor(stack)
-    account = Account("auditor", AUDITOR_EMAIL, AUDITOR_TEMPORARY, "Journey-Auditor-5")
+    account = Account(AUDITOR_EMAIL, AUDITOR_TEMPORARY, "Journey-Auditor-5")
     desk = lambda: by_id(page, "finance_tab_ledger").wait_for(timeout=20_000)  # noqa: E731
 
     first_sign_in(j, account, home_route="/auditor/home", wait_home=desk,

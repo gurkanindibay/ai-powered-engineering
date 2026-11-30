@@ -25,7 +25,7 @@ def test_home_resident_journey(journey, first_sign_in, sign_in_again, page, api,
     joined = api.call("POST", "/api/v1/home-residents/register", body={
         "token": invite["token"], "full_name": "Elif Yılmaz", "email": RESIDENT_EMAIL, "relationship": "CHILD"})
     assert joined["role"] == "HOME_RESIDENT"
-    account = Account("resident", RESIDENT_EMAIL, joined["temporary_password"], "Journey-Resident-4")
+    account = Account(RESIDENT_EMAIL, joined["temporary_password"], "Journey-Resident-4")
     home = ResidentHome(page)
 
     first_sign_in(j, account, home_route="/resident/home", wait_home=home.wait,

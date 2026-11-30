@@ -32,7 +32,6 @@ void main() {
     expect(find.text('Kat Maliki Olarak Gir'), findsOneWidget);
   });
 
-  // covers: SC-06-05-04
   testWidgets('Selecting Site Admin shows dual path options and logging in as Kat Maliki enters own flat view', (WidgetTester tester) async {
     final controller = _createTestController(startAuthenticated: false);
     await tester.pumpWidget(SitePulseApp(controller: controller));
@@ -566,64 +565,26 @@ void main() {
     expect(find.text('Begonya Modern Sitesi'), findsWidgets);
   });
 
-  testWidgets('Selecting Kat Maliki Girişi tab renders dedicated Homeowner Login Screen and allows login', (WidgetTester tester) async {
-    final controller = _createTestController(startAuthenticated: false);
-    await tester.pumpWidget(SitePulseApp(controller: controller));
-    await tester.pumpAndSettle();
+  testWidgets('The unified sign-in form opens the dashboard for whichever role the account has', (WidgetTester tester) async {
+    for (final account in {
+      'ahmet.yilmaz@begonya.com': UserRole.homeOwner,
+      'yonetici@begonya.com': UserRole.siteManager,
+    }.entries) {
+      final controller = _createTestController(startAuthenticated: false);
+      await tester.pumpWidget(SitePulseApp(key: ValueKey(account.key), controller: controller));
+      await tester.pumpAndSettle();
 
-    // Tap Kat Maliki Girişi tab
-    final homeOwnerTab = find.text('Kat Maliki Girişi');
-    expect(homeOwnerTab, findsOneWidget);
-    await tester.ensureVisible(homeOwnerTab);
-    await tester.pumpAndSettle();
-    await tester.tap(homeOwnerTab);
-    await tester.pumpAndSettle();
+      expect(find.text('Google ile Giriş Yap'), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, account.key);
+      final submit = find.widgetWithText(ElevatedButton, 'Giriş Yap').first;
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
 
-    // Verify dedicated Homeowner screen elements
-    expect(find.text('Kat Maliki & Ev Sakini Girişi'), findsOneWidget);
-    expect(find.text('E-posta & Şifre ile Kat Maliki Girişi'), findsOneWidget);
-    expect(find.text('Kat Maliki Olarak Giriş Yap'), findsOneWidget);
-    expect(find.text('Google ile Giriş Yap'), findsOneWidget);
-
-    // Tap login button after scrolling into view
-    final loginBtn = find.text('Kat Maliki Olarak Giriş Yap');
-    await tester.ensureVisible(loginBtn);
-    await tester.pumpAndSettle();
-    await tester.tap(loginBtn);
-    await tester.pumpAndSettle();
-
-    expect(controller.isAuthenticated, isTrue);
-    expect(controller.userRole, UserRole.homeOwner);
-  });
-
-  testWidgets('Selecting Site Yöneticisi Girişi tab renders dedicated Site Manager Login Screen with dual path selector', (WidgetTester tester) async {
-    final controller = _createTestController(startAuthenticated: false);
-    await tester.pumpWidget(SitePulseApp(controller: controller));
-    await tester.pumpAndSettle();
-
-    // Tap Site Yöneticisi Girişi tab
-    final siteManagerTab = find.text('Site Yöneticisi Girişi');
-    expect(siteManagerTab, findsOneWidget);
-    await tester.ensureVisible(siteManagerTab);
-    await tester.pumpAndSettle();
-    await tester.tap(siteManagerTab);
-    await tester.pumpAndSettle();
-
-    // Verify dedicated Site Manager screen elements
-    expect(find.text('Site Yöneticisi Girişi'), findsWidgets);
-    expect(find.text('Yönetici E-posta & Şifre ile Giriş'), findsOneWidget);
-    expect(find.text('Site Yöneticisi Olarak Giriş Yap'), findsOneWidget);
-    expect(find.textContaining('Giriş Yolu Seçimi'), findsWidgets);
-
-    // Tap login button
-    final managerLoginBtn = find.text('Site Yöneticisi Olarak Giriş Yap');
-    await tester.ensureVisible(managerLoginBtn);
-    await tester.pumpAndSettle();
-    await tester.tap(managerLoginBtn);
-    await tester.pumpAndSettle();
-
-    expect(controller.isAuthenticated, isTrue);
-    expect(controller.userRole, UserRole.siteManager);
+      expect(controller.isAuthenticated, isTrue, reason: account.key);
+      expect(controller.userRole, account.value, reason: account.key);
+    }
   });
 
   testWidgets('When homeowner is newly registered, LoginScreen displays quick login card and logs into their unit', (WidgetTester tester) async {
@@ -676,7 +637,7 @@ void main() {
     // Verify newly created site manager card on login screen
     expect(find.text('Yeni Oluşturulan Site Yöneticisi'), findsOneWidget);
     expect(find.text('Murat Can'), findsWidgets);
-    expect(find.text('Lale Evleri'), findsOneWidget);
+    expect(find.text('Lale Evleri'), findsWidgets);
 
     // Tap quick login button
     final quickLoginBtn = find.text('Lale Evleri Yöneticisi Olarak Gir');
@@ -803,19 +764,12 @@ void main() {
     expect(find.text('Canan Demir'), findsOneWidget);
   });
 
-  testWidgets('When user taps Temizle on Site Manager login screen, clears login cache and form inputs', (WidgetTester tester) async {
+  testWidgets('When user taps Temizle on the login screen, clears login cache and form inputs', (WidgetTester tester) async {
     final controller = _createTestController(startAuthenticated: false);
     await tester.pumpWidget(SitePulseApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Select Site Yöneticisi Girişi tab
-    final siteManagerTab = find.text('Site Yöneticisi Girişi');
-    await tester.ensureVisible(siteManagerTab);
-    await tester.pumpAndSettle();
-    await tester.tap(siteManagerTab);
-    await tester.pumpAndSettle();
-
-    final clearBtn = find.byKey(const Key('btn_clear_login_cache_manager'));
+    final clearBtn = find.byKey(const Key('btn_clear_login_cache'));
     expect(clearBtn, findsOneWidget);
 
     await tester.ensureVisible(clearBtn);
@@ -831,24 +785,18 @@ void main() {
     await tester.pumpWidget(SitePulseApp(controller: controller));
     await tester.pumpAndSettle();
 
-    // Select Site Yöneticisi Girişi tab
-    final siteManagerTab = find.text('Site Yöneticisi Girişi');
-    await tester.ensureVisible(siteManagerTab);
-    await tester.pumpAndSettle();
-    await tester.tap(siteManagerTab);
-    await tester.pumpAndSettle();
-
     // First clear inputs using Temizle
-    final clearBtn = find.byKey(const Key('btn_clear_login_cache_manager'));
+    final clearBtn = find.byKey(const Key('btn_clear_login_cache'));
     await tester.ensureVisible(clearBtn);
     await tester.pumpAndSettle();
     await tester.tap(clearBtn);
     await tester.pumpAndSettle();
 
     // Tap login button with empty fields
-    final managerLoginBtn = find.text('Site Yöneticisi Olarak Giriş Yap');
-    await tester.ensureVisible(managerLoginBtn);
-    await tester.tap(managerLoginBtn);
+    final submitBtn = find.widgetWithText(ElevatedButton, 'Giriş Yap').first;
+    await tester.ensureVisible(submitBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(submitBtn);
     await tester.pumpAndSettle();
 
     // Verify error banner is visible with validation message

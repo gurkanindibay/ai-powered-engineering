@@ -1567,7 +1567,7 @@ def test_multi_site_journey_accruals_and_mixed_payments(request, api, actors, st
         # period history and exact totals, and the cash view lists posted receipts whose stream
         # total reconciles to the ledger's posted site cash. Every unit and site id here came from
         # onboarding, so both sites stay identifiable from onboarding through final reconciliation.
-        login_page.login("manager", j.manager_a.user["email"], j.manager_a_password)
+        login_page.login(j.manager_a.user["email"], j.manager_a_password)
         ResidentsTab(page).open()
         units_a = set(ResidentsTab(page).unit_card_ids())
         assert units_a == set(j.units_a.values())
@@ -1638,7 +1638,7 @@ def test_multi_site_journey_accruals_and_mixed_payments(request, api, actors, st
         manager_b_page = page.context.new_page()
         try:
             LoginPage(manager_b_page, login_page.base_url).open().login(
-                "manager", j.manager_b.user["email"], j.manager_b_password,
+                j.manager_b.user["email"], j.manager_b_password,
             )
             ResidentsTab(manager_b_page).open()
             units_b = set(ResidentsTab(manager_b_page).unit_card_ids())

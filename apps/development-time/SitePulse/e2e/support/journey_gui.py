@@ -76,7 +76,7 @@ def amount_of(page: Page, test_id: str) -> Decimal:
 
 def sign_in_manager(page: Page, login_page, fixture) -> ManagerCockpit:
     """Sign the journey site's manager in through the login screen and wait for the cockpit."""
-    login_page.login("manager", fixture.manager_email, fixture.manager_password)
+    login_page.login(fixture.manager_email, fixture.manager_password)
     cockpit = ManagerCockpit(page).wait()
     page.wait_for_load_state("networkidle")
     return cockpit

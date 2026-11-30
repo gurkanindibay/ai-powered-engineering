@@ -1,0 +1,294 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse/ui/design_system/sp_icons.dart';
+
+import '../../../domain/models/dues_models.dart';
+import '../../../l10n/app_strings.dart';
+import '../../../testing/test_id.dart';
+import '../../components/app_fullscreen_page.dart';
+import '../../design_system/sp_guidance_card.dart';
+import '../../design_system/sp_tone.dart';
+import '../../residents/activation_status.dart';
+import '../../theme/app_theme.dart';
+import '../dashboard_controller.dart';
+
+void showApprovalSuccessDialog(BuildContext context, ApprovalSuccessInfo info) {
+  AppFullscreenPage.push(
+    context: context,
+    builder: (ctx) => AppFullscreenPage(
+      title: 'Başvuru Onaylandı!',
+      subtitle: '${info.fullName} (${info.flatDesc})',
+      icon: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppColors.accentGreen.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(
+          Icons.check_circle,
+          color: AppColors.accentGreen,
+          size: 20,
+        ),
+      ),
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: ctx,
+        children: [
+          testId(
+            'btn_close_approval_dialog',
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.successFill,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                AppStrings.ok,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Kullanıcının başvurusu onaylandı ve sisteme dahil edildi.',
+            style: TextStyle(
+              color: AppColors.textPrimary(context),
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Üretilen Geçici Sakin Şifresi:',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.card(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.accentGreen),
+            ),
+            child: testId(
+              'approval_credentials_password',
+              SelectableText(
+                info.temporaryPassword,
+                style: TextStyle(
+                  color: AppColors.successText(context),
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: 'monospace',
+                ),
+              ),
+              label: info.temporaryPassword,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Şifre ve giriş linki ${info.email} adresine SMS ve e-posta olarak iletildi.',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+void showSiteProvisionedDialog(
+  BuildContext context,
+  DashboardController controller,
+  ProvisionedSiteCredentials creds,
+) {
+  final title = creds.isRenewal
+      ? 'Geçici Yönetim Şifresi Yenilendi!'
+      : 'Yeni Site & Yönetici Hazır!';
+  final subtitle = creds.isRenewal
+      ? '${creds.siteName} yöneticisi için yeni bir geçici şifre üretildi. Yönetici ilk girişte şifresini değiştirmek zorundadır.'
+      : '${creds.siteName} başarıyla platforma kaydedildi.';
+  final icon = creds.isRenewal ? SpIcons.accessKey : Icons.apartment;
+
+  AppFullscreenPage.push(
+    context: context,
+    builder: (ctx) => AppFullscreenPage(
+      title: title,
+      subtitle: subtitle,
+      icon: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppColors.accentCyan.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, color: AppColors.accentCyan, size: 20),
+      ),
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: ctx,
+        children: [
+          testId(
+            'btn_close_site_credentials',
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                controller.fetchSaasSites();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryFill,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                AppStrings.ok,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Yönetici: ${creds.adminName} (${creds.adminEmail})',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Geçici Yönetim Şifresi:',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.card(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.accentCyan),
+            ),
+            child: testId(
+              'site_credentials_password',
+              SelectableText(
+                creds.temporaryPassword,
+                style: TextStyle(
+                  color: AppColors.primaryText(context),
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: 'monospace',
+                ),
+              ),
+              label: creds.temporaryPassword,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+void showHomeOwnerProvisionedDialog(
+  BuildContext context,
+  ProvisionedHomeOwnerCredentials creds,
+) {
+  AppFullscreenPage.push(
+    context: context,
+    builder: (ctx) => AppFullscreenPage(
+      title: 'Sakin Kaydedildi!',
+      subtitle:
+          '${creds.ownerName} (${creds.block} D:${creds.unitNo}) başarıyla eklendi.',
+      icon: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: AppColors.accentGreen.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(
+          SpIcons.personAdd,
+          color: AppColors.accentGreen,
+          size: 20,
+        ),
+      ),
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: ctx,
+        children: [
+          testId(
+            'btn_close_resident_provisioned',
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.successFill,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text(
+                AppStrings.ok,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          testId(
+            'resident_activation_status',
+            SpGuidanceCard(
+              icon: creds.activationStatus == 'SENT'
+                  ? Icons.mark_email_read_outlined
+                  : Icons.report_gmailerrorred_outlined,
+              title: creds.activationStatus == 'SENT'
+                  ? 'Etkinleştirme bağlantısı gönderildi'
+                  : 'Etkinleştirme bekliyor',
+              message: activationStatusMessage(
+                creds.activationStatus,
+                creds.email,
+              ),
+              tone: creds.activationStatus == 'SENT'
+                  ? SpTone.success
+                  : SpTone.warning,
+              tonedBorder: true,
+            ),
+            label: activationStatusMessage(creds.activationStatus, creds.email),
+          ),
+          for (final warning in creds.warnings) ...[
+            const SizedBox(height: AppSpacing.md),
+            testId(
+              'resident_warning_${warning.toLowerCase()}',
+              SpGuidanceCard(
+                icon: SpIcons.info,
+                title: 'Kontrol edin',
+                message: registrationWarningMessage(warning),
+                tone: SpTone.warning,
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}

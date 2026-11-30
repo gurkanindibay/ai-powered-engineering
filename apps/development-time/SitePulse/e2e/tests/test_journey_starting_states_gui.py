@@ -177,7 +177,7 @@ def test_f2_people_without_a_period_have_no_debt(request, api, actors, stack, pa
 
         owner_page = page.context.new_page()
         LoginPage(owner_page, login_page.base_url).open().login(
-            "homeowner", resident_email(stack, fixture, "Ayşe Kaya"), fixture.manager_password)
+            resident_email(stack, fixture, "Ayşe Kaya"), fixture.manager_password)
         home = ResidentHome(owner_page).wait()
         assert home.balance() == Decimal("0.00")
         assert by_id(owner_page, "ledger_row_0").count() == 0
@@ -300,7 +300,7 @@ def test_f4_resident_sees_what_the_admin_sees(request, api, actors, stack, page,
     with journey_site(request, api, actors, stack, "F4") as fixture:
         tenant_page = page.context.new_page()
         LoginPage(tenant_page, login_page.base_url).open().login(
-            "resident", resident_email(stack, fixture, "Selin Demir"), fixture.manager_password)
+            resident_email(stack, fixture, "Selin Demir"), fixture.manager_password)
         home = ResidentHome(tenant_page).wait()
         assert home.balance() == Decimal("1600.00")
         assert "40 Gün Gecikme" in id_text(tenant_page, "hero_overdue_badge")
@@ -362,7 +362,7 @@ def test_first_manager_sign_in_unlocks_the_site_after_password_change(
             f"WHERE lower(email) = lower('{fixture.manager_email}');")
         stack.restart_backend()
 
-        login_page.open().login("manager", fixture.manager_email, fixture.manager_password)
+        login_page.open().login(fixture.manager_email, fixture.manager_password)
         by_id(page, "screen_force_password_change").wait_for(timeout=15_000)
 
         requests: list[str] = []
@@ -549,7 +549,7 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
         owner_page = page.context.new_page()
         owner_email = resident_email(stack, fixture, "Can Öztürk")
         LoginPage(owner_page, login_page.base_url).open().login(
-            "homeowner", owner_email, fixture.manager_password)
+            owner_email, fixture.manager_password)
         ResidentHome(owner_page).wait()
         by_id(owner_page, "resident_statement_entry").click()
         by_id(owner_page, "statement_joint_liability_total").wait_for(timeout=15_000)
@@ -590,7 +590,7 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
         owner_page.close()
         owner_page = page.context.new_page()
         LoginPage(owner_page, login_page.base_url).open().login(
-            "homeowner", owner_email, fixture.manager_password)
+            owner_email, fixture.manager_password)
         ResidentHome(owner_page).wait()
         by_id(owner_page, "resident_statement_entry").click()
         by_id(owner_page, "statement_joint_liability_total").wait_for(timeout=15_000)

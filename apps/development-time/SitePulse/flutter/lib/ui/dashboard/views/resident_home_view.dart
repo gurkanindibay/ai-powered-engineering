@@ -1,0 +1,262 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../../domain/models/dues_models.dart';
+import '../../../testing/test_id.dart';
+import '../../components/app_fullscreen_page.dart';
+import '../../components/hero_balance_card.dart';
+import '../../components/resident_actions_row.dart';
+import '../../components/resident_capital_project_pages.dart';
+import '../../components/unit_matching_criteria_card.dart';
+import '../../design_system/sp_feedback.dart';
+import '../../design_system/sp_guidance_card.dart';
+import '../../design_system/sp_page_header.dart';
+import '../../design_system/sp_tone.dart';
+import '../../design_system/sp_typography.dart';
+import '../../payments/resident_statement_page.dart';
+import '../../theme/app_theme.dart';
+import '../dashboard_controller.dart';
+import '../dialogs/community_dialogs.dart';
+import '../dialogs/receipt_dialogs.dart';
+import '../dialogs/resident_dues_dialogs.dart';
+import 'account_activity_section.dart';
+import 'unit_household_card.dart';
+
+/// Resident / owner home: balance and how to pay first, then activity and household.
+class ResidentHomeView extends StatefulWidget {
+  final DashboardController controller;
+  final bool isOwner;
+
+  const ResidentHomeView({
+    super.key,
+    required this.controller,
+    required this.isOwner,
+  });
+
+  @override
+  State<ResidentHomeView> createState() => _ResidentHomeViewState();
+}
+
+class _ResidentHomeViewState extends State<ResidentHomeView> {
+  bool _isLoadingCapitalProjectDetails = false;
+
+  Future<void> _openCapitalProjectDetails(CapitalDuesSummary summary) async {
+    if (_isLoadingCapitalProjectDetails) return;
+    setState(() => _isLoadingCapitalProjectDetails = true);
+    try {
+      final details = await widget.controller
+          .fetchResidentCapitalProjectDetails(summary.projectId);
+      if (!mounted) return;
+      if (details == null) {
+        SpToast.error(context, 'Demirbaş proje detayları şu anda alınamıyor.');
+        return;
+      }
+      await AppFullscreenPage.push<void>(
+        context: context,
+        builder: (_) => ResidentCapitalProjectDetailsPage(
+          details: details,
+          outstandingBalance: summary.outstandingBalance,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoadingCapitalProjectDetails = false);
+    }
+  }
+
+  /// Wide screens (>= 840 dp) use two columns so the page is not one stretched phone column.
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final isOwner = widget.isOwner;
+    final hasNoUnit = controller.activeUnit.id.isEmpty;
+    if (hasNoUnit) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SpPageHeader(
+            title: isOwner ? 'Dairem' : 'Sakin Paneli',
+            icon: Icons.home_outlined,
+            subtitle: controller.userSession.siteName,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _buildNoHomeownerGuidanceCard(),
+          const SizedBox(height: 18),
+          AccountActivitySection(controller: controller),
+        ],
+      );
+    }
+    final dues = controller.primaryDues;
+    final unit = controller.activeUnit;
+    final primary = <Widget>[
+      HeroBalanceCard(
+        dues: dues,
+        siteName: unit.siteName,
+        unitName: '${unit.block} Blok D:${unit.unitNo}',
+        isOffline: controller.isOffline,
+        advancePayment: unit.advancePayment,
+        virtualIban: unit.virtualIban,
+        capitalDues: isOwner ? controller.capitalDues : const [],
+        onCapitalProjectPressed: isOwner ? _openCapitalProjectDetails : null,
+        isLoadingCapitalProjectDetails: _isLoadingCapitalProjectDetails,
+        onPayPressed: () => showPaymentDialog(context, controller, dues),
+        onDetailPressed: () => showDuesDetailDialog(context, controller, dues),
+      ),
+      if (controller.isHomeResident) ...[
+        const SizedBox(height: 12),
+        TenantCapitalProjectsGuidance(
+          projects: controller.residentCapitalProjects,
+        ),
+      ],
+      const SizedBox(height: 16),
+      ResidentActionsRow(
+        isOwner: isOwner,
+        onReceiptsTap: () => showReceiptsDialog(context, controller),
+        onInviteTap: controller.generateUnitInviteLink,
+        onRequestsTap: () => showIssueReportDialog(context),
+        onAnnouncementsTap: () => showAnnouncementsDialog(context, controller),
+      ),
+    ];
+    final secondary = <Widget>[
+      _buildStatementEntryCard(
+        context,
+        unit.id,
+        '${unit.siteName} • ${unit.block} Blok D:${unit.unitNo}',
+      ),
+      const SizedBox(height: 16),
+      AccountActivitySection(controller: controller),
+      const SizedBox(height: 16),
+      UnitHouseholdCard(controller: controller),
+      const SizedBox(height: 16),
+      UnitMatchingCriteriaCard(controller: controller),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= AppBreakpoints.expanded) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SpPageHeader(
+                title: isOwner ? 'Dairem' : 'Sakin Paneli',
+                icon: Icons.home_outlined,
+                subtitle: controller.userSession.siteName,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: primary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xl),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: secondary,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SpPageHeader(
+              title: isOwner ? 'Dairem' : 'Sakin Paneli',
+              icon: Icons.home_outlined,
+              subtitle: controller.userSession.siteName,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            ...primary,
+            const SizedBox(height: 18),
+            ...secondary,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildNoHomeownerGuidanceCard() {
+    return const SpGuidanceCard(
+      icon: Icons.home_work_outlined,
+      tone: SpTone.warning,
+      prominent: true,
+      tonedBorder: true,
+      title: 'Tanımlı Daireniz Bulunmuyor',
+      message: 'SitePulse hesabınıza henüz bir daire kaydı atanmamıştır. Site yöneticinizden WhatsApp/SMS davet bağlantısı alarak veya bina yönetiminizle iletişime geçerek dairenizi tanımlatabilirsiniz.',
+      tip: 'Daireniz tanımlandığında adınıza tahakkuk eden aidatlar, Sanal IBAN ve hesap hareketleriniz burada listelenir.',
+    );
+  }
+
+  /// Entry to the account statement (aging, penalty, receipts as PDF), SPEC-007 R2.
+  Widget _buildStatementEntryCard(
+    BuildContext context,
+    String unitId,
+    String subtitle,
+  ) {
+    return testId(
+      'resident_statement_entry',
+      MergeSemantics(
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => AppFullscreenPage.push(
+              context: context,
+              builder: (ctx) =>
+                  ResidentStatementPage(unitId: unitId, subtitle: subtitle),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface(context),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border(context)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: AppColors.accentCyan,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Hesap Ekstresi',
+                          style: TextStyle(
+                            color: AppColors.textPrimary(context),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Borç yaşlandırma, gecikme tazminatı ve makbuz PDF\'leri',
+                          style: TextStyle(
+                            color: AppColors.textSecondary(context),
+                            fontSize: SpFontSize.caption,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary(context),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

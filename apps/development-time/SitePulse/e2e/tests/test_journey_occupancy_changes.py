@@ -576,7 +576,7 @@ def _resident_statement(page, login_page, j, person_name: str) -> tuple[list[str
 
     resident = page.context.new_page()
     try:
-        LoginPage(resident, login_page.base_url).open().login("resident", email, j.fixture.manager_password)
+        LoginPage(resident, login_page.base_url).open().login(email, j.fixture.manager_password)
         ResidentHome(resident).wait()
         by_id(resident, "resident_statement_entry").click()
         total_element = by_id_prefix(resident, "statement_total_tenant").first
