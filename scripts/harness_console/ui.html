@@ -256,6 +256,13 @@
       return selected.type === 'issue' ? {issue: parseInt(selected.id, 10)} : {run_id: selected.id};
     }
 
+    // Controls stay disabled until the selected target resolves.
+    function setDetailControls(enabled) {
+      for (const name of ['pause', 'resume', 'steer', 'handover']) {
+        document.getElementById('detail-' + name).disabled = !enabled;
+      }
+    }
+
     async function refreshDetail() {
       const card = document.getElementById('detail-card');
       if (!selected) { card.hidden = true; return; }
@@ -265,8 +272,12 @@
       // A slower response for an earlier selection must not relabel the controls.
       if (selected !== wanted) return;
       card.hidden = false;
+      setDetailControls(res.ok);
       if (!res.ok) {
+        document.getElementById('detail-title').textContent = 'Work detail: unavailable';
+        document.getElementById('detail-scope').textContent = '';
         document.getElementById('detail-summary').textContent = 'Error: ' + (detail.error || res.statusText);
+        for (const name of ['checkpoint', 'receipts']) document.getElementById('detail-' + name).innerHTML = '';
         return;
       }
       const work = detail.work || {};
@@ -298,6 +309,7 @@
 
     function openDetail(type, id) {
       selected = {type, id: String(id)};
+      setDetailControls(false);
       document.getElementById('detail-note').value = '';
       document.getElementById('detail-destination').value = '';
       refreshDetail().then(() => document.getElementById('detail-card').scrollIntoView({block: 'nearest'}));
@@ -507,7 +519,8 @@
         // Acknowledgements arrive later, from the coordinator: poll while any is pending.
         if (latestReceipts.some(r => r.state === 'pending') && Date.now() - lastReceiptCheck > 5000) {
           lastReceiptCheck = Date.now();
-          Promise.all([refreshReceipts(), refreshDetail()]);
+          Promise.all([refreshReceipts(), refreshDetail()])
+            .catch(err => setBanner('Receipt refresh failed: ' + err.message));
         }
       });
     }

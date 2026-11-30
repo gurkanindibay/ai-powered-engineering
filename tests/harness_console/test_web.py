@@ -230,6 +230,13 @@ class ConsoleWebTests(unittest.TestCase):
         budget = self._post("/api/set-budget", {"usd": "40"})[1]["confirmation"]["details"]
         self.assertEqual(budget, ["Current paid overflow cap: $25.00", "New cap: $40.00"])
 
+    def test_confirmed_budget_is_the_stored_budget(self) -> None:
+        body = {"usd": "10.005"}
+        phrase = self._post("/api/set-budget", body)[1]["confirmation"]["phrase"]
+        status, reply = self._post("/api/set-budget", {**body, "confirm": phrase})
+        self.assertEqual(status, 200, reply)
+        self.assertEqual(phrase, f"set copilot budget to {reply['budget_usd']}")
+
     def test_confirmed_takeover_runs_and_leaves_a_receipt(self) -> None:
         status, reply = self._post("/api/takeover", {"issue": 550, "confirm": "takeover issue #550"})
         self.assertEqual(status, 200, reply)
