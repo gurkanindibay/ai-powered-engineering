@@ -306,6 +306,16 @@ class DispatchTests(unittest.TestCase):
             [live, ok, no_issue, dead], health(claude={"status": "EXHAUSTED"}), now=now)
         self.assertEqual([(f["lease"].session, f["provider"]) for f in found], [("a", "claude")])
 
+    def test_deepseek_models_map_to_copilot_and_throttled_is_not_exhausted(self):
+        from scripts.engineering_harness import leases as lease_mod
+
+        lease = lease_mod.Lease(harness="cli", session="x", model="deepseek-flash", issue=549)
+        self.assertEqual(coordinator.lease_provider(lease), "copilot")
+        self.assertEqual(coordinator.exhausted_leases(
+            [lease], health(copilot={"status": "THROTTLED"})), [])
+        self.assertEqual(len(coordinator.exhausted_leases(
+            [lease], health(copilot={"status": "EXHAUSTED"}))), 1)
+
     def test_pickup_brief_is_ready_to_paste(self):
         decision = self.decision("pickup")
         record = coordinator.dispatch(decision, self.envelope, self.options)

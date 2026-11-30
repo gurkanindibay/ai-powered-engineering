@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass, field, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
@@ -336,7 +336,11 @@ def detect_rate_limit(text: str | None) -> bool:
 
 
 QUOTA_REASON = "provider_quota_exhausted"
-QUOTA_STATUSES = ("EXHAUSTED", "THROTTLED")
+QUOTA_STATUSES = ("EXHAUSTED",)  # THROTTLED is only the warning level; the provider still works
+
+
+def is_t3_lease(lease: Any) -> bool:
+    return "t3" in (str(lease.harness or "").lower(), str(lease.transport or "").lower())
 
 
 def lease_provider(lease: Any) -> str:
@@ -347,7 +351,7 @@ def lease_provider(lease: Any) -> str:
             return key
     model = str(lease.model or "").lower()
     for prefix, key in (("claude", "claude"), ("gpt", "codex"), ("codex", "codex"),
-                        ("gemini", "gemini"), ("copilot", "copilot")):
+                        ("gemini", "gemini"), ("copilot", "copilot"), ("deepseek", "copilot")):
         if model.startswith(prefix) or f"/{prefix}" in model:
             return key
     return ""
@@ -360,20 +364,18 @@ def with_quota_exclusion(signal: "Signal") -> "Signal":
     outgoing = canonical_provider({"provider": signal.from_provider})
     if not outgoing or outgoing == "unknown" or outgoing in {p.lower() for p in signal.excluded_providers}:
         return signal
-    from dataclasses import replace
-
     return replace(signal, excluded_providers=(*signal.excluded_providers, outgoing))
 
 
 def exhausted_leases(leases: Iterable[Any], health: dict | None, *, now: datetime | None = None,
                      stale_factor: int = 2) -> list[dict]:
-    """Live leases whose provider is EXHAUSTED/THROTTLED; expired ones belong to ``recover``."""
+    """Live, not yet handed-over leases whose provider is EXHAUSTED; expired ones belong to ``recover``."""
     providers = health.get("providers") if isinstance(health, dict) else None
     if not isinstance(providers, dict):
         return []
     found = []
     for lease in leases:
-        if lease.state(now, stale_factor) == "expired" or not lease.issue:
+        if lease.state(now, stale_factor) == "expired" or not lease.issue or lease.handed_over:
             continue
         provider = lease_provider(lease)
         info = providers.get(provider)

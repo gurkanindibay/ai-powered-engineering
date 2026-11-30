@@ -147,6 +147,9 @@ class Lease:
     ttl_seconds: int = DEFAULT_TTL_SECONDS
     pid: int | None = None
     pid_start_ticks: int | None = None
+    role: str | None = None
+    handed_over: str | None = None  # handover id once the coordinator took this session's work
+    handed_over_at: str | None = None
     schema_version: int = SCHEMA_VERSION
 
     def validate(self) -> "Lease":
@@ -289,7 +292,28 @@ class LeaseStore:
 
     def expired(self, stale_factor: int = STALE_FACTOR) -> list[Lease]:
         now = self._now()
-        return [lease for lease in self.all() if lease.state(now, stale_factor) == "expired"]
+        # A fenced (handed-over) session was already checkpointed; the watchdog must not redo it.
+        return [lease for lease in self.all()
+                if lease.state(now, stale_factor) == "expired" and not lease.handed_over]
+
+    def ensure_not_fenced(self, harness: str, session: str) -> None:
+        """Refuse a heartbeat from a session whose work was handed over."""
+        path = lease_path(self.root, str(harness).strip(), str(session).strip())
+        if not path.is_file():
+            return
+        existing = self.read(path)
+        if existing.handed_over:
+            raise LeaseError(
+                f"this session ({existing.harness}/{existing.session}) was handed over as "
+                f"{existing.handed_over} at {existing.handed_over_at}; its work now belongs to another "
+                "agent. Stop working and do not push to its branch.")
+
+    def mark_handed_over(self, lease: Lease, handover_id: str) -> Lease:
+        """Fence a session: its work was handed over and it must stop (the lease is kept)."""
+        fenced = Lease(**{**asdict(lease), "handed_over": handover_id,
+                          "handed_over_at": isoformat(self._now())})
+        self.write(fenced)
+        return fenced
 
     def remove(self, lease: Lease) -> bool:
         path = lease_path(self.root, lease.harness, lease.session)
