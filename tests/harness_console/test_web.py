@@ -6,6 +6,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 from scripts.harness_console.store import ConsoleError
 from scripts.harness_console.web import create_server
@@ -91,6 +92,36 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertIn(b"event: log\n", body)
         self.assertIn(b"event: status\n", body)
         self.assertNotIn(b"SECRET_SHOULD_BE_REDACTED", body)
+
+    def test_passive_console_traffic_never_runs_provider_checks(self) -> None:
+        with mock.patch.object(self.service, "probe_providers") as probe:
+            for path in ("/api/status", "/api/overview", "/api/review-service"):
+                status, _, _ = self._request(path)
+                self.assertEqual(status, 200)
+        probe.assert_not_called()
+
+    def test_explicit_provider_check_and_review_activation_use_typed_routes(self) -> None:
+        with mock.patch.object(self.service, "check_provider_quota", return_value={"ok": True, "scope": "claude"}) as check:
+            status, _, body = self._request(
+                "/api/provider-check",
+                method="POST",
+                body=b'{"provider":"claude","force":true}',
+                headers={"Content-Type": "application/json", "Origin": self.base_url},
+            )
+        self.assertEqual(status, 200)
+        check.assert_called_once_with(provider="claude", force=True, actor="web-operator", transport="web")
+        self.assertTrue(json.loads(body)["ok"])
+
+        with mock.patch.object(self.service, "activate_review_service", return_value={"ok": True, "status": "starting"}) as activate:
+            status, _, body = self._request(
+                "/api/review-service/activate",
+                method="POST",
+                body=b"{}",
+                headers={"Content-Type": "application/json", "Origin": self.base_url},
+            )
+        self.assertEqual(status, 200)
+        activate.assert_called_once_with(actor="web-operator", transport="web")
+        self.assertEqual(json.loads(body)["status"], "starting")
 
     def test_csrf_host_origin_referer_and_content_type_guards(self) -> None:
         # 1. DNS rebinding Host header rejected.

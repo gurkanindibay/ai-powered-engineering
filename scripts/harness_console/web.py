@@ -50,6 +50,7 @@ GET_ROUTES = (
     "/healthz",
     "/api/status",
     "/api/overview",
+    "/api/review-service",
     "/api/health",
     "/api/board",
     "/api/timeline",
@@ -72,6 +73,8 @@ POST_ROUTES = (
     "/api/mark-status",
     "/api/set-gate",
     "/api/approve",
+    "/api/provider-check",
+    "/api/review-service/activate",
 )
 
 
@@ -284,6 +287,8 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                 self._send_json(200, service.status(issue=issue, run_id=run_id, include_github=include_gh))
             elif path == "/api/overview":
                 self._send_json(200, service.cockpit_overview())
+            elif path == "/api/review-service":
+                self._send_json(200, service.review_service_status())
             elif path == "/api/health":
                 self._send_json(200, service.provider_health())
             elif path == "/api/board":
@@ -471,6 +476,15 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                     actor=actor,
                     transport="web",
                 )
+            elif path == "/api/provider-check":
+                res = service.check_provider_quota(
+                    provider=payload.get("provider"),
+                    force=bool(payload.get("force", False)),
+                    actor=actor,
+                    transport="web",
+                )
+            elif path == "/api/review-service/activate":
+                res = service.activate_review_service(actor=actor, transport="web")
             elif path in GET_ROUTES:
                 self._method_not_allowed("GET")
                 return

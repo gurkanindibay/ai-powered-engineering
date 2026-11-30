@@ -1,0 +1,72 @@
+"""Tests for the managed local reviewer process owner."""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts.harness_console.review_service import ReviewServiceManager, _pid_start_ticks
+
+
+class ReviewServiceManagerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.manager = ReviewServiceManager(self.root / "local", self.root / "repo")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_concurrent_activation_starts_only_one_process_and_shares_operation(self) -> None:
+        process = type("Process", (), {"pid": os.getpid()})()
+        with patch("scripts.harness_console.review_service.subprocess.Popen", return_value=process) as popen:
+            with ThreadPoolExecutor(max_workers=8) as executor:
+                results = list(executor.map(lambda _: self.manager.activate(), range(8)))
+        popen.assert_called_once()
+        self.assertEqual(len({result["operation_id"] for result in results}), 1)
+        self.assertEqual(sum(bool(result.get("already_running")) for result in results), 7)
+
+    def test_status_reports_active_only_with_live_process_identity(self) -> None:
+        state_path = self.manager.state_path
+        state_path.parent.mkdir(parents=True)
+        state_path.write_text(
+            json.dumps({"status": "active", "pid": os.getpid(), "pid_start_ticks": _pid_start_ticks(os.getpid()), "ready_at": "now"}),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.manager.status()["status"], "active")
+
+    def test_exited_failed_startup_has_redacted_log_excerpt(self) -> None:
+        self.manager.local_root.mkdir(parents=True)
+        self.manager.log_path.write_text("startup failed: api_key=supersecret\n", encoding="utf-8")
+        self.manager.state_path.write_text(
+            json.dumps({"status": "starting", "pid": 2147483647, "pid_start_ticks": 1, "exit_code": 1}),
+            encoding="utf-8",
+        )
+        state = self.manager.status()
+        self.assertEqual(state["status"], "failed")
+        self.assertIn("[REDACTED]", state["log_excerpt"])
+        self.assertNotIn("supersecret", state["log_excerpt"])
+
+    def test_process_launch_failure_is_persisted(self) -> None:
+        with patch("scripts.harness_console.review_service.subprocess.Popen", side_effect=OSError("executable missing")):
+            with self.assertRaisesRegex(OSError, "executable missing"):
+                self.manager.activate()
+        state = self.manager.status()
+        self.assertEqual(state["status"], "failed")
+        self.assertIn("executable missing", state["reason"])
+
+    def test_process_exit_before_readiness_is_not_reported_stopped(self) -> None:
+        self.manager.local_root.mkdir(parents=True)
+        self.manager.log_path.write_text("listener bind failed\n", encoding="utf-8")
+        self.manager.state_path.write_text(
+            json.dumps({"status": "starting", "pid": 2147483647, "pid_start_ticks": 1}),
+            encoding="utf-8",
+        )
+        state = self.manager.status()
+        self.assertEqual(state["status"], "failed")
+        self.assertIn("before listener readiness", state["reason"])
+        self.assertIn("listener bind failed", state["log_excerpt"])

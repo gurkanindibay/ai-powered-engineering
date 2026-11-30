@@ -705,43 +705,83 @@ def cmd_review_event(args: argparse.Namespace) -> int:
 
 def cmd_review_serve(args: argparse.Namespace) -> int:
     from scripts import review_dispatcher as rd
+    from scripts.token_tracker.probe import write_json_0600
+    from scripts.harness_console.store import utc_now_iso
 
     local = local_root(args.state_root)
     repo = args.repo or repo_slug()
     registry = coordinator.load_registry(Path(args.registry))
     launchers = coordinator.load_launchers(Path(args.launchers))
     catalog = load_catalog(args)
+    service_state_path = Path(args.service_state) if args.service_state else None
 
     def emit(payload: dict) -> None:
+        if service_state_path is not None:
+            try:
+                current = json.loads(service_state_path.read_text(encoding="utf-8"))
+                if not isinstance(current, dict):
+                    current = {}
+            except (OSError, ValueError):
+                current = {}
+            status = payload.get("status")
+            if status == "active":
+                current.update({"status": "active", "ready_at": payload.get("ready_at"), "listener_url": payload.get("listener_url"), "reason": None})
+            elif status == "stopped_inactive":
+                current.update({"status": "stopped", "stopped_at": utc_now_iso(), "reason": payload.get("reason")})
+            elif status:
+                current.update({"last_status": status, "last_event_at": utc_now_iso(), "last_event": payload})
+            elif payload.get("dispatched") or payload.get("local_events_consumed"):
+                rounds = [
+                    {key: item.get(key) for key in ("pr", "head", "ci", "status")}
+                    for item in payload.get("dispatched", [])
+                    if isinstance(item, dict)
+                ]
+                summary = {key: payload.get(key) for key in ("pass", "source", "ready_count", "parked", "failed", "local_events_consumed")}
+                summary["rounds"] = rounds
+                current.update({"last_processed_event_at": utc_now_iso(), "last_processed_event": summary})
+            write_json_0600(service_state_path, current)
         if args.json:
             print(json.dumps(payload, indent=2, sort_keys=True), flush=True)
+        elif payload.get("status") == "active":
+            print("review service active", flush=True)
         elif payload.get("status") == "stopped_inactive":
             print(f"stopped after inactivity ({payload.get('reason')})", flush=True)
         else:
             print(f"pass {payload['pass']}: ready={payload['ready_count']} parked={payload['parked']}", flush=True)
 
-    return rd.serve_review_events(
-        repo=repo,
-        local_root=local,
-        health_loader=lambda: load_health(args),
-        registry=registry,
-        launchers=launchers,
-        catalog=catalog,
-        source=args.source,
-        listen_port=args.port,
-        recheck_seconds=args.recheck,
-        debounce_seconds=args.debounce,
-        idle_timeout_seconds=args.idle_timeout,
-        activate=args.activate,
-        max_passes=args.passes or 0,
-        once=args.once,
-        transport=args.transport,
-        live_probe=not args.no_live_probe,
-        launchers_path=Path(args.launchers),
-        dry_run=args.dry_run,
-        allow_failed_ci=args.allow_failed_ci,
-        emit=emit,
-    )
+    try:
+        return rd.serve_review_events(
+            repo=repo,
+            local_root=local,
+            health_loader=lambda: load_health(args),
+            registry=registry,
+            launchers=launchers,
+            catalog=catalog,
+            source=args.source,
+            listen_port=args.port,
+            recheck_seconds=args.recheck,
+            debounce_seconds=args.debounce,
+            idle_timeout_seconds=args.idle_timeout,
+            activate=args.activate,
+            max_passes=args.passes or 0,
+            once=args.once,
+            transport=args.transport,
+            live_probe=not args.no_live_probe,
+            launchers_path=Path(args.launchers),
+            dry_run=args.dry_run,
+            allow_failed_ci=args.allow_failed_ci,
+            emit=emit,
+        )
+    except Exception as exc:
+        if service_state_path is not None:
+            current = {}
+            try:
+                current = json.loads(service_state_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+            current.update({"status": "failed", "reason": str(exc)[:240], "stopped_at": utc_now_iso()})
+            write_json_0600(service_state_path, current)
+        raise
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
@@ -935,6 +975,7 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--recheck", type=float, default=60.0)
     rs.add_argument("--debounce", type=float, default=3.0)
     rs.add_argument("--idle-timeout", type=int, default=1800, help="auto-stop after N idle seconds (0 disables)")
+    rs.add_argument("--service-state", help=argparse.SUPPRESS)
     rs.add_argument("--activate", action="store_true", help="activate detection immediately on start")
     rs.add_argument("--passes", type=int)
     rs.add_argument("--once", action="store_true")

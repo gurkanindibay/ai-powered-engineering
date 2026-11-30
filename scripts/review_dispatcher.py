@@ -797,6 +797,8 @@ def serve_review_events(
     try:
         if not once:
             listener = ReviewEventListener(host=listen_host, port=listen_port, events_dir=events_dir).start()
+            if emit is not None:
+                emit({"schema_version": 1, "status": "active", "ready_at": datetime.now(timezone.utc).isoformat(), "listener_url": listener.url})
             if source in ("auto", "webhook") and watch_tool.webhook_available():
                 forwarder = watch_tool.Forwarder(repo, listener.url)
             elif source == "webhook":
