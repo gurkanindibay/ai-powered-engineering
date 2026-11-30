@@ -239,7 +239,7 @@ def decide(signal: Signal, *, targets: Sequence[dict], health: dict | None = Non
            handover_count: int = 0, transport: str = "auto",
            available_t3: set[str] | None = None) -> Decision:
     """Pick the next transport/provider, or park with a reviewer escalation."""
-    signal.validate()
+    signal = with_quota_exclusion(signal.validate())
     if transport not in (*TRANSPORTS, "auto"):
         raise CoordinatorError(f"transport must be auto or one of {', '.join(TRANSPORTS)}")
     cap = max_handovers()
@@ -335,6 +335,66 @@ def detect_rate_limit(text: str | None) -> bool:
     return bool(text and _RATE_LIMIT.search(text))
 
 
+QUOTA_REASON = "provider_quota_exhausted"
+QUOTA_STATUSES = ("EXHAUSTED", "THROTTLED")
+
+
+def lease_provider(lease: Any) -> str:
+    """Canonical provider a lease runs on (transport, then harness, then model id)."""
+    for raw in (lease.transport, lease.harness):
+        key = canonical_provider({"provider": str(raw or "")})
+        if key in ("claude", "codex", "gemini", "copilot"):
+            return key
+    model = str(lease.model or "").lower()
+    for prefix, key in (("claude", "claude"), ("gpt", "codex"), ("codex", "codex"),
+                        ("gemini", "gemini"), ("copilot", "copilot")):
+        if model.startswith(prefix) or f"/{prefix}" in model:
+            return key
+    return ""
+
+
+def with_quota_exclusion(signal: "Signal") -> "Signal":
+    """A quota handover never routes back to the outgoing provider."""
+    if signal.reason != QUOTA_REASON:
+        return signal
+    outgoing = canonical_provider({"provider": signal.from_provider})
+    if not outgoing or outgoing == "unknown" or outgoing in {p.lower() for p in signal.excluded_providers}:
+        return signal
+    from dataclasses import replace
+
+    return replace(signal, excluded_providers=(*signal.excluded_providers, outgoing))
+
+
+def exhausted_leases(leases: Iterable[Any], health: dict | None, *, now: datetime | None = None,
+                     stale_factor: int = 2) -> list[dict]:
+    """Live leases whose provider is EXHAUSTED/THROTTLED; expired ones belong to ``recover``."""
+    providers = health.get("providers") if isinstance(health, dict) else None
+    if not isinstance(providers, dict):
+        return []
+    found = []
+    for lease in leases:
+        if lease.state(now, stale_factor) == "expired" or not lease.issue:
+            continue
+        provider = lease_provider(lease)
+        info = providers.get(provider)
+        status = str(info.get("status", "HEALTHY")).upper() if isinstance(info, dict) else "HEALTHY"
+        if status in QUOTA_STATUSES:
+            found.append({"lease": lease, "provider": provider, "status": status,
+                          "reset_at": info.get("reset_at")})
+    return found
+
+
+def record_provider_failure(ledger_path: Path | str, provider: str, *, status: str = "EXHAUSTED",
+                            model_family: str = "all", reset_at: str | None = None) -> dict:
+    """Same effect as `provider-failed`: routing skips the provider immediately."""
+    from scripts.token_tracker.ledger import TokenLedger
+
+    TokenLedger(Path(ledger_path)).record_quota_snapshot(
+        provider=provider, model_family=model_family, status=status.upper(),
+        reset_at=reset_at, source="coordinator")
+    return {"provider": provider.lower(), "status": status.upper(), "reset_at": reset_at}
+
+
 # -------------------------------------------------------------------- dispatch
 
 
@@ -356,6 +416,8 @@ class DispatchOptions:
     runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
     capture_fn: Callable[..., dict] | None = None
     steering_notes: tuple[str, ...] = ()
+    ledger: Path | None = None  # token ledger for a provider failure (default <root>/token_ledger.sqlite3)
+    provider_failure_fn: Callable[..., dict] | None = None
 
     def directories(self) -> dict[str, Path]:
         return {"dispatch": self.root / "dispatch", "pickup": self.root / "handovers" / "pickup",
@@ -508,6 +570,8 @@ def dispatch(decision: Decision, envelope: dict, options: DispatchOptions) -> di
             if done is not None:
                 record["exit_code"] = done.returncode
                 record["rate_limited"] = detect_rate_limit((done.stderr or "") + (done.stdout or ""))
+                if record["rate_limited"] and done.returncode != 0:
+                    record["provider_failure"] = _record_rate_limit(options, decision)
                 if done.returncode == 0:
                     record["status"] = "completed"
                 else:
@@ -575,6 +639,18 @@ def _as_utc(moment: datetime) -> datetime:
     if moment.tzinfo is None:
         return moment.replace(tzinfo=timezone.utc)
     return moment.astimezone(timezone.utc)
+
+
+def _record_rate_limit(options: DispatchOptions, decision: Decision) -> dict:
+    """A rate-limited CLI worker marks its provider EXHAUSTED so routing skips it at once."""
+    provider = canonical_provider(decision.target or {})
+    try:
+        fn = options.provider_failure_fn or (
+            lambda **kw: record_provider_failure(
+                options.ledger or Path(options.root) / "token_ledger.sqlite3", **kw))
+        return fn(provider=provider, status="EXHAUSTED")
+    except Exception as exc:  # recording must never hide the original failure
+        return {"provider": provider, "error": str(exc)}
 
 
 def _capture_failure(options: DispatchOptions, decision: Decision, envelope: dict, reason: str) -> dict:
@@ -800,7 +876,8 @@ def evaluate_case(case: dict, registry: dict | None = None) -> dict:
               "reason": decision.reason,
               "escalation": (decision.escalation or {}).get("reason"),
               "resume_after": decision.resume_after,
-              "handover_count": decision.handover_count}
+              "handover_count": decision.handover_count,
+              "excluded_providers": list(decision.excluded_providers)}
     mismatches = {key: {"expected": value, "actual": actual.get(key)}
                   for key, value in expect.items() if actual.get(key) != value}
     return {"id": case["id"], "ok": not mismatches, "mismatches": mismatches,
