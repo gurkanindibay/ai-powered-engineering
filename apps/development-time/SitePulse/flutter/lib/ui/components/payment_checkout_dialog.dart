@@ -14,6 +14,7 @@ import '../design_system/sp_clipboard.dart';
 import '../design_system/sp_money_field.dart';
 import '../../domain/models/payments_phase2_models.dart';
 import '../payments/card_payment_panel.dart';
+import '../design_system/sp_semantics.dart';
 enum CheckoutPaymentMethod {
   card,
   virtualIban,
@@ -355,7 +356,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
 
   Widget _buildQuickPresetChip({required String label, required Decimal amount}) {
     final isSelected = _enteredAmount == amount;
-    return InkWell(
+    return selectableSemantics(selected: isSelected, child: InkWell(
       onTap: () {
         _amountCtrl.text = amount.toStringAsFixed(2);
       },
@@ -380,7 +381,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildAmountImpactBanner() {
@@ -505,7 +506,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
     required String subtitle,
   }) {
     final isSelected = _selectedMethod == method;
-    return InkWell(
+    return selectableSemantics(selected: isSelected, child: InkWell(
       onTap: () {
         setState(() {
           _selectedMethod = method;
@@ -554,7 +555,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildCardPaymentView() {

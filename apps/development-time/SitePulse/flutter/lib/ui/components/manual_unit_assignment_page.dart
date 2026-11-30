@@ -435,88 +435,64 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                                   : AppColors.border(dialogCtx),
                             ),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Checkbox(
-                                value: rememberIban,
-                                activeColor: AppColors.accentCyan,
-                                onChanged: (val) {
-                                  setDialogState(() {
-                                    rememberIban = val ?? true;
-                                  });
-                                },
-                              ),
-                              Expanded(
-                                child: GestureDetector(
-                                  onTap: () {
-                                    setDialogState(() {
-                                      rememberIban = !rememberIban;
-                                    });
-                                  },
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Bu Gönderici IBAN\'ını ${flat.flatDesc} ile Kalıcı Eşle',
-                                          style: TextStyle(
-                                            color: AppColors.textPrimary(dialogCtx),
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          'Gelecek ödemelerde bu hesaptan (${txn.senderIban}) yapılan transferler açıklama boş olsa dahi otomatik olarak ${flat.flatDesc} (${flat.residentName}) ile eşleştirilecektir.',
-                                          style: TextStyle(
-                                            color: AppColors.textSecondary(dialogCtx),
-                                            fontSize: 12,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: CheckboxListTile(
+                              value: rememberIban,
+                              activeColor: AppColors.accentCyan,
+                              onChanged: (val) {
+                                setDialogState(() {
+                                  rememberIban = val ?? true;
+                                });
+                              },
+                              controlAffinity: ListTileControlAffinity.leading,
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              title: Text(
+                                'Bu Gönderici IBAN\'ını ${flat.flatDesc} ile Kalıcı Eşle',
+                                style: TextStyle(
+                                  color: AppColors.textPrimary(dialogCtx),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ],
+                              subtitle: Text(
+                                'Gelecek ödemelerde bu hesaptan (${txn.senderIban}) yapılan transferler açıklama boş olsa dahi otomatik olarak ${flat.flatDesc} (${flat.residentName}) ile eşleştirilecektir.',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary(dialogCtx),
+                                  fontSize: 12,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(height: 14),
                       ],
 
                       // Optional Message Request Section
-                      Row(
-                        children: [
-                          Checkbox(
-                            value: sendMessage,
-                            activeColor: AppColors.accentCyan,
-                            onChanged: (val) {
-                              setDialogState(() {
-                                sendMessage = val ?? false;
-                              });
-                            },
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setDialogState(() {
-                                  sendMessage = !sendMessage;
-                                });
-                              },
-                              child: Text(
-                                'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
-                                style: TextStyle(
-                                  color: AppColors.textPrimary(dialogCtx),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          value: sendMessage,
+                          activeColor: AppColors.accentCyan,
+                          onChanged: (val) {
+                            setDialogState(() {
+                              sendMessage = val ?? false;
+                            });
+                          },
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(dialogCtx),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ],
+                        ),
                       ),
                       if (sendMessage) ...[
                         const SizedBox(height: 6),

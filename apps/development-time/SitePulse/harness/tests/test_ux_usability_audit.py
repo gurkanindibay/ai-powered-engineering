@@ -63,6 +63,17 @@ class UxUsabilityAuditTests(unittest.TestCase):
         })
         self.assertEqual(report["counts"]["non-aa-white-fill"], 1)
 
+    def test_unlabelled_gesture_accepts_semantic_wrappers_and_excluded_duplicates(self):
+        filler = "// padding\n" + "var x = 1;\n" * 40
+        flagged = "Widget a() => InkWell(onTap: go, child: Container());\n"
+        accepted = (
+            "Widget b() => buttonSemantics(child: InkWell(onTap: go, child: Container()));\n"
+            + filler
+            + "Widget c() => InkWell(excludeFromSemantics: true, onTap: go, child: Container());\n"
+        )
+        report = _run_audit({"flagged.dart": flagged, "accepted.dart": accepted})
+        self.assertEqual(report["counts"]["unlabelled-gesture"], 1)
+
     def test_detects_form_usability_gaps(self):
         report = _run_audit({
             "form.dart": (

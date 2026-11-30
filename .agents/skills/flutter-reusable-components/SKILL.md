@@ -186,7 +186,7 @@ Controllers call the parser; they never parse statements themselves (the `bank-a
 ### Existing foundations (unchanged)
 `AppSpacing`, `AppRadius`, `AppBreakpoints`, `StatusColors`, `AppTheme.textTheme`
 (`ui/theme/app_theme.dart`); `AppFullscreenPage`, `showSpPage` with `SpAlertPage` /
-`SpDialogPage` (`ui/components/`); `SpSkeletonList`, `selectableSemantics`; `AppStrings`
+`SpDialogPage` (`ui/components/`); `SpSkeletonList`, `selectableSemantics`, `buttonSemantics`; `AppStrings`
 (`l10n/app_strings.dart`); `testId` (`testing/test_id.dart`); `MoneyFormatter` / `formatTry`.
 
 ---
@@ -234,7 +234,7 @@ contract.
    with many flags. Keep business rules, controller access and data fetching out.
 3. **Implementation.** Use tokens (§2.3). Use `withValues(alpha:)`, not the deprecated
    `withOpacity`. Use `ExcludeSemantics` on decorative icons, and add `Semantics` or
-   `selectableSemantics` for state.
+   `selectableSemantics` for state; wrap a custom tappable container in `buttonSemantics`.
 4. **Migration.** Move every existing duplicate, then delete the private helpers. Keep keys and
    `testId`s. List any behaviour difference you unify in the PR description.
 5. **Tests.** Add cases to `flutter/test/reusable_components_test.dart`, built without

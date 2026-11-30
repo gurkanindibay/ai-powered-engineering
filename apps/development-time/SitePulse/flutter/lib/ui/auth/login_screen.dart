@@ -14,6 +14,7 @@ import 'google_sign_in_entry.dart';
 
 import '../design_system/money_formatter.dart';
 import '../design_system/sp_feedback.dart';
+import '../design_system/sp_semantics.dart';
 
 enum LoginTab { quickAll, homeOwner, siteManager, saasAdmin }
 
@@ -1416,7 +1417,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           child: Column(
             children: [
-              InkWell(
+              buttonSemantics(expanded: _showManualLogin, child: InkWell(
                 onTap: () {
                   setState(() {
                     _showManualLogin = !_showManualLogin;
@@ -1462,7 +1463,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
                 ),
-              ),
+              )),
               if (_showManualLogin) ...[
                 const Divider(height: 1),
                 Padding(
@@ -2144,6 +2145,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
           // Option A: Manager Cockpit
           InkWell(
+            // The labelled Radio inside is the one accessible control.
+            excludeFromSemantics: true,
             onTap: () {
               setState(() {
                 _selectedAdminPath = SiteAdminActivePath.managerCockpit;
@@ -2210,6 +2213,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
           // Option B: My Flat (House Owner)
           InkWell(
+            // The labelled Radio inside is the one accessible control.
+            excludeFromSemantics: true,
             onTap: () {
               setState(() {
                 _selectedAdminPath = SiteAdminActivePath.myFlatOwner;
