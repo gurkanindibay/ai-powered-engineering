@@ -36,6 +36,10 @@
     .meta { color: var(--muted); font-size: 0.85rem; }
     main { padding: 16px 20px; display: grid; gap: 16px; }
     .table-scroll { overflow-x: auto; }
+    .failed { background: rgba(248, 81, 73, 0.2); color: #ff7b72; }
+    .pending, .deferred { background: rgba(210, 153, 34, 0.2); color: #e3b341; }
+    .acknowledged, .completed { background: rgba(46, 160, 67, 0.2); color: #56d364; }
+    h3 { margin: 12px 0 6px; font-size: 0.9rem; }
     .UNKNOWN, .UNAVAILABLE { background: rgba(139, 148, 158, 0.2); color: var(--muted); }
     a { color: var(--accent); }
     details { margin-bottom: 6px; }
@@ -114,10 +118,6 @@
       <div class="controls" style="margin-bottom: 10px;">
         <input id="ctl-issue" type="number" min="1" placeholder="Issue #">
         <input id="ctl-run" type="text" placeholder="Run ID">
-        <input id="ctl-target" type="text" placeholder="Provider / T3 Instance">
-        <input id="ctl-note" type="text" placeholder="Steering note..." style="min-width: 240px;">
-        <button type="button" onclick="doSteer()">Steer</button>
-        <button type="button" onclick="doHandover()">Handover / Pin</button>
         <button type="button" onclick="doTakeover()">Takeover</button>
         <button type="button" class="danger" onclick="doKill()">Kill</button>
       </div>
@@ -143,13 +143,38 @@
       <div id="board-body"></div>
     </section>
 
+    <section class="card" id="detail-card" hidden>
+      <h2 id="detail-title">Work detail</h2>
+      <div id="detail-summary"></div>
+      <div class="controls">
+        <strong id="detail-scope"></strong>
+        <button type="button" id="detail-pause">Pause</button>
+        <button type="button" id="detail-resume">Resume</button>
+        <input id="detail-note" type="text" placeholder="Steering note..." style="min-width: 240px;">
+        <button type="button" id="detail-steer">Steer</button>
+      </div>
+      <h3>Handover</h3>
+      <div id="detail-checkpoint"></div>
+      <div class="controls">
+        <label>Destination: <select id="detail-destination"></select></label>
+        <button type="button" id="detail-handover">Hand over</button>
+      </div>
+      <h3>Receipts for this scope</h3>
+      <div id="detail-receipts"></div>
+    </section>
+
+    <section class="card">
+      <h2>Command Receipts</h2>
+      <div id="receipts-body"></div>
+    </section>
+
     <div class="grid-2">
       <section class="card">
         <h2>Real-Time Stream &amp; Tail</h2>
         <pre id="tail-log">Connecting to /api/stream...</pre>
       </section>
       <section class="card">
-        <h2>IDE Pickup Queue &amp; Command Queue</h2>
+        <h2>IDE Pickup Queue</h2>
         <div id="pickups-body"></div>
       </section>
     </div>
@@ -163,29 +188,138 @@
     }
     function setBanner(msg) { document.getElementById('action-status').textContent = msg; }
 
+    // Resolves to the response, or null when the action was rejected or not confirmed.
     async function postAction(path, body) {
       setBanner('Submitting ' + path + '...');
-      const res = await fetch(path, {
+      const send = payload => fetch(path, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      let res = await send(body);
+      let data = await res.json();
+      if (res.status === 409 && data.code === 'confirmation_required') {
+        const info = data.confirmation;
+        if (!confirm(info.title + '\n\n' + info.details.join('\n'))) {
+          setBanner('Cancelled: ' + info.phrase);
+          return null;
+        }
+        res = await send({...body, confirm: info.phrase});
+        data = await res.json();
+      }
       if (!res.ok) {
         setBanner('Error: ' + (data.error || res.statusText));
-        return;
+        await refreshAll();
+        return null;
       }
-      setBanner('Applied: ' + path + ' (' + ((data.command || {}).command_id || 'ok') + ')');
+      const commandId = (data.command || {}).command_id;
       await refreshAll();
+      const receipt = latestReceipts.find(r => r.command_id === commandId);
+      setBanner(receipt ? receiptHeadline(receipt) : 'Request accepted: ' + path);
       return data;
     }
 
-    function doSteer() {
-      postAction('/api/steer', {issue: intVal('ctl-issue'), run_id: val('ctl-run') || null, note: val('ctl-note')});
+    let latestReceipts = [];
+    let selected = null;
+
+    function receiptHeadline(r) {
+      const labels = {
+        pending: 'Request accepted, pending coordinator acknowledgement',
+        acknowledged: 'Acknowledged by ' + (r.acknowledged_by || 'unknown'),
+        deferred: 'Deferred by ' + (r.acknowledged_by || 'unknown'),
+        completed: 'Completed by the console',
+        failed: 'Failed: ' + (r.failure_reason || 'no reason was recorded'),
+      };
+      return r.command + ' · ' + r.scope + ' — ' + (labels[r.state] || r.state);
     }
-    function doHandover() {
-      postAction('/api/handover', {issue: intVal('ctl-issue'), run_id: val('ctl-run') || null, to: val('ctl-target')});
+
+    function renderReceipts(elementId, receipts) {
+      const rows = (receipts || []).map(r =>
+        '<tr><td>' + esc(r.command) + '<br><small>' + esc(r.command_id) + '</small></td><td>' + esc(r.scope) + '</td>' +
+        '<td>' + esc(r.accepted_at) + '<br><small>' + esc(r.actor) + ' via ' + esc(r.transport) + '</small></td>' +
+        '<td><span class="pill ' + esc(r.state) + '">' + esc(r.state) + '</span>' +
+        (r.acknowledged_at ? '<br><small>' + esc(r.acknowledged_at) + ' · ' + esc(r.acknowledged_by) + '</small>' : '') +
+        (r.failure_reason ? '<br><strong>' + esc(r.failure_reason) + '</strong>' : '') + '</td>' +
+        '<td>' + esc(r.observed || 'not observed') + '</td></tr>').join('');
+      document.getElementById(elementId).innerHTML = rows
+        ? '<div class="table-scroll"><table><thead><tr><th>Command</th><th>Scope</th><th>Request accepted</th><th>Acknowledgement</th><th>Observed outcome</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<p class="meta">No commands yet.</p>';
     }
+
+    async function refreshReceipts() {
+      const res = await fetch('/api/receipts?limit=25');
+      latestReceipts = (await res.json()).receipts || [];
+      renderReceipts('receipts-body', latestReceipts);
+    }
+
+    function selectedScope() {
+      return selected.type === 'issue' ? {issue: parseInt(selected.id, 10)} : {run_id: selected.id};
+    }
+
+    async function refreshDetail() {
+      const card = document.getElementById('detail-card');
+      if (!selected) { card.hidden = true; return; }
+      const wanted = selected;
+      const res = await fetch('/api/detail?' + (wanted.type === 'issue' ? 'issue=' : 'run=') + encodeURIComponent(wanted.id));
+      const detail = await res.json();
+      // A slower response for an earlier selection must not relabel the controls.
+      if (selected !== wanted) return;
+      card.hidden = false;
+      if (!res.ok) {
+        document.getElementById('detail-summary').textContent = 'Error: ' + (detail.error || res.statusText);
+        return;
+      }
+      const work = detail.work || {};
+      document.getElementById('detail-title').textContent = 'Work detail: ' + detail.scope;
+      document.getElementById('detail-scope').textContent = 'Scope: ' + detail.scope;
+      const facts = wanted.type === 'issue'
+        ? [['Agent', work.agent_name], ['Model', work.model], ['Branch', work.branch], ['Worktree', work.worktree], ['Lease', work.lease_state]]
+        : [['Status', work.status], ['Candidate', work.candidate]];
+      const pause = detail.pause
+        ? 'Paused by scope ' + detail.pause.scope_key + ' (' + detail.pause.reason + ')' + (detail.pause_is_own_scope ? '' : ' — resuming this scope does not lift it')
+        : 'Not paused';
+      document.getElementById('detail-summary').innerHTML =
+        '<p>' + facts.map(([label, value]) => esc(label) + ': <strong>' + esc(value || 'unknown') + '</strong>').join(' · ') + '</p>' +
+        '<p>' + esc(pause) + (detail.pin ? ' · pinned to ' + esc(detail.pin.provider) : '') + '</p>' +
+        (detail.pending_steering || []).map(n => '<p>Pending note: ' + esc(n.note) + '</p>').join('');
+      const checkpoint = detail.checkpoint;
+      document.getElementById('detail-checkpoint').innerHTML = checkpoint
+        ? '<p>Checkpoint <strong>' + esc(checkpoint.handover_id) + '</strong> · ' + esc(checkpoint.created_at) + ' · ' + esc(checkpoint.branch) +
+          ' @ <code>' + esc(String(checkpoint.head_sha || '').slice(0, 12)) + '</code> · ' + esc(checkpoint.dispatch_status) +
+          (checkpoint.wip_committed ? ' · work in progress committed' : '') + '</p>'
+        : '<p>No handover checkpoint is stored for this scope.</p>';
+      const destinations = document.getElementById('detail-destination');
+      const chosen = destinations.value;
+      destinations.innerHTML = '<option value="">Select destination</option>' + (detail.destinations || []).map(d =>
+        '<option value="' + esc(d.name) + '">' + esc(d.name) + ' (' + esc(d.quota_pool) + ', ledger ' + esc(String(d.ledger_status).toLowerCase()) + ')</option>').join('');
+      destinations.value = chosen;
+      renderReceipts('detail-receipts', detail.receipts);
+    }
+
+    function openDetail(type, id) {
+      selected = {type, id: String(id)};
+      document.getElementById('detail-note').value = '';
+      document.getElementById('detail-destination').value = '';
+      refreshDetail().then(() => document.getElementById('detail-card').scrollIntoView({block: 'nearest'}));
+    }
+
+    document.addEventListener('click', ev => {
+      const button = ev.target.closest && ev.target.closest('[data-detail-type]');
+      if (button) openDetail(button.dataset.detailType, button.dataset.detailId);
+    });
+    document.getElementById('detail-pause').onclick = () => postAction('/api/pause', selectedScope());
+    document.getElementById('detail-resume').onclick = () => postAction('/api/resume', selectedScope());
+    document.getElementById('detail-steer').onclick = async () => {
+      if (await postAction('/api/steer', {...selectedScope(), note: val('detail-note')})) {
+        document.getElementById('detail-note').value = '';
+      }
+    };
+    document.getElementById('detail-handover').onclick = () => {
+      const to = val('detail-destination');
+      if (!to) { setBanner('Choose a handover destination.'); return; }
+      postAction('/api/handover', {...selectedScope(), to});
+    };
+
     function doTakeover() {
       postAction('/api/takeover', {issue: intVal('ctl-issue'), run_id: val('ctl-run') || null});
     }
@@ -306,7 +440,7 @@
       let html = '<table><thead><tr><th>Issue</th><th>Agent / Model</th><th>Context / Heartbeat</th><th>Handovers</th><th>Flags</th></tr></thead><tbody>';
       for (const item of items) {
         html += '<tr id="issue-' + esc(item.issue) + '">' +
-          '<td>#' + esc(item.issue) + (item.pr ? ' (PR #' + esc(item.pr) + ')' : '') + '</td>' +
+          '<td><button type="button" data-detail-type="issue" data-detail-id="' + esc(item.issue) + '">#' + esc(item.issue) + '</button>' + (item.pr ? ' (PR #' + esc(item.pr) + ')' : '') + '</td>' +
           '<td>' + esc(item.agent_name || '-') + ' / ' + esc(item.model || '-') + ' (' + esc(item.transport || '-') + ')</td>' +
           '<td>' + esc(item.context_pct ?? '-') + '% | <span class="pill ' + esc(item.lease_state || '') + '">' + esc(item.lease_state || 'none') + '</span> (' + esc(item.heartbeat_age_seconds ?? '-') + 's)</td>' +
           '<td>' + esc(item.handover_count) + ' (esc: ' + esc(item.escalation_count) + ')</td>' +
@@ -319,7 +453,7 @@
       if (runs.length) {
         html += '<h3 style="margin:12px 0 6px;font-size:0.9rem;">Durable / T3 Runs</h3><table><thead><tr><th>Run ID</th><th>Status</th><th>Candidate</th><th>Reserved vs Correlated Tokens</th></tr></thead><tbody>';
         for (const r of runs) {
-          html += '<tr><td>' + esc(r.run_id.slice(0, 12)) + '</td><td><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
+          html += '<tr><td><button type="button" data-detail-type="run" data-detail-id="' + esc(r.run_id) + '">' + esc(r.run_id.slice(0, 12)) + '</button></td><td><span class="pill ' + esc(r.status) + '">' + esc(r.status) + '</span></td>' +
             '<td><code>' + esc((r.candidate || '').slice(0, 10)) + '</code></td>' +
             '<td>' + esc(r.reserved_tokens) + ' reserved / ' + esc(r.correlated_tokens) + ' correlated</td></tr>';
         }
@@ -334,10 +468,9 @@
           '<button type="button" onclick=\'copyPickup(' + JSON.stringify(p.brief) + ')\'>Copy Brief</button></div>';
       }
       if (!(data.pickups || []).length) phtml = '<div class="meta">No pending IDE pickup briefs.</div>';
-      phtml += '<h3 style="margin:12px 0 6px;font-size:0.85rem;">Recent Operator Commands</h3><pre>' +
-        esc(JSON.stringify((data.recent_commands || []).slice(0, 10), null, 2)) + '</pre>';
       pickupsEl.innerHTML = phtml;
       openLinkedPool();
+      await Promise.all([refreshReceipts(), refreshDetail()]);
     }
 
     async function checkProvider(all = false) {
@@ -369,7 +502,14 @@
         if (lines.length > 80) lines.shift();
         logEl.textContent = lines.join('\n');
       });
-      es.addEventListener('status', () => { /* keepalive */ });
+      let lastReceiptCheck = 0;
+      es.addEventListener('status', () => {
+        // Acknowledgements arrive later, from the coordinator: poll while any is pending.
+        if (latestReceipts.some(r => r.state === 'pending') && Date.now() - lastReceiptCheck > 5000) {
+          lastReceiptCheck = Date.now();
+          Promise.all([refreshReceipts(), refreshDetail()]);
+        }
+      });
     }
 
     refreshAll();

@@ -186,11 +186,12 @@ class ConsoleWebTests(unittest.TestCase):
             ("/api/pause", {"issue": 550}),
             ("/api/steer", {"issue": 550, "note": "Keep decimal strings"}),
             ("/api/handover", {"issue": 550, "to": "codex"}),
-            ("/api/set-budget", {"provider": "copilot-deepseek", "usd": "35.00"}),
+            ("/api/set-budget", {"provider": "copilot-deepseek", "usd": "35.00",
+                                 "confirm": "set copilot budget to 35.00"}),
             ("/api/set-gate", {"tier": "critical", "require_approval": True}),
-            ("/api/approve", {"issue": 550}),
+            ("/api/approve", {"issue": 550, "confirm": "approve issue #550"}),
             ("/api/resume", {"issue": 550}),
-            ("/api/kill", {"run_id": self.env.run_id}),
+            ("/api/kill", {"run_id": self.env.run_id, "confirm": f"kill run {self.env.run_id}"}),
         ):
             status, _, resp = self._request(path, method="POST", body=json.dumps(body).encode("utf-8"), headers=headers)
             self.assertEqual(status, 200, f"{path} returned {resp!r}")
@@ -199,6 +200,48 @@ class ConsoleWebTests(unittest.TestCase):
         status, _, cmds_raw = self._request("/api/commands?limit=20")
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(cmds_raw)["count"], 8)
+
+    def _post(self, path: str, body: dict) -> tuple[int, dict]:
+        headers = {"Content-Type": "application/json", "Origin": self.base_url, "Sec-Fetch-Site": "same-origin"}
+        status, _, raw = self._request(path, method="POST", body=json.dumps(body).encode("utf-8"), headers=headers)
+        return status, json.loads(raw)
+
+    def _command_count(self) -> int:
+        return json.loads(self._request("/api/commands?limit=50")[2])["count"]
+
+    def test_interrupting_actions_require_a_confirmation_that_names_the_target(self) -> None:
+        for path, body, phrase in (
+            ("/api/kill", {"issue": 550}, "kill issue #550"),
+            ("/api/takeover", {"issue": 550}, "takeover issue #550"),
+            ("/api/takeover", {"issue": 550, "release_claim": True}, "takeover issue #550 releasing its claim"),
+            ("/api/set-budget", {"usd": "40"}, "set copilot budget to 40.00"),
+            ("/api/approve", {"run_id": self.env.run_id}, f"approve run {self.env.run_id}"),
+        ):
+            for attempt in (body, {**body, "confirm": True}, {**body, "confirm": "kill issue #551"}):
+                status, reply = self._post(path, attempt)
+                self.assertEqual((status, reply["code"]), (409, "confirmation_required"), f"{path} {attempt}")
+                self.assertEqual(reply["confirmation"]["phrase"], phrase)
+        self.assertEqual(self._command_count(), 0)
+
+    def test_confirmation_describes_the_interrupted_work_and_budget_change(self) -> None:
+        details = " ".join(self._post("/api/kill", {"issue": 550})[1]["confirmation"]["details"])
+        self.assertIn("ses_550", details)
+        self.assertIn("feature/issue-550", details)
+        budget = self._post("/api/set-budget", {"usd": "40"})[1]["confirmation"]["details"]
+        self.assertEqual(budget, ["Current paid overflow cap: $25.00", "New cap: $40.00"])
+
+    def test_confirmed_takeover_runs_and_leaves_a_receipt(self) -> None:
+        status, reply = self._post("/api/takeover", {"issue": 550, "confirm": "takeover issue #550"})
+        self.assertEqual(status, 200, reply)
+        receipts = json.loads(self._request("/api/receipts")[2])["receipts"]
+        self.assertEqual((receipts[0]["command"], receipts[0]["state"]), ("takeover", "pending"))
+
+    def test_detail_route_scopes_to_one_issue_or_run(self) -> None:
+        status, _, raw = self._request("/api/detail?issue=550")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(raw)["scope"], "issue #550")
+        self.assertEqual(self._request("/api/detail")[0], 400)
+        self.assertEqual(self._request("/api/detail?run=missing")[0], 400)
 
 
 if __name__ == "__main__":

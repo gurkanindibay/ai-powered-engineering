@@ -50,6 +50,8 @@ GET_ROUTES = (
     "/healthz",
     "/api/status",
     "/api/overview",
+    "/api/detail",
+    "/api/receipts",
     "/api/review-service",
     "/api/health",
     "/api/board",
@@ -76,6 +78,16 @@ POST_ROUTES = (
     "/api/provider-check",
     "/api/review-service/activate",
 )
+
+
+# These interrupt work or change spending authority: the request must carry a
+# `confirm` phrase that names the action and target.
+CONFIRMED_ROUTES = {
+    "/api/kill": "kill",
+    "/api/takeover": "takeover",
+    "/api/set-budget": "set_budget",
+    "/api/approve": "approve",
+}
 
 
 class ConsoleWebError(Exception):
@@ -306,6 +318,13 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                 run_id = (query.get("run") or [None])[0]
                 lines = _optional_int_param((query.get("lines") or ["100"])[0], "lines") or 100
                 self._send_json(200, service.tail(issue=issue, run_id=run_id, lines=lines))
+            elif path == "/api/detail":
+                issue = _optional_int_param((query.get("issue") or [None])[0], "issue")
+                run_id = (query.get("run") or [None])[0]
+                self._send_json(200, service.work_detail(issue=issue, run_id=run_id))
+            elif path == "/api/receipts":
+                limit = _optional_int_param((query.get("limit") or ["25"])[0], "limit") or 25
+                self._send_json(200, {"receipts": service.command_receipts(limit=limit)})
             elif path == "/api/pickups":
                 pickups = service.list_pickups()
                 self._send_json(200, {"count": len(pickups), "pickups": pickups})
@@ -363,6 +382,16 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
         def _handle_post(self, path: str) -> None:
             payload = self._read_json_body()
             actor = str(payload.get("actor") or "web-operator")
+            action = CONFIRMED_ROUTES.get(path)
+            if action:
+                confirmation = service.confirmation_for(action, payload)
+                if payload.get("confirm") != confirmation["phrase"]:
+                    self._send_json(409, {
+                        "error": f"Confirm this action: {confirmation['phrase']}",
+                        "code": "confirmation_required",
+                        "confirmation": confirmation,
+                    })
+                    return
             if path == "/api/dispatch":
                 res = service.dispatch_task(
                     task=str(payload.get("task") or ""),
