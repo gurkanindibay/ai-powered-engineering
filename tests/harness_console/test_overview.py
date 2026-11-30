@@ -111,6 +111,18 @@ class QuotaOverviewTests(OverviewTestCase):
         self.assertTrue(providers["copilot"]["paid_overflow"])
         self.assertFalse(providers["claude"]["paid_overflow"])
 
+    def test_evidence_is_ordered_by_time_not_by_timestamp_text(self) -> None:
+        # As text the "+03:00" stamp sorts later, but it is two hours earlier.
+        self.snapshot_quota("codex", "HEALTHY", observed_at="2000-01-01T10:00:00Z")
+        self.probe_cache("codex", "HEALTHY", "2000-01-01T11:00:00+03:00")
+        self.assertEqual(self.pool("codex")["evidence_type"], "manual_snapshot")
+
+    def test_escalation_without_an_issue_links_to_the_board(self) -> None:
+        board = {"items": [], "escalations": [{"reason": "no issue"}]}
+        with patch.object(self.service, "active_board", return_value=board):
+            items = self.sections()["needs_attention"]["items"]
+        self.assertEqual([i["url"] for i in items if i["kind"] == "escalation"], ["#board-body"])
+
     def test_paid_overflow_amounts_are_decimal_strings(self) -> None:
         overflow = self.sections()["provider_quota"]["deepseek_overflow"]
         self.assertEqual(overflow["budget_usd"], "25.00")

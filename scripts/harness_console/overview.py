@@ -26,16 +26,26 @@ AVAILABILITY = frozenset({"HEALTHY", "THROTTLED", "EXHAUSTED", "UNAVAILABLE"})
 PAID_PRIORITY = 2
 
 
-def _age_seconds(stamp: Any) -> int | None:
+def _parse_stamp(stamp: Any) -> datetime | None:
     if not stamp:
         return None
     try:
         parsed = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
     except ValueError:
         return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _age_seconds(stamp: Any) -> int | None:
+    parsed = _parse_stamp(stamp)
+    if parsed is None:
+        return None
     return max(0, int((datetime.now(timezone.utc) - parsed).total_seconds()))
+
+
+def _instant(stamp: Any) -> datetime:
+    """Order timestamps by time: writers differ in offset and precision."""
+    return _parse_stamp(stamp) or datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _is_stale(stamp: Any) -> bool:
@@ -155,8 +165,12 @@ class CockpitOverviewMixin:
                 items.append(_attention("paused_work", f"Issue #{item.get('issue')} is paused",
                                         "Review the pause and resume when ready", anchor))
         for escalation in board.get("escalations", []):
-            items.append(_attention("escalation", f"Escalation for issue #{escalation.get('issue', '?')}",
-                                    "Resolve the escalation", f"issue-{escalation.get('issue')}"))
+            number = escalation.get("issue")
+            # Without an issue there is no board row to open, so link to the board itself.
+            items.append(_attention(
+                "escalation", f"Escalation for issue #{number}" if number else "Escalation without an issue",
+                "Resolve the escalation", f"issue-{number}" if number else "board-body",
+            ))
         partial = [f"{label} unavailable: {section['error']}" for label, section in
                    (("quota", quota), ("review dispatch", review)) if section.get("error")]
         return {"source": "local harness state", "observed_at": observed,
@@ -218,7 +232,7 @@ class CockpitOverviewMixin:
             else:
                 pool = name
             current = newest.get(pool)
-            if current is None or str(record.get("observed_at") or "") > str(current.get("observed_at") or ""):
+            if current is None or _instant(record.get("observed_at")) > _instant(current.get("observed_at")):
                 newest[pool] = record
         return newest
 
@@ -254,7 +268,7 @@ class CockpitOverviewMixin:
                 seen, source = snapshot.get("observed_at"), snapshot.get("source")
             else:
                 evidence, seen, source = "ledger_estimate", observed, "usage window"
-        elif usable_snapshot and (probe is None or str(usable_snapshot.get("observed_at")) >= str(probe.get("observed_at") or "")):
+        elif usable_snapshot and (probe is None or _instant(usable_snapshot.get("observed_at")) >= _instant(probe.get("observed_at"))):
             status = _availability(usable_snapshot.get("status"))
             evidence = _snapshot_evidence_type(usable_snapshot.get("source"))
             seen, source = usable_snapshot.get("observed_at"), usable_snapshot.get("source")
