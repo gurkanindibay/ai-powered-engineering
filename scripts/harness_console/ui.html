@@ -304,7 +304,7 @@
       await refreshAll();
       const receipt = latestReceipts.find(r => r.command_id === commandId);
       const accepted = receipt ? receiptHeadline(receipt) : 'Request accepted: ' + path;
-      setBanner(coordinatorDown && !path.startsWith('/api/services') ? accepted + ' ' + COORDINATOR_WAIT : accepted);
+      setBanner(coordinatorDown && COORDINATOR_COMMANDS.has(path) ? accepted + ' ' + COORDINATOR_WAIT : accepted);
       return data;
     }
 
@@ -549,6 +549,11 @@
 
 
     const COORDINATOR_WAIT = 'The coordinator is not running; this request will wait until it starts.';
+    // Only these commands are consumed by the coordinator; kill and takeover are executed by the console itself.
+    const COORDINATOR_COMMANDS = new Set([
+      '/api/pause', '/api/resume', '/api/steer', '/api/handover', '/api/approve',
+      '/api/set-gate', '/api/pin', '/api/unpin', '/api/dispatch',
+    ]);
     let coordinatorDown = false;
     function applyCoordinatorState(services) {
       coordinatorDown = ((services.coordinator || {}).status || 'unknown') !== 'running';
