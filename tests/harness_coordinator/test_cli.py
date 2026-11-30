@@ -324,6 +324,12 @@ class CliTests(unittest.TestCase):
             _, out, _ = call(arguments)
         self.assertEqual([x["lease"]["session"] for x in json.loads(out)["recover"]["provider_quota"]
                           if x["action"] == "escalate" and x["lease"]["session"] == "ses_t3"], [])
+        health_file.write_text(json.dumps({"status": "EXHAUSTED", "providers": {
+            "claude": {"status": "EXHAUSTED", "reset_at": "2026-12-01T00:00:00Z"}}}))
+        with mock.patch.object(handover, "capture", side_effect=AssertionError("must not capture")):
+            _, out, _ = call(arguments)
+        self.assertEqual([x["lease"]["session"] for x in json.loads(out)["recover"]["provider_quota"]
+                          if x["action"] == "escalate" and x["lease"]["session"] == "ses_t3"], ["ses_t3"])
         self.assertTrue(all(not json.loads(p.read_text()).get("handed_over")
                             for p in (self.state / "sessions").glob("*.json")))
 

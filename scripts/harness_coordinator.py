@@ -515,12 +515,17 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
     attempt is never captured here, because ``task_cancel`` of the child must come first.
     """
     store = leases.LeaseStore(sessions_root)
+    store.prune_handed_over()
     actions: list[dict] = []
     for item in coordinator.exhausted_leases(store.all(), health):
         lease, provider = item["lease"], item["provider"]
         entry: dict[str, Any] = {"kind": "provider_quota", "provider": provider,
                                  "status": item["status"], "lease": lease.to_dict()}
-        key = f"quota-{lease.harness}-{lease.session}"
+        # reset_at is the stable quota-cycle identifier. Some providers don't expose
+        # one; in that case dedupe remains session-scoped because polling timestamps
+        # would create a new escalation on every coordinator pass.
+        cycle = item.get("reset_at") or "no-reset-at"
+        key = f"quota-{lease.harness}-{lease.session}-{leases.slug(str(cycle))}"
         if coordinator.is_parked(local, key):  # already escalated; do not repeat every pass
             continue
         worktree = Path(lease.worktree) if lease.worktree else None
@@ -562,7 +567,8 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
                     role=lease.role or "developer", excluded_providers=[provider],
                     root=local / "handovers"))
             store.mark_handed_over(lease, result["envelope"]["handover_id"])
-            entry.update(action="captured", captured=str(result["path"]))
+            stopped = store.terminate_verified_cli_worker(lease)
+            entry.update(action="captured", captured=str(result["path"]), worker_signalled=stopped)
         except Exception as exc:  # preserve the worktree and the lease; report instead
             detail = (f"{lease.harness}/{lease.session} runs on {provider} ({item['status']}) but capture "
                       f"failed: {exc}. The worktree is preserved as-is.")
