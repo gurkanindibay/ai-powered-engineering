@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from copy import deepcopy
 from decimal import Decimal
 import json
+import logging
 from pathlib import Path
 import re
 import sqlite3
@@ -13,11 +15,13 @@ from typing import Any
 from scripts.engineering_harness import leases, routing
 from scripts.engineering_harness.contracts import redact
 from scripts.token_tracker.ledger import TokenLedger
+from scripts.token_tracker.probe import DEFAULT_PROBE_TTL_SECONDS
 from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
 
 from .store import ConsoleError, utc_now_iso
 
 SCHEMA_VERSION = 1
+LOGGER = logging.getLogger(__name__)
 _PICKUP_ISSUE_RE = re.compile(r"^#\s*Handover pickup:\s*issue\s*#(\d+)", re.MULTILINE)
 _HO_ISSUE_RE = re.compile(r"^ho-(\d+)-(\d+)")
 
@@ -69,8 +73,7 @@ class ConsoleQueryMixin:
     def provider_health(self) -> dict[str, Any]:
         """Compute Track B provider health, T3 instance coverage, and DeepSeek USD budget."""
         cfg = self._quota_config()
-        ledger_available = self.ledger_db.is_file()
-        if ledger_available:
+        if self.ledger_db.is_file():
             ledger = TokenLedger(db_path=self.ledger_db, quota_config=cfg)
             try:
                 health = ledger.get_health()
@@ -78,12 +81,6 @@ class ConsoleQueryMixin:
                 ledger.close()
         else:
             health = self._empty_health(cfg)
-            for info in health.get("providers", {}).values():
-                info["status"] = "UNKNOWN"
-                info["utilization_pct"] = None
-                info["reset_at"] = None
-                info["evidence_type"] = "none"
-                info["observed_at"] = None
 
         override = self.store.get_budget_override("copilot")
         copilot_cfg = cfg.get_quota("copilot")
@@ -94,7 +91,7 @@ class ConsoleQueryMixin:
         effective_budget = override if override is not None else default_budget
 
         copilot_info = health.get("providers", {}).get("copilot")
-        if copilot_info is not None and ledger_available:
+        if copilot_info is not None:
             api_spend = self._copilot_api_spend(cfg)
             util_dec = (
                 (api_spend / effective_budget) * Decimal("100")
@@ -124,9 +121,7 @@ class ConsoleQueryMixin:
             copilot_info["budget_override_active"] = override is not None
 
         statuses = [info.get("status", "HEALTHY") for info in health.get("providers", {}).values()]
-        if not ledger_available:
-            health["status"] = "UNKNOWN"
-        elif "EXHAUSTED" in statuses:
+        if "EXHAUSTED" in statuses:
             health["status"] = "EXHAUSTED"
         elif "THROTTLED" in statuses:
             health["status"] = "THROTTLED"
@@ -173,13 +168,6 @@ class ConsoleQueryMixin:
                 info["max_tokens"] = qcfg.get("max_tokens")
             info["has_cli_launcher"] = canon in (launchers.get("launchers") or {})
             info["t3_instances"] = [inst for inst in t3_instances if inst["canonical_provider"] == canon]
-            if ledger_available:
-                snapshot = self._latest_quota_snapshot(canon)
-                info["evidence_type"] = (snapshot or {}).get("source", "ledger_estimate")
-                info["observed_at"] = (snapshot or {}).get("observed_at") or health.get("checked_at")
-            else:
-                info["evidence_type"] = "none"
-                info["observed_at"] = None
 
         copilot = health.get("providers", {}).get("copilot", {})
         health["t3_instances"] = t3_instances
@@ -200,8 +188,6 @@ class ConsoleQueryMixin:
             "status": copilot.get("status", "HEALTHY"),
             "override_active": override is not None,
         }
-        if not ledger_available:
-            health["deepseek_overflow"].update({"status": "UNKNOWN", "spent_usd": None, "remaining_usd": None, "utilization_pct": None})
         return health
 
     def cockpit_overview(self) -> dict[str, Any]:
@@ -209,53 +195,95 @@ class ConsoleQueryMixin:
         observed = utc_now_iso()
         sections: dict[str, Any] = {}
         try:
-            board = self.active_board(include_github=False)
-            attention = []
-            for item in board.get("items", []):
-                if item.get("lease_state") in {"stale", "expired"}:
-                    attention.append({"kind": "stale_lease", "title": f"Issue #{item.get('issue')} has a stale lease", "next_action": "Inspect or recover the worker lease", "item": item})
-                if item.get("paused"):
-                    attention.append({"kind": "paused_work", "title": f"Issue #{item.get('issue')} is paused", "next_action": "Review the pause and resume when ready", "item": item})
-            for item in board.get("escalations", []):
-                attention.append({"kind": "escalation", "title": f"Escalation for issue #{item.get('issue', '?')}", "next_action": "Resolve the escalation", "item": item})
-            sections["needs_attention"] = {"source": "local harness state", "observed_at": observed, "error": None, "items": attention}
+            sections["needs_attention"] = self._attention_section(observed)
         except Exception as exc:  # independent section failures remain visible
+            LOGGER.exception("Unable to read cockpit needs-attention section")
             sections["needs_attention"] = {"source": "local harness state", "observed_at": observed, "error": str(exc)[:200], "items": []}
         try:
-            health = self.provider_health()
-            registry = read_json_safe(self.registry_path) or {}
-            models: dict[str, list[dict[str, Any]]] = {}
-            for target in registry.get("targets", []) if isinstance(registry, dict) else []:
-                if not isinstance(target, dict):
-                    continue
-                pool = routing.canonical_provider(target)
-                models.setdefault(pool, []).append({"provider": target.get("provider"), "model": target.get("model"), "tiers": target.get("tiers", []), "roles": target.get("roles", [])})
-            sections["provider_quota"] = {"source": "token ledger and configured quotas", "observed_at": health.get("checked_at", observed), "error": None, "providers": health.get("providers", {}), "models_by_pool": models, "t3_instances": health.get("t3_instances", []), "deepseek_overflow": health.get("deepseek_overflow", {})}
+            sections["provider_quota"] = self._quota_section(observed)
         except Exception as exc:
+            LOGGER.exception("Unable to read cockpit provider-quota section")
             sections["provider_quota"] = {"source": "token ledger and configured quotas", "observed_at": observed, "error": str(exc)[:200], "providers": {}}
         try:
-            state_path = self.local_root / "review_dispatch_state.json"
-            activity_path = self.local_root / "probe_activity.json"
-            dispatch_state = read_json_safe(state_path)
-            activity = read_json_safe(activity_path)
-            rounds = list((dispatch_state or {}).get("dispatches", {}).values()) if isinstance(dispatch_state, dict) else []
-            rounds.sort(key=lambda row: str(row.get("updated_at") or row.get("dispatched_at") or ""), reverse=True)
-            listener = {"state": "unknown", "reason": "No listener activity snapshot is available", "observed_at": None}
-            if isinstance(activity, dict):
-                stamp = activity.get("last_activity_at") or activity.get("updated_at")
-                active = activity.get("active")
-                age = None
-                if stamp:
-                    try:
-                        age = max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))).total_seconds())
-                    except ValueError:
-                        pass
-                dormant = active is False or (age is not None and age > 1800)
-                listener = {"state": "dormant" if dormant else "ready", "reason": activity.get("reason") or ("Inactivity timeout" if dormant else "Recent activity"), "observed_at": stamp, "age_seconds": age}
-            sections["review_dispatch"] = {"source": str(state_path), "observed_at": observed, "error": None, "listener": listener, "rounds": rounds}
+            sections["review_dispatch"] = self._review_section(observed)
         except Exception as exc:
-            sections["review_dispatch"] = {"source": "review dispatch state", "observed_at": observed, "error": str(exc)[:200], "listener": {"state": "unknown"}, "rounds": []}
+            LOGGER.exception("Unable to read cockpit review-dispatch section")
+            sections["review_dispatch"] = {"source": "local review-dispatch state", "observed_at": observed, "error": str(exc)[:200], "listener": {"state": "unknown"}, "rounds": []}
         return {"schema_version": 1, "checked_at": observed, "sections": sections}
+
+    def _attention_section(self, observed: str) -> dict[str, Any]:
+        board = self.active_board(include_github=False)
+        items = []
+        for item in board.get("items", []):
+            issue_url = f"/?issue={item.get('issue')}"
+            if item.get("lease_state") in {"stale", "expired"}:
+                items.append({"kind": "stale_lease", "title": f"Issue #{item.get('issue')} has a stale lease", "next_action": "Inspect or recover the worker lease", "url": issue_url, "item": item})
+            if item.get("paused"):
+                items.append({"kind": "paused_work", "title": f"Issue #{item.get('issue')} is paused", "next_action": "Review the pause and resume when ready", "url": issue_url, "item": item})
+        for item in board.get("escalations", []):
+            items.append({"kind": "escalation", "title": f"Escalation for issue #{item.get('issue', '?')}", "next_action": "Resolve the escalation", "url": f"/?issue={item.get('issue')}", "item": item})
+        return {"source": "local harness state", "observed_at": observed, "error": None, "items": items}
+
+    def _quota_section(self, observed: str) -> dict[str, Any]:
+        health = deepcopy(self.provider_health())
+        cfg = self._quota_config()
+        registry = read_json_safe(self.registry_path) or {}
+        models: dict[str, list[dict[str, Any]]] = {}
+        providers = health.setdefault("providers", {})
+        for target in registry.get("targets", []) if isinstance(registry, dict) else []:
+            if not isinstance(target, dict):
+                continue
+            pool = routing.canonical_provider(target)
+            models.setdefault(pool, []).append({"provider": target.get("provider"), "model": target.get("model"), "tiers": target.get("tiers", []), "roles": target.get("roles", [])})
+            providers.setdefault(pool, {"status": "UNKNOWN", "reset_at": None, "utilization_pct": None, "burn": {}, "quota_type": cfg.get_quota(pool).get("type", "unknown")})
+        ledger_available = self.ledger_db.is_file()
+        cache = read_json_safe(self.local_root / "probe_cache.json")
+        cached = cache.get("providers", {}) if isinstance(cache, dict) else {}
+        for name, info in providers.items():
+            snapshot = self._latest_quota_snapshot(name) if ledger_available else None
+            probe = cached.get(name) if isinstance(cached, dict) else None
+            info["evidence_type"] = (snapshot or {}).get("source") or ("cached_probe" if probe else ("ledger_estimate" if ledger_available else "none"))
+            info["observed_at"] = (snapshot or {}).get("observed_at") or (probe or {}).get("observed_at") or health.get("checked_at")
+            info["stale"] = False
+            source_expiry = (snapshot or {}).get("expires_at")
+            if source_expiry:
+                try:
+                    info["stale"] = datetime.now(timezone.utc) >= datetime.fromisoformat(str(source_expiry).replace("Z", "+00:00"))
+                except ValueError:
+                    info["stale"] = True
+            elif probe and probe.get("observed_at"):
+                try:
+                    age = datetime.now(timezone.utc) - datetime.fromisoformat(str(probe["observed_at"]).replace("Z", "+00:00"))
+                    info["stale"] = age.total_seconds() > DEFAULT_PROBE_TTL_SECONDS
+                except ValueError:
+                    info["stale"] = True
+            if not ledger_available:
+                info.update({"status": "UNKNOWN", "utilization_pct": None, "reset_at": None})
+        deepseek = health.get("deepseek_overflow", {})
+        if not ledger_available:
+            deepseek.update({"status": "UNKNOWN", "spent_usd": None, "remaining_usd": None, "utilization_pct": None})
+        return {"source": "token ledger and configured quotas", "observed_at": health.get("checked_at", observed), "error": None, "providers": providers, "models_by_pool": models, "t3_instances": health.get("t3_instances", []), "deepseek_overflow": deepseek}
+
+    def _review_section(self, observed: str) -> dict[str, Any]:
+        state_path = self.local_root / "review_dispatch_state.json"
+        activity_path = self.local_root / "probe_activity.json"
+        dispatch_state = read_json_safe(state_path)
+        activity = read_json_safe(activity_path)
+        rounds = list((dispatch_state or {}).get("dispatches", {}).values()) if isinstance(dispatch_state, dict) else []
+        rounds.sort(key=lambda row: str(row.get("dispatched_at") or ""), reverse=True)
+        listener = {"state": "unknown", "reason": "No listener activity snapshot is available", "observed_at": None}
+        if isinstance(activity, dict):
+            stamp = activity.get("last_activity_at") or activity.get("updated_at")
+            active = activity.get("active")
+            age = None
+            if stamp:
+                try:
+                    age = max(0, (datetime.now(timezone.utc) - datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))).total_seconds())
+                except ValueError:
+                    pass
+            dormant = active is False or (age is not None and age > 1800)
+            listener = {"state": "dormant" if dormant else "ready", "reason": activity.get("reason") or ("Inactivity timeout" if dormant else "Recent activity"), "observed_at": stamp, "age_seconds": age}
+        return {"source": "local review-dispatch state", "observed_at": observed, "error": None, "listener": listener, "rounds": rounds}
 
     def _empty_health(self, cfg: QuotaConfig) -> dict[str, Any]:
         providers: dict[str, Any] = {}
