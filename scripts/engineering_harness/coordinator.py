@@ -564,10 +564,17 @@ def is_parked(root: Path | str, handover_id: str, *, now: datetime | None = None
         resume = record.get("resume_after")
         if not resume:
             return True
-        until = datetime.fromisoformat(resume)
+        until = _as_utc(datetime.fromisoformat(resume))
     except (OSError, ValueError, AttributeError):
         return False
-    return (now or datetime.now(timezone.utc)) < until
+    return _as_utc(now or datetime.now(timezone.utc)) < until
+
+
+def _as_utc(moment: datetime) -> datetime:
+    """Compare-safe form: a naive datetime is taken to be UTC, an aware one is converted."""
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(timezone.utc)
 
 
 def _capture_failure(options: DispatchOptions, decision: Decision, envelope: dict, reason: str) -> dict:

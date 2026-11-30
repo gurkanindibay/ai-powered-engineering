@@ -280,7 +280,7 @@ def execute(signal: coordinator.Signal, envelope: dict, path: Path | None,
                     "now held by a session that never ran. Re-run with a working transport, or release "
                     f"it: `python3 scripts/issue_claim.py release {signal.issue} --harness "
                     f"{identity['harness']} --session {identity['session']}"
-                    + (f" --pr {signal.pr}" if signal.pr else "") + "`.")
+                    + (f" --pr {signal.pr}" if signal.pr else "") + "`." + RETRY_SENTENCE)
                 escalation = coordinator.escalation(coordinator.DISPATCH_FAILED, detail,
                                                     issue=signal.issue, pr=signal.pr,
                                                     handover_id=envelope["handover_id"])
@@ -386,6 +386,10 @@ def _ack_console_commands(local: Path, *, dry_run: bool) -> list[dict]:
     return acked
 
 
+# Operators re-arm a terminal failed/invalid item by deleting its parked record.
+RETRY_SENTENCE = " To retry after fixing it, delete `.agents/local/coordinator/parked/<id>.json`."
+
+
 def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: Path,
                    registry: dict, launchers: dict, health: dict,
                    catalog: dict | None) -> tuple[dict, int]:
@@ -401,10 +405,10 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
     if envelope is None or errors:
         escalation = coordinator.escalation(
             coordinator.INVALID_CHECKPOINT,
-            f"{item.get('handover_id')} failed envelope validation: {'; '.join(errors)}")
+            f"{item.get('handover_id')} failed envelope validation: {'; '.join(errors)}."
+            + RETRY_SENTENCE)
         if not args.dry_run:
             coordinator.write_escalation(local, escalation, key=str(item.get("handover_id")))
-        if not args.dry_run:
             coordinator.record_parked(local, str(item.get("handover_id")), "invalid_checkpoint")
         return {"envelope": item.get("handover_id"), "status": "invalid_checkpoint",
                 "escalation": escalation}, 1
@@ -413,10 +417,9 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
         escalation = coordinator.escalation(
             coordinator.INVALID_CHECKPOINT,
             f"{envelope['handover_id']} records no outgoing session, so the claim cannot be "
-            "transferred safely; a human or the outgoing session must supply it.")
+            "transferred safely; a human or the outgoing session must supply it." + RETRY_SENTENCE)
         if not args.dry_run:
             coordinator.write_escalation(local, escalation, key=envelope["handover_id"])
-        if not args.dry_run:
             coordinator.record_parked(local, envelope["handover_id"], "invalid_checkpoint")
         return {"envelope": envelope["handover_id"], "status": "invalid_checkpoint",
                 "escalation": escalation}, 1

@@ -340,6 +340,18 @@ class RecoveryTests(unittest.TestCase):
         coordinator.record_parked(self.local, "ho-549-001", "failed", now=moment())
         self.assertEqual(coordinator.pending_handovers(handovers, self.local, now=after), [])
 
+    def test_is_parked_compares_naive_datetimes_as_utc(self):
+        # Naive `now` and naive `resume_after` must not raise TypeError on comparison.
+        naive_now = datetime(2026, 11, 27, 12, 0)
+        naive_resume = (naive_now + timedelta(seconds=60)).isoformat()
+        path = self.local / "coordinator" / "parked" / f"{coordinator.slug('ho-549-001')}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"handover_id": "ho-549-001", "status": "parked",
+                                    "resume_after": naive_resume}))
+        self.assertTrue(coordinator.is_parked(self.local, "ho-549-001", now=naive_now))
+        self.assertFalse(coordinator.is_parked(self.local, "ho-549-001",
+                                               now=naive_now + timedelta(seconds=61)))
+
     def test_dirty_expired_session_is_captured_and_its_worktree_preserved(self):
         worktree = git_repo(self.root / "worktree")
         (worktree / "app.py").write_text("VALUE = 2\n")
