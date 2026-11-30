@@ -466,45 +466,45 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                               ),
                             ),
                           ),
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-    
-                          // Optional Message Request Section
-                          Material(
-                            type: MaterialType.transparency,
-                            child: CheckboxListTile(
-                              value: sendMessage,
-                              activeColor: AppColors.accentCyan,
-                              onChanged: (val) {
-                                setDialogState(() {
-                                  sendMessage = val ?? false;
-                                });
-                              },
-                              controlAffinity: ListTileControlAffinity.leading,
-                              contentPadding: EdgeInsets.zero,
-                              dense: true,
-                              title: Text(
-                                'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
-                                style: TextStyle(
-                                  color: AppColors.textPrimary(dialogCtx),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+
+                      // Optional Message Request Section
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          value: sendMessage,
+                          activeColor: AppColors.accentCyan,
+                          onChanged: (val) {
+                            setDialogState(() {
+                              sendMessage = val ?? false;
+                            });
+                          },
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            'Ev Sahibine Bilgilendirme Mesajı Gönder (Opsiyonel)',
+                            style: TextStyle(
+                              color: AppColors.textPrimary(dialogCtx),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          if (sendMessage) ...[
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: messageController,
-                              maxLines: 3,
-                              style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
-                              decoration: InputDecoration(
-                              hintText: 'Ev sahibine iletilecek mesaj metnini düzenleyebilirsiniz...',
-                              filled: true,
-                              fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(
+                        ),
+                      ),
+                      if (sendMessage) ...[
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: messageController,
+                          maxLines: 3,
+                          style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
+                          decoration: InputDecoration(
+                            hintText: 'Ev sahibine iletilecek mesaj metnini düzenleyebilirsiniz...',
+                            filled: true,
+                            fillColor: isDark ? AppColors.lightTextPrimary : const Color(0xFFF8FAFC),
+                            border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide(color: AppColors.border(dialogCtx)),
                             ),
