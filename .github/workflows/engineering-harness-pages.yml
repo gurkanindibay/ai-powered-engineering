@@ -10,9 +10,12 @@ permissions:
   contents: read
   actions: read
 
+# Shared with SitePulse CI on master so that only one run writes the Pages archive at a time.
+# `queue: max` lets every publish wait its turn instead of being replaced while pending.
 concurrency:
   group: sitepulse-ci-refs/heads/master
   cancel-in-progress: false
+  queue: max
 
 jobs:
   publish-harness:
