@@ -514,6 +514,8 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
         entry: dict[str, Any] = {"kind": "provider_quota", "provider": provider,
                                  "status": item["status"], "lease": lease.to_dict()}
         key = f"quota-{lease.harness}-{lease.session}"
+        if coordinator.is_parked(local, key):  # already escalated; do not repeat every pass
+            continue
         worktree = Path(lease.worktree) if lease.worktree else None
         if coordinator.is_t3_lease(lease):
             detail = (f"T3 attempt {lease.harness}/{lease.session} runs on {provider} "
@@ -523,6 +525,7 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
             entry.update(action="escalate", escalation=record)
             if not dry_run:
                 coordinator.write_escalation(local, record, key=key)
+                coordinator.record_parked(local, key, "quota_escalated", retry=False)
             actions.append(entry)
             continue
         if worktree is None or not worktree.is_dir():
@@ -532,6 +535,7 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
             entry.update(action="escalate", escalation=record)
             if not dry_run:
                 coordinator.write_escalation(local, record, key=key)
+                coordinator.record_parked(local, key, "quota_escalated", retry=False)
             actions.append(entry)
             continue
         if dry_run:
@@ -559,6 +563,7 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
                                             issue=lease.issue, pr=lease.pr)
             entry.update(action="escalate", escalation=record)
             coordinator.write_escalation(local, record, key=key)
+            coordinator.record_parked(local, key, "capture_failed", retry=True)  # retried later
         actions.append(entry)
     return actions
 

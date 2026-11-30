@@ -319,6 +319,11 @@ class CliTests(unittest.TestCase):
         self.assertEqual([a["action"] for a in actions if a["lease"]["session"] == "ses_t3"], ["escalate"])
         t3 = [a for a in actions if a["lease"]["session"] == "ses_t3"][0]
         self.assertIn("task_cancel", t3["escalation"]["detail"])
+        # The T3 escalation is one-shot: the next pass neither repeats it nor fails the exit code.
+        with mock.patch.object(handover, "capture", side_effect=AssertionError("must not capture")):
+            _, out, _ = call(arguments)
+        self.assertEqual([x["lease"]["session"] for x in json.loads(out)["recover"]["provider_quota"]
+                          if x["action"] == "escalate" and x["lease"]["session"] == "ses_t3"], [])
         self.assertTrue(all(not json.loads(p.read_text()).get("handed_over")
                             for p in (self.state / "sessions").glob("*.json")))
 
