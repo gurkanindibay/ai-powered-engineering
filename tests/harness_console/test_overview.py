@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+from pathlib import Path
 from typing import Any
 import unittest
 from unittest.mock import patch
 
 from scripts import review_dispatcher
 from scripts.harness_console import review_snapshot
-from scripts.harness_console.overview import waiting_on
+from scripts.harness_console.overview import exhaustion_text, waiting_on
 from scripts.pr_review_queue import GhError
 from scripts.token_tracker.ledger import TokenLedger
 from tests.harness_console.fixtures import SyntheticHarnessEnv
@@ -93,6 +94,45 @@ class QuotaOverviewTests(OverviewTestCase):
             self.assertIn("exhausted", target["reason"])
         blockers = [i for i in sections["needs_attention"]["items"] if i["kind"] == "exhausted_quota"]
         self.assertEqual([i["url"] for i in blockers], ["#pool-codex"])
+
+    def test_probe_exhaustion_shows_the_provider_reported_reset(self):
+        reset = iso(timedelta(hours=68, minutes=50))
+        self.probe_cache("codex", "EXHAUSTED", iso(), reset_at=reset)
+        codex = self.pool("codex")
+        self.assertEqual((codex["reset_at"], codex["reset_source"]), (reset, "provider_reported"))
+        item = [i for i in self.sections()["needs_attention"]["items"] if i["kind"] == "exhausted_quota"][0]
+        self.assertIn(f"Exhausted until {reset} (in 2d 20h)", item["detail"])
+        self.assertNotIn("estimated", item["detail"])
+        self.assertEqual(item["exhaustion"]["reset_at"], reset)
+
+    def test_unknown_reset_says_so_with_the_last_check_time(self):
+        seen = iso()
+        self.probe_cache("codex", "EXHAUSTED", seen)
+        item = [i for i in self.sections()["needs_attention"]["items"] if i["kind"] == "exhausted_quota"][0]
+        self.assertIn(f"Reset time unknown; last checked {seen}", item["detail"])
+
+    def test_estimated_reset_is_labelled(self):
+        self.assertIn("(estimated)", exhaustion_text(
+            {"reset_at": iso(timedelta(hours=2, minutes=1)), "reset_source": "estimated"}, iso()))
+
+    def test_episodes_record_when_exhaustion_starts_and_actually_ends(self):
+        self.probe_cache("codex", "EXHAUSTED", iso(), reset_at=iso(timedelta(hours=3)))
+        quota = self.sections()["provider_quota"]
+        self.assertTrue(quota["providers"]["codex"]["exhausted_since"])
+        self.assertEqual([(e["provider"], e["ended_at"]) for e in quota["exhaustion_episodes"]], [("codex", None)])
+        self.probe_cache("codex", "HEALTHY", iso())
+        quota = self.sections()["provider_quota"]
+        episode = quota["exhaustion_episodes"][0]
+        self.assertIsNotNone(episode["ended_at"])
+        self.assertIsNotNone(episode["expected_end"])
+        self.assertNotIn("exhausted_since", quota["providers"]["codex"])
+
+    def test_page_renders_the_exhaustion_text(self):
+        html = (Path(__file__).resolve().parents[2] / "scripts/harness_console/ui.html").read_text(encoding="utf-8")
+        for fragment in ("'Exhausted until '", "Reset time unknown; last checked ", "' (estimated)'",
+                         "' Exhausted since '", "Recent exhaustion episodes", "Actual end"):
+            self.assertIn(fragment, html)
+        self.assertIn("title = exhaustedNotes", html)
 
     def test_restriction_past_its_reset_is_not_current_evidence(self) -> None:
         self.snapshot_quota("codex", "EXHAUSTED", reset_at=iso(timedelta(hours=-1)))

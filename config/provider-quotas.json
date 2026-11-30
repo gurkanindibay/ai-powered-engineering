@@ -82,6 +82,8 @@
       "type": "rolling_window",
       "window_hours": 168,
       "max_tokens": 15000000,
+      "count_cache_read_tokens": false,
+      "_comment": "max_tokens is a synthetic local budget, not a published Antigravity/Gemini limit; the authoritative signal is the provider-reported quota error. Cache reads are re-served context (about 95% of the logged volume) and are not counted against it.",
       "warning_threshold_pct": "85.00",
       "exhaustion_threshold_pct": "100.00"
     },

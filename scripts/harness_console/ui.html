@@ -470,10 +470,32 @@
       return Math.floor(seconds / 86400) + ' d';
     }
 
+    function localTime(stamp) {
+      const d = new Date(stamp);
+      return isNaN(d) ? String(stamp) : d.toLocaleString();
+    }
+    function inDuration(stamp) {
+      const minutes = Math.max(Math.floor((new Date(stamp) - Date.now()) / 60000), 0);
+      const days = Math.floor(minutes / 1440), hours = Math.floor((minutes % 1440) / 60), mins = minutes % 60;
+      if (days) return days + 'd ' + hours + 'h';
+      return hours ? hours + 'h ' + mins + 'm' : mins + 'm';
+    }
+    // When an exhausted pool recovers: provider-reported, estimated from the usage window, or unknown.
+    function exhaustionLine(info) {
+      const since = info.exhausted_since ? ' Exhausted since ' + localTime(info.exhausted_since) + '.' : '';
+      if (info.reset_at) {
+        return 'Exhausted until ' + localTime(info.reset_at) + ' (in ' + inDuration(info.reset_at) + ')' +
+          (info.reset_source === 'estimated' ? ' (estimated)' : '') + '.' + since;
+      }
+      return 'Reset time unknown; last checked ' + (info.observed_at ? localTime(info.observed_at) : 'never') + '.' + since;
+    }
+
     function renderAttention(attention) {
       document.getElementById('attention-body').innerHTML =
         ((attention.items || []).map(i =>
           '<p><a href="' + esc(i.url) + '"><strong>' + esc(i.title) + '</strong></a> — ' + esc(i.next_action) +
+          (i.exhaustion ? '<br><small class="exhaustion-line">' + esc(exhaustionLine(i.exhaustion)) + '</small>'
+            : (i.detail ? '<br><small>' + esc(i.detail) + '</small>' : '')) +
           '</p>').join('')
           || '<p>Nothing needs attention: no blocked quota, failed reviews, stale leases or paused work were found.</p>') + sourceLine(attention);
     }
@@ -532,8 +554,8 @@
         esc(info.evidence_type) + ' · ' + (info.observed_at ? esc(age(info.age_seconds)) + ' ago' : 'no observation') +
         (info.stale ? ' · <strong>STALE</strong>' : '') +
         (info.utilization_pct == null ? ' · usage not measured' : ' · ' + esc(info.utilization_pct) + '% used') +
-        (info.reset_at ? ' · resets ' + esc(info.reset_at) : '') +
         (info.paid_overflow ? ' · paid overflow' : '') + ' · ' + esc(info.quota_type) + '</summary>' +
+        (info.status === 'EXHAUSTED' ? '<p class="exhaustion-line"><strong>' + esc(exhaustionLine(info)) + '</strong></p>' : '') +
         (targets ? '<ul>' + targets + '</ul>' : '<p>No routing target uses this pool.</p>') + '</details>';
     }
 
@@ -548,7 +570,14 @@
       const open = new Set([...body.querySelectorAll('details[open]')].map(d => d.id));
       const paid = quota.deepseek_overflow || {};
       const usd = v => v == null ? 'unknown' : '$' + esc(v);
+      const episodeRows = (quota.exhaustion_episodes || []).map(e =>
+        '<tr><td>' + esc(e.provider) + '</td><td>' + esc(localTime(e.started_at)) + '</td><td>' +
+        (e.expected_end ? esc(localTime(e.expected_end)) + (e.expected_end_source === 'estimated' ? ' (estimated)' : '') : 'unknown') +
+        '</td><td>' + (e.ended_at ? esc(localTime(e.ended_at)) : '<strong>still exhausted</strong>') + '</td></tr>').join('');
       body.innerHTML = Object.entries(providers).map(([name, info]) => renderPool(name, info)).join('') +
+        '<details id="exhaustion-episodes"><summary>Recent exhaustion episodes (' + (quota.exhaustion_episodes || []).length + ')</summary>' +
+        (episodeRows ? '<div class="table-scroll"><table><thead><tr><th>Provider</th><th>Started</th><th>Expected end</th><th>Actual end</th></tr></thead><tbody>' + episodeRows + '</tbody></table></div>'
+          : '<p>No exhaustion has been recorded yet.</p>') + '</details>' +
         '<p>Paid DeepSeek overflow (' + esc(paid.evidence_type || 'none') + '): estimated spend ' + usd(paid.spent_usd) +
         ' · budget ' + usd(paid.budget_usd) + ' · remaining ' + usd(paid.remaining_usd) + '</p>' + sourceLine(quota);
       open.forEach(id => { const el = document.getElementById(id); if (el) el.open = true; });
@@ -653,6 +682,9 @@
       const pill = document.getElementById('sb-state');
       pill.textContent = state[0];
       pill.className = 'pill ' + state[1];
+      const exhaustedNotes = Object.entries((sections.provider_quota || {}).providers || {})
+        .filter(([, p]) => p.status === 'EXHAUSTED').map(([name, p]) => name + ': ' + exhaustionLine(p)).join('\n');
+      document.getElementById('sb-counts').title = exhaustedNotes;
       document.getElementById('sb-counts').textContent = active + ' active, ' + waiting + ' PR(s) waiting for review, ' +
         exhausted + ' provider(s) exhausted, ' + attention + ' need attention';
       document.getElementById('header-meta').textContent = 'Last refreshed: ' + data.checked_at;

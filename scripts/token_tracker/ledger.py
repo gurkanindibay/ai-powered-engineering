@@ -119,6 +119,15 @@ class TokenLedger:
             updated_at          TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS exhaustion_episodes (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            provider            TEXT NOT NULL,
+            started_at          TEXT NOT NULL,
+            expected_end        TEXT,
+            expected_end_source TEXT,
+            ended_at            TEXT
+        );
+
         CREATE INDEX IF NOT EXISTS idx_usage_recorded ON usage_events(recorded_at);
         CREATE INDEX IF NOT EXISTS idx_usage_provider ON usage_events(provider);
         CREATE INDEX IF NOT EXISTS idx_usage_harness_attempt ON usage_events(harness_run_id, harness_attempt_id);
@@ -311,6 +320,7 @@ class TokenLedger:
 
             p_status = "HEALTHY"
             reset_at_str = None
+            reset_source = None
             if active_snapshot:
                 snap_status = active_snapshot["status"]
                 snap_reset = active_snapshot["reset_at"]
@@ -323,9 +333,11 @@ class TokenLedger:
                             if r_dt > now:
                                 p_status = snap_status
                                 reset_at_str = snap_reset
+                                reset_source = "provider_reported"
                         except Exception:
                             p_status = snap_status
                             reset_at_str = snap_reset
+                            reset_source = "provider_reported"
                     else:
                         p_status = snap_status
 
@@ -349,6 +361,10 @@ class TokenLedger:
                 row["total_input"] + row["total_output"] +
                 row["total_cache_read"] + row["total_cache_write"]
             )
+            # Tokens counted against a rolling-window limit. Cache reads are
+            # re-served context, not fresh consumption, so a provider can opt out.
+            counts_cache_reads = quota_cfg.get("count_cache_read_tokens", True)
+            quota_tokens = total_tokens if counts_cache_reads else total_tokens - row["total_cache_read"]
 
             # Sum monetary cost as Decimal strings
             cost_rows = self.db.execute(
@@ -362,7 +378,7 @@ class TokenLedger:
             utilization_pct = None
             if quota_cfg.get("type") == "rolling_window":
                 max_tokens = quota_cfg.get("max_tokens", 10000000)
-                util_dec = (Decimal(total_tokens) / Decimal(max_tokens)) * Decimal("100")
+                util_dec = (Decimal(quota_tokens) / Decimal(max_tokens)) * Decimal("100")
                 utilization_pct = decimal_str(util_dec, places=2)
                 warn_pct = money(quota_cfg.get("warning_threshold_pct", "85.00"))
                 exh_pct = money(quota_cfg.get("exhaustion_threshold_pct", "100.00"))
@@ -372,6 +388,11 @@ class TokenLedger:
                         p_status = "EXHAUSTED"
                     elif util_dec >= warn_pct:
                         p_status = "THROTTLED"
+
+                if p_status == "EXHAUSTED" and reset_at_str is None:
+                    estimate = self._estimate_rolling_reset(p, quota_cfg, now)
+                    if estimate:
+                        reset_at_str, reset_source = estimate, "estimated"
 
             elif quota_cfg.get("type") == "monetary_budget":
                 budget_usd = money(quota_cfg.get("budget_usd", "25.00"))
@@ -407,6 +428,7 @@ class TokenLedger:
                 "window_hours": window_hours,
                 "utilization_pct": utilization_pct,
                 "reset_at": reset_at_str,
+                "reset_source": reset_source if reset_at_str else None,
                 "burn": {
                     "input_tokens": row["total_input"],
                     "output_tokens": row["total_output"],
@@ -424,6 +446,94 @@ class TokenLedger:
             "checked_at": now.isoformat(),
             "providers": provider_results,
         }
+
+    def _estimate_rolling_reset(self, provider: str, quota_cfg: Dict[str, Any], now: datetime) -> Optional[str]:
+        """Earliest instant the trailing-window usage falls below the exhaustion limit.
+
+        Replays the window's usage events oldest first: each event leaves the
+        window `window_hours` after it was recorded. Returns None when usage
+        never drops below the limit by dropping events (limit is not positive).
+        """
+        window = timedelta(hours=quota_cfg.get("window_hours", 168))
+        max_tokens = Decimal(str(quota_cfg.get("max_tokens", 10000000)))
+        limit = max_tokens * money(quota_cfg.get("exhaustion_threshold_pct", "100.00")) / Decimal("100")
+        counts_cache_reads = quota_cfg.get("count_cache_read_tokens", True)
+        since = normalize_iso_utc((now - window).isoformat())
+        rows = self.db.execute(
+            """
+            SELECT recorded_at, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+            FROM usage_events WHERE provider=? AND recorded_at >= ? ORDER BY recorded_at ASC, id ASC
+            """,
+            (provider, since),
+        ).fetchall()
+        events = []
+        for r in rows:
+            tokens = r["input_tokens"] + r["output_tokens"] + r["cache_write_tokens"]
+            if counts_cache_reads:
+                tokens += r["cache_read_tokens"]
+            events.append((r["recorded_at"], tokens))
+        remaining = Decimal(sum(t for _, t in events))
+        for recorded_at, tokens in events:
+            if remaining < limit:
+                break
+            remaining -= tokens
+            if remaining < limit:
+                try:
+                    leaves = datetime.fromisoformat(recorded_at.replace("Z", "+00:00")) + window
+                except ValueError:
+                    return None
+                return normalize_iso_utc(leaves.isoformat())
+        return None
+
+    def observe_exhaustion(
+        self,
+        provider: str,
+        status: str,
+        expected_end: Optional[str] = None,
+        expected_end_source: Optional[str] = None,
+        observed_at: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Record an exhaustion episode when `status` transitions into or out of EXHAUSTED.
+
+        Idempotent: repeated EXHAUSTED observations only refresh the expected end of the
+        open episode; any other status closes it with `observed_at` as the actual end.
+        Returns the affected episode row, or None when nothing changed.
+        """
+        prov = provider.lower()
+        now = normalize_iso_utc(observed_at)
+        end = normalize_iso_utc(expected_end) if expected_end else None
+        with self.transaction():
+            open_row = self.db.execute(
+                "SELECT * FROM exhaustion_episodes WHERE provider=? AND ended_at IS NULL ORDER BY id DESC LIMIT 1",
+                (prov,),
+            ).fetchone()
+            if status.upper() == "EXHAUSTED":
+                if open_row is None:
+                    cur = self.db.execute(
+                        "INSERT INTO exhaustion_episodes (provider, started_at, expected_end, expected_end_source) VALUES (?, ?, ?, ?)",
+                        (prov, now, end, expected_end_source if end else None),
+                    )
+                    return dict(self.db.execute("SELECT * FROM exhaustion_episodes WHERE id=?", (cur.lastrowid,)).fetchone())
+                if end and (open_row["expected_end"] != end or open_row["expected_end_source"] != expected_end_source):
+                    self.db.execute(
+                        "UPDATE exhaustion_episodes SET expected_end=?, expected_end_source=? WHERE id=?",
+                        (end, expected_end_source, open_row["id"]),
+                    )
+                    return dict(self.db.execute("SELECT * FROM exhaustion_episodes WHERE id=?", (open_row["id"],)).fetchone())
+                return None
+            if open_row is not None:
+                self.db.execute("UPDATE exhaustion_episodes SET ended_at=? WHERE id=?", (now, open_row["id"]))
+                return dict(self.db.execute("SELECT * FROM exhaustion_episodes WHERE id=?", (open_row["id"],)).fetchone())
+            return None
+
+    def list_exhaustion_episodes(self, limit: int = 20, provider: Optional[str] = None) -> List[Dict[str, Any]]:
+        sql = "SELECT * FROM exhaustion_episodes"
+        args: Tuple[Any, ...] = ()
+        if provider:
+            sql += " WHERE provider=?"
+            args = (provider.lower(),)
+        sql += " ORDER BY id DESC LIMIT ?"
+        return [dict(r) for r in self.db.execute(sql, args + (limit,)).fetchall()]
 
     def get_report(self, by: str = "provider", since: str = "7d") -> Dict[str, Any]:
         """Aggregate usage events grouped by dimension."""
