@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../domain/validation/person_validators.dart';
 import '../../testing/test_id.dart';
 
 import 'package:flutter/foundation.dart';
@@ -18,12 +19,6 @@ import '../design_system/sp_feedback.dart';
 import '../design_system/sp_semantics.dart';
 
 enum LoginTab { quickAll, homeOwner, siteManager, saasAdmin }
-
-String? _validateLoginEmail(String? value) {
-  final email = (value ?? '').trim();
-  if (email.isEmpty) return 'E-posta adresi gerekli.';
-  return email.contains('@') ? null : 'E-posta adresi @ içermeli.';
-}
 
 String? _validateLoginPassword(String? value) =>
     (value ?? '').isEmpty ? 'Şifre alanı boş bırakılamaz.' : null;
@@ -741,7 +736,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _homeownerEmailController,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
-                  validator: _validateLoginEmail,
+                  validator: validatePersonEmail,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -1021,7 +1016,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _managerEmailController,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
-                  validator: _validateLoginEmail,
+                  validator: validatePersonEmail,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -1218,7 +1213,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _saasEmailController,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
-                  validator: _validateLoginEmail,
+                  validator: validatePersonEmail,
                   keyboardType: TextInputType.emailAddress,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -1475,7 +1470,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextFormField(
                         controller: _emailController,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
-                        validator: _validateLoginEmail,
+                        validator: validatePersonEmail,
                         keyboardType: TextInputType.emailAddress,
                         autocorrect: false,
                         enableSuggestions: false,

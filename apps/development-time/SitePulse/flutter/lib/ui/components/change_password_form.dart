@@ -123,9 +123,9 @@ class _ChangePasswordFormState extends State<ChangePasswordForm> {
       enableSuggestions: false,
       textInputAction: action,
       onFieldSubmitted: action == TextInputAction.done ? (_) => _submitting ? null : _submit() : null,
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
+      // Rebuild on every edit: that re-validates the other fields the user has
+      // touched, so the repeat-password message clears when the new one changes.
+      onChanged: (_) => setState(() => _error = null),
       decoration: InputDecoration(
         labelText: label,
         filled: true,

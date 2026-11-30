@@ -21,6 +21,24 @@ void main() {
     expect(find.text('Tekrar, yeni şifreyle aynı olmalı.'), findsOneWidget);
   });
 
+  testWidgets('correcting the new password clears the mismatch under the repeat field',
+      (tester) async {
+    final controller = DashboardController(startAuthenticated: false);
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: ChangePasswordForm(controller: controller))),
+    );
+    const mismatch = 'Tekrar, yeni şifreyle aynı olmalı.';
+
+    await tester.enterText(find.byKey(const Key('change_password_new')), 'long-password-1');
+    await tester.enterText(find.byKey(const Key('change_password_confirm')), 'long-password-2');
+    await tester.pump();
+    expect(find.text(mismatch), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('change_password_new')), 'long-password-2');
+    await tester.pump();
+    expect(find.text(mismatch), findsNothing);
+  });
+
   testWidgets('Enter submits a single-line prompt only when the text is long enough',
       (tester) async {
     String? result;
