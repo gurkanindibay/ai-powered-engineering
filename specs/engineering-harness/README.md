@@ -1,6 +1,6 @@
 # Engineering harness acceptance catalogue
 
-`catalog.json` defines the public epic and story labels. Each story points to one Gherkin feature whose stable `@HSC-xx-yy-nn` tags identify its scenarios. `evidence.json` maps each scenario to one or more required evidence records using the evidence lane, exact suite, and case ID. A `supporting` record is informative and does not count as required evidence. The two H-08 live pilot records remain `planned` until an operator-owned pilot supplies evidence.
+`catalog.json` defines the public epic and story labels. Each story points to one Gherkin feature whose stable `@HSC-xx-yy-nn` tags identify its scenarios. `evidence.json` maps each scenario to one or more required evidence records using the evidence lane, exact suite, and case ID. A `supporting` record is informative and does not count as required evidence. H-08 has required adapter evidence for the validated dispatch pipeline; its two live qualification scenarios remain `planned` until an operator-owned pilot supplies evidence.
 
 ## Add or repair a scenario mapping
 

@@ -20,6 +20,7 @@
     {"scenario": "HSC-08-01-01", "lane": "live", "suite": "operator-pilot", "case": "planned"},
     {"scenario": "HSC-08-01-01", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies", "role": "supporting"},
     {"scenario": "HSC-08-01-02", "lane": "live", "suite": "operator-pilot", "case": "planned"},
-    {"scenario": "HSC-08-01-02", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies", "role": "supporting"}
+    {"scenario": "HSC-08-01-02", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies", "role": "supporting"},
+    {"scenario": "HSC-08-01-03", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies"}
   ]
 }
