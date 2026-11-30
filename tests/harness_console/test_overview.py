@@ -130,7 +130,7 @@ class QuotaOverviewTests(OverviewTestCase):
     def test_page_renders_the_exhaustion_text(self):
         html = (Path(__file__).resolve().parents[2] / "scripts/harness_console/ui.html").read_text(encoding="utf-8")
         for fragment in ("'Exhausted until '", "Reset time unknown; last checked ", "' (estimated)'",
-                         "' Exhausted since '", "Recent exhaustion episodes", "Actual end"):
+                         "' Exhausted since '", "Recent exhaustion episodes", "End status", "unconfirmed"):
             self.assertIn(fragment, html)
         self.assertIn("title = exhaustedNotes", html)
 

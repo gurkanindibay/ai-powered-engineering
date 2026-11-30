@@ -258,6 +258,7 @@ class CockpitOverviewMixin:
         """
         ledger = TokenLedger(db_path=self.ledger_db, quota_config=self._quota_config())
         try:
+            ledger.close_stale_exhaustion_episodes(observed)
             for pool, info in providers.items():
                 if info.get("stale") or info.get("status") in {"UNKNOWN", "UNAVAILABLE"}:
                     continue
