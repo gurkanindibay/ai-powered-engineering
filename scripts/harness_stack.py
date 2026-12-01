@@ -374,7 +374,7 @@ def _default_review_cmd(repo_root: Path, args: argparse.Namespace, state_root: P
     return [
         sys.executable, str(repo_root / "scripts" / "harness_coordinator.py"),
         "review-serve", "--state-root", str(state_root), "--source", "local",
-        "--activate", "--idle-timeout", "0", "--json",
+        "--activate", "--idle-timeout", "0", "--recheck", "1", "--json",
     ]
 
 
@@ -382,6 +382,14 @@ def _stop_review_manager(manager: Any, *, timeout: float) -> dict[str, Any]:
     from scripts import review_dispatcher
 
     review_dispatcher.deactivate_review_flow(manager.local_root, reason="stack_stop")
+    # Allow one short poll for the dispatcher to finish its current pass. If
+    # it does not drain, ReviewServiceManager signals its isolated process group.
+    deadline = time.monotonic() + max(0.0, timeout)
+    while time.monotonic() < deadline:
+        current = manager.status()
+        if current.get("status") in {"stopped", "failed"}:
+            return manager.stop(timeout=timeout)
+        time.sleep(0.05)
     return manager.stop(timeout=timeout)
 
 
@@ -437,6 +445,10 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
     review_manager = _review_manager(repo_root, state_root)
     merge_service = merge_manager.status()
     merge_alive = merge_service.get("status") == "active" and _service_alive(merge_service)[0]
+    if args.service in ("all", "review_dispatcher"):
+        from scripts import review_dispatcher
+
+        review_dispatcher.activate_review_flow(state_root, reason="stack_start")
     review_service = review_manager.status()
     review_alive = review_service.get("status") in {"starting", "active"} and _service_alive(review_service)[0]
     console_alive, _ = _service_alive(existing_console)
@@ -538,11 +550,8 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
             coord_entry = dict(existing_coord) if existing_coord else None
 
         if review_alive:
-            review_entry = review_service
+            review_entry = {**review_service, "already_running": True}
         elif args.service in ("all", "review_dispatcher"):
-            from scripts import review_dispatcher
-
-            review_dispatcher.activate_review_flow(state_root, reason="stack_start")
             review_cmd = specs.review_cmd(repo_root, args, state_root) if specs.review_cmd else _default_review_cmd(repo_root, args, state_root)
             review_entry = review_manager.activate(command_override=review_cmd)
             started_review = not review_entry.get("already_running", False)

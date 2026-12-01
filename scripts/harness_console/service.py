@@ -451,8 +451,8 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
             raise ConsoleError("service action requires a known service and start, stop, or restart")
         stack_action = name == "stack"
         service_name = "all" if stack_action else name
-        if name == "stack" and action in {"stop", "restart"} and not self.services_status()["services"]["console"].get("managed"):
-            raise ConsoleError("The Console was started outside harness_stack; run the stack lifecycle from a terminal")
+        if name == "stack" and not self.services_status()["services"]["console"].get("managed"):
+            raise ConsoleError("The Console was started outside harness_stack; use the terminal to manage the full stack")
         status = self.services_status()["services"].get(name, {})
         if not stack_action and not status.get("managed"):
             raise ConsoleError(f"{name} is not tracked by harness_stack and cannot be controlled from this cockpit")

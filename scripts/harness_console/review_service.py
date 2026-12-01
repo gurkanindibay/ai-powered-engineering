@@ -141,7 +141,7 @@ class ReviewServiceManager:
             "--source", "local",
             "--activate",
             # An exited process cannot hear a later "Ready for review"; idle polling uses no model tokens.
-            "--idle-timeout", "0",
+            "--idle-timeout", "0", "--recheck", "1",
             "--json",
             "--service-state", str(self.state_path),
             "--service-lock", str(self.lock_path),
@@ -217,7 +217,7 @@ class ReviewServiceManager:
                 return current
             pid = int(current["pid"])
             try:
-                os.kill(pid, signal.SIGTERM)
+                os.killpg(pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
             deadline = time.monotonic() + max(0.0, timeout)
@@ -225,7 +225,7 @@ class ReviewServiceManager:
                 time.sleep(0.05)
             if _pid_matches(current):
                 try:
-                    os.kill(pid, signal.SIGKILL)
+                    os.killpg(pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
                 kill_deadline = time.monotonic() + 1.0
