@@ -56,10 +56,13 @@ class ParkedResumeTests(unittest.TestCase):
     def test_a_parked_handover_resumes_at_the_earliest_quota_reset(self):
         targets = coordinator.targets_from_registry(coordinator.load_registry())
         # One provider per transport, so the two resets reach the cross-transport choice.
-        by_transport = {name: next(t for t in targets if t.get("transport") == name
-                                   and coordinator.canonical_provider(t) == provider
-                                   and "developer" in t["roles"] and "medium" in t["tiers"])
-                        for name, provider in (("t3", "codex"), ("cli", "gemini"))}
+        chosen = []
+        for transport, provider in (("t3", "codex"), ("cli", "gemini")):
+            target = next((t for t in targets if t.get("transport") == transport
+                           and coordinator.canonical_provider(t) == provider
+                           and "developer" in t["roles"] and "medium" in t["tiers"]), None)
+            self.assertIsNotNone(target, f"registry has no {provider}/{transport} developer/medium target")
+            chosen.append(target)
         exhausted = health(
             codex={"status": "EXHAUSTED", "reset_at": "2026-12-03T00:00:00Z"},
             gemini={"status": "EXHAUSTED", "reset_at": "2026-12-02T00:00:00Z"})
