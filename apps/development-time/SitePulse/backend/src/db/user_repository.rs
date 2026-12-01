@@ -238,8 +238,9 @@ pub async fn upgrade_legacy_password_hashes(
 pub async fn ensure_bootstrap_admin(
     pool: &Pool,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let client = pool.get().await?;
-    let exists = client
+    let mut client = pool.get().await?;
+    let tx = super::tenant_guard::begin_platform_tx(&mut client).await?;
+    let exists = tx
         // person-scope: platform — bootstrap/startup check for the platform admin
         .query_opt("SELECT 1 FROM users WHERE role = 'SAAS_ADMIN' LIMIT 1", &[])
         .await?
@@ -252,7 +253,7 @@ pub async fn ensure_bootstrap_admin(
         .to_lowercase();
     let hash = crate::auth::hash_password_async(crate::state::bootstrap_admin_password()).await?;
     // Platform people have no site; persons are unique per site, so look up before inserting.
-    let existing = client
+    let existing = tx
         .query_opt(
             // person-scope: platform — the SaaS admin person has no site
             "SELECT id FROM persons WHERE site_id IS NULL AND lower(email) = $1 AND deleted_at IS NULL",
@@ -263,7 +264,7 @@ pub async fn ensure_bootstrap_admin(
         Some(row) => row.get(0),
         None => {
             super::person_repository::insert_platform_person(
-                &client,
+                &tx,
                 "SaaS Platform Admin",
                 &email,
                 "SAAS_ADMIN",
@@ -271,14 +272,14 @@ pub async fn ensure_bootstrap_admin(
             .await?
         }
     };
-    client
-        .execute(
-            // person-scope: platform — bootstrap platform admin
-            "INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
+    tx.execute(
+        // person-scope: platform — bootstrap platform admin
+        "INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
              VALUES (NULL, $1, $2, $3, 'SAAS_ADMIN', TRUE)",
-            &[&person_id, &email, &hash],
-        )
-        .await?;
+        &[&person_id, &email, &hash],
+    )
+    .await?;
+    tx.commit().await?;
     warn!("Created bootstrap SaaS administrator {}", email);
     Ok(())
 }

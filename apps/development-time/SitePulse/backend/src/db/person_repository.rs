@@ -119,7 +119,7 @@ pub async fn insert_site_person<'a>(
 
 /// Inserts a platform person without a tenant site.
 pub async fn insert_platform_person(
-    client: &deadpool_postgres::Client,
+    client: &impl deadpool_postgres::GenericClient,
     full_name: &str,
     email: &str,
     person_type: &str,
