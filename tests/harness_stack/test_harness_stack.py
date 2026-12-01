@@ -101,6 +101,12 @@ class HarnessStackTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertFalse(json.loads(out)["ok"])
 
+    def test_default_pr_merge_service_starts_in_dry_run_mode(self) -> None:
+        args = argparse.Namespace(interval=60)
+        command = stack._default_pr_merge_cmd(self.repo_root, args)
+        self.assertIn("serve", command)
+        self.assertNotIn("--apply", command)
+
     def test_full_lifecycle_up_status_logs_down(self) -> None:
         port = _free_port()
         common = ["--state-root", str(self.state_root), "--repo", str(self.repo_root), "--json"]

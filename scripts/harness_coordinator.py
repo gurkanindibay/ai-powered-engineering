@@ -689,9 +689,10 @@ def cmd_serve(args: argparse.Namespace) -> int:
         completed += 1
         if not args.once and not args.dry_run:
             merge_status = merge_service.status()
-            if merge_status.get("status") in {"starting", "active"}:
-                pass
-            elif merge_status.get("reason") not in {"stopped from Cockpit", "stopped"}:
+            if (
+                merge_status.get("status") not in {"starting", "active"}
+                and merge_status.get("reason") not in {"stopped by operator", "stopped"}
+            ):
                 merge_service.start()
         health = load_health(args)
         report = {"counts": {}}

@@ -359,7 +359,7 @@ def _default_coordinator_cmd(repo_root: Path, args: argparse.Namespace, state_ro
 
 def _default_pr_merge_cmd(repo_root: Path, args: argparse.Namespace) -> list[str]:
     return [sys.executable, str(repo_root / "scripts" / "pr_merge_coordinator.py"),
-            "serve", "--apply", "--interval", str(args.interval)]
+            "serve", "--interval", str(args.interval)]
 
 
 def _pr_merge_manager(repo_root: Path, state_root: Path) -> Any:

@@ -63,6 +63,25 @@ class ConsoleServiceTests(unittest.TestCase):
         manager.stop.assert_called_once()
         manager.restart.assert_called_once()
 
+    def test_pr_merge_service_defaults_to_dry_run_and_records_operator_stop_reason(self) -> None:
+        from unittest.mock import Mock
+
+        manager = self.service.pr_merge_service
+        with patch.object(manager, "status", return_value={"status": "stopped"}), patch(
+            "scripts.harness_console.pr_merge_service.subprocess.Popen", return_value=Mock(pid=4242)
+        ) as popen, patch("scripts.harness_console.pr_merge_service._pid_start_ticks", return_value="42"):
+            manager.start()
+        self.assertNotIn("--apply", popen.call_args.args[0])
+
+        state = {"status": "active", "pid": 4242}
+        with patch.object(manager, "status", return_value=state), patch(
+            "scripts.harness_console.pr_merge_service._pid_matches", side_effect=[True, False, False]
+        ), patch("scripts.harness_console.pr_merge_service.os.kill"), patch(
+            "scripts.harness_console.pr_merge_service.time.monotonic", side_effect=[0.0, 6.0]
+        ), patch("scripts.harness_console.pr_merge_service.time.sleep"):
+            result = manager.stop()
+        self.assertEqual((result["status"], result["reason"]), ("stopped", "stopped by operator"))
+
     def test_unmanaged_console_gets_a_restart_hint(self) -> None:
         with patch("scripts.harness_stack.run_status", return_value=self._stack_status({"alive": False})):
             console = self.service.services_status()["services"]["console"]

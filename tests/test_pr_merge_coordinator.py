@@ -9,13 +9,16 @@ import pr_merge_coordinator as coordinator  # noqa: E402
 
 class MergeEligibilityTests(unittest.TestCase):
     def setUp(self):
+        approver_env = patch.dict("os.environ", {"PR_MERGE_COORDINATOR_APPROVER_LOGINS": "local-reviewer-agent[bot]"})
+        approver_env.start()
+        self.addCleanup(approver_env.stop)
         self.pr = {
             "state": "OPEN", "isDraft": False, "headRefOid": "abc123",
             "labels": [{"name": "claim:codex/session"}], "mergeable": "MERGEABLE",
             "reviewDecision": "APPROVED",
             "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}],
         }
-        self.reviews = [{"user": {"login": "reviewer"}, "state": "APPROVED",
+        self.reviews = [{"user": {"login": "local-reviewer-agent[bot]"}, "state": "APPROVED",
                          "commit_id": "abc123", "submitted_at": "2026-01-01T00:00:00Z"}]
 
     def test_eligible_pr_requires_claim_current_head_approval_and_green_checks(self):
@@ -37,9 +40,15 @@ class MergeEligibilityTests(unittest.TestCase):
         self.assertEqual(coordinator.eligible(self.pr, self.reviews), (False, "checks are not all green"))
 
     def test_later_request_changes_supersedes_approval_by_same_reviewer(self):
-        self.reviews.append({"user": {"login": "reviewer"}, "state": "CHANGES_REQUESTED",
+        self.reviews.append({"user": {"login": "local-reviewer-agent[bot]"}, "state": "CHANGES_REQUESTED",
                              "commit_id": "abc123", "submitted_at": "2026-01-02T00:00:00Z"})
         self.assertEqual(coordinator.eligible(self.pr, self.reviews), (False, "no approval for current head"))
+
+    def test_only_configured_reviewer_approvals_qualify(self):
+        self.reviews[0]["user"]["login"] = "untrusted-collaborator"
+        self.assertEqual(coordinator.eligible(self.pr, self.reviews), (False, "no approval for current head"))
+        with patch.dict("os.environ", {"PR_MERGE_COORDINATOR_APPROVER_LOGINS": "untrusted-collaborator"}):
+            self.assertEqual(coordinator.eligible(self.pr, self.reviews), (True, "ready"))
 
     def test_apply_requires_runtime_confirmation_and_per_pr_allowlist(self):
         import json
@@ -68,7 +77,9 @@ class MergeEligibilityTests(unittest.TestCase):
         }):
             result = coordinator.process_pr(7, runner, apply=True)
         self.assertEqual(result["status"], "merge_requested")
-        self.assertTrue(any(call[:2] == ["pr", "merge"] for call in calls))
+        merge_call = next(call for call in calls if call[:2] == ["pr", "merge"])
+        self.assertIn("--match-head-commit", merge_call)
+        self.assertEqual(merge_call[merge_call.index("--match-head-commit") + 1], self.pr["headRefOid"])
 
         calls.clear()
         with patch.dict("os.environ", {
@@ -86,6 +97,28 @@ class MergeEligibilityTests(unittest.TestCase):
         self.assertEqual(result["status"], "skipped")
         self.assertIn("allowlist", result["reason"])
         self.assertFalse(any(call[:2] == ["pr", "merge"] for call in calls))
+
+    def test_failure_for_one_pr_does_not_stop_other_prs(self):
+        import json
+
+        viewed = []
+
+        def runner(args):
+            if args[:2] == ["pr", "list"]:
+                return '[{"number": 7}, {"number": 8}]'
+            if args[:2] == ["pr", "view"]:
+                number = int(args[2])
+                viewed.append(number)
+                if number == 7:
+                    raise coordinator.MergeCoordinatorError("transient query failure")
+                return json.dumps(self.pr)
+            if args[0] == "api":
+                return "\n".join(json.dumps(review) for review in self.reviews)
+            return ""
+
+        results = coordinator.run_once(runner)
+        self.assertEqual([item["status"] for item in results], ["error", "would_merge"])
+        self.assertEqual(viewed, [7, 8])
 
 
 if __name__ == "__main__":

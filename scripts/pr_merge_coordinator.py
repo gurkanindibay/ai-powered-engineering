@@ -16,6 +16,7 @@ import time
 from typing import Any, Callable
 
 Runner = Callable[[list[str]], str]
+DEFAULT_APPROVER_LOGINS = {"local-reviewer-agent[bot]"}
 
 
 class MergeCoordinatorError(RuntimeError):
@@ -45,10 +46,15 @@ def ci_passed(rollup: list[dict[str, Any]] | None) -> bool:
 
 
 def has_current_approval(reviews: list[dict[str, Any]], head: str) -> bool:
+    configured = os.environ.get("PR_MERGE_COORDINATOR_APPROVER_LOGINS")
+    allowed_logins = (
+        {item.strip().lower() for item in configured.split(",") if item.strip()}
+        if configured is not None else DEFAULT_APPROVER_LOGINS
+    )
     latest: dict[str, dict[str, Any]] = {}
     for review in reviews:
-        login = str((review.get("user") or {}).get("login") or "")
-        if not login or review.get("state") == "PENDING":
+        login = str((review.get("user") or {}).get("login") or "").lower()
+        if login not in allowed_logins or review.get("state") == "PENDING":
             continue
         current = latest.get(login)
         if current is None or str(review.get("submitted_at") or "") >= str(current.get("submitted_at") or ""):
@@ -101,7 +107,10 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
     if str(number) not in allowed_numbers:
         return {"number": number, "status": "skipped", "reason": "PR is not in the explicit merge allowlist"}
     # GitHub rechecks branch protection and mergeability atomically at merge time.
-    run(["pr", "merge", str(number), "--squash", "--delete-branch"])
+    run([
+        "pr", "merge", str(number), "--squash", "--delete-branch",
+        "--match-head-commit", str(pr["headRefOid"]),
+    ])
     return {"number": number, "status": "merge_requested", "head": pr["headRefOid"]}
 
 
@@ -111,7 +120,13 @@ def run_once(run: Runner, *, number: int | None = None, apply: bool = False) -> 
         numbers = [int(item["number"]) for item in prs]
     else:
         numbers = [number]
-    return [process_pr(item, run, apply=apply) for item in numbers]
+    results: list[dict[str, Any]] = []
+    for item in numbers:
+        try:
+            results.append(process_pr(item, run, apply=apply))
+        except (MergeCoordinatorError, json.JSONDecodeError, KeyError, ValueError) as exc:
+            results.append({"number": item, "status": "error", "reason": str(exc)[:400]})
+    return results
 
 
 def main(argv: list[str] | None = None, run: Runner = gh) -> int:

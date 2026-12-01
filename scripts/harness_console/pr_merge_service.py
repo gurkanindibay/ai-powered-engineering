@@ -38,7 +38,7 @@ class PrMergeServiceManager:
         self.local_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         command = command_override or [
             sys.executable, str(self.repo_root / "scripts" / "pr_merge_coordinator.py"),
-            "serve", "--apply", "--interval", "60",
+            "serve", "--interval", "60",
         ]
         with self.log_path.open("ab") as log:
             os.chmod(self.log_path, 0o600)
@@ -63,7 +63,7 @@ class PrMergeServiceManager:
             state.update({"status": "active", "reason": "process did not stop before timeout"})
             _write_json(self.state_path, state)
             return state
-        state.update({"status": "stopped", "reason": "stopped from Cockpit", "stopped_at": utc_now_iso()})
+        state.update({"status": "stopped", "reason": "stopped by operator", "stopped_at": utc_now_iso()})
         _write_json(self.state_path, state)
         return state
 
