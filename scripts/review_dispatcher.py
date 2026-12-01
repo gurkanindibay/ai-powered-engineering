@@ -48,6 +48,7 @@ from scripts.engineering_harness import routing, t3  # noqa: E402
 from scripts.harness_console import review_snapshot  # noqa: E402
 from scripts.token_tracker.probe import (  # noqa: E402
     DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
+    INACTIVE_TIMEOUT_REASON,
     DEFAULT_PROBE_TTL_SECONDS,
     ProbeRunner,
     apply_probe_results,
@@ -628,7 +629,7 @@ def _extend_idle_window(local_root: Path) -> None:
     # Token-expiration detection shares this activity file, so re-arming wakes it too.
     activity_path = default_activity_path(local_root)
     current = read_probe_activity(activity_path)
-    if current and current.get("active") is False and current.get("reason") != "inactive_timeout":
+    if current and current.get("active") is False and current.get("reason") != INACTIVE_TIMEOUT_REASON:
         return
     touch_probe_activity(activity_path, active=True, reason="review_dispatched")
 
@@ -743,7 +744,7 @@ def review_service_should_stop(window: dict[str, Any], *, idle_timeout_seconds: 
     Explicit operator deactivation still stops that listener.
     """
     return bool(window.get("dormant")) and not (
-        idle_timeout_seconds <= 0 and window.get("reason") == "inactive_timeout"
+        idle_timeout_seconds <= 0 and window.get("reason") == INACTIVE_TIMEOUT_REASON
     )
 
 
@@ -752,7 +753,7 @@ def _refresh_persistent_review_activity(
 ) -> None:
     """Re-arm shared probe activity after its own idle timeout expires."""
     if (idle_timeout_seconds <= 0 and window.get("dormant")
-            and window.get("reason") == "inactive_timeout"):
+            and window.get("reason") == INACTIVE_TIMEOUT_REASON):
         touch_probe_activity(activity_path, active=True, reason="review_listener")
 
 

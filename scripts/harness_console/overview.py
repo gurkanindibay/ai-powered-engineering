@@ -13,7 +13,11 @@ from typing import Any
 
 from scripts.engineering_harness import routing
 from scripts.token_tracker.ledger import TokenLedger
-from scripts.token_tracker.probe import CACHE_FRESHNESS_SECONDS, DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS
+from scripts.token_tracker.probe import (
+    CACHE_FRESHNESS_SECONDS,
+    DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
+    INACTIVE_TIMEOUT_REASON,
+)
 from scripts.token_tracker.quotas import decimal_str
 
 from . import review_snapshot
@@ -461,8 +465,8 @@ class CockpitOverviewMixin:
         age = _age_seconds(stamp)
         idle_expired = timeout > 0 and age is not None and age >= timeout
         dormant = activity.get("active") is False or idle_expired
-        cause = activity.get("reason") if activity.get("active") is False else "inactive_timeout"
-        expired = "the idle timeout passed without review activity" if cause == "inactive_timeout" else "review detection was deactivated"
+        cause = activity.get("reason") if activity.get("active") is False else INACTIVE_TIMEOUT_REASON
+        expired = "the idle timeout passed without review activity" if cause == INACTIVE_TIMEOUT_REASON else "review detection was deactivated"
         dormant_view = ("dormant", cause or "deactivated",
                         f"The listener is dormant because {expired} (idle timeout {timeout}s). Activate it to resume.")
         status = service.get("status")
