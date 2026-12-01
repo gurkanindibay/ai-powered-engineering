@@ -21,4 +21,4 @@ python3 scripts/harness_console.py harness stop --json
 python3 scripts/harness_console.py harness restart --json
 ```
 
-Only run a lifecycle action when the user requests it. Report errors without retrying a start, stop, or restart automatically.
+Only run a lifecycle action when the user requests it, or during post-merge cleanup after a PR changing the harness is merged (see [.agents/rules/pr-author-followup.md](../../rules/pr-author-followup.md): fast-forward the harness checkout if clean on `master`, and restart only when the stack is `running` or `degraded`). Report errors without retrying a start, stop, or restart automatically.
