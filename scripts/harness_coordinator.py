@@ -675,6 +675,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     local = local_root(args.state_root)
     repo = Path(args.repo).resolve()
+    from scripts.harness_console.pr_merge_service import PrMergeServiceManager
+
+    merge_service = PrMergeServiceManager(local, repo)
     catalog = load_catalog(args)
     registry = coordinator.load_registry(Path(args.registry))
     launchers = coordinator.load_launchers(Path(args.launchers))
@@ -684,6 +687,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
     escalated = 0
     while True:
         completed += 1
+        if not args.once and not args.dry_run:
+            merge_status = merge_service.status()
+            if merge_status.get("status") in {"starting", "active"}:
+                pass
+            elif merge_status.get("reason") not in {"stopped from Cockpit", "stopped"}:
+                merge_service.start()
         health = load_health(args)
         report = {"counts": {}}
         if not args.no_recover:

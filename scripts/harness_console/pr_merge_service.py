@@ -31,13 +31,15 @@ class PrMergeServiceManager:
         state["managed"] = True
         return state
 
-    def start(self) -> dict[str, Any]:
+    def start(self, command_override: list[str] | None = None) -> dict[str, Any]:
         current = self.status()
         if current.get("status") in {"starting", "active"} and _pid_matches(current):
             return {**current, "already_running": True}
         self.local_root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        command = [sys.executable, str(self.repo_root / "scripts" / "pr_merge_coordinator.py"),
-                   "serve", "--apply", "--interval", "60"]
+        command = command_override or [
+            sys.executable, str(self.repo_root / "scripts" / "pr_merge_coordinator.py"),
+            "serve", "--apply", "--interval", "60",
+        ]
         with self.log_path.open("ab") as log:
             os.chmod(self.log_path, 0o600)
             proc = subprocess.Popen(command, cwd=self.repo_root, stdin=subprocess.DEVNULL,
