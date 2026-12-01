@@ -446,20 +446,15 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
 
     def service_lifecycle_action(self, *, name: str, action: str) -> dict[str, Any]:
         """Schedule a validated lifecycle action for one harness service."""
-        allowed_names = {"console", "coordinator", "review_dispatcher", "pr_merge_coordinator"}
+        allowed_names = {"stack", "console", "coordinator", "review_dispatcher", "pr_merge_coordinator"}
         if name not in allowed_names or action not in {"start", "stop", "restart"}:
             raise ConsoleError("service action requires a known service and start, stop, or restart")
-        if name == "review_dispatcher":
-            return self._review_lifecycle_action(action)
-        if name == "pr_merge_coordinator":
-            result = (
-                self.pr_merge_service.start() if action == "start"
-                else self.pr_merge_service.stop() if action == "stop"
-                else self.pr_merge_service.restart()
-            )
-            return {"ok": True, "service": name, "action": action, **result}
-        status = self.services_status()["services"][name]
-        if not status.get("managed"):
+        stack_action = name == "stack"
+        service_name = "all" if stack_action else name
+        if name == "stack" and not self.services_status()["services"]["console"].get("managed"):
+            raise ConsoleError("The Console was started outside harness_stack; use the terminal to manage the full stack")
+        status = self.services_status()["services"].get(name, {})
+        if not stack_action and not status.get("managed"):
             raise ConsoleError(f"{name} is not tracked by harness_stack and cannot be controlled from this cockpit")
 
         command = {"start": "up", "stop": "down", "restart": "restart"}[action]
@@ -467,14 +462,14 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
             sys.executable,
             str(self.repo_root / "scripts" / "harness_stack.py"),
             command,
-            "--service", name,
+            "--service", service_name,
             "--state-root", str(self.local_root),
             "--repo", str(self.repo_root),
             "--json",
         ]
         if action == "start":
             argv.append("--no-ingest")
-        log_path = self.local_root / "logs" / f"service-{name}-{action}.log"
+        log_path = self.local_root / "logs" / f"service-{service_name}-{action}.log"
 
         def launch() -> None:
             try:
@@ -494,36 +489,31 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
                 LOGGER.exception("Could not schedule %s service %s", name, action)
 
         # Give the HTTP response time to reach the browser before stopping or restarting Console.
-        delay = 3.0 if name == "console" and action in {"stop", "restart"} else 0.75
+        delay = 3.0 if (stack_action or name == "console") and action in {"stop", "restart"} else 0.75
         timer = threading.Timer(delay, launch)
         timer.daemon = True
         timer.start()
         return {"ok": True, "service": name, "action": action, "status": "scheduled", "log": str(log_path)}
 
-    def _review_lifecycle_action(self, action: str) -> dict[str, Any]:
-        from scripts import review_dispatcher
+    def _start_review_dispatcher(self) -> dict[str, Any]:
+        """Start the review worker through the shared harness stack supervisor."""
+        from scripts import harness_stack
 
-        if action == "stop":
-            state = review_dispatcher.deactivate_review_flow(self.local_root, reason="cockpit_stop")
-            return {"ok": True, "service": "review_dispatcher", "action": action, "status": "stopping", "detection": state}
-
-        if action == "start":
-            return self.activate_review_service(actor="web-operator", transport="web")
-
-        def restart_after_graceful_stop() -> None:
-            review_dispatcher.deactivate_review_flow(self.local_root, reason="cockpit_restart")
-            deadline = time.monotonic() + 70
-            while time.monotonic() < deadline:
-                state = self.review_service.status()
-                if state.get("status") in {"stopped", "failed"}:
-                    break
-                time.sleep(0.25)
-            if state.get("status") in {"stopped", "failed"}:
-                self.activate_review_service(actor="web-operator", transport="web")
-
-        thread = threading.Thread(target=restart_after_graceful_stop, name="review-service-restart", daemon=True)
-        thread.start()
-        return {"ok": True, "service": "review_dispatcher", "action": action, "status": "restarting"}
+        state = harness_stack._read_state(self.local_root / harness_stack.STATE_FILENAME) or {}
+        argv = [
+            "up", "--service", "review_dispatcher", "--no-ingest",
+            "--state-root", str(self.local_root), "--repo", str(self.repo_root),
+        ]
+        if state.get("host"):
+            argv.extend(("--host", str(state["host"])))
+        if state.get("port"):
+            argv.extend(("--port", str(state["port"])))
+        args = harness_stack.build_parser().parse_args(argv)
+        result = harness_stack.run_up(args)
+        service = result.get("services", {}).get("review_dispatcher")
+        if not isinstance(service, dict):
+            raise ConsoleError("Stack supervisor did not return review dispatcher status")
+        return service
 
     def activate_review_service(self, *, actor: str = "operator", transport: str = "web") -> dict[str, Any]:
         """Start or join the managed local review dispatcher, recording the action."""
@@ -532,10 +522,7 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
         outcome = "failed"
         error = None
         try:
-            from scripts import review_dispatcher
-
-            review_dispatcher.activate_review_flow(self.local_root, reason="cockpit_activate")
-            state = self.review_service.activate()
+            state = self._start_review_dispatcher()
             outcome = "already_running" if state.get("already_running") else "starting"
             result = {"ok": True, **state, "correlation_id": correlation_id}
         except Exception as exc:
@@ -570,7 +557,7 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
                 reason="cockpit_recheck",
                 activity_path=review_dispatcher.default_activity_path(self.local_root),
             )
-            service_state = self.review_service.activate()
+            service_state = self._start_review_dispatcher()
             result = {
                 "ok": True,
                 "status": "queued",

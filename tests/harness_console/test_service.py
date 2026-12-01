@@ -48,20 +48,30 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual((coordinator["status"], coordinator["reason"]), ("stopped", "not started"))
 
     def test_pr_merge_service_is_visible_and_cockpit_controls_lifecycle(self) -> None:
-        from unittest.mock import Mock
-
         status = self.service.services_status()["services"]["pr_merge_coordinator"]
         self.assertEqual(status["status"], "stopped")
-        manager = self.service.pr_merge_service
-        manager.start = Mock(return_value={"status": "active"})
-        manager.stop = Mock(return_value={"status": "stopped"})
-        manager.restart = Mock(return_value={"status": "active"})
-        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="start")["status"], "active")
-        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="stop")["status"], "stopped")
-        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="restart")["status"], "active")
-        manager.start.assert_called_once()
-        manager.stop.assert_called_once()
-        manager.restart.assert_called_once()
+        with patch("scripts.harness_console.service.threading.Timer") as timer:
+            result = self.service.service_lifecycle_action(name="pr_merge_coordinator", action="start")
+        self.assertEqual(result["status"], "scheduled")
+        timer.assert_called_once()
+
+    def test_cockpit_can_schedule_whole_stack_lifecycle(self) -> None:
+        services = {"console": {"managed": True}}
+        with patch.object(self.service, "services_status", return_value={"services": services}), patch(
+            "scripts.harness_console.service.threading.Timer"
+        ) as timer, patch("scripts.harness_console.service.subprocess.Popen") as popen:
+            result = self.service.service_lifecycle_action(name="stack", action="restart")
+            timer.call_args.args[1]()
+        self.assertEqual(result["status"], "scheduled")
+        command = popen.call_args.args[0]
+        self.assertTrue(any("harness_stack.py" in item for item in command))
+        self.assertIn("restart", command)
+        self.assertEqual(command[command.index("--service") + 1], "all")
+
+    def test_stack_start_rejects_console_started_outside_supervisor(self) -> None:
+        with patch.object(self.service, "services_status", return_value={"services": {"console": {"managed": False}}}):
+            with self.assertRaisesRegex(ConsoleError, "outside harness_stack"):
+                self.service.service_lifecycle_action(name="stack", action="start")
 
     def test_pr_merge_service_defaults_to_dry_run_and_records_operator_stop_reason(self) -> None:
         from unittest.mock import Mock
@@ -157,7 +167,7 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertTrue(receipt["payload"]["correlation_id"])
 
     def test_review_activation_records_typed_action_receipt(self) -> None:
-        with patch.object(self.service.review_service, "activate", return_value={"operation_id": "op-1", "status": "starting"}):
+        with patch.object(self.service, "_start_review_dispatcher", return_value={"operation_id": "op-1", "status": "starting"}):
             result = self.service.activate_review_service()
         self.assertEqual(result["status"], "starting")
         command = self.service.store.list_commands(limit=1)[0]
@@ -165,8 +175,56 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(command["target_id"], "reviewer-service")
         self.assertEqual(command["payload"]["outcome"], "starting")
 
+        with patch.object(self.service, "_start_review_dispatcher", return_value={"operation_id": "op-1", "status": "active", "already_running": True}):
+            result = self.service.activate_review_service()
+        self.assertEqual(result["status"], "active")
+        self.assertEqual(self.service.store.list_commands(limit=1)[0]["payload"]["outcome"], "already_running")
+
+    def test_review_start_runs_through_stack_supervisor_path(self) -> None:
+        class FakeReviewManager:
+            local_root = self.env.local_root
+            state: dict = {"status": "stopped"}
+
+            def status(self) -> dict:
+                return self.state
+
+            def activate(self, command_override=None) -> dict:
+                self.state = {
+                    "status": "active", "pid": 4242, "pid_start_ticks": 1, "command": command_override,
+                }
+                return self.state
+
+        manager = FakeReviewManager()
+        with patch("scripts.harness_stack._review_manager", return_value=manager), patch(
+            "scripts.harness_stack._service_alive",
+            side_effect=lambda entry: (True, "running") if entry and entry.get("pid") == 4242 else (False, "not_recorded"),
+        ):
+            state = self.service._start_review_dispatcher()
+        self.assertEqual(state["status"], "active")
+        self.assertIn("review-serve", state["command"])
+        self.assertEqual(state["command"][state["command"].index("--recheck") + 1], "1")
+
+    def test_review_start_reactivates_and_joins_existing_listener(self) -> None:
+        class ActiveReviewManager:
+            local_root = self.env.local_root
+
+            def status(self) -> dict:
+                return {"status": "active", "pid": 4242, "pid_start_ticks": 1}
+
+            def activate(self, command_override=None) -> dict:
+                raise AssertionError("existing dispatcher must be joined, not duplicated")
+
+        manager = ActiveReviewManager()
+        with patch("scripts.harness_stack._review_manager", return_value=manager), patch(
+            "scripts.harness_stack._service_alive",
+            side_effect=lambda entry: (True, "running") if entry and entry.get("pid") == 4242 else (False, "not_recorded"),
+        ):
+            state = self.service._start_review_dispatcher()
+        self.assertTrue(state["already_running"])
+        self.assertEqual(state["status"], "active")
+
     def test_review_recheck_emits_pr_only_event_and_records_receipt(self) -> None:
-        with patch.object(self.service.review_service, "activate", return_value={"operation_id": "op-2", "status": "starting"}):
+        with patch.object(self.service, "_start_review_dispatcher", return_value={"operation_id": "op-2", "status": "starting"}):
             result = self.service.recheck_review_round(pr=42)
         self.assertEqual(result["status"], "queued")
         event = json.loads(Path(result["event_path"]).read_text(encoding="utf-8"))
