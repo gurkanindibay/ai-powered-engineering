@@ -159,7 +159,7 @@ python3 scripts/harness_stack.py restart --service coordinator
 python3 scripts/harness_stack.py restart
 ```
 
-The cockpit's **Service status & controls** panel has Start all, Stop all and Restart all actions backed by the supervisor, plus per-service recovery controls. The PR Merge Coordinator starts in dry-run mode. Stopping or restarting the whole stack disconnects the browser. To restore it, run `python3 scripts/harness_stack.py up` from a terminal. When a PR changing the harness is merged into `master` while the stack is `running` or `degraded`, fast-forward the harness checkout if it is clean on `master` (otherwise warn rather than touching uncommitted or non-`master` work) and restart the stack with `python3 scripts/harness_stack.py restart --json`; leave a `stopped` stack stopped.
+The cockpit's **Service status & controls** panel has Start all, Stop all and Restart all actions backed by the supervisor, plus per-service recovery controls. The PR Merge Coordinator starts in dry-run mode. Stopping or restarting the whole stack disconnects the browser. To restore it, run `python3 scripts/harness_stack.py up` from a terminal. When a PR changing the harness is merged into `master` (see the path list in `.agents/rules/pr-author-followup.md`), fast-forward the harness checkout to `origin/master` if it is clean on `master` (otherwise warn rather than touching uncommitted or non-`master` work), then check `python3 scripts/harness_stack.py status --json`: if the stack is `running` or `degraded`, restart it with `python3 scripts/harness_stack.py restart --json` (skipping the restart if the checkout could not be updated); leave a `stopped` stack stopped.
 
 ## Create and run
 
