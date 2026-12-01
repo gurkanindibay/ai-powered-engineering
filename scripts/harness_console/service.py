@@ -430,7 +430,8 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
         detection = detection_window_state(review_dispatcher.default_activity_path(self.local_root))
         review["managed"] = True
         review["detection_active"] = bool(detection.get("active"))
-        if detection.get("dormant") and review.get("status") in {"starting", "active"}:
+        if (review_dispatcher.review_service_should_stop(detection, idle_timeout_seconds=0)
+                and review.get("status") in {"starting", "active"}):
             review["status"] = "stopping"
             review["reason"] = "Review detection is deactivated; listener is shutting down"
         return {

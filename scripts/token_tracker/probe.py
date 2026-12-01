@@ -40,6 +40,7 @@ DEFAULT_PROBE_PROMPT = "Reply with OK"
 DEFAULT_PROBE_TTL_SECONDS = 300
 DEFAULT_PROBE_TIMEOUT_SECONDS = 20.0
 DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS = 1800
+INACTIVE_TIMEOUT_REASON = "inactive_timeout"
 CACHE_FRESHNESS_SECONDS = 3600
 
 ProbeRunner = Callable[[List[str], float], Tuple[int, str, str]]
@@ -104,7 +105,7 @@ def touch_probe_activity(
 def deactivate_probe(
     activity_path: Optional[Path],
     *,
-    reason: str = "inactive_timeout",
+    reason: str = "manual_deactivate",
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Mark token expiration detection dormant until an explicit activation arrives."""
@@ -145,11 +146,11 @@ def detection_window_state(
         if last_dt is not None:
             idle_sec = (ref_now - last_dt).total_seconds()
             if idle_sec >= idle_timeout_seconds:
-                deactivate_probe(activity_path, reason="inactive_timeout", now=ref_now)
+                deactivate_probe(activity_path, reason=INACTIVE_TIMEOUT_REASON, now=ref_now)
                 return {
                     "active": False,
                     "dormant": True,
-                    "reason": "inactive_timeout",
+                    "reason": INACTIVE_TIMEOUT_REASON,
                     "idle_seconds": int(idle_sec),
                     "last_activity_at": current.get("last_activity_at"),
                 }

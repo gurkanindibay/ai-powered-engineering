@@ -49,6 +49,7 @@ from scripts.harness_console import review_snapshot  # noqa: E402
 from scripts.token_tracker.probe import (  # noqa: E402
     DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
     DEFAULT_PROBE_TTL_SECONDS,
+    INACTIVE_TIMEOUT_REASON,
     ProbeRunner,
     apply_probe_results,
     deactivate_probe,
@@ -404,6 +405,12 @@ def _dispatch_review_round_claimed(
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
     probe_results: dict[str, Any] | None = None
+    # Only live provider probes consult the shared activity window; refresh it before the probe.
+    if live_probe and idle_timeout_seconds is not None and not force_probe:
+        window = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
+        _refresh_persistent_review_activity(
+            activity_path, window, idle_timeout_seconds=idle_timeout_seconds
+        )
     if live_probe:
         probe_results = probe_all_providers(
             launchers_path=launchers_path or DEFAULT_LAUNCHERS_PATH,
@@ -623,7 +630,7 @@ def _extend_idle_window(local_root: Path) -> None:
     # Token-expiration detection shares this activity file, so re-arming wakes it too.
     activity_path = default_activity_path(local_root)
     current = read_probe_activity(activity_path)
-    if current and current.get("active") is False and current.get("reason") != "inactive_timeout":
+    if current and current.get("active") is False and current.get("reason") != INACTIVE_TIMEOUT_REASON:
         return
     touch_probe_activity(activity_path, active=True, reason="review_dispatched")
 
@@ -730,6 +737,27 @@ def deactivate_review_flow(local_root: Path, *, reason: str = "manual_deactivate
     return deactivate_probe(default_activity_path(local_root), reason=reason)
 
 
+def review_service_should_stop(window: dict[str, Any], *, idle_timeout_seconds: int) -> bool:
+    """Ignore token-probe idle expiry for persistent managed listeners.
+
+    The activity file is shared with token detection, which can expire its own
+    window even when the managed review listener uses an infinite timeout.
+    Explicit operator deactivation still stops that listener.
+    """
+    return bool(window.get("dormant")) and not (
+        idle_timeout_seconds <= 0 and window.get("reason") == INACTIVE_TIMEOUT_REASON
+    )
+
+
+def _refresh_persistent_review_activity(
+    activity_path: Path, window: dict[str, Any], *, idle_timeout_seconds: int
+) -> None:
+    """Re-arm shared probe activity after its own idle timeout expires."""
+    if (idle_timeout_seconds <= 0 and window.get("dormant")
+            and window.get("reason") == INACTIVE_TIMEOUT_REASON):
+        touch_probe_activity(activity_path, active=True, reason="review_listener")
+
+
 def process_review_events(
     *,
     repo: str,
@@ -764,7 +792,10 @@ def process_review_events(
         touch_probe_activity(activity_path, active=True, reason="review_event")
     if idle_timeout_seconds is not None and not force_probe:
         win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
-        if win["dormant"]:
+        _refresh_persistent_review_activity(
+            activity_path, win, idle_timeout_seconds=idle_timeout_seconds
+        )
+        if review_service_should_stop(win, idle_timeout_seconds=idle_timeout_seconds):
             return {
                 "schema_version": 1,
                 "repo": repo,
@@ -999,7 +1030,10 @@ def serve_review_events(
         while True:
             fallback_note = _check_forwarder()
             win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
-            if win["dormant"]:
+            _refresh_persistent_review_activity(
+                activity_path, win, idle_timeout_seconds=idle_timeout_seconds
+            )
+            if review_service_should_stop(win, idle_timeout_seconds=idle_timeout_seconds):
                 if emit is not None:
                     emit({
                         "schema_version": 1,
