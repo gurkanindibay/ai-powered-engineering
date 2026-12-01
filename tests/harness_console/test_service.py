@@ -47,6 +47,22 @@ class ConsoleServiceTests(unittest.TestCase):
             coordinator = self.service.services_status()["services"]["coordinator"]
         self.assertEqual((coordinator["status"], coordinator["reason"]), ("stopped", "not started"))
 
+    def test_pr_merge_service_is_visible_and_cockpit_controls_lifecycle(self) -> None:
+        from unittest.mock import Mock
+
+        status = self.service.services_status()["services"]["pr_merge_coordinator"]
+        self.assertEqual(status["status"], "stopped")
+        manager = self.service.pr_merge_service
+        manager.start = Mock(return_value={"status": "active"})
+        manager.stop = Mock(return_value={"status": "stopped"})
+        manager.restart = Mock(return_value={"status": "active"})
+        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="start")["status"], "active")
+        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="stop")["status"], "stopped")
+        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="restart")["status"], "active")
+        manager.start.assert_called_once()
+        manager.stop.assert_called_once()
+        manager.restart.assert_called_once()
+
     def test_unmanaged_console_gets_a_restart_hint(self) -> None:
         with patch("scripts.harness_stack.run_status", return_value=self._stack_status({"alive": False})):
             console = self.service.services_status()["services"]["console"]

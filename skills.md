@@ -488,6 +488,8 @@ python3 scripts/harness_coordinator.py provider-failed --provider claude --statu
 python3 scripts/harness_coordinator.py recover --dry-run --t3-db .agents/local/runs.sqlite3 --json
 python3 scripts/harness_coordinator.py serve --once --json   # daemon loop; --passes/--interval for long runs
 python3 scripts/harness_coordinator.py simulate --cases config/engineering-harness/coordinator-scenarios.json
+python3 scripts/harness_coordinator.py pr-merge once --json  # eligibility dry-run
+python3 scripts/harness_coordinator.py pr-merge once --apply # merge eligible claimed PRs
 python3 -m unittest discover -s tests/harness_coordinator
 ```
 

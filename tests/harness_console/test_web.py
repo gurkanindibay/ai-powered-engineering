@@ -140,7 +140,7 @@ class ConsoleWebTests(unittest.TestCase):
         status, _, body = self._request("/api/services")
         self.assertEqual(status, 200)
         payload = json.loads(body)
-        self.assertEqual(set(payload["services"]), {"console", "coordinator", "review_dispatcher"})
+        self.assertEqual(set(payload["services"]), {"console", "coordinator", "review_dispatcher", "pr_merge_coordinator"})
         self.assertEqual(payload["services"]["console"]["status"], "running")
 
         with mock.patch.object(self.service, "service_lifecycle_action", return_value={"ok": True, "status": "scheduled"}) as action:

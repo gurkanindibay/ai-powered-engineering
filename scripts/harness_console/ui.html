@@ -156,7 +156,7 @@
       </section>
       <section class="card">
         <h2>Service status &amp; controls</h2>
-        <p class="help">Whether the console, coordinator and review dispatcher are running. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>. Review dispatcher stop and restart can take up to one polling interval.</p>
+        <p class="help">Whether the console, coordinator, review dispatcher and PR merge coordinator are running. Starting the PR merge coordinator enables automatic squash merging for claimed PRs with current-head approval and green checks. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>.</p>
         <div id="services-body" class="meta">Loading service status...</div>
       </section>
     </div>
@@ -606,8 +606,8 @@
     function renderServices(payload) {
       const services = payload.services || {};
       applyCoordinatorState(services);
-      const labels = {console: 'Console', coordinator: 'Coordinator', review_dispatcher: 'Review Dispatcher'};
-      const known = ['console', 'coordinator', 'review_dispatcher'];
+      const labels = {console: 'Console', coordinator: 'Coordinator', review_dispatcher: 'Review Dispatcher', pr_merge_coordinator: 'PR Merge Coordinator'};
+      const known = ['console', 'coordinator', 'review_dispatcher', 'pr_merge_coordinator'];
       const statusClass = status => ['running', 'active', 'healthy'].includes(status) ? 'HEALTHY' :
         (['starting', 'stopping', 'restarting'].includes(status) ? 'THROTTLED' :
           (['failed', 'unhealthy'].includes(status) ? 'EXHAUSTED' : 'UNAVAILABLE'));
@@ -641,7 +641,7 @@
           const payload = await response.json();
           renderServices(payload);
           const status = (payload.services[name] || {}).status;
-          const active = name === 'review_dispatcher' ? status === 'active' : status === 'running';
+          const active = ['review_dispatcher', 'pr_merge_coordinator'].includes(name) ? status === 'active' : status === 'running';
           const finished = action === 'start' || action === 'restart'
             ? active || status === 'failed'
             : status === 'stopped' || status === 'failed';

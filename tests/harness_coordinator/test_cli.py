@@ -66,6 +66,12 @@ class CliTests(unittest.TestCase):
         self.assertEqual(payload["failed"], 0)
         self.assertGreaterEqual(payload["passed"], 8)
 
+    def test_pr_merge_command_routes_to_dry_run_reconciler(self):
+        with mock.patch("scripts.pr_merge_coordinator.main", return_value=0) as merge:
+            code, _, _ = call(["pr-merge", "once", "--pr", "42"])
+        self.assertEqual(code, 0)
+        merge.assert_called_once_with(["once", "--pr", "42"])
+
     def test_heartbeat_then_status_reports_the_lease(self):
         code, _, _ = call(["heartbeat", "--harness", "t3", "--session", "ses_abc",
                            "--model", "deepseek-flash", "--issue", "549", "--pr", "554",
