@@ -523,6 +523,11 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
             if target_day.is_visible():
                 break
             prev_month.click()
+            try:
+                target_day.wait_for(state="visible", timeout=1_500)
+                break
+            except Exception:
+                pass
         target_day.click()
         page.get_by_role("button", name="Tamam", exact=True).click()
         by_id(page, "module_confirm_move_out_btn").click()
