@@ -38,7 +38,7 @@ Then act on exactly one of these cases:
    - If you disagree with a note, do not silently skip it: reply with the reasoning, then send a round so the reviewer can decide.
    - If you delegate fixing review notes to a subagent, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly.
 3. **Approved with no notes**: go to Merge.
-4. **Approved with minor notes**: fix the notes, push, wait for CI to go green, then Merge. Do not wait for a second approval of the fix commits. A change beyond what the notes ask for needs a new round ([pr-review-rounds.md](pr-review-rounds.md)).
+4. **Approved with minor notes**: do **not** push new commits to the existing PR. Open a new GitHub issue (`gh issue create`) quoting each actionable minor note verbatim and linking the review and original issue so it is self-contained (purely trivial nits such as minor wording tweaks may be dropped with a brief reply on the review instead of opening an issue). Then go to Merge to merge and close the existing PR. After closing the developed issue and completing cleanup (worktree, branches, claims), start developing the newly opened issue (claim it, create a fresh worktree from latest `origin/master`, and follow the standard issue-to-PR workflow).
 5. **Merge conflict or `master` moved in a way that breaks CI**: merge or rebase `origin/master` into your branch, rerun the suite, push, wait for CI, go back to watching.
 
 ## How to check approval (agents and subagents)
@@ -60,7 +60,7 @@ gh pr checks <pr>
 
 ## What counts as approved
 
-Any of these on the PR's current head, or on an earlier head when every commit after it only addresses that review's minor notes:
+Any of these on the PR's current head:
 
 - `reviewDecision` is `APPROVED`, or the latest review by `local-reviewer-agent[bot]` (or another reviewer) is `APPROVED`.
 - A review or conversation comment that starts with `APPROVED` **and** is authored by `local-reviewer-agent[bot]` or by a reviewer the user named for this PR (the fallback used when GitHub refuses a formal approval). A comment from anyone else, however worded, never counts.
@@ -87,6 +87,7 @@ Use the repository's merge style (squash). Never use `--admin`, never bypass bra
 6. **Delete the remote branch** if still present: `git ls-remote --exit-code --heads origin <branch>` then `git push origin --delete <branch>`.
 7. **Prune**: `git worktree prune` and `git fetch --prune origin`.
 8. Report the merge commit, the closed issue and what was cleaned.
+9. If a follow-up issue was opened for minor notes (case 4), start developing that opened issue now.
 
 Never force-remove a dirty worktree, and never touch a worktree or branch that belongs to another agent or task.
 

@@ -7,11 +7,23 @@ import tempfile
 import time
 import unittest
 import uuid
+from unittest.mock import Mock, patch
 
 from scripts.engineering_harness.backend import DockerBackend
 from scripts.engineering_harness.engine import Engine
+from scripts.engineering_harness.routing import HarnessError
 from scripts.engineering_harness.store import Store
 from support import policy, repository
+
+
+class DockerBackendUnitTests(unittest.TestCase):
+    def test_cancel_reports_failed_container_removal(self):
+        backend = DockerBackend(policy())
+        with patch.object(backend, "status", return_value="running"), patch.object(
+            backend, "_docker", return_value=Mock(returncode=1)
+        ):
+            with self.assertRaisesRegex(HarnessError, "Unable to stop owned worker container"):
+                backend.cancel("worker")
 
 
 @unittest.skipUnless(os.environ.get("HARNESS_DOCKER_IMAGE"), "Set HARNESS_DOCKER_IMAGE to the built fixture image digest")

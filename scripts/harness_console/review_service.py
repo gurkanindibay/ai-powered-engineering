@@ -6,8 +6,10 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
+import time
 from typing import Any, Iterator
 import uuid
 
@@ -139,7 +141,7 @@ class ReviewServiceManager:
             "--source", "local",
             "--activate",
             # An exited process cannot hear a later "Ready for review"; idle polling uses no model tokens.
-            "--idle-timeout", "0",
+            "--idle-timeout", "0", "--recheck", "1",
             "--json",
             "--service-state", str(self.state_path),
             "--service-lock", str(self.lock_path),
@@ -152,7 +154,7 @@ class ReviewServiceManager:
                 return {"status": "stopped", "reason": "Review service has not been started"}
             return self._refresh(current)
 
-    def activate(self) -> dict[str, Any]:
+    def activate(self, command_override: list[str] | None = None) -> dict[str, Any]:
         with _exclusive_lock(self.lock_path):
             current = _read_json(self.state_path)
             if current:
@@ -162,7 +164,7 @@ class ReviewServiceManager:
 
             operation_id = uuid.uuid4().hex
             requested_at = utc_now_iso()
-            command = self._build_command()
+            command = command_override or self._build_command()
             self.local_root.mkdir(parents=True, exist_ok=True, mode=0o700)
             record = {
                 "schema_version": 1,
@@ -204,3 +206,35 @@ class ReviewServiceManager:
             }
             _write_json(self.state_path, record)
             return record
+
+    def stop(self, *, timeout: float = 5.0) -> dict[str, Any]:
+        """Stop the owned dispatcher and persist the operator-visible state."""
+        with _exclusive_lock(self.lock_path):
+            current = _read_json(self.state_path) or {"schema_version": 1}
+            if not _pid_matches(current):
+                current.update({"status": "stopped", "reason": "stopped by operator", "stopped_at": utc_now_iso()})
+                _write_json(self.state_path, current)
+                return current
+            pid = int(current["pid"])
+            try:
+                os.killpg(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            deadline = time.monotonic() + max(0.0, timeout)
+            while time.monotonic() < deadline and _pid_matches(current):
+                time.sleep(0.05)
+            if _pid_matches(current):
+                try:
+                    os.killpg(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                kill_deadline = time.monotonic() + 1.0
+                while time.monotonic() < kill_deadline and _pid_matches(current):
+                    time.sleep(0.05)
+            if _pid_matches(current):
+                current.update({"status": "active", "reason": "process did not stop before timeout"})
+                _write_json(self.state_path, current)
+                return current
+            current.update({"status": "stopped", "reason": "stopped by operator", "stopped_at": utc_now_iso()})
+            _write_json(self.state_path, current)
+            return current

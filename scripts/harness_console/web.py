@@ -21,8 +21,10 @@ Threat model assumption:
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 import logging
+import select
 from pathlib import Path
 import sys
 import time
@@ -35,6 +37,7 @@ from scripts.token_tracker.quotas import money  # noqa: F401 - keeps Decimal val
 
 from .service import ConsoleService
 from .store import ConsoleError
+from . import websocket as ws
 
 LOGGER = logging.getLogger(__name__)
 
@@ -59,6 +62,7 @@ GET_ROUTES = (
     "/api/timeline",
     "/api/tail",
     "/api/stream",
+    "/api/ws",
     "/api/pickups",
     "/api/commands",
 )
@@ -341,10 +345,82 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
                 self._send_json(200, {"count": len(cmds), "commands": cmds})
             elif path == "/api/stream":
                 self._handle_sse(query)
+            elif path == "/api/ws":
+                self._handle_websocket()
             elif path in POST_ROUTES:
                 self._method_not_allowed("POST")
             else:
                 self._send_json(404, {"error": f"Unknown path {path}."})
+
+        def _change_digest(self) -> str:
+            """Hash the cockpit data the page renders, ignoring poll timestamps."""
+            def strip(value: Any) -> Any:
+                if isinstance(value, dict):
+                    return {k: strip(v) for k, v in value.items() if k != "checked_at"}
+                if isinstance(value, list):
+                    return [strip(v) for v in value]
+                return value
+
+            payload = {
+                "status": service.status(),
+                "overview": service.cockpit_overview(),
+                "services": service.services_status(),
+                "receipts": service.command_receipts(limit=25),
+            }
+            blob = json.dumps(strip(payload), sort_keys=True, default=str)
+            return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+        def _handle_websocket(self) -> None:
+            """Push a `changed` message whenever the cockpit data changes."""
+            key = self.headers.get("Sec-WebSocket-Key")
+            upgrade = (self.headers.get("Upgrade") or "").lower()
+            if upgrade != "websocket" or not key or self.headers.get("Sec-WebSocket-Version") != "13":
+                self._send_json(400, {"error": "Expected a WebSocket upgrade request."})
+                return
+            # Browsers do not apply CORS to WebSockets: enforce same-origin here.
+            self._check_csrf()
+            origin = self.headers.get("Origin")
+            if not origin:
+                raise ForbiddenError("WebSocket requests must carry an Origin header.")
+
+            # Browsers require an HTTP/1.1 status line; the base class writes HTTP/1.0.
+            handshake = (
+                "HTTP/1.1 101 Switching Protocols\r\n"
+                "Upgrade: websocket\r\n"
+                "Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Accept: {ws.accept_key(key)}\r\n\r\n"
+            )
+            self.wfile.write(handshake.encode("ascii"))
+            self.wfile.flush()
+            self.close_connection = True
+
+            interval = float(getattr(self.server, "ws_interval", 2.0))
+            last_digest: str | None = None
+            try:
+                while True:
+                    try:
+                        digest = self._change_digest()
+                    except Exception:  # noqa: BLE001 - never write HTTP errors onto an upgraded socket
+                        LOGGER.warning("Cockpit digest failed; skipping this tick", exc_info=True)
+                        digest = last_digest
+                    if digest is not None and digest != last_digest:
+                        last_digest = digest
+                        self.wfile.write(ws.encode_text(json.dumps({"type": "changed", "version": digest[:12]})))
+                        self.wfile.flush()
+                    # Wait for client frames (ping/close) while idle between polls.
+                    readable, _, _ = select.select([self.rfile], [], [], interval)
+                    if not readable:
+                        continue
+                    frame = ws.read_frame(self.rfile)
+                    if frame is None or frame[0] == ws.OP_CLOSE:
+                        self.wfile.write(ws.encode_frame(ws.OP_CLOSE))
+                        self.wfile.flush()
+                        break
+                    if frame[0] == ws.OP_PING:
+                        self.wfile.write(ws.encode_frame(ws.OP_PONG, frame[1]))
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
 
         def _handle_sse(self, query: dict[str, list[str]]) -> None:
             issue = _optional_int_param((query.get("issue") or [None])[0], "issue")

@@ -32,5 +32,9 @@ class HarnessMutationCatalogueTests(unittest.TestCase):
 
     def test_every_scenario_targets_the_engineering_harness(self):
         for scenario in self.catalogue.scenarios:
-            self.assertTrue(scenario.file.startswith("scripts/engineering_harness/"), scenario.id)
+            self.assertTrue(scenario.file.startswith((
+                "scripts/engineering_harness/",
+                "scripts/harness_console/",
+                "scripts/harness_coordinator.py",
+            )), scenario.id)
             self.assertTrue(scenario.intent.strip(), scenario.id)

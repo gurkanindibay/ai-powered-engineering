@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 import tempfile
 import time
@@ -109,3 +110,23 @@ class ReviewServiceManagerTests(unittest.TestCase):
                     break
                 time.sleep(0.01)
             self.assertEqual(state["status"], "failed")
+
+    def test_stop_uses_process_group_escalation_when_grace_expires(self) -> None:
+        self.manager.local_root.mkdir(parents=True)
+        self.manager.state_path.write_text(json.dumps({"status": "active", "pid": 4242, "pid_start_ticks": 1}), encoding="utf-8")
+        with patch("scripts.harness_console.review_service._pid_matches", side_effect=[True, True, False]), patch(
+            "scripts.harness_console.review_service.os.killpg"
+        ) as killpg, patch("scripts.harness_console.review_service.time.monotonic", side_effect=[0.0, 0.0, 0.0, 2.0]):
+            state = self.manager.stop(timeout=0)
+        self.assertEqual(state["status"], "stopped")
+        self.assertEqual([call.args[1] for call in killpg.call_args_list], [signal.SIGTERM, signal.SIGKILL])
+
+    def test_stop_persists_active_when_process_survives_kill_timeout(self) -> None:
+        self.manager.local_root.mkdir(parents=True)
+        self.manager.state_path.write_text(json.dumps({"status": "active", "pid": 4242, "pid_start_ticks": 1}), encoding="utf-8")
+        with patch("scripts.harness_console.review_service._pid_matches", return_value=True), patch(
+            "scripts.harness_console.review_service.os.killpg"
+        ), patch("scripts.harness_console.review_service.time.monotonic", side_effect=[0.0, 0.0, 0.0, 2.0]):
+            state = self.manager.stop(timeout=0)
+        self.assertEqual(state["status"], "active")
+        self.assertEqual(state["reason"], "process did not stop before timeout")

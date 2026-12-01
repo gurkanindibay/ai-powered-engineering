@@ -50,6 +50,12 @@ def git_repo(path: Path, branch: str) -> Path:
 
 
 class CliTests(unittest.TestCase):
+    def test_gh_runner_rejects_a_failed_command(self):
+        completed = subprocess.CompletedProcess(["gh", "pr", "view"], 1, "", "permission denied")
+        with mock.patch.object(cli.subprocess, "run", return_value=completed):
+            with self.assertRaises(cli.coordinator.CoordinatorError):
+                cli.gh_runner(["pr", "view"])
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = Path(self.tmp.name) / "local"

@@ -207,11 +207,11 @@ class ReviewOverviewTests(OverviewTestCase):
         return {"number": number, "head": f"head{number:08d}", "title": f"PR {number}",
                 "ci": "passed", "reason": "new", "submitted_at": iso(timedelta(minutes=-10)), **extra}
 
-    def record(self, results: list[dict[str, Any]] | None = None, **queue: Any) -> None:
+    def record(self, results: list[dict[str, Any]] | None = None, *, idle_timeout_seconds: int = 900, **queue: Any) -> None:
         review_snapshot.record_queue(
             self.env.local_root, repo="owner/repo",
             queue={"ready": [], "waiting_ci": [], "skipped": [], **queue},
-            results=results, idle_timeout_seconds=900,
+            results=results, idle_timeout_seconds=idle_timeout_seconds,
         )
 
     def test_rows_show_ci_readiness_age_and_wait_reason(self) -> None:
@@ -286,6 +286,17 @@ class ReviewOverviewTests(OverviewTestCase):
                           return_value={"status": "stopped", "operation_id": "op", "reason": "Review service exited cleanly"}):
             listener = self.sections()["review_dispatch"]["listener"]
         self.assertEqual((listener["state"], listener["reason"]), ("stopped", "Review service exited cleanly"))
+
+    def test_persistent_listener_does_not_show_probe_expiry_as_dormant(self) -> None:
+        self.record(idle_timeout_seconds=0)
+        self.write_json("probe_activity.json", {
+            "active": False,
+            "reason": "inactive_timeout",
+            "last_activity_at": iso(),
+        })
+        with patch.object(self.service, "review_service_status", return_value={"status": "active", "operation_id": "op"}):
+            listener = self.sections()["review_dispatch"]["listener"]
+        self.assertEqual(listener["state"], "ready")
 
     def test_configured_idle_timeout_explains_dormancy(self) -> None:
         self.record()
