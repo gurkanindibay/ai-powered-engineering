@@ -42,6 +42,10 @@ class ReviewServiceManagerTests(unittest.TestCase):
             self.manager.activate()
         self.assertEqual(Path(popen.call_args.kwargs["cwd"]), self.manager.repo_root)
 
+    def test_managed_service_does_not_stop_when_idle(self) -> None:
+        command = self.manager._build_command()
+        self.assertEqual(command[command.index("--idle-timeout") + 1], "0")
+
     def test_status_reports_active_only_with_live_process_identity(self) -> None:
         state_path = self.manager.state_path
         state_path.parent.mkdir(parents=True)

@@ -623,6 +623,36 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(rc2, 0)
         self.assertEqual(emitted[0]["ready_count"], 1)
 
+    def _dispatch_after_slow_review(self, deactivate_reason: str | None) -> dict:
+        from datetime import datetime, timedelta, timezone
+        from scripts.token_tracker.probe import deactivate_probe, read_probe_activity, touch_probe_activity
+
+        activity_path = rd.default_activity_path(self.local)
+        touch_probe_activity(activity_path, active=True, reason="old",
+                             now=datetime.now(timezone.utc) - timedelta(seconds=50))
+
+        def spawner(_argv, _prompt):
+            if deactivate_reason:
+                deactivate_probe(activity_path, reason=deactivate_reason)
+            return 0, "ok", ""
+
+        rd.process_review_events(
+            repo="owner/repo", local_root=self.local, gh=_gh_ready(), registry=self.registry,
+            launchers=self.launchers, idle_timeout_seconds=60, live_probe=False,
+            spawner=spawner, review_verifier=lambda _number, _head: True,
+        )
+        return read_probe_activity(activity_path)
+
+    def test_new_review_dispatch_resets_idle_window(self) -> None:
+        activity = self._dispatch_after_slow_review(None)
+        self.assertEqual(activity["reason"], "review_dispatched")
+        self.assertTrue(activity["active"])
+
+    def test_dispatch_does_not_undo_manual_deactivation(self) -> None:
+        activity = self._dispatch_after_slow_review("manual_deactivate")
+        self.assertFalse(activity["active"])
+        self.assertEqual(activity["reason"], "manual_deactivate")
+
     def test_same_head_requested_and_unfinished_rounds_dispatch_again(self) -> None:
         head = "630ddac753b30eec35c5d36f23d615e76e1bac88"
         dispatched: list[str] = []

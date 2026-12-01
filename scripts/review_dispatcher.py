@@ -54,6 +54,7 @@ from scripts.token_tracker.probe import (  # noqa: E402
     deactivate_probe,
     detection_window_state,
     probe_all_providers,
+    read_probe_activity,
     touch_probe_activity,
     write_json_0600,
 )
@@ -617,6 +618,16 @@ def _dispatch_review_round_claimed(
     return record
 
 
+def _extend_idle_window(local_root: Path) -> None:
+    """Count a newly sent review as activity, without undoing a deliberate deactivation."""
+    # Token-expiration detection shares this activity file, so re-arming wakes it too.
+    activity_path = default_activity_path(local_root)
+    current = read_probe_activity(activity_path)
+    if current and current.get("active") is False and current.get("reason") != "inactive_timeout":
+        return
+    touch_probe_activity(activity_path, active=True, reason="review_dispatched")
+
+
 def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
     """Dispatch only while holding the shared claim used by every invocation path."""
     local_root = Path(kwargs["local_root"])
@@ -626,6 +637,9 @@ def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any
         prior = load_dispatch_state(state_path).get(key)
         is_reentry = isinstance(prior, dict) and prior.get("status") in {"dispatched", "verification_pending"}
         result = _dispatch_review_round_claimed(entry, **kwargs)
+        if not is_reentry and result.get("status") == "dispatched":
+            # A CLI reviewer can outlast the window; the next ready PR must not find it expired.
+            _extend_idle_window(local_root)
         result.setdefault("reason", entry.get("reason"))
         repository = str(kwargs.get("repo") or "")
         result.setdefault("repo", repository)
