@@ -138,6 +138,8 @@ class ReviewServiceManager:
             "--state-root", str(self.local_root),
             "--source", "local",
             "--activate",
+            # An exited process cannot hear a later "Ready for review"; idle polling uses no model tokens.
+            "--idle-timeout", "0",
             "--json",
             "--service-state", str(self.state_path),
             "--service-lock", str(self.lock_path),
