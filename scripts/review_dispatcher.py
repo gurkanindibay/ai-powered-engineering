@@ -751,11 +751,13 @@ def review_service_should_stop(window: dict[str, Any], *, idle_timeout_seconds: 
 
 def _refresh_persistent_review_activity(
     activity_path: Path, window: dict[str, Any], *, idle_timeout_seconds: int
-) -> None:
+) -> bool:
     """Re-arm shared probe activity after its own idle timeout expires."""
     if (idle_timeout_seconds <= 0 and window.get("dormant")
             and window.get("reason") == INACTIVE_TIMEOUT_REASON):
         touch_probe_activity(activity_path, active=True, reason="review_listener")
+        return True
+    return False
 
 
 def process_review_events(
@@ -1030,9 +1032,10 @@ def serve_review_events(
         while True:
             fallback_note = _check_forwarder()
             win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
-            _refresh_persistent_review_activity(
+            if _refresh_persistent_review_activity(
                 activity_path, win, idle_timeout_seconds=idle_timeout_seconds
-            )
+            ):
+                win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
             if review_service_should_stop(win, idle_timeout_seconds=idle_timeout_seconds):
                 if emit is not None:
                     emit({

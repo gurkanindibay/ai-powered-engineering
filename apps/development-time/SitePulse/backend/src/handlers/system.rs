@@ -297,14 +297,36 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
                 })),
             );
         }
-        if let Err(e) = crate::db::ensure_bootstrap_admin(pool).await {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({
-                    "status": "ERROR",
-                    "message": crate::error::sanitized("Bootstrap admin oluşturulamadı", &e)
-                })),
-            );
+        // Run in a fresh task so the wiped caller's task-local audit session_id is not
+        // forwarded into sp_audit_domain_change() after the sessions table was dropped.
+        let pool_clone = pool.clone();
+        match tokio::spawn(async move { crate::db::ensure_bootstrap_admin(&pool_clone).await })
+            .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                tracing::error!(
+                    "ensure_bootstrap_admin failed after wipe_all_db_data: {:?}",
+                    e
+                );
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({
+                        "status": "ERROR",
+                        "message": crate::error::sanitized("Bootstrap admin oluşturulamadı", &e)
+                    })),
+                );
+            }
+            Err(e) => {
+                tracing::error!("ensure_bootstrap_admin task failed: {:?}", e);
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(serde_json::json!({
+                        "status": "ERROR",
+                        "message": crate::error::sanitized("Bootstrap admin oluşturulamadı", &e)
+                    })),
+                );
+            }
         }
     }
     if state.pool.is_some() {

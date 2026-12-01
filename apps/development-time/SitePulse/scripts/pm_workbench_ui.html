@@ -112,6 +112,10 @@
     border-color: color-mix(in srgb, var(--warn) 45%, var(--border));
     background: color-mix(in srgb, var(--warn) 12%, var(--surface));
   }
+  #banner.ok {
+    border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+    background: color-mix(in srgb, var(--ok) 12%, var(--surface));
+  }
   .empty {
     padding: 22px;
     border: 1px dashed var(--border);
@@ -269,6 +273,7 @@
   <h1>SitePulse PM Workbench</h1>
   <p>One-click scenario preparation for manual product testing</p>
   <span id="conn" class="pill">connecting</span>
+  <button id="reset-db-btn" class="danger" data-action="reset-db" style="margin-left: auto;" title="Clear all sites, units, residents, and dues, leaving only the SaaS Admin user">Reset DB (SaaS Admin Only)</button>
 </header>
 <main>
   <div id="banner" role="alert"></div>
@@ -366,7 +371,7 @@ function el(tag, className, text) {
 function showBanner(message, kind) {
   const banner = document.getElementById("banner");
   banner.textContent = message;
-  banner.className = message ? "show" + (kind === "warn" ? " warn" : "") : "";
+  banner.className = message ? "show" + (kind === "warn" ? " warn" : (kind === "ok" ? " ok" : "")) : "";
 }
 
 function setConnection(kind, label) {
@@ -600,6 +605,26 @@ async function resetActive() {
     await loadClock();
   } catch (err) {
     showBanner("Could not reset the active scenario: " + err.message);
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function resetDatabase() {
+  if (state.busy) return;
+  setBusy(true);
+  showBanner("");
+  try {
+    await api("/api/reset-db", { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: "{}" });
+    state.active = null;
+    state.health = null;
+    state.bundle = null;
+    state.notes = "";
+    renderActive();
+    await loadClock();
+    showBanner("Database reset to initial state (only SaaS Admin user defined).", "ok");
+  } catch (err) {
+    showBanner("Could not reset database: " + err.message);
   } finally {
     setBusy(false);
   }
@@ -1025,6 +1050,8 @@ async function boot() {
     setConnection("bad", "disconnected");
   }
   initClockControls();
+  const resetDbBtn = document.querySelector("button[data-action='reset-db']");
+  if (resetDbBtn) resetDbBtn.addEventListener("click", resetDatabase);
   await loadClock();
   await loadPresets();
   await loadActive();

@@ -95,6 +95,7 @@ class Harness:
         *,
         seed_manifests: dict[str, dict[str, Any]] | None = None,
         seed_error: Exception | None = None,
+        reset_db_error: Exception | None = None,
         clock_error: Exception | None = None,
         clock_action_fn: Callable[[dict[str, Any]], Any] | None = None,
         health_error: Exception | None = None,
@@ -104,6 +105,7 @@ class Harness:
         backend_log_path: Path | None = None,
     ) -> None:
         self.seed_calls: list[str] = []
+        self.reset_db_calls: int = 0
         self.clock_calls: list[str] = []
         self.clock_action_calls: list[dict[str, Any]] = []
         self.health_calls: list[str] = []
@@ -111,6 +113,7 @@ class Harness:
         self._health_error = health_error
         self._health_report = health_report
         self._seed_error = seed_error
+        self._reset_db_error = reset_db_error
         self._clock_error = clock_error
         self._manifests = seed_manifests or {}
 
@@ -174,10 +177,17 @@ class Harness:
             report = health.LedgerHealthChecker(sql_fn=lambda _sql: "").check(site_id)
             return health.render_bug_bundle(report, **kwargs)
 
+        def reset_db_fn() -> dict[str, Any]:
+            self.reset_db_calls += 1
+            if self._reset_db_error is not None:
+                raise self._reset_db_error
+            return {"status": "SUCCESS", "sites_count": 0, "users_count": 1, "units_count": 0, "dues_count": 0}
+
         self._tmpdir = tempfile.TemporaryDirectory()
         self.backend_log_path = backend_log_path or Path(self._tmpdir.name) / "backend.log"
         self.service = web.WorkbenchService(
             seed_fn=seed_fn,
+            reset_db_fn=reset_db_fn,
             clock_fn=clock_fn,
             clock_action_fn=clock_action_fn or default_clock_action_fn,
             health_fn=health_fn,
@@ -454,6 +464,43 @@ class ResetEndpointTests(unittest.TestCase):
             self.assertEqual(harness.clock_calls, [REFERENCE_CLOCKS["F6"], REFERENCE_CLOCKS["F6"]])
 
 
+class ResetDbEndpointTests(unittest.TestCase):
+    """POST /api/reset-db clears the database to initial SaaS-admin-only state."""
+
+    def test_reset_db_works_when_no_scenario_is_active(self) -> None:
+        with Harness() as harness:
+            status, payload = harness.json("/api/reset-db", method="POST", body={})
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["status"], "SUCCESS")
+            self.assertIsNone(payload["active"])
+            self.assertEqual(harness.reset_db_calls, 1)
+
+    def test_reset_db_clears_active_scenario_and_state_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "active.json"
+            with Harness(state_path=state_path) as harness:
+                harness.json("/api/seed", method="POST", body={"preset": "F5"})
+                self.assertTrue(state_path.is_file())
+                status, payload = harness.json("/api/reset-db", method="POST", body={})
+                self.assertEqual(status, 200)
+                self.assertIsNone(payload["active"])
+                self.assertFalse(state_path.exists())
+                _, active_payload = harness.json("/api/active")
+                self.assertIsNone(active_payload["active"])
+
+    def test_reset_db_reports_failure_as_bad_gateway(self) -> None:
+        with Harness(reset_db_error=RuntimeError("backend down")) as harness:
+            status, payload = harness.json("/api/reset-db", method="POST", body={})
+            self.assertEqual(status, 502)
+            self.assertIn("backend down", payload["error"])
+
+    def test_get_on_reset_db_reports_method_not_allowed(self) -> None:
+        with Harness() as harness:
+            status, headers, _ = harness.request("/api/reset-db")
+            self.assertEqual(status, 405)
+            self.assertEqual(headers["Allow"], "POST")
+
+
 class StatePersistenceTests(unittest.TestCase):
     """The active scenario survives a Workbench restart."""
 
@@ -515,7 +562,9 @@ class RoutingTests(unittest.TestCase):
         self.assertIn("/api/presets", body)
         self.assertIn("/api/seed", body)
         self.assertIn("/api/reset", body)
+        self.assertIn("/api/reset-db", body)
         self.assertIn("Reset Current Scenario", body)
+        self.assertIn("Reset DB (SaaS Admin Only)", body)
         self.assertIn("Scenario gallery", body)
         self.assertIn("/api/ledger-health", body)
         self.assertIn("/api/bug-bundle", body)
