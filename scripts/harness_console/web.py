@@ -398,8 +398,12 @@ def make_handler(service: ConsoleService) -> type[BaseHTTPRequestHandler]:
             last_digest: str | None = None
             try:
                 while True:
-                    digest = self._change_digest()
-                    if digest != last_digest:
+                    try:
+                        digest = self._change_digest()
+                    except Exception:  # noqa: BLE001 - never write HTTP errors onto an upgraded socket
+                        LOGGER.warning("Cockpit digest failed; skipping this tick", exc_info=True)
+                        digest = last_digest
+                    if digest is not None and digest != last_digest:
                         last_digest = digest
                         self.wfile.write(ws.encode_text(json.dumps({"type": "changed", "version": digest[:12]})))
                         self.wfile.flush()

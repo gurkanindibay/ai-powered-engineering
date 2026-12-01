@@ -151,6 +151,34 @@ class ConsoleWebTests(unittest.TestCase):
         finally:
             sock.close()
 
+    def test_websocket_rejects_missing_origin(self) -> None:
+        sock, head = self._ws_connect(None)
+        try:
+            self.assertIn(b" 403 ", head.split(b"\r\n", 1)[0])
+        finally:
+            sock.close()
+
+    def _ws_send(self, sock: socket.socket, opcode: int, payload: bytes = b"") -> None:
+        mask = b"\x01\x02\x03\x04"
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + masked)
+
+    def _ws_drain_first_push(self, sock: socket.socket, head: bytes) -> None:
+        rest = head.split(b"\r\n\r\n", 1)[1]
+        while len(rest) < 2 or len(rest) < 2 + rest[1]:
+            rest += sock.recv(1024)
+
+    def test_websocket_answers_ping_with_pong_and_close_with_close(self) -> None:
+        sock, head = self._ws_connect(self.base_url)
+        try:
+            self._ws_drain_first_push(sock, head)
+            self._ws_send(sock, ws.OP_PING, b"hi")
+            self.assertEqual(sock.recv(16), bytes([0x80 | ws.OP_PONG, 2]) + b"hi")
+            self._ws_send(sock, ws.OP_CLOSE)
+            self.assertEqual(sock.recv(16)[0], 0x80 | ws.OP_CLOSE)
+        finally:
+            sock.close()
+
     def test_websocket_rejects_cross_origin(self) -> None:
         sock, head = self._ws_connect("http://evil.example")
         try:

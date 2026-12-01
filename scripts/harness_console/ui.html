@@ -864,13 +864,17 @@
       const stateEl = document.getElementById('live-state');
       let retry = 1000;
       let refreshing = false;
+      let pending = false;
       const open = () => {
         const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws');
         sock.onopen = () => { retry = 1000; if (stateEl) stateEl.textContent = 'Live'; };
         sock.onmessage = async () => {
-          if (refreshing) return;
+          if (refreshing) { pending = true; return; }
           refreshing = true;
-          try { await refreshAll(); } catch (err) { setBanner('Live refresh failed: ' + err.message); }
+          do {
+            pending = false;
+            try { await refreshAll(); } catch (err) { setBanner('Live refresh failed: ' + err.message); }
+          } while (pending);
           refreshing = false;
         };
         sock.onclose = () => {
