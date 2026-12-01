@@ -38,7 +38,7 @@ Then act on exactly one of these cases:
    - If you disagree with a note, do not silently skip it: reply with the reasoning, then send a round so the reviewer can decide.
    - If you delegate fixing review notes to a subagent, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly.
 3. **Approved with no notes**: go to Merge.
-4. **Approved with minor notes**: do **not** push new commits to the existing PR. Open a new GitHub issue (`gh issue create`) covering the minor notes (referencing the PR and original issue for context), then go to Merge to merge and close the existing PR. After closing the developed issue and completing cleanup (worktree, branches, claims), start developing the newly opened issue (claim it, create a fresh worktree from latest `origin/master`, and follow the standard issue-to-PR workflow).
+4. **Approved with minor notes**: do **not** push new commits to the existing PR. Open a new GitHub issue (`gh issue create`) quoting each actionable minor note verbatim and linking the review and original issue so it is self-contained (purely trivial nits such as minor wording tweaks may be dropped with a brief reply on the review instead of opening an issue). Then go to Merge to merge and close the existing PR. After closing the developed issue and completing cleanup (worktree, branches, claims), start developing the newly opened issue (claim it, create a fresh worktree from latest `origin/master`, and follow the standard issue-to-PR workflow).
 5. **Merge conflict or `master` moved in a way that breaks CI**: merge or rebase `origin/master` into your branch, rerun the suite, push, wait for CI, go back to watching.
 
 ## How to check approval (agents and subagents)
