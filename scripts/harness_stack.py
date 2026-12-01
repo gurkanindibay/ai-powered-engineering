@@ -72,6 +72,7 @@ class CommandSpecs:
     ingest_cmd: Callable[[Path, Path, Path | None], list[str]] | None = None
     console_cmd: Callable[[Path, argparse.Namespace], list[str]] | None = None
     coordinator_cmd: Callable[[Path, argparse.Namespace], list[str]] | None = None
+    pr_merge_cmd: Callable[[Path, argparse.Namespace], list[str]] | None = None
 
 
 def _ensure_private_dir(path: Path) -> None:
@@ -356,6 +357,17 @@ def _default_coordinator_cmd(repo_root: Path, args: argparse.Namespace, state_ro
     return cmd
 
 
+def _default_pr_merge_cmd(repo_root: Path, args: argparse.Namespace) -> list[str]:
+    return [sys.executable, str(repo_root / "scripts" / "pr_merge_coordinator.py"),
+            "serve", "--interval", str(args.interval)]
+
+
+def _pr_merge_manager(repo_root: Path, state_root: Path) -> Any:
+    from scripts.harness_console.pr_merge_service import PrMergeServiceManager
+
+    return PrMergeServiceManager(state_root, repo_root)
+
+
 def _spawn_detached(cmd: list[str], *, cwd: Path, log_path: Path) -> subprocess.Popen[Any]:
     fd = _open_log_fd(log_path)
     try:
@@ -398,6 +410,9 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
     existing_services = existing.get("services") if isinstance(existing.get("services"), dict) else {}
     existing_console = existing_services.get("console")
     existing_coord = existing_services.get("coordinator")
+    merge_manager = _pr_merge_manager(repo_root, state_root)
+    merge_service = merge_manager.status()
+    merge_alive = merge_service.get("status") == "active" and _service_alive(merge_service)[0]
     console_alive, _ = _service_alive(existing_console)
     coord_alive, _ = _service_alive(existing_coord)
 
@@ -412,7 +427,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
                 f"harness-console (pid={existing_console.get('pid')}) is running at {url} "
                 f"but /healthz failed ({health_detail}); restart the console service"
             )
-        if coord_alive and args.service == "all":
+        if coord_alive and merge_alive and args.service == "all":
             if args.open:
                 webbrowser.open(url)
             return {
@@ -424,6 +439,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
                 "services": {
                     "console": {**existing_console, "alive": True, "healthy": True},
                     "coordinator": {**existing_coord, "alive": True},
+                    "pr_merge_coordinator": {**merge_service, "alive": True},
                 },
             }
 
@@ -445,6 +461,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
             ingest_result = {"status": "ok", "raw": redact(done.stdout.strip()[:200])}
 
     started_procs: list[subprocess.Popen[Any]] = []
+    started_merge = False
     try:
         if console_alive:
             console_entry = dict(existing_console)
@@ -492,6 +509,22 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
         else:
             coord_entry = dict(existing_coord) if existing_coord else None
 
+        if merge_alive:
+            merge_entry = merge_service
+        elif args.service in ("all", "pr_merge_coordinator"):
+            merge_cmd = (
+                specs.pr_merge_cmd(repo_root, args)
+                if specs.pr_merge_cmd
+                else _default_pr_merge_cmd(repo_root, args)
+            )
+            merge_entry = merge_manager.start(command_override=merge_cmd)
+            started_merge = not merge_entry.get("already_running", False)
+            time.sleep(0.2)
+            if not _service_alive(merge_entry)[0]:
+                raise StackRuntimeError("PR merge coordinator exited during startup")
+        else:
+            merge_entry = merge_manager.status()
+
         state_payload: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "started_at": existing.get("started_at") if console_alive and existing.get("started_at") else utc_now_iso(),
@@ -503,6 +536,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
             "services": {
                 **({"console": console_entry} if console_entry else {}),
                 **({"coordinator": coord_entry} if coord_entry else {}),
+                **({"pr_merge_coordinator": merge_entry} if merge_entry else {}),
             },
             "last_ingest": ingest_result or existing.get("last_ingest"),
         }
@@ -511,6 +545,8 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
         except OSError as exc:
             raise StackRuntimeError(f"Failed to write stack state {state_path}: {exc}") from exc
     except Exception:
+        if started_merge:
+            merge_manager.stop()
         for proc in reversed(started_procs):
             _terminate_proc(proc)
         raise
@@ -535,6 +571,14 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
             "alive": coordinator_running,
             "reason": coordinator_reason,
         }
+    if merge_entry:
+        merge_running = _service_alive(merge_entry)[0]
+        service_summary["pr_merge_coordinator"] = {
+            **merge_entry,
+            "alive": merge_running,
+            "status": "active" if merge_running else "stopped",
+            "reason": "running" if merge_running else "process exited",
+        }
 
     return {
         "ok": True,
@@ -554,6 +598,8 @@ def run_down(args: argparse.Namespace) -> dict[str, Any]:
     state_path = state_root / STATE_FILENAME
     state = _read_state(state_path)
     if state is None:
+        if args.service in ("all", "pr_merge_coordinator"):
+            _pr_merge_manager(_resolve_repo_root(args), state_root).stop()
         return {
             "ok": True,
             "running": False,
@@ -562,12 +608,16 @@ def run_down(args: argparse.Namespace) -> dict[str, Any]:
         }
 
     services = state.get("services") if isinstance(state.get("services"), dict) else {}
-    selected = ("coordinator", "console") if args.service == "all" else (args.service,)
+    selected = ("coordinator", "pr_merge_coordinator", "console") if args.service == "all" else (args.service,)
     results: dict[str, Any] = {}
     updated_services = dict(services)
     all_stopped = True
     for name in selected:
-        result = _terminate_entry(services.get(name), timeout=args.timeout)
+        if name == "pr_merge_coordinator":
+            result = _pr_merge_manager(_resolve_repo_root(args), state_root).stop()
+            result = {**result, "stopped": result.get("status") == "stopped"}
+        else:
+            result = _terminate_entry(services.get(name), timeout=args.timeout)
         results[name] = result
         entry = updated_services.get(name)
         if result.get("stopped"):
@@ -621,14 +671,17 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
     state_path = state_root / STATE_FILENAME
     state = _read_state(state_path)
     if state is None:
+        merge = _pr_merge_manager(repo_root, state_root).status()
+        merge_alive = merge.get("status") == "active" and _service_alive(merge)[0]
         return {
             "ok": True,
-            "status": "stopped",
+            "status": "degraded" if merge_alive else "stopped",
             "state_path": str(state_path),
             "mcp_command": f"python3 {repo_root / 'scripts' / 'harness_mcp.py'}",
             "services": {
                 "console": {"alive": False, "healthy": False, "reason": "not_started"},
                 "coordinator": {"alive": False, "reason": "not_started"},
+                "pr_merge_coordinator": {**merge, "alive": merge_alive},
             },
         }
 
@@ -637,10 +690,12 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
     coord_entry = services.get("coordinator") or {}
     console_alive, console_reason = _service_alive(console_entry)
     coord_alive, coord_reason = _service_alive(coord_entry)
+    merge = _pr_merge_manager(repo_root, state_root).status()
+    merge_alive = merge.get("status") == "active" and _service_alive(merge)[0]
     url = str(state.get("url") or _base_url(DEFAULT_UI_HOST, DEFAULT_UI_PORT))
     console_healthy, health_detail = (_probe_healthz(url, timeout=1.0) if console_alive else (False, console_reason))
 
-    if console_alive and console_healthy and coord_alive:
+    if console_alive and console_healthy and coord_alive and merge_alive:
         overall = "running"
     elif not console_alive and not coord_alive:
         overall = "stopped"
@@ -668,6 +723,8 @@ def run_status(args: argparse.Namespace) -> dict[str, Any]:
                 "reason": coord_reason,
                 "log": coord_entry.get("log"),
             },
+            "pr_merge_coordinator": {**merge, "alive": merge_alive,
+                                     "status": "active" if merge_alive else "stopped"},
         },
     }
 
@@ -677,10 +734,11 @@ def run_logs(args: argparse.Namespace) -> dict[str, Any]:
         raise StackError(f"Invalid --lines {args.lines}; must be > 0")
     state_root = _resolve_state_root(args)
     logs_dir = state_root / "logs"
-    targets = ("console", "coordinator") if args.service == "all" else (args.service,)
+    targets = ("console", "coordinator", "pr_merge_coordinator") if args.service == "all" else (args.service,)
     mapping = {
         "console": logs_dir / "harness-console.log",
         "coordinator": logs_dir / "harness-coordinator.log",
+        "pr_merge_coordinator": _pr_merge_manager(_resolve_repo_root(args), state_root).log_path,
     }
     output: dict[str, Any] = {}
     for name in targets:
@@ -775,16 +833,16 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("--no-ingest", action="store_true", help="skip initial token_tracker ingest")
     up.add_argument("--no-recover", action="store_true", help="skip Layer-3 watchdog in coordinator")
     up.add_argument("--open", action="store_true", help="open Control Console URL in default browser once healthy")
-    up.add_argument("--service", choices=("all", "console", "coordinator"), default="all", help="service(s) to ensure started")
+    up.add_argument("--service", choices=("all", "console", "coordinator", "pr_merge_coordinator"), default="all", help="service(s) to ensure started")
 
     dn = sub.add_parser("down", help="stop running harness stack services")
     add_common(dn)
-    dn.add_argument("--service", choices=("all", "console", "coordinator"), default="all", help="service(s) to stop")
+    dn.add_argument("--service", choices=("all", "console", "coordinator", "pr_merge_coordinator"), default="all", help="service(s) to stop")
     dn.add_argument("--timeout", type=float, default=DEFAULT_STOP_TIMEOUT_SECONDS, help="SIGTERM grace period seconds")
 
     restart = sub.add_parser("restart", help="restart one or both harness stack services")
     add_common(restart)
-    restart.add_argument("--service", choices=("all", "console", "coordinator"), default="all", help="service(s) to restart")
+    restart.add_argument("--service", choices=("all", "console", "coordinator", "pr_merge_coordinator"), default="all", help="service(s) to restart")
     restart.add_argument("--timeout", type=float, default=DEFAULT_STOP_TIMEOUT_SECONDS, help="SIGTERM grace period seconds")
     restart.add_argument("--host", default=DEFAULT_UI_HOST, help=f"loopback host (default: {DEFAULT_UI_HOST})")
     restart.add_argument("--port", type=int, default=DEFAULT_UI_PORT, help=f"console port (default: {DEFAULT_UI_PORT})")
@@ -801,7 +859,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     lg = sub.add_parser("logs", help="print redacted tails of console and coordinator logs")
     add_common(lg)
-    lg.add_argument("--service", choices=("all", "console", "coordinator"), default="all")
+    lg.add_argument("--service", choices=("all", "console", "coordinator", "pr_merge_coordinator"), default="all")
     lg.add_argument("--lines", type=int, default=40, help="number of trailing lines per service")
 
     return parser

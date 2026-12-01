@@ -675,6 +675,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     local = local_root(args.state_root)
     repo = Path(args.repo).resolve()
+    from scripts.harness_console.pr_merge_service import PrMergeServiceManager
+
+    merge_service = PrMergeServiceManager(local, repo)
     catalog = load_catalog(args)
     registry = coordinator.load_registry(Path(args.registry))
     launchers = coordinator.load_launchers(Path(args.launchers))
@@ -684,6 +687,13 @@ def cmd_serve(args: argparse.Namespace) -> int:
     escalated = 0
     while True:
         completed += 1
+        if not args.once and not args.dry_run:
+            merge_status = merge_service.status()
+            if (
+                merge_status.get("status") not in {"starting", "active"}
+                and merge_status.get("reason") not in {"stopped by operator", "stopped"}
+            ):
+                merge_service.start()
         health = load_health(args)
         report = {"counts": {}}
         if not args.no_recover:
@@ -1033,6 +1043,28 @@ def cmd_simulate(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    def cmd_pr_merge(args: argparse.Namespace) -> int:
+        from scripts import pr_merge_coordinator
+
+        forwarded = [args.operation]
+        if args.pr is not None:
+            forwarded += ["--pr", str(args.pr)]
+        if args.apply:
+            forwarded.append("--apply")
+        if args.json:
+            forwarded.append("--json")
+        if args.operation == "serve":
+            forwarded += ["--interval", str(args.interval)]
+        return pr_merge_coordinator.main(forwarded)
+
+    merge = sub.add_parser("pr-merge", help="reconcile approved PRs; dry-run unless --apply")
+    merge.add_argument("operation", choices=("once", "serve"))
+    merge.add_argument("--pr", type=int, help="inspect one PR instead of listing all open PRs")
+    merge.add_argument("--apply", action="store_true", help="squash merge eligible PRs")
+    merge.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    merge.add_argument("--interval", type=float, default=60.0, help="serve polling interval seconds")
+    merge.set_defaults(func=cmd_pr_merge)
 
     def common(target: argparse.ArgumentParser, defaults: bool = True) -> None:
         target.add_argument("--json", action="store_true", help="machine-readable output")

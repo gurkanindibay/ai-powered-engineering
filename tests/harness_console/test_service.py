@@ -47,6 +47,52 @@ class ConsoleServiceTests(unittest.TestCase):
             coordinator = self.service.services_status()["services"]["coordinator"]
         self.assertEqual((coordinator["status"], coordinator["reason"]), ("stopped", "not started"))
 
+    def test_pr_merge_service_is_visible_and_cockpit_controls_lifecycle(self) -> None:
+        from unittest.mock import Mock
+
+        status = self.service.services_status()["services"]["pr_merge_coordinator"]
+        self.assertEqual(status["status"], "stopped")
+        manager = self.service.pr_merge_service
+        manager.start = Mock(return_value={"status": "active"})
+        manager.stop = Mock(return_value={"status": "stopped"})
+        manager.restart = Mock(return_value={"status": "active"})
+        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="start")["status"], "active")
+        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="stop")["status"], "stopped")
+        self.assertEqual(self.service.service_lifecycle_action(name="pr_merge_coordinator", action="restart")["status"], "active")
+        manager.start.assert_called_once()
+        manager.stop.assert_called_once()
+        manager.restart.assert_called_once()
+
+    def test_pr_merge_service_defaults_to_dry_run_and_records_operator_stop_reason(self) -> None:
+        from unittest.mock import Mock
+
+        manager = self.service.pr_merge_service
+        with patch.object(manager, "status", return_value={"status": "stopped"}), patch(
+            "scripts.harness_console.pr_merge_service.subprocess.Popen", return_value=Mock(pid=4242)
+        ) as popen, patch("scripts.harness_console.pr_merge_service._pid_start_ticks", return_value="42"):
+            manager.start()
+        self.assertNotIn("--apply", popen.call_args.args[0])
+
+        state = {"status": "active", "pid": 4242}
+        with patch.object(manager, "status", return_value=state), patch(
+            "scripts.harness_console.pr_merge_service._pid_matches", side_effect=[True, False, False]
+        ), patch("scripts.harness_console.pr_merge_service.os.kill"), patch(
+            "scripts.harness_console.pr_merge_service.time.monotonic", side_effect=[0.0, 6.0]
+        ), patch("scripts.harness_console.pr_merge_service.time.sleep"):
+            result = manager.stop()
+        self.assertEqual((result["status"], result["reason"]), ("stopped", "stopped by operator"))
+
+    def test_pr_merge_service_stop_after_exit_persists_operator_reason(self) -> None:
+        manager = self.service.pr_merge_service
+        crashed_state = {"status": "stopped", "reason": "process exited", "pid": 4242}
+        with patch.object(manager, "status", return_value=crashed_state), patch(
+            "scripts.harness_console.pr_merge_service._pid_matches", return_value=False
+        ):
+            result = manager.stop()
+        self.assertEqual((result["status"], result["reason"]), ("stopped", "stopped by operator"))
+        persisted = json.loads(manager.state_path.read_text(encoding="utf-8"))
+        self.assertEqual(persisted["reason"], "stopped by operator")
+
     def test_unmanaged_console_gets_a_restart_hint(self) -> None:
         with patch("scripts.harness_stack.run_status", return_value=self._stack_status({"alive": False})):
             console = self.service.services_status()["services"]["console"]

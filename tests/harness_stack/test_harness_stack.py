@@ -82,6 +82,7 @@ class HarnessStackTests(unittest.TestCase):
             ingest_cmd=lambda _repo, _state, _ledger: [sys.executable, "-c", _DUMMY_INGEST],
             console_cmd=lambda _repo, args: [sys.executable, "-c", _DUMMY_CONSOLE, str(args.port)],
             coordinator_cmd=lambda _repo, _args: [sys.executable, "-c", _DUMMY_COORDINATOR],
+            pr_merge_cmd=lambda _repo, _args: [sys.executable, "-c", _DUMMY_COORDINATOR],
         )
 
     def tearDown(self) -> None:
@@ -100,6 +101,12 @@ class HarnessStackTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertFalse(json.loads(out)["ok"])
 
+    def test_default_pr_merge_service_starts_in_dry_run_mode(self) -> None:
+        args = argparse.Namespace(interval=60)
+        command = stack._default_pr_merge_cmd(self.repo_root, args)
+        self.assertIn("serve", command)
+        self.assertNotIn("--apply", command)
+
     def test_full_lifecycle_up_status_logs_down(self) -> None:
         port = _free_port()
         common = ["--state-root", str(self.state_root), "--repo", str(self.repo_root), "--json"]
@@ -112,6 +119,7 @@ class HarnessStackTests(unittest.TestCase):
         self.assertEqual(up_data["last_ingest"]["total_new_events"], 5)
         self.assertTrue(up_data["services"]["console"]["healthy"])
         self.assertTrue(up_data["services"]["coordinator"]["alive"])
+        self.assertTrue(up_data["services"]["pr_merge_coordinator"]["alive"])
 
         state_file = self.state_root / stack.STATE_FILENAME
         self.assertTrue(state_file.is_file())
@@ -122,6 +130,7 @@ class HarnessStackTests(unittest.TestCase):
         self.assertEqual(code, 0)
         second = json.loads(out)
         self.assertTrue(second["already_running"])
+        self.assertTrue(second["services"]["pr_merge_coordinator"]["alive"])
         self.assertEqual(second["services"]["console"]["pid"], up_data["services"]["console"]["pid"])
 
         # Port conflict while running returns exit 2.
@@ -174,6 +183,7 @@ class HarnessStackTests(unittest.TestCase):
         self.assertTrue((self.state_root / stack.STATE_FILENAME).exists())
         self.assertTrue(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["console"]["healthy"])
         self.assertFalse(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["coordinator"]["alive"])
+        self.assertFalse(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["pr_merge_coordinator"]["alive"])
 
         code, out, err = _run_cli(["restart", "--service", "coordinator", "--port", str(port), *common], specs=self.specs)
         self.assertEqual(code, 0, err or out)
@@ -202,6 +212,7 @@ class HarnessStackTests(unittest.TestCase):
             ingest_cmd=self.specs.ingest_cmd,
             console_cmd=self.specs.console_cmd,
             coordinator_cmd=lambda _repo, _args: [sys.executable, "-c", "import sys; print('boom'); sys.exit(3)"],
+            pr_merge_cmd=self.specs.pr_merge_cmd,
         )
         code, out, _ = _run_cli([
             "up", "--port", str(port), "--state-root", str(self.state_root), "--repo", str(self.repo_root), "--json"
@@ -306,6 +317,7 @@ class HarnessStackTests(unittest.TestCase):
             ingest_cmd=lambda _r, _s, _l: [sys.executable, "-c", "print('ingest token=sk-secret-ingest-99999999')"],
             console_cmd=self.specs.console_cmd,
             coordinator_cmd=self.specs.coordinator_cmd,
+            pr_merge_cmd=self.specs.pr_merge_cmd,
         )
         code, out, _ = _run_cli([
             "up", "--port", str(port),

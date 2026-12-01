@@ -34,6 +34,7 @@ from scripts.token_tracker.quotas import QuotaConfig, decimal_str, money
 from .overview import CockpitOverviewMixin
 from .queries import ConsoleQueryMixin, read_json_safe
 from .run_controls import RunControlsMixin
+from .pr_merge_service import PrMergeServiceManager
 from .review_service import ReviewServiceManager
 from .store import (
     ConsoleError,
@@ -205,6 +206,7 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
         self.kill_wait_seconds = float(kill_wait_seconds)
         self.store = ConsoleStore(self.console_db)
         self.review_service = ReviewServiceManager(self.local_root, self.repo_root)
+        self.pr_merge_service = PrMergeServiceManager(self.local_root, self.repo_root)
 
     def close(self) -> None:
         self.store.close()
@@ -392,7 +394,7 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
         return f" (last log {stamp.strftime('%Y-%m-%dT%H:%M:%SZ')})"
 
     def services_status(self) -> dict[str, Any]:
-        """Return lifecycle state for the console, coordinator, and review dispatcher."""
+        """Return lifecycle state for the console, coordinator, review, and PR merge services."""
         import argparse
         from scripts import harness_stack, review_dispatcher
         from scripts.token_tracker.probe import detection_window_state
@@ -424,6 +426,7 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
             coordinator["pid"] = None
 
         review = self.review_service.status()
+        pr_merge = self.pr_merge_service.status()
         detection = detection_window_state(review_dispatcher.default_activity_path(self.local_root))
         review["managed"] = True
         review["detection_active"] = bool(detection.get("active"))
@@ -437,16 +440,24 @@ class ConsoleService(CockpitOverviewMixin, RunControlsMixin, ConsoleQueryMixin):
                 "console": console,
                 "coordinator": coordinator,
                 "review_dispatcher": review,
+                "pr_merge_coordinator": pr_merge,
             },
         }
 
     def service_lifecycle_action(self, *, name: str, action: str) -> dict[str, Any]:
         """Schedule a validated lifecycle action for one harness service."""
-        allowed_names = {"console", "coordinator", "review_dispatcher"}
+        allowed_names = {"console", "coordinator", "review_dispatcher", "pr_merge_coordinator"}
         if name not in allowed_names or action not in {"start", "stop", "restart"}:
             raise ConsoleError("service action requires a known service and start, stop, or restart")
         if name == "review_dispatcher":
             return self._review_lifecycle_action(action)
+        if name == "pr_merge_coordinator":
+            result = (
+                self.pr_merge_service.start() if action == "start"
+                else self.pr_merge_service.stop() if action == "stop"
+                else self.pr_merge_service.restart()
+            )
+            return {"ok": True, "service": name, "action": action, **result}
         status = self.services_status()["services"][name]
         if not status.get("managed"):
             raise ConsoleError(f"{name} is not tracked by harness_stack and cannot be controlled from this cockpit")
