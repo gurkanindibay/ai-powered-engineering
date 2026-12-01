@@ -573,6 +573,17 @@ class ReviewDispatcherTests(unittest.TestCase):
         with self.assertRaisesRegex(hc.coordinator.CoordinatorError, "OWNER/REPO"):
             hc.cmd_review_serve(args)
 
+    def test_managed_review_listener_ignores_token_probe_idle_expiry(self) -> None:
+        self.assertFalse(rd.review_service_should_stop(
+            {"dormant": True, "reason": "inactive_timeout"}, idle_timeout_seconds=0
+        ))
+        self.assertTrue(rd.review_service_should_stop(
+            {"dormant": True, "reason": "cockpit_stop"}, idle_timeout_seconds=0
+        ))
+        self.assertTrue(rd.review_service_should_stop(
+            {"dormant": True, "reason": "inactive_timeout"}, idle_timeout_seconds=60
+        ))
+
     def test_serve_stops_after_inactivity_and_resumes_on_activate(self) -> None:
         from datetime import datetime, timedelta, timezone
         from scripts.token_tracker.probe import touch_probe_activity

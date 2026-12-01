@@ -730,6 +730,18 @@ def deactivate_review_flow(local_root: Path, *, reason: str = "manual_deactivate
     return deactivate_probe(default_activity_path(local_root), reason=reason)
 
 
+def review_service_should_stop(window: dict[str, Any], *, idle_timeout_seconds: int) -> bool:
+    """Ignore token-probe idle expiry for persistent managed listeners.
+
+    The activity file is shared with token detection, which can expire its own
+    window even when the managed review listener uses an infinite timeout.
+    Explicit operator deactivation still stops that listener.
+    """
+    return bool(window.get("dormant")) and not (
+        idle_timeout_seconds <= 0 and window.get("reason") == "inactive_timeout"
+    )
+
+
 def process_review_events(
     *,
     repo: str,
@@ -999,7 +1011,7 @@ def serve_review_events(
         while True:
             fallback_note = _check_forwarder()
             win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
-            if win["dormant"]:
+            if review_service_should_stop(win, idle_timeout_seconds=idle_timeout_seconds):
                 if emit is not None:
                     emit({
                         "schema_version": 1,
