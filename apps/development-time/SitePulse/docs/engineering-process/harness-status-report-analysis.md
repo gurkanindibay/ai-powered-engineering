@@ -28,7 +28,7 @@ Counts are discovery totals, so skipped or interrupted execution can produce dif
 
 ## Proposed epics, stories, and starter scenarios
 
-Each epic below has a first story and two starter scenarios. The IDs are proposals. Candidate links identify existing tests or fixture cases to inspect before declaring coverage. Full unittest case IDs should include module, class, and method in the checked-in mapping.
+Each epic below has a first story and at least two starter scenarios. The IDs are proposals. Candidate links identify existing tests or fixture cases to inspect before declaring coverage. Full unittest case IDs should include module, class, and method in the checked-in mapping.
 
 | Epic and first story | Starter acceptance scenario | Candidate evidence |
 | --- | --- | --- |
@@ -46,10 +46,11 @@ Each epic below has a first story and two starter scenarios. The IDs are proposa
 | | **HSC-06-01-02** A new submission after a verdict opens another round on the same head. | `test_pr_review_queue.py::test_submission_after_the_review_opens_a_round`, `test_review_dispatch.py::test_same_head_requested_and_unfinished_rounds_dispatch_again` |
 | **H-07 Operator controls and usage** · H-07-01 Control dispatch and inspect safe telemetry | **HSC-07-01-01** Pausing a run or leaving its approval gate closed blocks dispatch until the condition clears. | `test_coordinator_integration.py::test_pause_and_approval_gate_block_dispatch_until_cleared` |
 | | **HSC-07-01-02** Usage collection excludes message content from recorded telemetry. | `test_privacy.py::test_zero_message_content_leakage` |
-| **H-08 Provider qualification** · H-08-01 Prove the live execution path | **HSC-08-01-01** A qualified live worker receives an assigned role, delivers a validated result, and reaches review readiness after the integrated gates pass. | Planned operator-owned pilot. `test_t3.py::test_full_flow_dispatches_payloads_and_verifies` supplies protocol fixture evidence. |
-| | **HSC-08-01-02** A real interrupted run resumes through a qualified replacement with the preserved candidate and a single verified result. | Planned operator-owned pilot. Coordinator, handover, and T3 tests supply component evidence. |
+| **H-08 Provider qualification** · H-08-01 Prove the live execution path | **HSC-08-01-01** A qualified live worker receives an assigned role, delivers a validated result, and reaches review readiness after the integrated gates pass. | Planned operator-owned pilot; supporting adapter fixture. |
+| | **HSC-08-01-02** A real interrupted run resumes through a qualified replacement with the preserved candidate and a single verified result. | Planned operator-owned pilot; supporting adapter, coordinator, and handover component evidence. |
+| | **HSC-08-01-03** The deterministic T3 adapter assigns implementation and tester roles, validates each result, and reaches review readiness after the integrated gates pass. | `test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies` |
 
-The first eight stories and sixteen scenarios are recorded in [`specs/engineering-harness/`](../../../../../specs/engineering-harness/), with exact evidence mappings and a CI validator. The remaining inventory should stay visible while acceptance links are reviewed. Gateway boundaries, MCP lifecycle, build pool behavior, and the SitePulse adapter are candidates for the next stories. Review assertions before making additional evidence required, and add a scenario where an operator-observable rule has no entry. [Runtime tests](../../../../../tests/engineering_harness/) · [Coordinator tests](../../../../../tests/harness_coordinator/) · [Pilot scope](engineering-harness.md#evaluation-and-remaining-rollout-work)
+The first eight stories and seventeen scenarios are recorded in [`specs/engineering-harness/`](../../../../../specs/engineering-harness/), with exact evidence mappings and a CI validator. The remaining inventory should stay visible while acceptance links are reviewed. Gateway boundaries, MCP lifecycle, build pool behavior, and the SitePulse adapter are candidates for the next stories. Review assertions before making additional evidence required, and add a scenario where an operator-observable rule has no entry. [Runtime tests](../../../../../tests/engineering_harness/) · [Coordinator tests](../../../../../tests/harness_coordinator/) · [Pilot scope](engineering-harness.md#evaluation-and-remaining-rollout-work)
 
 ## Catalogue and evidence model
 
