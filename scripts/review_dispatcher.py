@@ -620,6 +620,7 @@ def _dispatch_review_round_claimed(
 
 def _extend_idle_window(local_root: Path) -> None:
     """Count a newly sent review as activity, without undoing a deliberate deactivation."""
+    # Token-expiration detection shares this activity file, so re-arming wakes it too.
     activity_path = default_activity_path(local_root)
     current = read_probe_activity(activity_path)
     if current and current.get("active") is False and current.get("reason") != "inactive_timeout":
