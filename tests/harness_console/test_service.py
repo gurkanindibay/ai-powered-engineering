@@ -42,6 +42,16 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(result["status"], "scheduled")
         timer.assert_called_once()
 
+    def test_review_service_status_uses_recorded_idle_timeout(self) -> None:
+        from scripts import review_dispatcher
+
+        review_dispatcher.deactivate_review_flow(self.env.local_root, reason="inactive_timeout")
+        with patch.object(self.service.review_service, "status", return_value={
+            "status": "active", "idle_timeout_seconds": 45,
+        }):
+            review = self.service.services_status()["services"]["review_dispatcher"]
+        self.assertEqual(review["status"], "stopping")
+
     def test_never_started_coordinator_is_stopped(self) -> None:
         with patch("scripts.harness_stack.run_status", return_value=self._stack_status({"alive": False, "reason": "not_started"})):
             coordinator = self.service.services_status()["services"]["coordinator"]

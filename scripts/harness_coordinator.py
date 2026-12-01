@@ -951,7 +951,12 @@ def cmd_review_serve(args: argparse.Namespace) -> int:
             with _exclusive_lock(service_lock_path):
                 current = _read_json(service_state_path) or {}
                 previous_status = current.get("status")
-                current.update({"status": "starting", "pid": os.getpid(), "pid_start_ticks": _pid_start_ticks(os.getpid())})
+                current.update({
+                    "status": "starting",
+                    "pid": os.getpid(),
+                    "pid_start_ticks": _pid_start_ticks(os.getpid()),
+                    "idle_timeout_seconds": args.idle_timeout,
+                })
                 if not current.get("operation_id") or previous_status not in {"starting", "active"}:
                     current["operation_id"] = uuid.uuid4().hex
                 current.setdefault("requested_at", utc_now_iso())
