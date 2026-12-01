@@ -378,7 +378,7 @@ def cmd_harness(args: argparse.Namespace, service: ConsoleService) -> int:
     """Manage or inspect the harness from a local CLI or agent tool."""
     from scripts.harness_mcp import manage_harness
 
-    payload = manage_harness(service, args.action)
+    payload = manage_harness(service, args.action, actor=args.actor, transport="cli")
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:

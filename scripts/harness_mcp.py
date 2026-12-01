@@ -174,7 +174,13 @@ def harness_snapshot(service: ConsoleService) -> dict[str, Any]:
     }
 
 
-def manage_harness(service: ConsoleService, action: str) -> dict[str, Any]:
+def manage_harness(
+    service: ConsoleService,
+    action: str,
+    *,
+    actor: str = "operator",
+    transport: str = "cli",
+) -> dict[str, Any]:
     """Inspect or control the local harness using its standard stack lifecycle."""
     if action == "status":
         return {"action": action, **harness_snapshot(service)}
@@ -184,9 +190,20 @@ def manage_harness(service: ConsoleService, action: str) -> dict[str, Any]:
     command = {"start": "up", "stop": "down", "restart": "restart"}.get(action)
     if command is None:
         raise ConsoleError("harness action must be status, stats, start, stop, or restart")
-    if os.environ.get("HARNESS_MCP_ALLOW_CONTROL", "").strip().lower() not in {"1", "true", "yes", "on"}:
+    audit = service.store.enqueue(
+        command="harness_lifecycle",
+        target_type="all",
+        payload={"action": action},
+        actor=actor,
+        transport=transport,
+    )
+    if os.environ.get("HARNESS_ALLOW_LIFECYCLE_CONTROL", "").strip().lower() not in {"1", "true", "yes", "on"}:
+        service.store.acknowledge(
+            audit["command_id"], status="failed", executor="harness_stack",
+            result={"action": action, "reason": "lifecycle control is disabled"},
+        )
         raise ConsoleError(
-            "harness lifecycle control is disabled; set HARNESS_MCP_ALLOW_CONTROL=1 "
+            "harness lifecycle control is disabled; set HARNESS_ALLOW_LIFECYCLE_CONTROL=1 "
             "in the local environment to authorize start, stop, and restart"
         )
     argv = [sys.executable, str(REPO_ROOT / "scripts" / "harness_stack.py"), command,
@@ -196,14 +213,26 @@ def manage_harness(service: ConsoleService, action: str) -> dict[str, Any]:
     try:
         result = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=90)
     except (OSError, subprocess.TimeoutExpired) as exc:
+        service.store.acknowledge(
+            audit["command_id"], status="failed", executor="harness_stack",
+            result={"action": action, "reason": str(exc)[:300]},
+        )
         raise ConsoleError(f"harness {action} failed: {exc}") from exc
     if result.returncode:
         detail = (result.stderr or result.stdout).strip()[:300]
+        service.store.acknowledge(
+            audit["command_id"], status="failed", executor="harness_stack",
+            result={"action": action, "returncode": result.returncode, "detail": detail},
+        )
         raise ConsoleError(f"harness {action} failed: {detail}")
     try:
         details = json.loads(result.stdout)
     except ValueError:
         details = {"message": result.stdout.strip()[:300]}
+    service.store.acknowledge(
+        audit["command_id"], status="applied", executor="harness_stack",
+        result={"action": action, "returncode": result.returncode},
+    )
     return {"action": action, "ok": True, "details": details,
             "services": service.services_status()["services"]}
 
@@ -271,7 +300,7 @@ def call_tool(service: ConsoleService, name: str, arguments: dict[str, Any] | No
         pickups = service.list_pickups()
         return {"count": len(pickups), "pickups": pickups}
     if name == "harness":
-        return manage_harness(service, str(args.get("action") or ""))
+        return manage_harness(service, str(args.get("action") or ""), actor=actor, transport="mcp")
     raise ConsoleError(f"unknown MCP tool: {name}")
 
 

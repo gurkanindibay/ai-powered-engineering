@@ -9,7 +9,7 @@ Use this skill when the user invokes `/harness` or asks to manage the Engineerin
 
 The repository provides the shared `harness` MCP tool with `action` values `status`, `stats`, `start`, `stop`, and `restart`. If that MCP tool is connected, call it and summarize the service states and available counters.
 
-Lifecycle actions require the operator to enable local control with `HARNESS_MCP_ALLOW_CONTROL=1` (also accepts `true`, `yes`, or `on`) in the client process environment. Status and stats remain read-only and need no opt-in.
+Lifecycle actions require the operator to enable local control with `HARNESS_ALLOW_LIFECYCLE_CONTROL=1` (also accepts `true`, `yes`, or `on`) in the client process environment. Status and stats remain read-only and need no opt-in.
 
 If MCP is unavailable, use the local CLI:
 
