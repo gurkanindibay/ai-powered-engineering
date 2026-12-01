@@ -86,8 +86,11 @@ Use the repository's merge style (squash). Never use `--admin`, never bypass bra
 5. **Delete the local branch**: `git -C <main-checkout> branch -D <branch>` (it is merged by squash, so `-d` will refuse).
 6. **Delete the remote branch** if still present: `git ls-remote --exit-code --heads origin <branch>` then `git push origin --delete <branch>`.
 7. **Prune**: `git worktree prune` and `git fetch --prune origin`.
-8. Report the merge commit, the closed issue and what was cleaned.
-9. If a follow-up issue was opened for minor notes (case 4), start developing that opened issue now.
+8. **Restart the harness if changed**: if the merged PR modified engineering harness code or configuration (`scripts/harness_*.py`, `scripts/harness_console/`, `scripts/engineering_harness/`, `scripts/pr_merge_coordinator.py`, `scripts/review_dispatcher.py`, `scripts/review_bot.py`, `scripts/pr_review_*.py`, `scripts/token_tracker*`, `config/engineering-harness/`, `config/provider-quotas.json`, or `h`), check `python3 scripts/harness_stack.py status --json`:
+   - Determine the harness checkout (`repo_root` in `.agents/local/harness_stack.json`, or the main checkout when unset). If it is clean and on `master`, fast-forward it (`git -C <harness-repo> pull --ff-only origin master`). If it is dirty or on another branch, leave it untouched and note in your report that the checkout could not be fast-forwarded to `master`.
+   - If the stack `status` is `running` or `degraded`, restart it (`python3 scripts/harness_stack.py restart --json`, or `harness` MCP / `harness_console.py harness restart --json` when `HARNESS_ALLOW_LIFECYCLE_CONTROL=1`)—skipping the restart only if the checkout could not be updated and would not run the merged code. If the stack is `stopped`, leave it stopped.
+9. Report the merge commit, the closed issue, what was cleaned, and any harness restart or checkout warning.
+10. If a follow-up issue was opened for minor notes (case 4), start developing that opened issue now.
 
 Never force-remove a dirty worktree, and never touch a worktree or branch that belongs to another agent or task.
 
