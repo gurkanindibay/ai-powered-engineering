@@ -12,6 +12,7 @@ Endpoints:
   GET  /api/active    Manifest of the active scenario (null when none is active)
   POST /api/seed      {"preset": "F5"} seeds that preset and pins the E2E clock
   POST /api/reset     Re-provisions the active preset
+  POST /api/reset-db  Clears the database to initial state (SaaS admin only)
   GET  /healthz       Liveness probe
 
 All scenario truth (reference clocks, expected totals, unit balances and PM
@@ -38,6 +39,8 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
+import urllib.error
+import urllib.request
 from urllib.parse import parse_qs, urlparse
 
 try:
@@ -186,6 +189,10 @@ class SeedingFailedError(WorkbenchWebError):
     status = 502
 
 
+class ResetDbFailedError(WorkbenchWebError):
+    status = 502
+
+
 class CompanionFilesUnavailableError(WorkbenchWebError):
     status = 503
 
@@ -283,6 +290,7 @@ class WorkbenchService:
         self,
         *,
         seed_fn: Callable[[str], Any] | None = None,
+        reset_db_fn: Callable[[], Any] | None = None,
         clock_fn: Callable[[str], Any] | None = None,
         clock_action_fn: Callable[[dict[str, Any]], Any] | None = None,
         health_fn: Callable[[str], Any] | None = None,
@@ -297,6 +305,7 @@ class WorkbenchService:
         skip_reload: bool = False,
     ) -> None:
         self._seed_fn = seed_fn
+        self._reset_db_fn = reset_db_fn
         self._clock_fn = clock_fn
         self._clock_action_fn = clock_action_fn
         self._health_fn = health_fn
@@ -374,6 +383,76 @@ class WorkbenchService:
             if active is None:
                 raise NoActiveScenarioError("No scenario is active, so there is nothing to reset.")
             return self.prepare(active.preset)
+
+    def reset_db(self) -> dict[str, Any]:
+        """Clears the database to its initial state with only the SaaS admin user."""
+        with self._lock:
+            self._cached_saas = None
+            try:
+                if self._reset_db_fn is not None:
+                    result = self._reset_db_fn()
+                else:
+                    result = self._reset_db_with_backend()
+            except WorkbenchWebError:
+                raise
+            except Exception as err:  # noqa: BLE001 - the HTTP layer maps it to 502
+                raise ResetDbFailedError(f"Database reset failed: {err}") from err
+
+            self._active = None
+            self._loaded = True
+            try:
+                self._state_path.unlink(missing_ok=True)
+            except OSError as err:
+                LOGGER.warning("Could not remove workbench state file %s: %s", self._state_path, err)
+
+            payload: dict[str, Any] = {
+                "status": "SUCCESS",
+                "active": None,
+            }
+            if isinstance(result, dict):
+                payload["backend"] = json_safe(result)
+            return payload
+
+    def _reset_db_with_backend(self) -> dict[str, Any]:
+        url = f"{self._api_url.rstrip('/')}/api/v1/system/fresh-start"
+        for attempt in range(2):
+            saas_session = self._ensure_saas_session()
+            token = saas_session.get("token")
+            headers = {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            }
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+            req = urllib.request.Request(
+                url,
+                data=b"{}",
+                method="POST",
+                headers=headers,
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    raw = resp.read().decode("utf-8", errors="replace")
+                break
+            except urllib.error.HTTPError as err:
+                body = err.read().decode("utf-8", errors="replace")
+                if err.code == 401 and attempt == 0:
+                    self._cached_saas = None
+                    continue
+                raise ResetDbFailedError(
+                    f"Backend fresh-start failed with HTTP {err.code}: {body[:200]}"
+                ) from err
+            except (urllib.error.URLError, OSError) as err:
+                raise ResetDbFailedError(f"Could not reach backend at {url}: {err}") from err
+        # Clear first-run must_change_password on the freshly recreated SaaS admin
+        # so quick-login in the Flutter UI enters the platform panel directly.
+        self._cached_saas = None
+        self._ensure_saas_session()
+        try:
+            parsed = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            parsed = {"raw": raw}
+        return parsed if isinstance(parsed, dict) else {"result": parsed}
 
     def _seed(self, preset: str) -> dict[str, Any]:
         try:
@@ -784,6 +863,7 @@ GET_ROUTES = (
 POST_ROUTES = (
     "/api/seed",
     "/api/reset",
+    "/api/reset-db",
     "/api/clock",
     "/api/ledger-health",
     "/api/bug-bundle",
@@ -1009,6 +1089,9 @@ def make_handler(service: WorkbenchService) -> type[BaseHTTPRequestHandler]:
                 self._read_json_body()  # body optional; validated when present
                 active = service.reset()
                 self._send_json(200, service.payload(active))
+            elif path == "/api/reset-db":
+                self._read_json_body()  # body optional; validated when present
+                self._send_json(200, service.reset_db())
             elif path == "/api/clock":
                 payload = self._read_json_body()
                 resp = service.control_clock(payload)
