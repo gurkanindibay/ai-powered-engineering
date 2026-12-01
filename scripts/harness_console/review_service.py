@@ -119,7 +119,9 @@ class ReviewServiceManager:
         self._process_operation_id: str | None = None
 
     def _refresh(self, current: dict[str, Any]) -> dict[str, Any]:
-        current.setdefault("idle_timeout_seconds", _recorded_idle_timeout(current))
+        if "idle_timeout_seconds" not in current:
+            current["idle_timeout_seconds"] = _recorded_idle_timeout(current)
+            _write_json(self.state_path, current)
         operation_id = current.get("operation_id")
         code = None
         if self._process is not None and self._process_operation_id == operation_id:

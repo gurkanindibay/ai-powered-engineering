@@ -60,6 +60,8 @@ class ReviewServiceManagerTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertEqual(self.manager.status()["idle_timeout_seconds"], 45)
+        persisted = json.loads(state_path.read_text(encoding="utf-8"))
+        self.assertEqual(persisted["idle_timeout_seconds"], 45)
 
     def test_status_reports_active_only_with_live_process_identity(self) -> None:
         state_path = self.manager.state_path
