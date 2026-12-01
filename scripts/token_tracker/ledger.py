@@ -125,7 +125,8 @@ class TokenLedger:
             started_at          TEXT NOT NULL,
             expected_end        TEXT,
             expected_end_source TEXT,
-            ended_at            TEXT
+            ended_at            TEXT,
+            end_reason          TEXT -- NULL denotes legacy episodes closed before end reasons were recorded.
         );
 
         CREATE INDEX IF NOT EXISTS idx_usage_recorded ON usage_events(recorded_at);
@@ -133,6 +134,9 @@ class TokenLedger:
         CREATE INDEX IF NOT EXISTS idx_usage_harness_attempt ON usage_events(harness_run_id, harness_attempt_id);
         CREATE INDEX IF NOT EXISTS idx_quota_provider ON quota_snapshots(provider, observed_at);
         """)
+        episode_columns = {row[1] for row in self.db.execute("PRAGMA table_info(exhaustion_episodes)")}
+        if "end_reason" not in episode_columns:
+            self.db.execute("ALTER TABLE exhaustion_episodes ADD COLUMN end_reason TEXT")
 
     def close(self) -> None:
         if self.db:
@@ -522,9 +526,43 @@ class TokenLedger:
                     return dict(self.db.execute("SELECT * FROM exhaustion_episodes WHERE id=?", (open_row["id"],)).fetchone())
                 return None
             if open_row is not None:
-                self.db.execute("UPDATE exhaustion_episodes SET ended_at=? WHERE id=?", (now, open_row["id"]))
+                self.db.execute("UPDATE exhaustion_episodes SET ended_at=?, end_reason='confirmed' WHERE id=?", (now, open_row["id"]))
                 return dict(self.db.execute("SELECT * FROM exhaustion_episodes WHERE id=?", (open_row["id"],)).fetchone())
             return None
+
+    def close_stale_exhaustion_episodes(
+        self, observed_at: Optional[str] = None, stale_after: timedelta = timedelta(hours=24),
+        providers: Optional[List[str]] = None,
+    ) -> int:
+        """Close uncertain providers' episodes after their expected reset is stale by a day."""
+        if providers is not None and not providers:
+            return 0
+        now = normalize_iso_utc(observed_at)
+        now_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+        cutoff = now_dt - stale_after
+        closed = 0
+        with self.transaction():
+            query = "SELECT id, expected_end FROM exhaustion_episodes WHERE ended_at IS NULL AND expected_end IS NOT NULL"
+            args: Tuple[Any, ...] = ()
+            if providers is not None:
+                placeholders = ",".join("?" for _ in providers)
+                query += f" AND provider IN ({placeholders})"
+                args = tuple(provider.lower() for provider in providers)
+            rows = self.db.execute(query, args).fetchall()
+            for row in rows:
+                try:
+                    expected = datetime.fromisoformat(str(row["expected_end"]).replace("Z", "+00:00"))
+                    if expected.tzinfo is None:
+                        expected = expected.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    continue
+                if expected <= cutoff:
+                    cursor = self.db.execute(
+                        "UPDATE exhaustion_episodes SET ended_at=?, end_reason='unconfirmed' WHERE id=? AND ended_at IS NULL",
+                        (now, row["id"]),
+                    )
+                    closed += cursor.rowcount
+        return closed
 
     def list_exhaustion_episodes(self, limit: int = 20, provider: Optional[str] = None) -> List[Dict[str, Any]]:
         sql = "SELECT * FROM exhaustion_episodes"

@@ -168,10 +168,26 @@ class TestTokenLedger(unittest.TestCase):
                          ("2026-11-30T14:00:00+00:00", "provider_reported"))
         closed = self.ledger.observe_exhaustion("gemini", "HEALTHY", None, None, "2026-11-30T14:20:00+00:00")
         self.assertEqual(closed["ended_at"], "2026-11-30T14:20:00+00:00")
+        self.assertEqual(closed["end_reason"], "confirmed")
         self.assertIsNone(self.ledger.observe_exhaustion("gemini", "HEALTHY", None, None, "2026-11-30T15:00:00+00:00"))
         self.assertEqual(len(self.ledger.list_exhaustion_episodes()), 1)
         self.ledger.observe_exhaustion("gemini", "EXHAUSTED", None, None, "2026-11-30T16:00:00+00:00")
         self.assertEqual(len(self.ledger.list_exhaustion_episodes()), 2)
+
+    def test_stale_expected_reset_closes_episode_as_unconfirmed(self):
+        self.ledger.observe_exhaustion(
+            "gemini", "EXHAUSTED", "2026-11-01T10:00:00Z", "provider_reported", "2026-11-01T09:00:00Z")
+        closed = self.ledger.close_stale_exhaustion_episodes("2026-11-02T11:00:00Z")
+        episode = self.ledger.list_exhaustion_episodes()[0]
+        self.assertEqual(closed, 1)
+        self.assertEqual(episode["ended_at"], "2026-11-02T11:00:00+00:00")
+        self.assertEqual(episode["end_reason"], "unconfirmed")
+        self.assertEqual(self.ledger.close_stale_exhaustion_episodes("2026-11-03T00:00:00Z"), 0)
+
+    def test_expected_reset_needs_to_be_stale_by_a_day(self):
+        self.ledger.observe_exhaustion(
+            "gemini", "EXHAUSTED", "2026-11-01T10:00:00Z", "provider_reported", "2026-11-01T09:00:00Z")
+        self.assertEqual(self.ledger.close_stale_exhaustion_episodes("2026-11-02T09:00:00Z"), 0)
 
 
 if __name__ == "__main__":

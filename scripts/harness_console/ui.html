@@ -573,10 +573,10 @@
       const episodeRows = (quota.exhaustion_episodes || []).map(e =>
         '<tr><td>' + esc(e.provider) + '</td><td>' + esc(localTime(e.started_at)) + '</td><td>' +
         (e.expected_end ? esc(localTime(e.expected_end)) + (e.expected_end_source === 'estimated' ? ' (estimated)' : '') : 'unknown') +
-        '</td><td>' + (e.ended_at ? esc(localTime(e.ended_at)) : '<strong>still exhausted</strong>') + '</td></tr>').join('');
+        '</td><td>' + (e.ended_at ? (e.end_reason === 'unconfirmed' ? '<strong>unconfirmed</strong> · ' : '') + esc(localTime(e.ended_at)) : '<strong>still exhausted</strong>') + '</td></tr>').join('');
       body.innerHTML = Object.entries(providers).map(([name, info]) => renderPool(name, info)).join('') +
         '<details id="exhaustion-episodes"><summary>Recent exhaustion episodes (' + (quota.exhaustion_episodes || []).length + ')</summary>' +
-        (episodeRows ? '<div class="table-scroll"><table><thead><tr><th>Provider</th><th>Started</th><th>Expected end</th><th>Actual end</th></tr></thead><tbody>' + episodeRows + '</tbody></table></div>'
+        (episodeRows ? '<div class="table-scroll"><table><thead><tr><th>Provider</th><th>Started</th><th>Expected end</th><th>End status</th></tr></thead><tbody>' + episodeRows + '</tbody></table></div>'
           : '<p>No exhaustion has been recorded yet.</p>') + '</details>' +
         '<p>Paid DeepSeek overflow (' + esc(paid.evidence_type || 'none') + '): estimated spend ' + usd(paid.spent_usd) +
         ' · budget ' + usd(paid.budget_usd) + ' · remaining ' + usd(paid.remaining_usd) + '</p>' + sourceLine(quota);

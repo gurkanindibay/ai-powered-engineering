@@ -127,10 +127,26 @@ class QuotaOverviewTests(OverviewTestCase):
         self.assertIsNotNone(episode["expected_end"])
         self.assertNotIn("exhausted_since", quota["providers"]["codex"])
 
+    def test_fresh_exhaustion_keeps_a_stale_expected_reset_in_the_same_episode(self):
+        started = iso(timedelta(hours=-40))
+        expected_end = iso(timedelta(hours=-30))
+        ledger = TokenLedger(db_path=self.env.ledger_db)
+        try:
+            ledger.observe_exhaustion("codex", "EXHAUSTED", expected_end, "estimated", started)
+        finally:
+            ledger.close()
+        self.probe_cache("codex", "EXHAUSTED", iso(), reset_at=iso(timedelta(hours=8)))
+
+        quota = self.sections()["provider_quota"]
+        episodes = [e for e in quota["exhaustion_episodes"] if e["provider"] == "codex"]
+        self.assertEqual(len(episodes), 1)
+        self.assertIsNone(episodes[0]["ended_at"])
+        self.assertEqual(episodes[0]["started_at"], started)
+
     def test_page_renders_the_exhaustion_text(self):
         html = (Path(__file__).resolve().parents[2] / "scripts/harness_console/ui.html").read_text(encoding="utf-8")
         for fragment in ("'Exhausted until '", "Reset time unknown; last checked ", "' (estimated)'",
-                         "' Exhausted since '", "Recent exhaustion episodes", "Actual end"):
+                         "' Exhausted since '", "Recent exhaustion episodes", "End status", "unconfirmed"):
             self.assertIn(fragment, html)
         self.assertIn("title = exhaustedNotes", html)
 
