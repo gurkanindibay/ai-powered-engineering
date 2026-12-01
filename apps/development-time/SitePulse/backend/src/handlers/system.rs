@@ -297,6 +297,15 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
                 })),
             );
         }
+        if let Err(e) = crate::db::ensure_bootstrap_admin(pool).await {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({
+                    "status": "ERROR",
+                    "message": crate::error::sanitized("Bootstrap admin oluşturulamadı", &e)
+                })),
+            );
+        }
     }
     if state.pool.is_some() {
         if let Err(e) = state.reload_from_db().await {
@@ -1165,4 +1174,25 @@ fn new_site_license_end() -> chrono::NaiveDate {
         &crate::models::default_site_timezone(),
         crate::e2e_clock::now_utc(),
     )
+}
+
+/// Lists active users for the development quick-login panel on `/#/login`.
+pub async fn list_dev_users(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<crate::models::DevQuickUserItem>>, crate::error::AppError> {
+    crate::services::AuthService::new(state)
+        .list_dev_users()
+        .await
+        .map(Json)
+}
+
+/// Signs in an active user by email without a password in development builds.
+pub async fn dev_login(
+    State(state): State<AppState>,
+    Json(payload): Json<crate::models::DevLoginRequest>,
+) -> Result<Json<crate::models::AuthResponse>, crate::error::AppError> {
+    crate::services::AuthService::new(state)
+        .authenticate_dev_user(&payload.email)
+        .await
+        .map(Json)
 }

@@ -423,3 +423,50 @@ pub async fn get_user_by_id_from_client(
     }
     Ok(None)
 }
+
+/// Lists active users for the development quick-login panel on `/#/login`.
+pub async fn list_dev_users(
+    pool: &Pool,
+) -> Result<Vec<crate::models::DevQuickUserItem>, Box<dyn std::error::Error + Send + Sync>> {
+    let client = pool.get().await?;
+    let rows = client
+        .query(
+            // person-scope: platform — development-only quick-login user listing
+            // tenant-guard: platform — lists users across sites for dev quick-login
+            "SELECT u.email,
+                    COALESCE(NULLIF(TRIM(p.full_name), ''), u.email) AS full_name,
+                    u.role,
+                    COALESCE(u.site_id::text, '') AS site_id,
+                    COALESCE(s.name, '') AS site_name
+             FROM users u
+             LEFT JOIN persons p ON p.id = u.person_id AND p.deleted_at IS NULL
+             LEFT JOIN sites s ON s.id = u.site_id AND s.deleted_at IS NULL
+             WHERE u.is_active = TRUE
+             ORDER BY (
+                 u.email NOT LIKE 'pm.manager.%'
+                 AND u.email NOT LIKE '%.e2e.test'
+                 AND u.email NOT LIKE '%@sitepulse.test'
+             ) DESC,
+             CASE u.role
+                 WHEN 'SAAS_ADMIN' THEN 0
+                 WHEN 'SITE_MANAGER' THEN 1
+                 WHEN 'HOME_OWNER' THEN 2
+                 WHEN 'HOME_RESIDENT' THEN 3
+                 ELSE 4
+             END,
+             u.id ASC
+             LIMIT 20",
+            &[],
+        )
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| crate::models::DevQuickUserItem {
+            email: r.get(0),
+            full_name: r.get(1),
+            role: r.get(2),
+            site_id: r.get(3),
+            site_name: r.get(4),
+        })
+        .collect())
+}

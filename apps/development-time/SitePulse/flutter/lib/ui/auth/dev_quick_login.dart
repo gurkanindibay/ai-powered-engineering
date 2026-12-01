@@ -192,14 +192,15 @@ class DevQuickLoginPanel extends StatefulWidget {
 class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
   SiteAdminActivePath _selectedAdminPath = SiteAdminActivePath.managerCockpit;
   late bool _expanded;
+  bool _seeding = false;
 
   @override
   void initState() {
     super.initState();
     _expanded = widget.controller.isTestMode;
-    // The quick-select lists come from the live backend outside test mode.
+    // Fetch dev accounts from the live backend's Development-gated endpoint.
     if (!widget.controller.isTestMode) {
-      widget.controller.fetchSaasSites();
+      widget.controller.fetchDevUsers();
     }
   }
 
@@ -318,9 +319,111 @@ class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
           _buildDynamicHomeOwnersList(homeOwners)
         else if (flats.isNotEmpty && pHo == null)
           _buildDynamicFlatsList(flats),
+        if (!widget.controller.isTestMode) ...[
+          _buildLiveDevUsersSection(context),
+        ],
       ],
     );
   }
+
+  Widget _buildLiveDevUsersSection(BuildContext context) {
+    final devUsers = widget.controller.devUsers;
+    final loaded = widget.controller.devUsersLoaded;
+
+    if (!loaded) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+
+    final hasSiteUsers = devUsers.any(
+      (u) => u.role == UserRole.siteManager || u.role == UserRole.homeOwner,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (devUsers.isNotEmpty)
+          DevQuickPickList(
+            title: 'Kayıtlı Test Kullanıcıları (Hızlı Giriş):',
+            items: [
+              for (final user in devUsers)
+                DevQuickPick(
+                  title: '${user.fullName} — ${user.role.displayName}',
+                  subtitle: user.siteName.isNotEmpty
+                      ? '${user.email} • ${user.siteName}'
+                      : user.email,
+                  actionLabel: 'Giriş Yap',
+                  color: _colorForRole(user.role),
+                  onSelected: () async {
+                    widget.onPrefill(user.email, null);
+                    final ok = await widget.controller.devLogin(
+                      user.email,
+                      adminPath: _selectedAdminPath,
+                    );
+                    if (!ok && context.mounted) {
+                      final message = widget.controller.authMessage;
+                      SpToast.error(
+                        context,
+                        (message != null && message.isNotEmpty)
+                            ? message
+                            : '${user.email} ile giriş yapılamadı.',
+                      );
+                    }
+                  },
+                ),
+            ],
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Henüz test kullanıcısı bulunamadı. Örnek verileri yükleyebilir veya yukarıdaki formdan giriş yapabilirsiniz.',
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+              ),
+            ),
+          ),
+        if (!hasSiteUsers) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _seeding
+                ? null
+                : () async {
+                    setState(() => _seeding = true);
+                    final ok = await widget.controller
+                        .seedTestDataForDevQuickLogin();
+                    if (mounted) {
+                      setState(() => _seeding = false);
+                      if (!ok) {
+                        SpToast.error(
+                          this.context,
+                          'Örnek test verileri yüklenemedi.',
+                        );
+                      }
+                    }
+                  },
+            icon: const Icon(Icons.auto_fix_high, size: 16),
+            label: Text(
+              _seeding
+                  ? 'Test Verileri Yükleniyor...'
+                  : 'Örnek Test Kullanıcılarını Yükle (Begonya Sitesi)',
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Color _colorForRole(UserRole role) => switch (role) {
+        UserRole.saasAdmin => AppColors.accentPurple,
+        UserRole.siteManager => AppColors.accentCyan,
+        UserRole.homeOwner => AppColors.accentGreen,
+        UserRole.homeResident => AppColors.accentOrange,
+        UserRole.auditor => AppColors.accentCyan,
+      };
 
   Widget _buildDynamicHomeOwnersList(List<HomeOwnerItem> homeOwners) {
     return DevQuickPickList(

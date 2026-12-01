@@ -382,6 +382,103 @@ extension DashboardControllerAuth on DashboardController {
     loginAsSiteManager(site, adminPath: adminPath);
   }
 
+  /// Applies an authenticated server `/auth/login` or `/system/dev-login` payload.
+  Future<bool> _applyServerAuthResponse(
+    Map<String, dynamic> data,
+    String email, {
+    SiteAdminActivePath? adminPath,
+  }) async {
+    final userData = data['user'] as Map<String, dynamic>?;
+    if (userData == null || userData.isEmpty) {
+      throw const FormatException('Missing server profile');
+    }
+    final roleStr = userData['role']?.toString() ?? '';
+    final siteId = userData['site_id']?.toString() ?? '';
+    final unitId = userData['unit_id']?.toString() ?? '';
+    final rawName = userData['full_name']?.toString().trim() ?? '';
+    final fullName = rawName.isNotEmpty ? rawName : email;
+    final phone = userData['phone']?.toString() ?? '';
+
+    final resolvedRole = UserRole.fromApi(roleStr);
+    final serverPermissions = (userData['permissions'] as List<dynamic>? ?? const [])
+        .map((p) => PermissionScope(
+              code: p as String,
+              title: p,
+              isGranted: true,
+              isolationNote: 'Server-authorized scope',
+            ))
+        .toList(growable: false);
+    ApiClient.setSession(data);
+
+    if (adminPath != null) {
+      _siteAdminPath = adminPath;
+    }
+
+    // A temporary password unlocks nothing but the password change
+    // screen: business data is loaded only once it is changed.
+    final mustChangePassword = userData['must_change_password'] == true;
+    if (!mustChangePassword) {
+      await _loadRoleData(
+        role: resolvedRole,
+        email: email,
+        siteId: siteId,
+        unitId: unitId,
+      );
+    }
+
+    _userSession = _createSession(
+      resolvedRole,
+      AuthProvider.local,
+      customName: fullName,
+      customEmail: email,
+      customPhone: phone,
+      mustChangePassword: mustChangePassword,
+    ).copyWith(
+      id: userData['id']?.toString(),
+      permissions: serverPermissions,
+    );
+    _isAuthenticated = true;
+    _authMessage = 'Giriş yapıldı (${resolvedRole.displayName}).';
+    notify();
+    return true;
+  }
+
+  /// Signs in as a development user via `/api/v1/system/dev-login` (dev builds only).
+  Future<bool> devLogin(
+    String email, {
+    SiteAdminActivePath? adminPath,
+  }) async {
+    if (isTestMode || email.trim().isEmpty) return false;
+    final trimmedEmail = email.trim();
+    try {
+      final url = ApiClient.uri('/api/v1/dev/login');
+      final response = await ApiClient.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({'email': trimmedEmail}),
+      ).timeout(const Duration(seconds: 4));
+
+      if (response.statusCode == 200) {
+        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        return await _applyServerAuthResponse(
+          data,
+          trimmedEmail,
+          adminPath: adminPath,
+        );
+      }
+      _authMessage = 'Hızlı giriş yapılamadı (Sunucu yanıt kodu: ${response.statusCode}).';
+      notify();
+      return false;
+    } catch (e) {
+      ApiClient.clearSession();
+      _isAuthenticated = false;
+      debugPrint('devLogin backend call error: $e');
+      _authMessage = 'Sunucuya bağlanılamadı. Lütfen arka uç servisinin (port 8080) çalıştığından emin olun.';
+      notify();
+      return false;
+    }
+  }
+
   Future<bool> loginWithPassword(
     String email,
     String password, {
@@ -412,49 +509,11 @@ extension DashboardControllerAuth on DashboardController {
 
         if (response.statusCode == 200) {
           final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          final userData = data['user'] as Map<String, dynamic>?;
-          if (userData == null) {
-            throw const FormatException('Missing server profile');
-          }
-          if (userData.isNotEmpty) {
-            final roleStr = userData['role']?.toString() ?? '';
-            final siteId = userData['site_id']?.toString() ?? '';
-            final unitId = userData['unit_id']?.toString() ?? '';
-            final rawName = userData['full_name']?.toString().trim() ?? '';
-            final fullName = rawName.isNotEmpty ? rawName : trimmedEmail;
-            final phone = userData['phone']?.toString() ?? '';
-
-            final resolvedRole = UserRole.fromApi(roleStr);
-            final serverPermissions = (userData['permissions'] as List<dynamic>? ?? const [])
-                .map((p) => PermissionScope(code: p as String, title: p, isGranted: true,
-                    isolationNote: 'Server-authorized scope')).toList(growable: false);
-            ApiClient.setSession(data);
-
-            if (adminPath != null) {
-              _siteAdminPath = adminPath;
-            }
-
-            // A temporary password unlocks nothing but the password change
-            // screen: business data is loaded only once it is changed.
-            final mustChangePassword = userData['must_change_password'] == true;
-            if (!mustChangePassword) {
-              await _loadRoleData(role: resolvedRole, email: trimmedEmail, siteId: siteId, unitId: unitId);
-            }
-
-            _userSession = _createSession(
-              resolvedRole,
-              AuthProvider.local,
-              customName: fullName,
-              customEmail: trimmedEmail,
-              customPhone: phone,
-              mustChangePassword: mustChangePassword,
-            ).copyWith(id: userData['id']?.toString(), permissions: serverPermissions);
-            _isAuthenticated = true;
-            _authMessage = 'Şifre ile başarıyla giriş yapıldı (${resolvedRole.displayName}).';
-            notify();
-            return true;
-          }
-          throw const FormatException('Missing server profile');
+          return await _applyServerAuthResponse(
+            data,
+            trimmedEmail,
+            adminPath: adminPath,
+          );
         } else if (response.statusCode == 401 || response.statusCode == 400) {
           final errorBody = utf8.decode(response.bodyBytes);
           if (errorBody.contains('Invalid email or password') || errorBody.contains('kullanıcı adı veya şifre hatalı')) {

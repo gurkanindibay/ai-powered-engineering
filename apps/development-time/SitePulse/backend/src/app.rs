@@ -402,7 +402,7 @@ pub fn build_router(state: AppState) -> Router {
     } else {
         routes
     };
-    routes
+    let authed_routes = routes
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::require_auth,
@@ -410,8 +410,20 @@ pub fn build_router(state: AppState) -> Router {
         .layer(middleware::from_fn_with_state(
             state.clone(),
             audit::security_boundary,
-        ))
-        .layer(cors)
+        ));
+    // Unauthenticated dev quick-login helpers: mounted only when dev_routes_enabled is true.
+    let app = if state.settings.dev_routes_enabled {
+        authed_routes
+            .route("/api/v1/dev/users", get(handlers::list_dev_users))
+            .route("/api/v1/dev/login", post(handlers::dev_login))
+            .route(
+                "/api/v1/dev/seed-test-data",
+                post(handlers::seed_test_fixtures),
+            )
+    } else {
+        authed_routes
+    };
+    app.layer(cors)
         .layer(middleware::from_fn_with_state(
             state.clone(),
             security_headers,
@@ -526,6 +538,8 @@ fn cors_origins(settings: &state::AppSettings) -> AllowOrigin {
             && (o == "http://localhost"
                 || o.starts_with("http://localhost:")
                 || o == "http://127.0.0.1"
-                || o.starts_with("http://127.0.0.1:"))
+                || o.starts_with("http://127.0.0.1:")
+                || o == "http://0.0.0.0"
+                || o.starts_with("http://0.0.0.0:"))
     })
 }
