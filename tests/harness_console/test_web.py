@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 import threading
 import unittest
 import urllib.error
@@ -11,6 +12,7 @@ from unittest import mock
 
 from scripts.harness_console.store import ConsoleError
 from scripts.harness_console.web import create_server
+from scripts.harness_console import websocket as ws
 from tests.harness_console.fixtures import SyntheticHarnessEnv
 
 
@@ -114,6 +116,75 @@ class ConsoleWebTests(unittest.TestCase):
     def test_unknown_api_get_route_is_not_treated_as_registered_post_route(self) -> None:
         status, _, body = self._request("/api/not-a-route")
         self.assertEqual(status, 404, body)
+
+    def _ws_connect(self, origin: str | None) -> tuple[socket.socket, bytes]:
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=5)
+        lines = [
+            "GET /api/ws HTTP/1.1",
+            f"Host: 127.0.0.1:{self.port}",
+            "Upgrade: websocket",
+            "Connection: Upgrade",
+            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+            "Sec-WebSocket-Version: 13",
+        ]
+        if origin:
+            lines.append(f"Origin: {origin}")
+        sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
+        data = b""
+        while b"\r\n\r\n" not in data:
+            data += sock.recv(1024)
+        return sock, data
+
+    def test_websocket_pushes_changed_on_connect(self) -> None:
+        sock, head = self._ws_connect(self.base_url)
+        try:
+            self.assertTrue(head.startswith(b"HTTP/1.1 101"))
+            self.assertIn(ws.accept_key("dGhlIHNhbXBsZSBub25jZQ==").encode("ascii"), head)
+            rest = head.split(b"\r\n\r\n", 1)[1]
+            while len(rest) < 2:
+                rest += sock.recv(1024)
+            self.assertEqual(rest[0], 0x81)
+            while len(rest) < 2 + rest[1]:
+                rest += sock.recv(1024)
+            message = json.loads(rest[2:2 + rest[1]])
+            self.assertEqual(message["type"], "changed")
+        finally:
+            sock.close()
+
+    def test_websocket_rejects_missing_origin(self) -> None:
+        sock, head = self._ws_connect(None)
+        try:
+            self.assertIn(b" 403 ", head.split(b"\r\n", 1)[0])
+        finally:
+            sock.close()
+
+    def _ws_send(self, sock: socket.socket, opcode: int, payload: bytes = b"") -> None:
+        mask = b"\x01\x02\x03\x04"
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + masked)
+
+    def _ws_drain_first_push(self, sock: socket.socket, head: bytes) -> None:
+        rest = head.split(b"\r\n\r\n", 1)[1]
+        while len(rest) < 2 or len(rest) < 2 + rest[1]:
+            rest += sock.recv(1024)
+
+    def test_websocket_answers_ping_with_pong_and_close_with_close(self) -> None:
+        sock, head = self._ws_connect(self.base_url)
+        try:
+            self._ws_drain_first_push(sock, head)
+            self._ws_send(sock, ws.OP_PING, b"hi")
+            self.assertEqual(sock.recv(16), bytes([0x80 | ws.OP_PONG, 2]) + b"hi")
+            self._ws_send(sock, ws.OP_CLOSE)
+            self.assertEqual(sock.recv(16)[0], 0x80 | ws.OP_CLOSE)
+        finally:
+            sock.close()
+
+    def test_websocket_rejects_cross_origin(self) -> None:
+        sock, head = self._ws_connect("http://evil.example")
+        try:
+            self.assertTrue(head.startswith(b"HTTP/1.0 403") or head.startswith(b"HTTP/1.1 403"))
+        finally:
+            sock.close()
 
     def test_attention_anchors_resolve_to_the_tab_holding_them(self) -> None:
         _, _, body = self._request("/")

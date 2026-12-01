@@ -126,6 +126,7 @@
       <span class="sb-counts" id="sb-counts">Loading status...</span>
       <span class="pill EXHAUSTED" id="sb-coordinator" role="alert" hidden>The coordinator is not running. Queued requests wait until it starts.</span>
       <span class="meta" id="header-meta">Last refreshed: never</span>
+      <span class="meta" id="live-state">Connecting</span>
       <span class="sb-actions">
         <button type="button" id="pause-toggle" title="Pause or resume harness dispatch across all scopes">Pause all</button>
         <button type="button" onclick="refreshAll()">Refresh</button>
@@ -859,9 +860,36 @@
       });
     }
 
+    function connectLiveUpdates() {
+      const stateEl = document.getElementById('live-state');
+      let retry = 1000;
+      let refreshing = false;
+      let pending = false;
+      const open = () => {
+        const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws');
+        sock.onopen = () => { retry = 1000; if (stateEl) stateEl.textContent = 'Live'; };
+        sock.onmessage = async () => {
+          if (refreshing) { pending = true; return; }
+          refreshing = true;
+          do {
+            pending = false;
+            try { await refreshAll(); } catch (err) { setBanner('Live refresh failed: ' + err.message); }
+          } while (pending);
+          refreshing = false;
+        };
+        sock.onclose = () => {
+          if (stateEl) stateEl.textContent = 'Reconnecting';
+          setTimeout(open, retry);
+          retry = Math.min(retry * 2, 15000);
+        };
+      };
+      open();
+    }
+
     applyHash();
     refreshAll().then(applyHash);
     connectStream();
+    connectLiveUpdates();
   </script>
 </body>
 </html>
