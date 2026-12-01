@@ -148,7 +148,7 @@ Receipts (`/api/receipts`, and per scope in `/api/detail`) read the append-only 
 
 Kill, takeover, budget override and approval stay in the operator controls. Over the web API they return `409 confirmation_required` with the target details until the request carries `confirm` set to the returned phrase, which names the action and target (and the new budget amount, or the claim release). The CLI and MCP adapters are unchanged. Trend views are not built.
 
-To start, inspect, tail, or stop the full local stack (initial `token_tracker.py ingest`, `harness_console.py serve`, and `harness_coordinator.py serve`) with one command:
+`harness_stack.py` is the lifecycle supervisor for the four local services. `up` starts the Console, Coordinator, Review Dispatcher and PR Merge Coordinator; `status`, `logs`, `down` and `restart` operate on that same set. Workers remain separate processes so a failure in one does not take down the others. Use `--service <name>` for individual recovery, or omit it to operate on the whole stack:
 
 ```bash
 python3 scripts/harness_stack.py up [--open]
@@ -156,9 +156,10 @@ python3 scripts/harness_stack.py status --json
 python3 scripts/harness_stack.py logs --lines 50
 python3 scripts/harness_stack.py down
 python3 scripts/harness_stack.py restart --service coordinator
+python3 scripts/harness_stack.py restart
 ```
 
-The cockpit's **Service status & controls** panel (Overview tab) shows the Console, Coordinator and Review Dispatcher states and offers Start, Stop and Restart actions. The stack manager can control Console and Coordinator separately with `--service console` or `--service coordinator`; the Review Dispatcher is managed by the cockpit. Starting or stopping Console from its own page will disconnect the browser. If Console is stopped, restart it from a terminal with `python3 scripts/harness_stack.py up --service console`.
+The cockpit's **Service status & controls** panel has Start all, Stop all and Restart all actions backed by the supervisor, plus per-service recovery controls. The PR Merge Coordinator starts in dry-run mode. Stopping or restarting the whole stack disconnects the browser. To restore it, run `python3 scripts/harness_stack.py up` from a terminal.
 
 ## Create and run
 

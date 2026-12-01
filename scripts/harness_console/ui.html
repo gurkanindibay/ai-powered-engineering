@@ -156,7 +156,13 @@
       </section>
       <section class="card">
         <h2>Service status &amp; controls</h2>
-        <p class="help">Whether the console, coordinator, review dispatcher and PR merge coordinator are running. The managed PR merge service starts in dry-run mode. Apply mode must be explicitly requested with <code>--apply</code> and also requires <code>PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE</code> plus the PR number in <code>PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS</code>; only approvals from <code>PR_MERGE_COORDINATOR_APPROVER_LOGINS</code> (default <code>local-reviewer-agent[bot]</code>) count. At least one reported check must exist and all must be green. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>.</p>
+        <p class="help">One stack supervisor starts, stops, restarts and monitors the Console, Coordinator, Review Dispatcher and PR Merge Coordinator. Individual controls remain available for recovery. The PR merge service starts in dry-run mode. Apply mode requires explicit safeguards. Stopping or restarting the whole stack disconnects this page; start it again with <code>python3 scripts/harness_stack.py up</code>.</p>
+        <div class="controls" aria-label="Whole harness stack controls">
+          <strong>Harness stack</strong>
+          <button type="button" onclick="controlService('stack', 'start')">Start all</button>
+          <button type="button" onclick="controlService('stack', 'stop')">Stop all</button>
+          <button type="button" onclick="controlService('stack', 'restart')">Restart all</button>
+        </div>
         <div id="services-body" class="meta">Loading service status...</div>
       </section>
     </div>
@@ -168,7 +174,7 @@
         <div class="controls">
           <input id="review-pr" inputmode="numeric" placeholder="PR number" aria-label="Pull request number">
           <button type="button" onclick="recheckReviewFromInput()">Recheck eligibility</button>
-          <button type="button" title="Start or join the managed review dispatcher" onclick="controlService('review_dispatcher', 'start')">Activate review service</button>
+          <button type="button" title="Start the review dispatcher through the stack supervisor" onclick="controlService('review_dispatcher', 'start')">Start review service</button>
         </div>
         <div id="review-body" class="meta">Loading...</div>
       </section>
@@ -640,7 +646,7 @@
           if (!response.ok) throw new Error('service status unavailable');
           const payload = await response.json();
           renderServices(payload);
-          const status = (payload.services[name] || {}).status;
+          const status = name === 'stack' ? payload.overall : (payload.services[name] || {}).status;
           const active = ['review_dispatcher', 'pr_merge_coordinator'].includes(name) ? status === 'active' : status === 'running';
           const finished = action === 'start' || action === 'restart'
             ? active || status === 'failed'

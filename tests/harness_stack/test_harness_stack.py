@@ -82,6 +82,7 @@ class HarnessStackTests(unittest.TestCase):
             ingest_cmd=lambda _repo, _state, _ledger: [sys.executable, "-c", _DUMMY_INGEST],
             console_cmd=lambda _repo, args: [sys.executable, "-c", _DUMMY_CONSOLE, str(args.port)],
             coordinator_cmd=lambda _repo, _args: [sys.executable, "-c", _DUMMY_COORDINATOR],
+            review_cmd=lambda _repo, _args, _state: [sys.executable, "-c", _DUMMY_COORDINATOR],
             pr_merge_cmd=lambda _repo, _args: [sys.executable, "-c", _DUMMY_COORDINATOR],
         )
 
@@ -119,6 +120,8 @@ class HarnessStackTests(unittest.TestCase):
         self.assertEqual(up_data["last_ingest"]["total_new_events"], 5)
         self.assertTrue(up_data["services"]["console"]["healthy"])
         self.assertTrue(up_data["services"]["coordinator"]["alive"])
+        self.assertEqual(up_data["services"]["review_dispatcher"]["status"], "starting")
+        self.assertTrue(up_data["services"]["review_dispatcher"]["pid"])
         self.assertTrue(up_data["services"]["pr_merge_coordinator"]["alive"])
 
         state_file = self.state_root / stack.STATE_FILENAME
@@ -131,6 +134,7 @@ class HarnessStackTests(unittest.TestCase):
         second = json.loads(out)
         self.assertTrue(second["already_running"])
         self.assertTrue(second["services"]["pr_merge_coordinator"]["alive"])
+        self.assertTrue(second["services"]["review_dispatcher"]["alive"])
         self.assertEqual(second["services"]["console"]["pid"], up_data["services"]["console"]["pid"])
 
         # Port conflict while running returns exit 2.
@@ -143,6 +147,7 @@ class HarnessStackTests(unittest.TestCase):
         status_data = json.loads(out)
         self.assertEqual(status_data["status"], "running")
         self.assertTrue(status_data["services"]["console"]["healthy"])
+        self.assertTrue(status_data["services"]["review_dispatcher"]["alive"])
 
         # Logs are redacted.
         code, out, _ = _run_cli(["logs", "--lines", "20", *common])
@@ -151,12 +156,14 @@ class HarnessStackTests(unittest.TestCase):
         console_lines = "\n".join(logs_data["logs"]["console"]["lines"])
         self.assertNotIn("sk-secret-value-1234567890", console_lines)
         self.assertIn("console ready", console_lines)
+        self.assertIn("review_dispatcher", logs_data["logs"])
 
         # Clean shutdown removes state file and stops processes.
         code, out, _ = _run_cli(["down", *common])
         self.assertEqual(code, 0)
         down_data = json.loads(out)
         self.assertTrue(down_data["ok"])
+        self.assertTrue(down_data["services"]["review_dispatcher"]["stopped"])
         self.assertFalse(state_file.exists())
 
         code, out, _ = _run_cli(["status", *common])
@@ -184,6 +191,7 @@ class HarnessStackTests(unittest.TestCase):
         self.assertTrue(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["console"]["healthy"])
         self.assertFalse(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["coordinator"]["alive"])
         self.assertFalse(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["pr_merge_coordinator"]["alive"])
+        self.assertEqual(stack.run_status(argparse.Namespace(state_root=str(self.state_root), repo=str(self.repo_root)))["services"]["review_dispatcher"]["status"], "stopped")
 
         code, out, err = _run_cli(["restart", "--service", "coordinator", "--port", str(port), *common], specs=self.specs)
         self.assertEqual(code, 0, err or out)
@@ -317,6 +325,7 @@ class HarnessStackTests(unittest.TestCase):
             ingest_cmd=lambda _r, _s, _l: [sys.executable, "-c", "print('ingest token=sk-secret-ingest-99999999')"],
             console_cmd=self.specs.console_cmd,
             coordinator_cmd=self.specs.coordinator_cmd,
+            review_cmd=self.specs.review_cmd,
             pr_merge_cmd=self.specs.pr_merge_cmd,
         )
         code, out, _ = _run_cli([
