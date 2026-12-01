@@ -227,6 +227,12 @@ class HarnessPagesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pages.safe_report(report, json.loads(self.catalogue_path.read_text()), json.loads(self.evidence_path.read_text()))
 
+    def test_noninteger_report_schema_is_rejected(self):
+        report = json.loads(self.report_path.read_text())
+        report["schema_version"] = True
+        with self.assertRaisesRegex(ValueError, "unsupported report schema"):
+            pages.safe_report(report, json.loads(self.catalogue_path.read_text()), json.loads(self.evidence_path.read_text()))
+
     def test_public_fields_are_escaped_and_malformed_counts_are_dropped(self):
         report = json.loads(self.report_path.read_text())
         report["suites"][0]["name"] = "<script>alert(1)</script>"

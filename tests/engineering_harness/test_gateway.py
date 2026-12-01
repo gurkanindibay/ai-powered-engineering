@@ -2,9 +2,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 from scripts.engineering_harness.gateway_bridge import (HISTORY_CHARS, KEEP_RECENT_RESULTS, TOOL_RESULT_CHARS,
-                                                        compact_history, execute, workspace_tool)
+                                                        Gateway, compact_history, execute, workspace_tool)
 from scripts.engineering_harness.contracts import validate_result
 from scripts.engineering_harness.routing import HarnessError
 from support import capabilities
@@ -61,6 +62,16 @@ class GatewayTests(unittest.TestCase):
         finish = {"status": "completed", "summary": "Done", "artifacts": {}, "issues": [], "usage": {"input_tokens": 0}}
         with self.assertRaises(HarnessError):
             execute(self.envelope(), FakeGateway([completion("finish", finish)]), capabilities(), Path.cwd())
+
+    def test_gateway_rejects_oversized_response_before_json_parsing(self):
+        response = Mock()
+        response.__enter__ = Mock(return_value=response)
+        response.__exit__ = Mock(return_value=False)
+        response.read.return_value = b"{}" + b" " * 1048575
+        with patch("scripts.engineering_harness.gateway_bridge.urllib.request.build_opener",
+                   return_value=Mock(open=Mock(return_value=response))):
+            with self.assertRaisesRegex(HarnessError, "Gateway request failed"):
+                Gateway("https://gateway.example").request("/v1/models")
 
     def test_tool_rejects_read_escape_and_write_outside_assignment(self):
         with tempfile.TemporaryDirectory() as temp:
