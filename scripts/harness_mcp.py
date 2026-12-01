@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -183,6 +184,11 @@ def manage_harness(service: ConsoleService, action: str) -> dict[str, Any]:
     command = {"start": "up", "stop": "down", "restart": "restart"}.get(action)
     if command is None:
         raise ConsoleError("harness action must be status, stats, start, stop, or restart")
+    if os.environ.get("HARNESS_MCP_ALLOW_CONTROL", "").strip().lower() not in {"1", "true", "yes", "on"}:
+        raise ConsoleError(
+            "harness lifecycle control is disabled; set HARNESS_MCP_ALLOW_CONTROL=1 "
+            "in the local environment to authorize start, stop, and restart"
+        )
     argv = [sys.executable, str(REPO_ROOT / "scripts" / "harness_stack.py"), command,
             "--state-root", str(service.local_root), "--repo", str(service.repo_root), "--json"]
     if action == "start":

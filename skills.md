@@ -769,6 +769,7 @@ python3 scripts/token_tracker.py report --by issue --since 7d --json
 - **Purpose:** Loopback-only (`127.0.0.1`) live control plane and synchronized CLI/MCP surface for provider health & DeepSeek USD cap visibility, active leases & T3/durable runs (reserved vs. correlated tokens), SSE log/event streaming (`tail`), correlated timelines, IDE pickup briefs, and anytime operator interventions (`dispatch`, `pause`, `resume`, `kill`, `steer`, `handover`, `pin`, `unpin`, `takeover`, `set-budget`, `mark-status`, `set-gate`, `approve`, `pickups`) consumed deterministically by `harness_coordinator.py`.
 - **MCP Tools:** `dispatch_task`, `steer_task`, `handover_task`, `pause_task`, `kill_task`, `get_status`, `list_pickups`, `harness` (status/stats/start/stop/restart).
 - **Cross-client command:** `/harness` is registered as a native agent skill for T3/Codex/Antigravity (`.agents/skills/harness`), Claude (`.claude/skills/harness`), and GitHub Copilot (`.github/skills/harness`). It uses the `harness` MCP tool when configured and otherwise calls the equivalent local CLI.
+- **Lifecycle authorization:** `start`, `stop`, and `restart` require local `HARNESS_MCP_ALLOW_CONTROL=1` (also accepts `true`, `yes`, or `on`) in the client/MCP server environment. `status` and `stats` are read-only and do not require opt-in.
 - **Privacy & Security:** Strictly loopback-only with Host/Origin/Referer/Sec-Fetch-Site/JSON Content-Type CSRF protection; never exposes provider/GitHub App keys or raw Track B transcript message content.
 
 ### Quick Usage Examples:

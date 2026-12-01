@@ -66,10 +66,23 @@ class HarnessMcpTests(unittest.TestCase):
         from unittest.mock import patch
 
         completed = __import__("subprocess").CompletedProcess([], 0, '{"ok":true}', "")
-        with patch("scripts.harness_mcp.subprocess.run", return_value=completed) as run:
+        with patch.dict("os.environ", {"HARNESS_MCP_ALLOW_CONTROL": "1"}), patch(
+            "scripts.harness_mcp.subprocess.run", return_value=completed
+        ) as run:
             result = mcp.call_tool(self.service, "harness", {"action": "restart"})
         self.assertTrue(result["ok"])
         self.assertIn("restart", run.call_args.args[0])
+
+    def test_harness_lifecycle_control_requires_local_opt_in(self) -> None:
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+            os.environ.pop("HARNESS_MCP_ALLOW_CONTROL", None)
+            with patch("scripts.harness_mcp.subprocess.run") as run:
+                with self.assertRaisesRegex(mcp.ConsoleError, "HARNESS_MCP_ALLOW_CONTROL=1"):
+                    mcp.call_tool(self.service, "harness", {"action": "stop"})
+        run.assert_not_called()
 
     def test_content_length_framing_and_tool_error_reporting(self) -> None:
         req = {"jsonrpc": "2.0", "id": 42, "method": "tools/call", "params": {"name": "kill_task", "arguments": {}}}
