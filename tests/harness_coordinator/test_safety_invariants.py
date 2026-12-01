@@ -63,6 +63,6 @@ class ParkedResumeTests(unittest.TestCase):
         exhausted = health(
             codex={"status": "EXHAUSTED", "reset_at": "2026-12-03T00:00:00Z"},
             gemini={"status": "EXHAUSTED", "reset_at": "2026-12-02T00:00:00Z"})
-        decision = coordinator.decide(signal(), targets=list(by_transport.values()), health=exhausted)
+        decision = coordinator.decide(signal(), targets=chosen, health=exhausted)
         self.assertEqual((decision.action, decision.resume_after),
                          ("park", "2026-12-02T00:00:00Z"))
