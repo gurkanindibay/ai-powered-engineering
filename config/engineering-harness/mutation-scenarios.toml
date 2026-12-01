@@ -19,6 +19,11 @@ cwd = "."
 cmd = ["python3", "-m", "unittest", "discover", "-s", "tests/harness_coordinator"]
 timeout = 180
 
+[suites.console]
+cwd = "."
+cmd = ["python3", "-m", "unittest", "discover", "-s", "tests/harness_console"]
+timeout = 180
+
 [[scenario]]
 id = "MUT-EH-001"
 layer = "python"
@@ -653,4 +658,112 @@ file = "scripts/engineering_harness/coordinator.py"
 original = "return _as_utc(now or datetime.now(timezone.utc)) < until"
 mutant = "return _as_utc(now or datetime.now(timezone.utc)) > until"
 intent = "a parked handover is skipped only after its resume time"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-054"
+layer = "python"
+area = "backend"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/backend.py"
+original = "if response.returncode:\n                raise HarnessError(\"Unable to stop owned worker container\")"
+mutant = "if False:\n                raise HarnessError(\"Unable to stop owned worker container\")"
+intent = "a failed Docker removal is reported as successful cancellation"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-055"
+layer = "python"
+area = "gateway"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/gateway_bridge.py"
+original = "if len(raw) > 1048576:"
+mutant = "if False:"
+intent = "an oversized gateway response is parsed and accepted"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-056"
+layer = "python"
+area = "public-report"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/harness_pages.py"
+original = "if type(raw.get(\"schema_version\")) is not int or raw.get(\"status\") not in STATUSES:"
+mutant = "if False:"
+intent = "a report with a non-integer schema version is published to Pages"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-057"
+layer = "python"
+area = "ci-report"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/ci_report.py"
+original = "if report.get(\"schema_version\") != REPORT_SCHEMA_VERSION:"
+mutant = "if False:"
+intent = "a report using an unsupported schema passes validation"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-058"
+layer = "python"
+area = "evaluation"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/evaluation.py"
+original = "if {(t, n) for t, n, a in pairs if a == \"baseline\"} != {(t, n) for t, n, a in pairs if a == \"routed\"}:"
+mutant = "if False:"
+intent = "evaluation accepts unmatched baseline and routed measurements"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-059"
+layer = "python"
+area = "engineering-cli"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/cli.py"
+original = "if isinstance(value, dict) and (value.get(\"status\") in {\"BLOCKED\", \"FAILED\", \"TIMED_OUT\", \"CANCELLED\", \"PARKED_AWAITING_QUOTA\", \"HANDOVER_REQUIRED\"}"
+mutant = "if False and isinstance(value, dict) and (value.get(\"status\") in {\"BLOCKED\", \"FAILED\", \"TIMED_OUT\", \"CANCELLED\", \"PARKED_AWAITING_QUOTA\", \"HANDOVER_REQUIRED\"}"
+intent = "a failed run status exits with success from the engineering CLI"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-060"
+layer = "python"
+area = "console-security"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/harness_console/web.py"
+original = "elif path in POST_ROUTES:"
+mutant = "elif path.startswith(\"/api/\"):"
+intent = "an unregistered console POST endpoint is accepted"
+suites = ["console"]
+
+[[scenario]]
+id = "MUT-EH-061"
+layer = "python"
+area = "console-observability"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/harness_console/queries.py"
+original = "except (OSError, ValueError):\n        return None"
+mutant = "except (OSError, ValueError):\n        raise"
+intent = "a malformed optional JSON artifact crashes console queries"
+suites = ["console"]
+
+[[scenario]]
+id = "MUT-EH-062"
+layer = "python"
+area = "coordinator-cli"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/harness_coordinator.py"
+original = "if done.returncode != 0:\n        raise coordinator.CoordinatorError(f\"gh {' '.join(argv[:3])} failed: \""
+mutant = "if False:\n        raise coordinator.CoordinatorError(f\"gh {' '.join(argv[:3])} failed: \""
+intent = "a failed GitHub CLI command is parsed as successful output"
 suites = ["coordinator"]

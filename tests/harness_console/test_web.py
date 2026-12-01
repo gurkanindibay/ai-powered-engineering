@@ -111,6 +111,10 @@ class ConsoleWebTests(unittest.TestCase):
         self.assertIn(b"event: status\n", body)
         self.assertNotIn(b"SECRET_SHOULD_BE_REDACTED", body)
 
+    def test_unknown_api_get_route_is_not_treated_as_registered_post_route(self) -> None:
+        status, _, body = self._request("/api/not-a-route")
+        self.assertEqual(status, 404, body)
+
     def test_attention_anchors_resolve_to_the_tab_holding_them(self) -> None:
         _, _, body = self._request("/")
         html = body.decode("utf-8")
