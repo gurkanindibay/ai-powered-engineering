@@ -428,7 +428,8 @@ pub async fn get_user_by_id_from_client(
 pub async fn list_dev_users(
     pool: &Pool,
 ) -> Result<Vec<crate::models::DevQuickUserItem>, Box<dyn std::error::Error + Send + Sync>> {
-    let client = pool.get().await?;
+    let mut conn = pool.get().await?;
+    let client = super::tenant_guard::begin_platform_read(&mut conn).await?;
     let rows = client
         .query(
             // person-scope: platform — development-only quick-login user listing
