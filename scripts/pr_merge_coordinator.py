@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -90,6 +91,8 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
         return {"number": number, "status": "skipped", "reason": reason}
     if not apply:
         return {"number": number, "status": "would_merge", "head": pr["headRefOid"]}
+    if os.environ.get("PR_MERGE_COORDINATOR_CONFIRM") != "I_UNDERSTAND_MERGE":
+        return {"number": number, "status": "skipped", "reason": "runtime merge confirmation is missing"}
     # GitHub rechecks branch protection and mergeability atomically at merge time.
     run(["pr", "merge", str(number), "--squash", "--delete-branch"])
     return {"number": number, "status": "merge_requested", "head": pr["headRefOid"]}

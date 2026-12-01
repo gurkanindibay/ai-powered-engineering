@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import pr_merge_coordinator as coordinator  # noqa: E402
@@ -39,6 +40,32 @@ class MergeEligibilityTests(unittest.TestCase):
         self.reviews.append({"user": {"login": "reviewer"}, "state": "CHANGES_REQUESTED",
                              "commit_id": "abc123", "submitted_at": "2026-01-02T00:00:00Z"})
         self.assertEqual(coordinator.eligible(self.pr, self.reviews), (False, "no approval for current head"))
+
+    def test_apply_requires_explicit_runtime_confirmation(self):
+        import json
+
+        calls = []
+
+        def runner(args):
+            calls.append(args)
+            if args[0] == "pr" and args[1] == "view":
+                return json.dumps(self.pr)
+            if args[0] == "api":
+                return "\n".join(json.dumps(review) for review in self.reviews)
+            return ""
+
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+            os.environ.pop("PR_MERGE_COORDINATOR_CONFIRM", None)
+            result = coordinator.process_pr(7, runner, apply=True)
+        self.assertEqual(result["status"], "skipped")
+        self.assertIn("confirmation", result["reason"])
+        self.assertFalse(any(call[:2] == ["pr", "merge"] for call in calls))
+
+        with patch.dict("os.environ", {"PR_MERGE_COORDINATOR_CONFIRM": "I_UNDERSTAND_MERGE"}):
+            result = coordinator.process_pr(7, runner, apply=True)
+        self.assertEqual(result["status"], "merge_requested")
+        self.assertTrue(any(call[:2] == ["pr", "merge"] for call in calls))
 
 
 if __name__ == "__main__":
