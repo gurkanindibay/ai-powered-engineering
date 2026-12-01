@@ -601,15 +601,29 @@ class RootOptionTest(unittest.TestCase):
         tmp, root, _ = _sandbox()
         with tmp, mock.patch("builtins.print"):
             args = ["validate", "--catalogue", str(root / "scenarios.toml")]
-            self.assertEqual(ms.main([*args, "--root", str(root)]), 0)
+            with mock.patch.object(ms, "REPOSITORY_ROOT", root.resolve()):
+                self.assertEqual(ms.main([*args, "--root", str(root)]), 0)
             self.assertEqual(ms.main(args), 1)
+
+    def test_root_outside_the_checkout_is_refused(self):
+        tmp, root, _ = _sandbox()
+        with tmp, mock.patch("sys.stderr"), self.assertRaises(SystemExit) as refused:
+            ms.main(["run", "--root", str(root), "--catalogue", str(root / "scenarios.toml"), "--allow-dirty"])
+        self.assertEqual(refused.exception.code, 2)
+
+    def test_scenario_paths_may_not_leave_the_root(self):
+        for old, new in (('file = "code.py"', 'file = "../code.py"'), ('cwd = "."', 'cwd = ".."')):
+            tmp, root, catalogue = _sandbox(catalogue=CATALOGUE.replace(old, new))
+            with tmp:
+                self.assertIn("outside the root", " ".join(ms.validate(catalogue, root)))
 
     def test_run_mutates_and_restores_the_file_under_the_given_root(self):
         catalogue = CATALOGUE.replace(
             'cmd = ["true"]\n\n[suites.db]',
             'cmd = ["python3", "-c", "from code import positive; assert not positive(0)"]\n\n[suites.db]')
         tmp, root, _ = _sandbox(catalogue=catalogue)
-        with tmp, mock.patch("builtins.print"):
+        with tmp, mock.patch("builtins.print"), \
+                mock.patch.object(ms, "REPOSITORY_ROOT", root.resolve()):
             code = ms.main(["run", "--root", str(root), "--catalogue", str(root / "scenarios.toml"),
                             "--allow-dirty", "--strict", "--output", str(root / "out.json")])
             self.assertEqual(code, 0)

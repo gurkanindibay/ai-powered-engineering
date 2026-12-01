@@ -58,6 +58,8 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# The runner rewrites files, so `--root` may not point outside this checkout.
+REPOSITORY_ROOT = PROJECT_ROOT.parents[2]
 DEFAULT_CATALOGUE = PROJECT_ROOT / "harness" / "mutation" / "scenarios.toml"
 # One journal per checkout: worktrees run mutations side by side, and one run must
 # never overwrite, delete or restore another checkout's entry.
@@ -154,6 +156,11 @@ def validate(catalogue: Catalogue, root: Path = PROJECT_ROOT) -> list[str]:
         for name in s.suites:
             if name not in catalogue.suites:
                 problems.append(f"{s.id}: unknown suite {name!r}")
+        outside = [rel for rel in [s.file, *(catalogue.suites[n].cwd for n in s.suites if n in catalogue.suites)]
+                   if not (root / rel).resolve().is_relative_to(root.resolve())]
+        if outside:
+            problems.append(f"{s.id}: {outside[0]!r} is outside the root")
+            continue
         path = root / s.file
         if not path.is_file():
             problems.append(f"{s.id}: {s.file} does not exist")
@@ -597,7 +604,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("command", choices=["list", "validate", "baseline", "run", "restore"])
     parser.add_argument("--catalogue", type=Path, default=DEFAULT_CATALOGUE)
     parser.add_argument("--root", type=Path, default=PROJECT_ROOT,
-                        help="directory that scenario files and suite cwds are relative to (default: SitePulse)")
+                        help="directory inside this checkout that scenario files and suite cwds are "
+                             "relative to (default: SitePulse)")
     parser.add_argument("--id", action="append", default=[], help="scenario id (repeatable)")
     parser.add_argument("--layer", action="append", default=[], help="rust, flutter, python, db (repeatable)")
     parser.add_argument("--area", action="append", default=[], help="functional area (repeatable)")
@@ -631,6 +639,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--direct-only requires --changed")
 
     root = args.root.resolve()
+    if not root.is_relative_to(REPOSITORY_ROOT):
+        parser.error(f"--root must be inside this checkout ({REPOSITORY_ROOT})")
     journal = journal_path(root)
 
     if args.command == "restore":
