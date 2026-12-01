@@ -305,7 +305,10 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
         {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
-                tracing::error!("ensure_bootstrap_admin failed after wipe_all_db_data: {:?}", e);
+                tracing::error!(
+                    "ensure_bootstrap_admin failed after wipe_all_db_data: {:?}",
+                    e
+                );
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(serde_json::json!({
