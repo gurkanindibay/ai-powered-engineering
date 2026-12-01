@@ -1,0 +1,8 @@
+---
+name: harness
+description: Check Engineering Harness status and statistics, or start, stop, and restart its services from GitHub Copilot.
+---
+
+# Harness control
+
+Use the connected `harness` MCP tool with `action` set to `status`, `stats`, `start`, `stop`, or `restart`. If it is unavailable, run `python3 scripts/harness_console.py harness <action> --json`. Only run lifecycle actions when the user requests them. Summarize service status and counters, and report errors without automatically retrying an action.

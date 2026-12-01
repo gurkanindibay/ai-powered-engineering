@@ -18,7 +18,7 @@ class HarnessMcpTests(unittest.TestCase):
         self.service.close()
         self.env.cleanup()
 
-    def test_ndjson_mcp_lifecycle_and_all_seven_tools(self) -> None:
+    def test_ndjson_mcp_lifecycle_and_tools(self) -> None:
         requests = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -42,10 +42,10 @@ class HarnessMcpTests(unittest.TestCase):
         tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
         self.assertEqual(
             tool_names,
-            ["dispatch_task", "steer_task", "handover_task", "pause_task", "kill_task", "get_status", "list_pickups"],
+            ["dispatch_task", "steer_task", "handover_task", "pause_task", "kill_task", "get_status", "list_pickups", "harness"],
         )
 
-        # Verify all 7 tool calls succeeded and wrote transport='mcp' commands.
+        # Verify all tool calls succeeded and wrote transport='mcp' commands.
         for resp in responses[2:]:
             self.assertFalse(resp["result"]["isError"], f"tool error: {resp}")
 
@@ -53,6 +53,23 @@ class HarnessMcpTests(unittest.TestCase):
         self.assertEqual(responses[3]["result"]["structuredContent"]["count"], 1)
         cmds = self.service.store.list_commands(limit=10)
         self.assertTrue(all(c["transport"] == "mcp" for c in cmds))
+
+    def test_harness_status_and_stats_are_read_only(self) -> None:
+        status = mcp.call_tool(self.service, "harness", {"action": "status"})
+        stats = mcp.call_tool(self.service, "harness", {"action": "stats"})
+        self.assertIn("services", status)
+        self.assertEqual(stats["action"], "stats")
+        for key in ("active_sessions", "active_issues", "active_runs", "pending_t3_handoffs", "pickup_briefs", "open_review_rounds"):
+            self.assertIn(key, stats["stats"])
+
+    def test_harness_lifecycle_actions_use_stack_manager(self) -> None:
+        from unittest.mock import patch
+
+        completed = __import__("subprocess").CompletedProcess([], 0, '{"ok":true}', "")
+        with patch("scripts.harness_mcp.subprocess.run", return_value=completed) as run:
+            result = mcp.call_tool(self.service, "harness", {"action": "restart"})
+        self.assertTrue(result["ok"])
+        self.assertIn("restart", run.call_args.args[0])
 
     def test_content_length_framing_and_tool_error_reporting(self) -> None:
         req = {"jsonrpc": "2.0", "id": 42, "method": "tools/call", "params": {"name": "kill_task", "arguments": {}}}

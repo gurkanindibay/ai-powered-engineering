@@ -2,7 +2,7 @@
 """Thin stdio MCP Adapter wrapping the Unified Local Control Console (Phase 5).
 
 Exposes ``dispatch_task``, ``steer_task``, ``handover_task``, ``pause_task``,
-``kill_task``, ``get_status``, and ``list_pickups`` over local stdio JSON-RPC 2.0
+``kill_task``, ``get_status``, ``list_pickups``, and ``harness`` over local stdio JSON-RPC 2.0
 for Claude Desktop, Codex Desktop, Copilot Desktop, T3 Code Desktop, and
 Antigravity IDE.
 
@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
 from typing import Any, IO
 
@@ -32,7 +33,7 @@ from scripts.harness_console.service import (  # noqa: E402
     DEFAULT_QUOTAS_PATH,
     DEFAULT_REGISTRY_PATH,
 )
-from scripts.harness_console.store import ConsoleError  # noqa: E402
+from scripts.harness_console.store import ConsoleError, utc_now_iso  # noqa: E402
 
 SERVER_INFO = {"name": "sitepulse-harness-console", "version": "1.0.0"}
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-03-26", "2024-11-05")
@@ -135,7 +136,70 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "properties": {},
         },
     },
+    {
+        "name": "harness",
+        "description": "Manage the local Engineering Harness from T3 (/harness): inspect status or stats, and start, stop, or restart the harness services.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["status", "stats", "start", "stop", "restart"]},
+            },
+            "required": ["action"],
+        },
+    },
 ]
+
+
+def harness_snapshot(service: ConsoleService) -> dict[str, Any]:
+    """Return lifecycle state and lightweight, read-only usage counts."""
+    lifecycle = service.services_status()["services"]
+    board = service.active_board(include_github=False)
+    overview = service.cockpit_overview()["sections"]
+    reviews = overview.get("review_dispatch", {}).get("rounds", [])
+    return {
+        "checked_at": utc_now_iso(),
+        "services": {
+            name: {key: item.get(key) for key in ("status", "reason", "pid") if item.get(key) is not None}
+            for name, item in lifecycle.items()
+        },
+        "stats": {
+            "active_sessions": board.get("lease_counts", {}).get("alive", 0),
+            "active_issues": len(board.get("items", [])),
+            "active_runs": len(board.get("runs", [])),
+            "pending_t3_handoffs": len(service.list_t3_pending()),
+            "pickup_briefs": len(service.list_pickups()),
+            "open_review_rounds": len(reviews),
+        },
+    }
+
+
+def manage_harness(service: ConsoleService, action: str) -> dict[str, Any]:
+    """Inspect or control the local harness using its standard stack lifecycle."""
+    if action == "status":
+        return {"action": action, **harness_snapshot(service)}
+    if action == "stats":
+        snapshot = harness_snapshot(service)
+        return {"action": action, "checked_at": snapshot["checked_at"], "stats": snapshot["stats"]}
+    command = {"start": "up", "stop": "down", "restart": "restart"}.get(action)
+    if command is None:
+        raise ConsoleError("harness action must be status, stats, start, stop, or restart")
+    argv = [sys.executable, str(REPO_ROOT / "scripts" / "harness_stack.py"), command,
+            "--state-root", str(service.local_root), "--repo", str(service.repo_root), "--json"]
+    if action == "start":
+        argv.append("--no-ingest")
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=90)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ConsoleError(f"harness {action} failed: {exc}") from exc
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()[:300]
+        raise ConsoleError(f"harness {action} failed: {detail}")
+    try:
+        details = json.loads(result.stdout)
+    except ValueError:
+        details = {"message": result.stdout.strip()[:300]}
+    return {"action": action, "ok": True, "details": details,
+            "services": service.services_status()["services"]}
 
 
 def call_tool(service: ConsoleService, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
@@ -200,6 +264,8 @@ def call_tool(service: ConsoleService, name: str, arguments: dict[str, Any] | No
     if name == "list_pickups":
         pickups = service.list_pickups()
         return {"count": len(pickups), "pickups": pickups}
+    if name == "harness":
+        return manage_harness(service, str(args.get("action") or ""))
     raise ConsoleError(f"unknown MCP tool: {name}")
 
 

@@ -1,0 +1,22 @@
+---
+name: harness
+description: Check Engineering Harness status and statistics, or start, stop, and restart its services from an agent client.
+---
+
+# Harness control
+
+Use this skill when the user invokes `/harness` or asks to manage the Engineering Harness.
+
+The repository provides the shared `harness` MCP tool with `action` values `status`, `stats`, `start`, `stop`, and `restart`. If that MCP tool is connected, call it and summarize the service states and available counters.
+
+If MCP is unavailable, use the local CLI:
+
+```text
+python3 scripts/harness_console.py harness status --json
+python3 scripts/harness_console.py harness stats --json
+python3 scripts/harness_console.py harness start --json
+python3 scripts/harness_console.py harness stop --json
+python3 scripts/harness_console.py harness restart --json
+```
+
+Only run a lifecycle action when the user requests it. Report errors without retrying a start, stop, or restart automatically.
