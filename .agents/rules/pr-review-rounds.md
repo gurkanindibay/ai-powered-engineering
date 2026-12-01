@@ -32,7 +32,7 @@ The queue also counts a `review_requested` timeline event that names the bot, so
    2. Fix the notes, push as often as needed, reply once with what changed, and wait for green CI.
    3. `gh pr ready <pr>` to send the next round.
 5. **To answer without new commits** (a disagreement or a clarification): reply in a comment, then run `gh pr ready <pr> --undo` and `gh pr ready <pr>`. A comment alone does not wake the reviewer.
-6. After **Approve**, fix only what the minor notes ask for, push, wait for green CI and merge without another round. Incidental pushes do not reopen an approved PR. A substantive change or logic-changing conflict resolution can start another round: convert the PR to draft, make the change, wait for CI, then mark it ready again. The reviewer considers only explicit submissions made after the approval.
+6. After **Approve**, if there are no notes, merge and close the PR. If there are minor notes, open a new issue for those minor notes, merge and close the existing PR, close the developed issue and clean up, and then start developing the newly opened issue. Incidental pushes do not reopen an approved PR. A substantive change or logic-changing conflict resolution can start another round: convert the PR to draft, make the change, wait for CI, then mark it ready again. The reviewer considers only explicit submissions made after the approval.
 
 Send only when the round is complete, and do not send again while the reviewer has not answered. A PR that is not finished stays a draft (rule 12). If the user wants to send a round by hand, they press **Ready for review** in the PR's merge box; the agent then does not press it for them.
 
@@ -44,7 +44,7 @@ Send only when the round is complete, and do not send again while the reviewer h
    | Event | Use when | Author's next step |
    |---|---|---|
    | `REQUEST_CHANGES` | There are blocking notes | Draft, fix, send again |
-   | `APPROVE` | The changes are OK (minor notes allowed) | Fix minor notes, merge |
+   | `APPROVE` | The changes are OK (minor notes allowed) | Merge; if minor notes exist, open a new issue for them, merge & close PR, close developed issue, then develop the new issue |
    | `COMMENT` | No verdict yet: you need an answer from the author | Answer, send again |
 
 3. All three events end the round. Put line notes in that one review, not in separate comments before it.
