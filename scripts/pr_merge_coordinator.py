@@ -116,15 +116,20 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
 
 def run_once(run: Runner, *, number: int | None = None, apply: bool = False) -> list[dict[str, Any]]:
     if number is None:
-        prs = json.loads(run(["pr", "list", "--state", "open", "--limit", "100", "--json", "number"]))
-        numbers = [int(item["number"]) for item in prs]
+        try:
+            prs = json.loads(run(["pr", "list", "--state", "open", "--limit", "100", "--json", "number"]))
+            if not isinstance(prs, list):
+                raise ValueError("open PR list response is not an array")
+            numbers = [int(item["number"]) for item in prs]
+        except (MergeCoordinatorError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+            return [{"number": None, "status": "error", "reason": f"failed to list open PRs: {exc}"[:400]}]
     else:
         numbers = [number]
     results: list[dict[str, Any]] = []
     for item in numbers:
         try:
             results.append(process_pr(item, run, apply=apply))
-        except (MergeCoordinatorError, json.JSONDecodeError, KeyError, ValueError) as exc:
+        except (MergeCoordinatorError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             results.append({"number": item, "status": "error", "reason": str(exc)[:400]})
     return results
 
@@ -147,7 +152,7 @@ def main(argv: list[str] | None = None, run: Runner = gh) -> int:
             results = run_once(run, number=getattr(args, "pr", None), apply=args.apply)
             print(json.dumps(results), flush=True)
             if args.command == "once":
-                return 0
+                return 1 if any(result.get("status") == "error" for result in results) else 0
             time.sleep(max(5.0, args.interval))
     except (MergeCoordinatorError, json.JSONDecodeError, KeyError, ValueError) as exc:
         print(f"pr_merge_coordinator: {exc}", file=sys.stderr)

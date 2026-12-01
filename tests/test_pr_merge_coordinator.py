@@ -1,5 +1,7 @@
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -119,6 +121,25 @@ class MergeEligibilityTests(unittest.TestCase):
         results = coordinator.run_once(runner)
         self.assertEqual([item["status"] for item in results], ["error", "would_merge"])
         self.assertEqual(viewed, [7, 8])
+
+    def test_pr_list_failure_is_reported_without_raising(self):
+        def runner(_args):
+            raise coordinator.MergeCoordinatorError("GitHub API unavailable")
+
+        result = coordinator.run_once(runner)
+        self.assertEqual(result, [{
+            "number": None,
+            "status": "error",
+            "reason": "failed to list open PRs: GitHub API unavailable",
+        }])
+
+    def test_once_returns_nonzero_when_pr_listing_fails(self):
+        def runner(_args):
+            raise coordinator.MergeCoordinatorError("GitHub API unavailable")
+
+        with redirect_stdout(io.StringIO()):
+            code = coordinator.main(["once", "--json"], run=runner)
+        self.assertEqual(code, 1)
 
 
 if __name__ == "__main__":

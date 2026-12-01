@@ -82,6 +82,17 @@ class ConsoleServiceTests(unittest.TestCase):
             result = manager.stop()
         self.assertEqual((result["status"], result["reason"]), ("stopped", "stopped by operator"))
 
+    def test_pr_merge_service_stop_after_exit_persists_operator_reason(self) -> None:
+        manager = self.service.pr_merge_service
+        crashed_state = {"status": "stopped", "reason": "process exited", "pid": 4242}
+        with patch.object(manager, "status", return_value=crashed_state), patch(
+            "scripts.harness_console.pr_merge_service._pid_matches", return_value=False
+        ):
+            result = manager.stop()
+        self.assertEqual((result["status"], result["reason"]), ("stopped", "stopped by operator"))
+        persisted = json.loads(manager.state_path.read_text(encoding="utf-8"))
+        self.assertEqual(persisted["reason"], "stopped by operator")
+
     def test_unmanaged_console_gets_a_restart_hint(self) -> None:
         with patch("scripts.harness_stack.run_status", return_value=self._stack_status({"alive": False})):
             console = self.service.services_status()["services"]["console"]

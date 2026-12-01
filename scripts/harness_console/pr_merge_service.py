@@ -54,7 +54,9 @@ class PrMergeServiceManager:
     def stop(self) -> dict[str, Any]:
         state = self.status()
         if state.get("status") not in {"starting", "active"} or not _pid_matches(state):
-            return {**state, "status": "stopped"}
+            state.update({"status": "stopped", "reason": "stopped by operator", "stopped_at": utc_now_iso()})
+            _write_json(self.state_path, state)
+            return state
         os.kill(int(state["pid"]), signal.SIGTERM)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and _pid_matches(state):

@@ -156,7 +156,7 @@
       </section>
       <section class="card">
         <h2>Service status &amp; controls</h2>
-        <p class="help">Whether the console, coordinator, review dispatcher and PR merge coordinator are running. The managed PR merge service starts in dry-run mode. Apply mode must be explicitly requested with <code>--apply</code> and also requires <code>PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE</code> plus the PR number in <code>PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS</code>; only approvals from <code>PR_MERGE_COORDINATOR_APPROVER_LOGINS</code> (default <code>local-reviewer-agent[bot]</code>) count. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>.</p>
+        <p class="help">Whether the console, coordinator, review dispatcher and PR merge coordinator are running. The managed PR merge service starts in dry-run mode. Apply mode must be explicitly requested with <code>--apply</code> and also requires <code>PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE</code> plus the PR number in <code>PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS</code>; only approvals from <code>PR_MERGE_COORDINATOR_APPROVER_LOGINS</code> (default <code>local-reviewer-agent[bot]</code>) count. At least one reported check must exist and all must be green. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>.</p>
         <div id="services-body" class="meta">Loading service status...</div>
       </section>
     </div>
