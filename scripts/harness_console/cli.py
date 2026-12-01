@@ -374,6 +374,29 @@ def cmd_pickups(args: argparse.Namespace, service: ConsoleService) -> int:
     return 0
 
 
+def cmd_harness(args: argparse.Namespace, service: ConsoleService) -> int:
+    """Manage or inspect the harness from a local CLI or agent tool."""
+    from scripts.harness_mcp import manage_harness
+
+    payload = manage_harness(service, args.action, actor=args.actor, transport="cli")
+    if args.json:
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        if args.action == "stats":
+            print("Harness stats:")
+            for key, value in payload["stats"].items():
+                print(f"  {key.replace('_', ' ')}: {value}")
+        elif args.action == "status":
+            print("Harness services:")
+            for name, item in payload["services"].items():
+                print(f"  {name}: {item.get('status', 'unknown')} ({item.get('reason', '')})")
+            print("Stats: " + json.dumps(payload["stats"], sort_keys=True))
+        else:
+            print(f"Harness {args.action}: {'ok' if payload.get('ok') else 'failed'}")
+            print(json.dumps(payload.get("services", {}), indent=2, sort_keys=True))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="harness_console.py",
@@ -412,6 +435,11 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--run", dest="run")
     st.add_argument("--github", action="store_true", help="include live GitHub issue/PR status")
     st.set_defaults(func=cmd_status)
+
+    hs = sub.add_parser("harness", help="inspect harness status/stats or start, stop, restart it")
+    add_common(hs, with_actor=True)
+    hs.add_argument("action", choices=("status", "stats", "start", "stop", "restart"))
+    hs.set_defaults(func=cmd_harness)
 
     tl = sub.add_parser("tail", help="stream or print sanitized operational logs and run events")
     add_common(tl)

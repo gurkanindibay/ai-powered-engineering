@@ -4,7 +4,9 @@ from __future__ import annotations
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
+import os
 import unittest
+from unittest.mock import patch
 
 from scripts import harness_console as cli
 from tests.harness_console.fixtures import SyntheticHarnessEnv
@@ -60,6 +62,8 @@ class ConsoleCliTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["burn_summary"]["total_tokens"], 13500)
 
         for argv in (
+            ["harness", "status", *self.common],
+            ["harness", "stats", *self.common],
             ["dispatch", "--task", "Fix ledger check", "--financial", *self.common],
             ["pause", "--issue", "550", *self.common],
             ["steer", "--issue", "550", "--note", "Check Decimal rounding", *self.common],
@@ -80,10 +84,32 @@ class ConsoleCliTests(unittest.TestCase):
             self.assertEqual(code, 0, f"{argv} failed: {err} / {out}")
             json.loads(out)
 
+        code, out, err = run_cli(["harness", "stats", *self.common])
+        self.assertEqual(code, 0, err)
+        self.assertIn("active_sessions", json.loads(out)["stats"])
+
     def test_invalid_arguments_return_exit_2(self) -> None:
         code, out, _ = run_cli(["set-budget", "--provider", "copilot-deepseek", "--usd", "not-a-number", *self.common])
         self.assertEqual(code, 2)
         self.assertFalse(json.loads(out)["ok"])
+
+    def test_harness_lifecycle_records_cli_actor(self) -> None:
+        from scripts.harness_console.cli import _make_service, build_parser
+
+        with patch.dict(os.environ, {"HARNESS_ALLOW_LIFECYCLE_CONTROL": "true"}), patch(
+            "scripts.harness_mcp.subprocess.run",
+            return_value=__import__("subprocess").CompletedProcess([], 0, '{"ok":true}', ""),
+        ):
+            code, _, err = run_cli(["harness", "restart", "--actor", "cli-operator", *self.common])
+        self.assertEqual((code, err), (0, ""))
+        args = build_parser().parse_args(["status", *self.common])
+        service = _make_service(args)
+        try:
+            command = service.store.list_commands(limit=1)[0]
+            self.assertEqual((command["command"], command["actor"], command["transport"]), ("harness_lifecycle", "cli-operator", "cli"))
+            self.assertEqual(command["ack"]["status"], "applied")
+        finally:
+            service.close()
 
 
 if __name__ == "__main__":
