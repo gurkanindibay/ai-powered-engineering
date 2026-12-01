@@ -690,3 +690,123 @@ async fn s7_security_headers_and_no_public_api_docs_in_production() {
         .unwrap();
     assert!(csp.contains("https://cdn.jsdelivr.net"), "got: {csp}");
 }
+
+#[tokio::test]
+async fn dev_quick_login_routes_return_404_when_dev_routes_disabled() {
+    let mut state = AppState::new_with_test_fixtures();
+    state.settings.dev_routes_enabled = false;
+    let app = build_router(state);
+
+    let (users_status, _) = call(app.clone(), "GET", "/api/v1/dev/users", None, None).await;
+    assert_eq!(users_status, StatusCode::NOT_FOUND);
+
+    let (login_status, _) = call(
+        app,
+        "POST",
+        "/api/v1/dev/login",
+        None,
+        Some(serde_json::json!({"email": "admin@sitepulse.io"})),
+    )
+    .await;
+    assert_eq!(login_status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn dev_quick_login_lists_active_users_and_rejects_unknown_or_suspended_sites() {
+    let mut state = AppState::new_with_test_fixtures();
+    state.settings.dev_routes_enabled = true;
+    {
+        let mut inner = state.inner.write().await;
+        // Add ephemeral users before real ones to verify ordering puts real accounts first.
+        for i in 0..22 {
+            inner.users.insert(
+                0,
+                sitepulse_backend::models::User {
+                    id: format!("ephem-{i}"),
+                    site_id: "site-1".to_string(),
+                    full_name: format!("Ephemeral {i}"),
+                    email: format!("pm.manager.{i}@sitepulse.test"),
+                    phone: String::new(),
+                    password_hash: None,
+                    role: Role::SiteManager,
+                    must_change_password: false,
+                    auth_provider: sitepulse_backend::models::AuthProvider::Local,
+                    google_sub: None,
+                    avatar_url: None,
+                    created_at: chrono::Utc::now(),
+                    person_id: None,
+                },
+            );
+        }
+        // Suspend site-2 so its users must be excluded from dev-users and rejected by dev-login.
+        if let Some(site2) = inner.sites.iter_mut().find(|s| s.id == "site-2") {
+            site2.status = sitepulse_backend::models::SiteStatus::Suspended;
+        }
+        inner.users.push(sitepulse_backend::models::User {
+            id: "usr-suspended".to_string(),
+            site_id: "site-2".to_string(),
+            full_name: "Suspended Manager".to_string(),
+            email: "suspended@kardelen.com".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: sitepulse_backend::models::AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::Utc::now(),
+            person_id: None,
+        });
+    }
+    let app = build_router(state);
+
+    let (users_status, users_body) =
+        call(app.clone(), "GET", "/api/v1/dev/users", None, None).await;
+    assert_eq!(users_status, StatusCode::OK);
+    let users: Vec<serde_json::Value> = serde_json::from_str(&users_body).unwrap();
+    assert!(!users.is_empty());
+    assert!(users.len() <= 20);
+    // Real accounts appear before ephemeral pm.manager.* accounts and suspended-site users are excluded.
+    assert_eq!(users[0]["email"], "admin@sitepulse.io");
+    assert!(users
+        .iter()
+        .any(|u| u["email"] == "mehmet.demir@begonya.com"));
+    assert!(!users.iter().any(|u| u["email"] == "suspended@kardelen.com"));
+
+    // Valid active user succeeds and receives an access token.
+    let (ok_status, ok_body) = call(
+        app.clone(),
+        "POST",
+        "/api/v1/dev/login",
+        None,
+        Some(serde_json::json!({"email": "admin@sitepulse.io"})),
+    )
+    .await;
+    assert_eq!(ok_status, StatusCode::OK);
+    let ok_json: serde_json::Value = serde_json::from_str(&ok_body).unwrap();
+    assert!(ok_json["access_token"]
+        .as_str()
+        .is_some_and(|t| !t.is_empty()));
+
+    // Unknown email is rejected.
+    let (unknown_status, _) = call(
+        app.clone(),
+        "POST",
+        "/api/v1/dev/login",
+        None,
+        Some(serde_json::json!({"email": "nobody@example.com"})),
+    )
+    .await;
+    assert_eq!(unknown_status, StatusCode::UNAUTHORIZED);
+
+    // Suspended site user is rejected.
+    let (susp_status, _) = call(
+        app,
+        "POST",
+        "/api/v1/dev/login",
+        None,
+        Some(serde_json::json!({"email": "suspended@kardelen.com"})),
+    )
+    .await;
+    assert_eq!(susp_status, StatusCode::UNAUTHORIZED);
+}

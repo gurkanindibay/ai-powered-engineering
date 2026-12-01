@@ -118,7 +118,7 @@ class UserSession {
   }
 }
 
-/// Account entry returned by `/api/v1/system/dev-users` for dev quick-login.
+/// Account entry returned by `/api/v1/dev/users` for dev quick-login.
 class DevQuickUser {
   final String email;
   final String fullName;

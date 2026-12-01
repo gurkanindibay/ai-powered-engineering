@@ -236,7 +236,7 @@ fn security_for_policy(policy: RoutePolicy) -> (serde_json::Value, String) {
                 format!("Requires any of the permissions: `{}`.", names.join(", ")),
             )
         }
-        RoutePolicy::Development => (
+        RoutePolicy::Development | RoutePolicy::DevPublic => (
             serde_json::json!([]),
             "Development / diagnostic utility (disabled in production).".to_string(),
         ),
@@ -299,7 +299,10 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
         }
     });
 
-    if !matches!(policy, RoutePolicy::Public | RoutePolicy::Development) {
+    if !matches!(
+        policy,
+        RoutePolicy::Public | RoutePolicy::Development | RoutePolicy::DevPublic
+    ) {
         if let Some(r_map) = responses.as_object_mut() {
             r_map.insert(
                 "401".to_string(),

@@ -46,3 +46,10 @@ Feature: Cross-platform Flutter login and registration experience
     Given the login screen is shown at phone and desktop widths in light and dark themes
     When the developer shortcuts are open or closed at normal or double text size
     Then no content overflows horizontally
+
+  # Pending: Needs a live dev-routes Playwright fixture to verify unauthenticated /api/v1/dev/users and /api/v1/dev/login end to end.
+  @SC-06-05-08 @pending @layer:gui @edge
+  Scenario: Developer quick-login lists active accounts in live development mode
+    Given the backend runs with development routes enabled outside production
+    When a developer opens the quick-login panel on the login screen
+    Then active accounts from active sites are listed and one-tap login issues a valid session

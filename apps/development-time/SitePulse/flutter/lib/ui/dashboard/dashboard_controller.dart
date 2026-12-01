@@ -1701,7 +1701,7 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  /// Fetches active development users from `/api/v1/system/dev-users` for quick login.
+  /// Fetches active development users from `/api/v1/dev/users` for quick login.
   Future<void> fetchDevUsers() async {
     if (isTestMode) return;
     try {
@@ -1723,27 +1723,11 @@ class DashboardController extends ChangeNotifier {
             .toList(growable: false);
       }
     } catch (e) {
-      debugPrint('fetchDevUsers error: $e');
+      AppLogger.warn('fetchDevUsers error: $e', tag: 'Auth');
     } finally {
       _devUsersLoaded = true;
       notifyListeners();
     }
-  }
-
-  /// Seeds sample development fixtures and refreshes the quick-login user list.
-  Future<bool> seedTestDataForDevQuickLogin() async {
-    if (isTestMode) return false;
-    try {
-      final url = ApiClient.uri('/api/v1/dev/seed-test-data');
-      final response = await ApiClient.post(url).timeout(const Duration(seconds: 6));
-      if (response.statusCode == 200) {
-        await fetchDevUsers();
-        return true;
-      }
-    } catch (e) {
-      debugPrint('seedTestDataForDevQuickLogin error: $e');
-    }
-    return false;
   }
 
   Future<Map<String, dynamic>> accrueMonthlyDues({

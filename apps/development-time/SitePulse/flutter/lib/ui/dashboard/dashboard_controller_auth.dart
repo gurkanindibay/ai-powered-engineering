@@ -382,11 +382,12 @@ extension DashboardControllerAuth on DashboardController {
     loginAsSiteManager(site, adminPath: adminPath);
   }
 
-  /// Applies an authenticated server `/auth/login` or `/system/dev-login` payload.
+  /// Applies an authenticated server `/auth/login` or `/dev/login` payload.
   Future<bool> _applyServerAuthResponse(
     Map<String, dynamic> data,
     String email, {
     SiteAdminActivePath? adminPath,
+    String? successMessagePrefix,
   }) async {
     final userData = data['user'] as Map<String, dynamic>?;
     if (userData == null || userData.isEmpty) {
@@ -438,12 +439,13 @@ extension DashboardControllerAuth on DashboardController {
       permissions: serverPermissions,
     );
     _isAuthenticated = true;
-    _authMessage = 'Giriş yapıldı (${resolvedRole.displayName}).';
+    final prefix = successMessagePrefix ?? 'Giriş yapıldı';
+    _authMessage = '$prefix (${resolvedRole.displayName}).';
     notify();
     return true;
   }
 
-  /// Signs in as a development user via `/api/v1/system/dev-login` (dev builds only).
+  /// Signs in as a development user via `/api/v1/dev/login` (dev builds only).
   Future<bool> devLogin(
     String email, {
     SiteAdminActivePath? adminPath,
@@ -464,6 +466,7 @@ extension DashboardControllerAuth on DashboardController {
           data,
           trimmedEmail,
           adminPath: adminPath,
+          successMessagePrefix: 'Hızlı giriş yapıldı',
         );
       }
       _authMessage = 'Hızlı giriş yapılamadı (Sunucu yanıt kodu: ${response.statusCode}).';
@@ -472,7 +475,7 @@ extension DashboardControllerAuth on DashboardController {
     } catch (e) {
       ApiClient.clearSession();
       _isAuthenticated = false;
-      debugPrint('devLogin backend call error: $e');
+      AppLogger.warn('devLogin backend call error: $e', tag: 'Auth');
       _authMessage = 'Sunucuya bağlanılamadı. Lütfen arka uç servisinin (port 8080) çalıştığından emin olun.';
       notify();
       return false;
@@ -513,6 +516,7 @@ extension DashboardControllerAuth on DashboardController {
             data,
             trimmedEmail,
             adminPath: adminPath,
+            successMessagePrefix: 'Şifre ile başarıyla giriş yapıldı',
           );
         } else if (response.statusCode == 401 || response.statusCode == 400) {
           final errorBody = utf8.decode(response.bodyBytes);

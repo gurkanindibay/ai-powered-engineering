@@ -192,7 +192,6 @@ class DevQuickLoginPanel extends StatefulWidget {
 class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
   SiteAdminActivePath _selectedAdminPath = SiteAdminActivePath.managerCockpit;
   late bool _expanded;
-  bool _seeding = false;
 
   @override
   void initState() {
@@ -387,29 +386,12 @@ class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
             ),
           ),
         if (!hasSiteUsers) ...[
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _seeding
-                ? null
-                : () async {
-                    setState(() => _seeding = true);
-                    final ok = await widget.controller
-                        .seedTestDataForDevQuickLogin();
-                    if (mounted) {
-                      setState(() => _seeding = false);
-                      if (!ok) {
-                        SpToast.error(
-                          this.context,
-                          'Örnek test verileri yüklenemedi.',
-                        );
-                      }
-                    }
-                  },
-            icon: const Icon(Icons.auto_fix_high, size: 16),
-            label: Text(
-              _seeding
-                  ? 'Test Verileri Yükleniyor...'
-                  : 'Örnek Test Kullanıcılarını Yükle (Begonya Sitesi)',
+          const SizedBox(height: 8),
+          Text(
+            'Örnek site ve kullanıcılar için geliştirme ortamında ./scripts/add-test-data.sh çalıştırabilirsiniz.',
+            style: TextStyle(
+              color: AppColors.textSecondary(context),
+              fontSize: 12,
             ),
           ),
         ],

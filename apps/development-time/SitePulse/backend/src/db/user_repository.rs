@@ -443,6 +443,14 @@ pub async fn list_dev_users(
              LEFT JOIN persons p ON p.id = u.person_id AND p.deleted_at IS NULL
              LEFT JOIN sites s ON s.id = u.site_id AND s.deleted_at IS NULL
              WHERE u.is_active = TRUE
+               AND (
+                   u.site_id IS NULL
+                   OR (
+                       s.id IS NOT NULL
+                       AND s.status = 'ACTIVE'
+                       AND (s.license_end_date IS NULL OR s.license_end_date >= CURRENT_DATE)
+                   )
+               )
              ORDER BY (
                  u.email NOT LIKE 'pm.manager.%'
                  AND u.email NOT LIKE '%.e2e.test'
