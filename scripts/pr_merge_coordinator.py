@@ -93,6 +93,13 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
         return {"number": number, "status": "would_merge", "head": pr["headRefOid"]}
     if os.environ.get("PR_MERGE_COORDINATOR_CONFIRM") != "I_UNDERSTAND_MERGE":
         return {"number": number, "status": "skipped", "reason": "runtime merge confirmation is missing"}
+    allowed_numbers = {
+        item.strip()
+        for item in os.environ.get("PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS", "").split(",")
+        if item.strip()
+    }
+    if str(number) not in allowed_numbers:
+        return {"number": number, "status": "skipped", "reason": "PR is not in the explicit merge allowlist"}
     # GitHub rechecks branch protection and mergeability atomically at merge time.
     run(["pr", "merge", str(number), "--squash", "--delete-branch"])
     return {"number": number, "status": "merge_requested", "head": pr["headRefOid"]}

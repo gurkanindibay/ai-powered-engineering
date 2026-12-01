@@ -156,7 +156,7 @@
       </section>
       <section class="card">
         <h2>Service status &amp; controls</h2>
-        <p class="help">Whether the console, coordinator, review dispatcher and PR merge coordinator are running. Merges stay disabled unless the service is launched with <code>PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE</code>; then it squash merges only claimed PRs with current-head approval and green checks. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>.</p>
+        <p class="help">Whether the console, coordinator, review dispatcher and PR merge coordinator are running. Merges stay disabled unless the service has both <code>PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE</code> and a comma-separated <code>PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS</code> list containing that PR number; it then squash merges only claimed PRs with current-head approval and green checks. Stopping or restarting the console disconnects this page; start it again from a terminal with <code>python3 scripts/harness_stack.py up --service console</code>.</p>
         <div id="services-body" class="meta">Loading service status...</div>
       </section>
     </div>

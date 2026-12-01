@@ -41,7 +41,7 @@ class MergeEligibilityTests(unittest.TestCase):
                              "commit_id": "abc123", "submitted_at": "2026-01-02T00:00:00Z"})
         self.assertEqual(coordinator.eligible(self.pr, self.reviews), (False, "no approval for current head"))
 
-    def test_apply_requires_explicit_runtime_confirmation(self):
+    def test_apply_requires_runtime_confirmation_and_per_pr_allowlist(self):
         import json
 
         calls = []
@@ -62,10 +62,30 @@ class MergeEligibilityTests(unittest.TestCase):
         self.assertIn("confirmation", result["reason"])
         self.assertFalse(any(call[:2] == ["pr", "merge"] for call in calls))
 
-        with patch.dict("os.environ", {"PR_MERGE_COORDINATOR_CONFIRM": "I_UNDERSTAND_MERGE"}):
+        with patch.dict("os.environ", {
+            "PR_MERGE_COORDINATOR_CONFIRM": "I_UNDERSTAND_MERGE",
+            "PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS": "8, 7, 9",
+        }):
             result = coordinator.process_pr(7, runner, apply=True)
         self.assertEqual(result["status"], "merge_requested")
         self.assertTrue(any(call[:2] == ["pr", "merge"] for call in calls))
+
+        calls.clear()
+        with patch.dict("os.environ", {
+            "PR_MERGE_COORDINATOR_CONFIRM": "I_UNDERSTAND_MERGE",
+            "PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS": "8,9",
+        }):
+            result = coordinator.process_pr(7, runner, apply=True)
+        self.assertEqual(result["status"], "skipped")
+        self.assertIn("allowlist", result["reason"])
+        self.assertFalse(any(call[:2] == ["pr", "merge"] for call in calls))
+
+        calls.clear()
+        with patch.dict("os.environ", {"PR_MERGE_COORDINATOR_CONFIRM": "I_UNDERSTAND_MERGE"}):
+            result = coordinator.process_pr(7, runner, apply=True)
+        self.assertEqual(result["status"], "skipped")
+        self.assertIn("allowlist", result["reason"])
+        self.assertFalse(any(call[:2] == ["pr", "merge"] for call in calls))
 
 
 if __name__ == "__main__":
