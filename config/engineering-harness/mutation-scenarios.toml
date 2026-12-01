@@ -1,0 +1,656 @@
+# Engineering harness mutation scenarios. Each one plants a single realistic bug in
+# scripts/engineering_harness and names the suites that must catch it.
+#
+# Runner (paths below are relative to the repository root, hence --root):
+#   python3 scripts/mutation_scenarios.py run --root . \
+#       --catalogue config/engineering-harness/mutation-scenarios.toml --strict
+#
+# Fields are those of SitePulse's harness/mutation/scenarios.toml. When harness code
+# changes under a scenario, tests/engineering_harness/test_mutation_catalogue.py fails:
+# rewrite `original`/`mutant` against the new code, do not drop the scenario.
+
+[suites.engine]
+cwd = "."
+cmd = ["python3", "-m", "unittest", "discover", "-s", "tests/engineering_harness"]
+timeout = 180
+
+[suites.coordinator]
+cwd = "."
+cmd = ["python3", "-m", "unittest", "discover", "-s", "tests/harness_coordinator"]
+timeout = 180
+
+[[scenario]]
+id = "MUT-EH-001"
+layer = "python"
+area = "worker-boundary"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = "any(p in (\".\", \"..\", \".git\") for p in value.split(\"/\"))"
+mutant = "any(p in (\".\", \".git\") for p in value.split(\"/\"))"
+intent = "parent-directory segments pass path validation"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-002"
+layer = "python"
+area = "worker-boundary"
+operator = "boundary"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = "path == prefix or path.startswith(prefix + \"/\")"
+mutant = "path.startswith(prefix)"
+intent = "a sibling that shares a name prefix counts as inside an allowed directory"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-003"
+layer = "python"
+area = "worker-boundary"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = "if result[key] != envelope[key]:"
+mutant = "if key != \"candidate\" and result[key] != envelope[key]:"
+intent = "a result computed against a stale candidate is accepted"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-004"
+layer = "python"
+area = "worker-boundary"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = "if result[\"input_hash\"] != digest(envelope):"
+mutant = "if not result[\"input_hash\"]:"
+intent = "a result for a different input envelope is accepted"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-005"
+layer = "python"
+area = "tester-gate"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = " or any(v != \"pass\" for v in result[\"artifacts\"][\"criteria\"].values()):"
+mutant = ":"
+intent = "the tester stage completes although a criterion failed"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-006"
+layer = "python"
+area = "tester-gate"
+operator = "logic"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = "set(result[\"artifacts\"][\"acceptance_criteria\"]) != set(envelope[\"acceptance\"])"
+mutant = "not set(result[\"artifacts\"][\"acceptance_criteria\"]) >= set(envelope[\"acceptance\"])"
+intent = "the product owner can add acceptance criteria the operator never accepted"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-007"
+layer = "python"
+area = "policy"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = "if not any(g[\"test_pattern\"] for g in value[\"gates\"]):"
+mutant = "if False:"
+intent = "a policy with no gate that counts executed tests is accepted"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-008"
+layer = "python"
+area = "redaction"
+operator = "statement-removal"
+risk = "high"
+file = "scripts/engineering_harness/contracts.py"
+original = "    for secret in sorted((s for s in secrets if s), key=len, reverse=True):\n        text = text.replace(secret, \"[REDACTED]\")\n"
+mutant = ""
+intent = "explicitly listed secrets are written to evidence unredacted"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-009"
+layer = "python"
+area = "workspace"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/workspace.py"
+original = "if not any(under(name, prefix) for prefix in allowed):"
+mutant = "if allowed and not any(under(name, prefix) for prefix in allowed):"
+intent = "a read-only role may change any file"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-010"
+layer = "python"
+area = "workspace"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/workspace.py"
+original = "if any(under(name, prefix) for prefix in protected):"
+mutant = "if name in protected:"
+intent = "files inside a protected checker directory can be edited"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-011"
+layer = "python"
+area = "workspace"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/workspace.py"
+original = "if any(p.startswith(\".env\") or p in"
+mutant = "if any(p == \".env\" or p in"
+intent = "variant .env files enter the worker snapshot"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-012"
+layer = "python"
+area = "workspace"
+operator = "statement-removal"
+risk = "medium"
+file = "scripts/engineering_harness/workspace.py"
+original = "        self.exclude_caches()\n        for name in self.changes():"
+mutant = "        for name in self.changes():"
+intent = "a worker's edit of the exclude list hides its changes from integration"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-013"
+layer = "python"
+area = "verification"
+operator = "logic"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "passed = bool(gates) and all(g[\"status\"] == \"passed\" for g in gates)"
+mutant = "passed = bool(gates) and any(g[\"status\"] == \"passed\" for g in gates)"
+intent = "one passing gate is enough to mark the run verified"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-014"
+layer = "python"
+area = "verification"
+operator = "boundary"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "(count is None or count > 0)"
+mutant = "(count is None or count >= 0)"
+intent = "a gate that executed zero tests passes"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-015"
+layer = "python"
+area = "verification"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "and not changed and (count"
+mutant = "and (count"
+intent = "a gate that rewrote tracked source still passes"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-016"
+layer = "python"
+area = "verification"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "if TIERS.index(observed.tier) > TIERS.index(run[\"plan\"][\"complexity\"]):"
+mutant = "if False:"
+intent = "a diff riskier than the intake tier is verified without replanning"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-017"
+layer = "python"
+area = "verification"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "if path.is_dir() or name in tracked:"
+mutant = "if path.is_dir():"
+intent = "a gate capture includes files already tracked in the candidate"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-018"
+layer = "python"
+area = "lifecycle"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "if workspace.head() != run[\"candidate\"] or not workspace.clean():\n            self.store.stop"
+mutant = "if workspace.head() != run[\"candidate\"]:\n            self.store.stop"
+intent = "uncommitted edits made between attempts are not noticed before dispatch"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-019"
+layer = "python"
+area = "lifecycle"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "if result[\"status\"] != \"completed\" and not workspace.clean():"
+mutant = "if False:"
+intent = "changes left by a failed worker are integrated"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-020"
+layer = "python"
+area = "lifecycle"
+operator = "boundary"
+risk = "medium"
+file = "scripts/engineering_harness/engine.py"
+original = "if task[\"repairs\"] >= 2:"
+mutant = "if task[\"repairs\"] > 2:"
+intent = "the tier escalates one repair later than intended"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-021"
+layer = "python"
+area = "lifecycle"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "if any(a[\"lease\"] > time.time() for a in active) and run[\"deadline\"] > time.time():"
+mutant = "if False:"
+intent = "recover steals a worker whose lease is still live"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-022"
+layer = "python"
+area = "budget"
+operator = "arithmetic"
+risk = "high"
+file = "scripts/engineering_harness/engine.py"
+original = "            # Unmetered transports keep the whole reservation charged.\n            cost, tokens = money(envelope[\"max_cost\"]), envelope[\"max_tokens\"]"
+mutant = "            # Unmetered transports keep the whole reservation charged.\n            cost, tokens = money(\"0\"), 0"
+intent = "unmetered transports refund the whole reservation"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-023"
+layer = "python"
+area = "budget"
+operator = "logic"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "> money(limits[\"cost\"]) or run[\"tokens\"]"
+mutant = "> money(limits[\"cost\"]) and run[\"tokens\"]"
+intent = "dispatch continues until both the cost and token budgets are exceeded"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-024"
+layer = "python"
+area = "budget"
+operator = "logic"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "usage_overrun = tokens > attempt[\"tokens\"] or money(cost) > money(attempt[\"reservation\"])"
+mutant = "usage_overrun = tokens > attempt[\"tokens\"]"
+intent = "spending above the cost reservation does not block the task"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-025"
+layer = "python"
+area = "lifecycle"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "            if attempt[\"result_hash\"] == result_hash:\n                return False\n"
+mutant = ""
+intent = "a duplicate completion callback is not idempotent"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-026"
+layer = "python"
+area = "lifecycle"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "if attempt[\"lease\"] < time.time() or run[\"deadline\"] < time.time():"
+mutant = "if run[\"deadline\"] < time.time():"
+intent = "a completion arriving after its lease expired is accepted"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-027"
+layer = "python"
+area = "lifecycle"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "if any(tasks[d][\"status\"] != \"COMPLETED\" for d in json.loads(task[\"depends\"])):"
+mutant = "if False:"
+intent = "a stage is claimed before the stages it depends on finish"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-028"
+layer = "python"
+area = "lifecycle"
+operator = "boundary"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "repairs < run[\"policy\"][\"limits\"][\"max_repairs\"]:\n                task_status"
+mutant = "repairs <= run[\"policy\"][\"limits\"][\"max_repairs\"]:\n                task_status"
+intent = "one repair more than max_repairs is allowed"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-029"
+layer = "python"
+area = "verification"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "for task in tasks[tasks.index(maker) + 1:]:"
+mutant = "for task in []:"
+intent = "stages after a repaired maker are not rerun"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-030"
+layer = "python"
+area = "audit"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "if event[\"previous\"] != previous or event[\"hash\"] != expected:"
+mutant = "if event[\"previous\"] != previous:"
+intent = "an edited event body passes the audit"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-031"
+layer = "python"
+area = "audit"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/store.py"
+original = "if path.is_symlink() or digest(json.loads(path.read_text())) != body[\"content_hash\"]:"
+mutant = "if path.is_symlink():"
+intent = "tampered evidence files pass the audit"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-032"
+layer = "python"
+area = "routing"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/routing.py"
+original = "if isinstance(value, (bool, float)):"
+mutant = "if isinstance(value, bool):"
+intent = "binary floating point amounts are accepted as money"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-033"
+layer = "python"
+area = "routing"
+operator = "constant"
+risk = "high"
+file = "scripts/engineering_harness/routing.py"
+original = "(\"high\", schema or auth,"
+mutant = "(\"medium\", schema or auth,"
+intent = "security and schema work loses its high risk floor"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-034"
+layer = "python"
+area = "routing"
+operator = "logic"
+risk = "high"
+file = "scripts/engineering_harness/routing.py"
+original = "tier = max((x[0] for x in signals), key=TIERS.index)"
+mutant = "tier = requested or max((x[0] for x in signals), key=TIERS.index)"
+intent = "a requested tier overrides the risk floor"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-035"
+layer = "python"
+area = "routing"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/routing.py"
+original = "if p_status == \"EXHAUSTED\":"
+mutant = "if p_status == \"UNAVAILABLE\":"
+intent = "exhausted providers are still routed to"
+suites = ["engine", "coordinator"]
+
+[[scenario]]
+id = "MUT-EH-036"
+layer = "python"
+area = "routing"
+operator = "logic"
+risk = "high"
+file = "scripts/engineering_harness/routing.py"
+original = "pool = p1 if p1 else p2"
+mutant = "pool = p2 if p2 else p1"
+intent = "paid overflow is used before the subscription pools"
+suites = ["engine", "coordinator"]
+
+[[scenario]]
+id = "MUT-EH-037"
+layer = "python"
+area = "routing"
+operator = "operand-swap"
+risk = "medium"
+file = "scripts/engineering_harness/routing.py"
+original = "0 if pair[1] == \"HEALTHY\" else 1,"
+mutant = "0,"
+intent = "a throttled provider is not ranked behind a healthy one"
+suites = ["engine", "coordinator"]
+
+[[scenario]]
+id = "MUT-EH-038"
+layer = "python"
+area = "routing"
+operator = "function-swap"
+risk = "medium"
+file = "scripts/engineering_harness/routing.py"
+original = "return min(timestamps, key=_parse)"
+mutant = "return max(timestamps, key=_parse)"
+intent = "a parked run waits for the latest quota reset instead of the earliest"
+suites = ["engine", "coordinator"]
+
+[[scenario]]
+id = "MUT-EH-039"
+layer = "python"
+area = "t3-transport"
+operator = "index"
+risk = "high"
+file = "scripts/engineering_harness/t3.py"
+original = "raw = re.sub(r\"^```(?:json)?\\s*|\\s*```$\", \"\", blocks[-1].strip())"
+mutant = "raw = re.sub(r\"^```(?:json)?\\s*|\\s*```$\", \"\", blocks[0].strip())"
+intent = "the first result block wins, so an echoed example can replace the final answer"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-040"
+layer = "python"
+area = "t3-transport"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/t3.py"
+original = "if body[\"status\"] not in CHILD_STATUSES:"
+mutant = "if not body[\"status\"]:"
+intent = "a child can report a status reserved for the controller"
+suites = ["engine"]
+
+[[scenario]]
+id = "MUT-EH-041"
+layer = "python"
+area = "t3-transport"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/t3.py"
+original = "and p.get(\"canRunChildTask\") is True}"
+mutant = "and \"canRunChildTask\" in p}"
+intent = "a provider that cannot run child tasks is offered as a target"
+suites = ["engine", "coordinator"]
+
+[[scenario]]
+id = "MUT-EH-042"
+layer = "python"
+area = "leases"
+operator = "boundary"
+risk = "medium"
+file = "scripts/engineering_harness/leases.py"
+original = "if age <= self.ttl_seconds * stale_factor:"
+mutant = "if age <= self.ttl_seconds:"
+intent = "a slow but live worker expires without a stale grace period"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-043"
+layer = "python"
+area = "leases"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/leases.py"
+original = "if lease.state(now, stale_factor) == \"expired\" and not lease.handed_over]"
+mutant = "if lease.state(now, stale_factor) == \"expired\"]"
+intent = "the watchdog hands over an already fenced session again"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-044"
+layer = "python"
+area = "leases"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/leases.py"
+original = "if existing.handed_over:\n            raise"
+mutant = "if False:\n            raise"
+intent = "a handed-over session keeps heartbeating"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-045"
+layer = "python"
+area = "leases"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/leases.py"
+original = "if process_start_ticks(lease.pid) != lease.pid_start_ticks:"
+mutant = "if False:"
+intent = "a reused process id is terminated as if it were the worker"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-046"
+layer = "python"
+area = "leases"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/leases.py"
+original = "if cwd is None or worktree is None or cwd != worktree:"
+mutant = "if cwd is None or worktree is None:"
+intent = "a process outside the leased worktree is terminated"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-047"
+layer = "python"
+area = "coordinator"
+operator = "boundary"
+risk = "high"
+file = "scripts/engineering_harness/coordinator.py"
+original = "if handover_count >= cap:"
+mutant = "if handover_count > cap:"
+intent = "one handover beyond the cap is dispatched"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-048"
+layer = "python"
+area = "coordinator"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/coordinator.py"
+original = "    if signal.reason != QUOTA_REASON:\n        return signal\n"
+mutant = "    return signal\n"
+intent = "a quota handover can route back to the exhausted provider"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-049"
+layer = "python"
+area = "coordinator"
+operator = "boundary"
+risk = "medium"
+file = "scripts/engineering_harness/coordinator.py"
+original = "if handover_count + 1 >= ESCALATION_THRESHOLD or"
+mutant = "if handover_count >= ESCALATION_THRESHOLD or"
+intent = "thrashing escalates to the reviewer one handover late"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-050"
+layer = "python"
+area = "coordinator"
+operator = "function-swap"
+risk = "medium"
+file = "scripts/engineering_harness/coordinator.py"
+original = "resume_after = min(parked)"
+mutant = "resume_after = max(parked)"
+intent = "a parked handover waits for the latest quota reset"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-051"
+layer = "python"
+area = "coordinator"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/coordinator.py"
+original = "        if state != \"queued\":\n            raise CoordinatorError(\n"
+mutant = "        if state == \"accepted\":\n            raise CoordinatorError(\n"
+intent = "an ack after the timeout fallback starts a second worker"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-052"
+layer = "python"
+area = "coordinator"
+operator = "condition-removal"
+risk = "high"
+file = "scripts/engineering_harness/coordinator.py"
+original = "if not transfer.get(\"ok\"):"
+mutant = "if False:"
+intent = "a payload is accepted although the claim transfer failed"
+suites = ["coordinator"]
+
+[[scenario]]
+id = "MUT-EH-053"
+layer = "python"
+area = "coordinator"
+operator = "boundary"
+risk = "medium"
+file = "scripts/engineering_harness/coordinator.py"
+original = "return _as_utc(now or datetime.now(timezone.utc)) < until"
+mutant = "return _as_utc(now or datetime.now(timezone.utc)) > until"
+intent = "a parked handover is skipped only after its resume time"
+suites = ["coordinator"]

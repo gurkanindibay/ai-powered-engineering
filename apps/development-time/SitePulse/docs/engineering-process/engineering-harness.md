@@ -227,6 +227,19 @@ Evidence is written once per attempt and verification, redacted for common secre
 
 READY_FOR_REVIEW means the exact combined candidate satisfied required checks and independent role review. It does not merge/deploy, guarantee zero defects, prove a rare-event failure rate or authorize external writes. Workers have no default production-write tool. External integrations need their own idempotency, approval and compensation design.
 
+## Mutation tests
+
+[`config/engineering-harness/mutation-scenarios.toml`](../../../../../config/engineering-harness/mutation-scenarios.toml) plants one bug at a time in `scripts/engineering_harness` (worker boundaries, verification gates, budgets, leases, routing, audit and handover rules) and expects `tests/engineering_harness` or `tests/harness_coordinator` to fail. CI runs the whole catalogue with `--strict`, so a surviving mutant, or a scenario whose code moved, fails the `harness mutation tests` job. It takes about two minutes. Commit your changes first; the runner refuses to mutate uncommitted files.
+
+```bash
+A="--root . --catalogue config/engineering-harness/mutation-scenarios.toml"
+python3 scripts/mutation_scenarios.py validate $A
+python3 scripts/mutation_scenarios.py run $A --strict
+python3 scripts/mutation_scenarios.py restore $A   # after an interrupted run
+```
+
+When you add or change a safety rule, add or update its scenario. When a mutant survives, write a test that observes the rule from outside: a final `BLOCKED` status alone can come from a later safety net.
+
 ## Evaluation and remaining rollout work
 
 `evaluate --cases FILE` reports exact-match and harmful under-classification counts. With `--measurements FILE`, supply paired entries `{task_id, repetition, arm: baseline|routed, accepted, duration_ms, cost}`. Every baseline/routed pair must match; cost-per-accepted includes failed-run costs, and no accepted results yields null. Report sample size, medians and p95 without claiming significance from small samples.
