@@ -283,6 +283,12 @@ def public_routes_from_app(text: Optional[str] = None) -> set:
     return set(re.findall(r'(?m)^\s*(?:get|post|put|delete)\s+"([^"\n]+)"\s*=>\s*[\w:]+\s*,\s*Public\s*;', source))
 
 
+def dev_public_routes_from_app(text: Optional[str] = None) -> set:
+    """Paths whose route policy in src/app.rs is `DevPublic` (404 unless dev routes are enabled)."""
+    source = APP_RS.read_text(encoding="utf-8") if text is None else text
+    return set(re.findall(r'(?m)^\s*(?:get|post|put|delete)\s+"([^"\n]+)"\s*=>\s*[\w:]+\s*,\s*DevPublic\s*;', source))
+
+
 def public_route_drift(text: Optional[str] = None) -> Tuple[List[str], List[str]]:
     """(declared Public in app.rs but not mirrored, mirrored but not Public in app.rs)."""
     declared = public_routes_from_app(text)
@@ -317,13 +323,15 @@ def check_unauthenticated(ctx: Context) -> Tuple[bool, str]:
     if unmirrored or stale:
         return False, (f"PUBLIC_ROUTES out of sync with app.rs: Public but not mirrored {unmirrored}; "
                        f"mirrored but not Public {stale}")
+    dev_public = dev_public_routes_from_app()
     bad = []
     for method, path in routes:
         if path in PUBLIC_ROUTES or path.startswith("/api/v1/system/"):
             continue
         status, _ = http(method, ctx.backend.base + concrete(path))
-        if status != 401:
-            bad.append(f"{method} {path} -> {status}")
+        expected = 404 if path in dev_public else 401
+        if status != expected:
+            bad.append(f"{method} {path} -> {status} (expected {expected})")
     return not bad, f"{len(routes)} routes checked" + (": " + "; ".join(bad) if bad else "")
 
 

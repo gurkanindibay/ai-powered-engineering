@@ -85,6 +85,17 @@ class PublicRouteMirrorTests(unittest.TestCase):
         self.assertEqual(unmirrored, ["/brand-new-public"])
         self.assertIn("/health", stale)
 
+    def test_dev_public_routes_parser_reads_dev_public_policy(self):
+        source = (
+            '    get "/health" => handlers::health_check, Public;\n'
+            '    get "/api/v1/dev/users" => handlers::list_dev_users, DevPublic;\n'
+            '    post "/api/v1/dev/login" => handlers::dev_login, DevPublic;\n'
+        )
+        self.assertEqual(
+            api_check.dev_public_routes_from_app(source),
+            {"/api/v1/dev/users", "/api/v1/dev/login"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
