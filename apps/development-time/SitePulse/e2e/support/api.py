@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import date as CalendarDate
+from datetime import date as CalendarDate, timedelta
 from decimal import Decimal
 
 from .stack import WEBHOOK_SECRET, E2EStack, api_base
@@ -224,10 +224,11 @@ class Api:
 
     def create_capital_project(self, session: Session, title: str, budget: Decimal,
                                basis: str = "BY_LAND_SHARE", installments: int = 1,
-                               first_due: str = "2026-11-30") -> dict:
+                               first_due: str | None = None) -> dict:
         """Capital project with equal installments (the last one absorbs the kuruş remainder)."""
+        due_date = first_due or (CalendarDate.today() + timedelta(days=30)).isoformat()
         per = (budget / installments).quantize(Decimal("0.01"), rounding="ROUND_DOWN")
-        items = [{"installment_number": i, "total_installments": installments, "due_date": first_due,
+        items = [{"installment_number": i, "total_installments": installments, "due_date": due_date,
                   "installment_budget": str(per if i < installments else budget - per * (installments - 1))}
                  for i in range(1, installments + 1)]
         return self.call("POST", "/api/v1/capital-projects", session.token, body={
