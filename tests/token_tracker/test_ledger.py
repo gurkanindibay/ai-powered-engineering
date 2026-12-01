@@ -168,6 +168,7 @@ class TestTokenLedger(unittest.TestCase):
                          ("2026-11-30T14:00:00+00:00", "provider_reported"))
         closed = self.ledger.observe_exhaustion("gemini", "HEALTHY", None, None, "2026-11-30T14:20:00+00:00")
         self.assertEqual(closed["ended_at"], "2026-11-30T14:20:00+00:00")
+        self.assertEqual(closed["end_reason"], "confirmed")
         self.assertIsNone(self.ledger.observe_exhaustion("gemini", "HEALTHY", None, None, "2026-11-30T15:00:00+00:00"))
         self.assertEqual(len(self.ledger.list_exhaustion_episodes()), 1)
         self.ledger.observe_exhaustion("gemini", "EXHAUSTED", None, None, "2026-11-30T16:00:00+00:00")

@@ -258,13 +258,16 @@ class CockpitOverviewMixin:
         """
         ledger = TokenLedger(db_path=self.ledger_db, quota_config=self._quota_config())
         try:
-            ledger.close_stale_exhaustion_episodes(observed)
+            uncertain_pools = []
             for pool, info in providers.items():
                 if info.get("stale") or info.get("status") in {"UNKNOWN", "UNAVAILABLE"}:
+                    uncertain_pools.append(pool)
                     continue
                 ledger.observe_exhaustion(
                     pool, str(info["status"]), info.get("reset_at"), info.get("reset_source"), observed,
                 )
+            # Fresh, known status is applied first so active exhaustions remain one episode.
+            ledger.close_stale_exhaustion_episodes(observed, providers=uncertain_pools)
             episodes = ledger.list_exhaustion_episodes(limit=20)
         except sqlite3.Error:
             LOGGER.exception("Unable to record exhaustion episodes")
