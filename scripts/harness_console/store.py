@@ -47,6 +47,7 @@ COMMAND_TYPES = (
     "review_service_activate",
     "review_round_recheck",
     "review_round_reconcile",
+    "harness_lifecycle",
 )
 TARGET_TYPES = ("all", "issue", "run", "provider", "tier", "command", "task", "pull_request")
 TRANSPORTS = ("cli", "web", "mcp", "coordinator")

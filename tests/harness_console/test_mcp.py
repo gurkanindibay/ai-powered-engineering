@@ -18,7 +18,7 @@ class HarnessMcpTests(unittest.TestCase):
         self.service.close()
         self.env.cleanup()
 
-    def test_ndjson_mcp_lifecycle_and_all_seven_tools(self) -> None:
+    def test_ndjson_mcp_lifecycle_and_tools(self) -> None:
         requests = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -42,10 +42,10 @@ class HarnessMcpTests(unittest.TestCase):
         tool_names = [t["name"] for t in responses[1]["result"]["tools"]]
         self.assertEqual(
             tool_names,
-            ["dispatch_task", "steer_task", "handover_task", "pause_task", "kill_task", "get_status", "list_pickups"],
+            ["dispatch_task", "steer_task", "handover_task", "pause_task", "kill_task", "get_status", "list_pickups", "harness"],
         )
 
-        # Verify all 7 tool calls succeeded and wrote transport='mcp' commands.
+        # Verify all tool calls succeeded and wrote transport='mcp' commands.
         for resp in responses[2:]:
             self.assertFalse(resp["result"]["isError"], f"tool error: {resp}")
 
@@ -53,6 +53,71 @@ class HarnessMcpTests(unittest.TestCase):
         self.assertEqual(responses[3]["result"]["structuredContent"]["count"], 1)
         cmds = self.service.store.list_commands(limit=10)
         self.assertTrue(all(c["transport"] == "mcp" for c in cmds))
+
+    def test_harness_status_and_stats_are_read_only(self) -> None:
+        status = mcp.call_tool(self.service, "harness", {"action": "status"})
+        stats = mcp.call_tool(self.service, "harness", {"action": "stats"})
+        self.assertIn("services", status)
+        self.assertEqual(stats["action"], "stats")
+        for key in ("active_sessions", "active_issues", "active_runs", "pending_t3_handoffs", "pickup_briefs", "open_review_rounds"):
+            self.assertIn(key, stats["stats"])
+
+    def test_harness_lifecycle_actions_use_stack_manager(self) -> None:
+        from unittest.mock import patch
+
+        completed = __import__("subprocess").CompletedProcess([], 0, '{"ok":true}', "")
+        with patch.dict("os.environ", {"HARNESS_ALLOW_LIFECYCLE_CONTROL": "1"}), patch(
+            "scripts.harness_mcp.subprocess.run", return_value=completed
+        ) as run:
+            result = mcp.call_tool(self.service, "harness", {"action": "restart", "actor": "test-operator"})
+        self.assertTrue(result["ok"])
+        self.assertIn("restart", run.call_args.args[0])
+        command = self.service.store.list_commands(limit=1)[0]
+        self.assertEqual((command["command"], command["actor"], command["transport"]), ("harness_lifecycle", "test-operator", "mcp"))
+        self.assertEqual(command["ack"]["status"], "applied")
+
+    def test_harness_lifecycle_control_requires_local_opt_in(self) -> None:
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+            os.environ.pop("HARNESS_ALLOW_LIFECYCLE_CONTROL", None)
+            with patch("scripts.harness_mcp.subprocess.run") as run:
+                with self.assertRaisesRegex(mcp.ConsoleError, "HARNESS_ALLOW_LIFECYCLE_CONTROL=1"):
+                    mcp.call_tool(self.service, "harness", {"action": "stop"})
+        run.assert_not_called()
+        command = self.service.store.list_commands(limit=1)[0]
+        self.assertEqual(command["ack"]["status"], "failed")
+
+    def test_harness_start_uses_no_ingest_and_accepts_non_json_stack_output(self) -> None:
+        from unittest.mock import patch
+
+        completed = __import__("subprocess").CompletedProcess([], 0, "started", "")
+        with patch.dict("os.environ", {"HARNESS_ALLOW_LIFECYCLE_CONTROL": "yes"}), patch(
+            "scripts.harness_mcp.subprocess.run", return_value=completed
+        ) as run:
+            result = mcp.call_tool(self.service, "harness", {"action": "start"})
+        self.assertEqual(result["details"], {"message": "started"})
+        self.assertIn("--no-ingest", run.call_args.args[0])
+
+    def test_harness_lifecycle_failures_are_audited(self) -> None:
+        import subprocess
+        from unittest.mock import patch
+
+        for failure in (
+            subprocess.CompletedProcess([], 2, "", "stack failed"),
+            subprocess.TimeoutExpired(["harness_stack.py"], 90),
+        ):
+            mocked_run = patch("scripts.harness_mcp.subprocess.run", return_value=failure)
+            if isinstance(failure, BaseException):
+                mocked_run = patch("scripts.harness_mcp.subprocess.run", side_effect=failure)
+            with self.subTest(failure=type(failure).__name__), patch.dict(
+                "os.environ", {"HARNESS_ALLOW_LIFECYCLE_CONTROL": "1"}
+            ), mocked_run:
+                with self.assertRaises(mcp.ConsoleError):
+                    mcp.call_tool(self.service, "harness", {"action": "restart"})
+                command = self.service.store.list_commands(limit=1)[0]
+                self.assertEqual(command["ack"]["status"], "failed")
 
     def test_content_length_framing_and_tool_error_reporting(self) -> None:
         req = {"jsonrpc": "2.0", "id": 42, "method": "tools/call", "params": {"name": "kill_task", "arguments": {}}}
