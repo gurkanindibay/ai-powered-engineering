@@ -464,8 +464,9 @@ class CockpitOverviewMixin:
         stamp = activity.get("last_activity_at")
         age = _age_seconds(stamp)
         idle_expired = timeout > 0 and age is not None and age >= timeout
-        dormant = activity.get("active") is False or idle_expired
         cause = activity.get("reason") if activity.get("active") is False else INACTIVE_TIMEOUT_REASON
+        persistent_probe_expiry = timeout <= 0 and cause == INACTIVE_TIMEOUT_REASON
+        dormant = (activity.get("active") is False and not persistent_probe_expiry) or idle_expired
         expired = "the idle timeout passed without review activity" if cause == INACTIVE_TIMEOUT_REASON else "review detection was deactivated"
         dormant_view = ("dormant", cause or "deactivated",
                         f"The listener is dormant because {expired} (idle timeout {timeout}s). Activate it to resume.")

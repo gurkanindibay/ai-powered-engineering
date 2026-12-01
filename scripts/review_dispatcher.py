@@ -48,8 +48,8 @@ from scripts.engineering_harness import routing, t3  # noqa: E402
 from scripts.harness_console import review_snapshot  # noqa: E402
 from scripts.token_tracker.probe import (  # noqa: E402
     DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
-    INACTIVE_TIMEOUT_REASON,
     DEFAULT_PROBE_TTL_SECONDS,
+    INACTIVE_TIMEOUT_REASON,
     ProbeRunner,
     apply_probe_results,
     deactivate_probe,
@@ -405,6 +405,7 @@ def _dispatch_review_round_claimed(
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
     probe_results: dict[str, Any] | None = None
+    # Only live provider probes consult the shared activity window; refresh it before the probe.
     if live_probe and idle_timeout_seconds is not None and not force_probe:
         window = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
         _refresh_persistent_review_activity(
