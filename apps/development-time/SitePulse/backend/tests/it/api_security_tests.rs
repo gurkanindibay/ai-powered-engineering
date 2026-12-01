@@ -407,7 +407,7 @@ async fn homeowner_payment_records_are_confined_to_their_site() {
                 status: sitepulse_backend::models::PaymentMatchStatus::Pending,
                 cleared_debt_amount: rust_decimal::Decimal::ZERO,
                 advance_credit_amount: rust_decimal::Decimal::ZERO,
-                created_at: chrono::Utc::now(),
+                created_at: sitepulse_backend::e2e_clock::now_utc(),
             });
     }
     let mgr2 = support::token(&state, "mgr-2", Role::SiteManager, "site-2", None).await;
@@ -733,7 +733,7 @@ async fn dev_quick_login_lists_active_users_and_rejects_unknown_or_suspended_sit
                     auth_provider: sitepulse_backend::models::AuthProvider::Local,
                     google_sub: None,
                     avatar_url: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: sitepulse_backend::e2e_clock::now_utc(),
                     person_id: None,
                 },
             );
