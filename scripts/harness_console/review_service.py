@@ -47,6 +47,19 @@ def _pid_start_ticks(pid: int) -> int | None:
     return identity[1] if identity else None
 
 
+def _recorded_idle_timeout(record: dict[str, Any]) -> int:
+    timeout = record.get("idle_timeout_seconds")
+    if isinstance(timeout, int) and not isinstance(timeout, bool):
+        return timeout
+    command = record.get("command")
+    if isinstance(command, list):
+        try:
+            return int(command[command.index("--idle-timeout") + 1])
+        except (ValueError, TypeError, IndexError):
+            pass
+    return 0
+
+
 def _pid_matches(record: dict[str, Any]) -> bool:
     pid = record.get("pid")
     ticks = record.get("pid_start_ticks")
@@ -106,6 +119,7 @@ class ReviewServiceManager:
         self._process_operation_id: str | None = None
 
     def _refresh(self, current: dict[str, Any]) -> dict[str, Any]:
+        current.setdefault("idle_timeout_seconds", _recorded_idle_timeout(current))
         operation_id = current.get("operation_id")
         code = None
         if self._process is not None and self._process_operation_id == operation_id:
@@ -172,6 +186,7 @@ class ReviewServiceManager:
                 "status": "starting",
                 "requested_at": requested_at,
                 "command": command,
+                "idle_timeout_seconds": _recorded_idle_timeout({"command": command}),
                 "log_path": str(self.log_path),
             }
             _write_json(self.state_path, record)

@@ -588,6 +588,17 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(result["dispatched"][0]["status"], "dispatched")
 
+    def test_persistent_activity_refresh_reports_rearmed_window(self) -> None:
+        from scripts.token_tracker.probe import detection_window_state, touch_probe_activity
+
+        activity_path = rd.default_activity_path(self.local)
+        touch_probe_activity(activity_path, active=False, reason="inactive_timeout")
+        window = detection_window_state(activity_path, idle_timeout_seconds=0)
+        self.assertTrue(rd._refresh_persistent_review_activity(
+            activity_path, window, idle_timeout_seconds=0
+        ))
+        self.assertFalse(detection_window_state(activity_path, idle_timeout_seconds=0)["dormant"])
+
     def test_managed_review_listener_ignores_token_probe_idle_expiry(self) -> None:
         self.assertFalse(rd.review_service_should_stop(
             {"dormant": True, "reason": "inactive_timeout"}, idle_timeout_seconds=0

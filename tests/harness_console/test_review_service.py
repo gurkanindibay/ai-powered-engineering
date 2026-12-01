@@ -47,6 +47,20 @@ class ReviewServiceManagerTests(unittest.TestCase):
         command = self.manager._build_command()
         self.assertEqual(command[command.index("--idle-timeout") + 1], "0")
 
+    def test_status_exposes_timeout_from_managed_command(self) -> None:
+        state_path = self.manager.state_path
+        state_path.parent.mkdir(parents=True)
+        state_path.write_text(
+            json.dumps({
+                "status": "active",
+                "pid": os.getpid(),
+                "pid_start_ticks": _pid_start_ticks(os.getpid()),
+                "command": ["python", "review-serve", "--idle-timeout", "45"],
+            }),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.manager.status()["idle_timeout_seconds"], 45)
+
     def test_status_reports_active_only_with_live_process_identity(self) -> None:
         state_path = self.manager.state_path
         state_path.parent.mkdir(parents=True)
