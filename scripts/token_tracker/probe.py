@@ -104,7 +104,7 @@ def touch_probe_activity(
 def deactivate_probe(
     activity_path: Optional[Path],
     *,
-    reason: str = "inactive_timeout",
+    reason: str = "manual_deactivate",
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Mark token expiration detection dormant until an explicit activation arrives."""

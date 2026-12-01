@@ -404,6 +404,11 @@ def _dispatch_review_round_claimed(
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
     probe_results: dict[str, Any] | None = None
+    if live_probe and idle_timeout_seconds is not None and not force_probe:
+        window = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
+        _refresh_persistent_review_activity(
+            activity_path, window, idle_timeout_seconds=idle_timeout_seconds
+        )
     if live_probe:
         probe_results = probe_all_providers(
             launchers_path=launchers_path or DEFAULT_LAUNCHERS_PATH,
@@ -742,6 +747,15 @@ def review_service_should_stop(window: dict[str, Any], *, idle_timeout_seconds: 
     )
 
 
+def _refresh_persistent_review_activity(
+    activity_path: Path, window: dict[str, Any], *, idle_timeout_seconds: int
+) -> None:
+    """Re-arm shared probe activity after its own idle timeout expires."""
+    if (idle_timeout_seconds <= 0 and window.get("dormant")
+            and window.get("reason") == "inactive_timeout"):
+        touch_probe_activity(activity_path, active=True, reason="review_listener")
+
+
 def process_review_events(
     *,
     repo: str,
@@ -776,7 +790,10 @@ def process_review_events(
         touch_probe_activity(activity_path, active=True, reason="review_event")
     if idle_timeout_seconds is not None and not force_probe:
         win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
-        if win["dormant"]:
+        _refresh_persistent_review_activity(
+            activity_path, win, idle_timeout_seconds=idle_timeout_seconds
+        )
+        if review_service_should_stop(win, idle_timeout_seconds=idle_timeout_seconds):
             return {
                 "schema_version": 1,
                 "repo": repo,
@@ -1011,6 +1028,9 @@ def serve_review_events(
         while True:
             fallback_note = _check_forwarder()
             win = detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)
+            _refresh_persistent_review_activity(
+                activity_path, win, idle_timeout_seconds=idle_timeout_seconds
+            )
             if review_service_should_stop(win, idle_timeout_seconds=idle_timeout_seconds):
                 if emit is not None:
                     emit({

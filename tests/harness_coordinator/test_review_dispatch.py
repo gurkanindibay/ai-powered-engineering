@@ -573,6 +573,21 @@ class ReviewDispatcherTests(unittest.TestCase):
         with self.assertRaisesRegex(hc.coordinator.CoordinatorError, "OWNER/REPO"):
             hc.cmd_review_serve(args)
 
+    def test_persistent_review_pass_dispatches_after_probe_idle_expiry(self) -> None:
+        from scripts.token_tracker.probe import deactivate_probe
+
+        activity_path = rd.default_activity_path(self.local)
+        deactivate_probe(activity_path, reason="inactive_timeout")
+        result = rd.process_review_events(
+            repo="owner/repo", local_root=self.local, gh=_gh_ready(),
+            registry=self.registry, launchers=self.launchers,
+            base_health={"status": "HEALTHY", "providers": {}},
+            idle_timeout_seconds=0, live_probe=False,
+            spawner=lambda _argv, _prompt: (0, "review posted", ""),
+            review_verifier=lambda _number, _head: True,
+        )
+        self.assertEqual(result["dispatched"][0]["status"], "dispatched")
+
     def test_managed_review_listener_ignores_token_probe_idle_expiry(self) -> None:
         self.assertFalse(rd.review_service_should_stop(
             {"dormant": True, "reason": "inactive_timeout"}, idle_timeout_seconds=0
