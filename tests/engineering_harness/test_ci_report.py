@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,6 +16,7 @@ from scripts.engineering_harness.ci_report import (
     ReportError,
     _json_file,
     missing_evidence_unit_suites,
+    render_summary,
     report_exit_code,
     run_report,
     scenario_rollup,
@@ -201,6 +203,7 @@ class EvidenceSuiteRegistrationTests(unittest.TestCase):
         )
 
     def test_run_report_preserves_missing_suite_error_message(self) -> None:
+        self.addCleanup(setattr, ci_report, "JSON_OUTPUT", ci_report.JSON_OUTPUT)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             evidence_path = root / "evidence.json"
@@ -211,7 +214,9 @@ class EvidenceSuiteRegistrationTests(unittest.TestCase):
             }))
             output_dir = root / "out"
             stdout = io.StringIO()
-            with mock.patch.object(ci_report, "EVIDENCE_PATH", evidence_path), \
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}), \
+                 mock.patch.object(ci_report.signal, "signal"), \
+                 mock.patch.object(ci_report, "EVIDENCE_PATH", evidence_path), \
                  mock.patch.object(ci_report, "CATALOG_PATH", root / "missing_catalog.json"), \
                  contextlib.redirect_stdout(stdout):
                 exit_code = run_report(output_dir, json_output=True)
@@ -221,6 +226,9 @@ class EvidenceSuiteRegistrationTests(unittest.TestCase):
             self.assertEqual(report["producer_error_type"], "ReportError")
             self.assertIn("tests/unregistered_suite", report["producer_error"])
             self.assertIn("tests/unregistered_suite", stdout.getvalue())
+            summary = render_summary(report)
+            self.assertIn("Producer error:", summary)
+            self.assertIn("tests/unregistered_suite", summary)
 
 
 if __name__ == "__main__":
