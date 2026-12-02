@@ -974,7 +974,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                   const SizedBox(height: 8),
                                   SpPersonField(
                                     repository: widget.personRepository,
-                                    roleContext: 'member',
+                                    roleContext: 'household',
                                     value: res.person,
                                     onResolved: (person) =>
                                         res.summary = person,

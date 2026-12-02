@@ -23,6 +23,14 @@ class FakePersonRepository implements PersonRepository {
           ),
       };
 
+  static const _validContexts = {
+    'owner',
+    'tenant',
+    'household',
+    'primary_contact',
+    'registration',
+  };
+
   @override
   Future<PersonSearchPage> search({
     String query = '',
@@ -31,6 +39,13 @@ class FakePersonRepository implements PersonRepository {
     int page = 1,
     int pageSize = 50,
   }) async {
+    if (context != null && !_validContexts.contains(context)) {
+      throw ArgumentError.value(
+        context,
+        'context',
+        'must match backend PersonSearchContext: $_validContexts',
+      );
+    }
     final items = [
       for (final person in people.values) PersonSearchResult(person: person),
     ];
