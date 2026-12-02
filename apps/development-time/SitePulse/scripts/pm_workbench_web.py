@@ -32,6 +32,8 @@ import json
 import logging
 import sys
 import threading
+import urllib.error
+import urllib.request
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -39,8 +41,6 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
-import urllib.error
-import urllib.request
 from urllib.parse import parse_qs, urlparse
 
 try:
@@ -385,7 +385,11 @@ class WorkbenchService:
             return self.prepare(active.preset)
 
     def reset_db(self) -> dict[str, Any]:
-        """Clears the database to its initial state with only the SaaS admin user."""
+        """Reset to the SaaS-admin-only state; bootstrap failure returns 502 after the wipe.
+
+        The service lock remains held while the backend resets and re-authenticates,
+        so other Workbench actions wait for that network request to finish.
+        """
         with self._lock:
             self._cached_saas = None
             try:
@@ -435,7 +439,10 @@ class WorkbenchService:
                     raw = resp.read().decode("utf-8", errors="replace")
                 break
             except urllib.error.HTTPError as err:
-                body = err.read().decode("utf-8", errors="replace")
+                try:
+                    body = err.read().decode("utf-8", errors="replace")
+                finally:
+                    err.close()
                 if err.code == 401 and attempt == 0:
                     self._cached_saas = None
                     continue

@@ -277,6 +277,8 @@ pub async fn reset_to_initial_state(State(state): State<AppState>) -> impl IntoR
 
 /// Completely wipes all data across the platform: all sites, units, homeowners, tenants,
 /// residents, dues, transactions, and balances — yielding a 100% fresh start (Zero-Data State).
+/// If bootstrap admin creation fails after the wipe, this returns 500 with the database empty;
+/// the next backend startup retries bootstrap creation.
 pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
     if crate::state::AppStateInner::is_production() {
         return (
@@ -305,10 +307,7 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
         {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
-                tracing::error!(
-                    "ensure_bootstrap_admin failed after wipe_all_db_data: {:?}",
-                    e
-                );
+                tracing::error!(error = ?e, "ensure_bootstrap_admin failed after wipe_all_db_data");
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(serde_json::json!({
@@ -318,7 +317,7 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
                 );
             }
             Err(e) => {
-                tracing::error!("ensure_bootstrap_admin task failed: {:?}", e);
+                tracing::error!(error = ?e, "ensure_bootstrap_admin task failed");
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(serde_json::json!({

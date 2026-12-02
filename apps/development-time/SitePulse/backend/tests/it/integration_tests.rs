@@ -2653,6 +2653,36 @@ async fn when_wipe_all_data_invoked_then_all_sites_units_and_residents_are_purge
 }
 
 #[tokio::test]
+#[ignore = "requires PostgreSQL; run through the rust-db-test gate"]
+async fn when_postgres_fresh_start_completes_then_exactly_one_saas_admin_remains() {
+    let database = crate::test_db::create("fresh_start_admin").await;
+    // The operation recreates the public schema, so exercise it using the
+    // schema-owner connection supplied by the disposable database fixture.
+    let state = AppState::with_pool(Some(database.owner.clone()));
+    let response =
+        sitepulse_backend::handlers::wipe_all_data(axum::extract::State(state.clone())).await;
+    let (parts, _) = response.into_response().into_parts();
+    assert_eq!(parts.status, axum::http::StatusCode::OK);
+
+    let client = database.owner.get().await.expect("database connection");
+    let row = client
+        .query_one(
+            "SELECT COUNT(*) FILTER (WHERE role = 'SAAS_ADMIN'), COUNT(*) FROM users",
+            &[],
+        )
+        .await
+        .expect("count fresh-start users");
+    let admins: i64 = row.get(0);
+    let users: i64 = row.get(1);
+    assert_eq!(admins, 1);
+    assert_eq!(users, 1);
+
+    drop(client);
+    drop(state);
+    database.drop_db().await;
+}
+
+#[tokio::test]
 async fn when_purge_site_cascade_invoked_then_site_and_associated_units_and_residents_are_removed()
 {
     let state = AppState::new();
