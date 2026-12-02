@@ -163,6 +163,8 @@ The cockpit's **Service status & controls** panel has Start all, Stop all and Re
 
 ### Keeping the stack and the review listener live
 
+Acceptance criteria: stories H-06-02 and H-07-02 in [specs/engineering-harness](../../../../../specs/engineering-harness/README.md) (`@HSC-06-02-01`, `@HSC-06-02-02`, `@HSC-07-02-01`, `@HSC-07-02-02`).
+
 Review events must always be handled, so nothing in the stack stops on its own:
 
 - **No idle stop.** The token probe, `review-event` and `review-serve` default to `--idle-timeout 0` (never auto-stop). Pass a positive value only to opt in to the old dormant behaviour.
