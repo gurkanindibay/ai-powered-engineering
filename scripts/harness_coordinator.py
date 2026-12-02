@@ -1236,7 +1236,7 @@ def build_parser() -> argparse.ArgumentParser:
     re_p.add_argument("--t3-catalog")
     re_p.add_argument("--health-file")
     re_p.add_argument("--ledger")
-    re_p.add_argument("--idle-timeout", type=int, default=1800)
+    re_p.add_argument("--idle-timeout", type=int, default=0)
     re_p.add_argument("--no-live-probe", action="store_true")
     re_p.add_argument("--force-probe", action="store_true")
     re_p.add_argument("--dry-run", action="store_true")
