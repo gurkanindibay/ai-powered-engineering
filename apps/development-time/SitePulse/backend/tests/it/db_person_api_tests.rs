@@ -779,8 +779,11 @@ async fn role_free_card_has_no_stored_role_and_leaves_the_ledger_intact() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
-// covers: SC-08-11-04
+// covers: SC-08-11-05
 async fn when_unit_has_no_owner_then_home_owners_endpoint_returns_empty_owner_full_name() {
+    // Sentinel unit number outside the seeded demo units so the insert does not collide.
+    const UNOWNED_SENTINEL_UNIT_NO: i64 = 9901;
+
     let t = TestDb::create("unowned_owner_name").await;
     let site = t.site_id("begonya-sitesi").await;
     let app = build_router(t.state().await);
@@ -793,7 +796,7 @@ async fn when_unit_has_no_owner_then_home_owners_endpoint_returns_empty_owner_fu
         .await;
     t.exec(&format!(
         "INSERT INTO units (block_id, site_id, unit_number, floor, occupancy_status, owner_person_id, tenant_person_id) \
-         VALUES ({block_id}, {site}, 9901, 1, 'VACANT', NULL, NULL)"
+         VALUES ({block_id}, {site}, {UNOWNED_SENTINEL_UNIT_NO}, 1, 'VACANT', NULL, NULL)"
     ))
     .await;
 
@@ -810,8 +813,8 @@ async fn when_unit_has_no_owner_then_home_owners_endpoint_returns_empty_owner_fu
     let units = body.as_array().expect("home-owners array");
     let unowned = units
         .iter()
-        .find(|u| u["unit_no"].as_i64() == Some(9901))
-        .expect("unowned unit 9901 in response");
+        .find(|u| u["unit_no"].as_i64() == Some(UNOWNED_SENTINEL_UNIT_NO))
+        .expect("unowned sentinel unit in response");
     assert_eq!(unowned["owner_full_name"].as_str(), Some(""));
     assert!(unowned["owner_person_id"].is_null());
     assert_eq!(unowned["occupancy_status"].as_str(), Some("VACANT"));
