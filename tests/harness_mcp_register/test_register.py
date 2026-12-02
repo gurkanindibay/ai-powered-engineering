@@ -36,6 +36,14 @@ class RegisterTests(unittest.TestCase):
         data = tomllib.loads(self.codex_path.read_text(encoding="utf-8"))
         self.assertEqual(data["mcp_servers"]["harness"]["env"][reg.LIFECYCLE_ENV], "1")
 
+    def test_lifecycle_is_on_by_default_and_can_be_disabled(self) -> None:
+        with mock.patch.object(reg, "HANDLERS", {"codex": mock.Mock(return_value={"registered": True})}), \
+                mock.patch.object(reg, "CLIENTS", ("codex",)):
+            reg.main(["register", "--client", "codex"])
+            reg.HANDLERS["codex"].assert_called_with("register", True)
+            reg.main(["register", "--client", "codex", "--no-lifecycle"])
+            reg.HANDLERS["codex"].assert_called_with("register", False)
+
     def test_codex_remove_keeps_other_servers(self) -> None:
         reg.codex("register", False)
         reg.codex("remove", False)

@@ -6,8 +6,9 @@ T3 Code's Codex agents) and Antigravity. T3 Code has no MCP registry of its own;
 it inherits the Claude and Codex entries.
 
 The command is idempotent. A client config is backed up once before its first
-change. Lifecycle control (start/stop/restart) stays off unless --lifecycle is
-passed, which sets HARNESS_ALLOW_LIFECYCLE_CONTROL=1 for the server.
+change. Lifecycle control (start/stop/restart) is on by default and sets
+HARNESS_ALLOW_LIFECYCLE_CONTROL=1 for the server; pass --no-lifecycle for a
+read-only registration.
 """
 
 from __future__ import annotations
@@ -148,8 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=("register", "check", "remove"), nargs="?", default="register")
     parser.add_argument("--client", choices=(*CLIENTS, "all"), default="all")
-    parser.add_argument("--lifecycle", action="store_true",
-                        help=f"also set {LIFECYCLE_ENV}=1 so the server may start/stop/restart the stack")
+    parser.add_argument("--lifecycle", action=argparse.BooleanOptionalAction, default=True,
+                        help=f"set {LIFECYCLE_ENV}=1 so the server may start/stop/restart the stack "
+                             "(default: on; --no-lifecycle registers read-only)")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     args = parser.parse_args(argv)
 
