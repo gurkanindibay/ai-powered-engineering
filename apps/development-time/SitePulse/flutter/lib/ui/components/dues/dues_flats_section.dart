@@ -154,7 +154,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
     final residentsButton = testId(
       'dues_to_residents_module_btn',
-      OutlinedButton.icon(
+      OutlinedButton(
         key: const Key('dues_to_residents_module_btn'),
         onPressed: () {
           AppFullscreenPage.push(
@@ -163,19 +163,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 OwnersResidentsModulePage(controller: widget.controller),
           );
         },
-        icon: Icon(
-          Icons.people_alt_outlined,
-          size: 16,
-          color: SpTone.info.accent(context),
-        ),
-        label: Text(
-          isWide ? 'Sakinler Modülü' : 'Kat Malikleri & Sakinler Yönetim Modülü',
-          style: TextStyle(
-            color: AppColors.primaryText(context),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
         style: OutlinedButton.styleFrom(
           backgroundColor: SpTone.info.tint(context),
           side: BorderSide(
@@ -185,6 +172,31 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.control),
           ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.people_alt_outlined,
+              size: 16,
+              color: SpTone.info.accent(context),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                isWide
+                    ? 'Sakinler Modülü'
+                    : 'Kat Malikleri & Sakinler Yönetim Modülü',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.primaryText(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -354,14 +366,10 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     );
   }
 
-  Widget _buildCollectAction(
-    BuildContext context,
-    FlatPaymentStatus flat, {
-    bool minTouchTarget = false,
-  }) {
+  Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
     if (flat.isPaid) return const SizedBox.shrink();
     final tone = SpTone.success;
-    final button = buttonSemantics(
+    return buttonSemantics(
       child: InkWell(
         onTap: () {
           PaymentTrackingPage.openRecordManualPayment(
@@ -373,10 +381,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
         },
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: minTouchTarget ? 12 : 6,
-          ),
+          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
             color: tone.tint(context),
             borderRadius: BorderRadius.circular(8),
@@ -404,11 +410,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ),
         ),
       ),
-    );
-    if (!minTouchTarget) return button;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: kMinTouchTarget),
-      child: Center(widthFactor: 1, child: button),
     );
   }
 
@@ -445,25 +446,34 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
     return testId(
       'dues_flat_resident_module_${flat.id}',
-      TextButton.icon(
+      TextButton(
         key: Key('dues_flat_resident_module_${flat.id}'),
         onPressed: openModule,
-        icon: Icon(
-          Icons.person_search,
-          size: 15,
-          color: SpTone.info.accent(context),
-        ),
-        label: Text(
-          'Sakin Modülü',
-          style: TextStyle(
-            color: AppColors.primaryText(context),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
         style: TextButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           minimumSize: const Size(0, kMinTouchTarget),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.person_search,
+              size: 15,
+              color: SpTone.info.accent(context),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'Sakin Modülü',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.primaryText(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -647,13 +657,17 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                formatTry(flat.amountDue),
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Flexible(
+                child: Text(
+                  formatTry(flat.amountDue),
+                  textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
@@ -670,7 +684,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,
                 children: [
-                  _buildCollectAction(context, flat, minTouchTarget: true),
+                  _buildCollectAction(context, flat),
                   _buildResidentModuleButton(context, flat, compact: false),
                 ],
               ),
