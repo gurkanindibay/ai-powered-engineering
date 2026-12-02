@@ -43,6 +43,6 @@ class SpFilterChip extends StatelessWidget {
           ),
     );
     final chipId = id;
-    return chipId == null ? chip : testId(chipId, chip);
+    return chipId == null ? chip : testId(chipId, chip, label: label);
   }
 }
