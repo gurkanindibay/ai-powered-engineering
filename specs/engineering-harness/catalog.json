@@ -6,8 +6,8 @@
     {"id": "H-03", "title": "Worker isolation and workspace lifecycle", "stories": ["H-03-01"]},
     {"id": "H-04", "title": "Verification and evidence", "stories": ["H-04-01"]},
     {"id": "H-05", "title": "Ownership and handover", "stories": ["H-05-01"]},
-    {"id": "H-06", "title": "PR review coordination", "stories": ["H-06-01"]},
-    {"id": "H-07", "title": "Operator controls and usage", "stories": ["H-07-01"]},
+    {"id": "H-06", "title": "PR review coordination", "stories": ["H-06-01", "H-06-02"]},
+    {"id": "H-07", "title": "Operator controls and usage", "stories": ["H-07-01", "H-07-02"]},
     {"id": "H-08", "title": "Provider qualification", "stories": ["H-08-01"]}
   ],
   "stories": [
@@ -17,7 +17,9 @@
     {"id": "H-04-01", "epic": "H-04", "title": "Verify the integrated revision", "feature": "features/H-04-01.feature"},
     {"id": "H-05-01", "epic": "H-05", "title": "Transfer an interrupted task", "feature": "features/H-05-01.feature"},
     {"id": "H-06-01", "epic": "H-06", "title": "Dispatch one review per eligible round", "feature": "features/H-06-01.feature"},
+    {"id": "H-06-02", "epic": "H-06", "title": "Keep review detection live", "feature": "features/H-06-02.feature"},
     {"id": "H-07-01", "epic": "H-07", "title": "Control dispatch and inspect safe telemetry", "feature": "features/H-07-01.feature"},
+    {"id": "H-07-02", "epic": "H-07", "title": "Register operator controls with MCP clients", "feature": "features/H-07-02.feature"},
     {"id": "H-08-01", "epic": "H-08", "title": "Prove the live execution path", "feature": "features/H-08-01.feature"}
   ]
 }

@@ -21,6 +21,13 @@
     {"scenario": "HSC-08-01-01", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies", "role": "supporting"},
     {"scenario": "HSC-08-01-02", "lane": "live", "suite": "operator-pilot", "case": "planned"},
     {"scenario": "HSC-08-01-02", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies", "role": "supporting"},
-    {"scenario": "HSC-08-01-03", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies"}
+    {"scenario": "HSC-08-01-03", "lane": "adapter", "suite": "tests/engineering_harness", "case": "test_t3.T3EngineTests.test_full_flow_dispatches_payloads_and_verifies"},
+    {"scenario": "HSC-06-02-01", "lane": "integration", "suite": "tests/harness_coordinator", "case": "test_idle_timeout_default.IdleTimeoutDefaultTests.test_review_commands_never_auto_stop_by_default"},
+    {"scenario": "HSC-06-02-02", "lane": "integration", "suite": "tests/harness_stack", "case": "test_harness_stack.WatchdogTests.test_degraded_stack_is_started_again"},
+    {"scenario": "HSC-06-02-02", "lane": "integration", "suite": "tests/harness_stack", "case": "test_harness_stack.WatchdogTests.test_unhealthy_console_is_restarted"},
+    {"scenario": "HSC-06-02-02", "lane": "integration", "suite": "tests/harness_stack", "case": "test_harness_stack.WatchdogTests.test_running_stack_is_left_alone"},
+    {"scenario": "HSC-07-02-01", "lane": "integration", "suite": "tests/harness_mcp_register", "case": "test_register.RegisterTests.test_codex_register_is_idempotent_and_valid_toml"},
+    {"scenario": "HSC-07-02-01", "lane": "integration", "suite": "tests/harness_mcp_register", "case": "test_register.RegisterTests.test_antigravity_register_and_remove"},
+    {"scenario": "HSC-07-02-02", "lane": "integration", "suite": "tests/harness_mcp_register", "case": "test_register.RegisterTests.test_lifecycle_is_on_by_default_and_can_be_disabled"}
   ]
 }
