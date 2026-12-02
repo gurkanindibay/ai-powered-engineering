@@ -267,7 +267,10 @@ async fn resync_e2e_bootstrap_admin_password(
         .await?;
     tx.commit().await?;
     if updated > 0 {
-        warn!("E2E mode: reset bootstrap SaaS administrator {} password to the configured value", email);
+        warn!(
+            "E2E mode: reset bootstrap SaaS administrator {} password to the configured value",
+            email
+        );
     }
     Ok(())
 }
