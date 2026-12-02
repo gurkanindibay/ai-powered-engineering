@@ -6,9 +6,11 @@ import tempfile
 import unittest
 
 from scripts.engineering_harness.ci_report import (
+    EVIDENCE_PATH,
     REPORT_SCHEMA_VERSION,
     ReportError,
     _json_file,
+    missing_evidence_unit_suites,
     report_exit_code,
     scenario_rollup,
 )
@@ -172,6 +174,26 @@ class ReportExitCodeTests(unittest.TestCase):
             }]
             path.write_text(json.dumps(report))
             self.assertEqual(report_exit_code(path), 1)
+
+
+class EvidenceSuiteRegistrationTests(unittest.TestCase):
+    def test_real_evidence_suites_are_all_registered_in_unit_suites(self) -> None:
+        evidence = _json_file(EVIDENCE_PATH)
+        self.assertEqual(missing_evidence_unit_suites(evidence), [])
+
+    def test_missing_evidence_unit_suites_detects_unregistered_suite(self) -> None:
+        evidence = {
+            "evidence": [
+                {"scenario": "HSC-01-01-01", "lane": "integration", "suite": "tests/engineering_harness", "case": "c1"},
+                {"scenario": "HSC-02-01-01", "lane": "integration", "suite": "coordinator-simulation", "case": "c2"},
+                {"scenario": "HSC-08-01-01", "lane": "live", "suite": "operator-pilot", "case": "planned"},
+                {"scenario": "HSC-99-01-01", "lane": "integration", "suite": "tests/unregistered_suite", "case": "c3"},
+            ]
+        }
+        self.assertEqual(
+            missing_evidence_unit_suites(evidence, unit_suites=(("tests/engineering_harness", "integration"),)),
+            ["tests/unregistered_suite"],
+        )
 
 
 if __name__ == "__main__":
