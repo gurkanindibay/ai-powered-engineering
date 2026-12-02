@@ -161,6 +161,14 @@ python3 scripts/harness_stack.py restart
 
 The cockpit's **Service status & controls** panel has Start all, Stop all and Restart all actions backed by the supervisor, plus per-service recovery controls. The PR Merge Coordinator starts in dry-run mode. Stopping or restarting the whole stack disconnects the browser. To restore it, run `python3 scripts/harness_stack.py up` from a terminal. When a PR changing the harness is merged into `master` (see the path list in `.agents/rules/pr-author-followup.md`), fast-forward the harness checkout to `origin/master` if it is clean on `master` (otherwise warn rather than touching uncommitted or non-`master` work), then check `python3 scripts/harness_stack.py status --json`: if the stack is `running` or `degraded`, restart it with `python3 scripts/harness_stack.py restart --json` (skipping the restart if the checkout could not be updated); leave a `stopped` stack stopped.
 
+### Keeping the stack and the review listener live
+
+Review events must always be handled, so nothing in the stack stops on its own:
+
+- **No idle stop.** The token probe, `review-event` and `review-serve` default to `--idle-timeout 0` (never auto-stop). Pass a positive value only to opt in to the old dormant behaviour.
+- **Watchdog.** `python3 scripts/harness_stack.py watch` checks the stack every 30 s and runs `up` for any service that is down (an unhealthy console is restarted instead). `--once --json` runs a single check. The user service `deploy/systemd/harness-watchdog.service` runs it with `Restart=always`, so systemd revives the watchdog and the watchdog revives the stack. Install: `cp deploy/systemd/harness-watchdog.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now harness-watchdog`; logs: `journalctl --user -u harness-watchdog`. It stays stopped after `systemctl --user stop`.
+- **MCP registry.** `python3 scripts/harness_mcp_register.py register` adds the `harness` MCP server to Claude Code, Codex and Antigravity (T3 Code inherits the Claude and Codex entries). Lifecycle control (start/stop/restart) is on by default and sets `HARNESS_ALLOW_LIFECYCLE_CONTROL=1`; use `--no-lifecycle` for a read-only registration, `check` to inspect and `remove` to undo. Clients must be restarted to pick the entry up.
+
 ## Create and run
 
 ```bash
