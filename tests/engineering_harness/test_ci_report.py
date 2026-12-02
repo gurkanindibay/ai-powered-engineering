@@ -1,10 +1,14 @@
 """Tests for public-safe engineering harness CI report reconciliation."""
 
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
+import scripts.engineering_harness.ci_report as ci_report
 from scripts.engineering_harness.ci_report import (
     EVIDENCE_PATH,
     REPORT_SCHEMA_VERSION,
@@ -12,6 +16,7 @@ from scripts.engineering_harness.ci_report import (
     _json_file,
     missing_evidence_unit_suites,
     report_exit_code,
+    run_report,
     scenario_rollup,
 )
 
@@ -194,6 +199,28 @@ class EvidenceSuiteRegistrationTests(unittest.TestCase):
             missing_evidence_unit_suites(evidence, unit_suites=(("tests/engineering_harness", "integration"),)),
             ["tests/unregistered_suite"],
         )
+
+    def test_run_report_preserves_missing_suite_error_message(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            evidence_path = root / "evidence.json"
+            evidence_path.write_text(json.dumps({
+                "evidence": [
+                    {"scenario": "HSC-99-01-01", "lane": "integration", "suite": "tests/unregistered_suite", "case": "c3"},
+                ]
+            }))
+            output_dir = root / "out"
+            stdout = io.StringIO()
+            with mock.patch.object(ci_report, "EVIDENCE_PATH", evidence_path), \
+                 mock.patch.object(ci_report, "CATALOG_PATH", root / "missing_catalog.json"), \
+                 contextlib.redirect_stdout(stdout):
+                exit_code = run_report(output_dir, json_output=True)
+            self.assertEqual(exit_code, 2)
+            report = json.loads((output_dir / "report.json").read_text())
+            self.assertEqual(report["status"], "incomplete")
+            self.assertEqual(report["producer_error_type"], "ReportError")
+            self.assertIn("tests/unregistered_suite", report["producer_error"])
+            self.assertIn("tests/unregistered_suite", stdout.getvalue())
 
 
 if __name__ == "__main__":
