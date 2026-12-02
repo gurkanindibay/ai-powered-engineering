@@ -30,6 +30,7 @@ UNIT_SUITES = (
     ("tests/harness_coordinator", "integration"),
     ("tests/harness_console", "integration"),
     ("tests/harness_stack", "integration"),
+    ("tests/harness_mcp_register", "integration"),
     ("tests/token_guard", "deterministic"),
     ("tests/cargo_target_pool", "integration"),
     ("tests/cleanup_unused_worktrees", "integration"),
