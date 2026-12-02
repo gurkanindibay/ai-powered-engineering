@@ -7,8 +7,10 @@ import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/money_formatter.dart';
+import '../../design_system/sp_filter_chip.dart';
 import '../../design_system/sp_guidance_card.dart';
 import '../../design_system/sp_semantics.dart';
+import '../../design_system/sp_status_badge.dart';
 import '../../design_system/sp_tone.dart';
 import '../../residents/owners_residents_module_page.dart';
 import '../../theme/app_theme.dart';
@@ -51,135 +53,179 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     final overdueCount =
         widget.controller.currentMonthSummary.overdueUnitsCount;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Referral Button to Owners & Residents Module
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: testId(
-            'dues_to_residents_module_btn',
-            InkWell(
-              key: const Key('dues_to_residents_module_btn'),
-              onTap: () {
-                AppFullscreenPage.push(
-                  context: context,
-                  builder: (_) =>
-                      OwnersResidentsModulePage(controller: widget.controller),
-                );
-              },
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.accentCyan.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.accentCyan.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.people_alt_outlined,
-                      size: 16,
-                      color: AppColors.accentCyan,
-                    ),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Kat Malikleri & Sakinler Yönetim Modülü',
-                        style: TextStyle(
-                          color: AppColors.primaryText(context),
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: 12,
-                      color: AppColors.accentCyan,
-                    ),
-                  ],
-                ),
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= AppBreakpoints.table;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildToolbar(
+              context,
+              isWide: isWide,
+              currentFilter: currentFilter,
+              totalCount: totalCount,
+              paidCount: paidCount,
+              overdueCount: overdueCount,
             ),
+            const SizedBox(height: AppSpacing.md),
+            if (flats.isEmpty)
+              _buildZeroDataGuidanceCard(
+                context,
+                widget.controller.selectedDuesMonth,
+              )
+            else if (isWide)
+              _buildDesktopTable(context, flats)
+            else
+              ...flats.map((flat) => _buildMobileFlatCard(context, flat)),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildToolbar(
+    BuildContext context, {
+    required bool isWide,
+    required String currentFilter,
+    required int totalCount,
+    required int paidCount,
+    required int overdueCount,
+  }) {
+    final chips = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        _buildFilterChip('Tümü ($totalCount)', 'ALL', currentFilter, SpTone.info),
+        _buildFilterChip(
+          'Ödeyen ($paidCount)',
+          'PAID',
+          currentFilter,
+          SpTone.success,
+        ),
+        _buildFilterChip(
+          'Geciken ($overdueCount)',
+          'OVERDUE',
+          currentFilter,
+          SpTone.danger,
+        ),
+      ],
+    );
+
+    final searchField = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: AppColors.border(context)),
+      ),
+      child: TextFormField(
+        textInputAction: TextInputAction.search,
+        controller: widget.searchController,
+        onChanged: (val) => widget.onQueryChanged(val),
+        style: TextStyle(
+          color: AppColors.textPrimary(context),
+          fontSize: 13,
+        ),
+        decoration: InputDecoration(
+          labelText: 'Aidat kaydı ara',
+          floatingLabelBehavior: FloatingLabelBehavior.always,
+          isDense: true,
+          icon: const Icon(Icons.search, size: 18),
+          hintText: 'Daire No veya Sakin Adı ile Ara...',
+          hintStyle: TextStyle(
+            color: AppColors.textSecondary(context),
+            fontSize: 12,
+          ),
+          border: InputBorder.none,
+          suffixIcon: widget.query.isNotEmpty
+              ? IconButton(
+                  tooltip: 'Aramayı temizle',
+                  icon: const Icon(SpIcons.close, size: 16),
+                  onPressed: () {
+                    widget.searchController.clear();
+                    widget.onQueryChanged('');
+                  },
+                )
+              : null,
+        ),
+      ),
+    );
+
+    final residentsButton = testId(
+      'dues_to_residents_module_btn',
+      OutlinedButton(
+        key: const Key('dues_to_residents_module_btn'),
+        onPressed: () {
+          AppFullscreenPage.push(
+            context: context,
+            builder: (_) =>
+                OwnersResidentsModulePage(controller: widget.controller),
+          );
+        },
+        style: OutlinedButton.styleFrom(
+          backgroundColor: SpTone.info.tint(context),
+          side: BorderSide(
+            color: SpTone.info.accent(context).withValues(alpha: 0.35),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.control),
           ),
         ),
-
-        // Filter chips wrap before the search field.
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildFilterChip('Tümü ($totalCount)', 'ALL', currentFilter),
-            const SizedBox(width: 6),
-            _buildFilterChip('Ödeyen ($paidCount)', 'PAID', currentFilter),
-            const SizedBox(width: 6),
-            _buildFilterChip(
-              'Geciken ($overdueCount)',
-              'OVERDUE',
-              currentFilter,
+            Icon(
+              Icons.people_alt_outlined,
+              size: 16,
+              color: SpTone.info.accent(context),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                isWide
+                    ? 'Sakinler Modülü'
+                    : 'Kat Malikleri & Sakinler Yönetim Modülü',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.primaryText(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
 
-        const SizedBox(height: 10),
-
-        // Search Input
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-          decoration: BoxDecoration(
-            color: AppColors.surface(context),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border(context)),
+    if (isWide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: chips),
+              const SizedBox(width: AppSpacing.sm),
+              residentsButton,
+            ],
           ),
-          child: TextFormField(
-            textInputAction: TextInputAction.search,
-            controller: widget.searchController,
-            onChanged: (val) => widget.onQueryChanged(val),
-            style: TextStyle(
-              color: AppColors.textPrimary(context),
-              fontSize: 13,
-            ),
-            decoration: InputDecoration(
-              labelText: 'Aidat kaydı ara',
-              floatingLabelBehavior: FloatingLabelBehavior.always,
-              icon: const Icon(Icons.search, size: 18),
-              hintText: 'Daire No veya Sakin Adı ile Ara...',
-              hintStyle: TextStyle(
-                color: AppColors.textSecondary(context),
-                fontSize: 12,
-              ),
-              border: InputBorder.none,
-              suffixIcon: widget.query.isNotEmpty
-                  ? IconButton(
-                      tooltip: 'Aramayı temizle',
-                      icon: const Icon(SpIcons.close, size: 16),
-                      onPressed: () {
-                        widget.searchController.clear();
-                        widget.onQueryChanged('');
-                      },
-                    )
-                  : null,
-            ),
-          ),
-        ),
+          const SizedBox(height: AppSpacing.sm),
+          searchField,
+        ],
+      );
+    }
 
-        const SizedBox(height: 12),
-
-        // Flats List
-        if (flats.isEmpty)
-          _buildZeroDataGuidanceCard(
-            context,
-            widget.controller.selectedDuesMonth,
-          )
-        else
-          ...flats.map((flat) => _buildFlatStatusCard(flat)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        residentsButton,
+        const SizedBox(height: AppSpacing.sm),
+        chips,
+        const SizedBox(height: AppSpacing.sm),
+        searchField,
       ],
     );
   }
@@ -266,226 +312,381 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     String label,
     String filterKey,
     String currentFilter,
+    SpTone tone,
   ) {
-    final isSelected = currentFilter == filterKey;
+    return SpFilterChip(
+      id: 'dues_filter_$filterKey',
+      label: label,
+      selected: currentFilter == filterKey,
+      tone: tone,
+      onSelected: () => widget.controller.setFlatFilter(filterKey),
+    );
+  }
+
+  SpTone _toneForFlat(FlatPaymentStatus flat) {
+    if (flat.isPaid) return SpTone.success;
+    if (flat.daysOverdue > 0) return SpTone.danger;
+    return SpTone.warning;
+  }
+
+  Widget _buildStatusIcon(BuildContext context, FlatPaymentStatus flat) {
+    final tone = _toneForFlat(flat);
+    final icon = flat.isPaid
+        ? Icons.check
+        : (flat.daysOverdue > 0 ? Icons.priority_high : Icons.schedule);
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: tone.tint(context),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icon, color: tone.accent(context), size: 17),
+    );
+  }
+
+  Widget _buildStatusBadge(FlatPaymentStatus flat) {
+    final tone = _toneForFlat(flat);
+    final label = flat.isPaid
+        ? (flat.amountDue == Decimal.zero
+              ? 'BORÇ YOK'
+              : 'ÖDENDİ (${flat.paidDateStr ?? "Banka"})')
+        : (flat.daysOverdue > 0
+              ? '${flat.daysOverdue} Gün Gecikti'
+              : 'Ödeme Bekliyor');
+    final icon = flat.isPaid
+        ? Icons.check_circle_outline
+        : (flat.daysOverdue > 0
+              ? Icons.warning_amber_rounded
+              : Icons.schedule);
+
     return testId(
-      'dues_filter_$filterKey',
-      selectableSemantics(
-        selected: isSelected,
-        child: InkWell(
-          onTap: () => widget.controller.setFlatFilter(filterKey),
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.primaryFill
-                  : AppColors.surface(context),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isSelected
-                    ? AppColors.primaryFill
-                    : AppColors.border(context),
-              ),
+      'dues_status_badge_${flat.id}',
+      SpStatusBadge(label: label, tone: tone, icon: icon),
+    );
+  }
+
+  Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
+    if (flat.isPaid) return const SizedBox.shrink();
+    final tone = SpTone.success;
+    return buttonSemantics(
+      child: InkWell(
+        onTap: () {
+          PaymentTrackingPage.openRecordManualPayment(
+            context,
+            controller: widget.controller,
+            initialUnitId: flat.id,
+            onSaved: () => widget.onChanged(),
+          );
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: tone.tint(context),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: tone.accent(context).withValues(alpha: 0.35),
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isSelected
-                    ? Colors.white
-                    : AppColors.textPrimary(context),
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add, size: 14, color: tone.foreground(context)),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  'Tahsilat Gir',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: tone.foreground(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildFlatStatusCard(FlatPaymentStatus flat) {
-    final isDark = AppColors.isDark(context);
+  Widget _buildResidentModuleButton(
+    BuildContext context,
+    FlatPaymentStatus flat, {
+    required bool compact,
+  }) {
+    void openModule() {
+      AppFullscreenPage.push(
+        context: context,
+        builder: (_) => OwnersResidentsModulePage(
+          controller: widget.controller,
+          initialUnitId: flat.id,
+        ),
+      );
+    }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: flat.isPaid
-              ? AppColors.accentGreen.withValues(alpha: 0.3)
-              : AppColors.accentRed.withValues(alpha: 0.3),
+    if (compact) {
+      return testId(
+        'dues_flat_resident_module_${flat.id}',
+        IconButton(
+          key: Key('dues_flat_resident_module_${flat.id}'),
+          tooltip: 'Sakin Modülü',
+          onPressed: openModule,
+          icon: Icon(
+            Icons.person_search,
+            size: 18,
+            color: SpTone.info.accent(context),
+          ),
+        ),
+      );
+    }
+
+    return testId(
+      'dues_flat_resident_module_${flat.id}',
+      TextButton(
+        key: Key('dues_flat_resident_module_${flat.id}'),
+        onPressed: openModule,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          minimumSize: const Size(0, kMinTouchTarget),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.person_search,
+              size: 15,
+              color: SpTone.info.accent(context),
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'Sakin Modülü',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.primaryText(context),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        runAlignment: WrapAlignment.spaceBetween,
-        runSpacing: AppSpacing.xs,
+    );
+  }
+
+  Widget _buildDesktopTable(
+    BuildContext context,
+    List<FlatPaymentStatus> flats,
+  ) {
+    final headerStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: AppColors.textSecondary(context),
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.4,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border(context)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 4,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: flat.isPaid
-                      ? AppColors.accentGreen.withValues(alpha: 0.15)
-                      : AppColors.accentRed.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  flat.isPaid ? Icons.check : Icons.priority_high,
-                  color: flat.isPaid
-                      ? AppColors.accentGreen
-                      : AppColors.accentRed,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    flat.flatDesc,
-                    style: TextStyle(
-                      color: AppColors.textPrimary(context),
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    flat.residentName,
-                    style: TextStyle(
-                      color: AppColors.textSecondary(context),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                formatTry(flat.amountDue),
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: flat.isPaid
-                      ? AppColors.accentGreen.withValues(alpha: 0.15)
-                      : AppColors.accentRed.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: testId(
-                  'dues_status_badge_${flat.id}',
-                  Text(
-                    flat.isPaid
-                        ? (flat.amountDue == Decimal.zero
-                              ? 'BORÇ YOK'
-                              : 'ÖDENDİ (${flat.paidDateStr ?? "Banka"})')
-                        : '${flat.daysOverdue} Gün Gecikti',
-                    style: TextStyle(
-                      color: flat.isPaid
-                          ? AppColors.successText(context)
-                          : AppColors.dangerText(context),
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            color: AppColors.textSecondary(context).withValues(alpha: 0.06),
+            child: Row(
+              children: [
+                const SizedBox(width: 44),
+                Expanded(flex: 2, child: Text('DAİRE', style: headerStyle)),
+                Expanded(flex: 3, child: Text('SAKİN', style: headerStyle)),
+                Expanded(flex: 2, child: Text('DURUM', style: headerStyle)),
+                SizedBox(
+                  width: 100,
+                  child: Text(
+                    'TUTAR',
+                    textAlign: TextAlign.right,
+                    style: headerStyle,
                   ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              if (!flat.isPaid) ...[
-                buttonSemantics(
-                  child: InkWell(
-                    onTap: () {
-                      PaymentTrackingPage.openRecordManualPayment(
-                        context,
-                        controller: widget.controller,
-                        initialUnitId: flat.id,
-                        onSaved: () => widget.onChanged(),
-                      );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      margin: const EdgeInsets.only(bottom: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentGreen.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: AppSpacing.xs,
-                        children: [
-                          Icon(
-                            Icons.add,
-                            size: 12,
-                            color: AppColors.accentGreen,
-                          ),
-                          SizedBox(width: 2),
-                          Text(
-                            'Tahsilat Gir',
-                            style: TextStyle(
-                              color: AppColors.successText(context),
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    'İŞLEMLER',
+                    textAlign: TextAlign.right,
+                    style: headerStyle,
                   ),
                 ),
               ],
-              testId(
-                'dues_flat_resident_module_${flat.id}',
-                InkWell(
-                  key: Key('dues_flat_resident_module_${flat.id}'),
-                  onTap: () {
-                    AppFullscreenPage.push(
-                      context: context,
-                      builder: (_) => OwnersResidentsModulePage(
-                        controller: widget.controller,
-                        initialUnitId: flat.id,
+            ),
+          ),
+          Divider(height: 1, color: AppColors.border(context)),
+          for (var i = 0; i < flats.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: AppColors.border(context)),
+            _buildDesktopFlatRow(context, flats[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopFlatRow(BuildContext context, FlatPaymentStatus flat) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          _buildStatusIcon(context, flat),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: Text(
+              flat.flatDesc,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.textPrimary(context),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
+              flat.residentName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 13,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _buildStatusBadge(flat),
+            ),
+          ),
+          SizedBox(
+            width: 100,
+            child: Text(
+              formatTry(flat.amountDue),
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: AppColors.textPrimary(context),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            flex: 3,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.end,
+                spacing: AppSpacing.xs,
+                children: [
+                  _buildCollectAction(context, flat),
+                  _buildResidentModuleButton(context, flat, compact: true),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileFlatCard(BuildContext context, FlatPaymentStatus flat) {
+    final tone = _toneForFlat(flat);
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface(context),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: tone.accent(context).withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _buildStatusIcon(context, flat),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      flat.flatDesc,
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
                       ),
-                    );
-                  },
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: AppSpacing.xs,
-                    children: [
-                      Icon(
-                        Icons.person_search,
-                        size: 12,
-                        color: AppColors.accentCyan,
+                    ),
+                    Text(
+                      flat.residentName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
                       ),
-                      SizedBox(width: 2),
-                      Text(
-                        'Sakin Modülü →',
-                        style: TextStyle(
-                          color: AppColors.primaryText(context),
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  formatTry(flat.amountDue),
+                  textAlign: TextAlign.end,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textPrimary(context),
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _buildStatusBadge(flat),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                children: [
+                  _buildCollectAction(context, flat),
+                  _buildResidentModuleButton(context, flat, compact: false),
+                ],
               ),
             ],
           ),
