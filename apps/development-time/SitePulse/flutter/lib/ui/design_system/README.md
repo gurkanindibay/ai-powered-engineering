@@ -15,6 +15,7 @@ That skill is mandatory for SitePulse Flutter work through
 | `sp_metric.dart` | `SpMetricValue`, `SpIconMetric`: label/value figures |
 | `sp_guidance_card.dart` | `SpGuidanceCard`: empty states and first-run guidance |
 | `sp_status_badge.dart` | `SpStatusBadge`: status and bucket pills |
+| `sp_tonal_button.dart` | `SpTonalButton`: tonal outlined action buttons |
 | `sp_filter_chip.dart` | `SpFilterChip`: directory filter chips |
 | `sp_money_field.dart` | `SpMoneyFormField`, `MoneyInput`, `validateMoneyInput`: typed amounts (Decimal only) |
 | `sp_clipboard.dart` | `spCopyToClipboard`, `spCopyIban`, `SpIbanCopyRow`: copying |

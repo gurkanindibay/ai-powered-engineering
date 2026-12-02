@@ -26,6 +26,7 @@ import 'package:sitepulse/ui/design_system/sp_icons.dart';
 import 'package:sitepulse/ui/components/app_fullscreen_page.dart';
 import 'package:sitepulse/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse/ui/design_system/sp_tone.dart';
 import 'package:sitepulse/ui/residents/resident_directory.dart';
 import 'package:sitepulse/ui/residents/advance_exit_settlement_fields.dart';
@@ -702,5 +703,33 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('doğrulanamadı'), findsOneWidget);
     });
+  });
+
+  group('SpTonalButton', () {
+    for (final dark in [false, true]) {
+      testWidgets('renders label, icon, key and triggers callback (${dark ? 'dark' : 'light'}, 2x text)', (tester) async {
+        var tapped = 0;
+        await _pump(
+          tester,
+          SpTonalButton(
+            id: 'tonal_action_btn',
+            tone: SpTone.success,
+            icon: Icons.add,
+            label: 'Tahsilat Gir',
+            onPressed: () => tapped++,
+          ),
+          theme: dark ? AppTheme.dark() : AppTheme.light(),
+          textScale: 2,
+        );
+        expect(find.byKey(const Key('tonal_action_btn')), findsOneWidget);
+        expect(find.text('Tahsilat Gir'), findsOneWidget);
+        expect(find.byIcon(Icons.add), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('tonal_action_btn')));
+        await tester.pump();
+        expect(tapped, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }
