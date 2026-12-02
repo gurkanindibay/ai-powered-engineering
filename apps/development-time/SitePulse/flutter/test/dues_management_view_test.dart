@@ -1,8 +1,11 @@
 @Tags(['finance'])
 library;
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/domain/models/auth_models.dart';
+import 'package:sitepulse/domain/models/dues_models.dart';
+import 'package:sitepulse/ui/components/dues/dues_flats_section.dart';
 import 'package:sitepulse/ui/components/dues_management_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
@@ -187,6 +190,125 @@ void main() {
 
       // Verify snackbar feedback is displayed
       expect(find.byType(SnackBar), findsOneWidget);
+    });
+
+    // covers: SC-02-02-03
+    testWidgets('DuesFlatsSection renders wide table with header labels and Ödeme Bekliyor for 0-day unpaid', (tester) async {
+      final searchController = TextEditingController();
+      addTearDown(searchController.dispose);
+
+      final flats = [
+        FlatPaymentStatus(
+          id: 'u-pending',
+          block: 'A Blok',
+          unitNo: 1,
+          residentName: 'Ali Veli',
+          amountDue: Decimal.fromInt(1800),
+          isPaid: false,
+          daysOverdue: 0,
+        ),
+        FlatPaymentStatus(
+          id: 'u-paid',
+          block: 'A Blok',
+          unitNo: 2,
+          residentName: 'Ayşe Yılmaz',
+          amountDue: Decimal.fromInt(1800),
+          isPaid: true,
+          daysOverdue: 0,
+          paidDateStr: '01.12',
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DuesFlatsSection(
+                controller: controller,
+                flats: flats,
+                searchController: searchController,
+                query: '',
+                onQueryChanged: (_) {},
+                onChanged: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Wide table headers
+      expect(find.text('DAİRE'), findsOneWidget);
+      expect(find.text('SAKİN'), findsOneWidget);
+      expect(find.text('DURUM'), findsOneWidget);
+      expect(find.text('TUTAR'), findsOneWidget);
+      expect(find.text('İŞLEMLER'), findsOneWidget);
+
+      // Compact icon button on desktop for resident module
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('dues_flat_resident_module_u-pending')),
+          matching: find.byIcon(Icons.person_search),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(IconButton), findsAtLeastNWidgets(2));
+
+      // 0 days overdue unpaid flat shows Ödeme Bekliyor in warning colour
+      final pendingText = find.text('Ödeme Bekliyor');
+      expect(pendingText, findsOneWidget);
+      expect(
+        tester.widget<Text>(pendingText).style?.color,
+        AppColors.warningText(tester.element(pendingText)),
+      );
+    });
+
+    testWidgets('DuesFlatsSection renders narrow mobile cards at 400px without overflow', (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final searchController = TextEditingController();
+      addTearDown(searchController.dispose);
+
+      final flats = [
+        FlatPaymentStatus(
+          id: 'u-mobile-1',
+          block: 'B Blok',
+          unitNo: 5,
+          residentName: 'Mehmet Demir',
+          amountDue: Decimal.fromInt(1800),
+          isPaid: false,
+          daysOverdue: 0,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DuesFlatsSection(
+                controller: controller,
+                flats: flats,
+                searchController: searchController,
+                query: '',
+                onQueryChanged: (_) {},
+                onChanged: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mobile card layout: no desktop table headers
+      expect(find.text('DAİRE'), findsNothing);
+      expect(find.text('B Blok D:5'), findsOneWidget);
+      expect(find.text('Ödeme Bekliyor'), findsOneWidget);
+      expect(find.text('Tahsilat Gir'), findsOneWidget);
+      expect(find.text('Sakin Modülü'), findsOneWidget);
+      expect(find.byKey(const Key('dues_flat_resident_module_u-mobile-1')), findsOneWidget);
     });
   });
 }

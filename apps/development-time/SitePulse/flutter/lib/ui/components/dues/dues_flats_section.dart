@@ -55,7 +55,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 720;
+        final isWide = constraints.maxWidth >= AppBreakpoints.table;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -354,10 +354,14 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     );
   }
 
-  Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
+  Widget _buildCollectAction(
+    BuildContext context,
+    FlatPaymentStatus flat, {
+    bool minTouchTarget = false,
+  }) {
     if (flat.isPaid) return const SizedBox.shrink();
     final tone = SpTone.success;
-    return buttonSemantics(
+    final button = buttonSemantics(
       child: InkWell(
         onTap: () {
           PaymentTrackingPage.openRecordManualPayment(
@@ -369,7 +373,10 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
         },
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: minTouchTarget ? 12 : 6,
+          ),
           decoration: BoxDecoration(
             color: tone.tint(context),
             borderRadius: BorderRadius.circular(8),
@@ -397,6 +404,11 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ),
         ),
       ),
+    );
+    if (!minTouchTarget) return button;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: kMinTouchTarget),
+      child: Center(widthFactor: 1, child: button),
     );
   }
 
@@ -427,7 +439,6 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
             size: 18,
             color: SpTone.info.accent(context),
           ),
-          visualDensity: VisualDensity.compact,
         ),
       );
     }
@@ -451,9 +462,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ),
         ),
         style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          minimumSize: const Size(0, kMinTouchTarget),
         ),
       ),
     );
@@ -660,7 +670,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,
                 children: [
-                  _buildCollectAction(context, flat),
+                  _buildCollectAction(context, flat, minTouchTarget: true),
                   _buildResidentModuleButton(context, flat, compact: false),
                 ],
               ),

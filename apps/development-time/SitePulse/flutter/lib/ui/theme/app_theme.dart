@@ -135,6 +135,7 @@ class AppRadius {
 /// Layout breakpoints in logical pixels.
 class AppBreakpoints {
   static const double medium = 600;
+  static const double table = 720;
   static const double expanded = 840;
   static const double maxContentWidth = 1200;
 
