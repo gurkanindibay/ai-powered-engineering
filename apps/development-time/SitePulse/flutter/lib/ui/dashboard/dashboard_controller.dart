@@ -576,6 +576,11 @@ class DashboardController extends ChangeNotifier {
   List<TenantSiteItem> _saasSites = [];
   List<TenantSiteItem> get saasSites => _saasSites;
 
+  List<DevQuickUser> _devUsers = [];
+  List<DevQuickUser> get devUsers => _devUsers;
+  bool _devUsersLoaded = false;
+  bool get devUsersLoaded => _devUsersLoaded;
+
   TenantSiteItem? _currentManagedSite;
   TenantSiteItem? get currentManagedSite => _currentManagedSite;
 
@@ -1693,6 +1698,35 @@ class DashboardController extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('fetchSaasSites error: $e');
+    }
+  }
+
+  /// Fetches active development users from `/api/v1/dev/users` for quick login.
+  Future<void> fetchDevUsers() async {
+    if (isTestMode) return;
+    try {
+      final url = ApiClient.uri('/api/v1/dev/users');
+      final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
+      if (response.statusCode == 200) {
+        final List<dynamic> data = json.decode(utf8.decode(response.bodyBytes));
+        _devUsers = data
+            .whereType<Map<String, dynamic>>()
+            .map((item) {
+              try {
+                return DevQuickUser.fromJson(item);
+              } catch (_) {
+                return null;
+              }
+            })
+            .whereType<DevQuickUser>()
+            .where((u) => u.email.isNotEmpty)
+            .toList(growable: false);
+      }
+    } catch (e) {
+      AppLogger.warn('fetchDevUsers error: $e', tag: 'Auth');
+    } finally {
+      _devUsersLoaded = true;
+      notifyListeners();
     }
   }
 

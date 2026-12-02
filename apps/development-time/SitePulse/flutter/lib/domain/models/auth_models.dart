@@ -117,3 +117,30 @@ class UserSession {
     );
   }
 }
+
+/// Account entry returned by `/api/v1/dev/users` for dev quick-login.
+class DevQuickUser {
+  final String email;
+  final String fullName;
+  final UserRole role;
+  final String siteId;
+  final String siteName;
+
+  const DevQuickUser({
+    required this.email,
+    required this.fullName,
+    required this.role,
+    required this.siteId,
+    required this.siteName,
+  });
+
+  factory DevQuickUser.fromJson(Map<String, dynamic> json) {
+    return DevQuickUser(
+      email: json['email']?.toString() ?? '',
+      fullName: json['full_name']?.toString() ?? '',
+      role: UserRole.fromApi(json['role']?.toString()),
+      siteId: json['site_id']?.toString() ?? '',
+      siteName: json['site_name']?.toString() ?? '',
+    );
+  }
+}

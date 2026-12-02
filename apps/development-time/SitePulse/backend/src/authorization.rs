@@ -85,6 +85,7 @@ pub enum RoutePolicy {
     Require(Permission),
     RequireAny(&'static [Permission]),
     Development,
+    DevPublic,
 }
 #[derive(Clone, Debug)]
 pub struct AuthzContext {

@@ -293,6 +293,20 @@ impl From<DebtorType> for DebtorAssignment {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DevQuickUserItem {
+    pub email: String,
+    pub full_name: String,
+    pub role: String,
+    pub site_id: String,
+    pub site_name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DevLoginRequest {
+    pub email: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ExpenseType {

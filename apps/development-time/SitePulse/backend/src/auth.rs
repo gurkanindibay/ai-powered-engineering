@@ -708,7 +708,7 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
             actor_role: None,
             session_id: None,
         });
-    if matches!(policy, RoutePolicy::Public) {
+    if matches!(policy, RoutePolicy::Public | RoutePolicy::DevPublic) {
         let client = audit
             .source_ip
             .clone()

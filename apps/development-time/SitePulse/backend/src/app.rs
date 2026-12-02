@@ -4,7 +4,9 @@ use crate::{
     audit, auth, authorization, handlers, security,
     state::{self, AppState},
 };
-use authorization::RoutePolicy::{self, Development, Public, Require, RequireAny, SelfOnly};
+use authorization::RoutePolicy::{
+    self, DevPublic, Development, Public, Require, RequireAny, SelfOnly,
+};
 use axum::{
     extract::Request,
     http::{header, HeaderName, HeaderValue, Method, StatusCode},
@@ -61,7 +63,7 @@ macro_rules! routes {
         pub const ROUTES:&[RouteSpec]=&[$(RouteSpec{method:stringify!($method),path:$path,policy:$policy}),*];
         fn registered_routes(dev_routes: bool)->Router<AppState>{
             let mut app=Router::new();
-            $(if !matches!($policy,Development)||dev_routes{app=app.route($path,$method($handler));})*
+            $(if !matches!($policy, Development | DevPublic) || dev_routes { app = app.route($path, $method($handler)); })*
             app
         }
     }
@@ -207,6 +209,8 @@ routes! {
     post "/api/v1/system/accrue-test-due" => handlers::accrue_test_due, Development;
     post "/api/v1/system/seed-test-fixtures" => handlers::seed_test_fixtures, Development;
     post "/api/v1/system/seed-test-data" => handlers::seed_test_fixtures, Development;
+    get "/api/v1/dev/users" => handlers::list_dev_users, DevPublic;
+    post "/api/v1/dev/login" => handlers::dev_login, DevPublic;
     post "/api/v1/system/clear-all-data" => handlers::clear_all_data, Development;
     post "/api/v1/system/provision-site-units" => handlers::provision_site_units, Development;
     get "/api/v1/system/units-summary" => handlers::get_units_summary, Development;
@@ -526,6 +530,8 @@ fn cors_origins(settings: &state::AppSettings) -> AllowOrigin {
             && (o == "http://localhost"
                 || o.starts_with("http://localhost:")
                 || o == "http://127.0.0.1"
-                || o.starts_with("http://127.0.0.1:"))
+                || o.starts_with("http://127.0.0.1:")
+                || o == "http://0.0.0.0"
+                || o.starts_with("http://0.0.0.0:"))
     })
 }

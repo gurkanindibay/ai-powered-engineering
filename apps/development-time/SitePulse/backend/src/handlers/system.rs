@@ -1197,3 +1197,24 @@ fn new_site_license_end() -> chrono::NaiveDate {
         crate::e2e_clock::now_utc(),
     )
 }
+
+/// Lists active users for the development quick-login panel on `/#/login`.
+pub async fn list_dev_users(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<crate::models::DevQuickUserItem>>, crate::error::AppError> {
+    crate::services::AuthService::new(state)
+        .list_dev_users()
+        .await
+        .map(Json)
+}
+
+/// Signs in an active user by email without a password in development builds.
+pub async fn dev_login(
+    State(state): State<AppState>,
+    Json(payload): Json<crate::models::DevLoginRequest>,
+) -> Result<Json<crate::models::AuthResponse>, crate::error::AppError> {
+    crate::services::AuthService::new(state)
+        .authenticate_dev_user(&payload.email)
+        .await
+        .map(Json)
+}

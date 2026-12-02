@@ -118,6 +118,15 @@ impl AuthService {
                 {
                     return Err("This site is no longer active.".to_string());
                 }
+            } else {
+                let inner = self.state.inner.read().await;
+                let active = inner
+                    .sites
+                    .iter()
+                    .any(|s| s.id == user.site_id && s.status == crate::models::SiteStatus::Active);
+                if !active {
+                    return Err("This site is no longer active.".to_string());
+                }
             }
             Ok(())
         }
@@ -202,6 +211,85 @@ impl AuthService {
             .await
             .map_err(|e| e.to_string())?;
         self.auth_response(&user).await.map_err(|e| e.to_string())
+    }
+
+    /// Issues a session for a development quick-login user without checking a password.
+    /// Exposed only through the `DevPublic`-gated `/api/v1/dev/login` route.
+    pub async fn authenticate_dev_user(
+        &self,
+        email: &str,
+    ) -> Result<AuthResponse, crate::error::AppError> {
+        let email_norm = crate::domain::email::NormalizedEmail::normalize(email);
+        if email_norm.is_empty() {
+            return Err(crate::error::AppError::validation("Email is required."));
+        }
+        let user = self
+            .find_user_by_email(&email_norm)
+            .await
+            .map_err(|e| crate::error::AppError::internal(e.to_string()))?
+            .ok_or_else(|| crate::error::AppError::unauthorized(INVALID_CREDENTIALS))?;
+        self.ensure_site_active(&user)
+            .await
+            .map_err(|e| crate::error::AppError::unauthorized(e.to_string()))?;
+        self.auth_response(&user)
+            .await
+            .map_err(|e| crate::error::AppError::internal(e.to_string()))
+    }
+
+    /// Lists active users for the development quick-login panel on `/#/login`.
+    pub async fn list_dev_users(
+        &self,
+    ) -> Result<Vec<crate::models::DevQuickUserItem>, crate::error::AppError> {
+        match self.state.db_pool() {
+            Some(pool) => crate::db::user_repository::list_dev_users(pool)
+                .await
+                .map_err(|e| crate::error::AppError::internal(e.to_string())),
+            None => {
+                let inner = self.state.inner.read().await;
+                let now = crate::e2e_clock::now_utc();
+                let mut items: Vec<crate::models::DevQuickUserItem> = inner
+                    .users
+                    .iter()
+                    .filter_map(|u| {
+                        let site_name = if u.site_id.is_empty() {
+                            String::new()
+                        } else {
+                            let site = inner.sites.iter().find(|s| s.id == u.site_id)?;
+                            if site.status != crate::models::SiteStatus::Active {
+                                return None;
+                            }
+                            let site_today = crate::domain::clock::local_date(&site.timezone, now);
+                            if site.license_end_date < site_today {
+                                return None;
+                            }
+                            site.name.clone()
+                        };
+                        Some(crate::models::DevQuickUserItem {
+                            email: u.email.clone(),
+                            full_name: u.full_name.clone(),
+                            role: u.role.as_str().to_string(),
+                            site_id: u.site_id.clone(),
+                            site_name,
+                        })
+                    })
+                    .collect();
+                items.sort_by_key(|u| {
+                    let is_ephemeral = u.email.starts_with("pm.manager.")
+                        || u.email.ends_with(".e2e.test")
+                        || u.email.ends_with("@sitepulse.test");
+                    let role_rank = match u.role.as_str() {
+                        "SAAS_ADMIN" => 0,
+                        "SITE_MANAGER" => 1,
+                        "HOME_OWNER" => 2,
+                        "HOME_RESIDENT" => 3,
+                        _ => 4,
+                    };
+                    (is_ephemeral, role_rank, u.email.clone())
+                });
+                items.truncate(20);
+                Ok(items)
+            }
+        }
     }
 
     pub async fn authenticate_with_google(
