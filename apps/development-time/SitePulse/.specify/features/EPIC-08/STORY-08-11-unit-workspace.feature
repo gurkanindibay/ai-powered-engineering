@@ -22,3 +22,10 @@ Feature: Actions-first unit workspace
     When the manager opens the unit workspace from a directory row and returns
     Then the directory filter and search query are preserved
     And focus is restored to the initiating row action
+
+  @SC-08-11-04 @layer:gui @linked @core @role_manager
+  Scenario: Unowned vacant unit offers owner registration with pre-filled unit details
+    Given Unit "A Blok 15" is VACANT with no owner on record
+    When the Site Manager opens the unit workspace in actions mode and selects "Kat Maliki Tanımla"
+    Then the owner registration form opens with "A Blok" and unit "15" pre-filled and locked
+    And when an owner is already on record, the workspace does not offer "Kat Maliki Tanımla"

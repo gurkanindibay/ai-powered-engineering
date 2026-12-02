@@ -28,6 +28,7 @@ class _WorkspaceAction {
 /// allowed commands; the remaining rows depend on the people on record.
 List<_WorkspaceAction> _workspaceActions(
   HomeOwnerItem ho, {
+  required void Function(HomeOwnerItem ho) registerOwner,
   required void Function(HomeOwnerItem ho) selectContact,
   required void Function(HomeOwnerItem ho) addMember,
   required void Function(HomeOwnerItem ho) editResidents,
@@ -61,6 +62,9 @@ List<_WorkspaceAction> _workspaceActions(
       _WorkspaceAction(id: id, group: group, label: label, hint: hint, icon: icon, color: color, onTap: onTap);
 
   return [
+    if (!hasOwner)
+      row('register_owner', people, 'Kat Maliki Tanımla', 'Daire için kat maliki ve ikamet durumunu belirle',
+          SpIcons.personAdd, AppColors.accentCyan, () => registerOwner(ho)),
     if (hasOwner || hasOccupant)
       row('select_contact', people, 'Sorumluyu Seç', 'Birincil muhatabı belirle', Icons.star_outline,
           AppColors.accentCyan, () => selectContact(ho)),
@@ -201,6 +205,7 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
 
   List<_WorkspaceAction> _workspaceActionsFor(HomeOwnerItem ho) => _workspaceActions(
         ho,
+        registerOwner: (unit) => _openAddResident(context, initialUnit: unit),
         selectContact: _showSelectPrimaryResponsibleDialog,
         addMember: _openAddHouseholdMember,
         editResidents: (unit) => _openEditHomeOwner(unit, initialTab: 0),
