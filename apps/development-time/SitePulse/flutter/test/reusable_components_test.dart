@@ -15,6 +15,7 @@ import 'package:sitepulse/domain/services/bank_file_parser.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/components/step_up_prompt.dart';
 import 'package:sitepulse/domain/services/api_client.dart';
+import 'package:sitepulse/testing/test_id.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/ui/design_system/sp_clipboard.dart';
@@ -724,6 +725,18 @@ void main() {
         expect(find.byKey(const Key('tonal_action_btn')), findsOneWidget);
         expect(find.text('Tahsilat Gir'), findsOneWidget);
         expect(find.byIcon(Icons.add), findsOneWidget);
+        // testId() only emits Semantics(identifier:) when --dart-define=E2E=true.
+        if (kE2E) {
+          expect(
+            find.descendant(
+              of: find.byType(SpTonalButton),
+              matching: find.byWidgetPredicate(
+                (w) => w is Semantics && w.properties.identifier == 'tonal_action_btn',
+              ),
+            ),
+            findsOneWidget,
+          );
+        }
 
         await tester.tap(find.byKey(const Key('tonal_action_btn')));
         await tester.pump();
@@ -732,7 +745,7 @@ void main() {
       });
     }
 
-    testWidgets('disabled state disables the OutlinedButton and id-less path omits Key and testId', (tester) async {
+    testWidgets('disabled state disables OutlinedButton and id-less path omits Key', (tester) async {
       await _pump(
         tester,
         const SpTonalButton(
@@ -748,12 +761,18 @@ void main() {
       final button = tester.widget<OutlinedButton>(buttonFinder);
       expect(button.enabled, isFalse);
       expect(button.key, isNull);
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.identifier != null,
-        ),
-        findsNothing,
-      );
+      // Only meaningful in --dart-define=E2E=true builds where testId() emits Semantics(identifier:).
+      if (kE2E) {
+        expect(
+          find.descendant(
+            of: find.byType(SpTonalButton),
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.identifier != null,
+            ),
+          ),
+          findsNothing,
+        );
+      }
       expect(find.text('Pasif Aksiyon'), findsOneWidget);
     });
   });
