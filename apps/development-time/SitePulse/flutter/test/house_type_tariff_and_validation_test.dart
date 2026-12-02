@@ -1,5 +1,7 @@
 @Tags(['finance', 'residents'])
 library;
+import 'dart:async';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,6 +154,30 @@ void main() {
       expect(find.text('₺1.800,00'), findsOneWidget);
     });
 
+    testWidgets('house type management waits for tariffs to load before opening', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final loadingController = _DelayedHouseTypesController();
+      loadingController.switchSessionRole(UserRole.siteManager);
+      loadingController.setHouseTypesForTesting([]);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: DashboardScreen(controller: loadingController))));
+      await tester.pumpAndSettle();
+
+      final tariffsButton = find.text('Konut Tipleri & Tarifeler').first;
+      await tester.ensureVisible(tariffsButton);
+      await tester.tap(tariffsButton);
+      await tester.pump();
+
+      expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsNothing);
+
+      loadingController.finishLoading();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsOneWidget);
+      expect(find.text('2+1'), findsOneWidget);
+    });
+
     testWidgets('house type management validates, creates, and deletes a tariff through the UI', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1024, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -275,4 +301,21 @@ void main() {
       }
     });
   });
+}
+
+class _DelayedHouseTypesController extends DashboardController {
+  final Completer<void> _loadCompleter = Completer<void>();
+
+  _DelayedHouseTypesController() : super(isTestMode: true);
+
+  @override
+  Future<bool> refreshHouseTypes({String? siteId}) async {
+    await _loadCompleter.future;
+    setHouseTypesForTesting([
+      HouseTypeTariff(id: '2', siteId: 'site-1', typeName: '2+1', duesAmount: Decimal.parse('1400.00')),
+    ]);
+    return true;
+  }
+
+  void finishLoading() => _loadCompleter.complete();
 }
