@@ -30,3 +30,9 @@ Feature: Actions-first unit workspace
     Then the owner registration form opens with "A Blok" and unit "15" pre-filled and locked
     And when an owner is already on record, the workspace does not offer "Kat Maliki Tanımla"
     And when the unit has a tenant but no owner, the workspace does not offer "Kat Maliki Tanımla" so the tenant is never archived
+
+  @SC-08-11-05 @layer:api @linked @core @role_manager
+  Scenario: Home-owners endpoint returns an empty owner name for an unowned unit
+    Given a unit has no owner on record
+    When the Site Manager requests the home-owners list for the site
+    Then the unowned unit reports an empty owner_full_name and null owner_person_id
