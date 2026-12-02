@@ -754,7 +754,7 @@ async fn dev_quick_login_lists_active_users_and_rejects_unknown_or_suspended_sit
             auth_provider: sitepulse_backend::models::AuthProvider::Local,
             google_sub: None,
             avatar_url: None,
-            created_at: chrono::Utc::now(),
+            created_at: sitepulse_backend::e2e_clock::now_utc(),
             person_id: None,
         });
     }
