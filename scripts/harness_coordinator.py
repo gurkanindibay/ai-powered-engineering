@@ -1250,7 +1250,7 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--port", type=int, default=0)
     rs.add_argument("--recheck", type=float, default=60.0)
     rs.add_argument("--debounce", type=float, default=3.0)
-    rs.add_argument("--idle-timeout", type=int, default=1800, help="auto-stop after N idle seconds (0 disables)")
+    rs.add_argument("--idle-timeout", type=int, default=0, help="auto-stop after N idle seconds (default 0 = never)")
     rs.add_argument("--service-state", help=argparse.SUPPRESS)
     rs.add_argument("--service-lock", help=argparse.SUPPRESS)
     rs.add_argument("--activate", action="store_true", help="activate detection immediately on start")
