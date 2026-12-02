@@ -62,7 +62,7 @@ List<_WorkspaceAction> _workspaceActions(
       _WorkspaceAction(id: id, group: group, label: label, hint: hint, icon: icon, color: color, onTap: onTap);
 
   return [
-    if (!hasOwner)
+    if (!hasOwner && !hasOccupant)
       row('register_owner', people, 'Kat Maliki Tanımla', 'Daire için kat maliki ve ikamet durumunu belirle',
           SpIcons.personAdd, AppColors.accentCyan, () => registerOwner(ho)),
     if (hasOwner || hasOccupant)
@@ -627,6 +627,8 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
 
   static String? _legacyKeyFor(String actionId, String unitId) {
     switch (actionId) {
+      case 'register_owner':
+        return 'module_register_owner_$unitId';
       case 'select_contact':
         return 'module_set_responsible_$unitId';
       case 'add_member':

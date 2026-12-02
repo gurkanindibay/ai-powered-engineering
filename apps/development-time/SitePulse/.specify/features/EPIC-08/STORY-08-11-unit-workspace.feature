@@ -29,3 +29,4 @@ Feature: Actions-first unit workspace
     When the Site Manager opens the unit workspace in actions mode and selects "Kat Maliki Tanımla"
     Then the owner registration form opens with "A Blok" and unit "15" pre-filled and locked
     And when an owner is already on record, the workspace does not offer "Kat Maliki Tanımla"
+    And when the unit has a tenant but no owner, the workspace does not offer "Kat Maliki Tanımla" so the tenant is never archived

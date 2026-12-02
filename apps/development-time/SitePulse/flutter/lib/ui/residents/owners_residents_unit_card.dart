@@ -427,7 +427,7 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                             spacing: 8,
                             runSpacing: 6,
                             children: [
-                              if (ho.ownerFullName.trim().isEmpty)
+                              if (ho.ownerFullName.trim().isEmpty && !ho.isTenantOccupied && !ho.isOwnerOccupied)
                                 testId('module_register_owner_${ho.unitId}', ElevatedButton.icon(
                                   key: Key('module_register_owner_${ho.unitId}'),
                                   onPressed: () => _openAddResident(context, initialUnit: ho),

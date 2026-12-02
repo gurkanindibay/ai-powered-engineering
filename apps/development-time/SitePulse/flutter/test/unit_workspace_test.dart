@@ -76,7 +76,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // covers: SC-08-11-01
+    // covers: SC-08-11-01, SC-08-11-04
     testWidgets('actions follow the allowed commands of a tenant-occupied unit in one tap', (tester) async {
       await openModule(tester);
       await openUnitActions(tester, 'unit-ws');
@@ -87,6 +87,7 @@ void main() {
       }
       expect(find.byKey(const Key('workspace_action_tenant_move_in_unit-ws')), findsNothing);
       expect(find.byKey(const Key('workspace_action_owner_rents_out_unit-ws')), findsNothing);
+      // A unit with an owner never offers owner registration.
       expect(find.byKey(const Key('workspace_action_register_owner_unit-ws')), findsNothing);
     });
 

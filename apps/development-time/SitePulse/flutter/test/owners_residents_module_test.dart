@@ -469,6 +469,61 @@ void main() {
       });
     }
 
+    // covers: SC-08-11-04
+    testWidgets('unit card offers Kat Maliki Tanımla only for a unit with no owner and no occupant', (tester) async {
+      HomeOwnerItem unit(String id, int no, String owner, String status, {String? tenant}) => HomeOwnerItem(
+            unitId: id,
+            siteId: 'site-1',
+            block: 'A',
+            unitNo: no,
+            floor: 3,
+            ownerFullName: owner,
+            email: '',
+            phone: '',
+            tenantFullName: tenant,
+            occupancyStatus: status,
+            landShare: '1/24',
+            monthlyDues: Decimal.parse('1500.00'),
+            houseType: '2+1',
+            isResident: false,
+            mustChangePassword: false,
+            createdAt: DateTime.now(),
+          );
+      controller.homeOwners.insertAll(0, [
+        unit('unit-no-owner', 61, '', 'VACANT'),
+        unit('unit-with-owner', 62, 'Hasan Malik', 'VACANT'),
+        unit('unit-tenant-only', 63, '', 'TENANT_OCCUPIED', tenant: 'Ayşe Kiracı'),
+      ]);
+
+      Future<void> pumpModule() async {
+        await tester.pumpWidget(MaterialApp(
+          home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      await pumpModule();
+
+      for (final id in ['unit-tenant-only', 'unit-with-owner']) {
+        await _openUnitActions(tester, id);
+        expect(find.byKey(Key('module_register_owner_$id')), findsNothing, reason: id);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpModule();
+      }
+
+      await _openUnitActions(tester, 'unit-no-owner');
+      final registerBtn = find.byKey(const Key('module_register_owner_unit-no-owner'));
+      expect(registerBtn, findsOneWidget);
+      await tester.ensureVisible(registerBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(registerBtn);
+      await tester.pumpAndSettle();
+
+      final unitField = tester.widget<TextFormField>(find.byKey(const Key('module_new_resident_unit')));
+      expect(unitField.controller?.text, '61');
+      expect(unitField.enabled, isFalse);
+    });
+
     testWidgets('OwnersResidentsModulePage vacant unit offers tenant move-in and owner move-in separately', (tester) async {
       // Inject a vacant unit
       final vacantUnit = HomeOwnerItem(

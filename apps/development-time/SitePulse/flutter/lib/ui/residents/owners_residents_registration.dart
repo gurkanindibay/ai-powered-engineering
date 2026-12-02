@@ -147,15 +147,8 @@ extension _Registration on _OwnersResidentsModulePageState {
                           .cast<HomeOwnerItem?>()
                           .firstWhere((h) {
                             if (h == null) return false;
-                            final b1 = h.block
-                                .toUpperCase()
-                                .replaceAll('BLOK', '')
-                                .replaceAll(RegExp(r'[^A-Z0-9]'), '');
-                            final b2 = cleanBlock
-                                .toUpperCase()
-                                .replaceAll('BLOK', '')
-                                .replaceAll(RegExp(r'[^A-Z0-9]'), '');
-                            return h.unitNo == unitNo && b1 == b2;
+                            return h.unitNo == unitNo &&
+                                normalizeBlock(h.block) == normalizeBlock(cleanBlock);
                           }, orElse: () => null);
 
                       final hasExistingPerson = existingHo != null &&
@@ -389,7 +382,6 @@ extension _Registration on _OwnersResidentsModulePageState {
                                   textInputAction: TextInputAction.next,
                                   key: const Key('module_new_resident_unit'),
                                   controller: unitCtrl,
-                                  readOnly: initialUnit != null,
                                   enabled: initialUnit == null,
                                   keyboardType: TextInputType.number,
                                   decoration: const InputDecoration(
