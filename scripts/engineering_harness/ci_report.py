@@ -496,8 +496,11 @@ def render_summary(report: dict[str, Any]) -> str:
              f"- Tested SHA: `{report.get('tested_sha')}`",
              f"- Report schema: `{report.get('schema_version')}`",
              f"- Catalogue/evidence schema: `{report.get('catalogue_version', {}).get('schema_version')}` / `{report.get('catalogue_version', {}).get('evidence_schema_version')}`",
-             f"- Report status: **{report.get('status', 'incomplete')}**", "",
-             "| Suite or gate | Status | Cases | Duration (s) |", "|---|---:|---:|---:|"]
+             f"- Report status: **{report.get('status', 'incomplete')}**"]
+    if report.get("producer_error"):
+        lines.append(f"- Producer error: `{report['producer_error']}`")
+    lines.extend(["",
+             "| Suite or gate | Status | Cases | Duration (s) |", "|---|---:|---:|---:|"])
     for row in report.get("gates", []) + report.get("suites", []):
         counts = row.get("counts", {})
         case_text = f"{row.get('observed_count', 0)}/{row.get('expected_count', 0)}"
@@ -591,23 +594,20 @@ def run_report(output_dir: Path, *, json_output: bool = False) -> int:
         print(json.dumps({"ok": False, "status": report["status"], "report": str(report_path)}) if json_output
               else f"Engineering harness report cancelled: {report_path}")
         return 130
-    except ReportError as error:
-        report["status"] = "incomplete"
-        report["producer_error_type"] = error.__class__.__name__
-        report["producer_error"] = str(error)
-        _save_report(report_path, report, evidence)
-        write_summary(report)
-        print(json.dumps({"ok": False, "status": report["status"], "error": str(error), "report": str(report_path)})
-              if json_output
-              else f"Engineering harness report incomplete ({error}): {report_path}")
-        return 2
     except BaseException as error:
         report["status"] = "incomplete"
         report["producer_error_type"] = error.__class__.__name__
+        message = str(error)
+        if message:
+            report["producer_error"] = message
         _save_report(report_path, report, evidence)
         write_summary(report)
-        print(json.dumps({"ok": False, "status": report["status"], "report": str(report_path)}) if json_output
-              else f"Engineering harness report incomplete: {report_path}")
+        payload: dict[str, Any] = {"ok": False, "status": report["status"], "report": str(report_path)}
+        if message:
+            payload["error"] = message
+        suffix = f" ({message})" if message else ""
+        print(json.dumps(payload) if json_output
+              else f"Engineering harness report incomplete{suffix}: {report_path}")
         return 2
     _save_report(report_path, report, evidence)
     write_summary(report)
