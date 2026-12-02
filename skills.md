@@ -784,6 +784,8 @@ python3 scripts/token_tracker.py report --by issue --since 7d --json
 
 # Single command: ingest telemetry + start loopback web console + start coordinator
 python3 scripts/harness_stack.py up
+python3 scripts/harness_stack.py watch --once --json   # watchdog check; without --once it loops every 30 s and restarts any service that is down
+# user service: cp deploy/systemd/harness-watchdog.service ~/.config/systemd/user/ && systemctl --user enable --now harness-watchdog
 python3 scripts/harness_stack.py up --open
 python3 scripts/harness_stack.py status --json
 python3 scripts/harness_stack.py logs --lines 50
