@@ -41,6 +41,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from scripts.engineering_harness.contracts import redact  # noqa: E402
 from scripts.engineering_harness.leases import process_start_ticks  # noqa: E402
+from scripts.engineering_harness.toolpath import ensure_user_tool_path  # noqa: E402
 from scripts.harness_console.store import (  # noqa: E402
     default_local_root,
     find_main_checkout,
@@ -1004,6 +1005,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None, *, specs: CommandSpecs | None = None) -> int:
+    ensure_user_tool_path()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:

@@ -1270,8 +1270,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from scripts.engineering_harness.toolpath import ensure_user_tool_path
     from scripts.pr_review_queue import GhError
 
+    ensure_user_tool_path()
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
