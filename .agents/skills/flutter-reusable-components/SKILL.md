@@ -77,6 +77,12 @@ guidance.
 code; the badge never infers a state from its wording. When two states share a tone, add an
 `icon` so status is not conveyed by colour alone.
 
+### Tonal action buttons: `SpTonalButton` (`ui/design_system/sp_tonal_button.dart`)
+`SpTonalButton(label:, icon:, onPressed:, tone:, id:)`. Builds a tonal `OutlinedButton` with the
+48dp minimum touch target, `SpTone` tint/border, `ExcludeSemantics` on the icon, and both a `Key`
+and `testId` when `id` is provided. Use it instead of hand-built `InkWell` + `Container` tonal
+action pills.
+
 ### Filter chips: `SpFilterChip` (`ui/design_system/sp_filter_chip.dart`)
 `SpFilterChip(label:, selected:, onSelected:, tone:, id:)`. `id` is both the `Key` and the
 automation `testId`. Filter state stays in the caller. A raw `FilterChip(` fails the

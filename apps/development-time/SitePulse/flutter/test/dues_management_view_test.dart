@@ -194,6 +194,11 @@ void main() {
 
     // covers: SC-02-02-03
     testWidgets('DuesFlatsSection renders wide table with header labels and Ödeme Bekliyor for 0-day unpaid', (tester) async {
+      tester.view.physicalSize = const Size(1024, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       final searchController = TextEditingController();
       addTearDown(searchController.dispose);
 
@@ -252,7 +257,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byType(IconButton), findsAtLeastNWidgets(2));
+      expect(find.byKey(const Key('dues_collect_u-pending')), findsOneWidget);
+      expect(find.byKey(const Key('dues_collect_u-paid')), findsNothing);
 
       // 0 days overdue unpaid flat shows Ödeme Bekliyor in warning colour
       final pendingText = find.text('Ödeme Bekliyor');
@@ -307,6 +313,7 @@ void main() {
       expect(find.text('B Blok D:5'), findsOneWidget);
       expect(find.text('Ödeme Bekliyor'), findsOneWidget);
       expect(find.text('Tahsilat Gir'), findsOneWidget);
+      expect(find.byKey(const Key('dues_collect_u-mobile-1')), findsOneWidget);
       expect(find.text('Sakin Modülü'), findsOneWidget);
       expect(find.byKey(const Key('dues_flat_resident_module_u-mobile-1')), findsOneWidget);
     });

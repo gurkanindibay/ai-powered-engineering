@@ -9,8 +9,8 @@ import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/money_formatter.dart';
 import '../../design_system/sp_filter_chip.dart';
 import '../../design_system/sp_guidance_card.dart';
-import '../../design_system/sp_semantics.dart';
 import '../../design_system/sp_status_badge.dart';
+import '../../design_system/sp_tonal_button.dart';
 import '../../design_system/sp_tone.dart';
 import '../../residents/owners_residents_module_page.dart';
 import '../../theme/app_theme.dart';
@@ -152,53 +152,22 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       ),
     );
 
-    final residentsButton = testId(
-      'dues_to_residents_module_btn',
-      OutlinedButton(
-        key: const Key('dues_to_residents_module_btn'),
-        onPressed: () {
-          AppFullscreenPage.push(
-            context: context,
-            builder: (_) =>
-                OwnersResidentsModulePage(controller: widget.controller),
-          );
-        },
-        style: OutlinedButton.styleFrom(
-          backgroundColor: SpTone.info.tint(context),
-          side: BorderSide(
-            color: SpTone.info.accent(context).withValues(alpha: 0.35),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.people_alt_outlined,
-              size: 16,
-              color: SpTone.info.accent(context),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                isWide
-                    ? 'Sakinler Modülü'
-                    : 'Kat Malikleri & Sakinler Yönetim Modülü',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppColors.primaryText(context),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    final residentsButton = SpTonalButton(
+      id: 'dues_to_residents_module_btn',
+      tone: SpTone.info,
+      icon: Icons.people_alt_outlined,
+      iconColor: SpTone.info.accent(context),
+      foregroundColor: AppColors.primaryText(context),
+      label: isWide
+          ? 'Sakinler Modülü'
+          : 'Kat Malikleri & Sakinler Yönetim Modülü',
+      onPressed: () {
+        AppFullscreenPage.push(
+          context: context,
+          builder: (_) =>
+              OwnersResidentsModulePage(controller: widget.controller),
+        );
+      },
     );
 
     if (isWide) {
@@ -368,48 +337,23 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
 
   Widget _buildCollectAction(BuildContext context, FlatPaymentStatus flat) {
     if (flat.isPaid) return const SizedBox.shrink();
-    final tone = SpTone.success;
-    return buttonSemantics(
-      child: InkWell(
-        onTap: () {
-          PaymentTrackingPage.openRecordManualPayment(
-            context,
-            controller: widget.controller,
-            initialUnitId: flat.id,
-            onSaved: () => widget.onChanged(),
-          );
-        },
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: kMinTouchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: tone.tint(context),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: tone.accent(context).withValues(alpha: 0.35),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.add, size: 14, color: tone.foreground(context)),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  'Tahsilat Gir',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: tone.foreground(context),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return SpTonalButton(
+      id: 'dues_collect_${flat.id}',
+      tone: SpTone.success,
+      icon: Icons.add,
+      iconSize: 14,
+      iconSpacing: AppSpacing.xs,
+      borderRadius: AppRadius.chip,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      label: 'Tahsilat Gir',
+      onPressed: () {
+        PaymentTrackingPage.openRecordManualPayment(
+          context,
+          controller: widget.controller,
+          initialUnitId: flat.id,
+          onSaved: () => widget.onChanged(),
+        );
+      },
     );
   }
 

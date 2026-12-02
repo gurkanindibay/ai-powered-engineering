@@ -16,7 +16,7 @@ Feature: Flat-by-flat dues ledger and filtering
     When the "Geciken" filter is selected
     Then each overdue flat shows its exact days overdue with a red badge
 
-  @SC-02-02-03 @layer:gui @linked @core @role_manager
+  @SC-02-02-03 @layer:flutter @linked @core @role_manager
   Scenario: Unpaid flat that is not yet overdue shows 'Ödeme Bekliyor' in an amber badge
     Given an unpaid flat with 0 days overdue
     And the Site Manager is on the dues center
