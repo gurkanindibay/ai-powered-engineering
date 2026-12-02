@@ -1,5 +1,6 @@
 @Tags(['finance', 'residents'])
 library;
+
 import 'dart:async';
 
 import 'package:decimal/decimal.dart';
@@ -9,6 +10,8 @@ import 'package:sitepulse/domain/models/auth_models.dart';
 import 'package:sitepulse/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
+import 'package:sitepulse/ui/components/house_types_modal.dart';
+import 'package:sitepulse/ui/residents/owners_residents_module_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -168,14 +171,116 @@ void main() {
       await tester.ensureVisible(tariffsButton);
       await tester.tap(tariffsButton);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsNothing);
+      expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsOneWidget);
+      expect(find.bySemanticsLabel('Yükleniyor'), findsOneWidget);
+      expect(loadingController.refreshCalls, 1);
 
       loadingController.finishLoading();
       await tester.pumpAndSettle();
 
       expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsOneWidget);
       expect(find.text('2+1'), findsOneWidget);
+    });
+
+    testWidgets('rapid tariff taps share one refresh and one fullscreen page', (tester) async {
+      final loadingController = _DelayedHouseTypesController();
+      loadingController.switchSessionRole(UserRole.siteManager);
+      await tester.pumpWidget(MaterialApp(home: const Scaffold(body: SizedBox())));
+      final context = tester.element(find.byType(SizedBox));
+
+      final firstPush = showManageHouseTypesFullscreen(context, loadingController);
+      await showManageHouseTypesFullscreen(context, loadingController);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(loadingController.refreshCalls, 1);
+      expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsOneWidget);
+      expect(find.bySemanticsLabel('Yükleniyor'), findsOneWidget);
+
+      loadingController.finishLoading();
+      await tester.pumpAndSettle();
+      expect(find.text('2+1'), findsOneWidget);
+      expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsOneWidget);
+
+      Navigator.of(tester.element(find.text('Konut Tipleri & Aidat Tarifeleri'))).pop();
+      await tester.pumpAndSettle();
+      await firstPush;
+    });
+
+    testWidgets('refresh failure reports the error and keeps cached tariffs visible', (tester) async {
+      final failingController = _FailedHouseTypesController();
+      failingController.switchSessionRole(UserRole.siteManager);
+      failingController.setHouseTypesForTesting([
+        HouseTypeTariff(
+          id: 'cached',
+          siteId: 'site-1',
+          typeName: 'Cached 2+1',
+          duesAmount: Decimal.parse('1400.00'),
+        ),
+      ]);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: DashboardScreen(controller: failingController))));
+      await tester.pumpAndSettle();
+
+      final tariffsButton = find.text('Konut Tipleri & Tarifeler').first;
+      await tester.ensureVisible(tariffsButton);
+      await tester.tap(tariffsButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Konut Tipleri & Aidat Tarifeleri'), findsOneWidget);
+      expect(find.text('Cached 2+1'), findsOneWidget);
+      expect(find.byTooltip('Tarifeler yenilenemedi. Son kayıtlı tarifeler gösteriliyor.'), findsOneWidget);
+      expect(find.text('Tarifeler yenilenemedi. Son kayıtlı tarifeler gösteriliyor.'), findsOneWidget);
+    });
+
+    // covers: SC-02-01-07
+    testWidgets('dashboard, owners module, and registration refresh tariffs after opening', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1024, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final controller = _DelayedHouseTypesController();
+      controller.switchSessionRole(UserRole.siteManager);
+      controller.setHouseTypesForTesting([]);
+
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: DashboardScreen(controller: controller))));
+      await tester.pumpAndSettle();
+      final dashboardTariffsButton = find.text('Konut Tipleri & Tarifeler').first;
+      await tester.ensureVisible(dashboardTariffsButton);
+      await tester.tap(dashboardTariffsButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      controller.finishLoading();
+      await tester.pumpAndSettle();
+      expect(find.text('2+1'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Konut Tipleri & Aidat Tarifeleri'))).pop();
+      await tester.pumpAndSettle();
+
+      controller.setHouseTypesForTesting([]);
+      await tester.pumpWidget(MaterialApp(home: OwnersResidentsModulePage(controller: controller)));
+      await tester.pumpAndSettle();
+      final ownersModuleTariffsButton = find.text('Konut Tipleri & Tarifeler').first;
+      await tester.ensureVisible(ownersModuleTariffsButton);
+      await tester.tap(ownersModuleTariffsButton);
+      await tester.pumpAndSettle();
+      expect(find.text('2+1'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Konut Tipleri & Aidat Tarifeleri'))).pop();
+      await tester.pumpAndSettle();
+
+      controller.setHouseTypesForTesting([]);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: DashboardScreen(controller: controller))));
+      await tester.pumpAndSettle();
+      final addResidentButton = find.text('Manuel Sakin Ekle').first;
+      await tester.ensureVisible(addResidentButton);
+      await tester.tap(addResidentButton);
+      await tester.pumpAndSettle();
+      final registrationTariffsButton = find.byKey(const Key('module_add_house_type'));
+      expect(registrationTariffsButton, findsOneWidget);
+      await tester.ensureVisible(registrationTariffsButton);
+      await tester.tap(registrationTariffsButton);
+      await tester.pumpAndSettle();
+      expect(find.text('2+1'), findsOneWidget);
+      expect(controller.refreshCalls, 3);
     });
 
     testWidgets('house type management validates, creates, and deletes a tariff through the UI', (tester) async {
@@ -305,11 +410,13 @@ void main() {
 
 class _DelayedHouseTypesController extends DashboardController {
   final Completer<void> _loadCompleter = Completer<void>();
+  int refreshCalls = 0;
 
   _DelayedHouseTypesController() : super(isTestMode: true);
 
   @override
   Future<bool> refreshHouseTypes({String? siteId}) async {
+    refreshCalls++;
     await _loadCompleter.future;
     setHouseTypesForTesting([
       HouseTypeTariff(id: '2', siteId: 'site-1', typeName: '2+1', duesAmount: Decimal.parse('1400.00')),
@@ -318,4 +425,11 @@ class _DelayedHouseTypesController extends DashboardController {
   }
 
   void finishLoading() => _loadCompleter.complete();
+}
+
+class _FailedHouseTypesController extends DashboardController {
+  _FailedHouseTypesController() : super(isTestMode: true);
+
+  @override
+  Future<bool> refreshHouseTypes({String? siteId}) async => false;
 }
