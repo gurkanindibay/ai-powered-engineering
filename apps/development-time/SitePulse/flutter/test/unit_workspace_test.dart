@@ -128,6 +128,24 @@ void main() {
       expect(unitField.enabled, isFalse);
     });
 
+    testWidgets('HomeOwnerItem.fromJson treats legacy placeholder owner name as unowned', (tester) async {
+      final legacyUnowned = HomeOwnerItem.fromJson({
+        'unit_id': 'unit-legacy-empty',
+        'site_id': 'site-1',
+        'block': 'A',
+        'unit_no': 16,
+        'floor': 3,
+        'owner_full_name': 'Kat Maliki Tanımlanmamış',
+        'occupancy_status': 'VACANT',
+      });
+      expect(legacyUnowned.ownerFullName, isEmpty);
+      controller.homeOwners.insert(0, legacyUnowned);
+
+      await openModule(tester);
+      await openUnitActions(tester, 'unit-legacy-empty');
+      expect(find.byKey(const Key('workspace_action_register_owner_unit-legacy-empty')), findsOneWidget);
+    });
+
     // covers: SC-08-11-02
     testWidgets('details opens information mode directly, shows ledgers and returns to the list', (tester) async {
       await openModule(tester);

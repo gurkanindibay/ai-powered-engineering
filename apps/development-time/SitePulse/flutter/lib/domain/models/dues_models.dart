@@ -1047,13 +1047,16 @@ class HomeOwnerItem {
        _advanceBalance = advanceBalance;
 
   factory HomeOwnerItem.fromJson(Map<String, dynamic> json) {
+    final rawOwnerName = json['owner_full_name']?.toString() ?? '';
+    final ownerFullName =
+        rawOwnerName.trim() == 'Kat Maliki Tanımlanmamış' ? '' : rawOwnerName;
     return HomeOwnerItem(
       unitId: json['unit_id']?.toString() ?? '',
       siteId: json['site_id']?.toString() ?? '',
       block: json['block']?.toString() ?? '',
       unitNo: (json['unit_no'] as num?)?.toInt() ?? 0,
       floor: (json['floor'] as num?)?.toInt() ?? 1,
-      ownerFullName: json['owner_full_name']?.toString() ?? '',
+      ownerFullName: ownerFullName,
       email: json['email']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
       landShare: json['land_share']?.toString() ?? '1/24',

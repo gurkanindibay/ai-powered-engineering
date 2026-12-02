@@ -1328,7 +1328,7 @@ impl SiteAdminService {
                         COALESCE(b.block_name, 'A Blok') as block_name,
                         COALESCE(u.unit_number, 0) as unit_number,
                         COALESCE(u.floor, 1) as floor,
-                        COALESCE(po.full_name, 'Kat Maliki Tanımlanmamış') as full_name,
+                        COALESCE(po.full_name, '') as full_name,
                         COALESCE(po.email, '') as email,
                         COALESCE(po.phone, '') as phone,
                         COALESCE(u.land_share, 24) as land_share,
