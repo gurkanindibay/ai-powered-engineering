@@ -40,7 +40,9 @@ UNIT_SUITES = (
     ("tests/token_tracker", "integration"),
     ("apps/development-time/SitePulse/harness/tests", "adapter"),
 )
-FIXTURE_SUITES = frozenset({"routing-evaluation", "coordinator-simulation"})
+ROUTING_FIXTURE_SUITE = "routing-evaluation"
+COORDINATOR_FIXTURE_SUITE = "coordinator-simulation"
+FIXTURE_SUITES = frozenset({ROUTING_FIXTURE_SUITE, COORDINATOR_FIXTURE_SUITE})
 
 
 def missing_evidence_unit_suites(
@@ -572,12 +574,12 @@ def run_report(output_dir: Path, *, json_output: bool = False) -> int:
 
         routing_data = _json_value(ROUTING_PATH)
         routing_cases = routing_data if isinstance(routing_data, list) else routing_data.get("cases", [])
-        _record_fixture(report, report_path, evidence, name="routing-evaluation", lane="deterministic",
+        _record_fixture(report, report_path, evidence, name=ROUTING_FIXTURE_SUITE, lane="deterministic",
                         expected_ids=[row["id"] for row in routing_cases],
                         command=[sys.executable, "scripts/development_harness.py", "--json", "evaluate",
                                  "--cases", str(ROUTING_PATH)], result_field="cases", id_field="id", pass_field="matched")
         coordinator_data = _json_file(COORDINATOR_PATH)
-        _record_fixture(report, report_path, evidence, name="coordinator-simulation", lane="integration",
+        _record_fixture(report, report_path, evidence, name=COORDINATOR_FIXTURE_SUITE, lane="integration",
                         expected_ids=[row["id"] for row in coordinator_data.get("scenarios", [])],
                         command=[sys.executable, "scripts/harness_coordinator.py", "simulate", "--json",
                                  "--cases", str(COORDINATOR_PATH)], result_field="results", id_field="id", pass_field="ok")
@@ -589,6 +591,16 @@ def run_report(output_dir: Path, *, json_output: bool = False) -> int:
         print(json.dumps({"ok": False, "status": report["status"], "report": str(report_path)}) if json_output
               else f"Engineering harness report cancelled: {report_path}")
         return 130
+    except ReportError as error:
+        report["status"] = "incomplete"
+        report["producer_error_type"] = error.__class__.__name__
+        report["producer_error"] = str(error)
+        _save_report(report_path, report, evidence)
+        write_summary(report)
+        print(json.dumps({"ok": False, "status": report["status"], "error": str(error), "report": str(report_path)})
+              if json_output
+              else f"Engineering harness report incomplete ({error}): {report_path}")
+        return 2
     except BaseException as error:
         report["status"] = "incomplete"
         report["producer_error_type"] = error.__class__.__name__
