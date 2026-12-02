@@ -518,6 +518,8 @@ class ResetDbBackendTests(unittest.TestCase):
             def read(self) -> bytes:
                 return b'{"status":"SUCCESS"}'
 
+        test_case = self
+
         class FakeApiClient:
             login_count = 0
 
@@ -527,10 +529,14 @@ class ResetDbBackendTests(unittest.TestCase):
             def login(self, _email: str, _password: str) -> dict[str, Any]:
                 FakeApiClient.login_count += 1
                 requires_password_change = FakeApiClient.login_count == 3
+                tokens = ("old-token", "retry-token", "fresh-admin-token", "fixed-admin-token")
+                test_case.assertLessEqual(
+                    FakeApiClient.login_count,
+                    len(tokens),
+                    "unexpected additional SaaS admin login during reset",
+                )
                 return {
-                    "token": ("old-token", "retry-token", "fresh-admin-token", "fixed-admin-token")[
-                        FakeApiClient.login_count - 1
-                    ],
+                    "token": tokens[FakeApiClient.login_count - 1],
                     "user": {"must_change_password": requires_password_change},
                 }
 
