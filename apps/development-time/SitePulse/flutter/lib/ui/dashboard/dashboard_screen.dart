@@ -607,6 +607,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _showManageHouseTypesDialog() async {
+    await widget.controller.refreshHouseTypes();
+    if (!mounted) return;
     await showManageHouseTypesFullscreen(context, widget.controller);
   }
 
