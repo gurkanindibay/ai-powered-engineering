@@ -731,5 +731,30 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('disabled state disables the OutlinedButton and id-less path omits Key and testId', (tester) async {
+      await _pump(
+        tester,
+        const SpTonalButton(
+          tone: SpTone.info,
+          icon: Icons.info_outline,
+          label: 'Pasif Aksiyon',
+          onPressed: null,
+        ),
+      );
+
+      final buttonFinder = find.byType(OutlinedButton);
+      expect(buttonFinder, findsOneWidget);
+      final button = tester.widget<OutlinedButton>(buttonFinder);
+      expect(button.enabled, isFalse);
+      expect(button.key, isNull);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.identifier != null,
+        ),
+        findsNothing,
+      );
+      expect(find.text('Pasif Aksiyon'), findsOneWidget);
+    });
   });
 }
