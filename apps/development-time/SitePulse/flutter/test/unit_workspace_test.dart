@@ -90,6 +90,7 @@ void main() {
       expect(find.byKey(const Key('workspace_action_register_owner_unit-ws')), findsNothing);
     });
 
+    // covers: SC-08-11-04
     testWidgets('empty unit without owner offers Kat Maliki Tanımla and pre-fills unit in registration', (tester) async {
       controller.homeOwners.insert(
         0,
