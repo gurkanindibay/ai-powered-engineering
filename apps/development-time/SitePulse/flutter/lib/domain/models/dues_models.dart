@@ -1047,6 +1047,7 @@ class HomeOwnerItem {
        _advanceBalance = advanceBalance;
 
   factory HomeOwnerItem.fromJson(Map<String, dynamic> json) {
+    // Legacy compatibility shim for older backends or cached payloads that sent the placeholder string.
     final rawOwnerName = json['owner_full_name']?.toString() ?? '';
     final ownerFullName =
         rawOwnerName.trim() == 'Kat Maliki Tanımlanmamış' ? '' : rawOwnerName;
