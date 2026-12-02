@@ -2645,14 +2645,10 @@ async fn when_wipe_all_data_invoked_then_all_sites_units_and_residents_are_purge
         );
         assert_eq!(inner.reconciliation_queue.len(), 0);
         // Only SaaS platform admin user remains
-        assert_eq!(
-            inner
-                .users
-                .iter()
-                .filter(|u| u.role == sitepulse_backend::models::Role::SaasAdmin)
-                .count(),
-            1
-        );
+        assert!(inner
+            .users
+            .iter()
+            .all(|u| u.role == sitepulse_backend::models::Role::SaasAdmin));
     }
 }
 
@@ -2660,7 +2656,9 @@ async fn when_wipe_all_data_invoked_then_all_sites_units_and_residents_are_purge
 #[ignore = "requires PostgreSQL; run through the rust-db-test gate"]
 async fn when_postgres_fresh_start_completes_then_exactly_one_saas_admin_remains() {
     let database = crate::test_db::create("fresh_start_admin").await;
-    let state = AppState::with_pool(Some(database.pool.clone()));
+    // The operation recreates the public schema, so exercise it using the
+    // schema-owner connection supplied by the disposable database fixture.
+    let state = AppState::with_pool(Some(database.owner.clone()));
     let response =
         sitepulse_backend::handlers::wipe_all_data(axum::extract::State(state.clone())).await;
     let (parts, _) = response.into_response().into_parts();
