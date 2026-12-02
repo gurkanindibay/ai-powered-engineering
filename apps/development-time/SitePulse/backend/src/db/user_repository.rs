@@ -234,6 +234,44 @@ pub async fn upgrade_legacy_password_hashes(
     Ok(changed)
 }
 
+/// Whether startup may overwrite the bootstrap admin password: only a
+/// non-production E2E backend (`SITEPULSE_E2E=true`) with an explicitly
+/// configured `SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD`.
+fn e2e_password_resync_enabled() -> bool {
+    !crate::state::AppStateInner::is_production()
+        && std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true")
+        && std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD")
+            .is_ok_and(|p| p.chars().count() >= crate::auth::MIN_PASSWORD_LENGTH)
+}
+
+/// Makes the configured bootstrap password the source of truth for repeatable
+/// E2E runs: a database created by an earlier backend start keeps that start's
+/// (possibly random) hash, which would lock the Workbench out with HTTP 401.
+async fn resync_e2e_bootstrap_admin_password(
+    client: &mut deadpool_postgres::Object,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if !e2e_password_resync_enabled() {
+        return Ok(());
+    }
+    let email = std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_EMAIL")
+        .unwrap_or_else(|_| "admin@sitepulse.io".to_string())
+        .to_lowercase();
+    let hash = crate::auth::hash_password_async(crate::state::bootstrap_admin_password()).await?;
+    let tx = super::tenant_guard::begin_platform_tx(client).await?;
+    let updated = tx
+        .execute(
+            // person-scope: platform — E2E-only bootstrap admin password resync
+            "UPDATE users SET password_hash = $1 WHERE role = 'SAAS_ADMIN' AND lower(email) = $2",
+            &[&hash, &email],
+        )
+        .await?;
+    tx.commit().await?;
+    if updated > 0 {
+        warn!("E2E mode: reset bootstrap SaaS administrator {} password to the configured value", email);
+    }
+    Ok(())
+}
+
 /// Creates the first SaaS administrator when none exists (see `bootstrap_admin_password`).
 pub async fn ensure_bootstrap_admin(
     pool: &Pool,
@@ -246,6 +284,8 @@ pub async fn ensure_bootstrap_admin(
         .await?
         .is_some();
     if exists {
+        drop(tx);
+        resync_e2e_bootstrap_admin_password(&mut client).await?;
         return Ok(());
     }
     let email = std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_EMAIL")
