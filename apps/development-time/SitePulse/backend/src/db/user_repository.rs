@@ -256,8 +256,25 @@ async fn resync_e2e_bootstrap_admin_password(
     let email = std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_EMAIL")
         .unwrap_or_else(|_| "admin@sitepulse.io".to_string())
         .to_lowercase();
-    let hash = crate::auth::hash_password_async(crate::state::bootstrap_admin_password()).await?;
+    let password = crate::state::bootstrap_admin_password();
     let tx = super::tenant_guard::begin_platform_tx(client).await?;
+    let existing_hash: Option<String> = tx
+        .query_opt(
+            // person-scope: platform — E2E-only bootstrap admin password check
+            "SELECT password_hash FROM users WHERE role = 'SAAS_ADMIN' AND lower(email) = $1 LIMIT 1",
+            &[&email],
+        )
+        .await?
+        .and_then(|row| row.get::<_, Option<String>>(0));
+    if let Some(current_hash) = existing_hash {
+        if crate::auth::verify_password_async(password.clone(), current_hash)
+            .await
+            .unwrap_or(false)
+        {
+            return Ok(());
+        }
+    }
+    let hash = crate::auth::hash_password_async(password).await?;
     let updated = tx
         .execute(
             // person-scope: platform — E2E-only bootstrap admin password resync
