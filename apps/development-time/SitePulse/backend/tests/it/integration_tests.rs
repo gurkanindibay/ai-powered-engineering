@@ -2653,7 +2653,7 @@ async fn when_wipe_all_data_invoked_then_all_sites_units_and_residents_are_purge
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL; run through the rust-db-test gate"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn when_postgres_fresh_start_completes_then_exactly_one_saas_admin_remains() {
     let database = crate::test_db::create("fresh_start_admin").await;
     // The operation recreates the public schema, so exercise it using the
