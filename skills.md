@@ -815,6 +815,9 @@ python3 scripts/harness_console.py harness restart --json
 # Run stdio MCP adapter for Desktop/IDE clients
 python3 scripts/harness_mcp.py --list-tools --json
 python3 scripts/harness_mcp.py
+
+# Register it with Claude Code, Codex and Antigravity (T3 Code inherits Claude/Codex)
+python3 scripts/harness_mcp_register.py register          # or: check | remove, --client, --lifecycle, --json
 ```
 
 
