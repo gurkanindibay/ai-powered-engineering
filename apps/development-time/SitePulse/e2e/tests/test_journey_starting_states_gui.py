@@ -10,6 +10,7 @@ import re
 from decimal import Decimal
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages import (
     DuesManagement, ManagerCockpit, Occupancy, ResidentHome, ResidentsTab, SaasAdmin, Shell, UnitWorkspace,
@@ -526,7 +527,7 @@ def test_f5_checkout_shows_tenant_debt_and_owner_remains_collectible(
             try:
                 target_day.wait_for(state="visible", timeout=1_500)
                 break
-            except Exception:
+            except PlaywrightTimeoutError:
                 pass
         target_day.click()
         page.get_by_role("button", name="Tamam", exact=True).click()
