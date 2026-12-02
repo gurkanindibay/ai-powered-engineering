@@ -612,6 +612,7 @@ async function resetActive() {
 
 async function resetDatabase() {
   if (state.busy) return;
+  if (!window.confirm("This permanently deletes all sites, units, residents, and dues. Continue?")) return;
   setBusy(true);
   showBanner("");
   try {

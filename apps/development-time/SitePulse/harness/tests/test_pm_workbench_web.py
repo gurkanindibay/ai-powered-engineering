@@ -15,6 +15,7 @@ PostgreSQL or a browser.
 """
 from __future__ import annotations
 
+import io
 import json
 import sys
 import tempfile
@@ -501,6 +502,95 @@ class ResetDbEndpointTests(unittest.TestCase):
             self.assertEqual(headers["Allow"], "POST")
 
 
+class ResetDbBackendTests(unittest.TestCase):
+    """Exercise the backend adapter using a fake HTTP transport."""
+
+    def test_reset_reauthenticates_after_401_and_after_bootstrap(self) -> None:
+        from pm_scenarios import seeder
+
+        class Response:
+            def __enter__(self) -> "Response":
+                return self
+
+            def __exit__(self, *_args: Any) -> None:
+                return None
+
+            def read(self) -> bytes:
+                return b'{"status":"SUCCESS"}'
+
+        class FakeApiClient:
+            login_count = 0
+
+            def __init__(self, base_url: str) -> None:
+                self.base_url = base_url
+
+            def login(self, _email: str, _password: str) -> dict[str, Any]:
+                FakeApiClient.login_count += 1
+                requires_password_change = FakeApiClient.login_count == 3
+                return {
+                    "token": ("old-token", "retry-token", "fresh-admin-token", "fixed-admin-token")[
+                        FakeApiClient.login_count - 1
+                    ],
+                    "user": {"must_change_password": requires_password_change},
+                }
+
+        class FakePsqlRunner:
+            sql_calls: list[str] = []
+
+            def __init__(self, db_name: str) -> None:
+                self.db_name = db_name
+
+            def run(self, sql: str) -> str:
+                FakePsqlRunner.sql_calls.append(sql)
+                return ""
+
+        FakeApiClient.login_count = 0
+        FakePsqlRunner.sql_calls.clear()
+
+        requests: list[urllib.request.Request] = []
+
+        def urlopen(request: urllib.request.Request, *, timeout: int) -> Response:
+            self.assertEqual(timeout, 60)
+            requests.append(request)
+            if len(requests) == 1:
+                raise urllib.error.HTTPError(
+                    request.full_url, 401, "unauthorized", {}, io.BytesIO(b"expired")
+                )
+            return Response()
+
+        service = web.WorkbenchService(skip_reload=True)
+        with mock.patch.object(seeder, "ApiClient", FakeApiClient), mock.patch.object(
+            seeder, "PsqlRunner", FakePsqlRunner
+        ), mock.patch.object(web.urllib.request, "urlopen", side_effect=urlopen):
+            result = service._reset_db_with_backend()
+
+        self.assertEqual(result, {"status": "SUCCESS"})
+        self.assertEqual(FakeApiClient.login_count, 4)
+        self.assertEqual(len(FakePsqlRunner.sql_calls), 1)
+        self.assertIn("must_change_password = FALSE", FakePsqlRunner.sql_calls[0])
+        self.assertEqual(service._cached_saas["user"]["must_change_password"], False)
+        self.assertEqual(service._cached_saas["token"], "fixed-admin-token")
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0].get_header("Authorization"), "Bearer old-token")
+        self.assertEqual(requests[1].get_header("Authorization"), "Bearer retry-token")
+
+    def test_reset_maps_http_and_network_errors(self) -> None:
+        service = web.WorkbenchService(skip_reload=True)
+        with mock.patch.object(service, "_ensure_saas_session", return_value={"token": "token"}):
+            http_error = urllib.error.HTTPError(
+                "http://backend/api/v1/system/fresh-start", 503, "unavailable", {}, io.BytesIO(b"offline")
+            )
+            with mock.patch.object(web.urllib.request, "urlopen", side_effect=http_error):
+                with self.assertRaisesRegex(web.ResetDbFailedError, "HTTP 503: offline"):
+                    service._reset_db_with_backend()
+
+            with mock.patch.object(
+                web.urllib.request, "urlopen", side_effect=urllib.error.URLError("connection refused")
+            ):
+                with self.assertRaisesRegex(web.ResetDbFailedError, "Could not reach backend"):
+                    service._reset_db_with_backend()
+
+
 class StatePersistenceTests(unittest.TestCase):
     """The active scenario survives a Workbench restart."""
 
@@ -565,6 +655,7 @@ class RoutingTests(unittest.TestCase):
         self.assertIn("/api/reset-db", body)
         self.assertIn("Reset Current Scenario", body)
         self.assertIn("Reset DB (SaaS Admin Only)", body)
+        self.assertIn("window.confirm(\"This permanently deletes all sites, units, residents, and dues. Continue?\")", body)
         self.assertIn("Scenario gallery", body)
         self.assertIn("/api/ledger-health", body)
         self.assertIn("/api/bug-bundle", body)
