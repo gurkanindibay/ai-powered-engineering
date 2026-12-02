@@ -427,6 +427,19 @@ extension _UnitCard on _OwnersResidentsModulePageState {
                             spacing: 8,
                             runSpacing: 6,
                             children: [
+                              if (ho.ownerFullName.trim().isEmpty)
+                                testId('module_register_owner_${ho.unitId}', ElevatedButton.icon(
+                                  key: Key('module_register_owner_${ho.unitId}'),
+                                  onPressed: () => _openAddResident(context, initialUnit: ho),
+                                  icon: const Icon(SpIcons.personAdd, size: 12),
+                                  label: const Text('Kat Maliki Tanımla', style: TextStyle(fontSize: 12)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primaryFill,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                    minimumSize: const Size(0, 28),
+                                  ),
+                                )),
                               if (ho.allows(OccupancyCommand.tenantMoveIn))
                                 testId('module_move_in_${ho.unitId}', ElevatedButton.icon(
                                   key: Key('module_move_in_${ho.unitId}'),

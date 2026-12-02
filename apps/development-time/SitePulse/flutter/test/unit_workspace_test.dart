@@ -87,6 +87,44 @@ void main() {
       }
       expect(find.byKey(const Key('workspace_action_tenant_move_in_unit-ws')), findsNothing);
       expect(find.byKey(const Key('workspace_action_owner_rents_out_unit-ws')), findsNothing);
+      expect(find.byKey(const Key('workspace_action_register_owner_unit-ws')), findsNothing);
+    });
+
+    testWidgets('empty unit without owner offers Kat Maliki Tanımla and pre-fills unit in registration', (tester) async {
+      controller.homeOwners.insert(
+        0,
+        HomeOwnerItem(
+          unitId: 'unit-empty',
+          siteId: 'site-1',
+          block: 'A',
+          unitNo: 15,
+          floor: 3,
+          ownerFullName: '',
+          email: '',
+          phone: '',
+          tenantFullName: null,
+          occupancyStatus: 'VACANT',
+          landShare: '1/24',
+          monthlyDues: Decimal.parse('1500.00'),
+          houseType: '3+1',
+          isResident: false,
+          mustChangePassword: false,
+          createdAt: DateTime.now(),
+        ),
+      );
+      await openModule(tester);
+      await openUnitActions(tester, 'unit-empty');
+
+      final registerAction = find.byKey(const Key('workspace_action_register_owner_unit-empty'));
+      expect(registerAction, findsOneWidget);
+
+      await tester.tap(registerAction);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kat Maliki & Sakin Tanımla'), findsOneWidget);
+      final unitField = tester.widget<TextFormField>(find.byKey(const Key('module_new_resident_unit')));
+      expect(unitField.controller?.text, '15');
+      expect(unitField.enabled, isFalse);
     });
 
     // covers: SC-08-11-02

@@ -6,26 +6,49 @@ extension _Registration on _OwnersResidentsModulePageState {
     showResponsibleContactSelection(context, widget.controller, ho);
   }
 
-  void _openAddResident(BuildContext context) {
-    _showAddResidentFullscreen();
+  void _openAddResident(BuildContext context, {HomeOwnerItem? initialUnit}) {
+    _showAddResidentFullscreen(initialUnit: initialUnit);
   }
 
-  void _showAddResidentFullscreen() {
+  void _showAddResidentFullscreen({HomeOwnerItem? initialUnit}) {
     final availableBlocks = widget.controller.blocks;
+    String normalizeBlock(String value) => value
+        .toUpperCase()
+        .replaceAll('BLOK', '')
+        .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
     String selectedBlock = availableBlocks.isNotEmpty
         ? availableBlocks.first
         : 'A';
+    if (initialUnit != null && initialUnit.block.trim().isNotEmpty) {
+      final target = normalizeBlock(initialUnit.block);
+      final matched = availableBlocks.where((b) => normalizeBlock(b) == target);
+      selectedBlock = matched.isNotEmpty ? matched.first : initialUnit.block;
+    }
     final houseTypes = widget.controller.houseTypes;
     String? selectedHouseType = houseTypes.isNotEmpty
         ? houseTypes.first.typeName
         : null;
+    if (initialUnit?.houseType != null &&
+        initialUnit!.houseType!.trim().isNotEmpty &&
+        houseTypes.any((t) => t.typeName == initialUnit.houseType)) {
+      selectedHouseType = initialUnit.houseType;
+    }
 
     PersonRef? ownerRef;
     PersonRef? tenantRef;
     PersonSummary? ownerPerson;
     PersonSummary? tenantPerson;
-    final unitCtrl = TextEditingController();
-    final landShareCtrl = TextEditingController();
+    final unitCtrl = TextEditingController(
+      text: initialUnit != null && initialUnit.unitNo > 0
+          ? initialUnit.unitNo.toString()
+          : '',
+    );
+    final landShareCtrl = TextEditingController(
+      text: initialUnit != null && initialUnit.landShare.trim().isNotEmpty
+          ? initialUnit.landShare
+          : '',
+    );
 
     // Dynamic co-residents (Hane Sakinleri / Birlikte İkamet Eden Bireyler)
     final pendingResidents = <_PendingResidentEntry>[];
@@ -39,9 +62,11 @@ extension _Registration on _OwnersResidentsModulePageState {
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
           final currentBlocks = widget.controller.blocks.isNotEmpty
-              ? widget.controller.blocks
+              ? List<String>.from(widget.controller.blocks)
               : ['A', 'B'];
-          if (!currentBlocks.contains(selectedBlock)) {
+          if (initialUnit != null && !currentBlocks.contains(selectedBlock)) {
+            currentBlocks.insert(0, selectedBlock);
+          } else if (!currentBlocks.contains(selectedBlock)) {
             selectedBlock = currentBlocks.first;
           }
           final currentHouseTypes = widget.controller.houseTypes;
@@ -56,7 +81,9 @@ extension _Registration on _OwnersResidentsModulePageState {
               );
 
           return AppFullscreenPage(
-            title: 'Yeni Daire / Sakin Tanımla',
+            title: initialUnit != null
+                ? 'Kat Maliki & Sakin Tanımla'
+                : 'Yeni Daire / Sakin Tanımla',
             subtitle: 'Daire Bilgisi, Kat Maliki (Mülk Sahibi), Kullanım Durumu ve Hane Sakinlerini Belirleyin',
             icon: Container(
               padding: const EdgeInsets.all(8),
@@ -131,7 +158,11 @@ extension _Registration on _OwnersResidentsModulePageState {
                             return h.unitNo == unitNo && b1 == b2;
                           }, orElse: () => null);
 
-                      if (existingHo != null) {
+                      final hasExistingPerson = existingHo != null &&
+                          (existingHo.ownerFullName.trim().isNotEmpty ||
+                              existingHo.isTenantOccupied ||
+                              existingHo.isOwnerOccupied);
+                      if (hasExistingPerson) {
                         final existingName =
                             existingHo.tenantFullName ??
                             existingHo.ownerFullName;
@@ -340,10 +371,12 @@ extension _Registration on _OwnersResidentsModulePageState {
                                         ),
                                       )
                                       .toList(),
-                                  onChanged: (val) {
-                                    if (val != null)
-                                      setDlgState(() => selectedBlock = val);
-                                  },
+                                  onChanged: initialUnit != null
+                                      ? null
+                                      : (val) {
+                                          if (val != null)
+                                            setDlgState(() => selectedBlock = val);
+                                        },
                                 ),
                               ),
                             ),
@@ -356,6 +389,8 @@ extension _Registration on _OwnersResidentsModulePageState {
                                   textInputAction: TextInputAction.next,
                                   key: const Key('module_new_resident_unit'),
                                   controller: unitCtrl,
+                                  readOnly: initialUnit != null,
+                                  enabled: initialUnit == null,
                                   keyboardType: TextInputType.number,
                                   decoration: const InputDecoration(
                                     labelText: 'Daire No *',
