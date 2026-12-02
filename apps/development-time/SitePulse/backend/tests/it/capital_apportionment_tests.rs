@@ -205,7 +205,7 @@ async fn when_units_have_negative_land_share_then_apportionment_is_rejected() {
 }
 
 #[tokio::test]
-#[ignore = "requires PostgreSQL"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn when_site_has_archived_unit_then_capital_accrual_excludes_it_and_shares_sum_to_budget() {
     let test_db = crate::test_db::create("cap_archived_unit").await;
     let client = test_db.owner.get().await.expect("db connection");

@@ -796,7 +796,7 @@ async fn approving_the_same_correction_twice_concurrently_applies_it_once() {
 /// PostgreSQL round trip (scratch database; see `finance_store_pg_tests`):
 /// the three corrections are stored, survive a reload and credit the advance in the database.
 #[tokio::test]
-#[ignore = "needs PostgreSQL"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn corrections_round_trip_through_postgresql() {
     let test_db = crate::test_db::create("accrual_corrections").await;
     let pool = test_db.pool.clone();

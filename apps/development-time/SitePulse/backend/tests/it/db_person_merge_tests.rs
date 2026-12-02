@@ -153,7 +153,7 @@ impl TestDb {
 
 // covers: SC-12-01-01
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn merge_repoints_relationships_and_leaves_a_tombstone() {
     let t = TestDb::create("repoint").await;
     let source = t
@@ -227,7 +227,7 @@ async fn merge_repoints_relationships_and_leaves_a_tombstone() {
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn merge_leaves_payment_ledger_ids_intact() {
     let t = TestDb::create("ledger").await;
     let source = t.person("Ledger Payer", None).await;
@@ -260,7 +260,7 @@ async fn merge_leaves_payment_ledger_ids_intact() {
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn merge_is_refused_when_roles_conflict_on_a_unit() {
     let t = TestDb::create("conflict").await;
     let owner = t.person("Conflict Owner", None).await;
@@ -283,7 +283,7 @@ async fn merge_is_refused_when_roles_conflict_on_a_unit() {
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn merge_needs_step_up_and_refuses_self_and_merged_cards() {
     let t = TestDb::create("guards").await;
     let a = t.person("Guard A", None).await;
@@ -332,7 +332,7 @@ async fn merge_needs_step_up_and_refuses_self_and_merged_cards() {
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn concurrent_merges_of_one_card_apply_once() {
     let t = TestDb::create("race").await;
     let source = t.person("Race Source", None).await;
@@ -348,7 +348,7 @@ async fn concurrent_merges_of_one_card_apply_once() {
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn a_foreign_site_card_cannot_be_merged() {
     let t = TestDb::create("tenant").await;
     let mine = t.person("Mine", None).await;
