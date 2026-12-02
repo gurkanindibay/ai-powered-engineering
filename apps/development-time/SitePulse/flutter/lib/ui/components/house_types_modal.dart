@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
 import '../../domain/models/dues_models.dart';
 import '../dashboard/dashboard_controller.dart';
+import '../design_system/sp_feedback.dart';
+import '../design_system/sp_skeleton.dart';
 import '../theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
@@ -11,13 +13,60 @@ import '../design_system/money_formatter.dart';
 import 'sp_dialog_pages.dart';
 import '../design_system/sp_money_field.dart';
 import 'package:sitepulse/ui/design_system/sp_icons.dart';
+final Set<DashboardController> _openingHouseTypePages = <DashboardController>{};
+
 Future<void> showManageHouseTypesFullscreen(BuildContext context, DashboardController controller) async {
-  await AppFullscreenPage.push(
-    context: context,
-    builder: (ctx) => StatefulBuilder(
+  if (!_openingHouseTypePages.add(controller)) return;
+  try {
+    await AppFullscreenPage.push<void>(
+      context: context,
+      builder: (_) => _ManageHouseTypesPage(controller: controller),
+    );
+  } finally {
+    _openingHouseTypePages.remove(controller);
+  }
+}
+
+class _ManageHouseTypesPage extends StatefulWidget {
+  final DashboardController controller;
+
+  const _ManageHouseTypesPage({required this.controller});
+
+  @override
+  State<_ManageHouseTypesPage> createState() => _ManageHouseTypesPageState();
+}
+
+class _ManageHouseTypesPageState extends State<_ManageHouseTypesPage> {
+  bool _isLoading = true;
+  bool _refreshFailed = false;
+
+  DashboardController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshHouseTypes();
+  }
+
+  Future<void> _refreshHouseTypes() async {
+    final succeeded = await controller.refreshHouseTypes();
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      _refreshFailed = !succeeded;
+    });
+    if (!succeeded) SpToast.error(context, _refreshFailureMessage);
+  }
+
+  String get _refreshFailureMessage => controller.houseTypes.isEmpty
+      ? 'Tarifeler yenilenemedi. Önceki kayıtlı tarifeler korunuyor; kayıtlı tarife bulunmuyor.'
+      : 'Tarifeler yenilenemedi. Son kayıtlı tarifeler gösteriliyor.';
+
+  @override
+  Widget build(BuildContext context) {
+    return StatefulBuilder(
       builder: (context, setDialogState) {
         final houseTypes = controller.houseTypes;
-
         return AppFullscreenPage(
           title: 'Konut Tipleri & Aidat Tarifeleri',
           subtitle: '${controller.userSession.siteName} için daire tipi bazlı aidat tutarları',
@@ -30,17 +79,23 @@ Future<void> showManageHouseTypesFullscreen(BuildContext context, DashboardContr
             child: const Icon(Icons.home_work_outlined, color: AppColors.accentPurple, size: 20),
           ),
           actions: [
+            if (_refreshFailed)
+              IconButton(
+                tooltip: _refreshFailureMessage,
+                icon: const Icon(Icons.warning_amber_rounded, color: AppColors.accentRed),
+                onPressed: () => SpToast.error(context, _refreshFailureMessage),
+              ),
             IconButton(
               tooltip: 'Yeni Konut Tipi Ekle',
               icon: const Icon(Icons.add_circle, color: AppColors.accentPurple, size: 26),
-              onPressed: () => _showEditHouseTypeDialog(context, controller, null, setDialogState),
+              onPressed: _isLoading ? null : () => _showEditHouseTypeDialog(context, controller, null, setDialogState),
             ),
           ],
           bottomBar: AppFullscreenPage.buildBottomBar(
-            context: ctx,
+            context: context,
             children: [
               ElevatedButton.icon(
-                onPressed: () => _showEditHouseTypeDialog(context, controller, null, setDialogState),
+                onPressed: _isLoading ? null : () => _showEditHouseTypeDialog(context, controller, null, setDialogState),
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Yeni Konut Tipi Ekle', style: TextStyle(fontWeight: FontWeight.bold)),
                 style: ElevatedButton.styleFrom(
@@ -52,7 +107,7 @@ Future<void> showManageHouseTypesFullscreen(BuildContext context, DashboardContr
               ),
             ],
           ),
-          child: houseTypes.isEmpty
+          child: _isLoading ? const SpSkeletonList() : houseTypes.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24.0),
@@ -176,8 +231,8 @@ Future<void> showManageHouseTypesFullscreen(BuildContext context, DashboardContr
                 ),
         );
       },
-    ),
-  );
+    );
+  }
 }
 
 void _showEditHouseTypeDialog(BuildContext context, DashboardController controller, HouseTypeTariff? item, StateSetter parentSetState) {
