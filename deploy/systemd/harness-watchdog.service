@@ -1,0 +1,13 @@
+[Unit]
+Description=Engineering harness watchdog (restarts any stack service that is down)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/source/epam/ai-powered-engineering
+ExecStart=/usr/bin/python3 scripts/harness_stack.py watch --interval 30
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

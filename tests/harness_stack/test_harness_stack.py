@@ -338,5 +338,32 @@ class HarnessStackTests(unittest.TestCase):
         self.assertNotIn("sk-secret-ingest-99999999", state_text)
 
 
+class WatchdogTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.parser = stack.build_parser()
+
+    def test_running_stack_is_left_alone(self) -> None:
+        with mock.patch.object(stack, "run_status", return_value={"status": "running"}), \
+                mock.patch.object(stack, "run_up") as up:
+            outcome = stack.run_watch_cycle(self.parser, [])
+        self.assertEqual(outcome["action"], "none")
+        up.assert_not_called()
+
+    def test_degraded_stack_is_started_again(self) -> None:
+        with mock.patch.object(stack, "run_status", return_value={"status": "degraded"}), \
+                mock.patch.object(stack, "run_up", return_value={"ok": True}) as up:
+            outcome = stack.run_watch_cycle(self.parser, [])
+        self.assertEqual(outcome["action"], "up")
+        up.assert_called_once()
+
+    def test_unhealthy_console_is_restarted(self) -> None:
+        with mock.patch.object(stack, "run_status", return_value={"status": "degraded"}), \
+                mock.patch.object(stack, "run_up", side_effect=[stack.StackRuntimeError("unhealthy"), {"ok": True}]), \
+                mock.patch.object(stack, "run_restart", return_value={"ok": True}) as restart:
+            outcome = stack.run_watch_cycle(self.parser, [])
+        self.assertEqual(outcome["action"], "restart_console")
+        restart.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

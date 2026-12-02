@@ -101,3 +101,5 @@ If a wake-up turns out to need nothing (the PR changed again meanwhile), restart
 - Submit one review per round. On a `requested` round, do not flip the verdict without new evidence.
 - The author's claim labels (`in progress`, `claim:...`) on the PR belong to the author. A reviewer does not need to claim a PR to review it, and does not remove the author's labels.
 - Never paste tokens, keys or `.env` values into a review.
+
+**Watchdog:** `python3 scripts/harness_stack.py watch` polls the stack every 30 s and runs `up` (or restarts an unhealthy console) when any service is down. Install it as a user service: `cp deploy/systemd/harness-watchdog.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now harness-watchdog`. It restarts itself (`Restart=always`); check it with `journalctl --user -u harness-watchdog`.

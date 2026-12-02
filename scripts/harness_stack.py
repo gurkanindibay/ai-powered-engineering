@@ -829,7 +829,52 @@ def run_logs(args: argparse.Namespace) -> dict[str, Any]:
     return {"ok": True, "state_root": str(state_root), "logs": output}
 
 
+DEFAULT_WATCH_INTERVAL_SECONDS = 30.0
+
+
+def run_watch_cycle(parser: argparse.ArgumentParser, common: list[str], *, specs: CommandSpecs | None = None) -> dict[str, Any]:
+    """Run one watchdog pass: if any stack service is down, start it again.
+
+    ``up`` only starts the missing services. When the console process is alive
+    but unhealthy, ``up`` refuses, so the console is restarted instead.
+    """
+    status = run_status(parser.parse_args(["status", *common]))
+    if status.get("status") == "running":
+        return {"ok": True, "action": "none", "status": "running"}
+    try:
+        result = run_up(parser.parse_args(["up", "--no-ingest", *common]), specs=specs)
+        return {"ok": True, "action": "up", "status": status.get("status"), "result": result}
+    except StackRuntimeError:
+        run_restart(parser.parse_args(["restart", "--service", "console", *common]), specs=specs)
+        result = run_up(parser.parse_args(["up", "--no-ingest", *common]), specs=specs)
+        return {"ok": True, "action": "restart_console", "status": status.get("status"), "result": result}
+
+
+def run_watch(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> dict[str, Any]:
+    """Keep the stack up: poll, and start any service that is down."""
+    if args.interval <= 0:
+        raise StackError(f"Invalid --interval {args.interval}; must be > 0")
+    parser = build_parser()
+    common: list[str] = []
+    if args.state_root:
+        common += ["--state-root", args.state_root]
+    if args.repo:
+        common += ["--repo", args.repo]
+    while True:
+        try:
+            outcome = run_watch_cycle(parser, common, specs=specs)
+        except (StackError, StackRuntimeError) as exc:
+            outcome = {"ok": False, "action": "failed", "error": str(exc)}
+        if outcome["action"] != "none" or not outcome["ok"]:
+            print(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **{k: v for k, v in outcome.items() if k != "result"}}, sort_keys=True), flush=True)
+        if args.once:
+            return outcome
+        time.sleep(args.interval)
+
+
 def _format_human(command: str, payload: dict[str, Any]) -> str:
+    if command == "watch":
+        return f"Harness watchdog: {payload.get('action')} (stack was {payload.get('status')})"
     if command == "up":
         prefix = "Harness stack already running" if payload.get("already_running") else "Harness stack started"
         services = payload.get("services", {})
@@ -942,6 +987,11 @@ def build_parser() -> argparse.ArgumentParser:
     restart.add_argument("--offline", action="store_true")
     restart.add_argument("--no-recover", action="store_true")
 
+    wt = sub.add_parser("watch", help="watchdog: poll the stack and start any service that is down")
+    add_common(wt)
+    wt.add_argument("--interval", type=float, default=DEFAULT_WATCH_INTERVAL_SECONDS, help="seconds between checks")
+    wt.add_argument("--once", action="store_true", help="run a single check and exit")
+
     st = sub.add_parser("status", help="inspect running stack processes and console /healthz")
     add_common(st)
 
@@ -963,6 +1013,8 @@ def main(argv: list[str] | None = None, *, specs: CommandSpecs | None = None) ->
             payload = run_down(args)
         elif args.command == "restart":
             payload = run_restart(args, specs=specs)
+        elif args.command == "watch":
+            payload = run_watch(args)
         elif args.command == "status":
             payload = run_status(args)
         elif args.command == "logs":
