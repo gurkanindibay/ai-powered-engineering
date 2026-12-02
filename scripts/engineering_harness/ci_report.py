@@ -40,6 +40,26 @@ UNIT_SUITES = (
     ("tests/token_tracker", "integration"),
     ("apps/development-time/SitePulse/harness/tests", "adapter"),
 )
+FIXTURE_SUITES = frozenset({"routing-evaluation", "coordinator-simulation"})
+
+
+def missing_evidence_unit_suites(
+    evidence: dict[str, Any],
+    unit_suites: tuple[tuple[str, str], ...] = UNIT_SUITES,
+) -> list[str]:
+    """Return evidence suites that neither run as fixtures nor appear in UNIT_SUITES."""
+    registered = {suite for suite, _lane in unit_suites}
+    missing: list[str] = []
+    for item in evidence.get("evidence", []):
+        if item.get("case") == "planned" or item.get("lane") == "live":
+            continue
+        suite = item.get("suite")
+        if not isinstance(suite, str) or not suite:
+            continue
+        if suite in FIXTURE_SUITES or suite in registered or suite in missing:
+            continue
+        missing.append(suite)
+    return sorted(missing)
 
 
 class ReportError(ValueError):
@@ -522,6 +542,11 @@ def run_report(output_dir: Path, *, json_output: bool = False) -> int:
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, _signal_handler)
     try:
+        missing_suites = missing_evidence_unit_suites(evidence)
+        if missing_suites:
+            raise ReportError(
+                f"evidence.json references suites missing from UNIT_SUITES: {', '.join(missing_suites)}"
+            )
         _record_gate(report, report_path, evidence, "catalogue-validation",
                      [sys.executable, "scripts/validate_harness_catalogue.py", "--json"])
         build = _record_gate(report, report_path, evidence, "docker-fixture-build",
