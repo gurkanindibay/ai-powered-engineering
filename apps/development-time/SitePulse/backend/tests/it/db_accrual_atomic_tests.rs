@@ -216,7 +216,7 @@ async fn login(app: &Router, email: &str) -> String {
 
 // covers: SC-07-08-03
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn a_failure_partway_through_a_batch_writes_nothing_and_a_rerun_links_every_liability() {
     let _ = IGNORE;
     let env = Env::new("atomic").await;
@@ -331,7 +331,7 @@ async fn a_failure_partway_through_a_batch_writes_nothing_and_a_rerun_links_ever
 
 // covers: SC-07-08-01
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn another_spelling_of_an_accrued_month_creates_nothing_in_the_database() {
     let env = Env::new("spelling").await;
     let (status, body) = env.accrue("2026-10", "2026-10-15").await;
@@ -413,7 +413,7 @@ async fn another_spelling_of_an_accrued_month_creates_nothing_in_the_database() 
 
 // covers: SC-07-08-04
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn skipped_units_are_recorded_where_the_manager_can_read_them() {
     let env = Env::new("skipped").await;
     env.exec(&format!(
@@ -602,7 +602,7 @@ async fn empty_accrual_with_skipped_units_still_records_a_run() {
 
 // covers: SC-07-08-03
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn two_sites_accrue_in_a_row_each_with_its_own_period_row() {
     let env = Env::new("twosites").await;
     // The second site gets two units with a tariff of its own and an owner.
@@ -695,7 +695,7 @@ async fn two_sites_accrue_in_a_row_each_with_its_own_period_row() {
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn a_first_accrual_batch_keeps_both_debtor_shares_and_blocks_a_rerun() {
     let env = Env::new("shares").await;
     let unit = env
@@ -856,7 +856,7 @@ async fn concurrent_accruals_for_one_unit_commit_once_and_leave_no_duplicate_bal
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL and DB_PASS"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn joint_liability_owner_intervals_do_not_overlap_on_transfer_day_and_exclude_day_one_seller()
 {
     let env = Env::new("joint_overlap").await;

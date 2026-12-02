@@ -127,7 +127,7 @@ fn assert_same(memory: &FinanceBook, db: &FinanceBook) {
 }
 
 #[tokio::test]
-#[ignore = "needs PostgreSQL"]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn every_spec009_record_round_trips_through_postgresql() {
     let test_db = crate::test_db::create("finance_store").await;
     let pool = test_db.pool.clone();
