@@ -74,6 +74,7 @@ Exit code 0 when there are no findings, 1 otherwise.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
 import json
 import re
 import sys
@@ -171,7 +172,7 @@ FLATTEN_FIELD_RE = re.compile(
 )
 
 
-def _iter_struct_bodies(text: str):
+def _iter_struct_bodies(text: str) -> Iterator[tuple[str, str]]:
     """Yields `(name, inner_body)` for brace-delimited structs, supporting nested generics, `where` clauses, and nested scopes."""
     for m in STRUCT_HEAD_RE.finditer(text):
         i, angle_depth = m.end(), 0
@@ -179,10 +180,10 @@ def _iter_struct_bodies(text: str):
             ch = text[i]
             if ch == "<":
                 angle_depth += 1
-            elif ch == ">":
+            elif ch == ">" and (i == 0 or text[i - 1] != "-"):
                 angle_depth = max(0, angle_depth - 1)
             elif angle_depth == 0:
-                if ch == ";" or (ch == "(" and "where" not in text[m.end() : i]):
+                if ch == ";" or (ch == "(" and not re.search(r"\bwhere\b", text[m.end() : i])):
                     break
                 if ch == "{":
                     body = _body(text, i)
@@ -270,7 +271,8 @@ def lint_handlers(backend: Path, findings: list[Finding]) -> None:
         code = _strip_test_modules(f.read_text(encoding="utf-8"))
         for m in re.finditer(r"pub async fn (\w+)\s*\(", code):
             sig = _signature(code, m.end() - 1)
-            inputs = re.findall(r"(?:Query|Json)\s*<\s*(?:[\w:]*::)?(\w+)(?:\s*<[^<>]*>)?\s*>", sig)
+            # Captures the outer DTO identifier across arbitrarily nested generics (e.g. `Json<Outer<Inner<T>>>`).
+            inputs = re.findall(r"(?:Query|Json)\s*<\s*(?:[\w:]*::)?(\w+)\b", sig)
             body = _body(code, m.end())
             if _is_scoped(sig, body):
                 continue

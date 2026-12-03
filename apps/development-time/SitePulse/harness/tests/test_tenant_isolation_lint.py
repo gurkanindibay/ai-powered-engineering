@@ -130,6 +130,21 @@ class TenantIsolationLintTests(unittest.TestCase):
         rules = _run(tenant_lint, {"src/models/mod.rs": models, "src/handlers/mod.rs": handlers})
         self.assertEqual(rules, ["unscoped-unit-input"] * 4)
 
+    def test_arrow_generic_bounds_where_word_boundary_and_nested_handler_generics(self):
+        models = (
+            MODELS
+            + "pub struct ArrowBound<F: Fn() -> u8, G: Fn(u8)> {\n    pub unit_id: String,\n    f: F,\n    g: G,\n}\n"
+            + "pub struct SomewhereTuple<T: Somewhere>(String);\n"
+            + "pub struct DeepGenericUnit<A, B> {\n    pub unit_id: String,\n    a: A,\n    b: B,\n}\n"
+        )
+        handlers = (
+            "pub async fn leak_arrow(Json(b): Json<ArrowBound<fn() -> u8, fn(u8)>>) -> X {}\n"
+            "pub async fn leak_deep(Json(b): Json<DeepGenericUnit<Option<String>, Vec<u8>>>) -> X {}\n"
+            "pub async fn ok_tuple(Json(b): Json<SomewhereTuple<String>>) -> X {}\n"
+        )
+        rules = _run(tenant_lint, {"src/models/mod.rs": models, "src/handlers/mod.rs": handlers})
+        self.assertEqual(rules, ["unscoped-unit-input", "unscoped-unit-input"])
+
     def test_object_path_needs_a_scope_unless_the_middleware_owns_it(self):
         rules = _run(tenant_lint, {
             "src/models/mod.rs": MODELS,
