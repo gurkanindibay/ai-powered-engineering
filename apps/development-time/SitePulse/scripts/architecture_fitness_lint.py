@@ -94,10 +94,12 @@ def _strip_rust_test_mod(source: str) -> str:
 
 
 def _scan_rust_code_and_strings(source: str) -> tuple[str, list[str]]:
-    """Strip Rust comments & string contents while preserving line numbers, and collect string literals.
+    """Strip Rust comments & string/char contents while preserving line numbers, and collect string literals.
 
-    Handles `//` line comments, nested `/* ... */` block comments, standard `"..."` / `b"..."`
-    strings with escapes, and raw strings `r"..."`, `r#"..."#`, `br#"..."#`.
+    Handles `//` line comments, nested `/* ... */` block comments, char/byte-char literals
+    (`'"'`, `b'"'`, `'\\''`, `'\\\\'`, `'\\u{..}'`, `'x'`) without confusing lifetimes (`'a`),
+    standard `"..."` / `b"..."` strings with escapes, and raw strings `r"..."`, `r#"..."#`,
+    `br#"..."#`. Paths inside `macro_rules!` bodies remain code and are scanned normally.
     """
     code_chars: list[str] = []
     strings: list[str] = []
@@ -132,6 +134,38 @@ def _scan_rust_code_and_strings(source: str) -> tuple[str, list[str]]:
                     code_chars.append("\n" if source[i] == "\n" else " ")
                     i += 1
             continue
+
+        # Char or byte-char literal: 'x', '"', '\'', '\\', '\x22', '\u{0022}', b'"'
+        # Must precede '"' handling so `'"'` does not open a string literal; lifetimes like `'a`
+        # fall through untouched.
+        char_quote = -1
+        if ch == "'":
+            char_quote = i
+        elif (
+            ch == "b"
+            and i + 1 < n
+            and source[i + 1] == "'"
+            and (i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_"))
+        ):
+            char_quote = i + 1
+
+        if char_quote != -1 and char_quote + 2 < n:
+            nxt = source[char_quote + 1]
+            if nxt == "\\":
+                # Escaped char literal: scan to closing '\'' on the same line.
+                j = char_quote + 2
+                if j < n and source[j] != "\n":
+                    j += 1  # consume escaped char (e.g. '\'' or '\\' or 'u')
+                while j < n and source[j] not in ("'", "\n"):
+                    j += 1
+                if j < n and source[j] == "'":
+                    code_chars.extend(" " * (j + 1 - i))
+                    i = j + 1
+                    continue
+            elif nxt not in ("'", "\n") and source[char_quote + 2] == "'":
+                code_chars.extend(" " * (char_quote + 3 - i))
+                i = char_quote + 3
+                continue
 
         # Raw string literal: r"...", r#"..."#, br"...", br#"..."#
         raw_start = -1
@@ -239,6 +273,7 @@ def _extract_rust_crate_imports(code: str) -> list[tuple[int, str]]:
                 item_start = i + 1
             i += 1
 
+    # Keep deterministic ordering across runs (line number, then module name).
     results.sort(key=lambda item: (item[0], item[1]))
     return results
 

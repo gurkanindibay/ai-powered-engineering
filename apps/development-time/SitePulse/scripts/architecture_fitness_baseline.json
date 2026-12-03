@@ -4,7 +4,7 @@
   "be-module-cycles": 19,
   "be-oversized-files": 26,
   "be-reverse-layer-import": 26,
-  "be-service-raw-sql": 219,
+  "be-service-raw-sql": 223,
   "fe-dashboard-controller-dependents": 44,
   "fe-dashboard-controller-loc": 6678,
   "fe-oversized-files": 11,

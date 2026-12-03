@@ -127,6 +127,40 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             self.assertEqual(len(domain_findings), 1)
             self.assertIn("crate::db", domain_findings[0]["message"])
 
+    def test_rust_char_and_byte_char_quote_literals_do_not_flip_lexer_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                "backend/src/domain/char_quotes.rs",
+                (
+                    "pub fn escape<'a>(s: &'a str) -> String {\n"
+                    "    let _q = '\"';\n"
+                    "    let _bq = b'\"';\n"
+                    "    let _sq = '\\'';\n"
+                    "    let _bs = '\\\\';\n"
+                    "    let _u = '\\u{0022}';\n"
+                    "    crate::db::leak(s)\n"
+                    "}\n"
+                ),
+            )
+            _write(
+                root,
+                "backend/src/services/csv_sql.rs",
+                (
+                    "pub fn clean<'a>(s: &'a str) -> &'static str {\n"
+                    '    let _ = s.replace(\'"\', "&quot;");\n'
+                    '    "SELECT x FROM y"\n'
+                    "}\n"
+                ),
+            )
+            report = afl.run_fitness_check(root, None)
+            self.assertFalse(report["passed"])
+            domain_findings = [f for f in report["hard_findings"] if f["rule"] == "be-domain-purity"]
+            self.assertEqual(len(domain_findings), 1)
+            self.assertIn("crate::db", domain_findings[0]["message"])
+            self.assertEqual(report["counts"]["be-service-raw-sql"], 1)
+
     def test_frontend_design_system_domain_and_http_violations_fail(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
