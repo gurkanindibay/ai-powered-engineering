@@ -186,6 +186,25 @@ class BackendRules(unittest.TestCase):
         self.assertIsNone(security_lint._rust_string_end('xr"text"', 1))
         self.assertEqual(security_lint._rust_string_end('xr"text"', 2), len('xr"text"'))
 
+    def test_rust_scanner_preserves_lifetimes_and_checks_all_literal_prefixes(self):
+        lifetime_source = "fn f<'a>(x: &'a str) { 'outer: loop { registered_routes(x); } }"
+        for literal_prefix in ("'a", "'outer"):
+            start = lifetime_source.index(literal_prefix)
+            self.assertIsNone(security_lint._rust_char_end(lifetime_source, start))
+        self.assertEqual(
+            security_lint._rust_call_arguments(lifetime_source, "registered_routes"),
+            ["x"],
+        )
+
+        for source in ('xb"text"', 'xc"text"'):
+            with self.subTest(source=source):
+                self.assertIsNone(security_lint._rust_string_end(source, 1))
+        self.assertIsNone(security_lint._rust_char_end("xb'k'", 1))
+
+        for source in ('b"byte"', 'c"text"', 'cr#"raw"#'):
+            with self.subTest(source=source):
+                self.assertEqual(security_lint._rust_string_end(source, 0), len(source))
+
     def test_missing_route_registry_or_settings_source_fails_closed(self):
         self.assertEqual(
             _rules(_lint({"backend/src/state.rs": STATE_RS})),
