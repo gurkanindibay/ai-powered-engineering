@@ -1356,7 +1356,7 @@ class DashboardController extends ChangeNotifier {
     if (isTestMode || canManageHousehold) fetchHouseholdMembers(effectiveUnitId);
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
-      final response = await ApiClient.get(url).timeout(const Duration(seconds: 2));
+      final response = await ApiClient.get(url).timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
 
@@ -1456,7 +1456,7 @@ class DashboardController extends ChangeNotifier {
     }
     try {
       final url = Uri.parse('${ApiClient.baseUrl}/api/v1/bank/statements/reconciliation-queue?site_id=$effectiveSiteId');
-      final response = await ApiClient.get(url).timeout(const Duration(seconds: 2));
+      final response = await ApiClient.get(url).timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
         final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>?;
         if (list != null) {

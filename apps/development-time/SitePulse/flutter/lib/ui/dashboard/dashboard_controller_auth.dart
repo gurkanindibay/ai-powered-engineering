@@ -81,7 +81,7 @@ extension DashboardControllerAuth on DashboardController {
     }
   }
 
-  void attachActiveUnitForUser({required String email, String? siteId, String? unitId}) {
+  void attachActiveUnitForUser({required String email, String? siteId, String? unitId, bool fetchDashboard = true}) {
     _activeUnit = ApartmentUnit.empty;
     // 1. If unitId is explicitly provided
     if (unitId != null && unitId.isNotEmpty) {
@@ -103,7 +103,7 @@ extension DashboardControllerAuth on DashboardController {
           virtualIban: ho.virtualIban,
           advancePayment: Decimal.zero,
         );
-        fetchResidentDashboard(_activeUnit.id);
+        if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
         return;
       }
       final flat = _flatsList.cast<FlatPaymentStatus?>().firstWhere(
@@ -124,7 +124,7 @@ extension DashboardControllerAuth on DashboardController {
           virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
           advancePayment: Decimal.zero,
         );
-        fetchResidentDashboard(_activeUnit.id);
+        if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
         return;
       }
       _activeUnit = ApartmentUnit(
@@ -140,7 +140,7 @@ extension DashboardControllerAuth on DashboardController {
         virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
         advancePayment: Decimal.zero,
       );
-      fetchResidentDashboard(_activeUnit.id);
+      if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
       return;
     }
 
@@ -163,7 +163,7 @@ extension DashboardControllerAuth on DashboardController {
         virtualIban: ho.virtualIban,
         advancePayment: Decimal.zero,
       );
-      fetchResidentDashboard(_activeUnit.id);
+      if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
       return;
     }
 
@@ -182,7 +182,7 @@ extension DashboardControllerAuth on DashboardController {
         virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
         advancePayment: Decimal.zero,
       );
-      fetchResidentDashboard(_activeUnit.id);
+      if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
       return;
     }
 
@@ -206,7 +206,7 @@ extension DashboardControllerAuth on DashboardController {
           virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
           advancePayment: Decimal.zero,
         );
-        fetchResidentDashboard(_activeUnit.id);
+        if (fetchDashboard) fetchResidentDashboard(_activeUnit.id);
         return;
       }
     }
@@ -518,20 +518,11 @@ extension DashboardControllerAuth on DashboardController {
             adminPath: adminPath,
             successMessagePrefix: 'Şifre ile başarıyla giriş yapıldı',
           );
-        } else if (response.statusCode == 400 ||
-            response.statusCode == 401 ||
-            response.statusCode == 403 ||
-            response.statusCode == 503) {
+        } else if (const [400, 401, 403, 503].contains(response.statusCode)) {
           final errorBody = utf8.decode(response.bodyBytes);
-          if (errorBody.contains('Invalid email or password') ||
-              errorBody.contains('kullanıcı adı veya şifre hatalı')) {
-            _authMessage = 'Hatalı e-posta veya şifre. Lütfen girdiğiniz bilgileri kontrol edin.';
-          } else {
-            _authMessage = extractErrorMessage(
-              response,
-              fallback: 'E-posta veya şifre hatalı.',
-            );
-          }
+          _authMessage = errorBody.contains('Invalid email or password') || errorBody.contains('kullanıcı adı veya şifre hatalı')
+              ? 'Hatalı e-posta veya şifre. Lütfen girdiğiniz bilgileri kontrol edin.'
+              : extractErrorMessage(response, fallback: 'E-posta veya şifre hatalı.');
           notify();
           return false;
         } else {
@@ -1040,7 +1031,8 @@ extension DashboardControllerAuth on DashboardController {
       case UserRole.homeOwner:
       case UserRole.homeResident:
       case UserRole.auditor:
-        attachActiveUnitForUser(email: email, siteId: siteId, unitId: unitId);
+        attachActiveUnitForUser(email: email, siteId: siteId, unitId: unitId, fetchDashboard: false);
+        if (_activeUnit.id.isNotEmpty) await fetchResidentDashboard(_activeUnit.id);
     }
   }
 
