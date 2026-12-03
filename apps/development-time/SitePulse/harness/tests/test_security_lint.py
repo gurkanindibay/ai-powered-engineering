@@ -25,6 +25,19 @@ routes! {
     get "/health" => handlers::health_check, Public;
     get "/api/v1/things" => handlers::things, Require(SiteManage);
 }
+macro_rules! routes {
+    ($( $method:ident $path:literal => $handler:path, $policy:expr; )*) => {
+        fn registered_routes(dev_routes: bool) -> Router<AppState> {
+            $(if !matches!($policy, Development | DevPublic) || dev_routes {
+                app = app.route($path, $method($handler));
+            })*
+        }
+    }
+}
+pub fn build_router(state: AppState) {
+    let dev_routes_enabled = state.settings.dev_routes_enabled && !state.settings.production;
+    let routes = registered_routes(dev_routes_enabled);
+}
 """
 STATE_RS = '''
 fn development_routes_enabled(production: bool, configured: Option<&str>) -> bool {
@@ -123,6 +136,16 @@ class BackendRules(unittest.TestCase):
             _rules(_lint({"backend/src/app.rs": APP_RS, "backend/src/state.rs": unguarded})),
             ["dev-route-guard"],
         )
+
+    def test_dev_route_registration_uses_production_constrained_settings_flag(self):
+        self.assertEqual(_lint({"backend/src/app.rs": APP_RS})["status"], "PASS")
+        bypassed_setting = APP_RS.replace(
+            "state.settings.dev_routes_enabled && !state.settings.production",
+            "true",
+        )
+        self.assertEqual(_rules(_lint({"backend/src/app.rs": bypassed_setting})), ["dev-route-guard"])
+        bypassed_registration = APP_RS.replace("|| dev_routes", "")
+        self.assertEqual(_rules(_lint({"backend/src/app.rs": bypassed_registration})), ["dev-route-guard"])
 
     def test_missing_route_registry_or_settings_source_fails_closed(self):
         self.assertEqual(
