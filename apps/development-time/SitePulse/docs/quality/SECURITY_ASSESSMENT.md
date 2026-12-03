@@ -97,7 +97,9 @@ the `Development` policy and checks the shared production-aware
 `registered_routes(dev_routes_enabled)` call wired to `state.settings.dev_routes_enabled` and
 `state.settings.production`. Direct `/api/v1/system/*` and `/api/v1/dev/*` registrations are
 rejected. Refactors that rename these identifiers or move the route macro must update the
-security-lint patterns and their focused fixtures together.
+security-lint patterns and their focused fixtures together. The lint scans literal `.route` and
+`.nest` registrations in `app.rs`; dynamic/constant paths, function aliases, and registrations in
+other modules remain review and test responsibilities.
 
 ### S4. Login throttling (Medium)
 
