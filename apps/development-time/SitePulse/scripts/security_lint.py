@@ -268,6 +268,21 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
     app_text = _read(app) or ""
     if not app.is_file():
         findings.append(Finding("dev-route-guard", rel(app), 0, "backend route registry is missing"))
+    # Keep the development route wiring aligned with app.rs; test_security_lint.py pins this contract.
+    # The policy-specific route gate must use `dev_routes`, and build_router must pass its
+    # production-constrained `state.settings.dev_routes_enabled` value into registered_routes.
+    route_registration_checks = (
+        r"fn\s+registered_routes\s*\(\s*dev_routes\s*:\s*bool\s*\)",
+        r"!matches!\s*\(\s*\$policy\s*,\s*Development\s*\|\s*DevPublic\s*\)\s*\|\|\s*dev_routes",
+        r"app\s*=\s*app\.route\s*\(\s*\$path\s*,\s*\$method\s*\(\s*\$handler\s*\)\s*\)",
+        r"let\s+dev_routes_enabled\s*=\s*state\.settings\.dev_routes_enabled\s*&&\s*!state\.settings\.production\s*;",
+        r"registered_routes\s*\(\s*dev_routes_enabled\s*\)",
+    )
+    if app.is_file() and any(not re.search(pattern, app_text) for pattern in route_registration_checks):
+        findings.append(Finding(
+            "dev-route-guard", rel(app), 0,
+            "development route registration must use the production-constrained settings flag",
+        ))
     reviewed = set(public_routes)
     for number, line in enumerate(app_text.splitlines(), 1):
         match = ROUTE_RE.match(line)
