@@ -162,14 +162,33 @@ def _signature(code: str, open_paren: int) -> str:
     return code[open_paren + 1 :]
 
 
-STRUCT_DECL_RE = re.compile(
-    r"(?:pub(?:\s*\([^)]*\))?\s+)?struct\s+(\w+)(?:<[^>]*>)?\s*\{(.*?)\n\}",
-    re.S,
+STRUCT_HEAD_RE = re.compile(
+    r"(?m)^[ \t]*(?:pub(?:\s*\([^)]*\))?\s+)?struct\s+(\w+)\b"
 )
 FLATTEN_FIELD_RE = re.compile(
     r"#\[serde\([^]]*\bflatten\b[^]]*\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?\w+\s*:\s*([^\n,;]+)",
     re.S,
 )
+
+
+def _iter_struct_bodies(text: str):
+    """Yields `(name, inner_body)` for brace-delimited structs, supporting nested generics, `where` clauses, and nested scopes."""
+    for m in STRUCT_HEAD_RE.finditer(text):
+        i, angle_depth = m.end(), 0
+        while i < len(text):
+            ch = text[i]
+            if ch == "<":
+                angle_depth += 1
+            elif ch == ">":
+                angle_depth = max(0, angle_depth - 1)
+            elif angle_depth == 0:
+                if ch == ";" or (ch == "(" and "where" not in text[m.end() : i]):
+                    break
+                if ch == "{":
+                    body = _body(text, i)
+                    yield m.group(1), body[1:-1] if body.endswith("}") else body[1:]
+                    break
+            i += 1
 
 
 def field_bearing_types(src: Path, field_name: str) -> set[str]:
@@ -180,8 +199,7 @@ def field_bearing_types(src: Path, field_name: str) -> set[str]:
     )
     for f in src.rglob("*.rs"):
         text = _strip_comments(_strip_test_modules(f.read_text(encoding="utf-8")))
-        for m in STRUCT_DECL_RE.finditer(text):
-            name, body = m.group(1), m.group(2)
+        for name, body in _iter_struct_bodies(text):
             if field_re.search(body):
                 direct.add(name)
             for fm in FLATTEN_FIELD_RE.finditer(body):
@@ -252,7 +270,7 @@ def lint_handlers(backend: Path, findings: list[Finding]) -> None:
         code = _strip_test_modules(f.read_text(encoding="utf-8"))
         for m in re.finditer(r"pub async fn (\w+)\s*\(", code):
             sig = _signature(code, m.end() - 1)
-            inputs = re.findall(r"(?:Query|Json)\s*<\s*(?:[\w:]*::)?(\w+)\s*>", sig)
+            inputs = re.findall(r"(?:Query|Json)\s*<\s*(?:[\w:]*::)?(\w+)(?:\s*<[^<>]*>)?\s*>", sig)
             body = _body(code, m.end())
             if _is_scoped(sig, body):
                 continue
