@@ -278,6 +278,21 @@ The full catalogue and the promotion procedure are in the [flutter-reusable-comp
 ./scripts/ux_usability_audit.py --check --baseline b.json # ratchet enforcement
 ```
 
+## 5b-3c-iii. Full-Stack Architecture Fitness Lint (`architecture_fitness_lint.py`)
+
+- **Executable Script:** [apps/development-time/SitePulse/scripts/architecture_fitness_lint.py](file:///apps/development-time/SitePulse/scripts/architecture_fitness_lint.py)
+- **Authoritative Standard:** [apps/development-time/SitePulse/docs/standards/ARCHITECTURE_STANDARDS.md](file:///apps/development-time/SitePulse/docs/standards/ARCHITECTURE_STANDARDS.md)
+- **Evaluation Report:** [apps/development-time/SitePulse/docs/architecture/FULLSTACK_ARCHITECTURE_EVALUATION_REPORT.md](file:///apps/development-time/SitePulse/docs/architecture/FULLSTACK_ARCHITECTURE_EVALUATION_REPORT.md)
+- **Companion Skills:** [sitepulse-flutter-architecture](file:///.agents/skills/sitepulse-flutter-architecture/SKILL.md), [architecture-fitness-testing](file:///.agents/skills/architecture-fitness-testing/SKILL.md), [sitepulse-rust-backend](file:///.agents/skills/sitepulse-rust-backend/SKILL.md)
+- **Purpose:** Verifies both Rust backend (`backend/src`) and Flutter frontend (`flutter/lib`) architectural boundaries. Hard rules fail on any finding (`be-domain-purity`, `be-service-no-transport`, `fe-design-system-purity`, `fe-domain-no-ui`, `fe-no-dart-import-cycles`, `fe-ui-no-raw-http`). Ratchet rules (`scripts/architecture_fitness_baseline.json`) freeze existing architectural debt (`be-handler-db-import`, `be-service-raw-sql`, `be-handler-raw-sql`, `be-reverse-layer-import`, `be-module-cycles`, `be-oversized-files`, `fe-dashboard-controller-loc`, `fe-dashboard-controller-dependents`, `fe-ui-direct-api-imports`, `fe-oversized-files`) so counts can only decrease.
+
+```bash
+python3 apps/development-time/SitePulse/scripts/architecture_fitness_lint.py
+python3 apps/development-time/SitePulse/scripts/architecture_fitness_lint.py --details
+python3 apps/development-time/SitePulse/scripts/architecture_fitness_lint.py --json
+python3 apps/development-time/SitePulse/scripts/architecture_fitness_lint.py --update-baseline
+```
+
 ## 5b-3d. Test Quality Lint (`test_quality_lint.py`)
 
 - **Executable Script:** [apps/development-time/SitePulse/scripts/test_quality_lint.py](file:///apps/development-time/SitePulse/scripts/test_quality_lint.py) (symlinked to `scripts/test_quality_lint.py`)
