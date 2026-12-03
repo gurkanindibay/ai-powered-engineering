@@ -20,10 +20,11 @@ Hard rules (any violation fails immediately):
                             must not import `package:http/http.dart`.
 
 Ratchet rules (counts may only stay equal or decrease; `--update-baseline` records
-improvements after refactoring):
+improvements after refactoring, and any missing key in an existing baseline file
+fails the check):
 * `be-handler-db-import`              Handler files referencing `crate::db`.
-* `be-service-raw-sql`                Raw SQL statements embedded in `src/services/`.
-* `be-handler-raw-sql`                Raw SQL statements embedded in `src/handlers/`.
+* `be-service-raw-sql`                Raw SQL statements embedded in string literals in `src/services/`.
+* `be-handler-raw-sql`                Raw SQL statements embedded in string literals in `src/handlers/`.
 * `be-reverse-layer-import`           `src/db/` -> `crate::{services,state}` or
                                       `src/models/` -> `crate::{services,auth}` edges.
 * `be-module-cycles`                  Bidirectional top-level Rust module pairs.
@@ -53,16 +54,27 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASELINE = ROOT / "scripts" / "architecture_fitness_baseline.json"
 MAX_FILE_LOC = 800
 
-BE_DOMAIN_FORBIDDEN_RE = re.compile(
-    r"\b(?:axum|tokio_postgres|deadpool_postgres|reqwest)::"
-    r"|\bcrate::(?:db|handlers|services|state|auth|authorization|app|scheduler)\b"
+BE_DOMAIN_FORBIDDEN_CRATE_MODS = frozenset(
+    {"db", "handlers", "services", "state", "auth", "authorization", "app", "scheduler"}
+)
+BE_DOMAIN_FORBIDDEN_EXT_RE = re.compile(
+    r"\b(?:axum|tokio_postgres|deadpool_postgres|reqwest)(?:::|\s+as\b|\s*;)"
     r"|\bstd::env\b|\benv::var\("
 )
-BE_SERVICE_TRANSPORT_RE = re.compile(r"\bcrate::handlers\b|\baxum::|\buse\s+axum\b")
-BE_CRATE_IMPORT_RE = re.compile(r"\bcrate::([a-zA-Z0-9_]+)")
-SQL_STMT_RE = re.compile(r"\b(?:SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b", re.IGNORECASE)
+BE_SERVICE_AXUM_RE = re.compile(r"\baxum(?:::|\s+as\b|\s*;)|\buse\s+axum\b")
+BE_CRATE_GROUP_RE = re.compile(r"\buse\s+crate::\{")
+BE_CRATE_FLAT_RE = re.compile(r"\bcrate::([a-zA-Z_][a-zA-Z0-9_]*)")
+RUST_CFG_TEST_MOD_RE = re.compile(
+    r"#\[cfg\(test\)\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\b"
+)
+SQL_STMT_RE = re.compile(
+    r"\b(?:SELECT\s+.+?\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b",
+    re.IGNORECASE | re.DOTALL,
+)
 DART_IMPORT_RE = re.compile(r"^\s*(?:import|export)\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
-FE_DS_FORBIDDEN_RE = re.compile(r"(?:dashboard_controller|api_client\.dart|_api\.dart|repositories/|package:http/)")
+FE_DS_FORBIDDEN_RE = re.compile(
+    r"(?:dashboard_controller|api_client\.dart|_api\.dart|repositories/|package:http/)"
+)
 FE_UI_API_IMPORT_RE = re.compile(r"(?:api_client\.dart|_api\.dart)")
 FE_RAW_HTTP_RE = re.compile(r"package:http/http\.dart")
 
@@ -75,21 +87,160 @@ class Finding:
     message: str
 
 
-def _strip_rust_tests_and_comments(source: str) -> str:
-    """Drop `#[cfg(test)]` tail and single-line comments while preserving line count."""
-    cut = source.find("#[cfg(test)]")
-    if cut >= 0:
-        source = source[:cut]
-    lines = []
-    for line in source.splitlines():
-        idx = line.find("//")
-        lines.append(line[:idx] if idx >= 0 else line)
-    return "\n".join(lines)
+def _strip_rust_test_mod(source: str) -> str:
+    """Drop trailing `#[cfg(test)] mod ...` block without hiding code after mid-file test helpers."""
+    m = RUST_CFG_TEST_MOD_RE.search(source)
+    return source[: m.start()] if m else source
 
 
-def _strip_rust_tests_only(source: str) -> str:
-    cut = source.find("#[cfg(test)]")
-    return source[:cut] if cut >= 0 else source
+def _scan_rust_code_and_strings(source: str) -> tuple[str, list[str]]:
+    """Strip Rust comments & string contents while preserving line numbers, and collect string literals.
+
+    Handles `//` line comments, nested `/* ... */` block comments, standard `"..."` / `b"..."`
+    strings with escapes, and raw strings `r"..."`, `r#"..."#`, `br#"..."#`.
+    """
+    code_chars: list[str] = []
+    strings: list[str] = []
+    n = len(source)
+    i = 0
+
+    while i < n:
+        ch = source[i]
+
+        # Line comment //
+        if ch == "/" and i + 1 < n and source[i + 1] == "/":
+            while i < n and source[i] != "\n":
+                code_chars.append(" ")
+                i += 1
+            continue
+
+        # Nested block comment /* ... */
+        if ch == "/" and i + 1 < n and source[i + 1] == "*":
+            depth = 1
+            code_chars.extend((" ", " "))
+            i += 2
+            while i < n and depth > 0:
+                if source[i] == "/" and i + 1 < n and source[i + 1] == "*":
+                    depth += 1
+                    code_chars.extend((" ", " "))
+                    i += 2
+                elif source[i] == "*" and i + 1 < n and source[i + 1] == "/":
+                    depth -= 1
+                    code_chars.extend((" ", " "))
+                    i += 2
+                else:
+                    code_chars.append("\n" if source[i] == "\n" else " ")
+                    i += 1
+            continue
+
+        # Raw string literal: r"...", r#"..."#, br"...", br#"..."#
+        raw_start = -1
+        if ch == "r" and (i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_")):
+            raw_start = i + 1
+        elif (
+            ch == "b"
+            and i + 1 < n
+            and source[i + 1] == "r"
+            and (i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_"))
+        ):
+            raw_start = i + 2
+
+        if raw_start != -1:
+            j = raw_start
+            while j < n and source[j] == "#":
+                j += 1
+            if j < n and source[j] == '"':
+                hashes = j - raw_start
+                # Emit prefix + opening quote into code_chars
+                for k in range(i, j + 1):
+                    code_chars.append(source[k])
+                content_start = j + 1
+                i = content_start
+                closing = '"' + ("#" * hashes)
+                end_idx = source.find(closing, i)
+                if end_idx == -1:
+                    end_idx = n
+                strings.append(source[content_start:end_idx])
+                for k in range(content_start, end_idx):
+                    code_chars.append("\n" if source[k] == "\n" else " ")
+                if end_idx < n:
+                    for k in range(end_idx, end_idx + len(closing)):
+                        code_chars.append(source[k])
+                    i = end_idx + len(closing)
+                else:
+                    i = n
+                continue
+
+        # Normal string literal "..." (including b"...")
+        if ch == '"':
+            code_chars.append('"')
+            i += 1
+            buf: list[str] = []
+            while i < n:
+                c = source[i]
+                if c == "\\" and i + 1 < n:
+                    buf.append(c)
+                    buf.append(source[i + 1])
+                    code_chars.append(" ")
+                    code_chars.append("\n" if source[i + 1] == "\n" else " ")
+                    i += 2
+                    continue
+                if c == '"':
+                    code_chars.append('"')
+                    i += 1
+                    break
+                buf.append(c)
+                code_chars.append("\n" if c == "\n" else " ")
+                i += 1
+            strings.append("".join(buf))
+            continue
+
+        code_chars.append(ch)
+        i += 1
+
+    return "".join(code_chars), strings
+
+
+def _extract_rust_crate_imports(code: str) -> list[tuple[int, str]]:
+    """Return `(lineno, top_level_module)` for both flat `crate::x` and grouped `use crate::{...}`."""
+    results: list[tuple[int, str]] = []
+
+    # 1. Flat `crate::mod_name` references
+    for m in BE_CRATE_FLAT_RE.finditer(code):
+        lineno = code.count("\n", 0, m.start()) + 1
+        results.append((lineno, m.group(1)))
+
+    # 2. Grouped `use crate::{ ... };` (including multi-line and nested braces)
+    n = len(code)
+    for m in BE_CRATE_GROUP_RE.finditer(code):
+        pos = m.end()  # index right after '{'
+        depth = 1
+        item_start = pos
+        i = pos
+        while i < n and depth > 0:
+            c = code[i]
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    segment = code[item_start:i]
+                    ident_m = re.match(r"\s*([a-zA-Z_][a-zA-Z0-9_]*)", segment)
+                    if ident_m and ident_m.group(1) != "self":
+                        lineno = code.count("\n", 0, item_start + ident_m.start(1)) + 1
+                        results.append((lineno, ident_m.group(1)))
+                    break
+            elif c == "," and depth == 1:
+                segment = code[item_start:i]
+                ident_m = re.match(r"\s*([a-zA-Z_][a-zA-Z0-9_]*)", segment)
+                if ident_m and ident_m.group(1) != "self":
+                    lineno = code.count("\n", 0, item_start + ident_m.start(1)) + 1
+                    results.append((lineno, ident_m.group(1)))
+                item_start = i + 1
+            i += 1
+
+    results.sort(key=lambda item: (item[0], item[1]))
+    return results
 
 
 def _strip_dart_line_comments(source: str) -> str:
@@ -162,8 +313,9 @@ def analyze_backend(backend_src: Path) -> tuple[list[Finding], dict[str, int], d
         rel = path.relative_to(backend_src).as_posix()
         rel_full = f"backend/src/{rel}"
         raw = path.read_text(encoding="utf-8", errors="ignore")
-        prod_raw = _strip_rust_tests_only(raw)
-        prod_code = _strip_rust_tests_and_comments(raw)
+        prod_raw = _strip_rust_test_mod(raw)
+        prod_code, prod_strings = _scan_rust_code_and_strings(prod_raw)
+        prod_lines = prod_code.splitlines()
         parts = path.relative_to(backend_src).parts
         top_mod = parts[0] if len(parts) > 1 else path.stem
 
@@ -172,50 +324,70 @@ def analyze_backend(backend_src: Path) -> tuple[list[Finding], dict[str, int], d
             oversized_files += 1
             details["be-oversized-files"].append(f"{rel_full} ({loc} LOC)")
 
-        # Hard rule: be-domain-purity
+        crate_imports = _extract_rust_crate_imports(prod_code)
+
+        # Hard rule: be-domain-purity (both external crates/env and flat/grouped crate:: imports)
         if top_mod == "domain":
-            for lineno, line in enumerate(prod_code.splitlines(), 1):
-                if BE_DOMAIN_FORBIDDEN_RE.search(line):
+            for lineno, line in enumerate(prod_lines, 1):
+                if BE_DOMAIN_FORBIDDEN_EXT_RE.search(line):
                     findings.append(
                         Finding(
                             "be-domain-purity",
                             rel_full,
                             lineno,
-                            f"Forbidden infrastructure/outer-layer dependency in domain: {line.strip()[:100]}",
+                            f"Forbidden infrastructure/env dependency in domain: {line.strip()[:100]}",
+                        )
+                    )
+            for lineno, target in crate_imports:
+                if target in BE_DOMAIN_FORBIDDEN_CRATE_MODS:
+                    findings.append(
+                        Finding(
+                            "be-domain-purity",
+                            rel_full,
+                            lineno,
+                            f"Forbidden outer-layer crate import in domain: crate::{target}",
                         )
                     )
 
-        # Hard rule: be-service-no-transport
+        # Hard rule: be-service-no-transport (axum and flat/grouped crate::handlers)
         if top_mod == "services":
-            for lineno, line in enumerate(prod_code.splitlines(), 1):
-                if BE_SERVICE_TRANSPORT_RE.search(line):
+            for lineno, line in enumerate(prod_lines, 1):
+                if BE_SERVICE_AXUM_RE.search(line):
                     findings.append(
                         Finding(
                             "be-service-no-transport",
                             rel_full,
                             lineno,
-                            f"Service layer must not depend on HTTP transport/handlers: {line.strip()[:100]}",
+                            f"Service layer must not depend on HTTP transport: {line.strip()[:100]}",
+                        )
+                    )
+            for lineno, target in crate_imports:
+                if target == "handlers":
+                    findings.append(
+                        Finding(
+                            "be-service-no-transport",
+                            rel_full,
+                            lineno,
+                            "Service layer must not depend on crate::handlers",
                         )
                     )
 
-        # Cross-module graph & ratchet metrics
-        for lineno, line in enumerate(prod_code.splitlines(), 1):
-            for m in BE_CRATE_IMPORT_RE.finditer(line):
-                target = m.group(1)
-                if target != top_mod:
-                    module_edges[top_mod].add(target)
-                if top_mod == "handlers" and target == "db":
-                    handler_db_files.add(rel_full)
-                if top_mod == "db" and target in ("services", "state"):
-                    reverse_layer_imports += 1
-                    details["be-reverse-layer-import"].append(f"{rel_full}:{lineno} -> crate::{target}")
-                if top_mod == "models" and target in ("services", "auth"):
-                    reverse_layer_imports += 1
-                    details["be-reverse-layer-import"].append(f"{rel_full}:{lineno} -> crate::{target}")
+        # Cross-module graph & ratchet metrics (flat + grouped crate:: imports)
+        for lineno, target in crate_imports:
+            if target != top_mod:
+                module_edges[top_mod].add(target)
+            if top_mod == "handlers" and target == "db":
+                handler_db_files.add(rel_full)
+            if top_mod == "db" and target in ("services", "state"):
+                reverse_layer_imports += 1
+                details["be-reverse-layer-import"].append(f"{rel_full}:{lineno} -> crate::{target}")
+            if top_mod == "models" and target in ("services", "auth"):
+                reverse_layer_imports += 1
+                details["be-reverse-layer-import"].append(f"{rel_full}:{lineno} -> crate::{target}")
 
-        # Raw SQL embedded inside services or handlers (scan prod_raw because SQL lives in string literals)
+        # Raw SQL embedded inside production string literals (multi-line safe, ignores comments)
         if top_mod in ("services", "handlers"):
-            sql_hits = len(SQL_STMT_RE.findall(prod_raw))
+            sql_hits = sum(len(SQL_STMT_RE.findall(s)) for s in prod_strings)
             if sql_hits:
                 if top_mod == "services":
                     service_raw_sql += sql_hits
@@ -305,7 +477,9 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                 )
 
             # Hard rule: fe-domain-no-ui
-            if rel.startswith("domain/") and ("/ui/" in imp or imp.startswith("../ui/") or imp.startswith("package:sitepulse/ui/")):
+            if rel.startswith("domain/") and (
+                "/ui/" in imp or imp.startswith("../ui/") or imp.startswith("package:sitepulse/ui/")
+            ):
                 findings.append(
                     Finding(
                         "fe-domain-no-ui",
@@ -379,15 +553,16 @@ def run_fitness_check(
     details = {**be_details, **fe_details}
 
     baseline: dict[str, int] = {}
-    if baseline_path and baseline_path.exists():
+    has_baseline_file = bool(baseline_path and baseline_path.exists())
+    if has_baseline_file and baseline_path is not None:
         baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
 
     ratchet_exceeded: list[dict] = []
     ratchet_improved: list[dict] = []
 
     if update_baseline and baseline_path:
-        if baseline:
-            # Only allow lowering or adding new keys, never raising existing ones.
+        if has_baseline_file:
+            # Only allow lowering existing keys or seeding new ones, never raising existing limits.
             new_baseline = dict(baseline)
             for k, v in counts.items():
                 if k not in new_baseline or v <= new_baseline[k]:
@@ -399,10 +574,13 @@ def run_fitness_check(
         if not ratchet_exceeded:
             baseline_path.write_text(json.dumps(new_baseline, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             baseline = new_baseline
-    elif baseline:
+    elif has_baseline_file:
         for k, current in sorted(counts.items()):
             limit = baseline.get(k)
             if limit is None:
+                ratchet_exceeded.append(
+                    {"metric": k, "current": current, "baseline": None, "reason": "missing_baseline_key"}
+                )
                 continue
             if current > limit:
                 ratchet_exceeded.append({"metric": k, "current": current, "baseline": limit})
@@ -453,7 +631,14 @@ def main(argv: list[str] | None = None) -> int:
         print("\nArchitecture Ratchet Metrics:")
         for metric, value in sorted(report["counts"].items()):
             base = report["baseline"].get(metric)
-            status = "NO BASELINE" if base is None else ("FAIL" if value > base else ("IMPROVED" if value < base else "OK"))
+            if base is None:
+                status = "FAIL (MISSING KEY)" if report["baseline"] else "NO BASELINE"
+            elif value > base:
+                status = "FAIL"
+            elif value < base:
+                status = "IMPROVED"
+            else:
+                status = "OK"
             base_str = f" / limit {base}" if base is not None else ""
             print(f"  {metric:36s}: {value:5d}{base_str:14s} [{status}]")
             if args.details and report["details"].get(metric):

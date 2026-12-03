@@ -48,6 +48,85 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             self.assertIn("be-domain-purity", rules)
             self.assertIn("be-service-no-transport", rules)
 
+    def test_grouped_crate_imports_caught_by_hard_rules_and_ratchets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                "backend/src/domain/grouped_bad.rs",
+                "use crate::{\n    db::pool,\n    services::dues,\n};\n",
+            )
+            _write(
+                root,
+                "backend/src/services/grouped_transport.rs",
+                "pub use crate::{handlers::dues, db::repo};\n",
+            )
+            _write(
+                root,
+                "backend/src/db/grouped_reverse.rs",
+                (
+                    "use crate::{\n"
+                    "    db::{base::require_id, tenant_guard::tx_bind_tenant},\n"
+                    "    services::finance_common::{conflict, Caller},\n"
+                    "    state::AppState,\n"
+                    "};\n"
+                ),
+            )
+            report = afl.run_fitness_check(root, None)
+            self.assertFalse(report["passed"])
+            domain_findings = [f for f in report["hard_findings"] if f["rule"] == "be-domain-purity"]
+            self.assertEqual(len(domain_findings), 2)
+            transport_findings = [f for f in report["hard_findings"] if f["rule"] == "be-service-no-transport"]
+            self.assertEqual(len(transport_findings), 1)
+            self.assertEqual(report["counts"]["be-reverse-layer-import"], 2)
+            # db <-> services cycle captured through grouped imports on both sides
+            self.assertEqual(report["counts"]["be-module-cycles"], 1)
+
+    def test_multiline_sql_in_raw_strings_counted_and_comments_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                "backend/src/services/sql_svc.rs",
+                (
+                    "// Note: we update ledger set status in a comment, not SQL.\n"
+                    "pub fn q() -> &'static str {\n"
+                    "    r#\"\n"
+                    "    SELECT id,\n"
+                    "           amount\n"
+                    "      FROM dues\n"
+                    "     WHERE site_id = $1\n"
+                    "    \"#\n"
+                    "}\n"
+                ),
+            )
+            report = afl.run_fitness_check(root, None)
+            self.assertEqual(report["counts"]["be-service-raw-sql"], 1)
+
+    def test_midfile_cfg_test_helper_and_url_string_do_not_hide_prod_violations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                "backend/src/domain/tricky.rs",
+                (
+                    "#[cfg(test)]\n"
+                    "fn test_only_helper() {}\n\n"
+                    "pub fn prod_after_helper() {\n"
+                    '    let _u = "https://example.com"; let _x = crate::db::leak();\n'
+                    "}\n\n"
+                    "#[cfg(test)]\n"
+                    "mod tests {\n"
+                    "    use crate::services::ok_in_test_mod;\n"
+                    "}\n"
+                ),
+            )
+            report = afl.run_fitness_check(root, None)
+            self.assertFalse(report["passed"])
+            domain_findings = [f for f in report["hard_findings"] if f["rule"] == "be-domain-purity"]
+            self.assertEqual(len(domain_findings), 1)
+            self.assertIn("crate::db", domain_findings[0]["message"])
+
     def test_frontend_design_system_domain_and_http_violations_fail(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -83,7 +162,7 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             rules = {f["rule"] for f in report["hard_findings"]}
             self.assertIn("fe-no-dart-import-cycles", rules)
 
-    def test_ratchet_enforces_no_increase_and_allows_lowering(self) -> None:
+    def test_ratchet_enforces_no_increase_allows_lowering_and_rejects_missing_key(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             baseline = root / "baseline.json"
@@ -112,6 +191,15 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             r4 = afl.run_fitness_check(root, baseline, update_baseline=True)
             self.assertTrue(r4["passed"])
             self.assertEqual(json.loads(baseline.read_text())["be-handler-db-import"], 0)
+
+            # Missing key in an existing baseline file must fail loudly
+            partial = json.loads(baseline.read_text())
+            partial.pop("be-handler-db-import")
+            baseline.write_text(json.dumps(partial), encoding="utf-8")
+            r5 = afl.run_fitness_check(root, baseline)
+            self.assertFalse(r5["passed"])
+            self.assertEqual(r5["ratchet_exceeded"][0]["metric"], "be-handler-db-import")
+            self.assertEqual(r5["ratchet_exceeded"][0]["reason"], "missing_baseline_key")
 
 
 if __name__ == "__main__":

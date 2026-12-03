@@ -19,7 +19,7 @@ The project exhibits a striking **architectural duality**:
   - Global lock-across-await (`lock_scope_lint.py`), tenant isolation / RLS (`tenant_isolation_lint.py`), and discarded DB writes (`memory_persistence_lint.py`) all report **0 violations**.
   - Frontend `lib/ui/design_system/` (16 files, 1,242 LOC) has **0 controller or API imports**, **0 Dart file-level import cycles**, and **0 `flutter_reuse_inventory.py --check` findings**.
 - **Where structural boundaries were never enforced mechanically, severe architectural erosion accumulated.**
-  - **Backend:** The single-crate layout allows **15 bidirectional top-level module cycles** (`db <-> services`, `models <-> services`, `db <-> state`, `services <-> state`, `auth <-> db`, etc.), **204 raw SQL statements embedded in 17 service files**, **9 handler files calling `crate::db` directly** (plus 19 raw SQL statements in handlers), **200 dual-state `pool-branch` sites** tied to the eager in-memory `AppStateInner` cache, **26 files > 800 LOC**, and request-body JSON rewriting inside `auth.rs` middleware.
+  - **Backend:** The single-crate layout allows **19 bidirectional top-level module cycles** (`db <-> services`, `models <-> services`, `db <-> state`, `services <-> state`, `auth <-> db`, `authorization <-> db`, etc.), **219 raw SQL statements embedded in 16 service files**, **9 handler files calling `crate::db` directly** (plus 19 raw SQL statements in handlers), **200 dual-state `pool-branch` sites** tied to the eager in-memory `AppStateInner` cache, **26 files > 800 LOC**, and request-body JSON rewriting inside `auth.rs` middleware.
   - **Frontend:** There is **no `lib/data/` layer** — HTTP clients live inside `lib/domain/services/`, `ApiClient` is a **static global mutable singleton** blocking dependency injection and parallel test isolation, **`DashboardController` has grown into a 6,678-LOC God Object** (~145 methods, ~303 fields across 6 `part` files) referenced directly by **44 UI files**, **`main.dart` wraps `MaterialApp.router` in a `ListenableBuilder` on `DashboardController`** (amplifying every minor state change into an app-root rebuild), **21 non-controller UI files bypass controllers/repositories to import `*_api.dart` directly** (71 direct API calls), and `lib/ui/components/` conflates reusable primitives with 15,096 LOC of feature screens.
 
 ### Architectural Scorecard
@@ -27,7 +27,7 @@ The project exhibits a striking **architectural duality**:
 | Dimension | Backend (Rust) | Frontend (Flutter) | Key Evidence |
 | :--- | :---: | :---: | :--- |
 | **Domain Core Purity** | **A** | **C+** | Rust `src/domain/` has 0 outer imports. Flutter `lib/domain/services/` mixes HTTP clients & browser APIs with domain logic. |
-| **Layer Separation & Direction** | **C-** | **D+** | Rust has 15 top-level module cycles, 23 reverse edges (`db`/`models` → `services`/`state`), 9 handlers → `db`. Flutter has 21 UI files calling `*Api` directly and bidirectional `ui/dashboard` ↔ `ui/components` ↔ `ui/features`. |
+| **Layer Separation & Direction** | **C-** | **D+** | Rust has 19 top-level module cycles, 26 reverse edges (`db`/`models` → `services`/`state`), 9 handlers → `db`. Flutter has 21 UI files calling `*Api` directly and bidirectional `ui/dashboard` ↔ `ui/components` ↔ `ui/features`. |
 | **State Management & Concurrency** | **C** | **D** | Rust fixed lock-across-await (0 violations) and Argon2 `spawn_blocking`, but retains single-node eager RAM state (`pool-branch`: 200). Flutter centers everything on a 6,685-LOC `DashboardController` + app-root `ListenableBuilder`. |
 | **Modularity & Cohesion** | **C-** | **C-** | 26 Rust files > 800 LOC (max 3,729 LOC); 11 Dart files > 800 LOC (max 2,338 LOC; `DashboardController` 6,678 LOC). |
 | **Design System & Reuse** | **A-** | **A-** | Shared Rust domain primitives (`apportion`, `TrIban`, `fold_turkish`, `NormalizedEmail`) and Flutter `ui/design_system/` + `Sp*` catalogue are well enforced. |
@@ -98,8 +98,8 @@ flowchart TD
     S -->|"138 refs (OK)"| D
     S -->|"392 refs (OK)"| DB
     S -->|"68 refs + 200 pool branches"| ST
-    DB -.->|"12 reverse refs (CYCLE)"| S
-    DB -.->|"7 reverse refs (CYCLE)"| ST
+    DB -.->|"13 reverse refs (CYCLE)"| S
+    DB -.->|"9 reverse refs (CYCLE)"| ST
     M -.->|"3 reverse refs (CYCLE)"| S
     M -.->|"1 reverse ref (CYCLE)"| ST
     DB -->|"28 refs (OK)"| D
@@ -119,7 +119,7 @@ Comparing against [BACKEND_ARCHITECTURE_FLAWS_REPORT.md](BACKEND_ARCHITECTURE_FL
 | **AF-06** | Advance Balance Coalescing | **FIXED** | `state.rs:149-155` splits advances by debtor (`UnitAdvance`) plus `person_advance_holds` and `pending_exit_advance_reservations`. |
 | **AF-07** | Destructive Unit Deletion | **FIXED** | Unit occupancy state machine (`domain/unit_state.rs`) and `db_occupancy_transitions_tests.rs` govern transitions without destroying physical units. |
 | **AF-08** | String/BIGINT ID Impedance | **STILL OPEN** | `db/base.rs:175` `parse_id_to_i64` still bridges string IDs in models and `BIGINT` in PostgreSQL. |
-| **AF-09** | God Modules & Layering Leakage | **IMPROVED, STILL OPEN** | `handlers/mod.rs` was split into 17 files, and `src/domain/` was extracted cleanly. Still 26 files > 800 LOC and 204 raw SQL statements inside `services/`. |
+| **AF-09** | God Modules & Layering Leakage | **IMPROVED, STILL OPEN** | `handlers/mod.rs` was split into 17 files, and `src/domain/` was extracted cleanly. Still 26 files > 800 LOC and 219 raw SQL statements inside `services/`. |
 | **AF-10** | Unbounded Queries | **PARTIALLY FIXED** | Pagination added to person directory and payment tracking (`payment_tracking_service.rs`), though several in-memory clones remain unbounded. |
 
 ### 3.3 Current Backend Structural Findings
@@ -127,8 +127,8 @@ Comparing against [BACKEND_ARCHITECTURE_FLAWS_REPORT.md](BACKEND_ARCHITECTURE_FL
 | ID | Severity | Finding | Empirical Evidence | Recommended Direction |
 | :--- | :---: | :--- | :--- | :--- |
 | **BE-ARCH-01** | **CRITICAL** | **Single-Node Dual-State Cache (`AppStateInner`)** | 200 `pool-branch` sites; `state.rs` (1,241 LOC) & `db/sync.rs` (1,237 LOC) duplicate PostgreSQL tables in RAM behind `Arc<RwLock<AppStateInner>>`. Blocks horizontal scaling and causes dual-write complexity. | Expand the `FinanceStore` persistence-port pattern (`db/finance_store.rs`) to domain repositories (`UnitRepository`, `DuesRepository`, `AuthRepository`) backed by traits; make PostgreSQL the sole read/write authority in DB mode and keep in-memory implementations strictly behind the same trait for fast unit tests. |
-| **BE-ARCH-02** | **HIGH** | **15 Top-Level Module Cycles & 23 Reverse Layer Imports** | Single Cargo crate allows `db <-> services` (12 reverse edges), `models <-> services` (3), `db <-> state` (7), `auth <-> db/models/state/authorization`, `error <-> services`. | Break reverse edges first (move shared DTOs/value types like `ActivationDelivery`, `DuplicateReason`, `same_id`, `dues_ledger::refresh` into `domain/` or `models/`), then split into a **Cargo Workspace** (`sitepulse-domain`, `sitepulse-app`, `sitepulse-db`, `sitepulse-http`) so cycles become compile-time errors. |
-| **BE-ARCH-03** | **HIGH** | **204 Raw SQL Statements Embedded in Services & 19 in Handlers** | 17 services run raw SQL directly (`site_admin_service.rs`: 68, `advance_exit_settlement_service.rs`: 22, `person_merge_service.rs`: 19, `registration_approval_service.rs`: 14, `auth_service.rs`: 13, `capital_project_service.rs`: 13). `handlers/system.rs` executes 18 SQL queries directly. | Move SQL exclusively to `src/db/*_repository.rs` behind repository methods; enforce via `be-service-raw-sql` and `be-handler-raw-sql` ratchets. |
+| **BE-ARCH-02** | **HIGH** | **19 Top-Level Module Cycles & 26 Reverse Layer Imports** | Single Cargo crate allows `db <-> services` (13 reverse edges incl. `billing_period_repository`), `models <-> services` (3), `db <-> state` (9 incl. `security_repository`, `billing_period_repository`), `auth <-> db/models/state/authorization/security`, `authorization <-> db`, `error <-> services`. | Break reverse edges first (move shared DTOs/value types like `ActivationDelivery`, `DuplicateReason`, `same_id`, `dues_ledger::refresh` into `domain/` or `models/`), then split into a **Cargo Workspace** (`sitepulse-domain`, `sitepulse-app`, `sitepulse-db`, `sitepulse-http`) so cycles become compile-time errors. |
+| **BE-ARCH-03** | **HIGH** | **219 Raw SQL Statements Embedded in Services & 19 in Handlers** | 16 services run raw SQL directly (`site_admin_service.rs`: 67, `advance_exit_settlement_service.rs`: 25, `person_merge_service.rs`: 20, `auth_service.rs`: 15, `capital_project_service.rs`: 15, `registration_approval_service.rs`: 14). `handlers/system.rs` executes 18 SQL queries directly. | Move SQL exclusively to `src/db/*_repository.rs` behind repository methods; enforce via `be-service-raw-sql` and `be-handler-raw-sql` ratchets. |
 | **BE-ARCH-04** | **HIGH** | **9 Handlers Bypass Services into `crate::db`** | `reconciliation.rs` (23 refs), `system.rs` (22), `dues.rs` (16), `dashboard.rs` (5), `payments.rs` (4), `site_admin.rs` (4), `residents.rs` (2), `accrual_schedule.rs` (1), `payments_phase2.rs` (1). | Keep handlers strictly thin: extract HTTP params + `TenantScope`/`AuthzContext`, delegate to service, map typed error to HTTP. |
 | **BE-ARCH-05** | **HIGH** | **Middleware Wire-Tampering (`auth.rs:1007-1035`)** | Every write request is buffered (`to_bytes`), JSON-parsed, mutated to inject `site_id`, and re-serialized before Axum's `Json<T>` parses it a second time. Breaks multipart/streaming and hides tenancy semantics in middleware. | Since `TenantScope` and `tenant_isolation_lint.py` now enforce explicit handler scoping across all routes, phase out body mutation in `auth.rs` and rely on `TenantScope` extractors + `AuthzContext`. |
 | **BE-ARCH-06** | **MEDIUM** | **God Modules (26 Rust Files > 800 LOC)** | `site_admin_service.rs` (3,729 LOC), `models/mod.rs` (2,906 LOC), `payment_tracking_service.rs` (2,823 LOC), `handlers/reconciliation.rs` (2,358 LOC), `models/payments_phase3.rs` (1,776 LOC). | Decompose by bounded sub-domain (e.g., split `site_admin_service` into `unit_admin_service`, `resident_admin_service`, `site_settings_service`; split `models/mod.rs` into feature model submodules). |
@@ -220,7 +220,7 @@ Check import graphs, layer boundaries, cycles, raw SQL placement, and God-object
     5. `fe-no-dart-import-cycles`: Tarjan SCC verifies **0** circular file imports across `flutter/lib/`.
     6. `fe-ui-no-raw-http`: No new UI file imports `package:http/http.dart`.
   - **Ratchet Rules (`scripts/architecture_fitness_baseline.json` — counts can only go DOWN):**
-    - Backend: `be-handler-db-import` (9), `be-service-raw-sql` (204), `be-handler-raw-sql` (19), `be-reverse-layer-import` (23), `be-module-cycles` (15), `be-oversized-files` (26).
+    - Backend: `be-handler-db-import` (9), `be-service-raw-sql` (219), `be-handler-raw-sql` (19), `be-reverse-layer-import` (26), `be-module-cycles` (19), `be-oversized-files` (26).
     - Frontend: `fe-dashboard-controller-loc` (6,678), `fe-dashboard-controller-dependents` (44), `fe-ui-direct-api-imports` (21), `fe-oversized-files` (11).
 - **Wiring into CI:** Add `"architecture-fitness-lint"` to `GATES`, `ORDER`, and `GATE_GROUPS["lint"]` in `scripts/run_tests.py` (and `harness/loop/verification_gates.py`).
 
@@ -275,7 +275,7 @@ Static checks verify *structure*; runtime tests verify *architectural properties
   3. Extract the first two independent feature controllers out of `DashboardController` (`CapitalProjectsController` and `ReconciliationController`) and migrate their views out of `ui/components/` into `ui/features/`.
   4. Split `dues_models.dart` (2,338 LOC) into cohesive domain model files (`FE-ARCH-06`).
 - **Backend:**
-  1. Break the 3 `models -> services/auth` reverse imports and 12 `db -> services` reverse imports (pure refactoring: move shared value types/helpers into `domain/`).
+  1. Break the 4 `models -> services/auth` reverse imports and 22 `db -> services/state` reverse imports (pure refactoring: move shared value types/helpers into `domain/`).
   2. Eliminate the 19 raw SQL queries in `handlers/` (`system.rs`, `dashboard.rs`) and move the 9 `handler -> crate::db` bypasses behind services.
   3. Replace middleware JSON body mutation (`auth.rs:1007-1035`) with pure `TenantScope` / `AuthzContext` extraction.
 

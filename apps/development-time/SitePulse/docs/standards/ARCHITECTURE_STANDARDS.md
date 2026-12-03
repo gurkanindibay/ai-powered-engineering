@@ -114,6 +114,7 @@ flutter/lib/
 5. **Freeze & Decompose `DashboardController` (`fe-dashboard-controller-loc`, `fe-dashboard-controller-dependents` — Ratcheted):**
    - Do **not** add new fields, methods, `part` files, or new UI dependents to `DashboardController`.
    - New features must create a dedicated scoped `ChangeNotifier` ViewModel with constructor-injected repositories (following the `PersonRepository` pattern).
+   - **Bug-fix workflow:** If fixing a bug in `dashboard_controller*.dart` would add lines and exceed `fe-dashboard-controller-loc`, extract the touched method or sub-domain slice into a dedicated feature helper/ViewModel file instead of raising the baseline.
 6. **Scoped Rebuilds & Router Hygiene:**
    - Never bind `MaterialApp.router` directly to a multi-domain `ChangeNotifier`. Theme state belongs in an isolated `ValueNotifier<ThemeMode>`.
    - `AppRouterDelegate` must only call `notifyListeners()` when routing-relevant state (auth status, password-change gate, role, active tab, or deep-link overlay) actually changes.
