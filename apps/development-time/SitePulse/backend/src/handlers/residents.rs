@@ -37,13 +37,10 @@ pub async fn generate_unit_invite_link(
 pub async fn register_home_resident(
     State(state): State<AppState>,
     Json(payload): Json<RegisterHomeResidentRequest>,
-) -> Result<(StatusCode, Json<HomeResidentResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<HomeResidentResponse>), AppError> {
     let service = HomeResidentInvitationService::new(state);
-    service
-        .register_home_resident(payload)
-        .await
-        .map(|res| (StatusCode::CREATED, Json(res)))
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+    let res = service.register_home_resident(payload).await?;
+    Ok((StatusCode::CREATED, Json(res)))
 }
 
 pub async fn get_unit_members(

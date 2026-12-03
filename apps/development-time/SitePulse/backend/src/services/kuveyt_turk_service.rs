@@ -1,6 +1,15 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+/// Errors produced while probing or configuring Kuveyt Türk sandbox integration.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum KuveytTurkError {
+    #[error("Failed to build HTTP client: {0}")]
+    ClientBuild(String),
+    #[error("Network probe failed reaching {url}: {reason}")]
+    NetworkProbe { url: String, reason: String },
+}
+
 /// Kuveyt Türk API Market Sandbox Integration Service
 #[derive(Debug, Clone)]
 pub struct KuveytTurkSandboxService {
@@ -104,7 +113,7 @@ impl KuveytTurkSandboxService {
         &self,
         client_id: &str,
         client_secret: &str,
-    ) -> Result<KuveytTurkProbeResult, String> {
+    ) -> Result<KuveytTurkProbeResult, KuveytTurkError> {
         let token_url = format!(
             "{}/connect/token",
             self.identity_base_url.trim_end_matches('/')
@@ -120,14 +129,17 @@ impl KuveytTurkSandboxService {
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
             .build()
-            .map_err(|e| format!("Failed to build HTTP client: {}", e))?;
+            .map_err(|e| KuveytTurkError::ClientBuild(e.to_string()))?;
 
         let res = client
             .post(&token_url)
             .form(&params)
             .send()
             .await
-            .map_err(|e| format!("Network probe failed reaching {}: {}", token_url, e))?;
+            .map_err(|e| KuveytTurkError::NetworkProbe {
+                url: token_url,
+                reason: e.to_string(),
+            })?;
 
         let status = res.status().as_u16();
         let body = res

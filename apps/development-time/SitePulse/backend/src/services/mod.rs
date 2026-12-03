@@ -66,11 +66,11 @@ pub use kuveyt_turk_service::{
 #[allow(unused_imports)]
 pub use mt940_engine::Mt940Engine;
 pub use operating_budget_service::OperatingBudgetService;
-pub use payment_tracking_service::PaymentTrackingService;
+pub use payment_tracking_service::{PaymentError, PaymentTrackingService};
 pub use reconciliation_service::ReconciliationService;
 pub use registration_approval_service::RegistrationApprovalService;
 pub use saas_tenant_service::{to_slug, SaasTenantService};
-pub use site_admin_service::SiteAdminService;
+pub use site_admin_service::{SiteAdminError, SiteAdminService};
 pub use site_bank_account_service::SiteBankAccountService;
 pub use virtual_iban_service::VirtualIbanService;
 

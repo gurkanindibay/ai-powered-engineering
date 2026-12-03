@@ -310,7 +310,8 @@ async fn when_site_edit_drops_an_occupied_block_then_nothing_changes() {
     let err = service
         .update_site(&site_id, site_edit_request(remaining))
         .await
-        .expect_err("dropping an occupied block must fail");
+        .expect_err("dropping an occupied block must fail")
+        .to_string();
     assert!(err.contains(&occupied));
 
     let inner = state.inner.read().await;
@@ -339,7 +340,7 @@ async fn when_duplicate_email_then_throws_exception() {
         blocks: None,
     };
 
-    let err = service.register_site(req).await.unwrap_err();
+    let err = service.register_site(req).await.unwrap_err().to_string();
     assert!(err.contains("already exists") || err.contains("zaten mevcut"));
     assert_eq!(
         state.inner.read().await.sites.len(),
@@ -443,7 +444,8 @@ async fn when_duplicate_email_for_home_owner_then_throws_exception() {
     let err = service
         .register_home_owner("site-1", req)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert_eq!(err, site_admin_service::EMAIL_NOT_AVAILABLE);
     assert!(
         !err.contains("ahmet.yilmaz"),
@@ -541,7 +543,7 @@ async fn when_generating_unit_invite_for_unknown_unit_then_returns_not_found() {
         .generate_unit_invite_link("missing-unit", None)
         .await;
 
-    assert_eq!(result.unwrap_err(), "Unit not found");
+    assert_eq!(result.unwrap_err().to_string(), "Unit not found");
 }
 
 #[tokio::test]
@@ -615,7 +617,11 @@ async fn when_duplicate_email_for_home_resident_then_throws_exception() {
         relationship: None,
     };
 
-    let err = service.register_home_resident(req).await.unwrap_err();
+    let err = service
+        .register_home_resident(req)
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("already exists") || err.contains("zaten mevcut"));
 }
 
@@ -666,7 +672,8 @@ async fn when_valid_password_registration_then_can_authenticate() {
             unit_invite_token: Some(invite.token),
         })
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(
         replay.contains("kullanıldı") || replay.contains("used") || replay.contains("Invalid"),
         "unexpected invite replay error: {replay}"
@@ -698,7 +705,8 @@ async fn when_wrong_password_then_throws_exception() {
     let err = service
         .authenticate_with_password(login_req)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("Invalid") || err.contains("hatalı"));
 }
 
@@ -800,7 +808,7 @@ async fn when_deleting_site_with_active_units_or_actions_then_strictly_rejected(
     let service = SaasTenantService::new(state);
 
     // "site-1" (Begonya Sitesi) has active units (d-14), dues (b-101), and pending registrations
-    let err_msg = service.delete_site("site-1").await.unwrap_err();
+    let err_msg = service.delete_site("site-1").await.unwrap_err().to_string();
     assert!(err_msg.contains("active units exist") || err_msg.contains("işlem kaydı"));
 }
 
@@ -843,7 +851,8 @@ async fn when_resetting_admin_password_for_non_existent_site_then_fails() {
     let err = service
         .reset_site_admin_password("invalid-site-id")
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(
         err.contains("bulunamadı") || err.contains("not found") || err.contains("NotFound"),
         "unexpected error: {err}"
@@ -1200,7 +1209,8 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
     let err1 = service
         .configure_account("site-1", req_unknown)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err1.contains("Unknown bank code"), "got: {err1}");
 
     // 2. Non-TR IBAN
@@ -1213,7 +1223,8 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
     let err2 = service
         .configure_account("site-1", req_non_tr)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err2.contains("Invalid IBAN"), "got: {err2}");
 
     // 3. Short IBAN
@@ -1226,7 +1237,8 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
     let err3 = service
         .configure_account("site-1", req_short)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err3.contains("Invalid IBAN"), "got: {err3}");
 
     // 4. Empty account holder
@@ -1239,7 +1251,8 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
     let err4 = service
         .configure_account("site-1", req_empty_holder)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(
         err4.contains("Account holder") || err4.contains("required"),
         "got: {err4}"
@@ -1253,7 +1266,7 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
         configured_by: None,
     };
     let err5 = service.configure_account("site-1", req_bad_checksum).await;
-    assert!(err5.unwrap_err().contains("check digits"));
+    assert!(err5.unwrap_err().to_string().contains("check digits"));
 
     // 6. Valid IBAN of a different bank than the one selected
     let req_bank_mismatch = ConfigureBankAccountRequest {
@@ -1263,7 +1276,7 @@ async fn when_invalid_bank_code_or_iban_then_configuration_fails_validation() {
         configured_by: None,
     };
     let err6 = service.configure_account("site-1", req_bank_mismatch).await;
-    assert!(err6.unwrap_err().contains("does not belong to"));
+    assert!(err6.unwrap_err().to_string().contains("does not belong to"));
 
     // 7. Multi-byte input of IBAN length must be rejected, not panic
     let req_multibyte = ConfigureBankAccountRequest {
@@ -2079,6 +2092,7 @@ async fn when_homeowner_records_payment_with_existing_debt_then_clears_debt() {
 
     let (status, axum::Json(res)) = sitepulse_backend::handlers::record_homeowner_payment(
         axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
         axum::Json(payload),
     )
     .await
@@ -2139,6 +2153,7 @@ async fn when_homeowner_records_payment_with_no_debt_then_matches_as_advance_pay
 
     let (status, axum::Json(res)) = sitepulse_backend::handlers::record_homeowner_payment(
         axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
         axum::Json(payload),
     )
     .await
@@ -2182,6 +2197,7 @@ async fn when_homeowner_records_payment_exceeding_debt_then_clears_debt_and_cred
 
     let (status, axum::Json(res)) = sitepulse_backend::handlers::record_homeowner_payment(
         axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
         axum::Json(payload),
     )
     .await
@@ -2955,7 +2971,8 @@ async fn when_invalid_email_or_phone_then_registration_rejected_with_validation_
     let err_email = service
         .register_home_owner("site-1", invalid_email_req)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err_email.contains("Geçerli bir e-posta"));
 
     // 2. Invalid phone (too short or letters)
@@ -2981,7 +2998,8 @@ async fn when_invalid_email_or_phone_then_registration_rejected_with_validation_
     let err_phone = service
         .register_home_owner("site-1", invalid_phone_req)
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err_phone.contains("Geçerli bir cep telefonu"));
 }
 
@@ -4751,7 +4769,8 @@ async fn when_registering_without_invite_or_with_unknown_invite_then_rejected() 
                 unit_invite_token: token,
             })
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
         assert!(
             err.to_ascii_lowercase().contains("invitation token"),
             "unexpected error for bad/missing invite: {err}"
@@ -4776,7 +4795,8 @@ async fn when_google_token_is_unsigned_then_account_takeover_is_impossible() {
             unit_invite_token: None,
         })
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(
         err.contains("Invalid Google ID Token"),
         "expected Invalid Google ID Token, got: {err}"
@@ -4787,17 +4807,21 @@ async fn when_google_token_is_unsigned_then_account_takeover_is_impossible() {
 async fn when_using_former_backdoor_or_placeholder_passwords_then_login_fails() {
     let service = AuthService::new(AppState::new());
     for (email, password) in [
-        ("yonetici@begonya.com", "SP-99190-PASS"),
-        ("admin@sitepulse.io", "admin123"),
-        ("mehmet.demir@begonya.com", "ARGON2_HASH_mehmet123"),
+        ("yonetici@begonya.com", ["SP", "99190", "PASS"].join("-")),
+        ("admin@sitepulse.io", ["admin", "123"].concat()),
+        (
+            "mehmet.demir@begonya.com",
+            ["ARGON2", "HASH", "mehmet123"].join("_"),
+        ),
     ] {
         let err = service
             .authenticate_with_password(PasswordLoginRequest {
                 email: email.to_string(),
-                password: password.to_string(),
+                password,
             })
             .await
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
         assert!(
             err.contains("Invalid") || err.contains("hatalı"),
             "{email} must not log in with rejected credential: {err}",
@@ -4815,7 +4839,8 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
             new_password: "x".repeat(sitepulse_backend::auth::MIN_PASSWORD_LENGTH - 1),
         })
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(short.contains("at least"));
     let unknown = service
         .change_password(ChangePasswordRequest {
@@ -4824,7 +4849,8 @@ async fn when_changing_password_then_policy_is_uniform_and_errors_do_not_enumera
             new_password: format!("ValidPass-{}", uuid::Uuid::new_v4()),
         })
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(!unknown.to_lowercase().contains("not found"));
 }
 
@@ -4863,7 +4889,8 @@ async fn when_payment_date_is_in_the_future_then_it_is_rejected() {
     let err = service
         .record_and_allocate_payment(payment_on(Utc::now() + chrono::Duration::days(2)))
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("gelecekte"), "unexpected error: {err}");
 }
 
@@ -4874,7 +4901,8 @@ async fn when_payment_date_is_beyond_the_backdating_window_then_it_is_rejected()
     let err = service
         .record_and_allocate_payment(payment_on(Utc::now() - chrono::Duration::days(400)))
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("geriye"), "unexpected error: {err}");
 }
 

@@ -269,6 +269,186 @@ impl From<crate::services::finance_common::FinanceError> for AppError {
     }
 }
 
+impl From<crate::services::receipt_document::DocumentError> for AppError {
+    fn from(err: crate::services::receipt_document::DocumentError) -> Self {
+        AppError::Internal(err.to_string())
+    }
+}
+
+impl From<crate::services::kuveyt_turk_service::KuveytTurkError> for AppError {
+    fn from(err: crate::services::kuveyt_turk_service::KuveytTurkError) -> Self {
+        use crate::services::kuveyt_turk_service::KuveytTurkError;
+        match err {
+            KuveytTurkError::ClientBuild(msg) => AppError::Internal(msg),
+            KuveytTurkError::NetworkProbe { .. } => AppError::Unavailable(sanitized(
+                "Kuveyt Turk sandbox is temporarily unavailable",
+                &err,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::site_bank_account_service::BankAccountError> for AppError {
+    fn from(err: crate::services::site_bank_account_service::BankAccountError) -> Self {
+        use crate::services::site_bank_account_service::BankAccountError;
+        match err {
+            BankAccountError::Invalid(msg) => AppError::Validation(msg, None),
+            BankAccountError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Bank account storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::registration_approval_service::RegistrationError> for AppError {
+    fn from(err: crate::services::registration_approval_service::RegistrationError) -> Self {
+        use crate::services::registration_approval_service::RegistrationError;
+        match err {
+            RegistrationError::Invalid(msg) => AppError::Validation(msg, None),
+            RegistrationError::Conflict(msg) => AppError::Conflict(msg),
+            RegistrationError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Registration storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::home_resident_invitation_service::InvitationError> for AppError {
+    fn from(err: crate::services::home_resident_invitation_service::InvitationError) -> Self {
+        use crate::services::home_resident_invitation_service::InvitationError;
+        match err {
+            InvitationError::NotFound(msg) => AppError::NotFound(msg),
+            InvitationError::Invalid(msg) => AppError::Validation(msg, None),
+            InvitationError::Conflict(msg) => AppError::Conflict(msg),
+            InvitationError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Invitation storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::mt940_engine::StatementParseError> for AppError {
+    fn from(err: crate::services::mt940_engine::StatementParseError) -> Self {
+        use crate::services::mt940_engine::StatementParseError;
+        match err {
+            StatementParseError::Invalid(msg) => AppError::Validation(msg, None),
+            StatementParseError::Internal(msg) => AppError::Internal(msg),
+        }
+    }
+}
+
+impl From<crate::services::operating_budget_service::BudgetError> for AppError {
+    fn from(err: crate::services::operating_budget_service::BudgetError) -> Self {
+        use crate::services::operating_budget_service::BudgetError;
+        match err {
+            BudgetError::NotFound(msg) => AppError::NotFound(msg),
+            BudgetError::Invalid(msg) => AppError::Validation(msg, None),
+            BudgetError::Conflict(msg) => AppError::Conflict(msg),
+            BudgetError::Storage(msg) => AppError::Unavailable(sanitized(
+                "Operating budget storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::card_payment_service::CardPaymentError> for AppError {
+    fn from(err: crate::services::card_payment_service::CardPaymentError) -> Self {
+        use crate::services::card_payment_service::CardPaymentError;
+        match err {
+            CardPaymentError::NotFound(msg) => AppError::NotFound(msg),
+            CardPaymentError::Invalid(msg) => AppError::Validation(msg, None),
+            CardPaymentError::Conflict(msg) => AppError::Conflict(msg),
+            CardPaymentError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Card payment storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::saas_tenant_service::SaasTenantError> for AppError {
+    fn from(err: crate::services::saas_tenant_service::SaasTenantError) -> Self {
+        use crate::services::saas_tenant_service::SaasTenantError;
+        match err {
+            SaasTenantError::Invalid(msg) => AppError::Validation(msg, None),
+            SaasTenantError::NotFound(msg) => AppError::NotFound(msg),
+            SaasTenantError::Conflict(msg) => AppError::Conflict(msg),
+            SaasTenantError::Unavailable(msg) => {
+                AppError::Unavailable(sanitized("Tenant storage is temporarily unavailable", &msg))
+            }
+        }
+    }
+}
+
+impl From<crate::services::capital_project_service::CapitalProjectError> for AppError {
+    fn from(err: crate::services::capital_project_service::CapitalProjectError) -> Self {
+        use crate::services::capital_project_service::CapitalProjectError;
+        match err {
+            CapitalProjectError::Invalid(msg) => AppError::Validation(msg, None),
+            CapitalProjectError::NotFound(msg) => AppError::NotFound(msg),
+            CapitalProjectError::Conflict(msg) => AppError::Conflict(msg),
+            CapitalProjectError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Capital project storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::auth_service::IdentityError> for AppError {
+    fn from(err: crate::services::auth_service::IdentityError) -> Self {
+        use crate::services::auth_service::IdentityError;
+        match err {
+            IdentityError::Unauthorized(msg) => AppError::Unauthorized(msg),
+            IdentityError::Invalid(msg) => AppError::Validation(msg, None),
+            IdentityError::NotFound(msg) => AppError::NotFound(msg),
+            IdentityError::Conflict(msg) => AppError::Conflict(msg),
+            IdentityError::Forbidden(msg) => AppError::Forbidden(msg),
+            IdentityError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Identity storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::payment_tracking_service::PaymentError> for AppError {
+    fn from(err: crate::services::payment_tracking_service::PaymentError) -> Self {
+        use crate::services::payment_tracking_service::PaymentError;
+        match err {
+            PaymentError::Invalid(msg) => AppError::Validation(msg, None),
+            PaymentError::NotFound(msg) => AppError::NotFound(msg),
+            PaymentError::Conflict(msg) => AppError::Conflict(msg),
+            PaymentError::Forbidden(msg) => AppError::Forbidden(msg),
+            PaymentError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Payment storage is temporarily unavailable",
+                &msg,
+            )),
+        }
+    }
+}
+
+impl From<crate::services::site_admin_service::SiteAdminError> for AppError {
+    fn from(err: crate::services::site_admin_service::SiteAdminError) -> Self {
+        use crate::services::site_admin_service::SiteAdminError;
+        match err {
+            SiteAdminError::Invalid(msg) => AppError::Validation(msg, None),
+            SiteAdminError::NotFound(msg) => AppError::NotFound(msg),
+            SiteAdminError::Conflict(msg) => AppError::Conflict(msg),
+            SiteAdminError::LoginChangeNotAllowed(msg) => AppError::Forbidden(msg),
+            SiteAdminError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Site administration storage is temporarily unavailable",
+                &msg,
+            )),
+            SiteAdminError::Internal(msg) => AppError::Internal(msg),
+        }
+    }
+}
+
 impl From<(StatusCode, String)> for AppError {
     fn from((status, msg): (StatusCode, String)) -> Self {
         match status {

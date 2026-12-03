@@ -7,6 +7,17 @@ use crate::models::{
 };
 use crate::state::AppState;
 
+/// Errors produced during self-registration submission.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RegistrationError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Unavailable(String),
+}
+
 pub struct RegistrationApprovalService {
     state: AppState,
 }
@@ -49,15 +60,21 @@ impl RegistrationApprovalService {
         &self,
         slug: &str,
         request: SubmitSelfRegistrationRequest,
-    ) -> Result<PendingRegistrationResponse, String> {
+    ) -> Result<PendingRegistrationResponse, RegistrationError> {
         if request.full_name.trim().is_empty() {
-            return Err("Full name cannot be empty".to_string());
+            return Err(RegistrationError::Invalid(
+                "Full name cannot be empty".to_string(),
+            ));
         }
         if request.email.trim().is_empty() {
-            return Err("Email cannot be empty".to_string());
+            return Err(RegistrationError::Invalid(
+                "Email cannot be empty".to_string(),
+            ));
         }
         if request.block.trim().is_empty() {
-            return Err("Block cannot be empty".to_string());
+            return Err(RegistrationError::Invalid(
+                "Block cannot be empty".to_string(),
+            ));
         }
 
         let mut inner = self.state.inner.write().await;
@@ -68,10 +85,10 @@ impl RegistrationApprovalService {
             .iter()
             .any(|u| crate::domain::email::same_email(&u.email, &email_norm))
         {
-            return Err(format!(
+            return Err(RegistrationError::Conflict(format!(
                 "An account with this email address already exists (zaten mevcut): {}",
                 request.email
-            ));
+            )));
         }
 
         let max_req = inner
@@ -108,7 +125,7 @@ impl RegistrationApprovalService {
         if let Some(ref pool) = self.state.pool {
             crate::db::save_pending_registration(pool, &item)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| RegistrationError::Unavailable(e.to_string()))?;
         }
 
         Ok(item)

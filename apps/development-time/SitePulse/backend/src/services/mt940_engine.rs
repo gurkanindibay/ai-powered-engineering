@@ -16,6 +16,15 @@ static MT940_TAG_61_RE: LazyLock<Result<Regex, regex::Error>> = LazyLock::new(||
     )
 });
 
+/// Errors produced while parsing MT940 or delimited bank statements.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum StatementParseError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    Internal(String),
+}
+
 pub struct Mt940Engine;
 
 impl Default for Mt940Engine {
@@ -31,7 +40,7 @@ impl Mt940Engine {
 
     /// Parses a standard SWIFT MT940 statement string into structured BankTransactionItem records.
     /// Only incoming credits are returned; see [`Mt940Engine::parse_report`].
-    pub fn parse(&self, content: &str) -> Result<Vec<BankTransactionItem>, String> {
+    pub fn parse(&self, content: &str) -> Result<Vec<BankTransactionItem>, StatementParseError> {
         self.parse_report(content)
             .map(|(transactions, _)| transactions)
     }
@@ -43,7 +52,7 @@ impl Mt940Engine {
     pub fn parse_report(
         &self,
         content: &str,
-    ) -> Result<(Vec<BankTransactionItem>, Vec<SkippedStatementEntry>), String> {
+    ) -> Result<(Vec<BankTransactionItem>, Vec<SkippedStatementEntry>), StatementParseError> {
         let mut transactions: Vec<BankTransactionItem> = Vec::new();
         let mut skipped: Vec<SkippedStatementEntry> = Vec::new();
         let lines: Vec<&str> = content.lines().collect();
@@ -53,28 +62,33 @@ impl Mt940Engine {
         let mut current_86: Vec<String> = Vec::new();
 
         // Tag pattern: :TAG:
-        let tag_regex = MT940_TAG_RE.as_ref().map_err(|e| e.to_string())?;
+        let tag_regex = MT940_TAG_RE
+            .as_ref()
+            .map_err(|e| StatementParseError::Internal(e.to_string()))?;
 
         let mut tx_seq = 0usize;
         let mut finalize_transaction =
-            |t_61: &str, t_86: &[String]| -> Result<BankTransactionItem, String> {
+            |t_61: &str, t_86: &[String]| -> Result<BankTransactionItem, StatementParseError> {
                 tx_seq += 1;
                 let parsed_61 = Self::parse_tag_61(t_61).ok_or_else(|| {
-                    "Unrecognized :61: statement line (date, mark or amount missing).".to_string()
+                    StatementParseError::Invalid(
+                        "Unrecognized :61: statement line (date, mark or amount missing)."
+                            .to_string(),
+                    )
                 })?;
                 match parsed_61.mark.as_str() {
                     "C" | "CR" => {}
                     "RD" | "RC" => {
-                        return Err(format!(
+                        return Err(StatementParseError::Invalid(format!(
                             "Reversal entry ({}) is not an incoming payment.",
                             parsed_61.mark
-                        ))
+                        )))
                     }
                     other => {
-                        return Err(format!(
+                        return Err(StatementParseError::Invalid(format!(
                             "Debit entry ({}) is not an incoming payment.",
                             other
-                        ))
+                        )))
                     }
                 }
                 let narrative = if !t_86.is_empty() {
@@ -107,7 +121,7 @@ impl Mt940Engine {
                 Ok(item) => out.push(item),
                 Err(reason) => skipped.push(SkippedStatementEntry {
                     line_number: entry.0,
-                    reason,
+                    reason: reason.to_string(),
                     content: format!(":61:{}", entry.1),
                 }),
             }

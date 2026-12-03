@@ -3,20 +3,19 @@
 use super::*;
 
 /// HTTP status for a canonical-ingestion failure: storage problems are 503 (the
-/// caller may retry; the payment is idempotent), anything else is a bad request.
-pub(crate) fn payment_error_status(e: String) -> (StatusCode, String) {
-    if e.starts_with("Database unavailable")
-        || e.starts_with("Payment was not recorded")
-        || e.starts_with("Reversal was not recorded")
-    {
-        (
+/// caller may retry; the payment is idempotent), conflicts 409, not-found 404,
+/// forbidden 403, and validation errors 400.
+pub(crate) fn payment_error_status(e: crate::services::PaymentError) -> (StatusCode, String) {
+    use crate::services::PaymentError;
+    match e {
+        PaymentError::Unavailable(msg) => (
             StatusCode::SERVICE_UNAVAILABLE,
-            crate::error::sanitized("Payment storage is temporarily unavailable", &e),
-        )
-    } else if e.contains("already PAID") || e.contains("CANCELLED") {
-        (StatusCode::CONFLICT, e)
-    } else {
-        (StatusCode::BAD_REQUEST, e)
+            crate::error::sanitized("Payment storage is temporarily unavailable", &msg),
+        ),
+        PaymentError::Conflict(msg) => (StatusCode::CONFLICT, msg),
+        PaymentError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
+        PaymentError::Forbidden(msg) => (StatusCode::FORBIDDEN, msg),
+        PaymentError::Invalid(msg) => (StatusCode::BAD_REQUEST, msg),
     }
 }
 
@@ -25,6 +24,7 @@ pub(crate) fn payment_error_status(e: String) -> (StatusCode, String) {
 /// If no debt exists (or if payment > debt), credits the remainder to advance_payments (Avans Bakiye).
 pub async fn record_homeowner_payment(
     State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
     Json(payload): Json<RecordHomeownerPaymentRequest>,
 ) -> Result<(StatusCode, Json<RecordHomeownerPaymentResponse>), (StatusCode, String)> {
     let (unit, payer_role, payer_name) = {
@@ -32,7 +32,7 @@ pub async fn record_homeowner_payment(
         let unit = inner
             .units
             .iter()
-            .find(|u| u.id == payload.unit_id)
+            .find(|u| u.id == payload.unit_id && scope.allows(&u.site_id))
             .cloned()
             .ok_or_else(|| {
                 (
@@ -644,7 +644,14 @@ pub async fn record_manual_payment(
     headers: axum::http::HeaderMap,
     Json(mut payload): Json<crate::models::RecordManualPaymentRequest>,
 ) -> Result<(StatusCode, Json<crate::models::PaymentReceipt>), (StatusCode, String)> {
-    scope.pin_opt(&mut payload.site_id)?;
+    if let Err(denied) = scope.pin_opt(&mut payload.site_id) {
+        let status = if denied.status == StatusCode::FORBIDDEN {
+            StatusCode::NOT_FOUND
+        } else {
+            denied.status
+        };
+        return Err((status, denied.message));
+    }
     // The standard `Idempotency-Key` header takes precedence over the body field.
     if let Some(key) = headers.get("idempotency-key").and_then(|v| v.to_str().ok()) {
         payload.idempotency_key = Some(key.to_string());
@@ -661,14 +668,14 @@ pub async fn inter_ledger_transfer(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Json(mut payload): Json<crate::models::InterLedgerTransferRequest>,
-) -> Result<Json<crate::models::InterLedgerTransferResponse>, (StatusCode, String)> {
+) -> Result<Json<crate::models::InterLedgerTransferResponse>, crate::error::AppError> {
     scope.pin_opt(&mut payload.site_id)?;
     let service = crate::services::PaymentTrackingService::new(state);
     service
         .inter_ledger_transfer(payload)
         .await
         .map(Json)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(Into::into)
 }
 
 /// Staff-only (auth::route_access): reverses a settled payment with a reason
@@ -807,9 +814,7 @@ pub async fn transfer_unit_ownership(
                 };
                 crate::error::AppError::from((status, e.to_string()))
             }
-            TransferFlowError::Transfer(e) => {
-                crate::error::AppError::from((StatusCode::BAD_REQUEST, e))
-            }
+            TransferFlowError::Transfer(e) => crate::error::AppError::from(e),
         })?;
     Ok(Json(response))
 }

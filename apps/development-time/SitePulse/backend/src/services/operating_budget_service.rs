@@ -27,24 +27,17 @@ pub const OBJECTION_WINDOW_DAYS: u64 = 7;
 pub const INTERIM_DEADLINE_MONTHS: u32 = 3;
 
 /// Why a budget operation was refused; the handler maps it to an HTTP status.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum BudgetError {
+    #[error("{0}")]
     NotFound(String),
+    #[error("{0}")]
     Invalid(String),
     /// The request conflicts with the budget's state or the law (409).
+    #[error("{0}")]
     Conflict(String),
+    #[error("{0}")]
     Storage(String),
-}
-
-impl std::fmt::Display for BudgetError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            BudgetError::NotFound(m)
-            | BudgetError::Invalid(m)
-            | BudgetError::Conflict(m)
-            | BudgetError::Storage(m) => f.write_str(m),
-        }
-    }
 }
 
 type BudgetResult<T> = Result<T, BudgetError>;
@@ -64,26 +57,26 @@ pub fn operational_dues_basis(
     inner: &AppStateInner,
     unit: &IndependentUnit,
     due_date: NaiveDate,
-) -> Result<DuesBasis, String> {
+) -> BudgetResult<DuesBasis> {
     if let Some(budget) = budget_in_force(inner, &unit.site_id, due_date) {
         return match budget.share_of(&unit.id) {
             Some(share) => Ok(DuesBasis {
                 amount: share.monthly_amount,
                 operating_budget_id: Some(budget.id.clone()),
             }),
-            None => Err(format!(
+            None => Err(BudgetError::Conflict(format!(
                 "Unit {} has no share in operating budget {} ({}); revise the budget to include it",
                 unit.id, budget.id, budget.fiscal_year
-            )),
+            ))),
         };
     }
     if site_requires_budget(inner, &unit.site_id)
         && !in_budget_transition(inner, &unit.site_id, due_date)
     {
-        return Err(format!(
+        return Err(BudgetError::Conflict(format!(
             "No operating budget (işletme projesi) is in force on {} for this site; issue an interim budget or record the assembly's approval first",
             due_date
-        ));
+        )));
     }
     crate::scheduler::tariff_for(inner, unit)
         .map(|amount| DuesBasis {
@@ -91,10 +84,10 @@ pub fn operational_dues_basis(
             operating_budget_id: None,
         })
         .ok_or_else(|| {
-            format!(
+            BudgetError::Invalid(format!(
                 "Unit {} has no per-unit tariff and no house-type tariff",
                 unit.id
-            )
+            ))
         })
 }
 
@@ -892,11 +885,11 @@ impl OperatingBudgetService {
         }
     }
 
-    pub async fn set_policy(&self, site_id: &str, require: bool) -> Result<(), String> {
+    pub async fn set_policy(&self, site_id: &str, require: bool) -> BudgetResult<()> {
         if let Some(ref pool) = self.state.pool {
             crate::db::set_site_budget_policy(pool, site_id, require)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(storage)?;
         }
         let mut inner = self.state.inner.write().await;
         inner
@@ -918,17 +911,21 @@ impl OperatingBudgetService {
     pub async fn set_revaluation_rate(
         &self,
         rate: RevaluationRate,
-    ) -> Result<RevaluationRate, String> {
+    ) -> BudgetResult<RevaluationRate> {
         if !(2000..=2100).contains(&rate.year) {
-            return Err("year must be between 2000 and 2100".into());
+            return Err(BudgetError::Invalid(
+                "year must be between 2000 and 2100".into(),
+            ));
         }
         if rate.rate < Decimal::ZERO || rate.rate > Decimal::from(1000) || rate.rate.scale() > 4 {
-            return Err("rate is a percentage between 0 and 1000 with at most 4 decimals".into());
+            return Err(BudgetError::Invalid(
+                "rate is a percentage between 0 and 1000 with at most 4 decimals".into(),
+            ));
         }
         if let Some(ref pool) = self.state.pool {
             crate::db::upsert_revaluation_rate(pool, &rate)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(storage)?;
         }
         self.state
             .inner

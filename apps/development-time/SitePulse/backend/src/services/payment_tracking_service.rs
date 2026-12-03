@@ -22,6 +22,23 @@ pub enum LedgerReadError {
     Unavailable(String),
 }
 
+/// Typed service errors for payment ingestion, transfers, receipts, and ownership transfer.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PaymentError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Forbidden(String),
+    #[error("{0}")]
+    Unavailable(String),
+}
+
+pub type PaymentResult<T> = Result<T, PaymentError>;
+
 pub struct PaymentTrackingService {
     pub state: AppState,
 }
@@ -458,12 +475,12 @@ impl PaymentTrackingService {
     pub async fn record_and_allocate_payment(
         &self,
         req: RecordManualPaymentRequest,
-    ) -> Result<PaymentReceipt, String> {
+    ) -> PaymentResult<PaymentReceipt> {
         let site_id = req
             .site_id
             .clone()
             .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "site_id is required".to_string())?;
+            .ok_or_else(|| PaymentError::Invalid("site_id is required".to_string()))?;
         let unit_id = req.unit_id.clone();
         let payment_amount = req.amount;
         let issued_at = req.payment_date.unwrap_or_else(crate::e2e_clock::now_utc);
@@ -478,14 +495,18 @@ impl PaymentTrackingService {
                 crate::e2e_clock::now_utc(),
                 Self::backdate_window_days(),
             ) {
-                return Err(reason);
+                return Err(PaymentError::Invalid(reason));
             }
         }
         if payment_amount <= Decimal::ZERO {
-            return Err("Ödeme tutarı 0.00'dan büyük olmalıdır".to_string());
+            return Err(PaymentError::Invalid(
+                "Ödeme tutarı 0.00'dan büyük olmalıdır".to_string(),
+            ));
         }
         if payment_amount.scale() > 2 {
-            return Err("Payment amount must have at most 2 decimal places".to_string());
+            return Err(PaymentError::Invalid(
+                "Payment amount must have at most 2 decimal places".to_string(),
+            ));
         }
         let payer_role = req.payer_role;
         let idempotency_key = req
@@ -549,7 +570,7 @@ impl PaymentTrackingService {
                         && crate::auth::same_id(&u.site_id, &site_id)
                 })
                 .cloned()
-                .ok_or_else(|| format!("Daire bulunamadı: {}", unit_id))?;
+                .ok_or_else(|| PaymentError::NotFound(format!("Daire bulunamadı: {}", unit_id)))?;
             let owner = unit
                 .owner_user_id
                 .as_ref()
@@ -670,16 +691,18 @@ impl PaymentTrackingService {
 
         if on_behalf_of_tenant {
             if eligible_joint_due_ids.is_empty() {
-                return Err("Owner has no jointly liable tenant balance for this unit".to_string());
+                return Err(PaymentError::Invalid(
+                    "Owner has no jointly liable tenant balance for this unit".to_string(),
+                ));
             }
             if designation.as_ref().is_some_and(|d| {
                 d.due_ids
                     .iter()
                     .any(|due_id| !eligible_joint_due_ids.contains(due_id))
             }) {
-                return Err(
-                    "The selected liability is not jointly linked to this owner".to_string()
-                );
+                return Err(PaymentError::Invalid(
+                    "The selected liability is not jointly linked to this owner".to_string(),
+                ));
             }
         }
         if let Some(des) = designation.as_ref() {
@@ -705,13 +728,17 @@ impl PaymentTrackingService {
             if !matching_dues.is_empty() && matching_dues.iter().all(|d| !d.status.is_collectable())
             {
                 if matching_dues.iter().all(|d| d.status == DebtStatus::Paid) {
-                    return Err("The designated liability is already PAID".to_string());
+                    return Err(PaymentError::Conflict(
+                        "The designated liability is already PAID".to_string(),
+                    ));
                 }
                 if matching_dues
                     .iter()
                     .all(|d| d.status == DebtStatus::Cancelled)
                 {
-                    return Err("The designated liability is CANCELLED".to_string());
+                    return Err(PaymentError::Conflict(
+                        "The designated liability is CANCELLED".to_string(),
+                    ));
                 }
             }
         }
@@ -805,21 +832,23 @@ impl PaymentTrackingService {
         let mut penalty_refund = Decimal::ZERO;
         let mut accrual_rewrites: Vec<AccrualRewrite> = Vec::new();
         let (receipt, settled_dues, mut entry) = if let Some(ref pool) = self.state.pool {
-            let site_num = crate::db::require_id("site", &site_id)?;
-            let unit_num = crate::db::require_id("unit", &unit.id)?;
+            let site_num =
+                crate::db::require_id("site", &site_id).map_err(PaymentError::Invalid)?;
+            let unit_num =
+                crate::db::require_id("unit", &unit.id).map_err(PaymentError::Invalid)?;
             let mut client = pool
                 .get()
                 .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
+                .map_err(|e| PaymentError::Unavailable(format!("Database unavailable: {}", e)))?;
             let tx = client
                 .transaction()
                 .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
+                .map_err(|e| PaymentError::Unavailable(format!("Database unavailable: {}", e)))?;
             let db_err = |e: Box<dyn std::error::Error + Send + Sync>| {
-                format!(
+                PaymentError::Unavailable(format!(
                     "Payment was not recorded: {}",
                     crate::db::describe_db_error(e.as_ref())
-                )
+                ))
             };
             // Tenant guardrail: from here on PostgreSQL row-level security
             // hides every other site's rows (V21).
@@ -836,14 +865,19 @@ impl PaymentTrackingService {
                     return crate::db::get_payment_receipt_by_id(pool, rid)
                         .await
                         .map_err(db_err)?
-                        .ok_or_else(|| "Idempotent receipt not found".to_string());
+                        .ok_or_else(|| {
+                            PaymentError::NotFound("Idempotent receipt not found".to_string())
+                        });
                 }
             }
             if !crate::db::tx_lock_unit(&tx, unit_num, site_num)
                 .await
                 .map_err(db_err)?
             {
-                return Err(format!("Daire bulunamadı: {}", unit_id));
+                return Err(PaymentError::NotFound(format!(
+                    "Daire bulunamadı: {}",
+                    unit_id
+                )));
             }
             if let Some(des) = designation.as_ref() {
                 for due_id_str in &des.due_ids {
@@ -858,9 +892,13 @@ impl PaymentTrackingService {
                         if let Some(r) = row {
                             let status: String = r.get("status");
                             if status == "PAID" {
-                                return Err("The designated liability is already PAID".to_string());
+                                return Err(PaymentError::Conflict(
+                                    "The designated liability is already PAID".to_string(),
+                                ));
                             } else if status == "CANCELLED" {
-                                return Err("The designated liability is CANCELLED".to_string());
+                                return Err(PaymentError::Conflict(
+                                    "The designated liability is CANCELLED".to_string(),
+                                ));
                             }
                         }
                     }
@@ -876,9 +914,13 @@ impl PaymentTrackingService {
                     if !rows.is_empty() {
                         let statuses: Vec<String> = rows.iter().map(|r| r.get("status")).collect();
                         if statuses.iter().all(|s| s == "PAID") {
-                            return Err("The designated liability is already PAID".to_string());
+                            return Err(PaymentError::Conflict(
+                                "The designated liability is already PAID".to_string(),
+                            ));
                         } else if statuses.iter().all(|s| s == "CANCELLED") {
-                            return Err("The designated liability is CANCELLED".to_string());
+                            return Err(PaymentError::Conflict(
+                                "The designated liability is CANCELLED".to_string(),
+                            ));
                         }
                     }
                 }
@@ -894,7 +936,8 @@ impl PaymentTrackingService {
                 .iter()
                 .filter(|d| d.penalty_accrued_through.is_some_and(|t| t > today))
             {
-                let due_num = crate::db::require_id("dues liability", &d.id)?;
+                let due_num = crate::db::require_id("dues liability", &d.id)
+                    .map_err(PaymentError::Invalid)?;
                 histories.insert(
                     d.id.clone(),
                     crate::db::tx_load_due_principal_payments(&tx, due_num)
@@ -923,11 +966,17 @@ impl PaymentTrackingService {
             );
             entry.id = match unmatched_entry.as_deref() {
                 Some(uid) => {
-                    let entry_num = crate::db::require_id("payment entry", uid)?;
+                    let entry_num = crate::db::require_id("payment entry", uid)
+                        .map_err(PaymentError::Invalid)?;
                     crate::db::tx_claim_unmatched_entry(&tx, entry_num, site_num, unit_num, payment_amount, receipt.id)
                         .await
                         .map_err(db_err)?
-                        .ok_or_else(|| format!("Payment entry {} is not an open UNMATCHED entry of ₺{:.2} for this unit", uid, payment_amount))?
+                        .ok_or_else(|| {
+                            PaymentError::Conflict(format!(
+                                "Payment entry {} is not an open UNMATCHED entry of ₺{:.2} for this unit",
+                                uid, payment_amount
+                            ))
+                        })?
                 }
                 None => crate::db::tx_insert_entry(&tx, &entry, site_num, unit_num)
                     .await
@@ -954,7 +1003,8 @@ impl PaymentTrackingService {
                 .map_err(db_err)?;
             }
             for re in &reevaluations {
-                let due_num = crate::db::require_id("dues liability", &re.due.id)?;
+                let due_num = crate::db::require_id("dues liability", &re.due.id)
+                    .map_err(PaymentError::Invalid)?;
                 crate::db::tx_apply_penalty_reevaluation(
                     &tx,
                     due_num,
@@ -1031,9 +1081,9 @@ impl PaymentTrackingService {
                     .await
                     .map_err(db_err)?;
             }
-            tx.commit()
-                .await
-                .map_err(|e| format!("Payment was not recorded: {}", e))?;
+            tx.commit().await.map_err(|e| {
+                PaymentError::Unavailable(format!("Payment was not recorded: {}", e))
+            })?;
             penalty_refund = reevaluations.iter().map(|r| r.refund).sum();
             let touched: Vec<DuesLiability> =
                 lines.iter().map(|l| dues[l.due_index].clone()).collect();
@@ -1049,10 +1099,10 @@ impl PaymentTrackingService {
                         && crate::auth::same_id(&h.unit_id, &unit.id)
                 });
                 if !open {
-                    return Err(format!(
+                    return Err(PaymentError::Conflict(format!(
                         "Payment entry {} is not an open UNMATCHED entry of ₺{:.2} for this unit",
                         uid, payment_amount
-                    ));
+                    )));
                 }
             }
             let mut dues: Vec<DuesLiability> = inner
@@ -1268,16 +1318,18 @@ impl PaymentTrackingService {
     pub async fn inter_ledger_transfer(
         &self,
         req: InterLedgerTransferRequest,
-    ) -> Result<InterLedgerTransferResponse, String> {
+    ) -> PaymentResult<InterLedgerTransferResponse> {
         let site_id = req
             .site_id
             .clone()
             .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "site_id is required".to_string())?;
+            .ok_or_else(|| PaymentError::Invalid("site_id is required".to_string()))?;
         let unit_id = req.unit_id.clone();
         let transfer_amount = req.amount;
         if transfer_amount <= Decimal::ZERO || transfer_amount.scale() > 2 {
-            return Err("Virman tutarı 0.00'dan büyük olmalıdır".to_string());
+            return Err(PaymentError::Invalid(
+                "Virman tutarı 0.00'dan büyük olmalıdır".to_string(),
+            ));
         }
         let source = normalize_debtor(req.source_debtor.as_deref(), "source_debtor")?;
         let target = normalize_debtor(req.target_debtor.as_deref(), "target_debtor")?;
@@ -1292,7 +1344,7 @@ impl PaymentTrackingService {
                         && crate::auth::same_id(&u.site_id, &site_id)
                 })
                 .cloned()
-                .ok_or_else(|| format!("Daire bulunamadı: {}", unit_id))?;
+                .ok_or_else(|| PaymentError::NotFound(format!("Daire bulunamadı: {}", unit_id)))?;
             let name_of = |uid: &Option<String>| {
                 uid.as_ref()
                     .and_then(|id| inner.users.iter().find(|u| &u.id == id))
@@ -1393,21 +1445,23 @@ impl PaymentTrackingService {
         };
 
         let (receipt, settled, entry) = if let Some(ref pool) = self.state.pool {
-            let site_num = crate::db::require_id("site", &site_id)?;
-            let unit_num = crate::db::require_id("unit", &unit.id)?;
+            let site_num =
+                crate::db::require_id("site", &site_id).map_err(PaymentError::Invalid)?;
+            let unit_num =
+                crate::db::require_id("unit", &unit.id).map_err(PaymentError::Invalid)?;
             let mut client = pool
                 .get()
                 .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
+                .map_err(|e| PaymentError::Unavailable(format!("Database unavailable: {}", e)))?;
             let tx = client
                 .transaction()
                 .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
+                .map_err(|e| PaymentError::Unavailable(format!("Database unavailable: {}", e)))?;
             let db_err = |e: Box<dyn std::error::Error + Send + Sync>| {
-                format!(
+                PaymentError::Unavailable(format!(
                     "Transfer was not recorded: {}",
                     crate::db::describe_db_error(e.as_ref())
-                )
+                ))
             };
             // Tenant guardrail: from here on PostgreSQL row-level security
             // hides every other site's rows (V21).
@@ -1418,7 +1472,10 @@ impl PaymentTrackingService {
                 .await
                 .map_err(db_err)?
             {
-                return Err(format!("Daire bulunamadı: {}", unit_id));
+                return Err(PaymentError::NotFound(format!(
+                    "Daire bulunamadı: {}",
+                    unit_id
+                )));
             }
             let credit = crate::db::tx_lock_advance(&tx, unit_num, source)
                 .await
@@ -1436,7 +1493,7 @@ impl PaymentTrackingService {
                 .get(0);
             let spendable = credit - reserved;
             if spendable < transfer_amount {
-                return Err(insufficient(spendable));
+                return Err(PaymentError::Conflict(insufficient(spendable)));
             }
             let mut dues: Vec<DuesLiability> = crate::db::tx_load_open_dues(&tx, unit_num)
                 .await
@@ -1447,7 +1504,9 @@ impl PaymentTrackingService {
             let (lines, unused) = allocate(&mut dues);
             let cleared = transfer_amount - unused;
             if cleared <= Decimal::ZERO {
-                return Err("Mahsup edilecek açık borç bulunamadı".to_string());
+                return Err(PaymentError::Conflict(
+                    "Mahsup edilecek açık borç bulunamadı".to_string(),
+                ));
             }
             let seq = crate::db::tx_next_receipt_sequence(&tx, site_num, LEDGER_KIND_COLLECTION)
                 .await
@@ -1488,9 +1547,9 @@ impl PaymentTrackingService {
             )
             .await
             .map_err(db_err)?;
-            tx.commit()
-                .await
-                .map_err(|e| format!("Transfer was not recorded: {}", e))?;
+            tx.commit().await.map_err(|e| {
+                PaymentError::Unavailable(format!("Transfer was not recorded: {}", e))
+            })?;
             let touched: Vec<DuesLiability> =
                 lines.iter().map(|l| dues[l.due_index].clone()).collect();
             (receipt, touched, entry)
@@ -1498,7 +1557,7 @@ impl PaymentTrackingService {
             let inner = self.state.inner.read().await;
             let have = inner.available_advance_of(&unit.id, source);
             if have < transfer_amount {
-                return Err(insufficient(have));
+                return Err(PaymentError::Conflict(insufficient(have)));
             }
             let mut dues: Vec<DuesLiability> = inner
                 .dues
@@ -1527,7 +1586,9 @@ impl PaymentTrackingService {
             let (lines, unused) = allocate(&mut dues);
             let cleared = transfer_amount - unused;
             if cleared <= Decimal::ZERO {
-                return Err("Mahsup edilecek açık borç bulunamadı".to_string());
+                return Err(PaymentError::Conflict(
+                    "Mahsup edilecek açık borç bulunamadı".to_string(),
+                ));
             }
             let mut c = ctx;
             c.amount = cleared;
@@ -1592,21 +1653,25 @@ impl PaymentTrackingService {
         &self,
         req: ReversePaymentRequest,
         ctx: &crate::authorization::AuthzContext,
-    ) -> Result<ReversePaymentResponse, String> {
+    ) -> PaymentResult<ReversePaymentResponse> {
         let site_id = req
             .site_id
             .clone()
             .filter(|s| !s.trim().is_empty())
-            .ok_or_else(|| "site_id is required".to_string())?;
+            .ok_or_else(|| PaymentError::Invalid("site_id is required".to_string()))?;
         let reason = req.reason.trim().to_string();
         if reason.chars().count() < 3 {
-            return Err("A reversal reason of at least 3 characters is required".to_string());
+            return Err(PaymentError::Invalid(
+                "A reversal reason of at least 3 characters is required".to_string(),
+            ));
         }
         ctx.require(crate::models::Permission::PaymentReverse, &site_id)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| PaymentError::Forbidden(e.to_string()))?;
         let actor = ctx.claims.sub.trim();
         if actor.is_empty() {
-            return Err("The operator reversing the payment must be known".to_string());
+            return Err(PaymentError::Invalid(
+                "The operator reversing the payment must be known".to_string(),
+            ));
         }
         let identifier = req.receipt.trim().to_string();
         let now = crate::e2e_clock::now_utc();
@@ -1624,20 +1689,21 @@ impl PaymentTrackingService {
         };
 
         let (original, reversal, lines, contra) = if let Some(ref pool) = self.state.pool {
-            let site_num = crate::db::require_id("site", &site_id)?;
+            let site_num =
+                crate::db::require_id("site", &site_id).map_err(PaymentError::Invalid)?;
             let mut client = pool
                 .get()
                 .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
+                .map_err(|e| PaymentError::Unavailable(format!("Database unavailable: {}", e)))?;
             let tx = client
                 .transaction()
                 .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
+                .map_err(|e| PaymentError::Unavailable(format!("Database unavailable: {}", e)))?;
             let db_err = |e: Box<dyn std::error::Error + Send + Sync>| {
-                format!(
+                PaymentError::Unavailable(format!(
                     "Reversal was not recorded: {}",
                     crate::db::describe_db_error(e.as_ref())
-                )
+                ))
             };
             // Tenant guardrail: from here on PostgreSQL row-level security
             // hides every other site's rows (V21).
@@ -1647,15 +1713,17 @@ impl PaymentTrackingService {
             let target = crate::db::tx_lock_entry_of_receipt(&tx, site_num, &identifier)
                 .await
                 .map_err(db_err)?
-                .ok_or_else(|| format!("Makbuz bulunamadı: {}", identifier))?;
+                .ok_or_else(|| {
+                    PaymentError::NotFound(format!("Makbuz bulunamadı: {}", identifier))
+                })?;
             let original = target.receipt.clone();
             if original.receipt_type != LEDGER_KIND_COLLECTION
                 || target.entry_type != LEDGER_KIND_COLLECTION
             {
-                return Err(format!(
+                return Err(PaymentError::Conflict(format!(
                     "{} is a reversal receipt and cannot be reversed",
                     original.receipt_number
-                ));
+                )));
             }
             if target.settlement_status == SettlementStatus::Reversed {
                 drop(tx);
@@ -1664,7 +1732,9 @@ impl PaymentTrackingService {
                     existing_reversal(&inner, &original)
                 };
                 return Ok(reversal_response(
-                    rev.ok_or("Reversal receipt not found")?,
+                    rev.ok_or_else(|| {
+                        PaymentError::NotFound("Reversal receipt not found".to_string())
+                    })?,
                     &original,
                 ));
             }
@@ -1673,7 +1743,7 @@ impl PaymentTrackingService {
                 .await
                 .map_err(db_err)?
             {
-                return Err("Daire bulunamadı".to_string());
+                return Err(PaymentError::NotFound("Daire bulunamadı".to_string()));
             }
             let allocations = crate::db::tx_load_entry_allocations(&tx, target.entry_id)
                 .await
@@ -1683,7 +1753,8 @@ impl PaymentTrackingService {
                 .map(|(d, p, pen)| (d.id.clone(), *p, *pen))
                 .collect();
             for (due_id, principal, penalty) in &lines {
-                let due_num = crate::db::require_id("dues liability", due_id)?;
+                let due_num = crate::db::require_id("dues liability", due_id)
+                    .map_err(PaymentError::Invalid)?;
                 crate::db::tx_unsettle_due(&tx, due_num, *principal, *penalty, today)
                     .await
                     .map_err(db_err)?;
@@ -1710,10 +1781,10 @@ impl PaymentTrackingService {
                     .get(0);
                 let spendable = have - reserved;
                 if spendable < original.allocated_advance {
-                    return Err(format!(
+                    return Err(PaymentError::Conflict(format!(
                         "The ₺{:.2} advance credited by {} has already been used (₺{:.2} left); reverse the later offsets first",
                         original.allocated_advance, original.receipt_number, spendable
-                    ));
+                    )));
                 }
                 crate::db::tx_debit_advance(
                     &tx,
@@ -1757,9 +1828,9 @@ impl PaymentTrackingService {
             crate::db::tx_mark_entry_reversed(&tx, target.entry_id)
                 .await
                 .map_err(db_err)?;
-            tx.commit()
-                .await
-                .map_err(|e| format!("Reversal was not recorded: {}", e))?;
+            tx.commit().await.map_err(|e| {
+                PaymentError::Unavailable(format!("Reversal was not recorded: {}", e))
+            })?;
             (original, reversal, lines, contra)
         } else {
             let inner = self.state.inner.read().await;
@@ -1772,22 +1843,30 @@ impl PaymentTrackingService {
                             || identifier.parse::<i64>().ok() == Some(r.id))
                 })
                 .cloned()
-                .ok_or_else(|| format!("Makbuz bulunamadı: {}", identifier))?;
+                .ok_or_else(|| {
+                    PaymentError::NotFound(format!("Makbuz bulunamadı: {}", identifier))
+                })?;
             if original.receipt_type != LEDGER_KIND_COLLECTION {
-                return Err(format!(
+                return Err(PaymentError::Conflict(format!(
                     "{} is a reversal receipt and cannot be reversed",
                     original.receipt_number
-                ));
+                )));
             }
             let entry = inner
                 .payment_entries
                 .iter()
                 .find(|e| e.receipt_id == Some(original.id))
                 .cloned()
-                .ok_or_else(|| format!("{} has no ledger entry", original.receipt_number))?;
+                .ok_or_else(|| {
+                    PaymentError::NotFound(format!(
+                        "{} has no ledger entry",
+                        original.receipt_number
+                    ))
+                })?;
             if entry.settlement_status == SettlementStatus::Reversed {
-                let rev =
-                    existing_reversal(&inner, &original).ok_or("Reversal receipt not found")?;
+                let rev = existing_reversal(&inner, &original).ok_or_else(|| {
+                    PaymentError::NotFound("Reversal receipt not found".to_string())
+                })?;
                 return Ok(reversal_response(rev, &original));
             }
             check_reversible(&original, entry.settlement_status)?;
@@ -1795,10 +1874,10 @@ impl PaymentTrackingService {
                 let have =
                     inner.available_advance_of(&original.unit_id, &advance_debtor_of(&original));
                 if have < original.allocated_advance {
-                    return Err(format!(
+                    return Err(PaymentError::Conflict(format!(
                         "The ₺{:.2} advance credited by {} has already been used (₺{:.2} left); reverse the later offsets first",
                         original.allocated_advance, original.receipt_number, have
-                    ));
+                    )));
                 }
             }
             let lines: Vec<(String, Decimal, Decimal)> = original
@@ -1815,12 +1894,14 @@ impl PaymentTrackingService {
                     .dues
                     .iter()
                     .find(|d| crate::auth::same_id(&d.id, due_id))
-                    .ok_or_else(|| format!("dues liability {} not found", due_id))?;
+                    .ok_or_else(|| {
+                        PaymentError::NotFound(format!("dues liability {} not found", due_id))
+                    })?;
                 if due.paid_principal < *principal || due.paid_penalty < *penalty {
-                    return Err(format!(
+                    return Err(PaymentError::Conflict(format!(
                         "dues liability {} cannot be un-allocated (already reduced)",
                         due_id
-                    ));
+                    )));
                 }
             }
             let seq = next_memory_sequence(&inner, &site_id, LEDGER_KIND_REVERSAL);
@@ -1884,10 +1965,10 @@ impl PaymentTrackingService {
     /// Writes today's debt aging report of every site to `debt_aging_snapshots`
     /// (O-8, regulatory report F17). Re-running on the same day replaces that
     /// day's rows. Returns the number of unit/debtor rows written.
-    pub async fn snapshot_debt_aging(&self, site_filter: Option<&str>) -> Result<usize, String> {
+    pub async fn snapshot_debt_aging(&self, site_filter: Option<&str>) -> PaymentResult<usize> {
         self.snapshot_debt_aging_at(site_filter, crate::e2e_clock::now_utc())
             .await
-            .map_err(|error| error.to_string())
+            .map_err(|error| PaymentError::Unavailable(error.to_string()))
     }
 
     /// Writes aging snapshots as of an explicit instant.
@@ -1927,7 +2008,7 @@ impl PaymentTrackingService {
         &self,
         site_id: &str,
         identifier: &str,
-    ) -> Result<PaymentReceipt, String> {
+    ) -> PaymentResult<PaymentReceipt> {
         let inner = self.state.inner.read().await;
 
         let num_id = identifier.parse::<i64>().ok();
@@ -1952,24 +2033,27 @@ impl PaymentTrackingService {
             let site_num = if site_id.is_empty() || site_id == "all" {
                 0
             } else {
-                crate::db::require_id("site", site_id)?
+                crate::db::require_id("site", site_id).map_err(PaymentError::Invalid)?
             };
             if let Some(r) = crate::db::find_payment_receipt(pool, site_num, identifier)
                 .await
-                .map_err(|e| e.to_string())?
+                .map_err(|e| PaymentError::Unavailable(e.to_string()))?
             {
                 return Ok(r);
             }
         }
 
-        Err(format!("Makbuz bulunamadı: {}", identifier))
+        Err(PaymentError::NotFound(format!(
+            "Makbuz bulunamadı: {}",
+            identifier
+        )))
     }
 
     /// Transfer property title deed ownership (ev satışı) with debt freeze & handover
     pub async fn transfer_ownership(
         &self,
         req: TransferOwnershipRequest,
-    ) -> Result<TransferOwnershipResponse, String> {
+    ) -> PaymentResult<TransferOwnershipResponse> {
         let site_id = req.site_id.unwrap_or_default();
         let unit_id = req.unit_id.clone();
         let now = crate::e2e_clock::now_utc();
@@ -1983,9 +2067,11 @@ impl PaymentTrackingService {
             .units
             .iter()
             .position(|u| u.id == unit_id)
-            .ok_or_else(|| format!("Daire bulunamadı: {}", unit_id))?;
+            .ok_or_else(|| PaymentError::NotFound(format!("Daire bulunamadı: {}", unit_id)))?;
         if !crate::auth::same_id(&inner.units[unit_idx].site_id, &site_id) {
-            return Err("Daire belirtilen siteye ait değil.".to_string());
+            return Err(PaymentError::Forbidden(
+                "Daire belirtilen siteye ait değil.".to_string(),
+            ));
         }
 
         let old_owner_user_id = inner.units[unit_idx].owner_user_id.clone();
@@ -2046,7 +2132,8 @@ impl PaymentTrackingService {
             req.notes.as_deref().unwrap_or_default()
         );
 
-        let unit_num_i64 = crate::db::require_id("entity", &unit_id)?;
+        let unit_num_i64 =
+            crate::db::require_id("entity", &unit_id).map_err(PaymentError::Invalid)?;
         // Resolve the previous owner's person id from the account itself; an
         // unknown owner is recorded as 0 (never as someone else's person id).
         let old_person_id = old_owner_user_id
@@ -2106,7 +2193,7 @@ impl PaymentTrackingService {
                 },
             )
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| PaymentError::Invalid(e.to_string()))?;
             if let Some(balance) = outcome.exit_balance {
                 old_owner_exit_balance = balance;
             }
@@ -2116,7 +2203,7 @@ impl PaymentTrackingService {
                 .units
                 .iter()
                 .position(|u| u.id == unit_index_id)
-                .ok_or_else(|| format!("Daire bulunamadı: {}", unit_id))?;
+                .ok_or_else(|| PaymentError::NotFound(format!("Daire bulunamadı: {}", unit_id)))?;
             // PostgreSQL already moved the seller's advance to each hold; mirror it.
             for (person, amount) in &outcome.held_advance {
                 inner.adjust_advance(&unit_id, "OWNER", -*amount);
@@ -2124,20 +2211,22 @@ impl PaymentTrackingService {
             }
         } else {
             if transfer_date > today {
-                return Err(crate::domain::unit_state::TransitionError::FutureDate {
-                    date: transfer_date,
-                }
-                .to_string());
+                return Err(PaymentError::Invalid(
+                    crate::domain::unit_state::TransitionError::FutureDate {
+                        date: transfer_date,
+                    }
+                    .to_string(),
+                ));
             }
             // The same rule without a database: the money leaves the unit's role
             // bucket and stays with the seller who paid it.
             let seller_advance = inner.advance_of(&unit_id, "OWNER");
             if seller_advance > Decimal::ZERO {
                 let Some(seller) = (old_person_id > 0).then_some(old_person_id) else {
-                    return Err(
+                    return Err(PaymentError::Conflict(
                         "The unit has an owner advance but no owner on record to hold it"
                             .to_string(),
-                    );
+                    ));
                 };
                 inner.adjust_advance(&unit_id, "OWNER", -seller_advance);
                 inner.hold_advance(&unit_id, &seller.to_string(), "OWNER", seller_advance);
@@ -2467,12 +2556,15 @@ fn next_memory_sequence(
 }
 
 /// `OWNER` / `TENANT` from an optional request field (default OWNER).
-fn normalize_debtor(raw: Option<&str>, field: &str) -> Result<&'static str, String> {
+fn normalize_debtor(raw: Option<&str>, field: &str) -> PaymentResult<&'static str> {
     match raw.map(|r| r.trim().to_uppercase()) {
         None => Ok(dues_ledger::DEBTOR_OWNER),
         Some(r) if r.is_empty() || r == dues_ledger::DEBTOR_OWNER => Ok(dues_ledger::DEBTOR_OWNER),
         Some(r) if r == dues_ledger::DEBTOR_TENANT => Ok(dues_ledger::DEBTOR_TENANT),
-        Some(r) => Err(format!("{} must be OWNER or TENANT, got '{}'", field, r)),
+        Some(r) => Err(PaymentError::Invalid(format!(
+            "{} must be OWNER or TENANT, got '{}'",
+            field, r
+        ))),
     }
 }
 
@@ -2518,12 +2610,12 @@ fn advance_debtor_of(receipt: &PaymentReceipt) -> String {
 fn check_reversible(
     original: &PaymentReceipt,
     settlement_status: SettlementStatus,
-) -> Result<(), String> {
+) -> PaymentResult<()> {
     if settlement_status != SettlementStatus::Settled {
-        return Err(format!(
+        return Err(PaymentError::Conflict(format!(
             "{} is {} and cannot be reversed",
             original.receipt_number, settlement_status
-        ));
+        )));
     }
     Ok(())
 }
@@ -2763,7 +2855,7 @@ fn build_entry(ctx: &ReceiptContext, receipt: &PaymentReceipt) -> PaymentEntry {
 }
 
 /// Canonical `payment_channel` (the V14 vocabulary) for a client-supplied value.
-pub fn normalize_payment_channel(raw: &str) -> Result<String, String> {
+pub fn normalize_payment_channel(raw: &str) -> PaymentResult<String> {
     const KNOWN: [&str; 7] = [
         "VIRTUAL_IBAN",
         "BANK_STATEMENT",
@@ -2794,7 +2886,10 @@ pub fn normalize_payment_channel(raw: &str) -> Result<String, String> {
     } else if folded.contains("ONLINE") {
         "ONLINE_PAYMENT"
     } else {
-        return Err(format!("Unknown payment channel '{}'", raw));
+        return Err(PaymentError::Invalid(format!(
+            "Unknown payment channel '{}'",
+            raw
+        )));
     };
     Ok(channel.to_string())
 }

@@ -6,6 +6,15 @@ use crate::models::{
 };
 use crate::state::AppState;
 
+/// Errors produced while configuring a site bank account.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum BankAccountError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    Unavailable(String),
+}
+
 /// Service responsible for reading and updating the active bank account for a site.
 /// Invariant: at most one `SiteBankAccount` with `is_active == true` exists per site.
 pub struct SiteBankAccountService {
@@ -46,29 +55,32 @@ impl SiteBankAccountService {
         &self,
         site_id: &str,
         req: ConfigureBankAccountRequest,
-    ) -> Result<BankAccountConfigResponse, String> {
+    ) -> Result<BankAccountConfigResponse, BankAccountError> {
         // --- Validate bank code ---
         let bank = SupportedBank::from_code(&req.bank_code).ok_or_else(|| {
-            format!(
+            BankAccountError::Invalid(format!(
                 "Unknown bank code '{}'. See /api/v1/site-admin/banks for supported banks.",
                 req.bank_code
-            )
+            ))
         })?;
 
         // --- Validate IBAN ---
         // Structure and MOD-97 check digits, via the shared value object.
-        let iban = crate::domain::TrIban::parse(&req.iban).map_err(|e| e.to_string())?;
+        let iban = crate::domain::TrIban::parse(&req.iban)
+            .map_err(|e| BankAccountError::Invalid(e.to_string()))?;
         if iban.bank_code() != bank.eft_code() {
-            return Err(format!(
+            return Err(BankAccountError::Invalid(format!(
                 "Invalid IBAN. IBAN bank code {} does not belong to {} (expected {}).",
                 iban.bank_code(),
                 bank.display_name(),
                 bank.eft_code()
-            ));
+            )));
         }
         let iban_clean = iban.into_string();
         if req.account_holder.trim().is_empty() {
-            return Err("Account holder name is required.".to_string());
+            return Err(BankAccountError::Invalid(
+                "Account holder name is required.".to_string(),
+            ));
         }
 
         let format: BankStatementFormat = bank.statement_format();
@@ -81,11 +93,15 @@ impl SiteBankAccountService {
 
         let now = Utc::now();
         let new_id = if let Some(ref pool) = self.state.pool {
-            let mut conn = pool.get().await.map_err(|e| e.to_string())?;
-            let site_id_num = crate::db::require_id("entity", site_id)?;
+            let mut conn = pool
+                .get()
+                .await
+                .map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
+            let site_id_num =
+                crate::db::require_id("entity", site_id).map_err(BankAccountError::Invalid)?;
             let client = crate::db::begin_tenant_tx(&mut conn, site_id_num)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
             let config_by_num = req
                 .configured_by
                 .as_deref()
@@ -93,7 +109,7 @@ impl SiteBankAccountService {
             client.execute(
                 "UPDATE site_bank_accounts SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE site_id = $1 AND is_active = true",
                 &[&site_id_num],
-            ).await.map_err(|e| e.to_string())?;
+            ).await.map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
 
             let row = client.query_one(
                 r#"
@@ -113,9 +129,12 @@ impl SiteBankAccountService {
                     &now,
                     &now,
                 ],
-            ).await.map_err(|e| e.to_string())?;
+            ).await.map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
             let db_id: i64 = row.get(0);
-            client.commit().await.map_err(|e| e.to_string())?;
+            client
+                .commit()
+                .await
+                .map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
             db_id.to_string()
         } else {
             let inner = self.state.inner.read().await;

@@ -796,6 +796,7 @@ impl DuesLiability {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccrueDuesPeriodRequest {
+    #[serde(default)]
     pub site_id: String,
     pub period: String,
     /// A typed amount for every unit. Omitted or null: each unit is charged
@@ -916,6 +917,7 @@ pub struct DuesPeriodReopenRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateDuesPeriodRequest {
+    #[serde(default)]
     pub site_id: String,
     pub period_name: String,
     pub due_date: NaiveDate,
@@ -1946,6 +1948,7 @@ pub struct ReconciliationMatch {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParseBankStatementRequest {
+    #[serde(default)]
     pub site_id: String,
     pub content: String,
     pub format: Option<BankStatementFormat>,
@@ -1977,6 +1980,7 @@ pub struct SkippedStatementEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ConfirmReconciliationRequest {
+    #[serde(default)]
     pub site_id: String,
     pub match_ids: Vec<String>,
     /// Client matched rows are accepted for uploads that were parsed locally.
@@ -2014,6 +2018,7 @@ pub struct ConfirmReconciliationResponse {
 /// the unit it belongs to and which debtor paid.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AssignReconciliationMatchRequest {
+    #[serde(default)]
     pub site_id: String,
     pub unit_id: String,
     /// `OWNER` or `TENANT`; any other value is rejected during deserialization.
@@ -2022,6 +2027,7 @@ pub struct AssignReconciliationMatchRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RememberSenderIbanRequest {
+    #[serde(default)]
     pub site_id: String,
     pub unit_id: String,
     pub sender_iban: String,

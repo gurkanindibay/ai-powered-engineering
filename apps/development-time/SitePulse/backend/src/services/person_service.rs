@@ -67,7 +67,7 @@ fn clean_phone(raw: Option<&str>) -> Result<Option<String>, PersonApiError> {
         None => Ok(None),
         Some(phone) => validate_phone(phone)
             .map(|()| Some(phone.to_string()))
-            .map_err(PersonApiError::Validation),
+            .map_err(|e| PersonApiError::Validation(e.to_string())),
     }
 }
 
