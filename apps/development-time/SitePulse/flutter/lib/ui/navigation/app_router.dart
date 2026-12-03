@@ -47,7 +47,10 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
 
   AppRouterDelegate(this.controller)
       : _wasAuthenticated = controller.isAuthenticated,
-        _wasPasswordChangeRequired = controller.requiresPasswordChange {
+        _wasPasswordChangeRequired = controller.requiresPasswordChange,
+        _sessionIdentity = controller.isAuthenticated
+            ? (controller.userRole, controller.siteAdminPath)
+            : null {
     controller.addListener(_onControllerChanged);
   }
 
@@ -60,6 +63,12 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
   }
 
   void _onControllerChanged() {
+    final previousAuthenticated = _wasAuthenticated;
+    final previousMustChange = _wasPasswordChangeRequired;
+    final previousIdentity = _sessionIdentity;
+    final previousTab = _tab;
+    final previousAccountLink = _accountLink;
+
     final authenticated = controller.isAuthenticated;
     final mustChange = controller.requiresPasswordChange;
     final identity = authenticated ? (controller.userRole, controller.siteAdminPath) : null;
@@ -79,10 +88,18 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
       // Role or manager path changed: tabs differ, so start again on Home.
       _tab = 0;
     }
+    final nextIdentity = authenticated ? (controller.userRole, controller.siteAdminPath) : null;
     _wasAuthenticated = authenticated;
     _wasPasswordChangeRequired = mustChange;
-    _sessionIdentity = authenticated ? (controller.userRole, controller.siteAdminPath) : null;
-    notifyListeners();
+    _sessionIdentity = nextIdentity;
+
+    if (authenticated != previousAuthenticated ||
+        mustChange != previousMustChange ||
+        nextIdentity != previousIdentity ||
+        _tab != previousTab ||
+        _accountLink != previousAccountLink) {
+      notifyListeners();
+    }
   }
 
   void selectTab(int index) {

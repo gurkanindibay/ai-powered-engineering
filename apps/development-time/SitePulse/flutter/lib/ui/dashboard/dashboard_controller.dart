@@ -4,9 +4,10 @@ import 'dart:typed_data';
 import 'package:decimal/decimal.dart';
 import '../../domain/formatting/json_decimal.dart';
 import 'dart:async';
-import 'dart:ui' show Brightness, PlatformDispatcher;
+import 'dart:ui' show Brightness;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
+import '../theme/theme_store.dart';
 import '../../domain/models/auth_models.dart';
 import '../../domain/models/dues_models.dart';
 import '../../domain/models/unit_state.dart';
@@ -77,7 +78,6 @@ class DashboardController extends ChangeNotifier {
     this.isTestMode = false,
   })  : _calculateDuesUseCase = calculateDuesUseCase ?? CalculateDuesUseCase(),
         _isAuthenticated = startAuthenticated {
-    _themeMode = _readSavedThemeMode();
     _isOffline = isPlatformOffline();
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
     _sessionSubscription = ApiClient.sessionExpired.listen((_) {
@@ -107,6 +107,7 @@ class DashboardController extends ChangeNotifier {
     _sessionSubscription?.cancel();
     _passwordChangeSubscription?.cancel();
     _googleSignInSubscription?.cancel();
+    _themeStore.dispose();
     super.dispose();
   }
 
@@ -257,34 +258,19 @@ class DashboardController extends ChangeNotifier {
   String? get lastSiteRegistrationError => _lastSiteRegistrationError;
 
   static const _e2eSessionKey = 'e2e_session';
-  // Theme: follows the system until the user picks one; the choice is saved.
-  static const themePreferenceKey = 'theme_mode';
-  ThemeMode _themeMode = ThemeMode.system;
-  ThemeMode get themeMode => _themeMode;
-  Brightness _platformBrightness = PlatformDispatcher.instance.platformBrightness;
-  bool get isDarkMode =>
-      _themeMode == ThemeMode.dark || (_themeMode == ThemeMode.system && _platformBrightness == Brightness.dark);
-
-  static ThemeMode _readSavedThemeMode() {
-    return switch (readPreference(themePreferenceKey)) {
-      'dark' => ThemeMode.dark,
-      'light' => ThemeMode.light,
-      _ => ThemeMode.system,
-    };
-  }
+  // Theme state lives in an isolated ThemeStore so theme changes never notify
+  // DashboardController listeners and domain updates never rebuild MaterialApp.
+  static const themePreferenceKey = ThemeStore.themePreferenceKey;
+  final ThemeStore _themeStore = ThemeStore();
+  ValueListenable<ThemeMode> get themeNotifier => _themeStore;
+  ThemeMode get themeMode => _themeStore.value;
+  bool get isDarkMode => _themeStore.isDarkMode;
 
   /// Called by the app shell when the OS switches between light and dark.
-  void updatePlatformBrightness(Brightness brightness) {
-    if (_platformBrightness == brightness) return;
-    _platformBrightness = brightness;
-    if (_themeMode == ThemeMode.system) notifyListeners();
-  }
+  void updatePlatformBrightness(Brightness brightness) =>
+      _themeStore.updatePlatformBrightness(brightness);
 
-  void setThemeMode(ThemeMode mode) {
-    _themeMode = mode;
-    writePreference(themePreferenceKey, mode == ThemeMode.system ? null : mode.name);
-    notifyListeners();
-  }
+  void setThemeMode(ThemeMode mode) => _themeStore.setThemeMode(mode);
 
   // Offline Sync State
   bool _isOffline = false;
@@ -1882,7 +1868,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   /// Switches to the opposite of what is shown now and saves the choice.
-  void toggleTheme() => setThemeMode(isDarkMode ? ThemeMode.light : ThemeMode.dark);
+  void toggleTheme() => _themeStore.toggleTheme();
 
   /// Real connectivity change reported by the platform (browser online/offline events).
   void setNetworkOffline(bool offline) {

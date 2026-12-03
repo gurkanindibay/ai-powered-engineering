@@ -73,9 +73,9 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: widget.controller.themeNotifier,
+      builder: (context, _, __) {
         return MaterialApp.router(
           title: 'SitePulse',
           debugShowCheckedModeBanner: false,
