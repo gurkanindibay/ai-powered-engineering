@@ -19,7 +19,11 @@ def _load(name: str):
 tenant_lint = _load("tenant_isolation_lint")
 lock_lint = _load("lock_scope_lint")
 
-MODELS = "pub struct SiteQ {\n    pub site_id: Option<String>,\n}\npub struct Plain {\n    pub name: String,\n}\n"
+MODELS = (
+    "pub struct SiteQ {\n    pub site_id: Option<String>,\n}\n"
+    "pub struct UnitBody {\n    pub unit_id: String,\n}\n"
+    "pub struct Plain {\n    pub name: String,\n}\n"
+)
 
 
 def _run(module, files: dict[str, str]) -> list[str]:
@@ -66,6 +70,23 @@ class TenantIsolationLintTests(unittest.TestCase):
             "    svc.list(&ctx.claims.site_id).await\n}\n"
             "pub async fn by_context(ctx: AuthzContext, Query(q): Query<SiteQ>) -> X {\n"
             "    svc.list(&ctx, q).await\n}\n"
+        )
+        rules = _run(tenant_lint, {"src/models/mod.rs": MODELS, "src/handlers/mod.rs": checked})
+        self.assertEqual(rules, [])
+
+    def test_unit_input_without_scope_is_flagged(self):
+        rules = _run(tenant_lint, {
+            "src/models/mod.rs": MODELS,
+            "src/handlers/mod.rs": "pub async fn leak_unit(State(s): State<AppState>, Json(b): Json<UnitBody>) -> X {\n}\n",
+        })
+        self.assertEqual(rules, ["unscoped-unit-input"])
+
+    def test_unit_input_with_scope_or_authz_passes(self):
+        checked = (
+            "pub async fn by_scope(scope: TenantScope, Json(b): Json<UnitBody>) -> X {\n"
+            "    svc.pay(&scope, b).await\n}\n"
+            "pub async fn by_authz(ctx: AuthzContext, Json(b): Json<UnitBody>) -> X {\n"
+            "    svc.pay(&ctx, b).await\n}\n"
         )
         rules = _run(tenant_lint, {"src/models/mod.rs": MODELS, "src/handlers/mod.rs": checked})
         self.assertEqual(rules, [])

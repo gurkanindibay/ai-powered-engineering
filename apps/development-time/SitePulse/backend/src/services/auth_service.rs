@@ -30,6 +30,8 @@ pub enum IdentityError {
     Forbidden(String),
     #[error("{0}")]
     Unavailable(String),
+    #[error("{0}")]
+    Internal(String),
 }
 
 type IdentityResult<T> = Result<T, IdentityError>;
@@ -220,9 +222,11 @@ impl AuthService {
             .password_hash
             .as_deref()
             .ok_or_else(|| IdentityError::Unauthorized(INVALID_CREDENTIALS.to_string()))?;
+        // `auth::verify_password` returns `false` on malformed hashes (-> 401);
+        // `Err` here signals a password worker pool failure rather than an external DB outage.
         if !auth::verify_password_async(request.password.clone(), stored.to_string())
             .await
-            .map_err(IdentityError::Unavailable)?
+            .map_err(IdentityError::Internal)?
         {
             return Err(IdentityError::Unauthorized(INVALID_CREDENTIALS.to_string()));
         }
@@ -759,7 +763,7 @@ impl AuthService {
     pub async fn get_current_profile(&self, user_id: &str) -> IdentityResult<UserProfileResponse> {
         let user = crate::security::user(&self.state, user_id)
             .await
-            .map_err(|e| IdentityError::NotFound(e.to_string()))?;
+            .map_err(map_profile_security_error)?;
         let unit_id = match user.role {
             Role::HomeOwner | Role::HomeResident => {
                 self.resolve_unit_id(&user).await?.unwrap_or_default()
@@ -814,7 +818,7 @@ impl AuthService {
             .ok_or_else(|| IdentityError::Unauthorized(INVALID_CREDENTIALS.to_string()))?;
         if !auth::verify_password_async(request.current_password.clone(), stored.to_string())
             .await
-            .map_err(IdentityError::Unavailable)?
+            .map_err(IdentityError::Internal)?
         {
             return Err(IdentityError::Unauthorized(INVALID_CREDENTIALS.to_string()));
         }
@@ -1029,4 +1033,48 @@ async fn verify_google_id_token(
     decode::<GoogleTokenPayload>(id_token, &key, &validation)
         .map(|d| d.claims)
         .map_err(|e| IdentityError::Invalid(format!("Invalid Google ID Token: {}", e)))
+}
+
+fn map_profile_security_error(err: crate::authorization::SecurityError) -> IdentityError {
+    use crate::authorization::SecurityError;
+    match err {
+        SecurityError::Unavailable => IdentityError::Unavailable(err.to_string()),
+        SecurityError::Forbidden | SecurityError::PasswordChange | SecurityError::StepUp => {
+            IdentityError::Forbidden(err.to_string())
+        }
+        _ => IdentityError::NotFound(err.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::authorization::SecurityError;
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+
+    #[test]
+    fn profile_lookup_preserves_storage_unavailability() {
+        assert!(matches!(
+            map_profile_security_error(SecurityError::Unavailable),
+            IdentityError::Unavailable(_)
+        ));
+        assert!(matches!(
+            map_profile_security_error(SecurityError::Unauthenticated),
+            IdentityError::NotFound(_)
+        ));
+    }
+
+    #[test]
+    fn identity_internal_and_unavailable_map_to_distinct_statuses() {
+        let internal =
+            crate::error::AppError::from(IdentityError::Internal("worker panicked".into()))
+                .into_response();
+        assert_eq!(internal.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+        let unavailable =
+            crate::error::AppError::from(IdentityError::Unavailable("pool offline".into()))
+                .into_response();
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
 }

@@ -497,7 +497,9 @@ impl RegistrationApprovalService {
 }
 
 fn generate_resident_temporary_password() -> String {
-    crate::auth::generate_temporary_password("SP-RESIDENT-")
+    crate::auth::generate_scoped_temporary_password(
+        crate::auth::TemporaryPasswordScope::ResidentApproval,
+    )
 }
 
 /// Applies the occupancy effect of an approved registration (T1 or T2), or

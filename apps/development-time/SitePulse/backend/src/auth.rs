@@ -349,6 +349,9 @@ pub fn validate_password_for_account(
 pub enum TemporaryPasswordScope {
     SiteAdmin,
     HomeResident,
+    BootstrapAdmin,
+    ResidentUnitInvite,
+    ResidentApproval,
 }
 
 fn random_token_part() -> String {
@@ -368,12 +371,10 @@ pub fn generate_scoped_temporary_password(scope: TemporaryPasswordScope) -> Stri
     match scope {
         TemporaryPasswordScope::SiteAdmin => format!("SP-{first}-{second}"),
         TemporaryPasswordScope::HomeResident => format!("SP-HANE-{first}-{second}"),
+        TemporaryPasswordScope::BootstrapAdmin => format!("SP-ADMIN-{first}-{second}"),
+        TemporaryPasswordScope::ResidentUnitInvite => format!("SP-SAKIN-{first}-{second}"),
+        TemporaryPasswordScope::ResidentApproval => format!("SP-RESIDENT-{first}-{second}"),
     }
-}
-
-/// Generates a random one-time password with the given prefix (e.g. `SP-`).
-pub fn generate_temporary_password(prefix: &str) -> String {
-    format!("{}{}-{}", prefix, random_token_part(), random_token_part())
 }
 
 /// Hex SHA-256 digest used to store one-time tokens without keeping them in clear text.

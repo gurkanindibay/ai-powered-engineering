@@ -6,9 +6,15 @@ rule encodes a leak class that was found in the codebase and fixed:
 
   unscoped-site-input         A handler accepts a request type with a `site_id`
                               field (Query/Json) but takes no `TenantScope`
-                              (or `Claims`). The middleware check is heuristic;
-                              handlers must pin the site through the scope.
+                              (or `Claims`). Body rewriting was retired in
+                              `auth.rs`, so handlers and services own site, unit,
+                              and receipt checks explicitly.
                               (Leak fixed: /payments/homeowner-records.)
+  unscoped-unit-input         A handler accepts a request type with a `unit_id`
+                              field (Query/Json) without a `TenantScope`,
+                              `Claims`, or checked `AuthzContext`, risking
+                              cross-tenant unit access after middleware body
+                              inspection retirement.
   unscoped-object-path        A route carries an object id in its path that the
                               middleware cannot attribute to a site (anything
                               but unit and bank-account paths), and its handler
@@ -154,14 +160,19 @@ def _signature(code: str, open_paren: int) -> str:
     return code[open_paren + 1 :]
 
 
-def site_bearing_types(src: Path) -> set[str]:
+def field_bearing_types(src: Path, field_name: str) -> set[str]:
     types: set[str] = set()
+    pattern = re.compile(rf"\bpub {re.escape(field_name)}\s*:")
     for f in src.rglob("*.rs"):
         text = f.read_text(encoding="utf-8")
         for m in re.finditer(r"pub struct (\w+)\s*\{(.*?)\n\}", text, re.S):
-            if re.search(r"\bpub site_id\s*:", m.group(2)):
+            if pattern.search(m.group(2)):
                 types.add(m.group(1))
     return types
+
+
+def site_bearing_types(src: Path) -> set[str]:
+    return field_bearing_types(src, "site_id")
 
 
 def _body(code: str, after_sig: int) -> str:
@@ -201,19 +212,27 @@ def lint_handlers(backend: Path, findings: list[Finding]) -> None:
     handlers = src / "handlers"
     if not handlers.is_dir():
         return
-    site_types = site_bearing_types(src)
+    checked_fields = (
+        ("site_id", "unscoped-site-input", field_bearing_types(src, "site_id")),
+        ("unit_id", "unscoped-unit-input", field_bearing_types(src, "unit_id")),
+    )
     for f in sorted(handlers.rglob("*.rs")):
         rel = f.relative_to(backend).as_posix()
         code = _strip_test_modules(f.read_text(encoding="utf-8"))
         for m in re.finditer(r"pub async fn (\w+)\s*\(", code):
             sig = _signature(code, m.end() - 1)
             inputs = re.findall(r"(?:Query|Json)\s*<\s*(?:[\w:]*::)?(\w+)\s*>", sig)
-            bearing = [t for t in inputs if t in site_types]
-            if bearing and not _is_scoped(sig, _body(code, m.end())):
-                findings.append(Finding(
-                    "unscoped-site-input", rel, _line_of(code, m.start()),
-                    f"`{m.group(1)}` accepts {', '.join(bearing)} (has `site_id`) without a "
-                    "`TenantScope`; add `scope: crate::tenancy::TenantScope` and pin the site"))
+            body = _body(code, m.end())
+            if _is_scoped(sig, body):
+                continue
+            for field_name, rule, bearing_types in checked_fields:
+                bearing = [t for t in inputs if t in bearing_types]
+                if bearing:
+                    findings.append(Finding(
+                        rule, rel, _line_of(code, m.start()),
+                        f"`{m.group(1)}` accepts {', '.join(bearing)} (has `{field_name}`) without a "
+                        "`TenantScope` or checked `AuthzContext`; add `scope: crate::tenancy::TenantScope` "
+                        f"and scope the {field_name}"))
 
 
 def handler_signatures(backend: Path) -> tuple[dict[str, str], dict[str, str]]:
