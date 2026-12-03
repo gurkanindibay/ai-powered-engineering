@@ -62,6 +62,7 @@ ORDER = [
     "ui-style-lint",
     "flutter-reuse",
     "logging-standards-lint",
+    "architecture-fitness-lint",
     "security-lint",
     "rust-build",
     "rust-clippy",
@@ -83,7 +84,7 @@ GATE_GROUPS: Dict[str, List[str]] = {
     "lint": [
         "harness-selftest", "persistence-lint", "rust-standards-lint", "test-quality-lint", "tenant-lint", "person-scope-lint", "lock-lint",
         "testid-lint", "feature-traceability", "ui-style-lint", "flutter-reuse", "logging-standards-lint",
-        "security-lint",
+        "architecture-fitness-lint", "security-lint",
     ],
     # Rust toolchain + PostgreSQL.
     "rust": ["rust-build", "rust-clippy", "rust-test", "schema-integrity", "rust-db-test", "api-system"],

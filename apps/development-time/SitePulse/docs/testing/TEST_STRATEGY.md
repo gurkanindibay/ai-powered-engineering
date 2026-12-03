@@ -95,7 +95,7 @@ flowchart TB
     FL["Flutter widget and use case · 366 tests<br/>the UI shows exact values and states"]
     RI["Rust service integration · 401 tests<br/>rules across services and the HTTP layer"]
     RD["Rust domain unit and property · 204 tests<br/>every money and liability rule, exhaustively"]
-    ST["Static gates · 10 lints + clippy + analyze<br/>architecture, tenancy, money parsing, security"]
+    ST["Static gates · 14 Python lint/traceability gates + clippy + analyze<br/>architecture fitness, tenancy, money parsing, security"]
     E2E --- API --- DB --- FL --- RI --- RD --- ST
     style RD stroke-width:3px
 ```
@@ -232,6 +232,7 @@ The [nightly quality workflow](../../e2e/nightly/README.md) runs scheduled perfo
 | Kind | Today | Check to add | Lane | Threshold source |
 | --- | --- | --- | --- | --- |
 | Static security | `security-lint` on every PR; `dependency_audit.py` weekly and on lock changes | Keep | PR / weekly | `security_lint_baseline.json`, allowlist expiry dates |
+| Architecture fitness | `architecture-fitness-lint` (`scripts/architecture_fitness_lint.py`) in `run_tests.py --group lint` on every PR | Keep (per-file `--details` posted to PR job summary) | PR (`lint` group) | `scripts/architecture_fitness_baseline.json` (0 hard violations, non-increasing ratchets) |
 | Security regressions | 17 findings in `SECURITY_ASSESSMENT.md`; S3, S4 and S7 are fixed but need runtime tests | One API test per fixed finding: production mode without `APP_ENV`, per-client and per-account lockout (S4, the PostgreSQL counter is still open), security headers and no public API docs in production | PR (API layer) | The finding's own acceptance text |
 | Code and database flaws | `architecture_flaws_regression_tests.rs` covers flaws AF-01 to AF-10 and NV-01 to NV-07 in 5 tests; the 21 critical and high findings of the 2026-11-07 report have no single regression index | Every new flaw finding ships with a regression test id in the same PR | PR | `CODE_AND_DATABASE_FLAWS_REPORT.md` |
 | Cross-tenant access | RLS DB tests, `tenant-lint`, `person-scope-lint`, and nightly OpenAPI contract checks; runtime evidence is mapped for all 151 tenant-reference and 57 implicit-scope operations | Map a runtime test (`e2e/<file>.py::<test>`) for every new tenant-applicable operation; the nightly inventory check fails on a missing or unresolvable mapping | Nightly | Zero access to another fixture site |

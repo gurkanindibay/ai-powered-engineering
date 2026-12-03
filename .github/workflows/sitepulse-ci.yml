@@ -84,6 +84,16 @@ jobs:
         env:
           SITEPULSE_GATE_ARTIFACT_DIR: ${{ runner.temp }}/sitepulse-suite-lint/gates
         run: python3 scripts/run_tests.py --group lint
+      - name: Architecture fitness summary
+        if: always()
+        continue-on-error: true
+        run: |
+          {
+            echo "## Architecture Fitness"
+            echo '```text'
+            python3 scripts/architecture_fitness_lint.py --details || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Collect Python coverage (harness and scripts)
         run: |
           python3 -m pip install --quiet coverage

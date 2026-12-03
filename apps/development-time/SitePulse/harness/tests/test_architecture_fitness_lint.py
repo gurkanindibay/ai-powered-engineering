@@ -103,6 +103,29 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             report = afl.run_fitness_check(root, None)
             self.assertEqual(report["counts"]["be-service-raw-sql"], 1)
 
+    def test_unicode_char_escape_and_loop_label_do_not_confuse_rust_scanner(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root,
+                "backend/src/domain/lexer_edge.rs",
+                (
+                    "pub fn scan_me<'a>(s: &'a str) -> &'static str {\n"
+                    "    let _ch = '\\u{1F600}';\n"
+                    "    'outer: loop {\n"
+                    "        break 'outer;\n"
+                    "    }\n"
+                    "    let _leak = crate::db::leak();\n"
+                    "    \"clean\"\n"
+                    "}\n"
+                ),
+            )
+            report = afl.run_fitness_check(root, None)
+            self.assertFalse(report["passed"])
+            domain_findings = [f for f in report["hard_findings"] if f["rule"] == "be-domain-purity"]
+            self.assertEqual(len(domain_findings), 1)
+            self.assertIn("crate::db", domain_findings[0]["message"])
+
     def test_midfile_cfg_test_helper_and_url_string_do_not_hide_prod_violations(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
