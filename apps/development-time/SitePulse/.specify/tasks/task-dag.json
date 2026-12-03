@@ -599,6 +599,7 @@
         "rust:aaa_security_tests::unknown_routes_and_cross_tenant_access_fail_closed",
         "rust:aaa_security_tests::refresh_reuse_revokes_the_entire_session",
         "rust:aaa_security_tests::platform_administrators_do_not_inherit_tenant_permissions",
+        "rust:api_security_tests::s3_production_mode_fails_closed_and_disables_dev_routes_even_if_enabled",
         "flutter:test/session_security_test.dart",
         "system:security_session_lifecycle",
         "system:transactional_audit",

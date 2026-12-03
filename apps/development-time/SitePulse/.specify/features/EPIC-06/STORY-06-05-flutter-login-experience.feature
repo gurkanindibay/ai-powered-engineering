@@ -53,3 +53,9 @@ Feature: Cross-platform Flutter login and registration experience
     Given the backend runs with development routes enabled outside production
     When a developer opens the quick-login panel on the login screen
     Then active accounts from active sites are listed and one-tap login issues a valid session
+
+  @SC-06-05-09 @linked @layer:api @edge
+  Scenario: Production never exposes developer quick-login routes
+    Given the backend is configured for production with developer routes enabled
+    When an unauthenticated client requests the developer user list or quick-login endpoint
+    Then both developer endpoints return not found
