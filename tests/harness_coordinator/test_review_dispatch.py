@@ -415,7 +415,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(stored["transport"], "cli")
         self.assertEqual(stored["posted_review"], {"outcome": "posted"})
 
-    def test_rechecking_unclear_round_preserves_dispatch_evidence(self) -> None:
+    def test_retries_unclear_round_after_exited_worker_and_verified_absence(self) -> None:
         entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
         key = rd.round_key(entry)
         rd.record_dispatch_state(rd.default_state_path(self.local), key, {
@@ -426,18 +426,47 @@ class ReviewDispatcherTests(unittest.TestCase):
             "worker_state": "exited", "review_outcome": "unknown", "detail": "review not visible",
         })
 
+        verification_results = iter([None, {"state": "COMMENTED"}])
+        launches: list[list[str]] = []
+
+        def spawner(argv, _prompt):
+            launches.append(argv)
+            return 0, "Review posted", ""
+
         result = rd.dispatch_review_round(
             entry, repo="owner/repo", local_root=self.local, registry=self.registry,
-            launchers=self.launchers, live_probe=False, review_verifier=lambda _number, _head: False,
+            launchers=self.launchers, live_probe=False, spawner=spawner,
+            review_verifier=lambda _number, _head: next(verification_results),
+        )
+
+        self.assertEqual(result["status"], "dispatched")
+        self.assertEqual(len(launches), 1)
+        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[key]
+        self.assertEqual(stored["status"], "dispatched")
+        self.assertEqual(stored["review_outcome"], "posted")
+
+    def test_keeps_unclear_round_pending_when_review_lookup_fails(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        key = rd.round_key(entry)
+        rd.record_dispatch_state(rd.default_state_path(self.local), key, {
+            "pr": 560, "head": entry["head"], "ci": "passed", "status": "verification_pending",
+            "failure_stage": "review_verification", "transport": "cli", "provider": "gemini",
+            "model": "google/gemini-3.6-flash", "worker_state": "exited", "review_outcome": "unknown",
+        })
+
+        def unavailable(_number, _head):
+            raise OSError("GitHub API unavailable")
+
+        launches: list[list[str]] = []
+        result = rd.dispatch_review_round(
+            entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+            launchers=self.launchers, live_probe=False,
+            spawner=lambda argv, _prompt: (launches.append(argv) or (0, "", "")),
+            review_verifier=unavailable,
         )
 
         self.assertEqual(result["status"], "verification_pending")
-        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[key]
-        self.assertEqual(stored["provider"], "gemini")
-        self.assertEqual(stored["model"], "google/gemini-3.6-flash")
-        self.assertEqual(stored["transport"], "cli")
-        self.assertEqual(stored["payload_path"], "/tmp/review-payload.json")
-        self.assertEqual(stored["worker_state"], "exited")
+        self.assertEqual(launches, [])
 
     def test_successful_retry_clears_stale_parked_round_fields(self) -> None:
         entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}

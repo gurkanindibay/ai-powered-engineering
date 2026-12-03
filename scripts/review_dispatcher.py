@@ -374,10 +374,13 @@ def _dispatch_review_round_claimed(
     state_path = default_state_path(local_root)
     previous = load_dispatch_state(state_path).get(key)
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
+        verified_review: dict[str, Any] | bool | None = None
+        verification_succeeded = False
         if review_verifier is not None:
             try:
                 # Keep the round claim while checking GitHub so a concurrent caller cannot relaunch it.
                 verified_review = review_verifier(num, head)
+                verification_succeeded = True
                 if verified_review:
                     previous.update({"status": "dispatched", "review_outcome": "posted", "last_verified_at": datetime.now(timezone.utc).isoformat()})
                     if isinstance(verified_review, dict):
@@ -386,21 +389,39 @@ def _dispatch_review_round_claimed(
                     return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "posted"}
             except Exception as exc:
                 previous["detail"] = f"Could not verify the existing reviewer launch: {exc}"[:240]
-        if (previous.get("transport") == "t3_payload"
-                and previous.get("dispatch_state") == "accepted"
-                and previous.get("worker_state") in {None, "unknown", "running"}
-                and previous.get("review_outcome") == "pending"):
+        if (
+            verification_succeeded
+            and not verified_review
+            and previous.get("status") == "verification_pending"
+            and previous.get("worker_state") == "exited"
+            and previous.get("review_outcome") in {"unknown", "not_posted"}
+        ):
+            # A clean GitHub lookup plus an exited worker proves the prior attempt
+            # is over and posted no review. Clear the dedupe guard so this ready
+            # round can be retried; API errors and live/unknown workers stay held.
             previous.update({
-                "status": "dispatched",
-                "detail": "T3 accepted this reviewer payload; the worker may still be running. Reconciliation stays unavailable until worker completion or a posted review is visible.",
+                "status": "reconciled_no_review",
+                "review_outcome": "not_posted",
                 "last_verified_at": datetime.now(timezone.utc).isoformat(),
+                "reconciliation": {"outcome": "no_review", "source": "verified_worker_exit"},
             })
             record_dispatch_state(state_path, key, previous)
-            return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "pending", "detail": previous["detail"]}
-        previous.update({"status": "verification_pending", "failure_stage": "review_verification", "last_verified_at": datetime.now(timezone.utc).isoformat()})
-        previous.setdefault("detail", "A prior dispatch has no verified posted review; reconcile its outcome before retrying")
-        record_dispatch_state(state_path, key, previous)
-        return {"pr": num, "head": head, "ci": ci, "status": "verification_pending", "failure_stage": previous["failure_stage"], "detail": previous["detail"], "evidence": {"transport": previous.get("transport"), "provider": previous.get("provider"), "model": previous.get("model"), "dispatched_at": previous.get("dispatched_at"), "payload_path": previous.get("payload_path")}}
+        else:
+            if (previous.get("transport") == "t3_payload"
+                    and previous.get("dispatch_state") == "accepted"
+                    and previous.get("worker_state") in {None, "unknown", "running"}
+                    and previous.get("review_outcome") == "pending"):
+                previous.update({
+                    "status": "dispatched",
+                    "detail": "T3 accepted this reviewer payload; the worker may still be running. Reconciliation stays unavailable until worker completion or a posted review is visible.",
+                    "last_verified_at": datetime.now(timezone.utc).isoformat(),
+                })
+                record_dispatch_state(state_path, key, previous)
+                return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "pending", "detail": previous["detail"]}
+            previous.update({"status": "verification_pending", "failure_stage": "review_verification", "last_verified_at": datetime.now(timezone.utc).isoformat()})
+            previous.setdefault("detail", "A prior dispatch has no verified posted review; reconcile its outcome before retrying")
+            record_dispatch_state(state_path, key, previous)
+            return {"pr": num, "head": head, "ci": ci, "status": "verification_pending", "failure_stage": previous["failure_stage"], "detail": previous["detail"], "evidence": {"transport": previous.get("transport"), "provider": previous.get("provider"), "model": previous.get("model"), "dispatched_at": previous.get("dispatched_at"), "payload_path": previous.get("payload_path")}}
 
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
