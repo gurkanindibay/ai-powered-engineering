@@ -67,10 +67,9 @@ impl AppSettings {
 
     pub fn from_env() -> Self {
         let production = AppStateInner::is_production();
-        let dev_routes_enabled = !production
-            && std::env::var("SITEPULSE_ENABLE_DEV_ROUTES")
-                .map(|v| v == "true")
-                .unwrap_or(false);
+        let dev_routes_setting = std::env::var("SITEPULSE_ENABLE_DEV_ROUTES").ok();
+        let dev_routes_enabled =
+            development_routes_enabled(production, dev_routes_setting.as_deref());
         let public_api_docs_enabled =
             !production || std::env::var("SITEPULSE_ENABLE_API_DOCS").is_ok_and(|v| v == "true");
         let bank_webhook_secret = std::env::var("SITEPULSE_BANK_WEBHOOK_SECRET")
@@ -116,6 +115,11 @@ impl AppSettings {
             public_app_url,
         }
     }
+}
+
+/// Enables development-only routes only when explicitly requested outside production.
+fn development_routes_enabled(production: bool, configured: Option<&str>) -> bool {
+    !production && configured == Some("true")
 }
 
 impl Default for AppSettings {
@@ -1237,5 +1241,18 @@ mod fixture_detection_tests {
             state.available_advance_of("14", "TENANT"),
             Decimal::new(80000, 2)
         );
+    }
+}
+
+#[cfg(test)]
+mod development_route_setting_tests {
+    use super::development_routes_enabled;
+
+    #[test]
+    fn development_routes_require_explicit_opt_in_outside_production() {
+        assert!(development_routes_enabled(false, Some("true")));
+        assert!(!development_routes_enabled(true, Some("true")));
+        assert!(!development_routes_enabled(false, Some("false")));
+        assert!(!development_routes_enabled(false, None));
     }
 }

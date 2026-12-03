@@ -26,16 +26,27 @@ routes! {
     get "/api/v1/things" => handlers::things, Require(SiteManage);
 }
 pub fn dev_routes_enabled() -> bool {
-    !state::AppStateInner::is_production()
-        && std::env::var("SITEPULSE_ENABLE_DEV_ROUTES").map(|v| v == "true").unwrap_or(false)
+    state::AppSettings::from_env().dev_routes_enabled
 }
 """
+STATE_RS = '''
+fn development_routes_enabled(production: bool, configured: Option<&str>) -> bool {
+    !production && configured == Some("true")
+}
+fn from_env() {
+    let dev_routes_setting = std::env::var("SITEPULSE_ENABLE_DEV_ROUTES").ok();
+    let dev_routes_enabled = development_routes_enabled(production, dev_routes_setting.as_deref());
+}
+'''
 # Assembled at runtime so this file never contains a secret-shaped literal.
 HIGH_ENTROPY_FIXTURE = "Zx9" + "Qw7Lm2Rt5Vb8Nc4Hd6Jf1Kg3Ps0"
 KEY_HEADER = "-----BEGIN " + "RSA PRIVATE KEY-----"
 
 
 def _lint(files: dict[str, str], baseline: dict | None = None) -> dict:
+    files = dict(files)
+    if "backend/src/app.rs" in files:
+        files.setdefault("backend/src/state.rs", STATE_RS)
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
         for rel, source in files.items():
@@ -110,8 +121,19 @@ class BackendRules(unittest.TestCase):
     def test_system_route_must_be_development_and_guard_must_refuse_production(self):
         bad = APP_RS.replace("routes! {", 'routes! {\n    post "/api/v1/system/wipe" => handlers::wipe, Require(SiteManage);')
         self.assertEqual(_rules(_lint({"backend/src/app.rs": bad})), ["dev-route-guard"])
-        unguarded = APP_RS.replace("!state::AppStateInner::is_production()\n        && ", "")
-        self.assertEqual(_rules(_lint({"backend/src/app.rs": unguarded})), ["dev-route-guard"])
+        unguarded = STATE_RS.replace("!production && ", "")
+        self.assertEqual(
+            _rules(_lint({"backend/src/app.rs": APP_RS, "backend/src/state.rs": unguarded})),
+            ["dev-route-guard"],
+        )
+        duplicated = APP_RS.replace(
+            "state::AppSettings::from_env().dev_routes_enabled",
+            '!state::AppStateInner::is_production() && std::env::var("SITEPULSE_ENABLE_DEV_ROUTES").is_ok()',
+        )
+        self.assertEqual(
+            _rules(_lint({"backend/src/app.rs": duplicated})),
+            ["dev-route-guard"],
+        )
 
     def test_permissive_cors_and_weak_crypto(self):
         source = "fn a() { let c = CorsLayer::permissive(); }\nfn b() { v.insecure_disable_signature_validation(); }\n"
