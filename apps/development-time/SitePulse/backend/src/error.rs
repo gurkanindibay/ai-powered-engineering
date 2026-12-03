@@ -412,6 +412,9 @@ impl From<crate::services::auth_service::IdentityError> for AppError {
                 "Identity storage is temporarily unavailable",
                 &msg,
             )),
+            IdentityError::Internal(msg) => {
+                AppError::Internal(sanitized("Authentication worker failed", &msg))
+            }
         }
     }
 }

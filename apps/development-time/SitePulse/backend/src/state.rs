@@ -22,7 +22,9 @@ pub fn bootstrap_admin_password() -> String {
         .get_or_init(|| match std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD") {
             Ok(p) if p.chars().count() >= crate::auth::MIN_PASSWORD_LENGTH => p,
             _ => {
-                let p = crate::auth::generate_temporary_password("SP-ADMIN-");
+                let p = crate::auth::generate_scoped_temporary_password(
+                    crate::auth::TemporaryPasswordScope::BootstrapAdmin,
+                );
                 tracing::warn!("Bootstrap administrator requires a configured password for interactive sign-in");
                 p
             }

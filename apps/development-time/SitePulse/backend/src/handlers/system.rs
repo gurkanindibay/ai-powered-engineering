@@ -930,7 +930,9 @@ pub async fn provision_site_units(
                     email: email.clone(),
                     phone: phone.clone(),
                     password_hash: crate::state::seed_password_hash(
-                        &crate::auth::generate_temporary_password("SP-SAKIN-"),
+                        &crate::auth::generate_scoped_temporary_password(
+                            crate::auth::TemporaryPasswordScope::ResidentUnitInvite,
+                        ),
                     ),
                     role: Role::HomeOwner,
                     must_change_password: true,

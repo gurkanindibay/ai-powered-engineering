@@ -157,7 +157,7 @@ async fn test_reject_registration_already_processed_blocked() {
 }
 
 #[tokio::test]
-async fn test_recursive_body_inspection_rejects_nested_foreign_tenant() {
+async fn record_payment_rejects_foreign_unit_via_handler_scope() {
     let state = AppState::new_with_test_fixtures();
     let app = build_router(state.clone());
     let token = support::token(&state, "mgr-site-2", Role::SiteManager, "site-2", None).await;
