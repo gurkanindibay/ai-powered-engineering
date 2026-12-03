@@ -173,6 +173,19 @@ class BackendRules(unittest.TestCase):
         )
         self.assertEqual(calls, ["dev_routes: bool", "wrap(inner())"])
 
+    def test_rust_scanner_handles_character_literals_and_raw_prefix_boundaries(self):
+        source = "let quote = '\"'; fn registered_routes(dev_routes: bool) {} registered_routes(wrap(inner()));"
+        self.assertEqual(
+            security_lint._rust_call_arguments(source, "registered_routes"),
+            ["dev_routes: bool", "wrap(inner())"],
+        )
+        self.assertEqual(security_lint._rust_char_end("'\\\"'", 0), 4)
+        self.assertEqual(security_lint._rust_char_end("b'k'", 0), 4)
+        raw = 'r#"// /* remains string text */"#'
+        self.assertEqual(security_lint._strip_rust_comments(raw), raw)
+        self.assertIsNone(security_lint._rust_string_end('xr"text"', 1))
+        self.assertEqual(security_lint._rust_string_end('xr"text"', 2), len('xr"text"'))
+
     def test_missing_route_registry_or_settings_source_fails_closed(self):
         self.assertEqual(
             _rules(_lint({"backend/src/state.rs": STATE_RS})),

@@ -110,6 +110,7 @@ UNTRUSTED_CONTEXT_RE = re.compile(
 ENV_ASSIGNMENT_RE = re.compile(r"^\s*(?!run\b)[A-Za-z_][A-Za-z0-9_\-]*:\s*\$\{\{[^}]*\}\}\s*$")
 
 ROUTE_RE = re.compile(r'^\s*(get|post|put|patch|delete)\s+"([^"]+)"\s*=>\s*[\w:]+\s*,\s*(.+?);\s*$')
+RAW_RUST_STRING_START_RE = re.compile(r'(?<![A-Za-z0-9_])(?:br|cr|r)(?P<hashes>#{0,})"')
 LEAK_STATUS_RE = re.compile(r"INTERNAL_SERVER_ERROR|SERVICE_UNAVAILABLE|BAD_GATEWAY")
 LEAK_TEXT_RE = re.compile(r'\{[^}]*\}[^"]*",\s*(?:e|err|error)\s*\)|\b(?:e|err|error)\.to_string\(\)|,\s*(?:e|err|error)\)\)')
 
@@ -259,14 +260,15 @@ def _strip_tests(text: str) -> str:
 
 def _rust_string_end(text: str, start: int) -> int | None:
     """Returns the end offset for a Rust string beginning at start, if present."""
-    raw = re.match(r"(?:br|r)(?P<hashes>#{0,})\"", text[start:])
+    raw = RAW_RUST_STRING_START_RE.match(text, start)
     if raw:
         terminator = '"' + raw.group("hashes")
-        end = text.find(terminator, start + len(raw.group(0)))
+        end = text.find(terminator, raw.end())
         return len(text) if end < 0 else end + len(terminator)
-    if text[start] != '"':
+    quote = start + 1 if text.startswith(("b\"", "c\""), start) else start
+    if text[quote] != '"':
         return None
-    index = start + 1
+    index = quote + 1
     while index < len(text):
         if text[index] == "\\":
             index += 2
@@ -277,14 +279,45 @@ def _rust_string_end(text: str, start: int) -> int | None:
     return len(text)
 
 
+def _rust_char_end(text: str, start: int) -> int | None:
+    """Returns the end offset for a Rust char or byte-char literal, not a lifetime."""
+    quote = start + 1 if text.startswith("b'", start) else start
+    if text[quote] != "'":
+        return None
+    index = quote + 1
+    if index >= len(text) or text[index] in "\r\n'":
+        return None
+    if text[index] == "\\":
+        index += 1
+        if index >= len(text):
+            return None
+        if text[index] == "u" and index + 1 < len(text) and text[index + 1] == "{":
+            close = text.find("}", index + 2)
+            if close < 0:
+                return None
+            index = close + 1
+        elif text[index] == "x":
+            index += 3
+        else:
+            index += 1
+    else:
+        index += 1
+    return index + 1 if index < len(text) and text[index] == "'" else None
+
+
+def _rust_literal_end(text: str, start: int) -> int | None:
+    """Returns the end offset of a Rust string or character literal at start."""
+    return _rust_string_end(text, start) or _rust_char_end(text, start)
+
+
 def _strip_rust_comments(text: str) -> str:
     """Blanks line and nested block comments while preserving Rust string literals."""
     result = list(text)
     index = 0
     while index < len(text):
-        string_end = _rust_string_end(text, index)
-        if string_end is not None:
-            index = string_end
+        literal_end = _rust_literal_end(text, index)
+        if literal_end is not None:
+            index = literal_end
             continue
         if text.startswith("//", index):
             end = text.find("\n", index)
@@ -319,9 +352,9 @@ def _matching_rust_paren(text: str, opening: int) -> int | None:
     depth = 0
     index = opening
     while index < len(text):
-        string_end = _rust_string_end(text, index)
-        if string_end is not None:
-            index = string_end
+        literal_end = _rust_literal_end(text, index)
+        if literal_end is not None:
+            index = literal_end
             continue
         if text[index] == "(":
             depth += 1
@@ -338,9 +371,9 @@ def _rust_call_arguments(text: str, function_name: str) -> list[str]:
     calls = []
     index = 0
     while index < len(text):
-        string_end = _rust_string_end(text, index)
-        if string_end is not None:
-            index = string_end
+        literal_end = _rust_literal_end(text, index)
+        if literal_end is not None:
+            index = literal_end
             continue
         if text[index].isalpha() or text[index] == "_":
             end = index + 1
