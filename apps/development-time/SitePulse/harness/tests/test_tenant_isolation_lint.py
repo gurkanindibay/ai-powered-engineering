@@ -91,6 +91,21 @@ class TenantIsolationLintTests(unittest.TestCase):
         rules = _run(tenant_lint, {"src/models/mod.rs": MODELS, "src/handlers/mod.rs": checked})
         self.assertEqual(rules, [])
 
+    def test_pub_crate_and_flattened_unit_inputs_are_flagged(self):
+        models = (
+            MODELS
+            + "pub(crate) struct CrateUnit {\n    pub(crate) unit_id: String,\n}\n"
+            + "pub struct FlattenedReq {\n    #[serde(flatten)]\n    pub inner: CrateUnit,\n}\n"
+            + "pub struct FlattenedSiteReq {\n    #[serde(flatten)]\n    pub base: Option<SiteQ>,\n}\n"
+        )
+        handlers = (
+            "pub async fn leak_crate(State(s): State<AppState>, Json(b): Json<CrateUnit>) -> X {\n}\n"
+            "pub async fn leak_flat_unit(State(s): State<AppState>, Json(b): Json<FlattenedReq>) -> X {\n}\n"
+            "pub async fn leak_flat_site(State(s): State<AppState>, Json(b): Json<FlattenedSiteReq>) -> X {\n}\n"
+        )
+        rules = _run(tenant_lint, {"src/models/mod.rs": models, "src/handlers/mod.rs": handlers})
+        self.assertEqual(rules, ["unscoped-site-input", "unscoped-unit-input", "unscoped-unit-input"])
+
     def test_object_path_needs_a_scope_unless_the_middleware_owns_it(self):
         rules = _run(tenant_lint, {
             "src/models/mod.rs": MODELS,

@@ -12,9 +12,11 @@ rule encodes a leak class that was found in the codebase and fixed:
                               (Leak fixed: /payments/homeowner-records.)
   unscoped-unit-input         A handler accepts a request type with a `unit_id`
                               field (Query/Json) without a `TenantScope`,
-                              `Claims`, or checked `AuthzContext`, risking
-                              cross-tenant unit access after middleware body
-                              inspection retirement.
+                              `Claims`, or checked `AuthzContext`. This is a
+                              site-level guard: `TenantScope` only pins the
+                              site (and not unit ownership), so resident-facing
+                              unit-ownership checks still belong in
+                              authorization/service logic.
   unscoped-object-path        A route carries an object id in its path that the
                               middleware cannot attribute to a site (anything
                               but unit and bank-account paths), and its handler
@@ -160,14 +162,43 @@ def _signature(code: str, open_paren: int) -> str:
     return code[open_paren + 1 :]
 
 
+STRUCT_DECL_RE = re.compile(
+    r"(?:pub(?:\s*\([^)]*\))?\s+)?struct\s+(\w+)(?:<[^>]*>)?\s*\{(.*?)\n\}",
+    re.S,
+)
+FLATTEN_FIELD_RE = re.compile(
+    r"#\[serde\([^]]*\bflatten\b[^]]*\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?\w+\s*:\s*([^\n,;]+)",
+    re.S,
+)
+
+
 def field_bearing_types(src: Path, field_name: str) -> set[str]:
-    types: set[str] = set()
-    pattern = re.compile(rf"\bpub {re.escape(field_name)}\s*:")
+    direct: set[str] = set()
+    flatten_edges: dict[str, set[str]] = {}
+    field_re = re.compile(
+        rf"(?m)^\s*(?:pub(?:\s*\([^)]*\))?\s+)?{re.escape(field_name)}\s*:"
+    )
     for f in src.rglob("*.rs"):
-        text = f.read_text(encoding="utf-8")
-        for m in re.finditer(r"pub struct (\w+)\s*\{(.*?)\n\}", text, re.S):
-            if pattern.search(m.group(2)):
-                types.add(m.group(1))
+        text = _strip_comments(_strip_test_modules(f.read_text(encoding="utf-8")))
+        for m in STRUCT_DECL_RE.finditer(text):
+            name, body = m.group(1), m.group(2)
+            if field_re.search(body):
+                direct.add(name)
+            for fm in FLATTEN_FIELD_RE.finditer(body):
+                targets = {
+                    t for t in re.findall(r"\b([A-Z]\w*)\b", fm.group(1))
+                    if t not in {"Option", "Box"}
+                }
+                if targets:
+                    flatten_edges.setdefault(name, set()).update(targets)
+    types = set(direct)
+    changed = True
+    while changed:
+        changed = False
+        for name, targets in flatten_edges.items():
+            if name not in types and any(t in types for t in targets):
+                types.add(name)
+                changed = True
     return types
 
 
