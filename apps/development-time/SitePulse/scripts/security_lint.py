@@ -266,6 +266,8 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
 
     app = src / "app.rs"
     app_text = _read(app) or ""
+    if not app.is_file():
+        findings.append(Finding("dev-route-guard", rel(app), 0, "backend route registry is missing"))
     reviewed = set(public_routes)
     for number, line in enumerate(app_text.splitlines(), 1):
         match = ROUTE_RE.match(line)
@@ -278,6 +280,9 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
             findings.append(Finding("dev-route-guard", rel(app), number, f"{method} {path} must use the Development policy"))
     state = src / "state.rs"
     state_text = _read(state) or ""
+    # Keep these source strings aligned with state.rs; test_security_lint.py pins the contract.
+    # Expected helper: fn development_routes_enabled(production: bool, configured: Option<&str>) -> bool
+    # Expected call: development_routes_enabled(production, dev_routes_setting.as_deref())
     guard = re.search(
         r"fn development_routes_enabled\(production: bool, configured: Option<&str>\) -> bool\s*\{(.*?)\n\}",
         state_text,
@@ -290,12 +295,6 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
             "dev-route-guard", rel(state), 0,
             "AppSettings does not use the shared production-aware development-route policy",
         ))
-    if "state::AppSettings::from_env().dev_routes_enabled" not in app_text:
-        findings.append(Finding(
-            "dev-route-guard", rel(app), 0,
-            "dev_routes_enabled() does not use the shared AppSettings policy",
-        ))
-
     for path in sorted(src.rglob("*.rs")):
         text = _strip_tests(_read(path) or "")
         for number, line in enumerate(text.splitlines(), 1):

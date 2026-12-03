@@ -25,9 +25,6 @@ routes! {
     get "/health" => handlers::health_check, Public;
     get "/api/v1/things" => handlers::things, Require(SiteManage);
 }
-pub fn dev_routes_enabled() -> bool {
-    state::AppSettings::from_env().dev_routes_enabled
-}
 """
 STATE_RS = '''
 fn development_routes_enabled(production: bool, configured: Option<&str>) -> bool {
@@ -126,12 +123,14 @@ class BackendRules(unittest.TestCase):
             _rules(_lint({"backend/src/app.rs": APP_RS, "backend/src/state.rs": unguarded})),
             ["dev-route-guard"],
         )
-        duplicated = APP_RS.replace(
-            "state::AppSettings::from_env().dev_routes_enabled",
-            '!state::AppStateInner::is_production() && std::env::var("SITEPULSE_ENABLE_DEV_ROUTES").is_ok()',
+
+    def test_missing_route_registry_or_settings_source_fails_closed(self):
+        self.assertEqual(
+            _rules(_lint({"backend/src/state.rs": STATE_RS})),
+            ["dev-route-guard"],
         )
         self.assertEqual(
-            _rules(_lint({"backend/src/app.rs": duplicated})),
+            _rules(_lint({"backend/src/app.rs": APP_RS, "backend/src/state.rs": ""})),
             ["dev-route-guard"],
         )
 

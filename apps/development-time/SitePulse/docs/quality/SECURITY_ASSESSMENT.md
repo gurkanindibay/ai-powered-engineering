@@ -90,7 +90,9 @@ Fix steps:
 3. Set `APP_ENV=production` in the runtime image (`ENV APP_ENV=production` in `backend/Dockerfile`); the compose file for local work overrides it through `.env`.
 4. Add a startup test for each case (unset, unknown value, development, production).
 
-CI check: `security-lint` rule `dev-route-guard` keeps the `/api/v1/system/*` routes behind the `Development` policy and the production check in `dev_routes_enabled()`.
+CI check: `security-lint` rule `dev-route-guard` keeps the `/api/v1/system/*` routes behind
+the `Development` policy and checks the shared production-aware
+`state::development_routes_enabled` policy used by `AppSettings::from_env`.
 
 ### S4. Login throttling (Medium)
 

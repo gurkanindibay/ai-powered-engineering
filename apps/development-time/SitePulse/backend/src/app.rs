@@ -511,9 +511,6 @@ async fn security_headers(
     }
     res
 }
-pub fn dev_routes_enabled() -> bool {
-    state::AppSettings::from_env().dev_routes_enabled
-}
 /// Origins allowed by CORS: `SITEPULSE_CORS_ORIGINS` (comma separated), plus
 /// localhost on any port outside production for local Flutter web development.
 fn cors_origins(settings: &state::AppSettings) -> AllowOrigin {
