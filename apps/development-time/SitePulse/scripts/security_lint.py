@@ -257,6 +257,113 @@ def _strip_tests(text: str) -> str:
     return text if index < 0 else text[:index]
 
 
+def _rust_string_end(text: str, start: int) -> int | None:
+    """Returns the end offset for a Rust string beginning at start, if present."""
+    raw = re.match(r"(?:br|r)(?P<hashes>#{0,})\"", text[start:])
+    if raw:
+        terminator = '"' + raw.group("hashes")
+        end = text.find(terminator, start + len(raw.group(0)))
+        return len(text) if end < 0 else end + len(terminator)
+    if text[start] != '"':
+        return None
+    index = start + 1
+    while index < len(text):
+        if text[index] == "\\":
+            index += 2
+        elif text[index] == '"':
+            return index + 1
+        else:
+            index += 1
+    return len(text)
+
+
+def _strip_rust_comments(text: str) -> str:
+    """Blanks line and nested block comments while preserving Rust string literals."""
+    result = list(text)
+    index = 0
+    while index < len(text):
+        string_end = _rust_string_end(text, index)
+        if string_end is not None:
+            index = string_end
+            continue
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            end = len(text) if end < 0 else end
+            for offset in range(index, end):
+                result[offset] = " "
+            index = end
+            continue
+        if text.startswith("/*", index):
+            start = index
+            depth = 1
+            index += 2
+            while index < len(text) and depth:
+                if text.startswith("/*", index):
+                    depth += 1
+                    index += 2
+                elif text.startswith("*/", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    index += 1
+            for offset in range(start, index):
+                if result[offset] != "\n":
+                    result[offset] = " "
+            continue
+        index += 1
+    return "".join(result)
+
+
+def _matching_rust_paren(text: str, opening: int) -> int | None:
+    """Finds a balanced closing parenthesis, ignoring nested string contents."""
+    depth = 0
+    index = opening
+    while index < len(text):
+        string_end = _rust_string_end(text, index)
+        if string_end is not None:
+            index = string_end
+            continue
+        if text[index] == "(":
+            depth += 1
+        elif text[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return index
+        index += 1
+    return None
+
+
+def _rust_call_arguments(text: str, function_name: str) -> list[str]:
+    """Returns balanced argument text for calls and definitions of a Rust function name."""
+    calls = []
+    index = 0
+    while index < len(text):
+        string_end = _rust_string_end(text, index)
+        if string_end is not None:
+            index = string_end
+            continue
+        if text[index].isalpha() or text[index] == "_":
+            end = index + 1
+            while end < len(text) and (text[end].isalnum() or text[end] == "_"):
+                end += 1
+            if text[index:end] == function_name:
+                opening = end
+                while opening < len(text) and text[opening].isspace():
+                    opening += 1
+                if opening < len(text) and text[opening] == "(":
+                    closing = _matching_rust_paren(text, opening)
+                    if closing is None:
+                        calls.append(text[opening + 1:])
+                        break
+                    calls.append(text[opening + 1:closing])
+                    index = closing + 1
+                    continue
+            index = end
+        else:
+            index += 1
+    return calls
+
+
 def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[Finding]:
     findings = []
     src = backend / "src"
@@ -266,7 +373,7 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
 
     app = src / "app.rs"
     app_text = _read(app) or ""
-    app_code = re.sub(r"(?m)^\s*//.*$", "", app_text)
+    app_code = _strip_rust_comments(app_text)
     if not app.is_file():
         findings.append(Finding("dev-route-guard", rel(app), 0, "backend route registry is missing"))
     # Keep the development route wiring aligned with app.rs; test_security_lint.py pins this contract.
@@ -280,10 +387,8 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
         r"registered_routes\s*\(\s*dev_routes_enabled\s*\)",
     )
     if app.is_file():
-        registration_calls = [
-            re.sub(r"\s+", " ", args).strip()
-            for args in re.findall(r"\bregistered_routes\s*\(([^)]*)\)", app_code)
-        ]
+        registration_calls = [re.sub(r"\s+", " ", args).strip()
+                              for args in _rust_call_arguments(app_code, "registered_routes")]
         registration_is_guarded = (
             all(re.search(pattern, app_code) for pattern in route_registration_checks)
             and sorted(registration_calls) == ["dev_routes: bool", "dev_routes_enabled"]
@@ -294,7 +399,7 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
                 "development route registration must use the production-constrained settings flag exactly once",
             ))
         direct_development_route = re.search(
-            r"\.route\s*\(\s*\"/api/v1/(?:system|dev)/[^\"]*\"",
+            r"\.(?:route|nest)\s*\(\s*\"/api/v1/(?:system|dev)(?:/|\")",
             app_code,
             re.S,
         )

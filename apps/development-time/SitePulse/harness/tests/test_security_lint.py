@@ -154,8 +154,24 @@ class BackendRules(unittest.TestCase):
         )
         self.assertEqual(_rules(_lint({"backend/src/app.rs": extra_registration})), ["dev-route-guard"])
 
-        direct_registration = APP_RS + '\nfn bypass() { app.route("/api/v1/system/wipe", handler); }\n'
-        self.assertEqual(_rules(_lint({"backend/src/app.rs": direct_registration})), ["dev-route-guard"])
+        for registration in (
+            'app.route("/api/v1/system/wipe", handler);',
+            'app.route("/api/v1/system", handler);',
+            'app.nest("/api/v1/dev", router);',
+            'app.route("/api/v1/dev/login", handler);',
+        ):
+            with self.subTest(registration=registration):
+                source = APP_RS + f"\nfn bypass() {{ {registration} }}\n"
+                self.assertEqual(_rules(_lint({"backend/src/app.rs": source})), ["dev-route-guard"])
+
+    def test_registered_route_scanner_ignores_comment_calls_and_keeps_nested_arguments(self):
+        with_comments = APP_RS + "\nlet trailing = (); // registered_routes(true)\n/* registered_routes(false) */\n"
+        self.assertEqual(_lint({"backend/src/app.rs": with_comments})["status"], "PASS")
+        calls = security_lint._rust_call_arguments(
+            "fn registered_routes(dev_routes: bool) {} let routes = registered_routes(wrap(inner()));",
+            "registered_routes",
+        )
+        self.assertEqual(calls, ["dev_routes: bool", "wrap(inner())"])
 
     def test_missing_route_registry_or_settings_source_fails_closed(self):
         self.assertEqual(
