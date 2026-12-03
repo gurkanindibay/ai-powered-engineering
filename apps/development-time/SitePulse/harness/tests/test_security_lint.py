@@ -147,6 +147,16 @@ class BackendRules(unittest.TestCase):
         bypassed_registration = APP_RS.replace("|| dev_routes", "")
         self.assertEqual(_rules(_lint({"backend/src/app.rs": bypassed_registration})), ["dev-route-guard"])
 
+    def test_extra_or_direct_development_route_registrations_fail_closed(self):
+        extra_registration = APP_RS.replace(
+            "let routes = registered_routes(dev_routes_enabled);",
+            "let routes = registered_routes(dev_routes_enabled);\n    let bypass = registered_routes(true);",
+        )
+        self.assertEqual(_rules(_lint({"backend/src/app.rs": extra_registration})), ["dev-route-guard"])
+
+        direct_registration = APP_RS + '\nfn bypass() { app.route("/api/v1/system/wipe", handler); }\n'
+        self.assertEqual(_rules(_lint({"backend/src/app.rs": direct_registration})), ["dev-route-guard"])
+
     def test_missing_route_registry_or_settings_source_fails_closed(self):
         self.assertEqual(
             _rules(_lint({"backend/src/state.rs": STATE_RS})),

@@ -92,7 +92,12 @@ Fix steps:
 
 CI check: `security-lint` rule `dev-route-guard` keeps the `/api/v1/system/*` routes behind
 the `Development` policy and checks the shared production-aware
-`state::development_routes_enabled` policy used by `AppSettings::from_env`.
+`state::development_routes_enabled` policy used by `AppSettings::from_env`. It also pins
+`registered_routes(dev_routes: bool)`, the `Development | DevPublic` macro gate, and the sole
+`registered_routes(dev_routes_enabled)` call wired to `state.settings.dev_routes_enabled` and
+`state.settings.production`. Direct `/api/v1/system/*` and `/api/v1/dev/*` registrations are
+rejected. Refactors that rename these identifiers or move the route macro must update the
+security-lint patterns and their focused fixtures together.
 
 ### S4. Login throttling (Medium)
 

@@ -266,6 +266,7 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
 
     app = src / "app.rs"
     app_text = _read(app) or ""
+    app_code = re.sub(r"(?m)^\s*//.*$", "", app_text)
     if not app.is_file():
         findings.append(Finding("dev-route-guard", rel(app), 0, "backend route registry is missing"))
     # Keep the development route wiring aligned with app.rs; test_security_lint.py pins this contract.
@@ -278,11 +279,30 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
         r"let\s+dev_routes_enabled\s*=\s*state\.settings\.dev_routes_enabled\s*&&\s*!state\.settings\.production\s*;",
         r"registered_routes\s*\(\s*dev_routes_enabled\s*\)",
     )
-    if app.is_file() and any(not re.search(pattern, app_text) for pattern in route_registration_checks):
-        findings.append(Finding(
-            "dev-route-guard", rel(app), 0,
-            "development route registration must use the production-constrained settings flag",
-        ))
+    if app.is_file():
+        registration_calls = [
+            re.sub(r"\s+", " ", args).strip()
+            for args in re.findall(r"\bregistered_routes\s*\(([^)]*)\)", app_code)
+        ]
+        registration_is_guarded = (
+            all(re.search(pattern, app_code) for pattern in route_registration_checks)
+            and sorted(registration_calls) == ["dev_routes: bool", "dev_routes_enabled"]
+        )
+        if not registration_is_guarded:
+            findings.append(Finding(
+                "dev-route-guard", rel(app), 0,
+                "development route registration must use the production-constrained settings flag exactly once",
+            ))
+        direct_development_route = re.search(
+            r"\.route\s*\(\s*\"/api/v1/(?:system|dev)/[^\"]*\"",
+            app_code,
+            re.S,
+        )
+        if direct_development_route:
+            findings.append(Finding(
+                "dev-route-guard", rel(app), 0,
+                "development routes must be declared in the guarded routes! registry",
+            ))
     reviewed = set(public_routes)
     for number, line in enumerate(app_text.splitlines(), 1):
         match = ROUTE_RE.match(line)
