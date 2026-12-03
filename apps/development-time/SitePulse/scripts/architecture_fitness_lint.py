@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Full-stack Architecture Fitness Tests (static boundary & coupling guardrails).
+
+Verifies both the SitePulse Rust backend (`backend/src`) and Flutter frontend
+(`flutter/lib`) against `docs/standards/ARCHITECTURE_STANDARDS.md`.
+
+Hard rules (any violation fails immediately):
+* `be-domain-purity`        `backend/src/domain/` must not depend on `db`,
+                            `handlers`, `services`, `state`, `auth`, `authorization`,
+                            `app`, `scheduler`, `axum`, `tokio_postgres`,
+                            `deadpool_postgres`, `reqwest`, or `std::env`.
+* `be-service-no-transport` `backend/src/services/` must not import `crate::handlers`
+                            or `axum::`.
+* `fe-design-system-purity` `flutter/lib/ui/design_system/` must not import
+                            `dashboard_controller`, `*_api.dart`, `api_client.dart`,
+                            `repositories/`, or `package:http`.
+* `fe-domain-no-ui`         `flutter/lib/domain/` must not import `ui/` modules.
+* `fe-no-dart-import-cycles` `flutter/lib/` must have zero file-level import cycles.
+* `fe-ui-no-raw-http`       UI files (excluding the legacy `dashboard_controller.dart`)
+                            must not import `package:http/http.dart`.
+
+Ratchet rules (counts may only stay equal or decrease; `--update-baseline` records
+improvements after refactoring):
+* `be-handler-db-import`              Handler files referencing `crate::db`.
+* `be-service-raw-sql`                Raw SQL statements embedded in `src/services/`.
+* `be-handler-raw-sql`                Raw SQL statements embedded in `src/handlers/`.
+* `be-reverse-layer-import`           `src/db/` -> `crate::{services,state}` or
+                                      `src/models/` -> `crate::{services,auth}` edges.
+* `be-module-cycles`                  Bidirectional top-level Rust module pairs.
+* `be-oversized-files`                Rust production files exceeding 800 LOC.
+* `fe-dashboard-controller-loc`       Total LOC across `dashboard_controller*.dart`.
+* `fe-dashboard-controller-dependents` Non-controller UI files referencing `DashboardController`.
+* `fe-ui-direct-api-imports`          Non-controller UI files importing `*_api.dart` / `api_client.dart`.
+* `fe-oversized-files`                Dart production files exceeding 800 LOC.
+
+Usage:
+    python3 scripts/architecture_fitness_lint.py
+    python3 scripts/architecture_fitness_lint.py --json
+    python3 scripts/architecture_fitness_lint.py --update-baseline
+    python3 scripts/architecture_fitness_lint.py --root apps/development-time/SitePulse
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import defaultdict
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_BASELINE = ROOT / "scripts" / "architecture_fitness_baseline.json"
+MAX_FILE_LOC = 800
+
+BE_DOMAIN_FORBIDDEN_RE = re.compile(
+    r"\b(?:axum|tokio_postgres|deadpool_postgres|reqwest)::"
+    r"|\bcrate::(?:db|handlers|services|state|auth|authorization|app|scheduler)\b"
+    r"|\bstd::env\b|\benv::var\("
+)
+BE_SERVICE_TRANSPORT_RE = re.compile(r"\bcrate::handlers\b|\baxum::|\buse\s+axum\b")
+BE_CRATE_IMPORT_RE = re.compile(r"\bcrate::([a-zA-Z0-9_]+)")
+SQL_STMT_RE = re.compile(r"\b(?:SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b", re.IGNORECASE)
+DART_IMPORT_RE = re.compile(r"^\s*(?:import|export)\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
+FE_DS_FORBIDDEN_RE = re.compile(r"(?:dashboard_controller|api_client\.dart|_api\.dart|repositories/|package:http/)")
+FE_UI_API_IMPORT_RE = re.compile(r"(?:api_client\.dart|_api\.dart)")
+FE_RAW_HTTP_RE = re.compile(r"package:http/http\.dart")
+
+
+@dataclass
+class Finding:
+    rule: str
+    file: str
+    line: int
+    message: str
+
+
+def _strip_rust_tests_and_comments(source: str) -> str:
+    """Drop `#[cfg(test)]` tail and single-line comments while preserving line count."""
+    cut = source.find("#[cfg(test)]")
+    if cut >= 0:
+        source = source[:cut]
+    lines = []
+    for line in source.splitlines():
+        idx = line.find("//")
+        lines.append(line[:idx] if idx >= 0 else line)
+    return "\n".join(lines)
+
+
+def _strip_rust_tests_only(source: str) -> str:
+    cut = source.find("#[cfg(test)]")
+    return source[:cut] if cut >= 0 else source
+
+
+def _strip_dart_line_comments(source: str) -> str:
+    lines = []
+    for line in source.splitlines():
+        m = re.search(r"(?<!:)//", line)
+        lines.append(line[: m.start()] if m else line)
+    return "\n".join(lines)
+
+
+def _find_sccs(graph: dict[str, set[str]], nodes: list[str]) -> list[list[str]]:
+    """Tarjan's algorithm returning strongly connected components of size > 1."""
+    index_counter = [0]
+    stack: list[str] = []
+    lowlink: dict[str, int] = {}
+    index: dict[str, int] = {}
+    on_stack: set[str] = set()
+    cycles: list[list[str]] = []
+
+    def strongconnect(v: str) -> None:
+        index[v] = lowlink[v] = index_counter[0]
+        index_counter[0] += 1
+        stack.append(v)
+        on_stack.add(v)
+        for w in sorted(graph.get(v, ())):
+            if w not in index:
+                strongconnect(w)
+                lowlink[v] = min(lowlink[v], lowlink[w])
+            elif w in on_stack:
+                lowlink[v] = min(lowlink[v], index[w])
+        if lowlink[v] == index[v]:
+            scc: list[str] = []
+            while True:
+                w = stack.pop()
+                on_stack.remove(w)
+                scc.append(w)
+                if w == v:
+                    break
+            if len(scc) > 1:
+                cycles.append(sorted(scc))
+
+    for n in sorted(nodes):
+        if n not in index:
+            strongconnect(n)
+    return sorted(cycles)
+
+
+def analyze_backend(backend_src: Path) -> tuple[list[Finding], dict[str, int], dict[str, list[str]]]:
+    findings: list[Finding] = []
+    details: dict[str, list[str]] = defaultdict(list)
+
+    handler_db_files: set[str] = set()
+    service_raw_sql = 0
+    handler_raw_sql = 0
+    reverse_layer_imports = 0
+    oversized_files = 0
+    module_edges: dict[str, set[str]] = defaultdict(set)
+
+    if not backend_src.exists():
+        return findings, {
+            "be-handler-db-import": 0,
+            "be-service-raw-sql": 0,
+            "be-handler-raw-sql": 0,
+            "be-reverse-layer-import": 0,
+            "be-module-cycles": 0,
+            "be-oversized-files": 0,
+        }, {}
+
+    for path in sorted(backend_src.rglob("*.rs")):
+        rel = path.relative_to(backend_src).as_posix()
+        rel_full = f"backend/src/{rel}"
+        raw = path.read_text(encoding="utf-8", errors="ignore")
+        prod_raw = _strip_rust_tests_only(raw)
+        prod_code = _strip_rust_tests_and_comments(raw)
+        parts = path.relative_to(backend_src).parts
+        top_mod = parts[0] if len(parts) > 1 else path.stem
+
+        loc = len(raw.splitlines())
+        if loc > MAX_FILE_LOC:
+            oversized_files += 1
+            details["be-oversized-files"].append(f"{rel_full} ({loc} LOC)")
+
+        # Hard rule: be-domain-purity
+        if top_mod == "domain":
+            for lineno, line in enumerate(prod_code.splitlines(), 1):
+                if BE_DOMAIN_FORBIDDEN_RE.search(line):
+                    findings.append(
+                        Finding(
+                            "be-domain-purity",
+                            rel_full,
+                            lineno,
+                            f"Forbidden infrastructure/outer-layer dependency in domain: {line.strip()[:100]}",
+                        )
+                    )
+
+        # Hard rule: be-service-no-transport
+        if top_mod == "services":
+            for lineno, line in enumerate(prod_code.splitlines(), 1):
+                if BE_SERVICE_TRANSPORT_RE.search(line):
+                    findings.append(
+                        Finding(
+                            "be-service-no-transport",
+                            rel_full,
+                            lineno,
+                            f"Service layer must not depend on HTTP transport/handlers: {line.strip()[:100]}",
+                        )
+                    )
+
+        # Cross-module graph & ratchet metrics
+        for lineno, line in enumerate(prod_code.splitlines(), 1):
+            for m in BE_CRATE_IMPORT_RE.finditer(line):
+                target = m.group(1)
+                if target != top_mod:
+                    module_edges[top_mod].add(target)
+                if top_mod == "handlers" and target == "db":
+                    handler_db_files.add(rel_full)
+                if top_mod == "db" and target in ("services", "state"):
+                    reverse_layer_imports += 1
+                    details["be-reverse-layer-import"].append(f"{rel_full}:{lineno} -> crate::{target}")
+                if top_mod == "models" and target in ("services", "auth"):
+                    reverse_layer_imports += 1
+                    details["be-reverse-layer-import"].append(f"{rel_full}:{lineno} -> crate::{target}")
+
+        # Raw SQL embedded inside services or handlers (scan prod_raw because SQL lives in string literals)
+        if top_mod in ("services", "handlers"):
+            sql_hits = len(SQL_STMT_RE.findall(prod_raw))
+            if sql_hits:
+                if top_mod == "services":
+                    service_raw_sql += sql_hits
+                    details["be-service-raw-sql"].append(f"{rel_full} ({sql_hits})")
+                else:
+                    handler_raw_sql += sql_hits
+                    details["be-handler-raw-sql"].append(f"{rel_full} ({sql_hits})")
+
+    # Bidirectional top-level module pairs
+    module_cycles: list[str] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for a, targets in sorted(module_edges.items()):
+        for b in sorted(targets):
+            if a in module_edges.get(b, set()):
+                pair = (min(a, b), max(a, b))
+                if pair not in seen_pairs:
+                    seen_pairs.add(pair)
+                    module_cycles.append(f"{pair[0]} <-> {pair[1]}")
+
+    details["be-handler-db-import"] = sorted(handler_db_files)
+    details["be-module-cycles"] = module_cycles
+
+    counts = {
+        "be-handler-db-import": len(handler_db_files),
+        "be-service-raw-sql": service_raw_sql,
+        "be-handler-raw-sql": handler_raw_sql,
+        "be-reverse-layer-import": reverse_layer_imports,
+        "be-module-cycles": len(module_cycles),
+        "be-oversized-files": oversized_files,
+    }
+    return findings, counts, dict(details)
+
+
+def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], dict[str, list[str]]]:
+    findings: list[Finding] = []
+    details: dict[str, list[str]] = defaultdict(list)
+
+    if not flutter_lib.exists():
+        return findings, {
+            "fe-dashboard-controller-loc": 0,
+            "fe-dashboard-controller-dependents": 0,
+            "fe-ui-direct-api-imports": 0,
+            "fe-oversized-files": 0,
+        }, {}
+
+    dart_files = {p.resolve(): p.relative_to(flutter_lib).as_posix() for p in sorted(flutter_lib.rglob("*.dart"))}
+    dart_graph: dict[str, set[str]] = defaultdict(set)
+
+    dc_loc = 0
+    dc_dependents: list[str] = []
+    ui_direct_api: list[str] = []
+    oversized_files = 0
+
+    for abs_path, rel in sorted(dart_files.items(), key=lambda item: item[1]):
+        rel_full = f"flutter/lib/{rel}"
+        raw = abs_path.read_text(encoding="utf-8", errors="ignore")
+        code = _strip_dart_line_comments(raw)
+        loc = len(raw.splitlines())
+
+        if loc > MAX_FILE_LOC:
+            oversized_files += 1
+            details["fe-oversized-files"].append(f"{rel_full} ({loc} LOC)")
+
+        is_dc = rel.startswith("ui/dashboard/dashboard_controller")
+        if is_dc:
+            dc_loc += loc
+        elif rel.startswith("ui/") and re.search(r"\bDashboardController\b", code):
+            dc_dependents.append(rel_full)
+
+        # Build import graph and inspect import rules
+        has_direct_api_import = False
+        for lineno, line in enumerate(code.splitlines(), 1):
+            m = DART_IMPORT_RE.match(line)
+            if not m:
+                continue
+            imp = m.group(1)
+
+            # Hard rule: fe-design-system-purity
+            if rel.startswith("ui/design_system/") and FE_DS_FORBIDDEN_RE.search(imp):
+                findings.append(
+                    Finding(
+                        "fe-design-system-purity",
+                        rel_full,
+                        lineno,
+                        f"Design system widget must remain controller/API-free: {imp}",
+                    )
+                )
+
+            # Hard rule: fe-domain-no-ui
+            if rel.startswith("domain/") and ("/ui/" in imp or imp.startswith("../ui/") or imp.startswith("package:sitepulse/ui/")):
+                findings.append(
+                    Finding(
+                        "fe-domain-no-ui",
+                        rel_full,
+                        lineno,
+                        f"Domain layer must not depend on UI layer: {imp}",
+                    )
+                )
+
+            # Hard rule: fe-ui-no-raw-http (allow legacy dashboard_controller.dart only)
+            if rel.startswith("ui/") and not is_dc and FE_RAW_HTTP_RE.search(imp):
+                findings.append(
+                    Finding(
+                        "fe-ui-no-raw-http",
+                        rel_full,
+                        lineno,
+                        f"UI file must not import package:http directly: {imp}",
+                    )
+                )
+
+            # Ratchet: non-controller UI files importing API clients directly
+            if rel.startswith("ui/") and not is_dc and FE_UI_API_IMPORT_RE.search(imp):
+                has_direct_api_import = True
+
+            # Resolve internal graph edge for cycle detection
+            if imp.startswith("package:sitepulse/"):
+                target = (flutter_lib / imp.removeprefix("package:sitepulse/")).resolve()
+                if target in dart_files:
+                    dart_graph[rel].add(dart_files[target])
+            elif not imp.startswith("dart:") and not imp.startswith("package:"):
+                target = (abs_path.parent / imp).resolve()
+                if target in dart_files:
+                    dart_graph[rel].add(dart_files[target])
+
+        if has_direct_api_import:
+            ui_direct_api.append(rel_full)
+
+    # Hard rule: fe-no-dart-import-cycles
+    for cycle in _find_sccs(dart_graph, list(dart_files.values())):
+        findings.append(
+            Finding(
+                "fe-no-dart-import-cycles",
+                f"flutter/lib/{cycle[0]}",
+                1,
+                f"Dart import cycle detected: {' -> '.join(cycle)}",
+            )
+        )
+
+    details["fe-dashboard-controller-dependents"] = dc_dependents
+    details["fe-ui-direct-api-imports"] = ui_direct_api
+
+    counts = {
+        "fe-dashboard-controller-loc": dc_loc,
+        "fe-dashboard-controller-dependents": len(dc_dependents),
+        "fe-ui-direct-api-imports": len(ui_direct_api),
+        "fe-oversized-files": oversized_files,
+    }
+    return findings, counts, dict(details)
+
+
+def run_fitness_check(
+    sitepulse_root: Path,
+    baseline_path: Path | None,
+    update_baseline: bool = False,
+) -> dict:
+    be_findings, be_counts, be_details = analyze_backend(sitepulse_root / "backend" / "src")
+    fe_findings, fe_counts, fe_details = analyze_frontend(sitepulse_root / "flutter" / "lib")
+
+    findings = be_findings + fe_findings
+    counts = {**be_counts, **fe_counts}
+    details = {**be_details, **fe_details}
+
+    baseline: dict[str, int] = {}
+    if baseline_path and baseline_path.exists():
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+
+    ratchet_exceeded: list[dict] = []
+    ratchet_improved: list[dict] = []
+
+    if update_baseline and baseline_path:
+        if baseline:
+            # Only allow lowering or adding new keys, never raising existing ones.
+            new_baseline = dict(baseline)
+            for k, v in counts.items():
+                if k not in new_baseline or v <= new_baseline[k]:
+                    new_baseline[k] = v
+                else:
+                    ratchet_exceeded.append({"metric": k, "current": v, "baseline": new_baseline[k]})
+        else:
+            new_baseline = dict(counts)
+        if not ratchet_exceeded:
+            baseline_path.write_text(json.dumps(new_baseline, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            baseline = new_baseline
+    elif baseline:
+        for k, current in sorted(counts.items()):
+            limit = baseline.get(k)
+            if limit is None:
+                continue
+            if current > limit:
+                ratchet_exceeded.append({"metric": k, "current": current, "baseline": limit})
+            elif current < limit:
+                ratchet_improved.append({"metric": k, "current": current, "baseline": limit})
+
+    passed = (not findings) and (not ratchet_exceeded)
+    return {
+        "passed": passed,
+        "hard_findings": [asdict(f) for f in findings],
+        "counts": counts,
+        "baseline": baseline,
+        "ratchet_exceeded": ratchet_exceeded,
+        "ratchet_improved": ratchet_improved,
+        "details": details,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--root", type=Path, default=ROOT, help="SitePulse directory containing backend/ and flutter/")
+    parser.add_argument("--baseline", type=Path, default=DEFAULT_BASELINE, help="JSON ratchet baseline file")
+    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    parser.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="Write/lower the baseline file (refuses to raise existing limits)",
+    )
+    parser.add_argument("--details", action="store_true", help="Include per-metric offender lists in text output")
+    args = parser.parse_args(argv)
+
+    report = run_fitness_check(args.root, args.baseline, update_baseline=args.update_baseline)
+
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("SitePulse Architecture Fitness Check")
+        print("=" * 40)
+        if report["hard_findings"]:
+            print(f"\nHARD RULE VIOLATIONS ({len(report['hard_findings'])}):")
+            for f in report["hard_findings"]:
+                print(f"  [{f['rule']}] {f['file']}:{f['line']} — {f['message']}")
+        else:
+            print("Hard rules: 0 violations (PASS)")
+
+        print("\nArchitecture Ratchet Metrics:")
+        for metric, value in sorted(report["counts"].items()):
+            base = report["baseline"].get(metric)
+            status = "NO BASELINE" if base is None else ("FAIL" if value > base else ("IMPROVED" if value < base else "OK"))
+            base_str = f" / limit {base}" if base is not None else ""
+            print(f"  {metric:36s}: {value:5d}{base_str:14s} [{status}]")
+            if args.details and report["details"].get(metric):
+                for item in report["details"][metric][:15]:
+                    print(f"      - {item}")
+                extra = len(report["details"][metric]) - 15
+                if extra > 0:
+                    print(f"      ... (+{extra} more)")
+
+        if report["ratchet_improved"]:
+            print("\nTip: metrics improved! Run with --update-baseline to lock in the gains.")
+        print("\nRESULT:", "PASS" if report["passed"] else "FAIL")
+
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
