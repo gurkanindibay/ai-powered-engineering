@@ -386,7 +386,8 @@ pub fn build_router(state: AppState) -> Router {
             HeaderName::from_static("x-request-id"),
         ])
         .expose_headers([HeaderName::from_static("x-request-id")]);
-    let routes = registered_routes(state.settings.dev_routes_enabled);
+    let dev_routes_enabled = state.settings.dev_routes_enabled && !state.settings.production;
+    let routes = registered_routes(dev_routes_enabled);
     #[cfg(feature = "e2e")]
     let routes = if state.e2e_clock.is_some() {
         routes

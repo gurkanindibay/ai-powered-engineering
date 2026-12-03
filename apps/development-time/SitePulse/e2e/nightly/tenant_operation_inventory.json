@@ -465,22 +465,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/dev/login",
-      "applicability": "outside_scope",
-      "reason": "Development-only quick login has no tenant reference.",
-      "evidence": "backend/src/handlers/system.rs: handlers::dev_login (DevPublic)",
-      "runtime_tests": []
-    },
-    {
-      "method": "GET",
-      "path": "/api/v1/dev/users",
-      "applicability": "outside_scope",
-      "reason": "Development-only quick-login user listing has no tenant reference.",
-      "evidence": "backend/src/handlers/system.rs: handlers::list_dev_users (DevPublic)",
-      "runtime_tests": []
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/autopay/run",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
@@ -2463,6 +2447,22 @@
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_support_grant_lifecycle_requires_platform_scope"
       ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/dev/users",
+      "applicability": "outside_scope",
+      "reason": "Development-only quick-login route with no tenant reference.",
+      "evidence": "backend/src/app.rs: handlers::list_dev_users (DevPublic)",
+      "runtime_tests": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/dev/login",
+      "applicability": "outside_scope",
+      "reason": "Development-only quick-login route with no tenant reference.",
+      "evidence": "backend/src/app.rs: handlers::dev_login (DevPublic)",
+      "runtime_tests": []
     },
     {
       "method": "POST",
