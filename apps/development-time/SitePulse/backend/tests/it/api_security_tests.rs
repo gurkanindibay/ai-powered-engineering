@@ -503,9 +503,10 @@ async fn profile_reports_role_unit_and_permissions_of_the_signed_in_owner() {
 
 /// Security regression S3: production mode is the default when APP_ENV is unset
 /// or unrecognised, startup validation rejects missing/unknown values, and
-/// development routes stay unrouted in production.
+/// development routes stay unrouted in production even if explicitly enabled.
+// covers: SC-06-05-09
 #[tokio::test]
-async fn s3_production_mode_fails_closed_without_app_env_and_disables_dev_routes() {
+async fn s3_production_mode_fails_closed_and_disables_dev_routes_even_if_enabled() {
     use sitepulse_backend::state::AppStateInner;
 
     assert!(AppStateInner::is_production_from(None, false));
@@ -535,10 +536,10 @@ async fn s3_production_mode_fails_closed_without_app_env_and_disables_dev_routes
 
     let mut state = AppState::new_with_test_fixtures();
     state.settings.production = true;
-    state.settings.dev_routes_enabled = false;
+    state.settings.dev_routes_enabled = true;
     let admin = support::token(&state, "usr-test", Role::SaasAdmin, "", None).await;
     let (status, _) = call(
-        build_router(state),
+        build_router(state.clone()),
         "POST",
         "/api/v1/system/wipe-all-data",
         Some(&admin),
@@ -546,6 +547,26 @@ async fn s3_production_mode_fails_closed_without_app_env_and_disables_dev_routes
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (users_status, _) = call(
+        build_router(state.clone()),
+        "GET",
+        "/api/v1/dev/users",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(users_status, StatusCode::NOT_FOUND);
+
+    let (login_status, _) = call(
+        build_router(state),
+        "POST",
+        "/api/v1/dev/login",
+        None,
+        Some(serde_json::json!({"email": "admin@sitepulse.io"})),
+    )
+    .await;
+    assert_eq!(login_status, StatusCode::NOT_FOUND);
 }
 
 /// Security regression S4: login throttling enforces per-client and

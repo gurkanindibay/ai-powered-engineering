@@ -28,8 +28,8 @@ it cannot return unnoticed:
                           is not on the reviewed list (`public_routes` in the
                           baseline). A new unauthenticated endpoint must be
                           reviewed and added there deliberately.
-  dev-route-guard         `dev_routes_enabled()` no longer refuses production,
-                          or a `/api/v1/system/` route is not `Development`.
+  dev-route-guard         development routes bypass the shared production-aware
+                          settings policy, or a `/api/v1/system/` route is not `Development`.
   permissive-cors         The backend allows any CORS origin.
   weak-crypto             Disabled certificate or signature validation, or a
                           broken hash (MD5, SHA-1), in backend or Flutter code.
@@ -276,10 +276,25 @@ def check_backend(repo: Path, backend: Path, public_routes: List[str]) -> List[F
             findings.append(Finding("public-route", rel(app), number, f"{method} {path} is unauthenticated and not reviewed"))
         if path.startswith("/api/v1/system/") and policy != "Development":
             findings.append(Finding("dev-route-guard", rel(app), number, f"{method} {path} must use the Development policy"))
-    if app_text:
-        guard = re.search(r"fn dev_routes_enabled\(\)[^{]*\{(.*?)\n\}", app_text, re.S)
-        if not guard or "!state::AppStateInner::is_production()" not in guard.group(1):
-            findings.append(Finding("dev-route-guard", rel(app), 0, "dev_routes_enabled() does not refuse production"))
+    state = src / "state.rs"
+    state_text = _read(state) or ""
+    guard = re.search(
+        r"fn development_routes_enabled\(production: bool, configured: Option<&str>\) -> bool\s*\{(.*?)\n\}",
+        state_text,
+        re.S,
+    )
+    if (not guard or "!production" not in guard.group(1)
+            or 'configured == Some("true")' not in guard.group(1)
+            or "development_routes_enabled(production, dev_routes_setting.as_deref())" not in state_text):
+        findings.append(Finding(
+            "dev-route-guard", rel(state), 0,
+            "AppSettings does not use the shared production-aware development-route policy",
+        ))
+    if "state::AppSettings::from_env().dev_routes_enabled" not in app_text:
+        findings.append(Finding(
+            "dev-route-guard", rel(app), 0,
+            "dev_routes_enabled() does not use the shared AppSettings policy",
+        ))
 
     for path in sorted(src.rglob("*.rs")):
         text = _strip_tests(_read(path) or "")
