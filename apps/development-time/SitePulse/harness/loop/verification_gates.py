@@ -212,6 +212,9 @@ GATES: Dict[str, List[CommandSpec]] = {
     # Cross-stack logging standards (docs/standards/LOGGING_STANDARDS.md): no println/dbg in backend,
     # no raw print in Flutter, structured AppLogger usage, no credential leaks.
     "logging-standards-lint": [CommandSpec(["python3", "scripts/logging_standards_lint.py", "--json"], ".", 120)],
+    # Full-stack architectural fitness (docs/standards/ARCHITECTURE_STANDARDS.md): domain/UI purity,
+    # layer dependency direction, module cycles, DashboardController bounds, and ratchet limits.
+    "architecture-fitness-lint": [CommandSpec(["python3", "scripts/architecture_fitness_lint.py", "--json"], ".", 120)],
     # Static security guardrails (docs/quality/SECURITY_ASSESSMENT.md): no tracked credential files or
     # hard-coded secrets, least-privilege workflows, pinned images, reviewed public routes, guarded
     # development routes, no permissive CORS / weak crypto / client token storage, error-leak ratchet.
