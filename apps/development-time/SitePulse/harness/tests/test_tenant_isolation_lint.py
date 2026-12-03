@@ -106,6 +106,30 @@ class TenantIsolationLintTests(unittest.TestCase):
         rules = _run(tenant_lint, {"src/models/mod.rs": models, "src/handlers/mod.rs": handlers})
         self.assertEqual(rules, ["unscoped-site-input", "unscoped-unit-input", "unscoped-unit-input"])
 
+    def test_boxed_multilevel_flatten_generics_nested_mod_and_non_flatten(self):
+        models = (
+            MODELS
+            + "mod inner {\n"
+            + "    pub struct IndentedClean {\n        pub name: String,\n    }\n"
+            + "    fn build_clean() -> IndentedClean {\n        let _lit = Other {\n            unit_id: x,\n        };\n        IndentedClean { name: x }\n    }\n"
+            + "    pub struct NestedSiblingUnit {\n        unit_id: String,\n    }\n"
+            + "}\n"
+            + "pub struct BoxedFlatten {\n    #[serde(flatten)]\n    pub base: Box<UnitBody>,\n}\n"
+            + "pub struct TwoLevelFlatten {\n    #[serde(flatten)]\n    pub middle: BoxedFlatten,\n}\n"
+            + "pub struct NonFlattenedWrapper {\n    pub nested: UnitBody,\n}\n"
+            + "pub struct WhereClauseUnit<T: Into<String>>\nwhere\n    T: Clone,\n{\n    pub unit_id: String,\n    pub tag: T,\n}\n"
+        )
+        handlers = (
+            "pub async fn leak_box(Json(b): Json<BoxedFlatten>) -> X {}\n"
+            "pub async fn leak_two(Json(b): Json<TwoLevelFlatten>) -> X {}\n"
+            "pub async fn leak_sibling(Json(b): Json<NestedSiblingUnit>) -> X {}\n"
+            "pub async fn leak_where(Json(b): Json<WhereClauseUnit<String>>) -> X {}\n"
+            "pub async fn ok_non_flat(Json(b): Json<NonFlattenedWrapper>) -> X {}\n"
+            "pub async fn ok_clean(Json(b): Json<IndentedClean>) -> X {}\n"
+        )
+        rules = _run(tenant_lint, {"src/models/mod.rs": models, "src/handlers/mod.rs": handlers})
+        self.assertEqual(rules, ["unscoped-unit-input"] * 4)
+
     def test_object_path_needs_a_scope_unless_the_middleware_owns_it(self):
         rules = _run(tenant_lint, {
             "src/models/mod.rs": MODELS,
