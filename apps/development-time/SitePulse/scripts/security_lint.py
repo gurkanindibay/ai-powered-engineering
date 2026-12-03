@@ -111,6 +111,8 @@ ENV_ASSIGNMENT_RE = re.compile(r"^\s*(?!run\b)[A-Za-z_][A-Za-z0-9_\-]*:\s*\$\{\{
 
 ROUTE_RE = re.compile(r'^\s*(get|post|put|patch|delete)\s+"([^"]+)"\s*=>\s*[\w:]+\s*,\s*(.+?);\s*$')
 RAW_RUST_STRING_START_RE = re.compile(r'(?<![A-Za-z0-9_])(?:br|cr|r)(?P<hashes>#{0,})"')
+PREFIXED_RUST_STRING_START_RE = re.compile(r'(?<![A-Za-z0-9_])[bc]"')
+BYTE_CHAR_START_RE = re.compile(r"(?<![A-Za-z0-9_])b'")
 LEAK_STATUS_RE = re.compile(r"INTERNAL_SERVER_ERROR|SERVICE_UNAVAILABLE|BAD_GATEWAY")
 LEAK_TEXT_RE = re.compile(r'\{[^}]*\}[^"]*",\s*(?:e|err|error)\s*\)|\b(?:e|err|error)\.to_string\(\)|,\s*(?:e|err|error)\)\)')
 
@@ -265,7 +267,8 @@ def _rust_string_end(text: str, start: int) -> int | None:
         terminator = '"' + raw.group("hashes")
         end = text.find(terminator, raw.end())
         return len(text) if end < 0 else end + len(terminator)
-    quote = start + 1 if text.startswith(("b\"", "c\""), start) else start
+    prefix = PREFIXED_RUST_STRING_START_RE.match(text, start)
+    quote = start + 1 if prefix else start
     if text[quote] != '"':
         return None
     index = quote + 1
@@ -281,7 +284,8 @@ def _rust_string_end(text: str, start: int) -> int | None:
 
 def _rust_char_end(text: str, start: int) -> int | None:
     """Returns the end offset for a Rust char or byte-char literal, not a lifetime."""
-    quote = start + 1 if text.startswith("b'", start) else start
+    byte_char = BYTE_CHAR_START_RE.match(text, start)
+    quote = start + 1 if byte_char else start
     if text[quote] != "'":
         return None
     index = quote + 1
