@@ -3,7 +3,7 @@ library;
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 
 void main() {
   test(

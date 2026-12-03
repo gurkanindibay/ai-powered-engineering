@@ -41,6 +41,13 @@ async fn when_openapi_json_is_requested_then_valid_spec_is_returned() {
     assert!(json["paths"].as_object().unwrap().len() > 50);
     assert!(json["components"]["securitySchemes"]["bearerAuth"].is_object());
     assert!(json["components"]["schemas"]["ErrorEnvelope"].is_object());
+    let committed: serde_json::Value =
+        serde_json::from_str(include_str!("../../../docs/api/openapi.json"))
+            .expect("committed OpenAPI document must be valid JSON");
+    assert_eq!(
+        json, committed,
+        "live router OpenAPI differs from docs/api/openapi.json; regenerate the committed contract"
+    );
 }
 
 #[tokio::test]

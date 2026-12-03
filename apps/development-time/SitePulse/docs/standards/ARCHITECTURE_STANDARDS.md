@@ -56,7 +56,8 @@ This specification defines the **non-negotiable structural boundaries** for Site
    - Do not add new middleware request-body JSON rewriting; validate/pin tenancy through typed extractors.
    - Offload CPU-heavy operations (Argon2, bulk PDF/XLSX) via `tokio::task::spawn_blocking`.
 7. **Target Compile-Time Topology (Cargo Workspace):**
-   - When splitting the crate, enforce `sitepulse-domain` ← `sitepulse-app` ← `{sitepulse-db, sitepulse-http}` so reverse edges fail compilation.
+   - `backend/Cargo.toml` is a workspace. Pure domain rules compile in `crates/sitepulse-domain`; the backend re-exports that public module for source compatibility.
+   - Continue extraction toward `sitepulse-domain` ← `sitepulse-app` ← `{sitepulse-db, sitepulse-http}` so reverse edges fail compilation. The remaining three layer crates are pending extraction from the legacy backend package.
 
 ---
 
@@ -67,30 +68,17 @@ This specification defines the **non-negotiable structural boundaries** for Site
 New and refactored Flutter features follow **Clean MVVM + Repository**:
 
 ```text
-flutter/lib/
-├── data/                       # Infrastructure: HTTP datasources, wire DTOs, repository impls
-│   ├── datasources/            # Instantiable HTTP/platform clients (inject http.Client)
-│   ├── dtos/                   # Wire JSON models (when distinct from domain models)
-│   └── repositories/           # Concrete implementations of domain/repositories interfaces
-├── domain/                     # Pure business layer (no Flutter UI, no package:http)
-│   ├── errors/
-│   ├── formatting/             # MoneyFormatter, readDecimal
-│   ├── models/                 # Immutable domain entities & value objects (Decimal for money)
-│   ├── repositories/           # `abstract interface class` contracts only
-│   ├── usecases/               # Cross-repository / complex rules
-│   └── validation/
-├── ui/
-│   ├── design_system/          # PURE controller-free `Sp*` primitives & tokens
-│   ├── theme/                  # AppTheme, AppSpacing, AppRadius, StatusColors
-│   ├── navigation/             # AppRouterDelegate, AppRoutes
-│   └── features/
-│       └── <feature_name>/
-│           ├── view_models/    # Scoped ChangeNotifier / ValueNotifier per feature
-│           ├── views/          # Screens & pages
-│           └── widgets/        # Feature-local widgets
-├── l10n/
-└── testing/
+flutter/
+├── packages/sitepulse_domain/lib/domain/            # Pure models, formatting, use cases, ports, validation
+├── packages/sitepulse_data/lib/data/                # HTTP clients, endpoint wrappers, repository implementations
+├── packages/sitepulse_design_system/lib/ui/         # Theme tokens and reusable Sp* widgets
+└── lib/                                             # App shell, navigation, feature views, compatibility exports
 ```
+
+The Flutter root is a Pub workspace. `sitepulse_domain` has no Flutter or HTTP dependency;
+`sitepulse_data` depends on the domain package; `sitepulse_design_system` depends on domain
+formatting and has no data-package edge. The app package depends on these workspace packages.
+`architecture_fitness_lint.py` scans package sources as well as the app's compatibility exports.
 
 | From \ To | `domain/models` & `formatting` | `domain/repositories` (interfaces) | `data/` & `*_api.dart` | `ui/design_system` & `ui/theme` | `ui/features` | `DashboardController` | `package:http` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -103,9 +91,9 @@ flutter/lib/
 ### 3.2 Mandatory Frontend Rules
 
 1. **Design System Purity (`fe-design-system-purity` — Hard Rule):**
-   - `lib/ui/design_system/` must never import `DashboardController`, `ApiClient`, `*_api.dart`, repositories, or `package:http`. Widgets receive plain data, `SpTone`, callbacks, and optional automation `id`.
+   - `packages/sitepulse_design_system/lib/ui/design_system/` and app compatibility widgets must never import `DashboardController`, `ApiClient`, `*_api.dart`, repositories, `sitepulse_data`, or `package:http`. Widgets receive plain data, `SpTone`, callbacks, and optional automation `id`.
 2. **Domain Purity (`fe-domain-no-ui` — Hard Rule):**
-   - `lib/domain/` must never import anything from `lib/ui/`. New network/platform adapters go under `lib/data/`, never `lib/domain/services/`.
+   - `packages/sitepulse_domain/lib/domain/` must never import Flutter, HTTP, data, or UI packages. New network/platform adapters go under `sitepulse_data`, never the domain package.
 3. **Zero Circular Imports (`fe-no-dart-import-cycles` — Hard Rule):**
    - `flutter/lib/` must maintain **0** file-level import cycles.
 4. **No Raw HTTP or Direct API Calls in UI (`fe-ui-no-raw-http` Hard Rule; `fe-ui-direct-api-imports` Ratchet):**
@@ -139,6 +127,8 @@ flutter/lib/
 2. **OpenAPI Single Source of Truth:** Every backend route change must keep `/api-docs/openapi.json` and `docs/api/openapi.json` synchronized (`tests/it/openapi_tests.rs`).
 3. **Cross-Language Golden Fixtures:** Financial calculations shared across Rust and Dart must be pinned in `harness/fixtures/financial_cases.json` and pass the `money-fixtures` gate.
 4. **Error Envelope & Correlation:** Backend returns `ErrorEnvelope` with `code`, `message`, and `trace_id`; frontend maps error codes via `AppStrings.localizedErrorMessage` and logs `trace_id` via `AppLogger`.
+5. **OpenAPI and Flutter Route Fitness:** `openapi_tests.rs` compares the live router document with `docs/api/openapi.json`; the `openapi-flutter-contract` lint gate checks that every literal `/api/v1/...` route used by Flutter is declared in that document.
+6. **DTO Golden Parity:** Critical financial and occupancy DTO examples are serialized from Rust types and parsed by Flutter `fromJson` tests from the same committed golden fixture.
 
 ---
 

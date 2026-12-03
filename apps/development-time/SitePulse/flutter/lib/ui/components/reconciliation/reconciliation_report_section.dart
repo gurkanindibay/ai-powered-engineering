@@ -1,10 +1,10 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
-import '../../../domain/models/dues_models.dart';
-import '../../design_system/money_formatter.dart';
-import '../../design_system/sp_semantics.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Match analysis of the loaded statement, with the filter for the queue below.
 class ReconciliationReportSection extends StatelessWidget {

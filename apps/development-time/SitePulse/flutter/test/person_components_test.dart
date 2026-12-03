@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:sitepulse/domain/models/person_ref.dart';
-import 'package:sitepulse/domain/repositories/person_repository.dart';
-import 'package:sitepulse/domain/services/person_directory_api.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse/ui/residents/sp_person_form.dart';
 import 'package:sitepulse/ui/residents/sp_person_picker.dart';
-import 'package:sitepulse/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 PersonSummary _person(int id, String name) => PersonSummary(
   personId: id,

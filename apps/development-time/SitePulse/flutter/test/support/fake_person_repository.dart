@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/person_ref.dart';
-import 'package:sitepulse/domain/repositories/person_repository.dart';
-import 'package:sitepulse/domain/services/person_directory_api.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse_data/data/services/person_directory_api.dart';
 
 /// In-memory [PersonRepository] for widget tests of screens that use `SpPersonField`.
 class FakePersonRepository implements PersonRepository {

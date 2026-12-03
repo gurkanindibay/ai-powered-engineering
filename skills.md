@@ -293,6 +293,17 @@ python3 apps/development-time/SitePulse/scripts/architecture_fitness_lint.py --j
 python3 apps/development-time/SitePulse/scripts/architecture_fitness_lint.py --update-baseline
 ```
 
+## 5b-3c-iv. OpenAPI Flutter Route Contract (`openapi_flutter_contract.py`)
+
+- **Executable Script:** [apps/development-time/SitePulse/scripts/openapi_flutter_contract.py](file:///apps/development-time/SitePulse/scripts/openapi_flutter_contract.py)
+- **Purpose:** Checks that every literal Flutter `/api/v1/...` route template exists in `docs/api/openapi.json`. The `openapi-flutter-contract` gate runs this check in the SitePulse `lint` group; the Rust `openapi_tests.rs` integration test compares the live router document to the committed file.
+
+```bash
+python3 apps/development-time/SitePulse/scripts/openapi_flutter_contract.py --help
+python3 apps/development-time/SitePulse/scripts/openapi_flutter_contract.py --check
+python3 apps/development-time/SitePulse/scripts/openapi_flutter_contract.py --check --json
+```
+
 ## 5b-3d. Test Quality Lint (`test_quality_lint.py`)
 
 - **Executable Script:** [apps/development-time/SitePulse/scripts/test_quality_lint.py](file:///apps/development-time/SitePulse/scripts/test_quality_lint.py) (symlinked to `scripts/test_quality_lint.py`)

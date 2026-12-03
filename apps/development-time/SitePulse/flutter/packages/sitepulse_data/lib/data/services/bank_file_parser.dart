@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:decimal/decimal.dart';
 
-import '../formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 
 class ParsedBankRow {
   final String rawId;

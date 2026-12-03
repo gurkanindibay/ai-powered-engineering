@@ -2646,6 +2646,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sitepulse-domain",
  "thiserror",
  "tokio",
  "tokio-postgres",
@@ -2657,6 +2658,21 @@ dependencies = [
  "utoipa",
  "uuid",
  "webpki-roots",
+]
+
+[[package]]
+name = "sitepulse-domain"
+version = "1.0.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "hex",
+ "hmac",
+ "regex",
+ "rust_decimal",
+ "serde",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]

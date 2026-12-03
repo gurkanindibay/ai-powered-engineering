@@ -2,17 +2,17 @@ import '../../testing/test_id.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
-import '../../domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../design_system/sp_feedback.dart';
-import '../design_system/sp_skeleton.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
-import '../design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'sp_dialog_pages.dart';
-import '../design_system/sp_money_field.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 final Set<DashboardController> _openingHouseTypePages = <DashboardController>{};
 
 Future<void> showManageHouseTypesFullscreen(BuildContext context, DashboardController controller) async {

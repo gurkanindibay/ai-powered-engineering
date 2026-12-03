@@ -1,22 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
-import '../../../domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../design_system/sp_error_state.dart';
 import '../../design_system/sp_filter_chip.dart';
-import '../../design_system/sp_guidance_card.dart';
-import '../../design_system/sp_page_header.dart';
-import '../../design_system/sp_skeleton.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import '../../residents/block_units_create_page.dart';
 import '../../residents/owners_residents_module_page.dart';
 import '../../residents/resident_directory.dart';
 import '../../residents/unit_directory_row.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
 
 /// Search and filter choices of the unit directory. The shell owns them so they

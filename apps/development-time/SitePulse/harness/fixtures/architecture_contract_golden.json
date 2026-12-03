@@ -1,0 +1,29 @@
+{
+  "occupancy": {
+    "unit_id": 7,
+    "ownership": "OWNED",
+    "occupancy": "TENANT_OCCUPIED",
+    "owners": [
+      {
+        "person_id": 41,
+        "full_name": "Ada Lovelace",
+        "share_percentage": "40.00"
+      }
+    ],
+    "occupant": {
+      "occupancy_id": 120,
+      "person_id": 87,
+      "full_name": "Grace Hopper",
+      "role": "TENANT",
+      "start_date": "2026-04-01"
+    },
+    "allowed_commands": ["MOVE_OUT", "REPLACE_TENANT"]
+  },
+  "budget_unit_share": {
+    "unit_id": "U-17",
+    "unit_label": "A/17",
+    "land_share": 40,
+    "annual_amount": "1200.00",
+    "monthly_amount": "100.00"
+  }
+}

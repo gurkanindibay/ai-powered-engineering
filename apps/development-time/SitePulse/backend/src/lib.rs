@@ -7,7 +7,7 @@ pub mod auth;
 pub mod authorization;
 pub mod config;
 pub mod db;
-pub mod domain;
+pub use sitepulse_domain::domain;
 pub mod e2e_clock;
 pub mod error;
 pub mod finance_book;

@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Standard responsive viewport presets defined in `UX_USABILITY_STANDARDS.md` (UX-03).
 class UxViewport {

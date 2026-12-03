@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
 /// Key (and automation id) of the back button on every full-screen dialog page.

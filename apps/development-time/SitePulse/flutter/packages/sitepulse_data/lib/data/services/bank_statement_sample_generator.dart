@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
-import '../models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 /// Builds a parser-compatible, fictional Excel statement for a catalogued bank.
 class BankStatementSampleGenerator {

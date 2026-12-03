@@ -27,6 +27,9 @@ mod billing_period_tests;
 #[path = "it/capital_apportionment_tests.rs"]
 mod capital_apportionment_tests;
 
+#[path = "it/contract_golden_tests.rs"]
+mod contract_golden_tests;
+
 #[allow(dead_code)]
 #[path = "it/db_accrual_atomic_tests.rs"]
 mod db_accrual_atomic_tests;

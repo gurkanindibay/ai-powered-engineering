@@ -48,6 +48,27 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             self.assertIn("be-domain-purity", rules)
             self.assertIn("be-service-no-transport", rules)
 
+    def test_workspace_domain_and_design_system_package_edges_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "flutter/lib/app.dart", "void main() {}\n")
+            _write(
+                root,
+                "flutter/packages/sitepulse_domain/lib/domain/models/bad.dart",
+                "import 'package:flutter/foundation.dart';\n",
+            )
+            _write(
+                root,
+                "flutter/packages/sitepulse_design_system/lib/ui/design_system/bad.dart",
+                "import 'package:sitepulse_data/data/services/api_client.dart';\n",
+            )
+
+            report = afl.run_fitness_check(root, None)
+
+        rules = {finding["rule"] for finding in report["hard_findings"]}
+        self.assertIn("fe-domain-purity", rules)
+        self.assertIn("fe-design-system-purity", rules)
+
     def test_grouped_crate_imports_caught_by_hard_rules_and_ratchets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -1,7 +1,7 @@
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 class ResidentActionsRow extends StatelessWidget {
   final bool isOwner;

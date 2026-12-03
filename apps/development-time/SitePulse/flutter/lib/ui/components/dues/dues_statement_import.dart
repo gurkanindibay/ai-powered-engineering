@@ -1,15 +1,15 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
-import '../../../domain/models/dues_models.dart';
-import '../../../domain/services/bank_file_picker.dart';
-import '../../../domain/services/bank_statement_sample_generator.dart';
-import '../../../domain/services/platform_env.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_data/data/services/bank_file_picker.dart';
+import 'package:sitepulse_data/data/services/bank_statement_sample_generator.dart';
+import 'package:sitepulse_data/data/services/platform_env.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
-import '../../design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../design_system/sp_feedback.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../app_fullscreen_page.dart';
 import '../bank_statement_reconciliation_page.dart';
 import '../sp_dialog_pages.dart';

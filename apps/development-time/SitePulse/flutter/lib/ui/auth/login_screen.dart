@@ -1,15 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
-import '../../domain/models/auth_models.dart';
-import '../../domain/validation/person_validators.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../design_system/sp_feedback.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'dev_quick_login.dart';
 import 'google_sign_in_entry.dart';
 

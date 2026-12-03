@@ -183,6 +183,8 @@ GATES: Dict[str, List[CommandSpec]] = {
     # Ratchet weak assertions, fixed sleeps, environment mutation and test clock reads.
     "test-quality-lint": [CommandSpec(["python3", "scripts/test_quality_lint.py", "--json"], ".", 120)],
     "api-system": [CommandSpec(["python3", "scripts/api_system_check.py", "--json"], ".", 900)],
+    # Every literal Flutter API route must be declared by the committed OpenAPI contract.
+    "openapi-flutter-contract": [CommandSpec(["python3", "scripts/openapi_flutter_contract.py", "--check", "--json"], ".", 30)],
     # Every widget Key in flutter/lib/ui must have the same id as a GUI automation testId.
     "testid-lint": [CommandSpec(["python3", "scripts/testid_lint.py", "--json"], ".", 120)],
     # Epic -> story -> Gherkin scenario catalogue (.specify/features): every story of a migrated

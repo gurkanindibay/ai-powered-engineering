@@ -2,7 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 
 /// Result of reading an amount typed by the user.
 ///

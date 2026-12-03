@@ -115,8 +115,8 @@ SitePulse's hard cases are combinations: who is liable (owner, tenant, joint) ×
 | Who pays what for each combination | Rust domain + Dart use case | **One decision table** (liable party × expense type × occupancy × payer) loaded by both languages, one row = one case id | Partly: `financial_fixtures` covers amounts, not liability |
 | State changes over time (occupancy, periods) | Rust domain | **Model-based testing**: deterministic generated command sequences against the state machine and a tiny reference model, with invariants checked after every step | `occupancy_state_machine_tests` |
 | Persistence invariants and RLS | PostgreSQL tests | Direct SQL constraint checks, two-connection concurrency, fault injection | `db_*` tests, `MUT-DB-002` control |
-| API contract and authorisation | API system check | Generated from OpenAPI: every endpoint called with another tenant's ids must return 403/404 | `openapi_tests.rs`, `api_system_check.py` |
-| UI shows the right thing | Flutter widget | Fixture JSON validated against OpenAPI; exact Decimal text | 366 widget tests |
+| API contract and authorisation | API system check + OpenAPI/Flutter lint | Live router OpenAPI must match the committed contract; every literal Flutter `/api/v1/...` call must exist in it; cross-tenant IDs must return 403/404 | `openapi_tests.rs`, `openapi_flutter_contract.py`, `api_system_check.py` |
+| UI shows the right thing | Flutter widget | Shared Rust serde JSON goldens parsed by Dart `fromJson`; exact Decimal values | `contract_golden_test.dart`, 366 existing widget tests |
 | A user can finish the job | Browser E2E | One deep journey per role, plus `smoke` per epic | J-01 to J-19 journeys |
 
 **Six techniques for the hard cases:**

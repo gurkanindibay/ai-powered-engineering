@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../dashboard/dashboard_controller.dart';
-import '../design_system/brand_marks.dart';
+import 'package:sitepulse_design_system/ui/design_system/brand_marks.dart';
 
 Widget buildGoogleSignInEntry(DashboardController controller) =>
     OutlinedButton.icon(

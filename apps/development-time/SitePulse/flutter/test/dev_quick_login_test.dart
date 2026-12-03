@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse/ui/auth/dev_quick_login.dart';
 import 'package:sitepulse/ui/auth/login_screen.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';

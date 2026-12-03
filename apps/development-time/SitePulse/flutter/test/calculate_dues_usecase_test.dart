@@ -2,8 +2,8 @@
 library;
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/dues_models.dart';
-import 'package:sitepulse/domain/usecases/calculate_dues_usecase.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/usecases/calculate_dues_usecase.dart';
 
 void main() {
   group('CalculateDuesUseCase KMK Delay Penalty Tests', () {

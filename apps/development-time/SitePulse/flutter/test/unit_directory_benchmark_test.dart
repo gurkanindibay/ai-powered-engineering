@@ -1,6 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/residents/resident_directory.dart';
 
 HomeOwnerItem _unit(int number) => HomeOwnerItem(

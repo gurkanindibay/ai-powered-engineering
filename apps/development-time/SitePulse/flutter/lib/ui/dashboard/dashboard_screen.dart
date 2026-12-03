@@ -1,9 +1,9 @@
-import '../design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../payments/finance_hub_page.dart';
 import '../../testing/test_id.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/dues_management_view.dart';
 import '../components/manager_cockpit_view.dart';
@@ -13,7 +13,7 @@ import '../components/unit_matching_criteria_card.dart';
 import '../components/virtual_iban_card.dart';
 import '../components/house_types_modal.dart';
 import '../residents/owners_residents_module_page.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'dashboard_controller.dart';
 
 import '../design_system/sp_feedback.dart';

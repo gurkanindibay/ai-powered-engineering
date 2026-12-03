@@ -9,17 +9,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:sitepulse/domain/models/auth_models.dart';
-import 'package:sitepulse/domain/models/payments_phase2_models.dart';
-import 'package:sitepulse/domain/models/payments_phase3_models.dart';
-import 'package:sitepulse/domain/services/api_client.dart';
-import 'package:sitepulse/domain/services/payments_phase3_api.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_data/data/services/api_client.dart';
+import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
-import 'package:sitepulse/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse/ui/payments/resident_self_service.dart';
-import 'package:sitepulse/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 Decimal d(String s) => Decimal.parse(s);
 

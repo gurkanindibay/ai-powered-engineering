@@ -1,0 +1,11 @@
+name: sitepulse_domain
+description: Pure SitePulse domain models and use cases.
+publish_to: none
+version: 1.0.0
+resolution: workspace
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  decimal: ^3.2.7

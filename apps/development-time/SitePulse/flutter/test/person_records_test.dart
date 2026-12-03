@@ -7,15 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sitepulse/domain/errors/app_exception.dart';
-import 'package:sitepulse/domain/services/api_client.dart';
-import 'package:sitepulse/domain/services/person_directory_api.dart';
-import 'package:sitepulse/domain/validation/person_validators.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_data/data/services/api_client.dart';
+import 'package:sitepulse_data/data/services/person_directory_api.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/residents/person_import_page.dart';
 import 'package:sitepulse/ui/residents/person_profile_page.dart';
-import 'package:sitepulse/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Person module F7/F8/F9/F10 in the app: import with a mandatory dry run, the
 /// profile's identity and preferences, the national ID rule and the duplicate check.

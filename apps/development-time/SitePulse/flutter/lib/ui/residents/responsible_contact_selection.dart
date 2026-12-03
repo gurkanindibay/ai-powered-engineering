@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../components/sp_dialog_pages.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../design_system/sp_feedback.dart';

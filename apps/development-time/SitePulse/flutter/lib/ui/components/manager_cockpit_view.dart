@@ -1,20 +1,20 @@
-import '../design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import 'package:decimal/decimal.dart';
-import '../../domain/models/dues_models.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
 
-import '../design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../payments/operating_budget_page.dart';
 import '../payments/finance_hub_page.dart';
-import '../design_system/sp_typography.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'app_fullscreen_page.dart';
-import '../design_system/sp_metric.dart';
-import '../design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
-import '../design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 class ManagerCockpitView extends StatelessWidget {
   final DashboardController controller;
   final VoidCallback onAddResidentTap;

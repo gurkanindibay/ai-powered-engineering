@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
-import '../../domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import '../../l10n/app_strings.dart';
 
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../components/app_fullscreen_page.dart';
 
 /// Kind of a transient message. Each kind has its own icon and fill so that an

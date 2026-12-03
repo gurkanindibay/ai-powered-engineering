@@ -19,6 +19,7 @@ metadata:
 Architecture stays intact only when its rules are **executable tests**, not prose in docs. Every SitePulse guardrail backed by an automated gate (`rust-standards-lint`, `lock-lint`, `tenant-lint`, `persistence-lint`, `flutter-reuse`) holds at **0 violations**; unguarded boundaries drift.
 
 This skill guides you in building and maintaining **Architecture Fitness Functions** across four layers.
+Flutter package-boundary rules are evaluated over the Pub workspace members, not only the app's `lib/` tree.
 
 ---
 
