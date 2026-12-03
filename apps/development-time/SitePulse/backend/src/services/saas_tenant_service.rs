@@ -853,7 +853,7 @@ pub fn to_slug(input: &str) -> String {
 }
 
 fn generate_secure_temporary_password() -> String {
-    crate::auth::generate_temporary_password("SP-")
+    crate::auth::generate_scoped_temporary_password(crate::auth::TemporaryPasswordScope::SiteAdmin)
 }
 
 const CREDENTIAL_ALERT_SUBJECT: &str = "SitePulse yönetici girişiniz";

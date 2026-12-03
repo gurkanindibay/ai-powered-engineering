@@ -139,6 +139,36 @@ void main() {
     controller.dispose();
   });
 
+  test('loginWithPassword localizes error envelopes for suspended sites and invalid credentials', () async {
+    final controller = DashboardController();
+    ApiClient.transport = MockClient((_) async => http.Response(
+      jsonEncode({
+        'error': {
+          'code': 'PERMISSION_DENIED',
+          'message': 'This site is no longer active.',
+        },
+      }),
+      403,
+    ));
+    expect(await controller.loginWithPassword('suspended@example.com', 'pass123'), isFalse);
+    expect(controller.authMessage, 'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.');
+    expect(controller.authMessage, isNot(contains('{')));
+
+    ApiClient.transport = MockClient((_) async => http.Response(
+      jsonEncode({
+        'error': {
+          'code': 'VALIDATION_FAILED',
+          'message': 'Server rejected login input.',
+        },
+      }),
+      400,
+    ));
+    expect(await controller.loginWithPassword('suspended@example.com', 'pass123'), isFalse);
+    expect(controller.authMessage, 'Girilen bilgiler geçersiz veya eksik.');
+    expect(controller.authMessage, isNot(contains('{')));
+    controller.dispose();
+  });
+
   testWidgets('residents see verification but no tenant audit access', (tester) async {
     const session = UserSession(id: '1', fullName: 'Resident', email: 'resident@example.com', phone: '',
       role: UserRole.homeResident, siteName: 'Site', unitName: 'Unit', authProvider: AuthProvider.local,

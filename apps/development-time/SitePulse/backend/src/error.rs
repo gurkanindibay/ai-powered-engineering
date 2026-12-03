@@ -280,7 +280,10 @@ impl From<crate::services::kuveyt_turk_service::KuveytTurkError> for AppError {
         use crate::services::kuveyt_turk_service::KuveytTurkError;
         match err {
             KuveytTurkError::ClientBuild(msg) => AppError::Internal(msg),
-            KuveytTurkError::NetworkProbe { .. } => AppError::Unavailable(err.to_string()),
+            KuveytTurkError::NetworkProbe { .. } => AppError::Unavailable(sanitized(
+                "Kuveyt Turk sandbox is temporarily unavailable",
+                &err,
+            )),
         }
     }
 }
@@ -290,7 +293,10 @@ impl From<crate::services::site_bank_account_service::BankAccountError> for AppE
         use crate::services::site_bank_account_service::BankAccountError;
         match err {
             BankAccountError::Invalid(msg) => AppError::Validation(msg, None),
-            BankAccountError::Unavailable(msg) => AppError::Unavailable(msg),
+            BankAccountError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Bank account storage is temporarily unavailable",
+                &msg,
+            )),
         }
     }
 }
@@ -301,7 +307,10 @@ impl From<crate::services::registration_approval_service::RegistrationError> for
         match err {
             RegistrationError::Invalid(msg) => AppError::Validation(msg, None),
             RegistrationError::Conflict(msg) => AppError::Conflict(msg),
-            RegistrationError::Unavailable(msg) => AppError::Unavailable(msg),
+            RegistrationError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Registration storage is temporarily unavailable",
+                &msg,
+            )),
         }
     }
 }
@@ -313,7 +322,10 @@ impl From<crate::services::home_resident_invitation_service::InvitationError> fo
             InvitationError::NotFound(msg) => AppError::NotFound(msg),
             InvitationError::Invalid(msg) => AppError::Validation(msg, None),
             InvitationError::Conflict(msg) => AppError::Conflict(msg),
-            InvitationError::Unavailable(msg) => AppError::Unavailable(msg),
+            InvitationError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Invitation storage is temporarily unavailable",
+                &msg,
+            )),
         }
     }
 }
@@ -335,7 +347,10 @@ impl From<crate::services::operating_budget_service::BudgetError> for AppError {
             BudgetError::NotFound(msg) => AppError::NotFound(msg),
             BudgetError::Invalid(msg) => AppError::Validation(msg, None),
             BudgetError::Conflict(msg) => AppError::Conflict(msg),
-            BudgetError::Storage(msg) => AppError::Unavailable(msg),
+            BudgetError::Storage(msg) => AppError::Unavailable(sanitized(
+                "Operating budget storage is temporarily unavailable",
+                &msg,
+            )),
         }
     }
 }
@@ -347,7 +362,10 @@ impl From<crate::services::card_payment_service::CardPaymentError> for AppError 
             CardPaymentError::NotFound(msg) => AppError::NotFound(msg),
             CardPaymentError::Invalid(msg) => AppError::Validation(msg, None),
             CardPaymentError::Conflict(msg) => AppError::Conflict(msg),
-            CardPaymentError::Unavailable(msg) => AppError::Unavailable(msg),
+            CardPaymentError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Card payment storage is temporarily unavailable",
+                &msg,
+            )),
         }
     }
 }
@@ -359,7 +377,9 @@ impl From<crate::services::saas_tenant_service::SaasTenantError> for AppError {
             SaasTenantError::Invalid(msg) => AppError::Validation(msg, None),
             SaasTenantError::NotFound(msg) => AppError::NotFound(msg),
             SaasTenantError::Conflict(msg) => AppError::Conflict(msg),
-            SaasTenantError::Unavailable(msg) => AppError::Unavailable(msg),
+            SaasTenantError::Unavailable(msg) => {
+                AppError::Unavailable(sanitized("Tenant storage is temporarily unavailable", &msg))
+            }
         }
     }
 }
@@ -371,7 +391,10 @@ impl From<crate::services::capital_project_service::CapitalProjectError> for App
             CapitalProjectError::Invalid(msg) => AppError::Validation(msg, None),
             CapitalProjectError::NotFound(msg) => AppError::NotFound(msg),
             CapitalProjectError::Conflict(msg) => AppError::Conflict(msg),
-            CapitalProjectError::Unavailable(msg) => AppError::Unavailable(msg),
+            CapitalProjectError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Capital project storage is temporarily unavailable",
+                &msg,
+            )),
         }
     }
 }
@@ -385,7 +408,10 @@ impl From<crate::services::auth_service::IdentityError> for AppError {
             IdentityError::NotFound(msg) => AppError::NotFound(msg),
             IdentityError::Conflict(msg) => AppError::Conflict(msg),
             IdentityError::Forbidden(msg) => AppError::Forbidden(msg),
-            IdentityError::Unavailable(msg) => AppError::Unavailable(msg),
+            IdentityError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Identity storage is temporarily unavailable",
+                &msg,
+            )),
         }
     }
 }
@@ -414,7 +440,10 @@ impl From<crate::services::site_admin_service::SiteAdminError> for AppError {
             SiteAdminError::NotFound(msg) => AppError::NotFound(msg),
             SiteAdminError::Conflict(msg) => AppError::Conflict(msg),
             SiteAdminError::LoginChangeNotAllowed(msg) => AppError::Forbidden(msg),
-            SiteAdminError::Unavailable(msg) => AppError::Unavailable(msg),
+            SiteAdminError::Unavailable(msg) => AppError::Unavailable(sanitized(
+                "Site administration storage is temporarily unavailable",
+                &msg,
+            )),
             SiteAdminError::Internal(msg) => AppError::Internal(msg),
         }
     }

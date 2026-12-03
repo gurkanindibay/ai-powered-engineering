@@ -518,12 +518,19 @@ extension DashboardControllerAuth on DashboardController {
             adminPath: adminPath,
             successMessagePrefix: 'Şifre ile başarıyla giriş yapıldı',
           );
-        } else if (response.statusCode == 401 || response.statusCode == 400) {
+        } else if (response.statusCode == 400 ||
+            response.statusCode == 401 ||
+            response.statusCode == 403 ||
+            response.statusCode == 503) {
           final errorBody = utf8.decode(response.bodyBytes);
-          if (errorBody.contains('Invalid email or password') || errorBody.contains('kullanıcı adı veya şifre hatalı')) {
+          if (errorBody.contains('Invalid email or password') ||
+              errorBody.contains('kullanıcı adı veya şifre hatalı')) {
             _authMessage = 'Hatalı e-posta veya şifre. Lütfen girdiğiniz bilgileri kontrol edin.';
           } else {
-            _authMessage = errorBody.isNotEmpty ? errorBody : 'E-posta veya şifre hatalı.';
+            _authMessage = extractErrorMessage(
+              response,
+              fallback: 'E-posta veya şifre hatalı.',
+            );
           }
           notify();
           return false;

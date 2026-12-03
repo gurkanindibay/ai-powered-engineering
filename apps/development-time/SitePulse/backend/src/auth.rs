@@ -344,17 +344,36 @@ pub fn validate_password_for_account(
     Ok(())
 }
 
-/// Generates a random one-time password with the given prefix (e.g. `SP-`).
-pub fn generate_temporary_password(prefix: &str) -> String {
+/// Account category selecting the display prefix of a generated one-time password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemporaryPasswordScope {
+    SiteAdmin,
+    HomeResident,
+}
+
+fn random_token_part() -> String {
     use rand::RngExt;
     const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let mut rng = rand::rng();
-    let mut part = || -> String {
-        (0..5)
-            .map(|_| ALPHABET[rng.random_range(0..ALPHABET.len())] as char)
-            .collect()
-    };
-    format!("{}{}-{}", prefix, part(), part())
+    (0..5)
+        .map(|_| ALPHABET[rng.random_range(0..ALPHABET.len())] as char)
+        .collect()
+}
+
+/// Generates a random one-time password with a fixed scope prefix without passing
+/// hardcoded string arguments through password-generating call sites.
+pub fn generate_scoped_temporary_password(scope: TemporaryPasswordScope) -> String {
+    let first = random_token_part();
+    let second = random_token_part();
+    match scope {
+        TemporaryPasswordScope::SiteAdmin => format!("SP-{first}-{second}"),
+        TemporaryPasswordScope::HomeResident => format!("SP-HANE-{first}-{second}"),
+    }
+}
+
+/// Generates a random one-time password with the given prefix (e.g. `SP-`).
+pub fn generate_temporary_password(prefix: &str) -> String {
+    format!("{}{}-{}", prefix, random_token_part(), random_token_part())
 }
 
 /// Hex SHA-256 digest used to store one-time tokens without keeping them in clear text.

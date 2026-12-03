@@ -358,5 +358,7 @@ impl HomeResidentInvitationService {
 }
 
 fn generate_temporary_password() -> String {
-    crate::auth::generate_temporary_password("SP-HANE-")
+    crate::auth::generate_scoped_temporary_password(
+        crate::auth::TemporaryPasswordScope::HomeResident,
+    )
 }

@@ -885,3 +885,44 @@ async fn handler_tenant_scope_pins_omitted_site_and_rejects_foreign_body_scope()
     .await;
     assert_eq!(budget_status, StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn suspended_site_password_login_returns_forbidden_envelope() {
+    let state = AppState::new_with_test_fixtures();
+    let password = format!("Site-Pass-{}", uuid::Uuid::new_v4());
+    let password_hash = sitepulse_backend::auth::hash_password(&password).expect("hash");
+    let email = "suspended.manager@begonya.com".to_string();
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(site) = inner.sites.iter_mut().find(|s| s.id == "site-1") {
+            site.status = sitepulse_backend::models::SiteStatus::Suspended;
+        }
+        if let Some(user) = inner
+            .users
+            .iter_mut()
+            .find(|u| u.site_id == "site-1" && u.role == Role::SiteManager)
+        {
+            user.email = email.clone();
+            user.password_hash = Some(password_hash);
+        }
+    }
+
+    let (status, body) = call(
+        build_router(state),
+        "POST",
+        "/api/v1/auth/login",
+        None,
+        Some(serde_json::json!({
+            "email": email,
+            "password": password,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "body: {body}");
+    let payload: serde_json::Value = serde_json::from_str(&body).expect("error envelope json");
+    assert_eq!(payload["error"]["code"], "PERMISSION_DENIED");
+    assert_eq!(
+        payload["error"]["message"],
+        "This site is no longer active."
+    );
+}

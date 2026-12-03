@@ -92,6 +92,9 @@ class AppStrings {
         normalized.contains('uq_persons_site_email')) {
       return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
     }
+    if (normalized.contains('this site is no longer active')) {
+      return 'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.';
+    }
     if (normalized.contains('uq_persons_site_national_id_hash')) {
       return 'Bu kimlik numarası başka bir kişi kaydında kullanılıyor.';
     }

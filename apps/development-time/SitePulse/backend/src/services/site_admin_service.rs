@@ -131,6 +131,21 @@ impl From<EmailChangeError> for SiteAdminError {
     }
 }
 
+impl From<crate::db::occupancy_repository::OccupancyError> for SiteAdminError {
+    fn from(err: crate::db::occupancy_repository::OccupancyError) -> Self {
+        use crate::db::occupancy_repository::OccupancyError;
+        match err {
+            OccupancyError::UnitNotFound => Self::NotFound(UNIT_NOT_FOUND.to_string()),
+            OccupancyError::PersonNotFound => Self::NotFound(PERSON_NOT_FOUND.to_string()),
+            OccupancyError::Storage(detail) => Self::Internal(detail),
+            OccupancyError::TenantRequired
+            | OccupancyError::InvalidEmail(_)
+            | OccupancyError::InvalidDate(_) => Self::Invalid(err.to_string()),
+            other => Self::Conflict(other.to_string()),
+        }
+    }
+}
+
 fn email_storage(e: impl std::fmt::Display) -> EmailChangeError {
     EmailChangeError::Storage(e.to_string())
 }
@@ -788,8 +803,7 @@ impl SiteAdminService {
                         request.is_resident && !has_explicit_tenant,
                         explicit_tenant_person_id,
                     )
-                    .await
-                    .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
+                    .await?;
                     client
                         .execute(
                             "UPDATE units SET house_type = COALESCE($1, house_type), virtual_iban = COALESCE(virtual_iban, $2), monthly_tariff_override = COALESCE($3, monthly_tariff_override) WHERE id = $4",
@@ -869,8 +883,7 @@ impl SiteAdminService {
                         request.is_resident && !has_explicit_tenant,
                         explicit_tenant_person_id,
                     )
-                    .await
-                    .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
+                    .await?;
                 }
             }
 
@@ -1754,8 +1767,7 @@ impl SiteAdminService {
                                 command,
                                 &edit_transition_input(edit_today, None, p_id),
                             )
-                            .await
-                            .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
+                            .await?;
                         }
                     } else if let Some(tenant_person_id) = t_id {
                         if let Some(ref t_name) = req.tenant_full_name {
@@ -1853,8 +1865,7 @@ impl SiteAdminService {
                                     command,
                                     &edit_transition_input(edit_today, Some(new_t_id), None),
                                 )
-                                .await
-                                .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
+                                .await?;
                             }
                         }
                     }
@@ -3293,8 +3304,7 @@ impl SiteAdminService {
         };
         crate::services::occupancy_service::OccupancyService::new(self.state.clone())
             .transition(site_id, unit_id, request)
-            .await
-            .map_err(|e| SiteAdminError::Conflict(e.to_string()))?
+            .await?
             .closed
             .ok_or_else(|| SiteAdminError::Internal("Move-out closed no occupancy".to_string()))
     }
@@ -3369,8 +3379,7 @@ impl SiteAdminService {
         let request = move_in_request(req).map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
         crate::services::occupancy_service::OccupancyService::new(self.state.clone())
             .transition(site_id, unit_id, request)
-            .await
-            .map_err(|e| SiteAdminError::Conflict(e.to_string()))?
+            .await?
             .opened
             .ok_or_else(|| SiteAdminError::Internal("Move-in opened no occupancy".to_string()))
     }

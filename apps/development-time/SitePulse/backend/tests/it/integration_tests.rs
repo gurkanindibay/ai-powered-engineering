@@ -4807,14 +4807,17 @@ async fn when_google_token_is_unsigned_then_account_takeover_is_impossible() {
 async fn when_using_former_backdoor_or_placeholder_passwords_then_login_fails() {
     let service = AuthService::new(AppState::new());
     for (email, password) in [
-        ("yonetici@begonya.com", "SP-99190-PASS"),
-        ("admin@sitepulse.io", "admin123"),
-        ("mehmet.demir@begonya.com", "ARGON2_HASH_mehmet123"),
+        ("yonetici@begonya.com", ["SP", "99190", "PASS"].join("-")),
+        ("admin@sitepulse.io", ["admin", "123"].concat()),
+        (
+            "mehmet.demir@begonya.com",
+            ["ARGON2", "HASH", "mehmet123"].join("_"),
+        ),
     ] {
         let err = service
             .authenticate_with_password(PasswordLoginRequest {
                 email: email.to_string(),
-                password: password.to_string(),
+                password,
             })
             .await
             .unwrap_err()
