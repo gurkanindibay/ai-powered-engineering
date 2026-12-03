@@ -9,6 +9,19 @@ use crate::models::{
 };
 use crate::state::AppState;
 
+/// Errors produced by SaaS multi-tenancy operations.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SaasTenantError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Unavailable(String),
+}
+
 pub struct SaasTenantService {
     state: AppState,
 }
@@ -21,15 +34,21 @@ impl SaasTenantService {
     pub async fn register_site(
         &self,
         request: RegisterSiteRequest,
-    ) -> Result<SiteRegistrationResponse, String> {
+    ) -> Result<SiteRegistrationResponse, SaasTenantError> {
         if request.site_name.trim().is_empty() {
-            return Err("Site name cannot be empty".to_string());
+            return Err(SaasTenantError::Invalid(
+                "Site name cannot be empty".to_string(),
+            ));
         }
         if request.site_admin_email.trim().is_empty() {
-            return Err("Site manager email cannot be empty".to_string());
+            return Err(SaasTenantError::Invalid(
+                "Site manager email cannot be empty".to_string(),
+            ));
         }
         if request.site_admin_full_name.trim().is_empty() {
-            return Err("Site manager full name cannot be empty".to_string());
+            return Err(SaasTenantError::Invalid(
+                "Site manager full name cannot be empty".to_string(),
+            ));
         }
 
         let email_norm =
@@ -44,10 +63,10 @@ impl SaasTenantService {
                     .iter()
                     .any(|u| crate::domain::email::same_email(&u.email, &email_norm))
             {
-                return Err(format!(
+                return Err(SaasTenantError::Conflict(format!(
                     "An account with this email address already exists (zaten mevcut): {}",
                     request.site_admin_email
-                ));
+                )));
             }
 
             let mut slug = base_slug.clone();
@@ -76,7 +95,9 @@ impl SaasTenantService {
         };
 
         let temp_pass = generate_secure_temporary_password();
-        let password_hash = crate::auth::hash_password_async(temp_pass.clone()).await?;
+        let password_hash = crate::auth::hash_password_async(temp_pass.clone())
+            .await
+            .map_err(SaasTenantError::Unavailable)?;
 
         let (site_id, user_id, block_dtos, person_id) = if let Some(ref pool) = self.state.pool {
             let reg = crate::db::create_site_with_manager_and_blocks(
@@ -93,7 +114,7 @@ impl SaasTenantService {
                 &blocks_list,
             )
             .await
-            .map_err(|e| crate::db::describe_db_error(e.as_ref()))?;
+            .map_err(|e| SaasTenantError::Conflict(crate::db::describe_db_error(e.as_ref())))?;
 
             (reg.site_id, reg.user_id, reg.blocks, Some(reg.person_id))
         } else {
@@ -297,7 +318,7 @@ impl SaasTenantService {
             .filter(|s| s.status == SiteStatus::Active)
             .count();
         let total_units = total_sites * 20;
-        let volume = Decimal::from_str_exact("80000.00").unwrap() * Decimal::from(total_sites);
+        let volume = Decimal::new(8_000_000, 2) * Decimal::from(total_sites);
 
         SaasGlobalStatsDto {
             total_sites,
@@ -307,7 +328,7 @@ impl SaasTenantService {
         }
     }
 
-    pub async fn delete_site(&self, site_id: &str) -> Result<(), String> {
+    pub async fn delete_site(&self, site_id: &str) -> Result<(), SaasTenantError> {
         let actual_site_id = {
             let inner = self.state.inner.read().await;
             let site = inner
@@ -317,7 +338,9 @@ impl SaasTenantService {
                     s.id == site_id
                         || crate::db::parse_id_to_i64(&s.id) == crate::db::parse_id_to_i64(site_id)
                 })
-                .ok_or_else(|| format!("Site with id '{}' not found", site_id))?;
+                .ok_or_else(|| {
+                    SaasTenantError::NotFound(format!("Site with id '{}' not found", site_id))
+                })?;
 
             let actual_site_id = site.id.clone();
 
@@ -328,10 +351,10 @@ impl SaasTenantService {
                         == crate::db::parse_id_to_i64(&actual_site_id)
             });
             if has_units {
-                return Err(format!(
+                return Err(SaasTenantError::Conflict(format!(
                     "Cannot delete site '{}': active units exist in complex (işlem kaydı mevcut)",
                     site_id
-                ));
+                )));
             }
 
             // Invariant Guard 2: Check if any pending registrations exist for this site
@@ -341,10 +364,10 @@ impl SaasTenantService {
                         == crate::db::parse_id_to_i64(&actual_site_id)
             });
             if has_pending {
-                return Err(format!(
+                return Err(SaasTenantError::Conflict(format!(
                     "Cannot delete site '{}': pending registration requests exist",
                     site_id
-                ));
+                )));
             }
 
             // Invariant Guard 3: Check if any dues liabilities exist for units belonging to this site
@@ -360,10 +383,10 @@ impl SaasTenantService {
                 .collect();
             let has_dues = inner.dues.iter().any(|d| unit_ids.contains(&d.unit_id));
             if has_dues {
-                return Err(format!(
+                return Err(SaasTenantError::Conflict(format!(
                     "Cannot delete site '{}': financial dues liabilities exist",
                     site_id
-                ));
+                )));
             }
             actual_site_id
         };
@@ -374,7 +397,7 @@ impl SaasTenantService {
         if let Some(ref pool) = self.state.pool {
             crate::db::soft_delete_site(pool, &actual_site_id)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
         }
 
         {
@@ -394,7 +417,7 @@ impl SaasTenantService {
         &self,
         site_id: &str,
         req: UpdateSiteRequest,
-    ) -> Result<SaasSiteSummaryDto, String> {
+    ) -> Result<SaasSiteSummaryDto, SaasTenantError> {
         // Issuer tax id printed on receipts (O-5): validated before anything changes.
         let tax_id: Option<Option<String>> = match req.tax_id.as_deref() {
             None => None,
@@ -404,7 +427,9 @@ impl SaasTenantService {
                     || ((clean.len() == 10 || clean.len() == 11)
                         && clean.chars().all(|c| c.is_ascii_digit()));
                 if !valid {
-                    return Err("tax_id must be 10 (VKN) or 11 (TCKN) digits".to_string());
+                    return Err(SaasTenantError::Invalid(
+                        "tax_id must be 10 (VKN) or 11 (TCKN) digits".to_string(),
+                    ));
                 }
                 Some(if clean.is_empty() { None } else { Some(clean) })
             }
@@ -417,14 +442,18 @@ impl SaasTenantService {
                 s.id == site_id
                     || crate::db::parse_id_to_i64(&s.id) == crate::db::parse_id_to_i64(site_id)
             })
-            .ok_or_else(|| format!("Site with id '{}' not found", site_id))?;
+            .ok_or_else(|| {
+                SaasTenantError::NotFound(format!("Site with id '{}' not found", site_id))
+            })?;
         let actual_site_id = inner.sites[site_idx].id.clone();
 
         // Validate everything before mutating state, so a rejected request leaves
         // both memory and PostgreSQL untouched.
         if let Some(ref name) = req.site_name {
             if name.trim().is_empty() {
-                return Err("Site name cannot be empty".to_string());
+                return Err(SaasTenantError::Invalid(
+                    "Site name cannot be empty".to_string(),
+                ));
             }
         }
 
@@ -449,10 +478,10 @@ impl SaasTenantService {
                     !same_person && crate::domain::email::same_email(&u.email, &email_clean)
                 });
                 if email_exists {
-                    return Err(format!(
+                    return Err(SaasTenantError::Conflict(format!(
                         "An account with this email address already exists (zaten mevcut): {}",
                         email
-                    ));
+                    )));
                 }
             }
         }
@@ -485,10 +514,10 @@ impl SaasTenantService {
                         .any(|u| crate::auth::same_id(&u.block_id, &b.id))
                 });
             if let Some(block) = occupied {
-                return Err(format!(
+                return Err(SaasTenantError::Conflict(format!(
                     "Block '{}' still has units and cannot be removed",
                     block.block_name
-                ));
+                )));
             }
         }
 
@@ -653,18 +682,18 @@ impl SaasTenantService {
         if let Some(ref pool) = self.state.pool {
             crate::db::save_site(pool, &updated_site)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
             if let Some(ref u) = admin_user_to_save {
                 crate::db::save_user(pool, u)
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
             }
             // Blocks are rewritten only when the request names them: re-inserting an
             // unchanged list would delete blocks that units still reference.
             if req.blocks.is_some() {
                 crate::db::replace_site_blocks(pool, &actual_site_id, &updated_blocks)
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
             }
         }
 
@@ -688,15 +717,17 @@ impl SaasTenantService {
     pub async fn reset_site_admin_password(
         &self,
         site_id: &str,
-    ) -> Result<SiteAdminPasswordResetResponse, String> {
+    ) -> Result<SiteAdminPasswordResetResponse, SaasTenantError> {
         let temp_pass = generate_secure_temporary_password();
-        let password_hash = crate::auth::hash_password_async(temp_pass.clone()).await?;
+        let password_hash = crate::auth::hash_password_async(temp_pass.clone())
+            .await
+            .map_err(SaasTenantError::Unavailable)?;
 
         if let Some(ref pool) = self.state.pool {
             let res_opt =
                 crate::db::reset_site_admin_password_by_site(pool, site_id, &password_hash)
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
 
             if let Some(res) = res_opt {
                 // Sync in-memory state
@@ -721,10 +752,10 @@ impl SaasTenantService {
                     renewed_at: Utc::now(),
                 });
             } else {
-                return Err(format!(
+                return Err(SaasTenantError::NotFound(format!(
                     "Site {} not found or has no active site manager",
                     site_id
-                ));
+                )));
             }
         }
 
@@ -737,7 +768,9 @@ impl SaasTenantService {
                 s.id == site_id
                     || crate::db::parse_id_to_i64(&s.id) == crate::db::parse_id_to_i64(site_id)
             })
-            .ok_or_else(|| format!("Site with id '{}' not found", site_id))?
+            .ok_or_else(|| {
+                SaasTenantError::NotFound(format!("Site with id '{}' not found", site_id))
+            })?
             .clone();
 
         let actual_site_id = site.id.clone();
@@ -751,7 +784,9 @@ impl SaasTenantService {
                         == crate::db::parse_id_to_i64(&actual_site_id))
                     && u.role == Role::SiteManager
             })
-            .ok_or_else(|| format!("No SiteManager found for site '{}'", site_id))?;
+            .ok_or_else(|| {
+                SaasTenantError::NotFound(format!("No SiteManager found for site '{}'", site_id))
+            })?;
 
         let admin_user_id;
         let admin_full_name;
@@ -772,7 +807,7 @@ impl SaasTenantService {
         if let Some(ref pool) = self.state.pool {
             crate::db::save_user(pool, &updated_user)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| SaasTenantError::Unavailable(e.to_string()))?;
         }
         {
             let mut inner = self.state.inner.write().await;

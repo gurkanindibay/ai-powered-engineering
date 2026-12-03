@@ -76,14 +76,23 @@ pub async fn list_operating_budgets(
 pub async fn create_operating_budget(
     State(state): State<AppState>,
     axum::Extension(claims): axum::Extension<Claims>,
+    scope: crate::tenancy::TenantScope,
     Query(q): Query<SiteQuery>,
     Json(req): Json<CreateOperatingBudgetRequest>,
 ) -> Result<(StatusCode, Json<OperatingBudget>), ApiError> {
-    let site = req
+    let requested = req
         .site_id
-        .clone()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| site_of(&q, &claims));
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or(q.site_id);
+    let pinned = scope.pinned(requested)?;
+    let site = if pinned.is_empty() {
+        claims.site_id.clone()
+    } else {
+        pinned
+    };
     OperatingBudgetService::new(state)
         .create_draft(&site, req, &actor(&claims))
         .await
@@ -239,19 +248,28 @@ pub async fn get_budget_compliance(
 pub async fn set_budget_policy(
     State(state): State<AppState>,
     axum::Extension(claims): axum::Extension<Claims>,
+    scope: crate::tenancy::TenantScope,
     Query(q): Query<SiteQuery>,
     Json(req): Json<BudgetPolicyRequest>,
 ) -> Result<Json<BudgetComplianceStatus>, ApiError> {
-    let site = req
+    let requested = req
         .site_id
-        .clone()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| site_of(&q, &claims));
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or(q.site_id);
+    let pinned = scope.pinned(requested)?;
+    let site = if pinned.is_empty() {
+        claims.site_id.clone()
+    } else {
+        pinned
+    };
     let service = OperatingBudgetService::new(state.clone());
     service
         .set_policy(&site, req.require_operating_budget)
         .await
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        .map_err(budget_status)?;
     let today = {
         let inner = state.inner.read().await;
         crate::services::finance_common::site_today(&inner, &site)
@@ -272,7 +290,7 @@ pub async fn set_revaluation_rate(
         .set_revaluation_rate(req)
         .await
         .map(Json)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(budget_status)
 }
 
 /// The budget in force for a resident's unit, with only that unit's share.
@@ -509,7 +527,7 @@ pub async fn get_payment_receipt_pdf(
     let receipt = crate::services::PaymentTrackingService::new(state.clone())
         .get_receipt(&site_id, &id)
         .await
-        .map_err(|e| (StatusCode::NOT_FOUND, e))?;
+        .map_err(|e| (StatusCode::NOT_FOUND, e.to_string()))?;
     crate::authorization::unit(&state, &claims, &receipt.unit_id)
         .await
         .map_err(|_| (StatusCode::NOT_FOUND, "Receipt not found".to_string()))?;

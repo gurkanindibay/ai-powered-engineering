@@ -197,7 +197,10 @@ async fn when_tenant_surplus_is_transferred_to_owner_capital_then_the_tenant_adv
             ..Default::default()
         })
         .await;
-    assert!(owner_only.unwrap_err().contains("Yetersiz avans"));
+    assert!(owner_only
+        .unwrap_err()
+        .to_string()
+        .contains("Yetersiz avans"));
 
     let resp = service
         .inter_ledger_transfer(InterLedgerTransferRequest {
@@ -352,7 +355,8 @@ async fn when_virman_debtor_is_unknown_then_the_transfer_is_rejected() {
             ..Default::default()
         })
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("source_debtor"), "{}", err);
 }
 
@@ -551,6 +555,7 @@ async fn when_a_reversal_has_no_reason_or_targets_a_reversal_then_it_is_rejected
         .reverse_payment(reverse(&original.receipt_number, " "), &operator(OPERATOR))
         .await
         .unwrap_err()
+        .to_string()
         .contains("reason"));
     assert!(service
         .reverse_payment(
@@ -572,7 +577,8 @@ async fn when_a_reversal_has_no_reason_or_targets_a_reversal_then_it_is_rejected
             &operator(OPERATOR),
         )
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("cannot be reversed"), "{}", err);
 }
 
@@ -611,7 +617,8 @@ async fn when_the_credited_advance_was_already_used_then_the_reversal_is_rejecte
             &operator(OPERATOR),
         )
         .await
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
     assert!(err.contains("already been used"), "{}", err);
     let inner = state.inner.read().await;
     assert!(
@@ -777,6 +784,7 @@ async fn when_a_site_tax_id_is_not_10_or_11_digits_then_the_update_is_rejected()
         .update_site(SITE, bad)
         .await
         .unwrap_err()
+        .to_string()
         .contains("tax_id"));
     assert_eq!(
         state

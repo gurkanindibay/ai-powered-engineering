@@ -4,7 +4,7 @@ use rust_decimal::Decimal;
 use std::str::FromStr;
 
 use crate::models::{BankStatementFormat, BankTransactionItem, SkippedStatementEntry};
-use crate::services::mt940_engine::Mt940Engine;
+use crate::services::mt940_engine::{Mt940Engine, StatementParseError};
 use std::sync::LazyLock;
 
 /// Compiled once; `all_patterns_compile` guarantees it is `Ok`.
@@ -47,7 +47,7 @@ impl BankStatementParser {
         &self,
         content: &str,
         format_opt: Option<BankStatementFormat>,
-    ) -> Result<Vec<BankTransactionItem>, String> {
+    ) -> Result<Vec<BankTransactionItem>, StatementParseError> {
         self.parse_statement_report(
             content,
             format_opt,
@@ -72,7 +72,7 @@ impl BankStatementParser {
         content: &str,
         format_opt: Option<BankStatementFormat>,
         fallback_date: NaiveDate,
-    ) -> Result<ParseReport, String> {
+    ) -> Result<ParseReport, StatementParseError> {
         let trimmed = content.trim();
         if trimmed.is_empty() {
             return Ok(ParseReport::default());

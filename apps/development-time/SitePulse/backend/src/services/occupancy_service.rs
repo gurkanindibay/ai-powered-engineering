@@ -730,7 +730,7 @@ async fn resolve_tenant(
         .filter(|e| !e.is_empty());
     if let Some(ref email) = email {
         crate::services::site_admin_service::validate_email(email)
-            .map_err(OccupancyError::InvalidEmail)?;
+            .map_err(|e| OccupancyError::InvalidEmail(e.to_string()))?;
         if let Some(row) = tx
             .query_opt(
                 "SELECT id FROM persons WHERE site_id = $2 AND LOWER(email) = $1 AND deleted_at IS NULL",

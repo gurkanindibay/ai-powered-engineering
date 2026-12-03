@@ -24,7 +24,7 @@ use crate::services::finance_common::{
     FinanceResult,
 };
 use crate::services::occupancy_service::OccupancyService;
-use crate::services::PaymentTrackingService;
+use crate::services::{PaymentError, PaymentTrackingService};
 use crate::state::AppState;
 
 const PENDING: &str = "PENDING";
@@ -40,7 +40,7 @@ pub enum TransferFlowError {
     /// The seller-pays override request was rejected before the transfer.
     Override(FinanceError),
     /// The transfer itself failed.
-    Transfer(String),
+    Transfer(PaymentError),
 }
 
 pub struct SaleClearanceService {
@@ -230,7 +230,7 @@ impl SaleClearanceService {
                     installment.installment_budget,
                     &units,
                 )
-                .map_err(invalid)?;
+                .map_err(|e| invalid(e.to_string()))?;
                 items.push(ClearanceInstallment {
                     project_id: project.id.clone(),
                     project_title: project.title.clone(),

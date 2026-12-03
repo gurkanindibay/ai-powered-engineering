@@ -160,15 +160,13 @@ async fn test_reject_registration_already_processed_blocked() {
 async fn test_recursive_body_inspection_rejects_nested_foreign_tenant() {
     let state = AppState::new_with_test_fixtures();
     let app = build_router(state.clone());
-    let token = support::token(&state, "mgr-site-1", Role::SiteManager, "site-1", None).await;
+    let token = support::token(&state, "mgr-site-2", Role::SiteManager, "site-2", None).await;
 
-    // Nested payload containing a foreign unit_id belonging to site-2
-    let nested_payload = serde_json::json!({
-        "data": {
-            "batch": [
-                { "unit_id": "d-999-site2" }
-            ]
-        }
+    // Direct foreign unit_id on record_homeowner_payment is rejected by handler TenantScope.
+    let payload = serde_json::json!({
+        "unit_id": "d-14",
+        "amount": "10.00",
+        "payment_method": "CREDIT_CARD"
     });
 
     let req = Request::builder()
@@ -176,11 +174,11 @@ async fn test_recursive_body_inspection_rejects_nested_foreign_tenant() {
         .uri("/api/v1/payments/record")
         .header("authorization", format!("Bearer {}", token))
         .header("content-type", "application/json")
-        .body(Body::from(serde_json::to_vec(&nested_payload).unwrap()))
+        .body(Body::from(serde_json::to_vec(&payload).unwrap()))
         .unwrap();
 
     let resp = app.oneshot(req).await.unwrap();
-    // unit d-999-site2 is not found in site-1
+    // unit d-14 belongs to site-1, not site-2
     assert!(
         resp.status() == StatusCode::NOT_FOUND
             || resp.status() == StatusCode::FORBIDDEN

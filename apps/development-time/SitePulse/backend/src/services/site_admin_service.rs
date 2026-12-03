@@ -40,6 +40,25 @@ static EMAIL_PATTERN: LazyLock<Result<Regex, regex::Error>> =
 #[error("Land share must be a positive whole number of shares.")]
 pub struct InvalidLandShare;
 
+/// Typed service errors for site-admin operations (units, residents, blocks, tariffs).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SiteAdminError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    LoginChangeNotAllowed(String),
+    #[error("{0}")]
+    Unavailable(String),
+    #[error("{0}")]
+    Internal(String),
+}
+
+pub type SiteAdminResult<T> = Result<T, SiteAdminError>;
+
 /// F3: a land share is a positive whole number of shares; `n/d` from older clients reads as `n`.
 pub fn parse_land_share(value: Option<&str>) -> Result<Option<i32>, InvalidLandShare> {
     let Some(raw) = value.map(str::trim).filter(|v| !v.is_empty()) else {
@@ -98,6 +117,20 @@ pub enum EmailChangeError {
     Storage(String),
 }
 
+impl From<EmailChangeError> for SiteAdminError {
+    fn from(err: EmailChangeError) -> Self {
+        match err {
+            EmailChangeError::Invalid(m) => Self::Invalid(m),
+            EmailChangeError::NotAvailable => Self::Conflict(EMAIL_NOT_AVAILABLE.to_string()),
+            EmailChangeError::NotFound => Self::NotFound(UNIT_NOT_FOUND.to_string()),
+            EmailChangeError::LoginChangeNotAllowed => {
+                Self::LoginChangeNotAllowed(LOGIN_CHANGE_NEEDS_STEP_UP.to_string())
+            }
+            EmailChangeError::Storage(m) => Self::Internal(m),
+        }
+    }
+}
+
 fn email_storage(e: impl std::fmt::Display) -> EmailChangeError {
     EmailChangeError::Storage(e.to_string())
 }
@@ -114,7 +147,7 @@ async fn stage_person_email_change<C: deadpool_postgres::GenericClient>(
     login_change_allowed: bool,
 ) -> Result<(), EmailChangeError> {
     let new_email = crate::domain::email::NormalizedEmail::normalize(requested);
-    validate_email(&new_email).map_err(EmailChangeError::Invalid)?;
+    validate_email(&new_email).map_err(|e| EmailChangeError::Invalid(e.to_string()))?;
     let row = client
         .query_opt(
             "SELECT COALESCE(p.email, ''), p.full_name, u.id, COALESCE(u.email, '') FROM persons p \
@@ -203,7 +236,7 @@ fn stage_memory_email_change(
     login_change_allowed: bool,
 ) -> Result<(), EmailChangeError> {
     let new_email = crate::domain::email::NormalizedEmail::normalize(requested);
-    validate_email(&new_email).map_err(EmailChangeError::Invalid)?;
+    validate_email(&new_email).map_err(|e| EmailChangeError::Invalid(e.to_string()))?;
     let user = inner.users[user_idx].clone();
     if crate::domain::email::same_email(&user.email, &new_email) {
         return Ok(());
@@ -238,38 +271,48 @@ pub struct SiteAdminService {
     state: AppState,
 }
 
-pub fn validate_email(email: &str) -> Result<(), String> {
+pub fn validate_email(email: &str) -> SiteAdminResult<()> {
     let email = email.trim();
     if email.is_empty() {
-        return Err("E-posta adresi boş bırakılamaz.".to_string());
+        return Err(SiteAdminError::Invalid(
+            "E-posta adresi boş bırakılamaz.".to_string(),
+        ));
     }
     let pattern = EMAIL_PATTERN
         .as_ref()
-        .map_err(|_| "Email validation is unavailable".to_string())?;
+        .map_err(|_| SiteAdminError::Internal("Email validation is unavailable".to_string()))?;
     if !pattern.is_match(email) {
-        return Err("Geçerli bir e-posta adresi giriniz (örn: sakin@sitepulse.io).".to_string());
+        return Err(SiteAdminError::Invalid(
+            "Geçerli bir e-posta adresi giriniz (örn: sakin@sitepulse.io).".to_string(),
+        ));
     }
     Ok(())
 }
 
-pub fn validate_phone(phone: &str) -> Result<(), String> {
+pub fn validate_phone(phone: &str) -> SiteAdminResult<()> {
     let phone_trimmed = phone.trim();
     if phone_trimmed.is_empty() {
-        return Err("Telefon numarası boş bırakılamaz.".to_string());
+        return Err(SiteAdminError::Invalid(
+            "Telefon numarası boş bırakılamaz.".to_string(),
+        ));
     }
     let clean: String = phone_trimmed
         .chars()
         .filter(|c| c.is_ascii_digit())
         .collect();
     if clean.is_empty() {
-        return Err("Telefon numarası geçerli rakamlar içermelidir.".to_string());
+        return Err(SiteAdminError::Invalid(
+            "Telefon numarası geçerli rakamlar içermelidir.".to_string(),
+        ));
     }
     let is_valid = (clean.len() == 10 && clean.starts_with('5'))
         || (clean.len() == 11 && clean.starts_with("05"))
         || (clean.len() == 12 && clean.starts_with("905"));
 
     if !is_valid {
-        return Err("Geçerli bir cep telefonu numarası giriniz (örn: 05XX XXX XX XX).".to_string());
+        return Err(SiteAdminError::Invalid(
+            "Geçerli bir cep telefonu numarası giriniz (örn: 05XX XXX XX XX).".to_string(),
+        ));
     }
     Ok(())
 }
@@ -299,19 +342,25 @@ impl SiteAdminService {
         &self,
         site_id: &str,
         request: RegisterHomeOwnerRequest,
-    ) -> Result<HomeOwnerResponse, String> {
+    ) -> SiteAdminResult<HomeOwnerResponse> {
         if site_id.trim().is_empty() {
-            return Err("Site ID cannot be empty".to_string());
+            return Err(SiteAdminError::Invalid(
+                "Site ID cannot be empty".to_string(),
+            ));
         }
         let mut request = request;
         prefill_person_refs(&self.state, site_id, &mut request)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
         if request.owner_full_name.trim().is_empty() {
-            return Err("Home owner name cannot be empty".to_string());
+            return Err(SiteAdminError::Invalid(
+                "Home owner name cannot be empty".to_string(),
+            ));
         }
         if request.block.trim().is_empty() {
-            return Err("Block name cannot be empty".to_string());
+            return Err(SiteAdminError::Invalid(
+                "Block name cannot be empty".to_string(),
+            ));
         }
 
         // Validate email & phone
@@ -342,7 +391,7 @@ impl SiteAdminService {
                 .iter()
                 .any(|u| crate::domain::email::same_email(&u.email, &email_norm))
             {
-                return Err(EMAIL_NOT_AVAILABLE.to_string());
+                return Err(SiteAdminError::Conflict(EMAIL_NOT_AVAILABLE.to_string()));
             }
         }
 
@@ -393,19 +442,20 @@ impl SiteAdminService {
             DEFAULT_MONTHLY_DUES
         });
         // F3: the unit's land share weights capital costs, so it is stored as given.
-        let requested_land_share =
-            parse_land_share(request.land_share.as_deref()).map_err(|e| e.to_string())?;
+        let requested_land_share = parse_land_share(request.land_share.as_deref())
+            .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
         let mut effective_land_share = requested_land_share.unwrap_or(1);
 
         // Parse numeric IDs
-        let site_numeric_id = crate::db::require_id("entity", site_id)?;
+        let site_numeric_id =
+            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
         let viban = VirtualIbanService::generate_virtual_iban(
             VirtualIbanService::KUVEYT_TURK_BANK_CODE,
             &site_numeric_id.to_string(),
             &format!("blok-{}", effective_clean_block),
             request.unit_no,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
 
         let mut user_numeric_id = 0i64;
         #[allow(unused_assignments)]
@@ -436,17 +486,17 @@ impl SiteAdminService {
             let mut connection = pool
                 .get()
                 .await
-                .map_err(|e| format!("DB connection error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB connection error: {}", e)))?;
             // F11: the person, account, block, unit, occupancy and dues are one unit of work.
             let client = connection
                 .transaction()
                 .await
-                .map_err(|e| format!("Transaction error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
             persisted = true;
             // Tenant guardrail (RLS, V25): the new unit and its dues stay in this site.
             crate::db::tx_bind_tenant(&client, site_numeric_id)
                 .await
-                .map_err(|e| format!("Transaction error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
 
             // The owner reference is resolved in this transaction, so the card and the
             // registration commit or roll back together.
@@ -458,7 +508,7 @@ impl SiteAdminService {
                         reference,
                     )
                     .await
-                    .map_err(|e| e.to_string())?,
+                    .map_err(|e| SiteAdminError::Invalid(e.to_string()))?,
                 ),
                 None => None,
             };
@@ -471,12 +521,14 @@ impl SiteAdminService {
                     &[&email_norm],
                 )
                 .await
-                .map_err(|e| format!("DB query error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
             let reused_user_id: Option<i64> = match (&existing_user, owner_ref_pid) {
                 (Some(row), Some(pid)) if row.get::<_, Option<i64>>(1) == Some(pid) => {
                     Some(row.get(0))
                 }
-                (Some(_), _) => return Err(EMAIL_NOT_AVAILABLE.to_string()),
+                (Some(_), _) => {
+                    return Err(SiteAdminError::Conflict(EMAIL_NOT_AVAILABLE.to_string()))
+                }
                 (None, _) => None,
             };
 
@@ -487,7 +539,7 @@ impl SiteAdminService {
                     &[&site_numeric_id, &formatted_block_name, &effective_clean_block],
                 )
                 .await
-                .map_err(|e| format!("DB query error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
 
             block_numeric_id = if let Some(row) = existing_block {
                 row.get(0)
@@ -498,7 +550,7 @@ impl SiteAdminService {
                         &[&site_numeric_id, &formatted_block_name],
                     )
                     .await
-                    .map_err(|e| format!("Failed to insert block: {}", e))?;
+                    .map_err(|e| SiteAdminError::Internal(format!("Failed to insert block: {}", e)))?;
                 row.get(0)
             };
 
@@ -515,7 +567,7 @@ impl SiteAdminService {
                     &[&email_norm, &site_numeric_id],
                 )
                 .await
-                .map_err(|e| format!("DB query error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
 
             person_numeric_id = if let Some(pid) = owner_ref_pid {
                 pid
@@ -532,7 +584,7 @@ impl SiteAdminService {
                     true,
                 )
                 .await
-                .map_err(|e| format!("Failed to insert person: {}", e))?
+                .map_err(|e| SiteAdminError::Internal(format!("Failed to insert person: {}", e)))?
             };
 
             // Insert user
@@ -559,7 +611,7 @@ impl SiteAdminService {
                     ],
                 )
                 .await
-                .map_err(|e| format!("Failed to insert user: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("Failed to insert user: {}", e)))?;
                 user_numeric_id = user_row.get(0);
                 // S2/S3: no password is issued; the person sets one through their own link.
                 let issued = activation::issue_in(
@@ -570,7 +622,7 @@ impl SiteAdminService {
                     None,
                 )
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 pending_activations.push((
                     user_numeric_id,
                     request.owner_full_name.clone(),
@@ -596,7 +648,7 @@ impl SiteAdminService {
                             &[&t_email_norm, &site_numeric_id],
                         )
                         .await
-                        .map_err(|e| format!("DB query error: {}", e))?
+                        .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?
                 } else {
                     None
                 };
@@ -609,7 +661,7 @@ impl SiteAdminService {
                             reference,
                         )
                         .await
-                        .map_err(|e| e.to_string())?,
+                        .map_err(|e| SiteAdminError::Invalid(e.to_string()))?,
                     ),
                     None => None,
                 };
@@ -628,7 +680,9 @@ impl SiteAdminService {
                         true,
                     )
                     .await
-                    .map_err(|e| format!("Failed to insert tenant person: {}", e))?
+                    .map_err(|e| {
+                        SiteAdminError::Internal(format!("Failed to insert tenant person: {}", e))
+                    })?
                 };
                 explicit_tenant_person_id = Some(t_pid);
                 explicit_tenant_pid = Some(t_pid);
@@ -641,7 +695,7 @@ impl SiteAdminService {
                             &[&t_email_norm],
                         )
                         .await
-                        .map_err(|e| format!("DB query error: {}", e))?;
+                        .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
                     if existing_t_user.is_none() {
                         // S2: the tenant gets their own account and their own activation link.
                         let tenant_user_id: i64 = client
@@ -655,7 +709,7 @@ impl SiteAdminService {
                                 &[&site_numeric_id, &t_pid, &t_email_norm],
                             )
                             .await
-                            .map_err(|e| e.to_string())?
+                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?
                             .get(0);
                         let issued = activation::issue_in(
                             &client,
@@ -665,7 +719,7 @@ impl SiteAdminService {
                             None,
                         )
                         .await
-                        .map_err(|e| e.to_string())?;
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                         pending_activations.push((
                             tenant_user_id,
                             t_name.to_string(),
@@ -684,7 +738,7 @@ impl SiteAdminService {
                         &[&site_numeric_id],
                     )
                     .await
-                    .map_err(|e| format!("DB query error: {}", e))?
+                    .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?
                     .get(0);
                 effective_land_share = typical.unwrap_or(1);
             }
@@ -696,7 +750,7 @@ impl SiteAdminService {
                     &[&block_numeric_id, &request.unit_no],
                 )
                 .await
-                .map_err(|e| format!("DB query error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
 
             if let Some(existing_unit) = existing_unit_opt {
                 unit_numeric_id = existing_unit.get("id");
@@ -719,7 +773,8 @@ impl SiteAdminService {
                                 &email_norm,
                             ],
                         )
-                        .await.map_err(|e| e.to_string())?;
+                        .await
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 } else {
                     // T1 (+T2) through the guarded transitions: an existing
                     // owner is never replaced and no session is closed here.
@@ -734,14 +789,14 @@ impl SiteAdminService {
                         explicit_tenant_person_id,
                     )
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
                     client
                         .execute(
                             "UPDATE units SET house_type = COALESCE($1, house_type), virtual_iban = COALESCE(virtual_iban, $2), monthly_tariff_override = COALESCE($3, monthly_tariff_override) WHERE id = $4",
                             &[&effective_house_type, &viban, &custom_tariff_override, &unit_numeric_id],
                         )
                         .await
-                        .map_err(|e| e.to_string())?;
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 }
             } else {
                 // New Unit: owner, tenant and status are projections that the
@@ -781,7 +836,7 @@ impl SiteAdminService {
                         ],
                     )
                     .await
-                    .map_err(|e| format!("Failed to insert unit: {}", e))?;
+                    .map_err(|e| SiteAdminError::Internal(format!("Failed to insert unit: {}", e)))?;
                 unit_numeric_id = unit_row.get(0);
                 if is_resident_only {
                     client
@@ -801,7 +856,8 @@ impl SiteAdminService {
                                 &email_norm,
                             ],
                         )
-                        .await.map_err(|e| e.to_string())?;
+                        .await
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 } else {
                     register_occupancy(
                         &client,
@@ -814,7 +870,7 @@ impl SiteAdminService {
                         explicit_tenant_person_id,
                     )
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
                 }
             }
 
@@ -826,7 +882,7 @@ impl SiteAdminService {
                         &[&share, &unit_numeric_id],
                     )
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
             }
 
             // Household members given by reference join the unit's active occupancy.
@@ -836,7 +892,9 @@ impl SiteAdminService {
                         member.relationship.as_deref().unwrap_or("OTHER"),
                     )
                     .ok_or_else(|| {
-                        crate::domain::household_relationship::UNKNOWN_RELATIONSHIP.to_string()
+                        SiteAdminError::Invalid(
+                            crate::domain::household_relationship::UNKNOWN_RELATIONSHIP.to_string(),
+                        )
                     })?
                     .as_str();
                 let member_pid = crate::services::person_service::resolve_person_ref(
@@ -845,7 +903,7 @@ impl SiteAdminService {
                     &member.person,
                 )
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
                 let joined = client
                     .execute(
                         // person-scope: person — person id and unit are resolved within the site before the household insert
@@ -861,16 +919,15 @@ impl SiteAdminService {
                         &[&unit_numeric_id, &member_pid, &relationship],
                     )
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 if joined == 0 {
-                    return Err(NO_HOUSEHOLD_TO_JOIN.to_string());
+                    return Err(SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string()));
                 }
             }
 
-            client
-                .commit()
-                .await
-                .map_err(|e| format!("Transaction commit error: {}", e))?;
+            client.commit().await.map_err(|e| {
+                SiteAdminError::Internal(format!("Transaction commit error: {}", e))
+            })?;
         }
 
         // 3. Update in-memory state
@@ -1553,7 +1610,7 @@ impl SiteAdminService {
                         .find(|d| d.unit_id == unit_id)
                         .map(|d| d.principal_amount)
                 })
-                .unwrap_or_else(|| Decimal::from_str_exact("1400.00").unwrap());
+                .unwrap_or(DEFAULT_MONTHLY_DUES);
 
             let household = inner
                 .unit_members
@@ -1606,7 +1663,7 @@ impl SiteAdminService {
         unit_or_user_id: &str,
         req: crate::models::UpdateHomeOwnerRequest,
         login_change_allowed: bool,
-    ) -> Result<HomeOwnerResponse, String> {
+    ) -> SiteAdminResult<HomeOwnerResponse> {
         if let Some(email) = req.email.as_deref() {
             validate_email(email)?;
         }
@@ -1627,7 +1684,8 @@ impl SiteAdminService {
         {
             validate_phone(phone)?;
         }
-        let site_numeric = crate::db::require_id("entity", site_id)?;
+        let site_numeric =
+            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
         let id_numeric = crate::db::parse_id_to_i64(unit_or_user_id);
 
         // The database unit this request resolved to; the in-memory update below
@@ -1646,18 +1704,17 @@ impl SiteAdminService {
         // 1. If DB pool is available, update database
         if let Some(ref pool) = self.state.pool {
             {
-                let mut connection = pool
-                    .get()
-                    .await
-                    .map_err(|e| format!("Database connection error: {}", e))?;
+                let mut connection = pool.get().await.map_err(|e| {
+                    SiteAdminError::Internal(format!("Database connection error: {}", e))
+                })?;
                 let client = connection
                     .transaction()
                     .await
-                    .map_err(|e| format!("Transaction error: {}", e))?;
+                    .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
                 // Tenant guardrail (RLS, V25).
                 crate::db::tx_bind_tenant(&client, site_numeric)
                     .await
-                    .map_err(|e| format!("Transaction error: {}", e))?;
+                    .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
                 persisted = true;
                 // S7: the route authorizes `:id` as a unit of this site, so it is read as nothing else.
                 let unit_row_opt = match id_numeric {
@@ -1668,11 +1725,11 @@ impl SiteAdminService {
                             &[&uid, &site_numeric],
                         )
                         .await
-                        .map_err(|e| e.to_string())?,
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?,
                     None => None,
                 };
                 if unit_row_opt.is_none() {
-                    return Err(UNIT_NOT_FOUND.to_string());
+                    return Err(SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string()));
                 }
 
                 if let Some(u_row) = unit_row_opt {
@@ -1698,7 +1755,7 @@ impl SiteAdminService {
                                 &edit_transition_input(edit_today, None, p_id),
                             )
                             .await
-                            .map_err(|e| e.to_string())?;
+                            .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
                         }
                     } else if let Some(tenant_person_id) = t_id {
                         if let Some(ref t_name) = req.tenant_full_name {
@@ -1709,7 +1766,7 @@ impl SiteAdminService {
                                     &[t_name, &tenant_person_id],
                                 )
                                 .await
-                                .map_err(|e| e.to_string())?;
+                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                         }
                         if let Some(ref t_phone) = req.tenant_phone {
                             client
@@ -1719,7 +1776,7 @@ impl SiteAdminService {
                                     &[t_phone, &tenant_person_id],
                                 )
                                 .await
-                                .map_err(|e| e.to_string())?;
+                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                         }
                         if let Some(ref t_email) = req.tenant_email {
                             stage_person_email_change(
@@ -1730,8 +1787,7 @@ impl SiteAdminService {
                                 &mut email_changes,
                                 login_change_allowed,
                             )
-                            .await
-                            .map_err(|e| e.to_string())?;
+                            .await?;
                         }
                     } else if let Some(ref t_name) = req.tenant_full_name {
                         if !t_name.trim().is_empty() {
@@ -1752,7 +1808,7 @@ impl SiteAdminService {
                                         &[&site_numeric, &t_email],
                                     )
                                     .await
-                                    .map_err(|e| e.to_string())?
+                                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?
                             };
                             let new_t_id: i64 = match existing {
                                 Some(row) => row.get(0),
@@ -1766,7 +1822,12 @@ impl SiteAdminService {
                                     true,
                                 )
                                 .await
-                                .map_err(|e| format!("Failed to save tenant: {}", e))?,
+                                .map_err(|e| {
+                                    SiteAdminError::Internal(format!(
+                                        "Failed to save tenant: {}",
+                                        e
+                                    ))
+                                })?,
                             };
                             {
                                 // T2 on a vacant unit, C2 when the owner lives there.
@@ -1777,7 +1838,7 @@ impl SiteAdminService {
                                     edit_today,
                                 )
                                 .await
-                                .map_err(|e| e.to_string())?;
+                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                                 let command = if snapshot.state.occupancy
                                     == crate::domain::unit_state::Occupancy::OwnerOccupied
                                 {
@@ -1793,7 +1854,7 @@ impl SiteAdminService {
                                     &edit_transition_input(edit_today, Some(new_t_id), None),
                                 )
                                 .await
-                                .map_err(|e| e.to_string())?;
+                                .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
                             }
                         }
                     }
@@ -1807,7 +1868,7 @@ impl SiteAdminService {
                                     &[name, &owner_person_id],
                                 )
                                 .await
-                                .map_err(|e| e.to_string())?;
+                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                         }
                         if let Some(ref phone) = req.phone {
                             client
@@ -1817,7 +1878,7 @@ impl SiteAdminService {
                                     &[phone, &owner_person_id],
                                 )
                                 .await
-                                .map_err(|e| e.to_string())?;
+                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                         }
                         if let Some(ref email) = req.email {
                             stage_person_email_change(
@@ -1828,8 +1889,7 @@ impl SiteAdminService {
                                 &mut email_changes,
                                 login_change_allowed,
                             )
-                            .await
-                            .map_err(|e| e.to_string())?;
+                            .await?;
                         }
                     }
 
@@ -1840,7 +1900,7 @@ impl SiteAdminService {
                                 &[ht, &u_id],
                             )
                             .await
-                            .map_err(|e| e.to_string())?;
+                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                     }
                     if let Some(dues) = req.monthly_dues {
                         let override_val = if dues > rust_decimal::Decimal::ZERO {
@@ -1854,17 +1914,19 @@ impl SiteAdminService {
                                 &[&override_val, &u_id],
                             )
                             .await
-                            .map_err(|e| e.to_string())?;
-                        client.execute(
-                            "UPDATE dues_liabilities SET principal_amount = $1 WHERE unit_id = $2 AND status = 'PENDING'",
-                            &[&dues, &u_id],
-                        ).await.map_err(|e| e.to_string())?;
+                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
+                        client
+                            .execute(
+                                "UPDATE dues_liabilities SET principal_amount = $1 WHERE unit_id = $2 AND status = 'PENDING'",
+                                &[&dues, &u_id],
+                            )
+                            .await
+                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                     }
                 }
-                client
-                    .commit()
-                    .await
-                    .map_err(|e| format!("Transaction commit error: {}", e))?;
+                client.commit().await.map_err(|e| {
+                    SiteAdminError::Internal(format!("Transaction commit error: {}", e))
+                })?;
             }
         }
 
@@ -1924,8 +1986,7 @@ impl SiteAdminService {
                             t_email,
                             &mut email_changes,
                             login_change_allowed,
-                        )
-                        .map_err(|e| e.to_string())?;
+                        )?;
                     }
                 }
                 if let Some(ref t_phone) = req.tenant_phone {
@@ -1998,8 +2059,7 @@ impl SiteAdminService {
                         email,
                         &mut email_changes,
                         login_change_allowed,
-                    )
-                    .map_err(|e| e.to_string())?;
+                    )?;
                 }
             }
         }
@@ -2046,7 +2106,7 @@ impl SiteAdminService {
                     })
                     .cloned()
             })
-            .ok_or_else(|| UNIT_NOT_FOUND.to_string())?;
+            .ok_or_else(|| SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string()))?;
         updated.pending_email_changes = pending;
         Ok(updated)
     }
@@ -2055,8 +2115,9 @@ impl SiteAdminService {
         &self,
         site_id: &str,
         unit_or_user_id: &str,
-    ) -> Result<(), String> {
-        let site_numeric = crate::db::require_id("entity", site_id)?;
+    ) -> SiteAdminResult<()> {
+        let site_numeric =
+            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
         let id_numeric = crate::db::parse_id_to_i64(unit_or_user_id);
         // Site-local date from the injected clock: "matured" dues and the end
         // date of the closed occupancy/ownership follow the site's calendar,
@@ -2068,18 +2129,17 @@ impl SiteAdminService {
 
         // 1. If DB pool is available, dissociate in PostgreSQL inside a single transaction
         if let Some(ref pool) = self.state.pool {
-            let mut client = pool
-                .get()
-                .await
-                .map_err(|e| format!("Database connection error: {}", e))?;
+            let mut client = pool.get().await.map_err(|e| {
+                SiteAdminError::Internal(format!("Database connection error: {}", e))
+            })?;
             let tx = client
                 .transaction()
                 .await
-                .map_err(|e| format!("Transaction error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
             // Tenant guardrail (V21): rows of other sites are invisible from here on.
             crate::db::tx_bind_tenant(&tx, site_numeric)
                 .await
-                .map_err(|e| format!("Transaction error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
 
             let unit_row_opt = if let Some(uid) = id_numeric {
                 tx.query_opt(
@@ -2088,7 +2148,7 @@ impl SiteAdminService {
                     &[&uid, &site_numeric],
                 )
                 .await
-                .map_err(|e| e.to_string())?
+                .map_err(|e| SiteAdminError::Internal(e.to_string()))?
             } else {
                 None
             };
@@ -2101,7 +2161,7 @@ impl SiteAdminService {
                         &[&u_row.get::<_, i64>(0)],
                     )
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 let person_ids: Vec<i64> = related_people
                     .into_iter()
                     .map(|row| row.get(0))
@@ -2116,20 +2176,24 @@ impl SiteAdminService {
                 let has_history =
                     crate::db::unit_repository::tx_unit_has_financial_history(&tx, u_id, today)
                         .await
-                        .map_err(|e| e.to_string())?;
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 if has_history {
-                    return Err(UNIT_HAS_FINANCIAL_HISTORY.to_string());
+                    return Err(SiteAdminError::Conflict(
+                        UNIT_HAS_FINANCIAL_HISTORY.to_string(),
+                    ));
                 }
 
                 // Archive (soft-delete) the unit: untouched dues are cancelled, the
                 // occupancy and ownership history is closed, nothing is physically deleted.
                 crate::db::unit_repository::tx_close_unit_history(&tx, u_id, today)
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 tx.execute(
                     "UPDATE units SET owner_person_id = NULL, tenant_person_id = NULL, deleted_at = CURRENT_TIMESTAMP WHERE id = $1",
                     &[&u_id],
-                ).await.map_err(|e| e.to_string())?;
+                )
+                .await
+                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
 
                 for person_id in person_ids {
                     let other_units: i64 = tx
@@ -2138,7 +2202,7 @@ impl SiteAdminService {
                             &[&person_id],
                         )
                         .await
-                        .map_err(|e| e.to_string())?
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?
                         .get(0);
                     let other_occ: i64 = tx
                         .query_one(
@@ -2146,7 +2210,7 @@ impl SiteAdminService {
                             &[&person_id],
                         )
                         .await
-                        .map_err(|e| e.to_string())?
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?
                         .get(0);
                     let other_members: i64 = tx
                         .query_one(
@@ -2154,21 +2218,21 @@ impl SiteAdminService {
                             &[&person_id],
                         )
                         .await
-                        .map_err(|e| e.to_string())?
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?
                         .get(0);
 
                     if other_units == 0 && other_occ == 0 && other_members == 0 {
                         // Keep historical references while releasing the retired person's identifiers.
-                        tx.execute("UPDATE users SET is_active = false, auth_version = auth_version + 1 WHERE site_id = $1 AND person_id = $2 AND is_active", &[&site_numeric, &person_id]).await.map_err(|e| e.to_string())?;
-                        tx.execute("UPDATE persons SET deleted_at = now() WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL", &[&site_numeric, &person_id]).await.map_err(|e| e.to_string())?;
-                        tx.execute("UPDATE auth_sessions SET revoked_at = now() WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE site_id = $1 AND person_id = $2)", &[&site_numeric, &person_id]).await.map_err(|e| e.to_string())?;
-                        tx.execute("UPDATE account_activations SET used_at = now() WHERE used_at IS NULL AND user_id IN (SELECT id FROM users WHERE site_id = $1 AND person_id = $2)", &[&site_numeric, &person_id]).await.map_err(|e| e.to_string())?;
+                        tx.execute("UPDATE users SET is_active = false, auth_version = auth_version + 1 WHERE site_id = $1 AND person_id = $2 AND is_active", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
+                        tx.execute("UPDATE persons SET deleted_at = now() WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
+                        tx.execute("UPDATE auth_sessions SET revoked_at = now() WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE site_id = $1 AND person_id = $2)", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
+                        tx.execute("UPDATE account_activations SET used_at = now() WHERE used_at IS NULL AND user_id IN (SELECT id FROM users WHERE site_id = $1 AND person_id = $2)", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                     }
                 }
             }
-            tx.commit()
-                .await
-                .map_err(|e| format!("Transaction commit error: {}", e))?;
+            tx.commit().await.map_err(|e| {
+                SiteAdminError::Internal(format!("Transaction commit error: {}", e))
+            })?;
         }
 
         // 2. In-memory state cleanup
@@ -2211,7 +2275,9 @@ impl SiteAdminService {
                         })
                 });
                 if has_history {
-                    return Err(UNIT_HAS_FINANCIAL_HISTORY.to_string());
+                    return Err(SiteAdminError::Conflict(
+                        UNIT_HAS_FINANCIAL_HISTORY.to_string(),
+                    ));
                 }
             }
             let target_user_ids: std::collections::BTreeSet<String> = target_units
@@ -2349,10 +2415,10 @@ impl SiteAdminService {
                 inner.users.remove(usridx);
                 Ok(())
             } else {
-                Err(format!(
+                Err(SiteAdminError::NotFound(format!(
                     "Kat maliki / daire '{}' bulunamadı.",
                     unit_or_user_id
-                ))
+                )))
             }
         }
     }
@@ -2365,9 +2431,11 @@ impl SiteAdminService {
         phone: &str,
         email: &str,
         relationship: &str,
-    ) -> Result<UnitMemberDto, String> {
+    ) -> SiteAdminResult<UnitMemberDto> {
         if full_name.trim().is_empty() {
-            return Err("Sakin adı soyadı boş olamaz.".to_string());
+            return Err(SiteAdminError::Invalid(
+                "Sakin adı soyadı boş olamaz.".to_string(),
+            ));
         }
         // A household member (a child, for example) may have no address; one that is given must be valid.
         if !email.trim().is_empty() {
@@ -2381,7 +2449,9 @@ impl SiteAdminService {
         let relationship_val =
             crate::domain::household_relationship::HouseholdRelationship::from_input(relationship)
                 .ok_or_else(|| {
-                    crate::domain::household_relationship::UNKNOWN_RELATIONSHIP.to_string()
+                    SiteAdminError::Invalid(
+                        crate::domain::household_relationship::UNKNOWN_RELATIONSHIP.to_string(),
+                    )
                 })?
                 .as_str();
 
@@ -2400,9 +2470,9 @@ impl SiteAdminService {
             .map_err(|e| {
                 // A vacant unit has no household to join (EPIC-08 invariant 6).
                 if e.to_string() == crate::db::NO_CURRENT_OCCUPANT {
-                    NO_HOUSEHOLD_TO_JOIN.to_string()
+                    SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string())
                 } else {
-                    "Household storage unavailable".to_string()
+                    SiteAdminError::Unavailable("Household storage unavailable".to_string())
                 }
             })?,
             None => 0,
@@ -2441,24 +2511,29 @@ impl SiteAdminService {
         site_id: &str,
         unit_id: &str,
         resident_id: &str,
-    ) -> Result<(), String> {
+    ) -> SiteAdminResult<()> {
         if let Some(ref pool) = self.state.pool {
             if let Ok(mut conn) = pool.get().await {
-                let site_num = crate::db::require_id("entity", site_id)?;
+                let site_num =
+                    crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
                 if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_num).await {
-                    let unit_id_num = crate::db::require_id("entity", unit_id)?;
+                    let unit_id_num = crate::db::require_id("entity", unit_id)
+                        .map_err(SiteAdminError::Invalid)?;
                     let member_id = crate::db::parse_id_to_i64(resident_id);
                     client.execute(
                     "DELETE FROM occupancy_members WHERE id = $1 AND occupancy_id IN (SELECT id FROM unit_occupancies WHERE unit_id = $2)",
                     &[&member_id, &unit_id_num],
-                ).await.map_err(|e| e.to_string())?;
+                ).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                     crate::db::responsible_contact_repository::clear_stale_primary_contact(
                         &client,
                         unit_id_num,
                     )
                     .await
-                    .map_err(|e| e.to_string())?;
-                    client.commit().await.map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
+                    client
+                        .commit()
+                        .await
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 }
             }
         }
@@ -2486,24 +2561,31 @@ impl SiteAdminService {
         phone: &str,
         email: &str,
         relationship: &str,
-    ) -> Result<(), String> {
+    ) -> SiteAdminResult<()> {
         let relationship =
             crate::domain::household_relationship::HouseholdRelationship::from_input(relationship)
                 .ok_or_else(|| {
-                    crate::domain::household_relationship::UNKNOWN_RELATIONSHIP.to_string()
+                    SiteAdminError::Invalid(
+                        crate::domain::household_relationship::UNKNOWN_RELATIONSHIP.to_string(),
+                    )
                 })?
                 .as_str();
         if let Some(ref pool) = self.state.pool {
             if let Ok(mut conn) = pool.get().await {
-                let site_num = crate::db::require_id("entity", site_id)?;
+                let site_num =
+                    crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
                 if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_num).await {
-                    let unit_id_num = crate::db::require_id("entity", unit_id)?;
+                    let unit_id_num = crate::db::require_id("entity", unit_id)
+                        .map_err(SiteAdminError::Invalid)?;
                     let member_id = crate::db::parse_id_to_i64(resident_id);
                     client.execute(
                     "UPDATE occupancy_members SET full_name = $1, phone = $2, email = $3, relationship = $4 WHERE id = $5 AND occupancy_id IN (SELECT id FROM unit_occupancies WHERE unit_id = $6)",
                     &[&full_name, &phone, &email, &relationship, &member_id, &unit_id_num],
-                ).await.map_err(|e| e.to_string())?;
-                    client.commit().await.map_err(|e| e.to_string())?;
+                ).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
+                    client
+                        .commit()
+                        .await
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 }
             }
         }
@@ -2624,24 +2706,29 @@ impl SiteAdminService {
         &self,
         site_id: &str,
         request: crate::models::CreateHouseTypeRequest,
-    ) -> Result<crate::models::HouseTypeTariff, String> {
+    ) -> SiteAdminResult<crate::models::HouseTypeTariff> {
         if request.type_name.trim().is_empty() {
-            return Err("Konut tipi adı boş olamaz (örn: 3+1).".to_string());
+            return Err(SiteAdminError::Invalid(
+                "Konut tipi adı boş olamaz (örn: 3+1).".to_string(),
+            ));
         }
         if request.dues_amount <= Decimal::ZERO {
-            return Err("Aidat tutarı sıfırdan büyük olmalıdır.".to_string());
+            return Err(SiteAdminError::Invalid(
+                "Aidat tutarı sıfırdan büyük olmalıdır.".to_string(),
+            ));
         }
-        let site_numeric = crate::db::require_id("entity", site_id)?;
+        let site_numeric =
+            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
         let type_name_trimmed = request.type_name.trim().to_string();
 
         let id_str = if let Some(ref pool) = self.state.pool {
             let mut conn = pool
                 .get()
                 .await
-                .map_err(|e| format!("DB connection error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB connection error: {}", e)))?;
             let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
             let row = client
                 .query_one(
                     r#"
@@ -2660,9 +2747,12 @@ impl SiteAdminService {
                     ],
                 )
                 .await
-                .map_err(|e| format!("DB insert error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB insert error: {}", e)))?;
             let db_id: i64 = row.get(0);
-            client.commit().await.map_err(|e| e.to_string())?;
+            client
+                .commit()
+                .await
+                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
             db_id.to_string()
         } else {
             let inner = self.state.inner.read().await;
@@ -2697,8 +2787,9 @@ impl SiteAdminService {
         Ok(tariff)
     }
 
-    pub async fn delete_house_type(&self, site_id: &str, id: &str) -> Result<(), String> {
-        let site_numeric = crate::db::require_id("entity", site_id)?;
+    pub async fn delete_house_type(&self, site_id: &str, id: &str) -> SiteAdminResult<()> {
+        let site_numeric =
+            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
         if let Some(ref pool) = self.state.pool {
             if let Ok(mut conn) = pool.get().await {
                 if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_numeric).await {
@@ -2709,9 +2800,12 @@ impl SiteAdminService {
                                 &[&numeric_id, &site_numeric],
                             )
                             .await
-                            .map_err(|e| e.to_string())?;
+                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                     }
-                    client.commit().await.map_err(|e| e.to_string())?;
+                    client
+                        .commit()
+                        .await
+                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 }
             }
         }
@@ -2778,29 +2872,32 @@ impl SiteAdminService {
         &self,
         site_id: &str,
         request: crate::models::CreateBlockRequest,
-    ) -> Result<crate::models::BlockDto, String> {
+    ) -> SiteAdminResult<crate::models::BlockDto> {
         let block_name = request.block_name.trim();
         if block_name.is_empty() {
-            return Err("Blok adı boş olamaz (örn: A Blok).".to_string());
+            return Err(SiteAdminError::Invalid(
+                "Blok adı boş olamaz (örn: A Blok).".to_string(),
+            ));
         }
         let total_floors = request.total_floors.unwrap_or(10);
-        let site_numeric = crate::db::require_id("entity", site_id)?;
+        let site_numeric =
+            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
 
         let id_str = if let Some(ref pool) = self.state.pool {
             let mut conn = pool
                 .get()
                 .await
-                .map_err(|e| format!("DB connection error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB connection error: {}", e)))?;
             let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
             let existing = client
                 .query_opt(
                     "SELECT id FROM blocks WHERE site_id = $1 AND LOWER(block_name) = LOWER($2)",
                     &[&site_numeric, &block_name],
                 )
                 .await
-                .map_err(|e| format!("DB query error: {}", e))?;
+                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
 
             let id = if let Some(row) = existing {
                 let db_id: i64 = row.get(0);
@@ -2810,7 +2907,7 @@ impl SiteAdminService {
                         &[&total_floors, &db_id],
                     )
                     .await
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
                 db_id.to_string()
             } else {
                 let row = client
@@ -2819,11 +2916,14 @@ impl SiteAdminService {
                         &[&site_numeric, &block_name, &total_floors],
                     )
                     .await
-                    .map_err(|e| format!("DB insert error: {}", e))?;
+                    .map_err(|e| SiteAdminError::Internal(format!("DB insert error: {}", e)))?;
                 let db_id: i64 = row.get(0);
                 db_id.to_string()
             };
-            client.commit().await.map_err(|e| e.to_string())?;
+            client
+                .commit()
+                .await
+                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
             id
         } else {
             let inner = self.state.inner.read().await;
@@ -3175,7 +3275,7 @@ impl SiteAdminService {
         site_id: &str,
         unit_id: &str,
         req: crate::models::MoveOutResidentRequest,
-    ) -> Result<crate::models::OccupancyHistoryItem, String> {
+    ) -> SiteAdminResult<crate::models::OccupancyHistoryItem> {
         if self.state.pool.is_none() {
             return self.move_out_in_memory(unit_id, req).await;
         }
@@ -3183,7 +3283,7 @@ impl SiteAdminService {
             person: None,
             command: crate::domain::unit_state::CommandKind::MoveOut,
             effective_date: parse_effective_date(req.end_date.as_deref())
-                .map_err(|e| e.to_string())?,
+                .map_err(|e| SiteAdminError::Invalid(e.to_string()))?,
             person_id: None,
             full_name: None,
             phone: None,
@@ -3194,9 +3294,9 @@ impl SiteAdminService {
         crate::services::occupancy_service::OccupancyService::new(self.state.clone())
             .transition(site_id, unit_id, request)
             .await
-            .map_err(|e| e.to_string())?
+            .map_err(|e| SiteAdminError::Conflict(e.to_string()))?
             .closed
-            .ok_or_else(|| "Move-out closed no occupancy".to_string())
+            .ok_or_else(|| SiteAdminError::Internal("Move-out closed no occupancy".to_string()))
     }
 
     /// Demonstration storage (no PostgreSQL): only a tenant can move out.
@@ -3204,15 +3304,15 @@ impl SiteAdminService {
         &self,
         unit_id: &str,
         req: crate::models::MoveOutResidentRequest,
-    ) -> Result<crate::models::OccupancyHistoryItem, String> {
+    ) -> SiteAdminResult<crate::models::OccupancyHistoryItem> {
         let unit_numeric = crate::services::occupancy_service::parse_unit_id(unit_id)
-            .ok_or_else(|| format!("Invalid unit ID: {}", unit_id))?;
+            .ok_or_else(|| SiteAdminError::Invalid(format!("Invalid unit ID: {}", unit_id)))?;
         let mut inner = self.state.inner.write().await;
         let unit = inner
             .units
             .iter_mut()
             .find(|u| u.id == unit_id || crate::db::parse_id_to_i64(&u.id) == Some(unit_numeric))
-            .ok_or_else(|| UNIT_NOT_FOUND.to_string())?;
+            .ok_or_else(|| SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string()))?;
         let state = crate::domain::unit_state::UnitState::new(
             if unit.owner_user_id.is_some() {
                 crate::domain::unit_state::Ownership::Owned
@@ -3226,7 +3326,7 @@ impl SiteAdminService {
             },
         );
         crate::domain::unit_state::plan(state, crate::domain::unit_state::Command::MoveOut)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| SiteAdminError::Conflict(e.to_string()))?;
         let tenant = unit.tenant_user_id.take();
         for key in [
             unit_numeric.to_string(),
@@ -3265,21 +3365,21 @@ impl SiteAdminService {
         site_id: &str,
         unit_id: &str,
         req: crate::models::MoveInResidentRequest,
-    ) -> Result<crate::models::OccupancyHistoryItem, String> {
-        let request = move_in_request(req).map_err(|e| e.to_string())?;
+    ) -> SiteAdminResult<crate::models::OccupancyHistoryItem> {
+        let request = move_in_request(req).map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
         crate::services::occupancy_service::OccupancyService::new(self.state.clone())
             .transition(site_id, unit_id, request)
             .await
-            .map_err(|e| e.to_string())?
+            .map_err(|e| SiteAdminError::Conflict(e.to_string()))?
             .opened
-            .ok_or_else(|| "Move-in opened no occupancy".to_string())
+            .ok_or_else(|| SiteAdminError::Internal("Move-in opened no occupancy".to_string()))
     }
 
     pub async fn get_unit_occupancy_history(
         &self,
         site_id: &str,
         unit_id: &str,
-    ) -> Result<Vec<crate::models::OccupancyHistoryItem>, String> {
+    ) -> SiteAdminResult<Vec<crate::models::OccupancyHistoryItem>> {
         let unit_numeric = crate::db::parse_id_to_i64(unit_id)
             .or_else(|| {
                 if unit_id.starts_with("unit-") {
@@ -3294,7 +3394,7 @@ impl SiteAdminService {
                     None
                 }
             })
-            .ok_or_else(|| format!("Invalid unit ID: {}", unit_id))?;
+            .ok_or_else(|| SiteAdminError::Invalid(format!("Invalid unit ID: {}", unit_id)))?;
 
         if let Some(ref pool) = self.state.pool {
             if let Ok(mut conn) = pool.get().await {

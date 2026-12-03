@@ -486,7 +486,7 @@ impl AutopayService {
                             ..RecordManualPaymentRequest::default()
                         })
                         .await
-                        .map_err(FinanceError::Conflict)?;
+                        .map_err(|e| FinanceError::Conflict(e.to_string()))?;
                     attempt.status = "CAPTURED".into();
                     attempt.provider_ref = Some(reference);
                     attempt.receipt_number = Some(receipt.receipt_number);

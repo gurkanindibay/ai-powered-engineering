@@ -518,7 +518,8 @@ async fn when_payment_channel_is_unknown_then_the_payment_is_rejected() {
     let err = sitepulse_backend::services::payment_tracking_service::normalize_payment_channel(
         "TELEPATHY",
     )
-    .unwrap_err();
+    .unwrap_err()
+    .to_string();
     assert!(err.contains("Unknown payment channel"), "{}", err);
     let state = state_with(vec![]).await;
     assert!(state.inner.read().await.payment_receipts.is_empty());

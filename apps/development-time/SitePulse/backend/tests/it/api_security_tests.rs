@@ -254,7 +254,7 @@ async fn site_managers_are_confined_to_their_site() {
         "POST",
         "/api/v1/payments/record-manual",
         Some(&other_manager),
-        Some(serde_json::json!({ "site_id": "site-1", "unit_id": "d-14", "amount": "10.00" })),
+        Some(serde_json::json!({ "site_id": "site-1", "unit_id": "d-14", "amount": "10.00", "payer_name": "x" })),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "foreign site_id in body");
@@ -809,4 +809,79 @@ async fn dev_quick_login_lists_active_users_and_rejects_unknown_or_suspended_sit
     )
     .await;
     assert_eq!(susp_status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn non_json_post_body_is_not_rewritten_or_rejected_by_auth_middleware() {
+    let state = AppState::new_with_test_fixtures();
+    let manager = support::token(&state, "usr-test", Role::SiteManager, "site-1", None).await;
+    let resp = build_router(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/dues/periods")
+                .header("authorization", format!("Bearer {manager}"))
+                .header("content-type", "multipart/form-data; boundary=----boundary")
+                .body(Body::from(
+                    "------boundary\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n1\r\n------boundary--\r\n",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    // Axum's Json extractor rejects non-JSON content-type with 415 Unsupported Media Type;
+    // previously auth middleware consumed the body and returned 400 "Invalid JSON body".
+    assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
+#[tokio::test]
+async fn handler_tenant_scope_pins_omitted_site_and_rejects_foreign_body_scope() {
+    let state = AppState::new_with_test_fixtures();
+    let site1_mgr = support::token(&state, "mgr-1", Role::SiteManager, "site-1", None).await;
+    let site2_mgr = support::token(&state, "mgr-2", Role::SiteManager, "site-2", None).await;
+    let app = build_router(state);
+
+    // Omitting site_id works without middleware body injection.
+    let (create_status, create_body) = call(
+        app.clone(),
+        "POST",
+        "/api/v1/dues/periods",
+        Some(&site1_mgr),
+        Some(serde_json::json!({
+            "period_name": "2027-01",
+            "due_date": "2027-01-15"
+        })),
+    )
+    .await;
+    assert_eq!(create_status, StatusCode::CREATED, "body: {create_body}");
+
+    // Foreign unit_id on record_homeowner_payment is rejected by handler TenantScope.
+    let (pay_status, _) = call(
+        app.clone(),
+        "POST",
+        "/api/v1/payments/record",
+        Some(&site2_mgr),
+        Some(serde_json::json!({
+            "unit_id": "d-14",
+            "amount": "10.00",
+            "payment_method": "CREDIT_CARD"
+        })),
+    )
+    .await;
+    assert_eq!(pay_status, StatusCode::NOT_FOUND);
+
+    // Foreign site_id on create_operating_budget is rejected by handler TenantScope.
+    let (budget_status, _) = call(
+        app,
+        "POST",
+        "/api/v1/operating-budgets",
+        Some(&site2_mgr),
+        Some(serde_json::json!({
+            "site_id": "site-1",
+            "fiscal_year": 2027,
+            "lines": []
+        })),
+    )
+    .await;
+    assert_eq!(budget_status, StatusCode::FORBIDDEN);
 }

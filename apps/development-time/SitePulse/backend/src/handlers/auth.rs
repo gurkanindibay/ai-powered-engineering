@@ -2,6 +2,7 @@
 
 use axum::{extract::State, http::StatusCode, Json};
 
+use crate::error::AppError;
 use crate::models::{
     AuthResponse, ChangePasswordRequest, GoogleLoginRequest, PasswordLoginRequest,
     RegisterUserRequest, UserProfileResponse,
@@ -12,69 +13,63 @@ use crate::state::AppState;
 pub async fn login_password(
     State(state): State<AppState>,
     Json(payload): Json<PasswordLoginRequest>,
-) -> Result<Json<AuthResponse>, (StatusCode, String)> {
+) -> Result<Json<AuthResponse>, AppError> {
     let service = AuthService::new(state);
     service
         .authenticate_with_password(payload)
         .await
         .map(Json)
-        .map_err(|e| (StatusCode::UNAUTHORIZED, e))
+        .map_err(AppError::from)
 }
 
 pub async fn login_google(
     State(state): State<AppState>,
     Json(payload): Json<GoogleLoginRequest>,
-) -> Result<Json<AuthResponse>, (StatusCode, String)> {
+) -> Result<Json<AuthResponse>, AppError> {
     let service = AuthService::new(state);
     service
         .authenticate_with_google(payload)
         .await
         .map(Json)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(AppError::from)
 }
 
 pub async fn register_password(
     State(state): State<AppState>,
     Json(payload): Json<RegisterUserRequest>,
-) -> Result<(StatusCode, Json<AuthResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<AuthResponse>), AppError> {
     let service = AuthService::new(state);
-    service
-        .register_with_password(payload)
-        .await
-        .map(|res| (StatusCode::CREATED, Json(res)))
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+    let res = service.register_with_password(payload).await?;
+    Ok((StatusCode::CREATED, Json(res)))
 }
 
 pub async fn change_password(
     State(state): State<AppState>,
     axum::Extension(claims): axum::Extension<crate::auth::Claims>,
     Json(payload): Json<ChangePasswordRequest>,
-) -> Result<Json<AuthResponse>, (StatusCode, String)> {
+) -> Result<Json<AuthResponse>, AppError> {
     if !payload.email.trim().eq_ignore_ascii_case(&claims.email) {
-        return Err((
-            StatusCode::FORBIDDEN,
-            "You can only change your own password".to_string(),
-        ));
+        return Err(AppError::forbidden("You can only change your own password"));
     }
     let service = AuthService::new(state);
     service
         .change_password(payload)
         .await
         .map(Json)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(AppError::from)
 }
 
 /// Returns the profile of the authenticated caller (identity comes from the token).
 pub async fn get_profile(
     State(state): State<AppState>,
     axum::Extension(claims): axum::Extension<crate::auth::Claims>,
-) -> Result<Json<UserProfileResponse>, (StatusCode, String)> {
+) -> Result<Json<UserProfileResponse>, AppError> {
     let service = AuthService::new(state);
     service
         .get_current_profile(&claims.sub)
         .await
         .map(Json)
-        .map_err(|e| (StatusCode::NOT_FOUND, e))
+        .map_err(AppError::from)
 }
 
 /// Set the first password of an account with the single-use link the person received (S2/S3).

@@ -32,9 +32,10 @@ pub const SIGNATURE_HEADER: &str = "x-provider-signature";
 pub trait PaymentProvider: Send + Sync {
     fn name(&self) -> &'static str;
     /// The provider's reference and hosted payment page for a new intent.
-    fn create_checkout(&self, intent: &PaymentIntent) -> Result<(String, String), String>;
+    fn create_checkout(&self, intent: &PaymentIntent)
+        -> Result<(String, String), CardPaymentError>;
     /// Asks the provider to refund a captured payment.
-    fn refund(&self, intent: &PaymentIntent) -> Result<(), String>;
+    fn refund(&self, intent: &PaymentIntent) -> Result<(), CardPaymentError>;
 }
 
 /// The simulated provider: its hosted page is served by this backend
@@ -46,7 +47,10 @@ impl PaymentProvider for SandboxProvider {
         SANDBOX_PROVIDER
     }
 
-    fn create_checkout(&self, _intent: &PaymentIntent) -> Result<(String, String), String> {
+    fn create_checkout(
+        &self,
+        _intent: &PaymentIntent,
+    ) -> Result<(String, String), CardPaymentError> {
         let reference = format!("SBX-{}", uuid::Uuid::new_v4().simple());
         let url = format!(
             "{}/api/v1/payment-provider/sandbox/checkout/{}",
@@ -56,27 +60,27 @@ impl PaymentProvider for SandboxProvider {
         Ok((reference, url))
     }
 
-    fn refund(&self, _intent: &PaymentIntent) -> Result<(), String> {
+    fn refund(&self, _intent: &PaymentIntent) -> Result<(), CardPaymentError> {
         Ok(())
     }
 }
 
 /// The provider configured for this deployment. The sandbox is never used in production.
-pub fn configured_provider() -> Result<Box<dyn PaymentProvider>, String> {
+pub fn configured_provider() -> Result<Box<dyn PaymentProvider>, CardPaymentError> {
     let name = std::env::var("SITEPULSE_PAYMENT_PROVIDER")
         .unwrap_or_else(|_| SANDBOX_PROVIDER.to_string());
     match name.trim().to_uppercase().as_str() {
         SANDBOX_PROVIDER if !crate::state::AppStateInner::is_production() => {
             Ok(Box::new(SandboxProvider))
         }
-        SANDBOX_PROVIDER => Err(
+        SANDBOX_PROVIDER => Err(CardPaymentError::Unavailable(
             "Card payments are not available: no licensed payment provider is configured"
                 .to_string(),
-        ),
-        other => Err(format!(
+        )),
+        other => Err(CardPaymentError::Unavailable(format!(
             "Card payment provider '{}' is not integrated in this build",
             other
-        )),
+        ))),
     }
 }
 
@@ -124,23 +128,16 @@ pub fn verify_provider_signature(body: &[u8], signature: Option<&str>) -> bool {
     crate::domain::fingerprint::verify_hmac_sha256_hex(webhook_secret(), body, sig)
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum CardPaymentError {
+    #[error("{0}")]
     NotFound(String),
+    #[error("{0}")]
     Invalid(String),
+    #[error("{0}")]
     Conflict(String),
+    #[error("{0}")]
     Unavailable(String),
-}
-
-impl std::fmt::Display for CardPaymentError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            CardPaymentError::NotFound(m)
-            | CardPaymentError::Invalid(m)
-            | CardPaymentError::Conflict(m)
-            | CardPaymentError::Unavailable(m) => f.write_str(m),
-        }
-    }
 }
 
 pub struct CardPaymentService {
@@ -162,7 +159,7 @@ impl CardPaymentService {
         caller_role: Option<&str>,
         actor: &str,
     ) -> Result<PaymentIntent, CardPaymentError> {
-        let provider = configured_provider().map_err(CardPaymentError::Unavailable)?;
+        let provider = configured_provider()?;
         if req.amount <= Decimal::ZERO || req.amount.scale() > 2 {
             return Err(CardPaymentError::Invalid(
                 "amount must be positive with at most 2 decimals".into(),
@@ -315,9 +312,7 @@ impl CardPaymentService {
             updated_at: now,
             captured_at: None,
         };
-        let (reference, url) = provider
-            .create_checkout(&intent)
-            .map_err(CardPaymentError::Unavailable)?;
+        let (reference, url) = provider.create_checkout(&intent)?;
         intent.provider_ref = reference;
         intent.checkout_url = Some(url);
         if let Some(ref pool) = self.state.pool {
@@ -501,16 +496,14 @@ impl CardPaymentService {
         if intent.status == INTENT_REFUNDED {
             return Ok(Some(intent));
         }
-        let provider = configured_provider().map_err(CardPaymentError::Unavailable)?;
+        let provider = configured_provider()?;
         if provider.name() != intent.provider {
             return Err(CardPaymentError::Unavailable(format!(
                 "Provider {} is not configured; refund it there",
                 intent.provider
             )));
         }
-        provider
-            .refund(&intent)
-            .map_err(CardPaymentError::Unavailable)?;
+        provider.refund(&intent)?;
         intent.status = INTENT_REFUNDED.to_string();
         intent.updated_at = Utc::now();
         self.save(&intent).await?;

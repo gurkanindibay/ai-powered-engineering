@@ -63,6 +63,7 @@ async fn login(state: &AppState, email: &str, password: &str) -> Result<AuthResp
             password: password.to_string(),
         })
         .await
+        .map_err(|e| e.to_string())
 }
 
 #[tokio::test]
@@ -299,7 +300,10 @@ async fn email_change_to_an_address_in_use_is_refused() {
             true,
         )
         .await;
-    assert_eq!(result.err(), Some(EMAIL_NOT_AVAILABLE.to_string()));
+    assert_eq!(
+        result.err().map(|e| e.to_string()),
+        Some(EMAIL_NOT_AVAILABLE.to_string())
+    );
 }
 
 #[tokio::test]
@@ -325,7 +329,10 @@ async fn updating_an_unknown_unit_fails_instead_of_inventing_a_response() {
             true,
         )
         .await;
-    assert_eq!(result.err(), Some(UNIT_NOT_FOUND.to_string()));
+    assert_eq!(
+        result.err().map(|e| e.to_string()),
+        Some(UNIT_NOT_FOUND.to_string())
+    );
 }
 
 #[tokio::test]
@@ -392,7 +399,7 @@ async fn a_contact_edit_does_not_need_identity_rights_but_a_login_change_does() 
         .update_home_owner("site-1", &created.unit_id, request, false)
         .await;
     assert_eq!(
-        refused.err(),
+        refused.err().map(|e| e.to_string()),
         Some(site_admin_service::LOGIN_CHANGE_NEEDS_STEP_UP.to_string())
     );
     assert!(state

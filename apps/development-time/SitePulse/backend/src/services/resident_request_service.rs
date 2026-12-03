@@ -148,7 +148,7 @@ impl ResidentRequestService {
                     target_debtor: Some(request.target_debtor.clone()),
                 })
                 .await
-                .map_err(FinanceError::Conflict)?;
+                .map_err(|e| FinanceError::Conflict(e.to_string()))?;
             if response.transferred_amount <= Decimal::ZERO {
                 return Err(conflict(
                     "The target ledger has no open debt to settle; nothing was transferred",

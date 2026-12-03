@@ -49,28 +49,8 @@ pub struct SiteIdParam {
 
 /// Map a person-module service failure to the standard error envelope (S10):
 /// storage and driver failures become a generic 500 with a trace id, never raw text.
-pub(crate) fn person_error(e: String) -> AppError {
-    const INTERNAL_MARKERS: [&str; 8] = [
-        "db error",
-        "DB ",
-        "Database",
-        "Failed to",
-        "Transaction",
-        "Activation storage",
-        "connection",
-        "error communicating",
-    ];
-    if e == service::UNIT_NOT_FOUND || e == service::PERSON_NOT_FOUND {
-        AppError::not_found(e)
-    } else if e == service::EMAIL_NOT_AVAILABLE || e == service::UNIT_HAS_FINANCIAL_HISTORY {
-        AppError::conflict(e)
-    } else if e == "Household storage unavailable" {
-        AppError::unavailable(e)
-    } else if INTERNAL_MARKERS.iter().any(|m| e.contains(m)) {
-        AppError::internal(e)
-    } else {
-        AppError::validation(e)
-    }
+pub(crate) fn person_error(e: crate::services::SiteAdminError) -> AppError {
+    AppError::from(e)
 }
 
 /// Map an activation failure to the standard error envelope.
@@ -165,10 +145,10 @@ pub async fn update_home_owner(
         .await;
     match result {
         Ok(updated) => Json(updated).into_response(),
-        Err(e) if e == service::LOGIN_CHANGE_NEEDS_STEP_UP && may_change_identity => {
+        Err(crate::services::SiteAdminError::LoginChangeNotAllowed(_)) if may_change_identity => {
             SecurityError::StepUp.into_response()
         }
-        Err(e) if e == service::LOGIN_CHANGE_NEEDS_STEP_UP => {
+        Err(crate::services::SiteAdminError::LoginChangeNotAllowed(_)) => {
             SecurityError::Forbidden.into_response()
         }
         Err(e) => person_error(e).into_response(),
@@ -415,14 +395,14 @@ pub async fn get_unit_occupancy_history(
     scope: crate::tenancy::TenantScope,
     Path(id): Path<String>,
     Query(q): Query<SiteIdParam>,
-) -> Result<Json<Vec<OccupancyHistoryItem>>, (StatusCode, String)> {
+) -> Result<Json<Vec<OccupancyHistoryItem>>, AppError> {
     let site_id = scope.pinned(q.site_id)?;
     let service = SiteAdminService::new(state);
     service
         .get_unit_occupancy_history(&site_id, &id)
         .await
         .map(Json)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(Into::into)
 }
 
 pub async fn get_house_types(
@@ -440,14 +420,14 @@ pub async fn create_house_type(
     scope: crate::tenancy::TenantScope,
     Query(q): Query<SiteIdParam>,
     Json(payload): Json<CreateHouseTypeRequest>,
-) -> Result<(StatusCode, Json<HouseTypeTariff>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<HouseTypeTariff>), AppError> {
     let site_id = scope.pinned(q.site_id)?;
     let service = SiteAdminService::new(state);
     service
         .create_or_update_house_type(&site_id, payload)
         .await
         .map(|res| (StatusCode::CREATED, Json(res)))
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(Into::into)
 }
 
 pub async fn delete_house_type(
@@ -455,14 +435,14 @@ pub async fn delete_house_type(
     scope: crate::tenancy::TenantScope,
     Path(id): Path<String>,
     Query(q): Query<SiteIdParam>,
-) -> Result<StatusCode, (StatusCode, String)> {
+) -> Result<StatusCode, AppError> {
     let site_id = scope.pinned(q.site_id)?;
     let service = SiteAdminService::new(state);
     service
         .delete_house_type(&site_id, &id)
         .await
         .map(|_| StatusCode::NO_CONTENT)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(Into::into)
 }
 
 pub async fn get_blocks(
@@ -480,14 +460,14 @@ pub async fn create_block(
     scope: crate::tenancy::TenantScope,
     Query(q): Query<SiteIdParam>,
     Json(payload): Json<CreateBlockRequest>,
-) -> Result<(StatusCode, Json<BlockDto>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<BlockDto>), AppError> {
     let site_id = scope.pinned(q.site_id)?;
     let service = SiteAdminService::new(state);
     service
         .create_or_update_block(&site_id, payload)
         .await
         .map(|res| (StatusCode::CREATED, Json(res)))
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+        .map_err(Into::into)
 }
 
 pub async fn get_units(

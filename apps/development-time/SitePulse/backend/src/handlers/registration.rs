@@ -28,13 +28,10 @@ pub async fn submit_self_registration(
     Path(slug): Path<String>,
     State(state): State<AppState>,
     Json(payload): Json<SubmitSelfRegistrationRequest>,
-) -> Result<(StatusCode, Json<PendingRegistrationResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<PendingRegistrationResponse>), crate::error::AppError> {
     let service = RegistrationApprovalService::new(state);
-    service
-        .submit_self_registration(&slug, payload)
-        .await
-        .map(|res| (StatusCode::CREATED, Json(res)))
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+    let res = service.submit_self_registration(&slug, payload).await?;
+    Ok((StatusCode::CREATED, Json(res)))
 }
 
 pub async fn get_pending_registrations(

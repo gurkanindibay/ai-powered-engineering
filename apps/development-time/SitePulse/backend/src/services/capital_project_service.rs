@@ -9,17 +9,30 @@ use crate::models::{
 };
 use crate::state::AppState;
 
+/// Errors produced by capital project operations.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CapitalProjectError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Unavailable(String),
+}
+
 fn capital_db_error(
     operation: &str,
     error: &(dyn std::error::Error + Send + Sync + 'static),
-) -> String {
+) -> CapitalProjectError {
     let detail = crate::db::describe_db_error(error);
     tracing::error!(
         operation,
         error = %detail,
         "Capital project persistence failed"
     );
-    format!("Capital project {operation} failed")
+    CapitalProjectError::Unavailable(format!("Capital project {operation} failed"))
 }
 
 #[derive(Clone)]
@@ -36,12 +49,16 @@ impl CapitalProjectService {
     pub async fn create_project(
         &self,
         req: CreateCapitalProjectRequest,
-    ) -> Result<CapitalProject, String> {
+    ) -> Result<CapitalProject, CapitalProjectError> {
         if req.title.trim().is_empty() {
-            return Err("Proje başlığı boş olamaz.".to_string());
+            return Err(CapitalProjectError::Invalid(
+                "Proje başlığı boş olamaz.".to_string(),
+            ));
         }
         if req.total_budget <= Decimal::ZERO {
-            return Err("Toplam proje bütçesi sıfırdan büyük olmalıdır.".to_string());
+            return Err(CapitalProjectError::Invalid(
+                "Toplam proje bütçesi sıfırdan büyük olmalıdır.".to_string(),
+            ));
         }
 
         let site_id = req.site_id.unwrap_or_default();
@@ -59,7 +76,8 @@ impl CapitalProjectService {
 
         // 1. Database persistence if pool is present
         if let Some(pool) = &self.state.pool {
-            let site_num = crate::db::require_id("entity", &site_id)?;
+            let site_num =
+                crate::db::require_id("entity", &site_id).map_err(CapitalProjectError::Invalid)?;
             if let Ok(mut conn) = pool.get().await {
                 if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_num).await {
                     let row_res = client
@@ -94,7 +112,10 @@ impl CapitalProjectService {
                     match row_res {
                         Ok(row) => {
                             let id_num: i64 = row.get("id");
-                            client.commit().await.map_err(|e| e.to_string())?;
+                            client
+                                .commit()
+                                .await
+                                .map_err(|e| CapitalProjectError::Unavailable(e.to_string()))?;
                             project_id_str = id_num.to_string();
                         }
                         Err(e) => {
@@ -198,7 +219,10 @@ impl CapitalProjectService {
                                 .await;
                             if let Ok(row) = row_res {
                                 let id_val: i64 = row.get("id");
-                                client.commit().await.map_err(|e| e.to_string())?;
+                                client
+                                    .commit()
+                                    .await
+                                    .map_err(|e| CapitalProjectError::Unavailable(e.to_string()))?;
                                 inst_id = id_val.to_string();
                             }
                         }
@@ -468,29 +492,35 @@ impl CapitalProjectService {
         &self,
         project_id: &str,
         installment_number: i32,
-    ) -> Result<AccrueInstallmentResponse, String> {
-        let project = self
-            .get_project(project_id)
-            .await
-            .ok_or_else(|| "Demirbaş projesi bulunamadı.".to_string())?;
+    ) -> Result<AccrueInstallmentResponse, CapitalProjectError> {
+        let project = self.get_project(project_id).await.ok_or_else(|| {
+            CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
+        })?;
 
         let mut installments = self.list_installments(project_id).await;
         let installment = installments
             .iter_mut()
             .find(|inst| inst.installment_number == installment_number)
-            .ok_or_else(|| format!("{}. taksit planı bulunamadı.", installment_number))?;
+            .ok_or_else(|| {
+                CapitalProjectError::NotFound(format!(
+                    "{}. taksit planı bulunamadı.",
+                    installment_number
+                ))
+            })?;
 
         if installment.is_accrued {
-            return Err(format!(
+            return Err(CapitalProjectError::Conflict(format!(
                 "{}. taksit daha önce tahakkuk ettirilmiş. Mükerrer tahakkuk engellendi.",
                 installment_number
-            ));
+            )));
         }
 
         // Only the project's own site: `inner.units` holds every tenant's units.
         let site_units = self.site_units(&project.site_id).await;
         if site_units.is_empty() {
-            return Err("Sitede kayıtlı bağımsız bölüm (daire) bulunamadı.".to_string());
+            return Err(CapitalProjectError::Invalid(
+                "Sitede kayıtlı bağımsız bölüm (daire) bulunamadı.".to_string(),
+            ));
         }
 
         let installment_budget = installment.installment_budget;
@@ -510,10 +540,13 @@ impl CapitalProjectService {
         // Persist the accrual under the project's tenant so row-level security
         // applies to both the project and its generated liabilities.
         if let Some(pool) = &self.state.pool {
-            let p_id = crate::db::require_id("capital project", project_id)?;
+            let p_id = crate::db::require_id("capital project", project_id)
+                .map_err(CapitalProjectError::Invalid)?;
             let installment_id =
-                crate::db::require_id("capital project installment", &installment.id)?;
-            let site_num = crate::db::require_id("site", &project.site_id)?;
+                crate::db::require_id("capital project installment", &installment.id)
+                    .map_err(CapitalProjectError::Invalid)?;
+            let site_num = crate::db::require_id("site", &project.site_id)
+                .map_err(CapitalProjectError::Invalid)?;
             let mut client = pool
                 .get()
                 .await
@@ -535,14 +568,16 @@ impl CapitalProjectService {
                 .await
                 .map_err(|e| capital_db_error("site unit lookup", &e))?;
             if db_units.is_empty() {
-                return Err("Sitede kayıtlı bağımsız bölüm (daire) bulunamadı.".to_string());
+                return Err(CapitalProjectError::Invalid(
+                    "Sitede kayıtlı bağımsız bölüm (daire) bulunamadı.".to_string(),
+                ));
             }
             charged_units_count = db_units.len() as i64;
             let db_land_shares: Vec<i32> =
                 db_units.iter().map(|row| row.get("land_share")).collect();
             let db_shares =
                 Self::apportion_by_land_shares(&project, installment_budget, &db_land_shares)
-                    .map_err(str::to_string)?;
+                    .map_err(|e| CapitalProjectError::Invalid(e.to_string()))?;
             for (row, share) in db_units.iter().zip(db_shares) {
                 let u_id: i64 = row.get("id");
                 // The owner on record at accrual owes the installment, unless an
@@ -720,9 +755,10 @@ impl CapitalProjectService {
         project: &CapitalProject,
         amount: Decimal,
         units: &[crate::models::IndependentUnit],
-    ) -> Result<Vec<Decimal>, String> {
+    ) -> Result<Vec<Decimal>, CapitalProjectError> {
         let land_shares: Vec<i32> = units.iter().map(|unit| unit.land_share).collect();
-        Self::apportion_by_land_shares(project, amount, &land_shares).map_err(str::to_string)
+        Self::apportion_by_land_shares(project, amount, &land_shares)
+            .map_err(|e| CapitalProjectError::Invalid(e.to_string()))
     }
 
     fn apportion_by_land_shares(
@@ -749,15 +785,21 @@ impl CapitalProjectService {
         project_id: &str,
         site_id: &str,
         req: RecordDisbursementRequest,
-    ) -> Result<CapitalContractorDisbursement, String> {
+    ) -> Result<CapitalContractorDisbursement, CapitalProjectError> {
         if req.amount <= Decimal::ZERO {
-            return Err("Hakediş tutarı sıfırdan büyük olmalıdır.".to_string());
+            return Err(CapitalProjectError::Invalid(
+                "Hakediş tutarı sıfırdan büyük olmalıdır.".to_string(),
+            ));
         }
         if req.recipient_name.trim().is_empty() {
-            return Err("Alıcı/Müteahhit unvanı boş olamaz.".to_string());
+            return Err(CapitalProjectError::Invalid(
+                "Alıcı/Müteahhit unvanı boş olamaz.".to_string(),
+            ));
         }
         if req.recipient_iban.trim().is_empty() {
-            return Err("Alıcı IBAN bilgisi boş olamaz.".to_string());
+            return Err(CapitalProjectError::Invalid(
+                "Alıcı IBAN bilgisi boş olamaz.".to_string(),
+            ));
         }
 
         let disbursement_date = match req.disbursement_date {
@@ -775,27 +817,39 @@ impl CapitalProjectService {
         // Serialize disbursements per project and compare the requested amount
         // with collected principal before writing the contractor ledger row.
         if let Some(pool) = &self.state.pool {
-            let p_id = crate::db::require_id("capital project", project_id)?;
-            let site_num = crate::db::require_id("site", site_id)?;
-            let mut client = pool
-                .get()
-                .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
-            let tx = client
-                .transaction()
-                .await
-                .map_err(|e| format!("Database unavailable: {}", e))?;
+            let p_id = crate::db::require_id("capital project", project_id)
+                .map_err(CapitalProjectError::Invalid)?;
+            let site_num =
+                crate::db::require_id("site", site_id).map_err(CapitalProjectError::Invalid)?;
+            let mut client = pool.get().await.map_err(|e| {
+                CapitalProjectError::Unavailable(format!("Database unavailable: {}", e))
+            })?;
+            let tx = client.transaction().await.map_err(|e| {
+                CapitalProjectError::Unavailable(format!("Database unavailable: {}", e))
+            })?;
             crate::db::tx_bind_tenant(&tx, site_num)
                 .await
-                .map_err(|e| format!("Could not bind project tenant: {}", e))?;
+                .map_err(|e| {
+                    CapitalProjectError::Unavailable(format!(
+                        "Could not bind project tenant: {}",
+                        e
+                    ))
+                })?;
             let project = tx
                 .query_opt(
                     "SELECT id FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
                     &[&p_id, &site_num],
                 )
                 .await
-                .map_err(|e| format!("Could not load capital project: {}", e))?
-                .ok_or_else(|| "Demirbaş projesi bulunamadı.".to_string())?;
+                .map_err(|e| {
+                    CapitalProjectError::Unavailable(format!(
+                        "Could not load capital project: {}",
+                        e
+                    ))
+                })?
+                .ok_or_else(|| {
+                    CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
+                })?;
             let locked_project_id: i64 = project.get("id");
             let balances = tx
                 .query_one(
@@ -809,14 +863,19 @@ impl CapitalProjectService {
                     &[&locked_project_id],
                 )
                 .await
-                .map_err(|e| format!("Could not read project fund balance: {}", e))?;
+                .map_err(|e| {
+                    CapitalProjectError::Unavailable(format!(
+                        "Could not read project fund balance: {}",
+                        e
+                    ))
+                })?;
             let collected: Decimal = balances.get("collected");
             let disbursed: Decimal = balances.get("disbursed");
             if disbursed + req.amount > collected {
-                return Err(
+                return Err(CapitalProjectError::Conflict(
                     "Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz."
                         .to_string(),
-                );
+                ));
             }
             let row = tx
                 .query_one(
@@ -844,11 +903,19 @@ impl CapitalProjectService {
                     ],
                 )
                 .await
-                .map_err(|e| format!("Could not record capital disbursement: {}", e))?;
+                .map_err(|e| {
+                    CapitalProjectError::Unavailable(format!(
+                        "Could not record capital disbursement: {}",
+                        e
+                    ))
+                })?;
             dis_id = row.get::<_, i64>("id").to_string();
-            tx.commit()
-                .await
-                .map_err(|e| format!("Could not commit capital disbursement: {}", e))?;
+            tx.commit().await.map_err(|e| {
+                CapitalProjectError::Unavailable(format!(
+                    "Could not commit capital disbursement: {}",
+                    e
+                ))
+            })?;
         }
 
         if dis_id.is_empty() {
@@ -885,7 +952,9 @@ impl CapitalProjectService {
                     .capital_projects
                     .iter()
                     .find(|project| project.id == project_id)
-                    .ok_or_else(|| "Demirbaş projesi bulunamadı.".to_string())?;
+                    .ok_or_else(|| {
+                        CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
+                    })?;
                 let project_period_prefix = format!("{}: Taksit", project.title);
                 let collected: Decimal = inner
                     .dues
@@ -903,10 +972,10 @@ impl CapitalProjectService {
                     .map(|entry| entry.amount)
                     .sum();
                 if disbursed + req.amount > collected.max(project.collected_amount) {
-                    return Err(
+                    return Err(CapitalProjectError::Conflict(
                         "Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz."
                             .to_string(),
-                    );
+                    ));
                 }
             }
             inner.capital_disbursements.push(disbursement.clone());
@@ -994,11 +1063,10 @@ impl CapitalProjectService {
     pub async fn get_unit_capital_shares(
         &self,
         project_id: &str,
-    ) -> Result<Vec<UnitCapitalShareSummary>, String> {
-        let project = self
-            .get_project(project_id)
-            .await
-            .ok_or_else(|| "Demirbaş projesi bulunamadı.".to_string())?;
+    ) -> Result<Vec<UnitCapitalShareSummary>, CapitalProjectError> {
+        let project = self.get_project(project_id).await.ok_or_else(|| {
+            CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
+        })?;
 
         let (site_units, dues) = {
             let inner = self.state.inner.read().await;

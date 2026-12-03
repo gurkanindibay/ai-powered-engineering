@@ -3,8 +3,9 @@
 //! * Signed HS256 JWTs (`issue_token` / `verify_token`) built from typed claims.
 //! * Argon2id password hashing (`hash_password` / `verify_password`).
 //! * `require_auth`: an Axum middleware that authenticates every non-public route,
-//!   enforces the role policy per route family, and pins every `site_id` / `unit_id`
-//!   referenced by the request (path, query or JSON body) to the caller's tenant.
+//!   enforces the role policy per route family, and pins path/query `site_id` /
+//!   `unit_id` parameters to the caller's tenant. Handlers enforce body/resource
+//!   scoping explicitly via `TenantScope` and `AuthzContext`.
 
 // Axum middleware helpers return `Response` as their error so it can be sent as-is.
 #![allow(clippy::result_large_err)]
@@ -33,7 +34,6 @@ use crate::state::AppState;
 pub const TOKEN_TTL_SECONDS: i64 = 600;
 /// Minimum password length, applied to registration, change and reset alike.
 pub const MIN_PASSWORD_LENGTH: usize = 10;
-const MAX_INSPECTED_BODY_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Claims {
@@ -535,54 +535,6 @@ fn encode_component(s: &str) -> String {
     out
 }
 
-/// Recursively checks tenant-identifying fields in a JSON body (including nested objects and arrays).
-fn check_body_scope<'a>(
-    state: &'a AppState,
-    claims: &'a Claims,
-    body: &'a serde_json::Value,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), Response>> + Send + 'a>> {
-    Box::pin(async move {
-        match body {
-            serde_json::Value::Object(obj) => {
-                for key in ["site_id", "siteId"] {
-                    if let Some(v) = obj.get(key) {
-                        let s = json_id(v);
-                        if !s.is_empty() {
-                            check_site_access(claims, &s)?;
-                        }
-                    }
-                }
-                for key in ["unit_id", "unitId", "matched_unit_id"] {
-                    if let Some(v) = obj.get(key) {
-                        let s = json_id(v);
-                        if !s.is_empty() {
-                            check_unit_access(state, claims, &s).await?;
-                        }
-                    }
-                }
-                for child in obj.values() {
-                    check_body_scope(state, claims, child).await?;
-                }
-            }
-            serde_json::Value::Array(arr) => {
-                for item in arr {
-                    check_body_scope(state, claims, item).await?;
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    })
-}
-
-fn json_id(v: &serde_json::Value) -> String {
-    match v {
-        serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Number(n) => n.to_string(),
-        _ => String::new(),
-    }
-}
-
 pub fn bearer_token(req: &Request) -> Option<String> {
     let mut values = req.headers().get_all(header::AUTHORIZATION).iter();
     let value = values.next()?.to_str().ok()?;
@@ -1004,35 +956,6 @@ async fn scope_request(
         }
     }
     *req.uri_mut() = pin_query_site(req.uri(), claims)?;
-    if matches!(
-        *req.method(),
-        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
-    ) {
-        let body = std::mem::replace(req.body_mut(), Body::empty());
-        let bytes = to_bytes(body, MAX_INSPECTED_BODY_BYTES)
-            .await
-            .map_err(|_| error(StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"))?;
-        if !bytes.is_empty() {
-            let mut value: serde_json::Value = serde_json::from_slice(&bytes)
-                .map_err(|_| error(StatusCode::BAD_REQUEST, "Invalid JSON body"))?;
-            check_body_scope(state, claims, &value).await?;
-            if let Some(id) = value.get("receipt").and_then(|v| v.as_str()) {
-                authorization::resource(state, claims, "receipt", id)
-                    .await
-                    .map_err(IntoResponse::into_response)?;
-            }
-            if !matches!(policy, RoutePolicy::Require(Permission::RoleGrant)) {
-                if let Some(obj) = value.as_object_mut() {
-                    obj.entry("site_id")
-                        .or_insert_with(|| serde_json::Value::String(claims.site_id.clone()));
-                }
-            }
-            let bytes = serde_json::to_vec(&value)
-                .map_err(|_| error(StatusCode::BAD_REQUEST, "Invalid body"))?;
-            req.headers_mut().remove(header::CONTENT_LENGTH);
-            *req.body_mut() = Body::from(bytes);
-        }
-    }
     Ok(())
 }
 

@@ -543,7 +543,7 @@ impl PersonImportService {
                         c.row.activation = response.activation.map(|a| a.status);
                         c.row.warnings.extend(response.warnings);
                     }
-                    Err(e) => c.row.errors.push(e),
+                    Err(e) => c.row.errors.push(e.to_string()),
                 }
             }
             self.record_commit(ctx, site_id, checked.len(), created)

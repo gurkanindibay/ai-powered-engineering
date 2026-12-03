@@ -130,7 +130,11 @@ impl Pen<'_> {
 }
 
 /// Renders one receipt as an A4 PDF. `unit_label` is the unit's display label.
-pub fn render_receipt_pdf(receipt: &PaymentReceipt, unit_label: &str) -> Result<Vec<u8>, String> {
+pub fn render_receipt_pdf(
+    receipt: &PaymentReceipt,
+    unit_label: &str,
+) -> Result<Vec<u8>, DocumentError> {
+    let err = |e: &dyn std::fmt::Display| DocumentError(e.to_string());
     let reversal = receipt.receipt_type == LEDGER_KIND_REVERSAL;
     let title = if reversal {
         "İPTAL / İADE MAKBUZU"
@@ -145,10 +149,10 @@ pub fn render_receipt_pdf(receipt: &PaymentReceipt, unit_label: &str) -> Result<
     );
     let regular = doc
         .add_external_font(std::io::Cursor::new(FONT_REGULAR))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| err(&e))?;
     let bold = doc
         .add_external_font(std::io::Cursor::new(FONT_BOLD))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| err(&e))?;
     let mut pen = Pen {
         layer: doc.get_page(page).get_layer(layer),
         regular: &regular,
@@ -290,7 +294,7 @@ pub fn render_receipt_pdf(receipt: &PaymentReceipt, unit_label: &str) -> Result<
 
     // Verification
     let url = verification_url(receipt);
-    let qr = qrcode::QrCode::new(url.as_bytes()).map_err(|e| e.to_string())?;
+    let qr = qrcode::QrCode::new(url.as_bytes()).map_err(|e| DocumentError(e.to_string()))?;
     let modules = qr.width();
     let size_mm = 32.0_f32;
     let cell = size_mm / modules as f32;
@@ -337,7 +341,8 @@ pub fn render_receipt_pdf(receipt: &PaymentReceipt, unit_label: &str) -> Result<
         false,
     );
 
-    doc.save_to_bytes().map_err(|e| e.to_string())
+    doc.save_to_bytes()
+        .map_err(|e| DocumentError(e.to_string()))
 }
 
 // ---------------------------------------------------------------------------

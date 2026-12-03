@@ -74,7 +74,7 @@ pub async fn parse_bank_statement(
     };
     let report = parser
         .parse_statement_report(&payload.content, effective_format, today)
-        .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+        .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     let txns = report.transactions;
     let mut inner = state.inner.write().await;
 
@@ -1093,13 +1093,10 @@ pub async fn configure_site_bank_account(
     Path(site_id): Path<String>,
     State(state): State<AppState>,
     Json(payload): Json<ConfigureBankAccountRequest>,
-) -> Result<(StatusCode, Json<BankAccountConfigResponse>), (StatusCode, String)> {
+) -> Result<(StatusCode, Json<BankAccountConfigResponse>), crate::error::AppError> {
     let service = SiteBankAccountService::new(state);
-    service
-        .configure_account(&site_id, payload)
-        .await
-        .map(|res| (StatusCode::OK, Json(res)))
-        .map_err(|err| (StatusCode::BAD_REQUEST, err))
+    let res = service.configure_account(&site_id, payload).await?;
+    Ok((StatusCode::OK, Json(res)))
 }
 
 // 10. Kuveyt Türk Sandbox & Flat Virtual IBAN Allocation Handlers (STORY-07-01 & STORY-07-06)
