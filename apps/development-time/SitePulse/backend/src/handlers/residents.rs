@@ -128,6 +128,7 @@ async fn add_unit_member_by_ref(
             AddUnitMemberError::DatabaseRequired => {
                 AppError::unavailable("Person records need the database")
             }
+            AddUnitMemberError::UnitNotFound(_) => AppError::not_found("Unit not found"),
             AddUnitMemberError::Person(person_error) => {
                 super::site_admin::person_api_error(person_error)
             }

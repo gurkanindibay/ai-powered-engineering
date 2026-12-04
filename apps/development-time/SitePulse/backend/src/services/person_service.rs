@@ -287,8 +287,8 @@ fn map_save_unit_member_error(error: crate::db::SaveUnitMemberError) -> AddUnitM
         crate::db::SaveUnitMemberError::Repo(repo_error) => {
             AddUnitMemberError::Storage(crate::db::describe_db_error(&repo_error))
         }
-        other @ crate::db::SaveUnitMemberError::UnitNotFound(_) => {
-            AddUnitMemberError::Storage(other.to_string())
+        crate::db::SaveUnitMemberError::UnitNotFound(unit_id) => {
+            AddUnitMemberError::UnitNotFound(unit_id)
         }
     }
 }
@@ -297,6 +297,8 @@ fn map_save_unit_member_error(error: crate::db::SaveUnitMemberError) -> AddUnitM
 pub enum AddUnitMemberError {
     #[error("Person records need the database")]
     DatabaseRequired,
+    #[error("Unit {0} not found")]
+    UnitNotFound(String),
     #[error("The unit has no current household to join")]
     NoCurrentOccupant,
     #[error(transparent)]
@@ -362,7 +364,7 @@ mod tests {
             map_save_unit_member_error(crate::db::SaveUnitMemberError::UnitNotFound(
                 "42".to_string()
             )),
-            AddUnitMemberError::Storage(ref msg) if msg == "Unit 42 not found"
+            AddUnitMemberError::UnitNotFound(ref id) if id == "42"
         ));
         assert!(matches!(
             map_save_unit_member_error(crate::db::SaveUnitMemberError::Repo(
