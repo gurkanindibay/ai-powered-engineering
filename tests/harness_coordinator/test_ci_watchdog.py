@@ -375,18 +375,22 @@ class CiWatchdogTests(unittest.TestCase):
             ],
         }
         self.api.jobs.append(second)
+        self.api.jobs = [second, self.api.job]
         self.api.fail_next_mutation = True
         self.assertFalse(self.check(0)["ok"])
+        state = json.loads((self.state / watchdog.STATE_NAME).read_text())
+        self.assertEqual(state["runs"][str(RUN_ID)]["job_ids"], [JOB_ID, JOB_ID + 1])
 
         # GitHub applied the cancel despite the timed-out response: one job stopped, one stayed wedged.
         self.api.job.update(status="completed", conclusion="cancelled")
         self.assertEqual(self.check(1)["actions"][0]["status"], "waiting_after_cancel")
         state = json.loads((self.state / watchdog.STATE_NAME).read_text())
         self.assertEqual(state["runs"][str(RUN_ID)]["job_ids"], [JOB_ID, JOB_ID + 1])
+        self.assertEqual(self.check(2)["actions"][0]["status"], "cancel_requested")
 
         self.api.workflow.update(status="completed", conclusion="cancelled")
         second.update(status="completed", conclusion="cancelled")
-        report = self.check(2)
+        report = self.check(3)
         self.assertEqual(report["actions"][0]["status"], "rerun_requested")
-        self.assertEqual(report["actions"][0]["job_ids"], [JOB_ID, JOB_ID + 1])
-        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
+        self.assertEqual(sorted(report["actions"][0]["job_ids"]), [JOB_ID, JOB_ID + 1])
+        self.assertEqual(self.api.mutations, ["cancel", "cancel", "rerun-failed-jobs"])
