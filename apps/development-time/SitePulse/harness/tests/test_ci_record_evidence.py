@@ -87,6 +87,14 @@ class NamedAcceptanceTestsExist(unittest.TestCase):
                     missing.append(f"{task['id']} {test_id}")
         self.assertEqual(missing, [])
 
+    def test_task06_dues_ledger_acceptance_uses_the_current_library_module_path(self):
+        dag = json.loads((PROJECT_ROOT / ".specify" / "tasks" / "task-dag.json").read_text(encoding="utf-8"))
+        task = next(task for task in dag["tasks"] if task["id"] == "task-06")
+        self.assertIn(
+            "rust:lib::domain::dues_ledger::tests::payment_records_paid_amounts_and_never_reduces_the_debt",
+            task["acceptance_tests"],
+        )
+
 
 class NestedDiscovery(unittest.TestCase):
     def test_json_runner_does_not_reuse_the_shared_loader(self):
