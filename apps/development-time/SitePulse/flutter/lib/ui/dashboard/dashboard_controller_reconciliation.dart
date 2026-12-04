@@ -81,11 +81,11 @@ extension DashboardControllerReconciliation on DashboardController {
     try {
       final url = ApiClient.uri('/api/v1/site-admin/bank-account/$effectiveSiteId');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
-      if (response.statusCode == 200 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
+      if (response.statusCode == 200 && _isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) {
         final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         _siteBankAccount = SiteBankAccount.fromJson(data);
         notify();
-      } else if (response.statusCode == 404 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
+      } else if (response.statusCode == 404 && _isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) {
         _siteBankAccount = null;
         notify();
       }

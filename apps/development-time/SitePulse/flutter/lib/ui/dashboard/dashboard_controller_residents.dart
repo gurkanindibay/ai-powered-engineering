@@ -405,42 +405,29 @@ extension DashboardControllerResidents on DashboardController {
 
   Future<void> fetchHomeOwners({String? siteId, int? requestGeneration}) async {
     if (!isTestMode && !canReadSiteDirectory) return;
+    if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    if (requestGeneration == null) _isLoadingHomeOwners = true;
-    if (requestGeneration == null) _homeOwnersError = null;
-    if (requestGeneration == null) notify();
+    _isLoadingHomeOwners = true;
+    _homeOwnersError = null;
+    notify();
 
     if (!isTestMode) {
       try {
         final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/home-owners?site_id=$effectiveSiteId');
         final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
-        if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
+        if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
         if (response.statusCode == 200) {
           final List<dynamic> list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
           final seenKeys = <String>{};
-          final result = <HomeOwnerItem>[];
-          for (final item in list) {
-            final ho = HomeOwnerItem.fromJson(item as Map<String, dynamic>);
+          _homeOwners = list.map((item) => HomeOwnerItem.fromJson(item as Map<String, dynamic>)).where((ho) {
             final b = ho.block.toUpperCase().replaceAll('BLOK', '').replaceAll(RegExp(r'[^A-Z0-9]'), '').trim();
-            final key = '$b-${ho.unitNo}';
-            if (!seenKeys.add(key)) {
-              continue; // deduplicate by unit
-            }
-            result.add(ho);
-          }
-          _homeOwners = result;
-          _homeOwnersError = null;
-          _isLoadingHomeOwners = false;
-          notify();
-          return;
+            return seenKeys.add('$b-${ho.unitNo}');
+          }).toList();
+        } else {
+          _homeOwnersError = Exception('Daire dizini yüklenemedi. Lütfen tekrar deneyin.');
         }
-        if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
-        _homeOwnersError = Exception('Daire dizini yüklenemedi. Lütfen tekrar deneyin.');
-        _isLoadingHomeOwners = false;
-        notify();
-        return;
       } catch (e) {
-        if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
+        if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
         AppLogger.warn('Resident directory request failed', tag: 'Residents', error: e);
         _homeOwnersError = e;
         _isLoadingHomeOwners = false;
@@ -450,7 +437,7 @@ extension DashboardControllerResidents on DashboardController {
     }
 
     // In-memory or fallback sync from _flatsList
-    if (_homeOwners.isEmpty && _flatsList.isNotEmpty) {
+    if (isTestMode && _homeOwners.isEmpty && _flatsList.isNotEmpty) {
       final seenKeys = <String>{};
       final fallbackList = <HomeOwnerItem>[];
       for (final f in _flatsList) {
@@ -1330,7 +1317,7 @@ extension DashboardControllerResidents on DashboardController {
       if (siteId != null && siteId.isNotEmpty) params['site_id'] = siteId;
       final response = await ApiClient.get(ApiClient.uri('/api/v1/registration/pending', params))
           .timeout(const Duration(seconds: 4));
-      if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
+      if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
       if (response.statusCode != 200) {
         debugPrint('fetchPendingRegistrations remote error: ${response.statusCode}');
         return;

@@ -31,6 +31,9 @@ part 'dashboard_controller_reconciliation.dart';
 part 'dashboard_controller_payments.dart';
 part 'dashboard_controller_capital.dart';
 
+bool _isCurrentOverviewRequest(int? requestGeneration, int currentGeneration) =>
+    requestGeneration == null || requestGeneration == currentGeneration;
+
 class DashboardController extends ChangeNotifier {
   static const String _googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
   static Future<void>? _googleSignInInitialization;
@@ -614,9 +617,11 @@ class DashboardController extends ChangeNotifier {
     _houseTypes = List.from(types);
     notifyListeners();
   }
+
   Future<void> fetchHouseTypes({String? siteId, int? requestGeneration}) async {
     await refreshHouseTypes(siteId: siteId, requestGeneration: requestGeneration);
   }
+
   /// Loads the site's house types and reports whether the server answered, so a
   /// caller that must not guess a tariff can refuse instead.
   Future<bool> refreshHouseTypes({String? siteId, int? requestGeneration}) async {
@@ -625,7 +630,7 @@ class DashboardController extends ChangeNotifier {
     try {
       final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/house-types?site_id=$effectiveSiteId');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 6));
-      if (response.statusCode == 200 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
+      if (response.statusCode == 200 && _isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) {
         final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
         _houseTypes = list.map((item) => HouseTypeTariff.fromJson(item as Map<String, dynamic>)).toList();
         notifyListeners();
@@ -636,6 +641,7 @@ class DashboardController extends ChangeNotifier {
     }
     return false;
   }
+
   Future<bool> saveHouseType({
     required String typeName,
     required Decimal duesAmount,
@@ -689,6 +695,7 @@ class DashboardController extends ChangeNotifier {
     notifyListeners();
     return true;
   }
+
   Future<bool> deleteHouseType(String id, {String? siteId}) async {
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? '1';
     if (!isTestMode) {
@@ -703,6 +710,7 @@ class DashboardController extends ChangeNotifier {
     notifyListeners();
     return true;
   }
+
   // Site Blocks
   List<String> _blocks = [];
   List<String> get blocks {
@@ -716,6 +724,7 @@ class DashboardController extends ChangeNotifier {
     }
     return unique.isNotEmpty ? unique : const ['A Blok', 'B Blok'];
   }
+
   @visibleForTesting
   void setBlocksForTesting(List<String> b) {
     final seen = <String>{};
@@ -729,13 +738,14 @@ class DashboardController extends ChangeNotifier {
     _blocks = unique;
     notifyListeners();
   }
+
   Future<void> fetchBlocks({String? siteId, int? requestGeneration}) async {
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? '1';
     if (!isTestMode) {
       try {
         final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/blocks?site_id=$effectiveSiteId');
         final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
+        if (response.statusCode == 200 && _isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) {
           final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
           final seen = <String>{};
           final parsed = <String>[];
@@ -755,7 +765,7 @@ class DashboardController extends ChangeNotifier {
         debugPrint('fetchBlocks error: $e');
       }
     }
-    if (_blocks.isEmpty && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
+    if (_blocks.isEmpty && _isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) {
       _blocks = ['A Blok', 'B Blok'];
       notifyListeners();
     }
@@ -1436,7 +1446,7 @@ class DashboardController extends ChangeNotifier {
     try {
       final url = Uri.parse('${ApiClient.baseUrl}/api/v1/bank/statements/reconciliation-queue?site_id=$effectiveSiteId');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 5));
-      if (response.statusCode == 200 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
+      if (response.statusCode == 200 && _isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) {
         final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>?;
         if (list != null) {
           final liveItems = list.map((item) => ReconciliationQueueItem.fromJson(item as Map<String, dynamic>)).toList();
@@ -1478,14 +1488,15 @@ class DashboardController extends ChangeNotifier {
     // SITE_MANAGE is the site manager's; an auditor or resident would only get 403.
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
     final requestGeneration = ++_siteManagerOverviewRequestGeneration;
+    _isLoadingHomeOwners = false;
+    notifyListeners();
     try {
       final queryParams = <String, String>{};
       if (siteId != null && siteId.isNotEmpty) queryParams['site_id'] = siteId;
       if (period != null && period.isNotEmpty) queryParams['period'] = period;
       final uri = ApiClient.uri('/api/v1/site-admin/overview', queryParams);
       final response = await ApiClient.get(uri).timeout(const Duration(seconds: 2));
-      if (response.statusCode != 200 || requestGeneration != _siteManagerOverviewRequestGeneration) return;
-
+      if (response.statusCode != 200 || !_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
       final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       final overview = parseSiteManagerOverview(
         data,
@@ -1495,8 +1506,8 @@ class DashboardController extends ChangeNotifier {
       if (includeAncillaryData && overview.siteId.isNotEmpty) {
         await fetchPendingRegistrations(siteId: overview.siteId, requestGeneration: requestGeneration);
       }
-      if (requestGeneration != _siteManagerOverviewRequestGeneration) return;
-
+      if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
+      if (_currentManagedSite?.id != overview.siteId) _homeOwners = []; // Clear old rows before switching sites.
       _currentManagedSite = overview.managedSite;
       if (overview.managedSites != null) _managedSitesList = overview.managedSites!;
       _availableDuesMonths
@@ -1517,19 +1528,19 @@ class DashboardController extends ChangeNotifier {
           () => fetchHomeOwners(siteId: overview.siteId, requestGeneration: requestGeneration),
         ];
         for (final fetch in ancillaryFetches) {
-          if (requestGeneration != _siteManagerOverviewRequestGeneration) return;
+          if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
           await fetch();
         }
       }
 
-      if (_userSession.role == UserRole.siteManager && requestGeneration == _siteManagerOverviewRequestGeneration) {
+      if (_userSession.role == UserRole.siteManager && _isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) {
         _userSession = _userSession.copyWith(
           siteName: overview.siteName,
           fullName: overview.managerName.isNotEmpty ? overview.managerName : _userSession.fullName,
           email: overview.managerEmail.isNotEmpty ? overview.managerEmail : _userSession.email,
         );
       }
-      if (requestGeneration == _siteManagerOverviewRequestGeneration) notifyListeners();
+      if (_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) notifyListeners();
     } catch (e) {
       debugPrint('fetchSiteManagerOverview offline fallback: $e');
     }
