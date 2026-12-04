@@ -182,6 +182,7 @@ AREAS: Dict[str, AreaSpec] = {
             "payer_match::",
             "sale_clearance::",
             "tax_id::",
+            "virtual_iban::",
             "dues_calculation_service::",
             "dues_ledger::",
             "virtual_iban_service::",

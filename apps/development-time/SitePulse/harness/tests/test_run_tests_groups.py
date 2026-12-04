@@ -29,6 +29,11 @@ def _load_run_tests():
 run_tests = _load_run_tests()
 import ci_case_results
 
+DOMAIN_MODULE_DECLARATION = re.compile(
+    r"^\s*(?:(?:pub(?:\([^)]*\))?)\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;",
+    re.MULTILINE,
+)
+
 
 class GateGroupTests(unittest.TestCase):
     # covers: SC-05-05-01
@@ -87,12 +92,13 @@ class GateGroupTests(unittest.TestCase):
 
     def test_every_domain_module_has_a_targeted_area_or_core_only_mapping(self):
         domain_mod = PROJECT_ROOT / "backend" / "crates" / "sitepulse-domain" / "src" / "domain" / "mod.rs"
-        modules = re.findall(
-            r"^pub mod ([a-z_]+);",
-            domain_mod.read_text(encoding="utf-8"),
-            re.MULTILINE,
-        )
+        modules = DOMAIN_MODULE_DECLARATION.findall(domain_mod.read_text(encoding="utf-8"))
         self.assertTrue(modules)
+        self.assertEqual(self._unmapped_domain_modules(modules), [])
+
+    @staticmethod
+    def _unmapped_domain_modules(modules):
+        unmapped = []
         for module in modules:
             path = f"backend/crates/sitepulse-domain/src/domain/{module}.rs"
             matches = {
@@ -100,9 +106,24 @@ class GateGroupTests(unittest.TestCase):
                 if any(re.search(pattern, path) for pattern in area.path_patterns)
             }
             if module in run_tests.CORE_ONLY_DOMAIN_MODULES:
-                self.assertEqual(matches, {"core"}, module)
-            else:
-                self.assertTrue(matches - {"core"}, f"{module} has no targeted functional area")
+                if matches != {"core"}:
+                    unmapped.append(module)
+            elif not matches - {"core"}:
+                unmapped.append(module)
+        return unmapped
+
+    def test_domain_module_guard_recognizes_visibility_and_digit_names(self):
+        declarations = """\
+mod example_private;
+pub(crate) mod example2;
+pub(in crate::domain) mod restricted3;
+"""
+        modules = DOMAIN_MODULE_DECLARATION.findall(declarations)
+        self.assertEqual(modules, ["example_private", "example2", "restricted3"])
+        self.assertEqual(
+            self._unmapped_domain_modules(modules),
+            ["example_private", "example2", "restricted3"],
+        )
 
     def test_area_library_tests_run_across_workspace_crates(self):
         captured = []
@@ -124,6 +145,7 @@ class GateGroupTests(unittest.TestCase):
         self.assertEqual(captured[0][1:3], ["nextest", "run"])
         self.assertIn("-E", captured[0])
         self.assertIn("test(/accrual_schedule::/)", captured[0][-1])
+        self.assertIn("test(/virtual_iban::/)", captured[0][-1])
 
     def test_report_gate_manifest_tracks_ci_group_partition(self):
         expected = dict(run_tests.GATE_GROUPS)
