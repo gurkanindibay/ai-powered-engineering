@@ -156,6 +156,10 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.bucket(pr(1, draft=True)), ("skipped", "draft"))
         self.assertEqual(self.bucket(pr(1, author="me"), skip=["me"]), ("skipped", "own_pr"))
 
+    def test_review_skip_label_skips_pr(self):
+        item = {**pr(1), "labels": [{"name": q.SKIP_REVIEW_LABEL}]}
+        self.assertEqual(self.bucket(item), ("skipped", "review_skipped_by_label"))
+
 
 class BuildQueue(unittest.TestCase):
     def test_uses_latest_bot_review_and_skips_draft_lookup(self):

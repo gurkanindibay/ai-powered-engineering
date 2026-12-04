@@ -40,6 +40,7 @@ import sys
 from typing import Any, Callable
 
 BOT_LOGIN = "local-reviewer-agent[bot]"
+SKIP_REVIEW_LABEL = "review:skip"
 FINAL_STATES = {"APPROVED", "CHANGES_REQUESTED"}
 PENDING_STATUSES = {"QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED"}
 PENDING_STATES = {"PENDING", "EXPECTED"}
@@ -119,6 +120,9 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
         "reviewed_at": (last_review or {}).get("submitted_at"),
         "submitted_at": submitted_at,
     }
+    labels = {label.get("name") for label in pr.get("labels", []) if isinstance(label, dict)}
+    if SKIP_REVIEW_LABEL in labels:
+        return {**entry, "bucket": "skipped", "reason": "review_skipped_by_label"}
     if pr.get("isDraft"):
         return {**entry, "bucket": "skipped", "reason": "draft"}
     if entry["author"] in skip_authors:
@@ -202,7 +206,7 @@ def cached_submission(gh: Gh, pr: dict[str, Any], review: dict[str, Any], bot_lo
 def build_queue(gh: Gh, bot_login: str = BOT_LOGIN, skip_authors: set[str] | None = None,
                 limit: int = 100, any_change: bool = False,
                 submissions: Submissions | None = None) -> dict[str, list[dict[str, Any]]]:
-    fields = "number,title,isDraft,headRefOid,updatedAt,author,reviewDecision,statusCheckRollup"
+    fields = "number,title,isDraft,headRefOid,updatedAt,author,reviewDecision,statusCheckRollup,labels"
     prs = json.loads(gh(["pr", "list", "--state", "open", "--limit", str(limit), "--json", fields]) or "[]")
     queue: dict[str, list[dict[str, Any]]] = {"ready": [], "waiting_ci": [], "skipped": []}
     for pr in prs:
