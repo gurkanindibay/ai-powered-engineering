@@ -1507,6 +1507,7 @@ class DashboardController extends ChangeNotifier {
       }
       if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
 
+      if (_currentManagedSite?.id != overview.siteId) _homeOwners = [];
       _currentManagedSite = overview.managedSite;
       if (overview.managedSites != null) _managedSitesList = overview.managedSites!;
       _availableDuesMonths

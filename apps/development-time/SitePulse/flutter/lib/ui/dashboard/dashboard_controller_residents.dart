@@ -409,7 +409,6 @@ extension DashboardControllerResidents on DashboardController {
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
     _isLoadingHomeOwners = true;
     _homeOwnersError = null;
-    _homeOwners = [];
     notify();
 
     if (!isTestMode) {
