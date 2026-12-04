@@ -265,7 +265,10 @@ def _inspect(
         fresh_step = _running_step(fresh_job)
         if not fresh_step or _step_key(fresh_job, fresh_step) not in stale_keys:
             return {**result, "status": "reviewed_job_changed"}
-    record.update({"job_id": job["id"], "job_ids": stale_job_ids, "pr": pr["number"], "step": step_name})
+    tracked_job_ids = (
+        sorted(set(recovery_job_ids) | set(stale_job_ids)) if record.get("cancel_requests") else stale_job_ids
+    )
+    record.update({"job_id": job["id"], "job_ids": tracked_job_ids, "pr": pr["number"], "step": step_name})
     status = _action(run, f"{path}/cancel", record, "cancel", now, save, apply)
     return {**result, "status": status}
 
