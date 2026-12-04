@@ -30,6 +30,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -368,8 +369,59 @@ def select_reviewer_target(
 
 
 def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
-    completed = subprocess.run(argv, capture_output=True, text=True, timeout=600, check=False)
-    return completed.returncode, completed.stdout or "", completed.stderr or ""
+    process = subprocess.Popen(
+        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=600)
+    except subprocess.TimeoutExpired as exc:
+        # Kill the process group so a CLI's child cannot post after this round is
+        # marked complete and reconciled as safe to retry.
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            stdout, stderr = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            stdout, stderr = process.communicate(timeout=5)
+
+        worker_state = "exited"
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            pass
+        else:
+            worker_state = "unknown"
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                worker_state = "exited"
+            else:
+                for _ in range(10):
+                    time.sleep(0.1)
+                    try:
+                        os.killpg(process.pid, 0)
+                    except ProcessLookupError:
+                        worker_state = "exited"
+                        break
+        raise ReviewerProcessTimeout(
+            argv, 600, output=stdout, stderr=stderr, worker_state=worker_state,
+        ) from exc
+    return process.returncode, stdout or "", stderr or ""
+
+
+class ReviewerProcessTimeout(subprocess.TimeoutExpired):
+    """CLI timeout carrying whether its process group is known to have exited."""
+
+    def __init__(self, cmd: Any, timeout: float, *, output: str | None,
+                 stderr: str | None, worker_state: str) -> None:
+        super().__init__(cmd, timeout, output=output, stderr=stderr)
+        self.worker_state = worker_state
 
 
 def _cli_error_detail(stdout: str, stderr: str, returncode: int) -> str | None:
@@ -512,8 +564,8 @@ def _dispatch_review_round_claimed(
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
         now = datetime.now(timezone.utc)
         if not _verification_is_due(previous, now):
+            prior_state = dict(previous)
             stuck = _update_review_stuck_state(previous, now)
-            record_dispatch_state(state_path, key, previous)
             return {
                 "pr": num, "head": head, "ci": ci,
                 "status": previous["status"],
@@ -522,6 +574,7 @@ def _dispatch_review_round_claimed(
                 "verification_attempts": previous.get("verification_attempts", 0),
                 "next_verification_at": previous.get("next_verification_at"),
                 "detail": previous.get("detail"),
+                "_persist_state": previous != prior_state,
             }
         verified_review: dict[str, Any] | bool | None = None
         verification_succeeded = False
@@ -739,12 +792,13 @@ def _dispatch_review_round_claimed(
                 else:
                     os.environ["REVIEW_MODEL"] = old_review
         except subprocess.TimeoutExpired as exc:
+            worker_state = getattr(exc, "worker_state", "unknown")
             record = {
                 "pr": num, "head": head, "ci": ci, "status": "verification_pending",
                 "failure_stage": "transport_timeout", "transport": "cli", "provider": canon,
                 "model": model, "detail": "Reviewer transport timed out; the subprocess was terminated and the coordinator will verify GitHub before retrying",
                 "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
-                "worker_state": "exited", "review_outcome": "unknown",
+                "worker_state": worker_state, "review_outcome": "unknown",
                 "redispatch_count": redispatch_count,
             }
             _schedule_review_verification(record, datetime.now(timezone.utc))
@@ -898,7 +952,8 @@ def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any
         for field in ("title", "last_review", "last_reviewed", "reviewed_at", "submitted_at"):
             if entry.get(field) is not None:
                 result.setdefault(field, entry[field])
-        if result.get("status") != "dry_run":
+        persist_state = result.pop("_persist_state", None)
+        if result.get("status") != "dry_run" and persist_state is not False:
             existing = load_dispatch_state(state_path).get(key)
             if is_reentry and isinstance(existing, dict):
                 # Re-entry summaries must not erase the evidence stored by the original dispatch.
