@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         for failure in report["failures"]:
-            targets = f" ({', '.join(failure['targets'])})" if failure["status"] == "ambiguous" else ""
+            targets = f" ({', '.join(failure['targets'])})" if failure["targets"] else ""
             print(
                 f"[FAIL] {failure['task']} {failure['id']}: {failure['status']} "
                 f"in compiled Rust library tests{targets}"
