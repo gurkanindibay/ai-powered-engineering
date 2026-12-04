@@ -944,8 +944,11 @@ void main() {
       final releaseOldDirectory = Completer<void>();
       final currentDirectoryStarted = Completer<void>();
       final releaseCurrentDirectory = Completer<void>();
+      final supersededDirectoryStarted = Completer<void>();
+      final releaseSupersededDirectory = Completer<void>();
       var delayOldDirectory = false;
       var delayCurrentDirectory = false;
+      var delaySupersededDirectory = false;
 
       ApiClient.transport = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
@@ -965,6 +968,10 @@ void main() {
             delayOldDirectory = false;
             oldDirectoryStarted.complete();
             await releaseOldDirectory.future;
+          } else if (siteId == '1' && delaySupersededDirectory) {
+            delaySupersededDirectory = false;
+            supersededDirectoryStarted.complete();
+            await releaseSupersededDirectory.future;
           } else if (siteId == '2' && delayCurrentDirectory) {
             delayCurrentDirectory = false;
             currentDirectoryStarted.complete();
@@ -1007,6 +1014,18 @@ void main() {
       releaseOldDirectory.complete();
       await oldOverview;
       expect(networkController.homeOwners.single.ownerFullName, 'Resident 2');
+      expect(networkController.isLoadingHomeOwners, isFalse);
+
+      delaySupersededDirectory = true;
+      final supersededDirectory = networkController.fetchSiteManagerOverview(siteId: '1');
+      await supersededDirectoryStarted.future;
+      await networkController.fetchSiteManagerOverview(
+        siteId: '2',
+        includeAncillaryData: false,
+      );
+      expect(networkController.isLoadingHomeOwners, isFalse);
+      releaseSupersededDirectory.complete();
+      await supersededDirectory;
       expect(networkController.isLoadingHomeOwners, isFalse);
     });
   });

@@ -1488,6 +1488,8 @@ class DashboardController extends ChangeNotifier {
     // SITE_MANAGE is the site manager's; an auditor or resident would only get 403.
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
     final requestGeneration = ++_siteManagerOverviewRequestGeneration;
+    _isLoadingHomeOwners = false;
+    notifyListeners();
     try {
       final queryParams = <String, String>{};
       if (siteId != null && siteId.isNotEmpty) queryParams['site_id'] = siteId;
@@ -1495,7 +1497,6 @@ class DashboardController extends ChangeNotifier {
       final uri = ApiClient.uri('/api/v1/site-admin/overview', queryParams);
       final response = await ApiClient.get(uri).timeout(const Duration(seconds: 2));
       if (response.statusCode != 200 || !_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
-
       final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       final overview = parseSiteManagerOverview(
         data,
@@ -1506,8 +1507,7 @@ class DashboardController extends ChangeNotifier {
         await fetchPendingRegistrations(siteId: overview.siteId, requestGeneration: requestGeneration);
       }
       if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
-
-      if (_currentManagedSite?.id != overview.siteId) _homeOwners = [];
+      if (_currentManagedSite?.id != overview.siteId) _homeOwners = []; // Clear old rows before switching sites.
       _currentManagedSite = overview.managedSite;
       if (overview.managedSites != null) _managedSitesList = overview.managedSites!;
       _availableDuesMonths
