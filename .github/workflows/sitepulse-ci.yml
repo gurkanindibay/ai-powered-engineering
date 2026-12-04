@@ -42,6 +42,7 @@ jobs:
     outputs:
       run_e2e: ${{ steps.plan.outputs.run_e2e }}
       run_rust: ${{ steps.plan.outputs.run_rust }}
+      rust_reason: ${{ steps.plan.outputs.rust_reason }}
       pytest_addopts: ${{ steps.plan.outputs.pytest_addopts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +61,16 @@ jobs:
       - id: plan
         name: Apply impact-map and lane selection
         run: python3 scripts/ci_e2e_plan.py --json
+      - name: Report Rust lane selection
+        env:
+          RUN_RUST: ${{ steps.plan.outputs.run_rust }}
+          RUST_REASON: ${{ steps.plan.outputs.rust_reason }}
+        run: |
+          if [ "$RUN_RUST" = "true" ]; then
+            echo "Rust lane: selected — $RUST_REASON" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Rust lane: intentionally not selected — $RUST_REASON" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Ensure duration store exists for artifact upload
         if: steps.plan.outputs.run_e2e == 'true'
         run: mkdir -p "${{ runner.temp }}/sitepulse-e2e-duration/ci-cache" && touch "${{ runner.temp }}/sitepulse-e2e-duration/ci-cache/durations.jsonl"
@@ -586,6 +597,8 @@ jobs:
           SITEPULSE_TASK: ${{ github.event_name == 'pull_request' && format('PR {0} ({1})', github.event.pull_request.number, github.head_ref) || github.ref_name }}
           SITEPULSE_PRODUCER_STATUS: '{"lint":"${{ needs.lint.result }}","rust":"${{ needs.rust.result }}","flutter":"${{ needs.flutter.result }}","e2e":"${{ needs.e2e.result }}","verify":"${{ needs.verify.result }}"}'
           SITEPULSE_E2E_ENABLED: ${{ needs.e2e-plan.outputs.run_e2e }}
+          SITEPULSE_RUST_ENABLED: ${{ needs.e2e-plan.outputs.run_rust }}
+          SITEPULSE_RUST_REASON: ${{ needs.e2e-plan.outputs.rust_reason }}
           SITEPULSE_COVERAGE_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || 'HEAD~1' }}
         run: >-
           python3 scripts/ci_test_report.py
@@ -597,6 +610,8 @@ jobs:
           --attempt "${{ github.run_attempt }}"
           --commit "$GITHUB_SHA"
           --producer-status "$SITEPULSE_PRODUCER_STATUS"
+          --rust-enabled "$SITEPULSE_RUST_ENABLED"
+          --rust-reason "$SITEPULSE_RUST_REASON"
           --require-diff-cover
       - name: Restore master E2E duration history
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.e2e-plan.outputs.run_e2e == 'true'

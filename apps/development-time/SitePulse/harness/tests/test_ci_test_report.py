@@ -405,8 +405,10 @@ class CiTestReportTest(unittest.TestCase):
     def test_workflow_upload_and_consume_the_producer_attempt_payload(self):
         workflow_path = Path(__file__).resolve().parents[5] / ".github" / "workflows" / "sitepulse-ci.yml"
         workflow = workflow_path.read_text(encoding="utf-8")
+        plan_job = re.search(r"(?ms)^  e2e-plan:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n)", workflow)
         report_job = re.search(r"(?ms)^  test-report:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n)", workflow)
         evidence_job = re.search(r"(?ms)^  record-evidence:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow)
+        self.assertIsNotNone(plan_job)
         self.assertIsNotNone(report_job)
         self.assertIsNotNone(evidence_job)
         producer, consumer = report_job.group(1), evidence_job.group(1)
@@ -423,6 +425,10 @@ class CiTestReportTest(unittest.TestCase):
         self.assertIn('test -d "$EVIDENCE_RUNS"', consumer)
         self.assertIn('name: e2e-test-report', producer)
         self.assertIn('path: ${{ runner.temp }}/e2e-test-report/', producer)
+        self.assertIn('--rust-enabled "$SITEPULSE_RUST_ENABLED"', producer)
+        self.assertIn('--rust-reason "$SITEPULSE_RUST_REASON"', producer)
+        self.assertIn("rust_reason: ${{ steps.plan.outputs.rust_reason }}", plan_job.group(1))
+        self.assertIn("intentionally not selected — $RUST_REASON", plan_job.group(1))
 
     def test_malformed_execution_records_keep_valid_evidence_and_mark_incomplete(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -448,6 +454,35 @@ class CiTestReportTest(unittest.TestCase):
             self.assertFalse(evidence.exists())
             self.assertEqual((summary["status"], summary["executions"]), ("NO RESULTS", 0))
             self.assertIn("No execution records", (tmp / "out" / "test-report.md").read_text(encoding="utf-8"))
+
+    def test_unselected_rust_lane_is_reported_without_incomplete_suite(self):
+        reason = "Flutter-only change; Flutter lane retains money fixtures"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shards = root / "shards"
+            shards.mkdir()
+            suite_artifacts = root / "suite-artifacts"
+            suite_artifacts.mkdir()
+            out = root / "out"
+            ctr.build(shards, out, "Flutter-only PR", root / "missing-history",
+                      run_id="321", attempt="1", suite_artifacts=suite_artifacts,
+                      producer_status={"rust": "skipped"}, commit_override="abc",
+                      rust_enabled=False, rust_reason=reason)
+
+            collection = json.loads((out / "suite-collection.json").read_text(encoding="utf-8"))
+            rust_suite = next(suite for suite in collection["suites"] if suite["suite"] == "rust")
+            rust_gate = next(gate for gate in collection["gates"] if gate["gate"] == "rust-test")
+            self.assertEqual(rust_suite["status"], "not-selected")
+            self.assertEqual(rust_suite["selection_reason"], reason)
+            self.assertEqual(rust_gate["status"], "not-selected")
+            self.assertEqual(collection["selection_reasons"]["rust"], reason)
+            self.assertEqual(ctr.incomplete_suite_count([rust_suite]), 0)
+            self.assertIn("intentionally not selected", (out / "suite-report.md").read_text(encoding="utf-8"))
+
+            inventory = ctr.collect_inventory(out, collection=collection)
+            report = ctr.public_report_from_inventory(inventory)
+            rust_public_gate = next(item for item in report["gates"] if item["name"] == "rust-test")
+            self.assertEqual(rust_public_gate["status"], "NOT SELECTED")
 
 
 if __name__ == "__main__":
