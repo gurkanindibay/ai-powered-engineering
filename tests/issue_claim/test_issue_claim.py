@@ -623,6 +623,7 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         for branch, issue, expected in cases:
             with self.subTest(branch=branch, issue=issue):
                 self.assertEqual(claim_guards._branch_mentions_issue(branch, issue), expected)
+        self.assertTrue(claim_guards._branch_mentions_other_issue("task-08", 8))
 
     def test_release_candidate_falls_back_to_linked_task_cwd_without_other_issue_number(self):
         self.assertEqual(
