@@ -75,6 +75,7 @@ REVIEW_VERIFY_RETRY_DELAYS_SECONDS = (15, 30, 60, 120, 300)
 REVIEW_STUCK_AFTER_SECONDS = 300
 MAX_REVIEW_REDISPATCHES_PER_ROUND = 1
 REVIEW_DIAGNOSTIC_MAX_CHARS = 1200
+REVIEWER_CLI_TIMEOUT_SECONDS = 600
 
 
 def _safe_diagnostic_text(value: str, limit: int = REVIEW_DIAGNOSTIC_MAX_CHARS) -> str:
@@ -369,11 +370,14 @@ def select_reviewer_target(
 
 
 def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
+    """Run a reviewer in a POSIX process group so timeout cleanup covers children."""
+    # start_new_session and killpg are POSIX-only; the coordinator currently runs
+    # on Linux. Keep platform-specific process control inside this spawner.
     process = subprocess.Popen(
         argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
     )
     try:
-        stdout, stderr = process.communicate(timeout=600)
+        stdout, stderr = process.communicate(timeout=REVIEWER_CLI_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as exc:
         # Kill the process group so a CLI's child cannot post after this round is
         # marked complete and reconciled as safe to retry.
@@ -391,11 +395,7 @@ def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
             stdout, stderr = process.communicate(timeout=5)
 
         worker_state = "exited"
-        try:
-            os.killpg(process.pid, 0)
-        except ProcessLookupError:
-            pass
-        else:
+        if _reviewer_process_group_exists(process.pid):
             worker_state = "unknown"
             try:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -404,13 +404,12 @@ def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:
             else:
                 for _ in range(10):
                     time.sleep(0.1)
-                    try:
-                        os.killpg(process.pid, 0)
-                    except ProcessLookupError:
+                    if not _reviewer_process_group_exists(process.pid):
                         worker_state = "exited"
                         break
         raise ReviewerProcessTimeout(
-            argv, 600, output=stdout, stderr=stderr, worker_state=worker_state,
+            argv, REVIEWER_CLI_TIMEOUT_SECONDS, output=stdout, stderr=stderr,
+            worker_state=worker_state, worker_pgid=process.pid,
         ) from exc
     return process.returncode, stdout or "", stderr or ""
 
@@ -419,9 +418,33 @@ class ReviewerProcessTimeout(subprocess.TimeoutExpired):
     """CLI timeout carrying whether its process group is known to have exited."""
 
     def __init__(self, cmd: Any, timeout: float, *, output: str | None,
-                 stderr: str | None, worker_state: str) -> None:
+                 stderr: str | None, worker_state: str, worker_pgid: int | None = None) -> None:
         super().__init__(cmd, timeout, output=output, stderr=stderr)
         self.worker_state = worker_state
+        self.worker_pgid = worker_pgid
+
+
+def _reviewer_process_group_exists(pgid: int) -> bool:
+    """Return false only when POSIX confirms the process group no longer exists."""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _reconcile_timed_out_worker(record: dict[str, Any]) -> bool:
+    """Promote an unknown timed-out worker only after its stored group is gone."""
+    if record.get("worker_state") != "unknown":
+        return False
+    pgid = record.get("worker_pgid")
+    if type(pgid) is not int or pgid <= 0 or _reviewer_process_group_exists(pgid):
+        return False
+    record["worker_state"] = "exited"
+    record.pop("worker_pgid", None)
+    return True
 
 
 def _cli_error_detail(stdout: str, stderr: str, returncode: int) -> str | None:
@@ -563,8 +586,9 @@ def _dispatch_review_round_claimed(
         }
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
         now = datetime.now(timezone.utc)
+        prior_state = dict(previous)
+        _reconcile_timed_out_worker(previous)
         if not _verification_is_due(previous, now):
-            prior_state = dict(previous)
             stuck = _update_review_stuck_state(previous, now)
             return {
                 "pr": num, "head": head, "ci": ci,
@@ -574,6 +598,8 @@ def _dispatch_review_round_claimed(
                 "verification_attempts": previous.get("verification_attempts", 0),
                 "next_verification_at": previous.get("next_verification_at"),
                 "detail": previous.get("detail"),
+                "worker_state": previous.get("worker_state"),
+                "worker_pgid": previous.get("worker_pgid"),
                 "_persist_state": previous != prior_state,
             }
         verified_review: dict[str, Any] | bool | None = None
@@ -801,6 +827,9 @@ def _dispatch_review_round_claimed(
                 "worker_state": worker_state, "review_outcome": "unknown",
                 "redispatch_count": redispatch_count,
             }
+            worker_pgid = getattr(exc, "worker_pgid", None)
+            if worker_state == "unknown" and type(worker_pgid) is int and worker_pgid > 0:
+                record["worker_pgid"] = worker_pgid
             _schedule_review_verification(record, datetime.now(timezone.utc))
             record_dispatch_state(state_path, key, record)
             return record
