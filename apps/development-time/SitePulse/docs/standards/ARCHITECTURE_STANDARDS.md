@@ -36,7 +36,7 @@ This specification defines the **non-negotiable structural boundaries** for Site
 ### 2.2 Mandatory Backend Rules
 
 1. **Pure Domain (`be-domain-purity` — Hard Rule):**
-   - `src/domain/` contains deterministic value objects, state machines, parsers, and financial rules (`rust_decimal::Decimal` only).
+   - `backend/crates/sitepulse-domain/src/domain/` contains deterministic value objects, state machines, parsers, and financial rules (`rust_decimal::Decimal` only).
    - Zero I/O, zero `AppState`, zero `std::env`, zero `Utc::now()` (accept clocks/dates as parameters), typed `thiserror` errors, and `rustfmt`-clean.
 2. **Transport Isolation (`be-service-no-transport` — Hard Rule):**
    - `src/services/` must never import `crate::handlers` or `axum::`. Services operate on domain inputs, `TenantScope`/caller context, and typed domain/service errors—never HTTP status codes or request extractors.
@@ -49,7 +49,7 @@ This specification defines the **non-negotiable structural boundaries** for Site
 5. **No Reverse Layer Imports (`be-reverse-layer-import`, `be-module-cycles` — Ratcheted to 0):**
    - `src/db/` must not import `crate::services` or `crate::state`.
    - `src/models/` must not import `crate::services` or `crate::auth`.
-   - Shared types needed by both `db` and `services` belong in `src/domain/` or `src/models/`.
+   - Shared types needed by both `db` and `services` belong in `backend/crates/sitepulse-domain/src/domain/` or `backend/src/models/`.
 6. **Tenant & Concurrency Invariants (Hard Rules):**
    - Never hold `AppState.inner` read/write guards across `.await` (`lock_scope_lint.py`).
    - Pin tenant scope via `TenantScope` / `AuthzContext`, bind every tenant DB transaction with `tx_bind_tenant`, and cover every tenant-keyed table with `sp_enable_tenant_rls` (`tenant_isolation_lint.py`).

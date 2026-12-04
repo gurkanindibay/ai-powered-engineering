@@ -5,12 +5,12 @@ Verifies both the SitePulse Rust backend (`backend/src`) and Flutter frontend
 (`flutter/lib`) against `docs/standards/ARCHITECTURE_STANDARDS.md`.
 
 Hard rules (any violation fails immediately):
-* `be-domain-purity`        `backend/src/domain/` must not depend on `db`,
+* `be-domain-purity`        `backend/crates/sitepulse-domain/src/domain/` must not depend on `db`,
                             `handlers`, `services`, `state`, `auth`, `authorization`,
                             `app`, `scheduler`, `axum`, `tokio_postgres`,
                             `deadpool_postgres`, `reqwest`, or `std::env`.
-* `be-domain-package-source` Every Rust file under `backend/src/domain/` must be mounted by
-                            the `sitepulse-domain` crate's module tree.
+* `be-domain-package-source` Every Rust file under the `sitepulse-domain` crate's domain module
+                            tree must be mounted by its normal Rust module declarations.
 * `be-service-no-transport` `backend/src/services/` must not import `crate::handlers`
                             or `axum::`.
 * `fe-design-system-purity` `flutter/lib/ui/design_system/` must not import
@@ -439,49 +439,90 @@ def analyze_backend(backend_src: Path) -> tuple[list[Finding], dict[str, int], d
                     handler_raw_sql += sql_hits
                     details["be-handler-raw-sql"].append(f"{rel_full} ({sql_hits})")
 
-    domain_root = backend_src / "domain"
     package_lib = backend_src.parent / "crates" / "sitepulse-domain" / "src" / "lib.rs"
-    if domain_root.exists() and package_lib.exists():
-        package_source = package_lib.read_text(encoding="utf-8", errors="ignore")
-        include_match = re.search(
-            r"#\s*\[\s*path\s*=\s*['\"]([^'\"]+)['\"]\s*\]\s*pub\s+mod\s+domain\s*;",
+    package_domain_root = package_lib.parent / "domain"
+    if package_domain_root.exists():
+        for source in sorted(package_domain_root.rglob("*.rs")):
+            raw = source.read_text(encoding="utf-8", errors="ignore")
+            prod_raw = _strip_rust_test_mod(raw)
+            prod_code, _ = _scan_rust_code_and_strings(prod_raw)
+            rel_full = f"backend/crates/sitepulse-domain/src/{source.relative_to(package_lib.parent).as_posix()}"
+            for lineno, line in enumerate(prod_code.splitlines(), 1):
+                if BE_DOMAIN_FORBIDDEN_EXT_RE.search(line):
+                    findings.append(
+                        Finding(
+                            "be-domain-purity",
+                            rel_full,
+                            lineno,
+                            f"Forbidden infrastructure/env dependency in domain: {line.strip()[:100]}",
+                        )
+                    )
+            for lineno, target in _extract_rust_crate_imports(prod_code):
+                if target in BE_DOMAIN_FORBIDDEN_CRATE_MODS:
+                    findings.append(
+                        Finding(
+                            "be-domain-purity",
+                            rel_full,
+                            lineno,
+                            f"Forbidden outer-layer crate import in domain: crate::{target}",
+                        )
+                    )
+
+    legacy_domain_root = backend_src / "domain"
+    domain_source_roots = [root for root in (legacy_domain_root, package_domain_root) if root.exists()]
+    if domain_source_roots:
+        package_source = package_lib.read_text(encoding="utf-8", errors="ignore") if package_lib.exists() else ""
+        domain_module = re.search(
+            r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+domain\s*;",
             package_source,
+            re.MULTILINE,
         )
         mounted: set[Path] = set()
-        if include_match:
-            module_root = (package_lib.parent / include_match.group(1)).resolve()
-            if module_root == (domain_root / "mod.rs").resolve():
-                pending = [module_root]
-                module_declaration = re.compile(
-                    r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;",
-                    re.MULTILINE,
-                )
-                while pending:
-                    module_file = pending.pop()
-                    if module_file in mounted or not module_file.is_file():
-                        continue
-                    mounted.add(module_file)
-                    child_root = (
-                        module_file.parent
-                        if module_file.name == "mod.rs"
-                        else module_file.parent / module_file.stem
-                    )
-                    module_text = module_file.read_text(encoding="utf-8", errors="ignore")
-                    for declaration in module_declaration.finditer(module_text):
-                        name = declaration.group(1)
-                        candidates = (child_root / f"{name}.rs", child_root / name / "mod.rs")
-                        child = next((candidate for candidate in candidates if candidate.is_file()), None)
-                        if child is not None:
-                            pending.append(child.resolve())
+        pending: list[Path] = []
+        if domain_module:
+            candidates = (
+                package_lib.parent / "domain.rs",
+                package_lib.parent / "domain" / "mod.rs",
+            )
+            module_root = next((candidate for candidate in candidates if candidate.is_file()), None)
+            if module_root:
+                pending.append(module_root.resolve())
+        module_declaration = re.compile(
+            r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;",
+            re.MULTILINE,
+        )
+        while pending:
+            module_file = pending.pop()
+            if module_file in mounted or not module_file.is_file():
+                continue
+            mounted.add(module_file)
+            child_root = (
+                module_file.parent
+                if module_file.name == "mod.rs"
+                else module_file.parent / module_file.stem
+            )
+            module_text = module_file.read_text(encoding="utf-8", errors="ignore")
+            for declaration in module_declaration.finditer(module_text):
+                name = declaration.group(1)
+                candidates = (child_root / f"{name}.rs", child_root / name / "mod.rs")
+                child = next((candidate for candidate in candidates if candidate.is_file()), None)
+                if child is not None:
+                    pending.append(child.resolve())
 
-        for source in sorted(domain_root.rglob("*.rs")):
-            if source.resolve() not in mounted:
+        for domain_root in domain_source_roots:
+            for source in sorted(domain_root.rglob("*.rs")):
+                if source.resolve() in mounted:
+                    continue
+                if source.is_relative_to(backend_src.parent.parent):
+                    rel_file = source.relative_to(backend_src.parent.parent).as_posix()
+                else:
+                    rel_file = f"backend/src/{source.relative_to(backend_src).as_posix()}"
                 findings.append(
                     Finding(
                         "be-domain-package-source",
-                        f"backend/src/{source.relative_to(backend_src).as_posix()}",
+                        rel_file,
                         1,
-                        "Rust source under src/domain must be mounted by sitepulse-domain",
+                        "Rust domain source must be mounted by sitepulse-domain's normal module declarations",
                     )
                 )
 

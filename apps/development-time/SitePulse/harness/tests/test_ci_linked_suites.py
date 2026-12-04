@@ -68,7 +68,7 @@ class LinkedSuitesCoveredInCi(unittest.TestCase):
                     target = argv[argv.index("--test") + 1]
                     self.assertTrue((PROJECT_ROOT / "backend" / "tests" / "it" / f"{target}.rs").exists())
                     gate = "rust-test"
-                    expected = ["cargo", "nextest", "run", "--locked"]
+                    expected = ["cargo", "nextest", "run", "--workspace", "--locked"]
                 elif argv[:2] == ["flutter", "test"]:
                     # flutter-test runs `flutter test` with no path: every test file.
                     self.assertTrue((PROJECT_ROOT / "flutter" / argv[2]).exists())

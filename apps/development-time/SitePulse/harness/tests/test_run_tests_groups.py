@@ -40,6 +40,19 @@ class GateGroupTests(unittest.TestCase):
     def test_every_gate_is_known(self):
         self.assertFalse(set(run_tests.ORDER) - set(run_tests.GATES))
 
+    def test_rust_ci_commands_cover_every_workspace_crate(self):
+        for gate_name in ("rust-build", "rust-clippy", "rust-test", "money-fixtures"):
+            cargo_commands = [
+                command
+                for command in run_tests.GATES[gate_name]
+                if command.argv and command.argv[0] == "cargo"
+            ]
+            self.assertTrue(cargo_commands, f"{gate_name} must include a Cargo command")
+            for command in cargo_commands:
+                self.assertIn("--workspace", command.argv, f"{gate_name} must include domain crate tests")
+        standards_command = run_tests.GATES["rust-standards-lint"][0]
+        self.assertIn("rust_standards_lint.py", standards_command.argv[1])
+
     def test_report_gate_manifest_tracks_ci_group_partition(self):
         expected = dict(run_tests.GATE_GROUPS)
         expected["verify"] = expected.pop("final")

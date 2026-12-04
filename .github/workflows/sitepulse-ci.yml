@@ -211,7 +211,7 @@ jobs:
       - name: Validate task DAG Rust library acceptance IDs
         working-directory: apps/development-time/SitePulse/backend
         run: |
-          cargo nextest list --locked --profile ci --features e2e --lib --message-format json \
+          cargo nextest list --workspace --locked --profile ci --features e2e --lib --message-format json \
             > "${RUNNER_TEMP}/rust-lib-test-list.json"
           python3 ../scripts/validate_rust_acceptance_ids.py \
             --test-list "${RUNNER_TEMP}/rust-lib-test-list.json" --json
@@ -233,12 +233,12 @@ jobs:
           PGPASSWORD="$DB_ADMIN_PASS" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_ADMIN_USER" -d postgres \
             -c "DROP DATABASE IF EXISTS sitepulse_cov;" -c "CREATE DATABASE sitepulse_cov;"
           cargo llvm-cov clean --workspace
-          cargo llvm-cov --no-report --locked
-          cargo llvm-cov --no-report --locked --features e2e --test it
-          DB_NAME=sitepulse_cov cargo llvm-cov --no-report --locked --features e2e \
+          cargo llvm-cov --workspace --no-report --locked
+          cargo llvm-cov --workspace --no-report --locked --features e2e --test it
+          DB_NAME=sitepulse_cov cargo llvm-cov --workspace --no-report --locked --features e2e \
             --test it -- --ignored --test-threads=4
-          cargo llvm-cov report --lcov --output-path "${{ runner.temp }}/sitepulse-suite-rust/coverage/rust.lcov"
-          cargo llvm-cov report --json --summary-only --output-path "${{ runner.temp }}/sitepulse-suite-rust/coverage/rust-summary.json"
+          cargo llvm-cov report --workspace --lcov --output-path "${{ runner.temp }}/sitepulse-suite-rust/coverage/rust.lcov"
+          cargo llvm-cov report --workspace --json --summary-only --output-path "${{ runner.temp }}/sitepulse-suite-rust/coverage/rust-summary.json"
       - name: Write rust suite manifest and run identity
         if: always()
         continue-on-error: true

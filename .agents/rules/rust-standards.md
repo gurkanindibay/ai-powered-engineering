@@ -9,7 +9,7 @@ When modifying, generating, or reviewing Rust source code in this workspace:
 
 ## 1. Authoritative Standards Reference
 - Follow the master specification in [apps/development-time/SitePulse/docs/standards/RUST_STANDARDS.md](file:///apps/development-time/SitePulse/docs/standards/RUST_STANDARDS.md) (v1.2.0; sections 10–16 cover module layout, persisted contracts, money splitting, normalization, external input, tenant scoping and testing).
-- For SitePulse backend work, follow the workflow in [sitepulse-rust-backend](file:///.agents/skills/sitepulse-rust-backend/SKILL.md): where code goes, which `src/domain/` primitives to reuse, recipes, and the review checklist.
+- For SitePulse backend work, follow the workflow in [sitepulse-rust-backend](file:///.agents/skills/sitepulse-rust-backend/SKILL.md): where code goes, which `sitepulse-domain` primitives to reuse, recipes, and the review checklist.
 - Apply the 265 rules across 26 categories from [leonardomso/rust-skills](file:///.agents/skills/rust-skills/SKILL.md) (`own-`, `err-`, `mem-`, `unsafe-`, `api-`, `async-`, `conc-`, `opt-`, `num-`, `type-`, `lint-`).
 
 ## 2. Core Agent Obligations
@@ -27,7 +27,7 @@ When modifying, generating, or reviewing Rust source code in this workspace:
 4. **Persistence Integrity:** Respect `#![deny(unused_must_use)]`. Never discard database query results (`let _ = db.query(...)` or `.await.ok()`).
 5. **No Locks Across Await:** Never hold a `std::sync::MutexGuard` or `RwLockReadGuard` across an `.await` boundary. Offload CPU-heavy operations to `tokio::task::spawn_blocking`.
 6. **Automated Verification:** Execute `cargo test`, `python3 scripts/memory_persistence_lint.py` and `python3 scripts/rust_standards_lint.py` before submitting changes.
-7. **One Rule, One Place:** Reuse `src/domain/` (`apportion`, `fold_turkish`, `TrIban`, `NormalizedEmail`, `fingerprint`) instead of re-implementing a rule inline. A rule needed in a second place moves to `src/domain/` first.
+7. **One Rule, One Place:** Reuse `sitepulse-domain` (`apportion`, `fold_turkish`, `TrIban`, `NormalizedEmail`, `fingerprint`) instead of re-implementing a rule inline. A rule needed in a second place moves to `backend/crates/sitepulse-domain/src/domain/` first.
 8. **Persisted Contracts:** Never change the output of a stored or hashed value (virtual IBANs, slugs, payload/receipt hashes) in place; version it and pin it with a golden test.
 9. **Ratchet, Never Raise:** The counts in `apps/development-time/SitePulse/scripts/rust_standards_baseline.json` (unwrap, expect, String errors, pool branches, unformatted files) may only go down.
 10. **Structured Tracing:** Follow [apps/development-time/SitePulse/docs/standards/LOGGING_STANDARDS.md](file:///apps/development-time/SitePulse/docs/standards/LOGGING_STANDARDS.md). Zero `println!`, `eprintln!`, or `dbg!`. Use `tracing::` macros with structured key-value fields and pass `scripts/logging_standards_lint.py`.

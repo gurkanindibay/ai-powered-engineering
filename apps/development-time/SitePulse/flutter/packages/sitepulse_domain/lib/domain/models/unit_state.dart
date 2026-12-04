@@ -1,6 +1,6 @@
 /// Unit ownership and occupancy state model (EPIC-08 §3).
 ///
-/// Mirrors `backend/src/domain/unit_state.rs`: the screens offer only the
+/// Mirrors `backend/crates/sitepulse-domain/src/domain/unit_state.rs`: the screens offer only the
 /// commands that are legal for a unit's state (STORY-08-07), and the server
 /// remains the authority that accepts or rejects each one.
 library;

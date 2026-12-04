@@ -195,7 +195,7 @@ python3 scripts/rust_standards_lint.py
 python3 scripts/run_tests.py --only rust-build,rust-clippy,rust-test,money-fixtures,persistence-lint,rust-standards-lint
 ```
 
-**Formatting policy.** `cargo fmt --check` does not pass on the legacy files yet. Until the dedicated formatting-only commit lands: new files are `rustfmt`-clean, every file under `src/domain/` is `rustfmt`-clean (hard rule), and the number of unformatted files may only go down (ratchet). Do not reformat a legacy file inside a behavior change; it hides the diff.
+**Formatting policy.** `cargo fmt --all --check` does not pass on the legacy files yet. Until the dedicated formatting-only commit lands: new files are `rustfmt`-clean, every file under `crates/sitepulse-domain/src/domain/` is `rustfmt`-clean (hard rule), and the number of unformatted files may only go down (ratchet). Do not reformat a legacy file inside a behavior change; it hides the diff.
 
 ---
 
@@ -222,7 +222,7 @@ The layer diagram of section 3 maps onto the crate like this:
 
 | Module | Contains | May depend on | Must not depend on |
 |:---|:---|:---|:---|
-| `src/domain/` | Pure value objects and rules: `apportionment`, `text`, `iban`, `email`, `fingerprint` | `std`, `rust_decimal`, `chrono`, `thiserror`, crypto crates | `axum`, `tokio_postgres`, `deadpool_postgres`, `reqwest`, `crate::{state, db, services, handlers, auth}`, `std::env`, global state |
+| `crates/sitepulse-domain/src/domain/` | Pure value objects and rules: `apportionment`, `text`, `iban`, `email`, `fingerprint` | `std`, `rust_decimal`, `chrono`, `thiserror`, crypto crates | `axum`, `tokio_postgres`, `deadpool_postgres`, `reqwest`, backend state, database, services, handlers, auth, `std::env`, global state |
 | `src/services/` | Use cases and residential policy (ledger, reconciliation, capital projects, ...) | `domain`, `models`, `db`, `state` | `handlers` |
 | `src/db/` | Repositories and transaction helpers | `domain`, `models` | `handlers`, `services` |
 | `src/handlers/` | Axum extraction, HTTP status mapping, response DTO assembly | everything above | — |
