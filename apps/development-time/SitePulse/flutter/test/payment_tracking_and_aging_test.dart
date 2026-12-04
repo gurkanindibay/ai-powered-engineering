@@ -433,6 +433,138 @@ void main() {
       expect(networkController.paymentStreamError, isNull);
       expect(networkController.isPaymentStreamLoading, isFalse);
     });
+
+    test('recordManualPayment refreshes site overview so unit shows as paid', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      var unitPaid = false;
+
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') {
+          return http.Response(
+            jsonEncode({
+              'access_token': 'access',
+              'refresh_token': 'refresh',
+              'token_type': 'Bearer',
+              'expires_in': 900,
+              'user': {
+                'id': '7',
+                'full_name': 'Site Manager',
+                'email': 'manager@sitepulse.test',
+                'phone': '',
+                'role': 'SITE_MANAGER',
+                'site_id': '1',
+                'unit_id': '',
+                'auth_provider': 'LOCAL',
+                'must_change_password': false,
+                'permissions': const <String>[],
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          return http.Response(
+            jsonEncode({
+              'site_id': '1',
+              'site_name': 'Test Site',
+              'available_periods': ['Aralık 2026'],
+              'selected_period': 'Aralık 2026',
+              'flats': [
+                {
+                  'id': '2',
+                  'block': 'A',
+                  'unit_no': 2,
+                  'resident_name': 'Ali Avaz',
+                  'amount_due': '1800.00',
+                  'advance_balance': '0.00',
+                  'days_overdue': 0,
+                  'is_paid': unitPaid,
+                  'paid_date_str': unitPaid ? 'Ödendi' : null,
+                },
+              ],
+              'summary': {
+                'total_expected': '1800.00',
+                'total_collected': unitPaid ? '1800.00' : '0.00',
+                'total_overdue_with_interest': unitPaid ? '0.00' : '1800.00',
+                'total_advance_balance': '0.00',
+                'paid_units_count': unitPaid ? 1 : 0,
+                'overdue_units_count': unitPaid ? 0 : 1,
+                'total_units_count': 1,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/payments/record-manual') {
+          unitPaid = true;
+          return http.Response(
+            jsonEncode({
+              'id': 2,
+              'site_id': '1',
+              'unit_id': '2',
+              'receipt_number': 'TAH-2026-000002',
+              'sequence_number': 2,
+              'payer_name': 'Ali Avaz',
+              'payer_role': 'OWNER',
+              'total_amount': '1800.00',
+              'payment_channel': 'MANUAL_CASH',
+              'allocated_principal': '1800.00',
+              'allocated_penalty': '0.00',
+              'allocated_advance': '0.00',
+              'is_rent_offset_eligible': false,
+              'verification_hash': 'abc',
+              'issued_at': DateTime.now().toIso8601String(),
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/payments/stream') {
+          return _paymentStreamResponse(totalCount: 1);
+        }
+        if (request.url.path == '/api/v1/payments/debt-aging') {
+          return http.Response(
+            jsonEncode({
+              'as_of_date': '2026-12-02',
+              'total_units': 1,
+              'grand_total': '0.00',
+              'total_penalty': '0.00',
+              'brackets': <Object>[],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = DashboardController(isTestMode: false);
+      addTearDown(networkController.dispose);
+      await pumpEventQueue();
+      expect(await networkController.loginWithPassword('manager@sitepulse.test', 'Pass1!'), isTrue);
+      await networkController.fetchSiteManagerOverview(siteId: '1');
+
+      expect(networkController.currentMonthFlats.single.isPaid, isFalse);
+
+      final receipt = await networkController.recordManualPayment(
+        unitId: '2',
+        amount: Decimal.parse('1800.00'),
+        payerName: 'Ali Avaz',
+        payerRole: 'OWNER',
+        paymentChannel: 'MANUAL_CASH',
+      );
+
+      expect(receipt, isNotNull);
+      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+      expect(networkController.currentMonthSummary.paidUnitsCount, 1);
+    });
   });
 }
 

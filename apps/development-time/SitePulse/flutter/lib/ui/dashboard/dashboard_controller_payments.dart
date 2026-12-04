@@ -316,6 +316,15 @@ extension DashboardControllerPayments on DashboardController {
     return _debtAgingReport!;
   }
 
+  Future<void> _refreshAfterPaymentMutation(String siteId) async {
+    await fetchPaymentStream(siteId: siteId);
+    await fetchDebtAgingReport(siteId: siteId);
+    await fetchSiteManagerOverview(
+      siteId: siteId,
+      period: _selectedDuesMonth.isNotEmpty ? _selectedDuesMonth : null,
+    );
+  }
+
   Future<PaymentReceiptDto?> recordManualPayment({
     required String unitId,
     required Decimal amount,
@@ -346,8 +355,7 @@ extension DashboardControllerPayments on DashboardController {
         if (response.statusCode == 201 || response.statusCode == 200) {
           final jsonMap = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
           final receipt = PaymentReceiptDto.fromJson(jsonMap);
-          await fetchPaymentStream(siteId: effectiveSiteId);
-          await fetchDebtAgingReport(siteId: effectiveSiteId);
+          await _refreshAfterPaymentMutation(effectiveSiteId);
           return receipt;
         }
         AppLogger.warn(
@@ -407,8 +415,7 @@ extension DashboardControllerPayments on DashboardController {
 
         if (response.statusCode == 200) {
           final res = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          await fetchPaymentStream(siteId: effectiveSiteId);
-          await fetchDebtAgingReport(siteId: effectiveSiteId);
+          await _refreshAfterPaymentMutation(effectiveSiteId);
           return res;
         }
         AppLogger.warn(
