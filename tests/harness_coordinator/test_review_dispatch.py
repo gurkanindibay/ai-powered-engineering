@@ -674,6 +674,7 @@ class ReviewDispatcherTests(unittest.TestCase):
 
         self.assertEqual(signals, [rd.signal.SIGTERM])
         self.assertEqual(raised.exception.worker_state, "exited")
+        self.assertEqual(raised.exception.worker_pgid, process.pid)
 
     def test_unconfirmed_cli_timeout_keeps_worker_unknown_and_blocks_redispatch(self) -> None:
         entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
@@ -703,6 +704,42 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(held["status"], "verification_pending")
         self.assertEqual(launches, 1)
+
+    def test_unknown_timeout_worker_is_promoted_only_after_group_exit(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        key = rd.round_key(entry)
+        state_path = rd.default_state_path(self.local)
+        rd.record_dispatch_state(state_path, key, {
+            "pr": 560, "head": entry["head"], "ci": "passed", "reason": "new",
+            "repo": "owner/repo", "pr_url": "https://github.com/owner/repo/pull/560",
+            "status": "verification_pending", "transport": "cli",
+            "worker_state": "unknown", "worker_pgid": 1234,
+            "review_outcome": "unknown", "stuck": False,
+            "dispatched_at": "2999-01-01T00:00:00+00:00",
+            "next_verification_at": "2999-01-01T00:00:00+00:00",
+        })
+
+        with unittest.mock.patch.object(rd.os, "killpg") as kill_group, \
+                unittest.mock.patch.object(rd, "record_dispatch_state") as save:
+            held = rd.dispatch_review_round(
+                entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+                launchers=self.launchers, live_probe=False,
+            )
+
+        self.assertEqual(held["worker_state"], "unknown")
+        kill_group.assert_called_once_with(1234, 0)
+        save.assert_not_called()
+
+        with unittest.mock.patch.object(rd.os, "killpg", side_effect=ProcessLookupError):
+            recovered = rd.dispatch_review_round(
+                entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+                launchers=self.launchers, live_probe=False,
+            )
+
+        self.assertEqual(recovered["worker_state"], "exited")
+        stored = rd.load_dispatch_state(state_path)[key]
+        self.assertEqual(stored["worker_state"], "exited")
+        self.assertIsNone(stored["worker_pgid"])
 
     def test_timed_out_cli_worker_is_reverified_and_retried(self) -> None:
         entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
