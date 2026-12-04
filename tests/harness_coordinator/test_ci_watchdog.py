@@ -152,3 +152,34 @@ class CiWatchdogTests(unittest.TestCase):
         report = self.check(1, pr_numbers=set())
         self.assertEqual(report["rerun"], 1)
         self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+
+    def test_escalates_to_force_cancel_when_cancel_leaves_run_wedged(self) -> None:
+        self.mark_stale()
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.assertEqual(self.check(1)["actions"][0]["status"], "waiting_after_cancel")
+        self.assertEqual(self.check(3)["actions"][0]["status"], "force_cancel_requested")
+        self.assertEqual(self.api.mutations, ["cancel", "force-cancel"])
+
+    def test_cancels_and_reruns_when_all_unfinished_jobs_are_stalled(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.cancel_finished()
+        second.update(status="completed", conclusion="cancelled")
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(self.api.mutations, ["cancel", "rerun", "rerun"])
