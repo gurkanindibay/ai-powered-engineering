@@ -39,6 +39,32 @@ def selection_plan(event: str, ref: str, selection: dict[str, Any]) -> dict[str,
             "epics": [], "reason": "full suite lane"}
 
 
+def run_rust_lane(event: str, changed_paths: list[str] | None) -> bool:
+    """Skip Rust only when a PR changes Flutter files exclusively.
+
+    Unknown diffs, shared files, and every non-PR event keep the Rust lane enabled.
+    The Flutter lane remains unconditional because it also runs cross-language money fixtures.
+    """
+    if event != "pull_request" or not changed_paths:
+        return True
+    flutter_prefix = "apps/development-time/SitePulse/flutter/"
+    return not all(path.startswith(flutter_prefix) for path in changed_paths)
+
+
+def changed_paths(base_ref: str) -> list[str] | None:
+    """Return paths changed against the PR base; None means selection is unsafe."""
+    if not base_ref:
+        return None
+    process = subprocess.run(
+        ["git", "diff", "--name-only", f"origin/{base_ref}...HEAD"], cwd=ROOT,
+        capture_output=True, text=True, check=False,
+    )
+    if process.returncode != 0:
+        return None
+    paths = [path for path in process.stdout.splitlines() if path]
+    return paths or None
+
+
 def affected_selection() -> dict[str, Any]:
     process = subprocess.run([sys.executable, str(TRACEABILITY), "--json", "affected"], cwd=ROOT,
                              capture_output=True, text=True, check=False)
@@ -57,6 +83,7 @@ def write_github_output(path: Path, plan: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as output:
         output.write(f"run_e2e={str(plan['run_e2e']).lower()}\n")
+        output.write(f"run_rust={str(plan.get('run_rust', True)).lower()}\n")
         output.write(f"mode={plan['mode']}\n")
         output.write(f"marker={plan['marker']}\n")
         output.write(f"pytest_addopts={plan['pytest_addopts']}\n")
@@ -76,6 +103,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         selection = affected_selection() if args.event == "pull_request" else {"mode": "full", "epics": []}
         plan = selection_plan(args.event, args.ref, selection)
+        base_ref = os.environ.get("GITHUB_BASE_REF", "") if args.event == "pull_request" else ""
+        paths = changed_paths(base_ref) if base_ref else None
+        plan["run_rust"] = run_rust_lane(args.event, paths)
+        if not plan["run_rust"]:
+            plan["rust_reason"] = "Flutter-only change; Flutter lane retains money fixtures"
+        else:
+            plan["rust_reason"] = "shared, backend, unknown, or non-PR change"
     except RuntimeError as exc:
         print(f"E2E lane planning failed: {exc}", file=sys.stderr)
         return 2

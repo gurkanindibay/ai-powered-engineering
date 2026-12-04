@@ -41,6 +41,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       run_e2e: ${{ steps.plan.outputs.run_e2e }}
+      run_rust: ${{ steps.plan.outputs.run_rust }}
       pytest_addopts: ${{ steps.plan.outputs.pytest_addopts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,6 +132,7 @@ jobs:
 
   rust:
     needs: e2e-plan
+    if: needs.e2e-plan.outputs.run_rust == 'true'
     name: rust (build, clippy, tests, schema, API system)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -783,7 +785,10 @@ jobs:
         run: |
           echo 'lint=${{ needs.lint.result }} rust=${{ needs.rust.result }} flutter=${{ needs.flutter.result }} e2e=${{ needs.e2e.result }}'
           test '${{ needs.lint.result }}' = success
-          test '${{ needs.rust.result }}' = success
+          if [ '${{ needs.rust.result }}' != success ]; then
+            test '${{ needs.rust.result }}' = skipped
+            test '${{ needs.e2e-plan.outputs.run_rust }}' = false
+          fi
           test '${{ needs.flutter.result }}' = success
           if [ '${{ needs.e2e.result }}' != success ]; then
             test '${{ needs.e2e.result }}' = skipped
