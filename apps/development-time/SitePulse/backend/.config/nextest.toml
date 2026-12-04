@@ -9,6 +9,13 @@ final-status-level = "flaky"
 path = "junit.xml"
 report-skipped = "none"
 
+[profile.area-unit]
+inherits = "ci"
+
+[profile.area-unit.junit]
+path = "area-unit-junit.xml"
+report-skipped = "none"
+
 [profile.db]
 inherits = "ci"
 test-threads = 4
