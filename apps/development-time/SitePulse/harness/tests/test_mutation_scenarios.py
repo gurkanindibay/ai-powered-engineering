@@ -69,6 +69,16 @@ class CatalogueDriftTest(unittest.TestCase):
             self.assertIn(s.risk, {"high", "medium", "low"}, s.id)
             self.assertTrue(s.intent.strip(), s.id)
 
+    def test_rust_unit_suite_covers_domain_workspace_scenarios(self):
+        catalogue = ms.load_catalogue()
+        self.assertIn("--workspace", catalogue.suites["rust-unit"].cmd)
+        domain_scenarios = [
+            scenario for scenario in catalogue.scenarios
+            if scenario.file.startswith("backend/crates/sitepulse-domain/src/domain/")
+        ]
+        self.assertTrue(domain_scenarios)
+        self.assertTrue(all("rust-unit" in scenario.suites for scenario in domain_scenarios))
+
 
 class ValidateTest(unittest.TestCase):
     def test_reports_missing_ambiguous_and_identical_snippets(self):

@@ -191,7 +191,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_finance"],
         path_patterns=[
-            r"backend/crates/sitepulse-domain/src/domain/.*",
+            r"backend/crates/sitepulse-domain/src/domain/(?:apportionment|collection_metrics|double_entry|heat_share|iban|installments|payer_match|virtual_iban)\.rs",
             r"backend/src/services/.*(?:aidat|payment|reconciliation|bank|capital|plan|budget|tariff|dispute|virtual_iban|receipt|autopay|collections|dunning|heat_share|operating_budget|accounting)",
             r"backend/src/db/finance_.*",
             r"backend/tests/.*(?:financial|payment|capital)",
@@ -221,7 +221,6 @@ AREAS: Dict[str, AreaSpec] = {
         e2e_markers=["area_auth"],
         path_patterns=[
             r"backend/src/auth\.rs",
-            r"backend/crates/sitepulse-domain/src/domain/.*",
             r"backend/src/services/.*(?:auth|tenant|role|saas)",
             r"backend/tests/.*(?:security|auth)",
             r"flutter/lib/ui/(?:auth|saas)/",
