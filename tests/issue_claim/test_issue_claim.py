@@ -206,6 +206,12 @@ class IssueClaimTests(unittest.TestCase):
             ic.ensure_label(bad, "o/r", "claim:x/y")
 
 class PullRequestLabelTests(unittest.TestCase):
+    def test_mark_review_skip_creates_and_applies_label_before_claim(self):
+        repo = self.repo()
+        code, out = run_cli(repo, "mark-review-skip", "10")
+        self.assertEqual(code, 0, out)
+        self.assertIn(ic.REVIEW_SKIP_LABEL, repo.items[10].labels)
+
     def repo(self, issue=(), pr=()):
         return FakeRepo(i10=FakeGh(issue), p20=FakeGh(pr))
 

@@ -16,6 +16,7 @@ session id, find that session. `claim` refuses an issue another session owns
 Usage:
     python3 scripts/issue_claim.py claim 123 --harness claude --session <id> --model <model-id>
     python3 scripts/issue_claim.py sync 123 --pr 130      # copy the issue's labels to its PR
+    python3 scripts/issue_claim.py mark-review-skip 123 # create/apply the minor-notes review exclusion
     python3 scripts/issue_claim.py status 123 [--json]
     python3 scripts/issue_claim.py release 123 --harness claude --session <id>
     python3 scripts/issue_claim.py claim 123 --harness codex --model gpt-6.2-sol
@@ -401,7 +402,7 @@ def release(run: Runner, repo: str, number: int, harness: str, session: str, for
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("action", choices=["claim", "status", "release", "sync", "transfer", "accept", "doctor"])
+    parser.add_argument("action", choices=["claim", "status", "release", "sync", "mark-review-skip", "transfer", "accept", "doctor"])
     parser.add_argument("number", nargs="?", type=int, help="issue or PR number (omitted for doctor)")
     parser.add_argument("--harness", help=f"harness name, e.g. {', '.join(KNOWN_HARNESSES)}")
     parser.add_argument("--session", help="harness session id (default: env or generated)")
@@ -459,6 +460,11 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
         if args.number is None:
             raise ClaimError(f"issue/PR number is required for {args.action}")
         repo = args.repo or repo_slug(run)
+        if args.action == "mark-review-skip":
+            add_labels(run, repo, args.number, [REVIEW_SKIP_LABEL])
+            message = f"Applied {REVIEW_SKIP_LABEL} to issue #{args.number}"
+            print(json.dumps({"ok": True, "message": message}) if args.json else message)
+            return 0
         if args.action == "status":
             owner = parse_owner(read_labels(run, repo, args.number))
             payload = {"issue": args.number, **asdict(owner), "owned": owner.owned}
