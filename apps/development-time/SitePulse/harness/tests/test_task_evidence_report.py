@@ -74,11 +74,21 @@ class TaskEvidenceReportTests(unittest.TestCase):
         self.assertNotIn("evidence job: unknown", page)
 
     def test_render_html_unavailable_job_status_uses_user_facing_wording(self):
-        for job_status in ("", "  ", " unknown ", None):
+        for job_status in ("", "  ", " unknown ", " Unknown ", "UNKNOWN", None):
             with self.subTest(job_status=job_status):
                 page = report.render_html({"job_status": job_status})
 
                 self.assertIn("evidence job: Not recorded for this run", page)
+
+    def test_render_html_trims_valid_job_status_and_escapes_it(self):
+        page = report.render_html({"job_status": " success "})
+
+        self.assertIn("evidence job: success ·", page)
+        self.assertNotIn("evidence job:  success ", page)
+
+        escaped_page = report.render_html({"job_status": "<b>success</b>"})
+        self.assertIn("evidence job: &lt;b&gt;success&lt;/b&gt;", escaped_page)
+        self.assertNotIn("evidence job: <b>success</b>", escaped_page)
 
     def test_stale_commit_is_not_presented_as_current_evidence(self):
         with tempfile.TemporaryDirectory() as temporary:
