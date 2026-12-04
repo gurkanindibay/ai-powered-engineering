@@ -84,6 +84,7 @@ def write_github_output(path: Path, plan: dict[str, Any]) -> None:
     with path.open("a", encoding="utf-8") as output:
         output.write(f"run_e2e={str(plan['run_e2e']).lower()}\n")
         output.write(f"run_rust={str(plan.get('run_rust', True)).lower()}\n")
+        output.write(f"rust_reason={plan.get('rust_reason', 'Rust lane enabled by default')}\n")
         output.write(f"mode={plan['mode']}\n")
         output.write(f"marker={plan['marker']}\n")
         output.write(f"pytest_addopts={plan['pytest_addopts']}\n")

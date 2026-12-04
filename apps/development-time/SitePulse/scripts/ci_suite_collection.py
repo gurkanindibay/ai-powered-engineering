@@ -137,9 +137,12 @@ def _scenario_index(shard_dir: Path) -> dict[str, list[str]]:
 
 
 def collect(suite_root: Path, e2e_root: Path, run_id: str, attempt: str, commit: str,
-            producer_status: dict[str, str] | None = None) -> dict[str, Any]:
+            producer_status: dict[str, str] | None = None, rust_enabled: bool = True,
+            rust_reason: str | None = None) -> dict[str, Any]:
     """Select best available artifacts for this run and expose gaps instead of fabricating results."""
     producer_status = producer_status or {}
+    if not rust_enabled:
+        rust_reason = rust_reason or "Rust lane was not selected"
     expected = adapters.expected_suites()
     producer_dirs = _metadata_dirs(suite_root, "sitepulse-suite-", "producer.json")
     producers = _latest_by_attempt(producer_dirs, run_id, commit, "job")
@@ -228,6 +231,12 @@ def collect(suite_root: Path, e2e_root: Path, run_id: str, attempt: str, commit:
                                "source_attempt": source.get("attempt") if source else None,
                                "producer_result": result}
 
+    if not rust_enabled:
+        for gate in gate_rows.values():
+            if gate.get("producer") == "rust":
+                gate["status"] = "not-selected"
+                gate["selection_reason"] = rust_reason
+
     for shard, (folder, metadata) in shards.items():
         shard_inputs[shard] = {"artifact": folder.name, "attempt": metadata.get("attempt"),
                                "job_result": metadata.get("job_result")}
@@ -260,7 +269,10 @@ def collect(suite_root: Path, e2e_root: Path, run_id: str, attempt: str, commit:
         suite_cases = [case for case in cases
                        if _runner_key(case.get("runner")) == _runner_key(entry["runner"])
                        and case.get("suite") in ({entry["suite"]} | set(entry["shards"]))]
-        if entry["suite"] == "e2e":
+        if producer == "rust" and not rust_enabled:
+            state = "not-selected"
+            missing_shards = []
+        elif entry["suite"] == "e2e":
             missing_shards = [shard for shard in entry["shards"] if shard not in shards]
             selected = [str(shards[shard][1].get("attempt")) for shard in entry["shards"] if shard in shards]
             if requested == "cancelled" and not shards:
@@ -335,6 +347,7 @@ def collect(suite_root: Path, e2e_root: Path, run_id: str, attempt: str, commit:
                              "reused_shards": [shard for shard in entry["shards"] if shard in shards and str(shards[shard][1].get("attempt")) != str(attempt)] if entry["suite"] == "e2e" else [],
                              "shard_results": shard_results,
                              "producer_result": requested, "status": state, "missing_shards": missing_shards,
+                             "selection_reason": rust_reason if producer == "rust" and not rust_enabled else None,
                              "case_count": len(suite_cases)})
 
     totals = Counter(row["status"] for row in cases)
@@ -355,6 +368,7 @@ def collect(suite_root: Path, e2e_root: Path, run_id: str, attempt: str, commit:
                 suite["status"] = "incomplete"
     collection = {"schema_version": 1, "run_id": str(run_id), "attempt": str(attempt), "commit": commit,
                   "producers": producer_sources, "producer_status": producer_status,
+                  "selection_reasons": {"rust": rust_reason} if not rust_enabled else {},
                   "shard_inputs": shard_inputs, "junit_errors": junit_errors,
                   "saw_attempt_artifacts": saw_attempt_artifacts,
                   "_selected_e2e_paths": {shard: str(folder) for shard, (folder, _) in shards.items()},
@@ -383,6 +397,12 @@ def write_report(collection: dict[str, Any], output: Path) -> None:
             for shard in suite["shard_results"]:
                 lines.append(f"| {shard['shard']} | {shard['status']} | {shard['attempt'] or '—'} | {shard['junit_files']} | {shard['case_count']} |")
             lines.append("")
+    reasons = collection.get("selection_reasons", {})
+    if reasons:
+        lines += ["", "### Lane selection", ""]
+        lines.extend(f"- {producer}: intentionally not selected — {reason}"
+                     for producer, reason in sorted(reasons.items()))
+        lines.append("")
     lines += ["", "### Producer jobs", "", "| Job | Result | Source attempt | Artifact |", "|---|---|---:|---|"]
     for job, status in sorted(collection.get("producer_status", {}).items()):
         source = collection["producers"].get(job, {})

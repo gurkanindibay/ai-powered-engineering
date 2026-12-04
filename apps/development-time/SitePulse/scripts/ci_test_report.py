@@ -233,6 +233,7 @@ def public_report_from_inventory(inventory: dict, coverage: dict | None = None) 
         "passed": "PASS", "collected": "PASS", "success": "PASS", "pass": "PASS",
         "failed": "FAIL", "collected-with-failures": "FAIL", "failure": "FAIL", "fail": "FAIL",
         "skipped": "SKIPPED", "cancelled": "SKIPPED", "not-run": "SKIPPED",
+        "not-selected": "NOT SELECTED",
         "error": "ERROR", "incomplete": "INCOMPLETE", "missing": "INCOMPLETE",
         "mixed-attempts": "INCOMPLETE", "reused": "INCOMPLETE", "unknown": "UNKNOWN",
     }
@@ -252,6 +253,8 @@ def public_report_from_inventory(inventory: dict, coverage: dict | None = None) 
         states = suite_gate_status.get(name, [])
         if any(state in {"incomplete", "missing", "mixed-attempts", "reused"} for state in states):
             public_status = "INCOMPLETE"
+        elif any(state == "not-selected" for state in states):
+            public_status = "NOT SELECTED"
         elif any(state in {"cancelled", "not-run"} for state in states):
             public_status = "SKIPPED"
         elif any(state == "collected-with-failures" for state in states):
@@ -422,12 +425,14 @@ def build(shards: Path, out: Path, task: str | None, history: Path,
           evidence_out: Path | None = None, run_id: str | None = None, attempt: str | None = None,
           suite_artifacts: Path | None = None, producer_status: dict[str, str] | None = None,
           commit_override: str | None = None, coverage_base_ref: str | None = None,
-          require_diff_cover: bool = False) -> dict:
+          require_diff_cover: bool = False, rust_enabled: bool = True,
+          rust_reason: str | None = None) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     meta = ft.run_metadata(trigger="ci", task=task)
     collection = sc.collect(suite_artifacts or Path("."), shards,
                             run_id or meta["run_id"], attempt or "1",
-                            commit_override or meta.get("commit", ""), producer_status)
+                            commit_override or meta.get("commit", ""), producer_status,
+                            rust_enabled, rust_reason)
     if collection["saw_attempt_artifacts"]:
         selected_shards = [Path(path) for _, path in sorted(collection["_selected_e2e_paths"].items())]
         execution_files = sorted(path for folder in selected_shards for path in folder.rglob("executions.jsonl"))
@@ -605,6 +610,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--suite-artifacts", type=Path, help="downloaded per-suite producer artifacts")
     parser.add_argument("--commit", help="CI commit SHA for report identity")
     parser.add_argument("--producer-status", help="JSON object mapping lint/rust/flutter/e2e to job state")
+    parser.add_argument("--rust-enabled", choices=("true", "false"), default="true",
+                        help="whether CI selected the Rust lane (default: true)")
+    parser.add_argument("--rust-reason", help="planner reason for Rust lane selection")
     parser.add_argument("--coverage-base-ref", default=os.environ.get("SITEPULSE_COVERAGE_BASE_REF"),
                         help="base git ref for diff-cover changed-lines coverage")
     parser.add_argument("--require-diff-cover", action="store_true",
@@ -624,7 +632,8 @@ def main(argv: list[str] | None = None) -> int:
     summary = build(args.shards, args.out, args.task, args.history,
                     args.evidence_out, args.run_id, args.attempt,
                     args.suite_artifacts, producer_status, args.commit,
-                    args.coverage_base_ref, args.require_diff_cover)
+                    args.coverage_base_ref, args.require_diff_cover,
+                    args.rust_enabled == "true", args.rust_reason)
     target = os.environ.get("GITHUB_STEP_SUMMARY")
     if target and not args.no_summary:
         cov_md_path = args.out / "coverage-report.md"

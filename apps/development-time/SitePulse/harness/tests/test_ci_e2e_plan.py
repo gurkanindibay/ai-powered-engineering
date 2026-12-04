@@ -26,6 +26,15 @@ class SelectionPlanTests(unittest.TestCase):
         self.assertTrue(plan.run_rust_lane("pull_request", None))
         self.assertTrue(plan.run_rust_lane("push", flutter))
 
+    def test_rust_skip_reason_is_exported_for_ci_reporting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outputs = Path(tmp) / "github-output"
+            plan.write_github_output(outputs, {"run_e2e": True, "run_rust": False,
+                                               "rust_reason": "Flutter-only change; Flutter lane retains money fixtures",
+                                               "mode": "targeted", "marker": "smoke", "pytest_addopts": "-m smoke"})
+            self.assertIn("rust_reason=Flutter-only change; Flutter lane retains money fixtures",
+                          outputs.read_text(encoding="utf-8"))
+
     def test_docs_only_pull_request_skips_browser_lane(self):
         result = plan.selection_plan("pull_request", "refs/pull/1/merge", {"mode": "none", "epics": []})
         self.assertFalse(result["run_e2e"])
