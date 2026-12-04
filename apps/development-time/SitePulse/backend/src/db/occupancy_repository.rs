@@ -20,7 +20,7 @@ pub use crate::models::OccupancyError;
 
 impl From<super::base::RepositoryError> for OccupancyError {
     fn from(err: super::base::RepositoryError) -> Self {
-        Self::Storage(err.to_string())
+        Self::Storage(super::base::describe_db_error(&err))
     }
 }
 
@@ -572,4 +572,23 @@ pub async fn fetch_person_contact(
         )
         .await?;
     Ok((row.get(0), row.get(1), row.get(2)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::RepositoryError;
+
+    #[test]
+    fn repository_error_converts_into_occupancy_storage_message() {
+        let converted = OccupancyError::from(RepositoryError::InvalidInput("bad unit".to_string()));
+        assert!(matches!(converted, OccupancyError::Storage(ref msg) if msg == "bad unit"));
+
+        let rls_converted =
+            OccupancyError::from(RepositoryError::RlsConfig("missing key".to_string()));
+        assert!(matches!(
+            rls_converted,
+            OccupancyError::Storage(ref msg) if msg == "tenant RLS config error: missing key"
+        ));
+    }
 }

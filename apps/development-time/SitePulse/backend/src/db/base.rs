@@ -33,8 +33,8 @@ pub enum RepositoryError {
     Postgres(#[from] tokio_postgres::Error),
     #[error("{0}")]
     InvalidInput(String),
-    #[error("tenant guard error: {0}")]
-    TenantGuard(String),
+    #[error("tenant RLS config error: {0}")]
+    RlsConfig(String),
 }
 
 pub type DbResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;

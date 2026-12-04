@@ -21,17 +21,6 @@ pub enum SaveUnitMemberError {
     Person(#[from] crate::domain::PersonApiError),
 }
 
-impl From<deadpool_postgres::PoolError> for SaveUnitMemberError {
-    fn from(err: deadpool_postgres::PoolError) -> Self {
-        Self::Repo(RepositoryError::from(err))
-    }
-}
-
-impl From<tokio_postgres::Error> for SaveUnitMemberError {
-    fn from(err: tokio_postgres::Error) -> Self {
-        Self::Repo(RepositoryError::from(err))
-    }
-}
 pub async fn save_unit(
     pool: &Pool,
     unit: &IndependentUnit,
@@ -294,38 +283,38 @@ pub struct SavedMember {
     pub email: String,
 }
 
-/// Adds a household member to the unit's active occupancy, resolving the person
-/// by reference in the same transaction. The legacy contact columns of
-/// `occupancy_members` are filled from the card until they are dropped.
-pub async fn save_unit_member_ref(
-    pool: &Pool,
-    unit_id: &str,
-    person: &crate::models::PersonRef,
-    relationship: &str,
-) -> Result<SavedMember, SaveUnitMemberError> {
-    let mut connection = pool.get().await?;
-    let tx = connection.transaction().await?;
-    // tenant-guard: platform — resolves site_id from units(id), then binds tenant below.
-    super::tx_bind_platform(&tx).await?;
-    let u_num = require_id("unit", unit_id).map_err(RepositoryError::InvalidInput)?;
-    let unit = tx
+async fn fetch_unit_site_for_update(
+    tx: &deadpool_postgres::Transaction<'_>,
+    unit_id: i64,
+) -> Result<Option<i64>, RepositoryError> {
+    let row = tx
         .query_opt(
             "SELECT site_id FROM units WHERE id=$1 AND deleted_at IS NULL AND site_id IS NOT NULL FOR UPDATE",
-            &[&u_num],
+            &[&unit_id],
         )
-        .await?
-        .ok_or_else(|| SaveUnitMemberError::UnitNotFound(unit_id.to_string()))?;
-    let site: i64 = unit.get(0);
-    super::tx_bind_tenant(&tx, site).await?;
-    let occupancy_id: i64 = tx
+        .await?;
+    Ok(row.map(|r| r.get(0)))
+}
+
+async fn fetch_active_occupancy_id(
+    tx: &deadpool_postgres::Transaction<'_>,
+    unit_id: i64,
+) -> Result<Option<i64>, RepositoryError> {
+    let row = tx
         .query_opt(
             "SELECT id FROM unit_occupancies WHERE unit_id=$1 AND is_active AND end_date IS NULL ORDER BY id DESC LIMIT 1",
-            &[&u_num],
+            &[&unit_id],
         )
-        .await?
-        .map(|row| row.get(0))
-        .ok_or(SaveUnitMemberError::NoCurrentOccupant)?;
-    let person_id = super::person_repository::resolve_person_ref(&tx, site, person).await?;
+        .await?;
+    Ok(row.map(|r| r.get(0)))
+}
+
+async fn insert_occupancy_member_from_person(
+    tx: &deadpool_postgres::Transaction<'_>,
+    occupancy_id: i64,
+    person_id: i64,
+    relationship: &str,
+) -> Result<SavedMember, RepositoryError> {
     let card = tx
         .query_one(
             // person-scope: person — person_id is resolved by resolve_person_ref within the unit's site
@@ -341,7 +330,6 @@ pub async fn save_unit_member_ref(
             &[&occupancy_id, &person_id, &full_name, &relationship, &phone, &email],
         )
         .await?;
-    tx.commit().await?;
     Ok(SavedMember {
         member_id: row.get(0),
         person_id,
@@ -349,6 +337,33 @@ pub async fn save_unit_member_ref(
         phone,
         email,
     })
+}
+
+/// Adds a household member to the unit's active occupancy, resolving the person
+/// by reference in the same transaction. The legacy contact columns of
+/// `occupancy_members` are filled from the card until they are dropped.
+pub async fn save_unit_member_ref(
+    pool: &Pool,
+    unit_id: &str,
+    person: &crate::models::PersonRef,
+    relationship: &str,
+) -> Result<SavedMember, SaveUnitMemberError> {
+    let mut connection = pool.get().await.map_err(RepositoryError::from)?;
+    // tenant-guard: platform — resolves site_id from units(id), then binds tenant below.
+    let tx = super::tenant_guard::begin_platform_tx(&mut connection).await?;
+    let u_num = require_id("unit", unit_id).map_err(RepositoryError::InvalidInput)?;
+    let site = fetch_unit_site_for_update(&tx, u_num)
+        .await?
+        .ok_or_else(|| SaveUnitMemberError::UnitNotFound(unit_id.to_string()))?;
+    super::tx_bind_tenant(&tx, site).await?;
+    let occupancy_id = fetch_active_occupancy_id(&tx, u_num)
+        .await?
+        .ok_or(SaveUnitMemberError::NoCurrentOccupant)?;
+    let person_id = super::person_repository::resolve_person_ref(&tx, site, person).await?;
+    let saved =
+        insert_occupancy_member_from_person(&tx, occupancy_id, person_id, relationship).await?;
+    tx.commit().await.map_err(RepositoryError::from)?;
+    Ok(saved)
 }
 
 pub async fn save_remembered_sender_iban(
