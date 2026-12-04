@@ -32,3 +32,18 @@ Feature: Unified payment inflow stream and multi-channel ledger
     And an older overview waits for pending registrations while a newer overview completes
     Then November 2026 remains selected in the dashboard overview
     And the older October response does not replace its paid status or totals
+
+  # Verified by the Flutter network test that keeps a selected period during payment refresh.
+  @SC-09-01-05 @layer:api @edge @role_manager @linked
+  Scenario: A payment refresh preserves a period selection that is still loading
+    Given the manager has selected November 2026 while its overview request is pending
+    When a confirmed payment refreshes the overview
+    Then the payment refresh requests November 2026
+    And the older pending response cannot replace the paid November overview
+
+  # Verified by the Flutter network test that supersedes a request during bank-account loading.
+  @SC-09-01-06 @layer:api @edge @role_manager @linked
+  Scenario: A superseded overview stops starting ancillary requests
+    Given an October overview has started loading ancillary site data
+    When a newer overview for another site completes
+    Then the older request does not start reconciliation or other ancillary requests
