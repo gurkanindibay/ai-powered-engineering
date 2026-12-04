@@ -18,6 +18,14 @@ plan = _load()
 
 
 class SelectionPlanTests(unittest.TestCase):
+    def test_rust_lane_skips_only_flutter_only_pull_requests(self):
+        flutter = ["apps/development-time/SitePulse/flutter/lib/main.dart"]
+        self.assertFalse(plan.run_rust_lane("pull_request", flutter))
+        self.assertTrue(plan.run_rust_lane("pull_request", [*flutter, "README.md"]))
+        self.assertTrue(plan.run_rust_lane("pull_request", ["apps/development-time/SitePulse/backend/src/lib.rs"]))
+        self.assertTrue(plan.run_rust_lane("pull_request", None))
+        self.assertTrue(plan.run_rust_lane("push", flutter))
+
     def test_docs_only_pull_request_skips_browser_lane(self):
         result = plan.selection_plan("pull_request", "refs/pull/1/merge", {"mode": "none", "epics": []})
         self.assertFalse(result["run_e2e"])
@@ -47,6 +55,7 @@ class SelectionPlanTests(unittest.TestCase):
             plan.write_github_output(output, selection)
             values = dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
         self.assertEqual(values["run_e2e"], "true")
+        self.assertEqual(values["run_rust"], "true")
         self.assertEqual(values["marker"], "smoke or core or epic_08")
 
 
