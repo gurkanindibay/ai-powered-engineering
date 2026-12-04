@@ -873,6 +873,7 @@ async fn add_unit_member_returns_404_when_unit_does_not_exist() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-12-05-07
 async fn add_unit_member_rejects_unit_from_another_site() {
     let t = TestDb::create("unit_member_cross_site").await;
     let site_a = t.site_id("begonya-sitesi").await;
@@ -898,11 +899,45 @@ async fn add_unit_member_rejects_unit_from_another_site() {
          VALUES ({foreign_unit}, {foreign_person}, 'OWNER', CURRENT_DATE, TRUE)"
     ))
     .await;
+    let foreign_member = t
+        .scalar_i64(&format!(
+            "INSERT INTO occupancy_members (occupancy_id, person_id, full_name, relationship) \
+             SELECT id, {foreign_person}, 'Site B Member', 'OTHER' FROM unit_occupancies WHERE unit_id = {foreign_unit} RETURNING id"
+        ))
+        .await;
     let members_before = t
         .scalar_i64(&format!(
             "SELECT count(*) FROM occupancy_members m JOIN unit_occupancies o ON o.id = m.occupancy_id WHERE o.unit_id = {foreign_unit}"
         ))
         .await;
+
+    let legacy_add = sitepulse_backend::services::SiteAdminService::new(t.state().await)
+        .add_unit_member(
+            &site_a.to_string(),
+            &foreign_unit.to_string(),
+            "Cross Site Legacy Probe",
+            "+905551112244",
+            "legacy-probe@example.test",
+            "SPOUSE",
+        )
+        .await
+        .expect_err("the legacy service must reject a unit outside the pinned site");
+    assert!(
+        matches!(
+            legacy_add,
+            sitepulse_backend::services::SiteAdminError::NotFound(ref message)
+                if message == sitepulse_backend::services::site_admin_service::UNIT_NOT_FOUND
+        ),
+        "expected a non-disclosing unit-not-found error, got {legacy_add:?}"
+    );
+    assert_eq!(
+        t.scalar_i64(&format!(
+            "SELECT count(*) FROM persons WHERE site_id = {site_b} AND email = 'legacy-probe@example.test'"
+        ))
+        .await,
+        0,
+        "cross-site legacy add must not create a person"
+    );
 
     let app = build_router(t.state().await);
     let token = manager_token(&app, site_a).await;
@@ -932,6 +967,38 @@ async fn add_unit_member_rejects_unit_from_another_site() {
         "cross-site request must not insert into foreign occupancy_members"
     );
 
+    let (status, body) = call(
+        &app,
+        "DELETE",
+        &format!("/api/v1/home-residents/members/{foreign_unit}/{foreign_member}?site_id={site_a}"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, body) = call(
+        &app,
+        "PUT",
+        &format!("/api/v1/home-residents/members/{foreign_unit}/{foreign_member}?site_id={site_a}"),
+        &token,
+        Some(serde_json::json!({
+            "full_name": "Foreign Member Changed",
+            "phone": "",
+            "email": "",
+            "relationship": "OTHER"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(
+        t.scalar_text(&format!(
+            "SELECT full_name FROM occupancy_members WHERE id = {foreign_member}"
+        ))
+        .await,
+        "Site B Member",
+        "site A delete/update requests must not mutate a site B member"
+    );
+
     t.drop_db().await;
 }
 
@@ -958,12 +1025,23 @@ async fn describe_db_error_preserves_postgres_detail_through_repository_error() 
         .await
         .expect_err("nonexistent site_id must fail foreign key check");
     let described = sitepulse_backend::db::describe_db_error(&err);
+    let pg_error = match &err {
+        sitepulse_backend::db::RepositoryError::Postgres(pg) => pg
+            .as_db_error()
+            .expect("the failure must contain a PostgreSQL database error"),
+        other => panic!("expected a PostgreSQL repository error, got {other:?}"),
+    };
+    let detail = pg_error
+        .detail()
+        .expect("foreign key errors include detail");
     assert!(
         !described.contains("db error")
+            && pg_error.constraint() == Some("site_bank_accounts_site_id_fkey")
             && described.contains("site_bank_accounts_site_id_fkey")
-            && described.contains('(')
-            && described.contains("sites"),
-        "expected PostgreSQL constraint name and parenthesized detail referencing sites, got: {described}"
+            && detail.contains("sites")
+            && described.contains(pg_error.message())
+            && described.contains(detail),
+        "expected the PostgreSQL constraint, key, and relation detail to be preserved; detail: {detail}; described: {described}"
     );
 
     let occupancy_err = sitepulse_backend::db::occupancy_repository::OccupancyError::from(err);

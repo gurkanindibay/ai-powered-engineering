@@ -222,7 +222,7 @@ impl HomeResidentInvitationService {
 
         let resident_user = User {
             id: resident_id.clone(),
-            site_id,
+            site_id: site_id.clone(),
             full_name: request.full_name.clone(),
             email: email_norm.clone(),
             phone: request.phone.clone().unwrap_or_else(|| "-".to_string()),
@@ -276,6 +276,7 @@ impl HomeResidentInvitationService {
             }
             crate::db::save_unit_member(
                 pool,
+                &site_id,
                 &unit_id,
                 &member_dto.full_name,
                 &member_dto.relationship,
