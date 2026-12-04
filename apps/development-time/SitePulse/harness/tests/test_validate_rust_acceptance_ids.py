@@ -109,6 +109,46 @@ class RustAcceptanceIdValidation(unittest.TestCase):
         self.assertIn("package-second::second", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
+    def test_text_mode_lists_target_for_ignored_test(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            test_list = Path(temp_dir) / "tests.json"
+            dag = Path(temp_dir) / "dag.json"
+            test_list.write_text(json.dumps({"rust-suites": {"backend": {
+                "kind": "lib",
+                "package-id": "package-backend",
+                "binary-id": "backend",
+                "testcases": {"domain::tests::ignored": {"kind": "test", "ignored": True}},
+            }}}), encoding="utf-8")
+            dag.write_text(json.dumps({"tasks": [{"id": "task-01", "acceptance_tests": [
+                "rust:lib::domain::tests::ignored",
+            ]}]}), encoding="utf-8")
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                from scripts.validate_rust_acceptance_ids import main
+                exit_code = main(["--test-list", str(test_list), "--dag", str(dag)])
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn("ignored in compiled Rust library tests (package-backend::backend)", stdout.getvalue())
+
+    def test_bin_only_inventory_cli_exits_as_input_error(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            test_list = Path(temp_dir) / "tests.json"
+            dag = Path(temp_dir) / "dag.json"
+            test_list.write_text(json.dumps({"rust-suites": {"backend-bin": {
+                "kind": "bin", "testcases": {},
+            }}}), encoding="utf-8")
+            dag.write_text(json.dumps({"tasks": [{"id": "task-01", "acceptance_tests": [
+                "rust:lib::domain::tests::current",
+            ]}]}), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                from scripts.validate_rust_acceptance_ids import main
+                exit_code = main(["--test-list", str(test_list), "--dag", str(dag), "--json"])
+
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("error: test list contains no library suites", stderr.getvalue())
+
     def test_rejects_missing_nextest_suite_inventory(self):
         with self.assertRaisesRegex(ValueError, "rust-suites"):
             compiled_test_names({})
