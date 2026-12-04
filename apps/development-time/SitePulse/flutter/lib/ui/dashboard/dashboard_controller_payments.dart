@@ -1,5 +1,5 @@
 part of 'dashboard_controller.dart';
-
+typedef _PaymentMutationRefreshController = DashboardController;
 /// Matching criteria, treasury payment stream, debt aging analytics and receipts.
 extension DashboardControllerPayments on DashboardController {
   Future<void> fetchUnitMatchingCriteria([String? unitId]) async {
@@ -314,15 +314,6 @@ extension DashboardControllerPayments on DashboardController {
     _isDebtAgingLoading = false;
     notify();
     return _debtAgingReport!;
-  }
-
-  Future<void> _refreshAfterPaymentMutation(String siteId) async {
-    await fetchPaymentStream(siteId: siteId);
-    await fetchDebtAgingReport(siteId: siteId);
-    await fetchSiteManagerOverview(
-      siteId: siteId,
-      period: _selectedDuesMonth.isNotEmpty ? _selectedDuesMonth : null,
-    );
   }
 
   Future<PaymentReceiptDto?> recordManualPayment({

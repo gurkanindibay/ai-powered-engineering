@@ -28,6 +28,7 @@ part 'dashboard_controller_auth.dart';
 part 'dashboard_controller_residents.dart';
 part 'dashboard_controller_reconciliation.dart';
 part 'dashboard_controller_payments.dart';
+part 'payment_mutation_refresh.dart';
 part 'dashboard_controller_capital.dart';
 
 class DashboardController extends ChangeNotifier {
