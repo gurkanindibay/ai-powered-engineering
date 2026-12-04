@@ -2,25 +2,18 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 
 use crate::models::{
-    AllocationBreakdownItem, AuthProvider, DebtAgingBracket, DebtAgingReport, DebtStatus,
-    DebtorType, DuesLiability, ExpenseType, InterLedgerTransferRequest,
-    InterLedgerTransferResponse, OccupancyHistoryItem, PaymentChannel, PaymentEntry,
-    PaymentMatchStatus, PaymentReceipt, PaymentStreamFilter, PaymentStreamResponse,
-    RecordManualPaymentRequest, ReversePaymentRequest, ReversePaymentResponse, Role,
-    SettlementStatus, TransferOwnershipRequest, TransferOwnershipResponse, User,
-    LEDGER_KIND_COLLECTION, LEDGER_KIND_REVERSAL,
+    AllocationBreakdownItem, AuthProvider, DebtAgingReport, DebtStatus, DebtorType, DuesLiability,
+    ExpenseType, InterLedgerTransferRequest, InterLedgerTransferResponse, OccupancyHistoryItem,
+    PaymentChannel, PaymentEntry, PaymentMatchStatus, PaymentReceipt, PaymentStreamFilter,
+    PaymentStreamResponse, RecordManualPaymentRequest, ReversePaymentRequest,
+    ReversePaymentResponse, Role, SettlementStatus, TransferOwnershipRequest,
+    TransferOwnershipResponse, User, LEDGER_KIND_COLLECTION, LEDGER_KIND_REVERSAL,
 };
 use crate::services::dues_ledger;
+use crate::services::dues_store::DuesStore;
 use crate::state::AppState;
 
-/// A ledger read that could not be served from PostgreSQL. It is surfaced
-/// (503) rather than replaced by an empty or cached result, which would read as
-/// "no money received" or "no debt".
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum LedgerReadError {
-    #[error("ledger unavailable: {0}")]
-    Unavailable(String),
-}
+pub use crate::services::dues_store::LedgerReadError;
 
 /// Typed service errors for payment ingestion, transfers, receipts, and ownership transfer.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -313,120 +306,9 @@ impl PaymentTrackingService {
         site_id: &str,
         now: chrono::DateTime<Utc>,
     ) -> Result<DebtAgingReport, LedgerReadError> {
-        // The report day is the site's local day, not the UTC day.
-        let today = {
-            let inner = self.state.inner.read().await;
-            crate::services::finance_common::site_today_at(&inner, site_id, now)
-        };
-        if let Some(p) = self.state.db_pool() {
-            return crate::db::dues_repository::fetch_debt_aging_report_from_db(p, site_id, today)
-                .await
-                .map_err(|e| LedgerReadError::Unavailable(format!("debt aging report: {}", e)));
-        }
-        let inner = self.state.inner.read().await;
-
-        let mut brackets_map: std::collections::HashMap<(String, DebtorType), DebtAgingBracket> =
-            std::collections::HashMap::new();
-        let calc = crate::services::DuesCalculationService::new();
-
-        for stored in &inner.dues {
-            if stored.status == DebtStatus::Paid {
-                continue;
-            }
-            // Figures as of today: penalty accrued to date, amounts still unpaid.
-            let due = calc.calculate_delay_penalty(stored.clone(), today);
-            let due = &due;
-
-            // Locate unit
-            let unit = match inner.units.iter().find(|u| u.id == due.unit_id) {
-                Some(u) => u,
-                None => continue,
-            };
-
-            if unit.site_id != site_id && site_id != "all" {
-                continue;
-            }
-
-            // The debtor is the liability's own (SPEC-005 R5), not the unit's current occupant.
-            let debtor_type = due.debtor_type;
-
-            let tenant_id = unit
-                .tenant_user_id
-                .as_ref()
-                .filter(|_| debtor_type == DebtorType::Tenant);
-            let resident_name = if let Some(tid) = tenant_id {
-                inner
-                    .users
-                    .iter()
-                    .find(|u| &u.id == tid)
-                    .map(|u| u.full_name.clone())
-                    .unwrap_or_else(|| "Kiracı".to_string())
-            } else if let Some(ref oid) = unit.owner_user_id {
-                inner
-                    .users
-                    .iter()
-                    .find(|u| &u.id == oid)
-                    .map(|u| u.full_name.clone())
-                    .unwrap_or_else(|| "Kat Maliki".to_string())
-            } else {
-                "Daire Sakini".to_string()
-            };
-
-            let unit_label = inner.unit_label(&unit.block_id, unit.unit_number);
-            let key = (unit.id.clone(), debtor_type);
-
-            let bracket = brackets_map.entry(key).or_insert_with(|| DebtAgingBracket {
-                unit_id: unit.id.clone(),
-                unit_label,
-                resident_name,
-                debtor_type,
-                current_due: Decimal::ZERO,
-                overdue_1_30_days: Decimal::ZERO,
-                overdue_31_60_days: Decimal::ZERO,
-                overdue_60_plus_days: Decimal::ZERO,
-                accrued_delay_penalty: Decimal::ZERO,
-                total_outstanding: Decimal::ZERO,
-            });
-
-            let principal_remaining = dues_ledger::outstanding_principal(due);
-            let penalty = dues_ledger::outstanding_penalty(due);
-            bracket.accrued_delay_penalty += penalty;
-
-            let days_overdue = (today - due.fee_due_date()).num_days();
-
-            if days_overdue <= 0 {
-                bracket.current_due += principal_remaining;
-            } else if days_overdue <= 30 {
-                bracket.overdue_1_30_days += principal_remaining;
-            } else if days_overdue <= 60 {
-                bracket.overdue_31_60_days += principal_remaining;
-            } else {
-                bracket.overdue_60_plus_days += principal_remaining;
-            }
-
-            bracket.total_outstanding += principal_remaining + penalty;
-        }
-
-        let mut brackets: Vec<DebtAgingBracket> = brackets_map.into_values().collect();
-        brackets.sort_by_key(|b| std::cmp::Reverse(b.total_outstanding));
-
-        let total_current: Decimal = brackets.iter().map(|b| b.current_due).sum();
-        let total_1_30_days: Decimal = brackets.iter().map(|b| b.overdue_1_30_days).sum();
-        let total_31_60_days: Decimal = brackets.iter().map(|b| b.overdue_31_60_days).sum();
-        let total_60_plus_days: Decimal = brackets.iter().map(|b| b.overdue_60_plus_days).sum();
-        let total_penalty: Decimal = brackets.iter().map(|b| b.accrued_delay_penalty).sum();
-        let grand_total: Decimal = brackets.iter().map(|b| b.total_outstanding).sum();
-
-        Ok(DebtAgingReport {
-            as_of_date: today,
-            total_current,
-            total_1_30_days,
-            total_31_60_days,
-            total_60_plus_days,
-            total_penalty,
-            grand_total,
-            brackets,
-        })
+        crate::services::dues_store::dues_store(&self.state)
+            .debt_aging_report_at(site_id, now)
+            .await
     }
 
     /// Backdating window for manual payments, in days

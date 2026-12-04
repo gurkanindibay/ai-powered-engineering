@@ -38,6 +38,7 @@ pub mod bank_matching_service;
 pub mod budget_compliance_service;
 pub mod collections_service;
 pub mod correction_service;
+pub mod dues_store;
 pub mod dunning_service;
 pub mod finance_common;
 pub mod finance_store;
