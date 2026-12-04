@@ -193,7 +193,9 @@ def evaluate(repo: Path, entry: WorktreeEntry, grace_seconds: float, now: float)
                         "recently active", {"idle_seconds": round(idle)})
 
     if not is_clean(path):
-        return Decision(entry.path, branch, "kept", "uncommitted or untracked changes")
+        states = pr_states(repo, branch) if branch else []
+        return Decision(entry.path, branch, "kept", "uncommitted or untracked changes",
+                        {"pr_states": states, "orphaned_wip": "OPEN" not in states})
 
     if not branch:
         return Decision(entry.path, branch, "kept", "detached HEAD (no PR to prove the work is finished)")

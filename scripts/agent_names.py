@@ -157,11 +157,14 @@ def alive(entry: dict, now: datetime) -> bool:
 
 def reserve(path: Path, harness: str, session: str, model: str, issue: int | None = None,
             taken_elsewhere: set[str] | None = None, roster: dict | None = None,
-            now: datetime | None = None) -> dict:
+            now: datetime | None = None, worktree: str | None = None,
+            branch: str | None = None) -> dict:
     """Return this agent's reservation, creating it on first use.
 
     `taken_elsewhere` holds names seen on GitHub that other sessions use (agents
-    on other machines do not share the local file).
+    on other machines do not share the local file). When `issue`, `worktree`,
+    or `branch` are supplied, binds that issue to its local workspace so orphan
+    checks can trace un-merged work back to a session.
     """
     roster = roster or load_roster()
     require_family(roster, model)
@@ -181,13 +184,33 @@ def reserve(path: Path, harness: str, session: str, model: str, issue: int | Non
             for other in own:
                 if other is not mine and issue in other["issues"]:
                     other["issues"].remove(issue)
+                    if isinstance(other.get("bindings"), dict):
+                        other["bindings"].pop(str(issue), None)
                     if not other["issues"]:
                         entries.remove(other)
             if issue not in mine["issues"]:
                 mine["issues"].append(issue)
+            if worktree or branch:
+                bindings = mine.setdefault("bindings", {})
+                bindings[str(issue)] = {
+                    k: v for k, v in (("worktree", worktree), ("branch", branch)) if v
+                }
         mine["updated_at"] = now.isoformat(timespec="seconds")
         write_state(path, entries)
     return dict(mine)
+
+
+def active_issues_for_session(path: Path, harness: str, session: str,
+                              now: datetime | None = None) -> list[int]:
+    """Return active reserved issue numbers owned by (harness, session)."""
+    now = now or now_utc()
+    issues: list[int] = []
+    for entry in read_state(path):
+        if alive(entry, now) and (entry["harness"], entry["session"]) == (harness, session):
+            for num in entry.get("issues", ()):
+                if num not in issues:
+                    issues.append(int(num))
+    return issues
 
 
 def release(path: Path, harness: str | None = None, session: str | None = None,
@@ -203,6 +226,10 @@ def release(path: Path, harness: str | None = None, session: str | None = None,
                 match = issue in entry["issues"]
                 if match:
                     entry["issues"].remove(issue)
+                    if isinstance(entry.get("bindings"), dict):
+                        entry["bindings"].pop(str(issue), None)
+                        if not entry["bindings"]:
+                            entry.pop("bindings", None)
                     match = not entry["issues"]
             if match:
                 freed.append(entry["name"])
@@ -251,8 +278,18 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None) -> in
         path = default_state_path(env)
         if args.action == "list":
             entries = [e for e in read_state(path) if alive(e, now_utc())]
-            lines = [f"{e['name']:<22} {e['model']:<22} {e['harness']}/{e['session']}  "
-                     f"{' '.join(f'#{i}' for i in e['issues']) or '-'}" for e in entries]
+            lines = []
+            for e in entries:
+                bindings = e.get("bindings") or {}
+                issue_strs = []
+                for i in e["issues"]:
+                    b = bindings.get(str(i)) or {}
+                    suffix = f" ({b['branch']})" if b.get("branch") else ""
+                    issue_strs.append(f"#{i}{suffix}")
+                lines.append(
+                    f"{e['name']:<22} {e['model']:<22} {e['harness']}/{e['session']}  "
+                    f"{' '.join(issue_strs) or '-'}"
+                )
             print(json.dumps(entries, ensure_ascii=False) if args.json else
                   "\n".join(lines) or "no agent names reserved")
             return 0

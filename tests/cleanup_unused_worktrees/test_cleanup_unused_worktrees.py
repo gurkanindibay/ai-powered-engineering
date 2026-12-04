@@ -101,7 +101,11 @@ class CleanupTest(unittest.TestCase):
     def test_untracked_file_keeps_the_worktree(self) -> None:
         path = self.add_worktree("dirty")
         (path / "notes.txt").write_text("unsaved")
-        self.assertEqual(self.decide(path).reason, "uncommitted or untracked changes")
+        decision = self.decide(path)
+        self.assertEqual(decision.reason, "uncommitted or untracked changes")
+        self.assertTrue(decision.details["orphaned_wip"])
+        self.states = ["OPEN"]
+        self.assertFalse(self.decide(path).details["orphaned_wip"])
 
     def test_undelivered_commit_is_kept(self) -> None:
         path = self.add_worktree("wip", commit=True, push=True)

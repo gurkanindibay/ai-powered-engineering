@@ -47,6 +47,9 @@ import subprocess
 import sys
 from typing import Any, Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import claim_guards  # noqa: E402
+
 MAX_FILE_BYTES = 50_000
 MAX_OUTPUT_CHARS = 30_000
 MAX_SCREENSHOT_SCALE = 0.5
@@ -101,6 +104,21 @@ def check_bash(command: str, cwd: str, max_file_bytes: int) -> Optional[str]:
         filters = {"-name", "-iname", "-path", "-ipath", "-regex", "-maxdepth", "-newer", "-mmin", "-mtime", "-size"}
         if not filters.intersection(args):
             return "Unfiltered `find` lists every file. Add `-maxdepth N` or `-name PATTERN`, or pipe through `| head -50`."
+    if program in ("python", "python3", "py"):
+        for idx, arg in enumerate(args):
+            if Path(arg).name == "issue_claim.py":
+                sub_args = args[idx + 1:]
+                sub = next((part for part in sub_args if not part.startswith("-")), "")
+                if sub == "release" and not {"--discard-wip", "--handoff"}.intersection(sub_args):
+                    info = claim_guards.worktree_root_and_branch(Path(cwd))
+                    if info is not None:
+                        wt_root, branch = info
+                        dirty = claim_guards.worktree_dirty(Path(wt_root))
+                        unpushed = claim_guards.unpushed_commit_count(Path(wt_root), branch)
+                        if dirty or unpushed > 0:
+                            return ("Do not release an issue claim while dirty or unpushed work remains in "
+                                    f"{wt_root} (dirty={len(dirty)}, unpushed={unpushed}). Commit, push, and "
+                                    "open a draft PR (`gh pr create --draft`), or pass `--discard-wip`/`--handoff`.")
     return None
 
 
@@ -307,6 +325,34 @@ def evaluate(event: dict, max_file_bytes: int = MAX_FILE_BYTES, max_output_chars
             return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": (
                 f"[token_guard] That command returned ~{size:,} characters, which is now re-sent on every later step. "
                 "Next time filter it (`| tail -40`, `| grep -E 'FAIL|error' | head -30`, `--summary`/`--json` modes).")}}
+    elif hook == "PreCompact":
+        info = claim_guards.worktree_root_and_branch(Path(cwd))
+        if info is not None:
+            wt_root, branch = info
+            dirty = claim_guards.worktree_dirty(Path(wt_root))
+            unpushed = claim_guards.unpushed_commit_count(Path(wt_root), branch)
+            if dirty or unpushed > 0:
+                return {"hookSpecificOutput": {"hookEventName": "PreCompact", "additionalContext": (
+                    f"[token_guard] Preserving dirty WIP across compaction: worktree={wt_root}, "
+                    f"branch={branch or 'detached'}, dirty={len(dirty)}, unpushed={unpushed}. "
+                    "Carry this state forward, and commit/push into a Draft PR or run `handover.py capture` before exiting.")}}
+    elif hook == "Stop" and not event.get("stop_hook_active") and os.environ.get("TOKEN_GUARD_STOP", "").lower() not in {"off", "0", "false"}:
+        info = claim_guards.worktree_root_and_branch(Path(cwd))
+        if info is not None:
+            wt_root, branch = info
+            on_task_branch = bool(branch and branch not in claim_guards.DEFAULT_BRANCHES)
+            if claim_guards.is_linked_worktree(Path(wt_root)) or on_task_branch:
+                dirty = claim_guards.worktree_dirty(Path(wt_root))
+                unpushed = claim_guards.unpushed_commit_count(Path(wt_root), branch)
+                if dirty or unpushed > 0:
+                    return {
+                        "decision": "block",
+                        "reason": (
+                            f"[token_guard] Cannot stop cleanly with unfinished WIP in {wt_root} "
+                            f"(branch={branch or 'detached'}, dirty={len(dirty)}, unpushed={unpushed}). "
+                            "Commit, push, and open/update a Draft PR (`gh pr create --draft`), or run `handover.py capture`."
+                        ),
+                    }
     return {}
 
 

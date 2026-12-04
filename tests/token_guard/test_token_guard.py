@@ -152,5 +152,55 @@ class CheckpointGateTests(unittest.TestCase):
         self.assertTrue(denied(denied_call))
 
 
+class LifecycleGuardTests(unittest.TestCase):
+    """Tests for release protection, PreCompact/Stop hooks, and settings wiring."""
+
+    def setUp(self):
+        import shutil
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(self.origin)], check=True)
+        self.repo = self.tmp / "repo"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.repo)], check=True, capture_output=True)
+        self._git(self.repo, "checkout", "-q", "-B", "master")
+        self._git(self.repo, "commit", "-q", "--allow-empty", "-m", "base")
+        self._git(self.repo, "push", "-q", "-u", "origin", "master")
+        self.wt = self.tmp / "wt-feature"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/task-999", str(self.wt), "origin/master")
+
+    def _git(self, cwd: Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+
+    def test_release_command_is_denied_in_dirty_worktree_unless_discard_or_handoff(self):
+        (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
+        self.assertTrue(denied(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1"}, str(self.wt))))
+        self.assertEqual(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1 --discard-wip"}, str(self.wt)), {})
+        self.assertEqual(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1 --handoff"}, str(self.wt)), {})
+
+    def test_precompact_and_stop_hooks_guard_unfinished_worktree(self):
+        (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
+        pc = token_guard.evaluate({"hook_event_name": "PreCompact", "cwd": str(self.wt)})
+        self.assertIn("Preserving dirty WIP", pc["hookSpecificOutput"]["additionalContext"])
+
+        stop_blocked = token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": False})
+        self.assertEqual(stop_blocked["decision"], "block")
+        self.assertIn("feat/task-999", stop_blocked["reason"])
+
+        # Loop guard: stop_hook_active=True must never deadlock
+        self.assertEqual(token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": True}), {})
+
+    def test_claude_settings_wires_edit_tools_precompact_and_stop(self):
+        settings = json.loads((Path(__file__).resolve().parents[2] / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        pre_matcher = settings["hooks"]["PreToolUse"][0]["matcher"]
+        for tool in ("Edit", "Write", "MultiEdit"):
+            self.assertIn(tool, pre_matcher)
+        self.assertIn("PreCompact", settings["hooks"])
+        self.assertIn("Stop", settings["hooks"])
+
+
 if __name__ == "__main__":
     unittest.main()
