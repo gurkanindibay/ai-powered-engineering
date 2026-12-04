@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sitepulse/domain/models/auth_models.dart';
-import 'package:sitepulse/domain/services/api_client.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/security_center_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 

@@ -2,8 +2,8 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/services/person_directory_api.dart';
-import 'package:sitepulse/domain/services/person_import_xlsx.dart';
+import 'package:sitepulse_data/data/services/person_directory_api.dart';
+import 'package:sitepulse/person_import_xlsx.dart';
 
 void main() {
   // covers: SC-12-09-01

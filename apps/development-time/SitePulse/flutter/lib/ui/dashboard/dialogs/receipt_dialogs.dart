@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
-import '../../design_system/sp_semantics.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
 
 void showReceiptsDialog(BuildContext context, DashboardController controller) {

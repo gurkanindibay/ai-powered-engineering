@@ -1,6 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/money.dart';
+import 'package:sitepulse_domain/domain/models/money.dart';
 
 void main() {
   String fmt(String v) => Money.fromString(v).toTurkishString();

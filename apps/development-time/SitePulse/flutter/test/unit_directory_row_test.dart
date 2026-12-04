@@ -1,7 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/residents/unit_directory_row.dart';
 
 void main() {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/models/person_ref.dart';
-import '../../domain/repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import '../../testing/test_id.dart';
 import 'sp_person_card.dart';
 import 'sp_person_picker.dart';

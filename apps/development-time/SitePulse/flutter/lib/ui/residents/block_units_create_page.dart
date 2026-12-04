@@ -6,12 +6,12 @@ import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../dashboard/dashboard_controller.dart';
-import '../design_system/sp_feedback.dart';
-import '../design_system/sp_guidance_card.dart';
-import '../design_system/sp_money_field.dart';
-import '../design_system/sp_tone.dart';
-import '../theme/app_theme.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 /// Opens the manager's block & units form and reports whether a structure was
 /// created, so the calling screen can show the confirmation toast.

@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sitepulse/data/datasources/sitepulse_api_client.dart';
-import 'package:sitepulse/data/register_repositories.dart';
-import 'package:sitepulse/data/repositories/api_auth_security_repository.dart';
-import 'package:sitepulse/data/repositories/api_payments_phase2_repository.dart';
-import 'package:sitepulse/data/repositories/api_person_repository.dart';
-import 'package:sitepulse/domain/repositories/repository_registry.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse/register_data_repositories.dart';
+import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/auth/account_link_screen.dart';
 import 'package:sitepulse/ui/payments/card_payment_panel.dart';
 

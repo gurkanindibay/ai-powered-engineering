@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../design_system/sp_tone.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
 
 /// Shared directory layout with a scrollable header, lazy rows and local paging.

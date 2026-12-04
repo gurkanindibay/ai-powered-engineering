@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sitepulse/domain/models/person_ref.dart';
-import 'package:sitepulse/domain/services/api_client.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 
 void main() {

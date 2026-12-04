@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
 
 void showAddSiteDialog(BuildContext context, DashboardController controller) {

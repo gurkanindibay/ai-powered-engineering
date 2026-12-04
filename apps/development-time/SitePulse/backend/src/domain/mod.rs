@@ -9,8 +9,6 @@ pub mod accrual_schedule;
 pub mod apportionment;
 pub mod billing_period;
 pub mod clock;
-pub mod dues_calculation;
-pub mod dues_ledger;
 pub mod email;
 pub mod finance_error;
 pub mod fingerprint;
@@ -23,7 +21,6 @@ pub mod text;
 pub mod virtual_iban;
 
 pub use apportionment::{apportion, ApportionmentError};
-pub use dues_calculation::DuesCalculationService;
 pub use email::{EmailError, NormalizedEmail};
 pub use finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
 pub use iban::{IbanError, TrIban};

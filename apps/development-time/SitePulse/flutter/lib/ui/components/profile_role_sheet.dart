@@ -3,15 +3,15 @@ import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_strings.dart';
-import '../../domain/models/auth_models.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
 import 'app_fullscreen_page.dart';
 import 'change_password_form.dart';
 import 'security_center_page.dart';
 
-import '../design_system/brand_marks.dart';
-import '../design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/brand_marks.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 class ProfileRoleSheet extends StatefulWidget {
   final DashboardController controller;

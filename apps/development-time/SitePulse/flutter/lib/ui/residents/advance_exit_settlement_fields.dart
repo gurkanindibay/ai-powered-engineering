@@ -1,8 +1,8 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
-import '../design_system/money_formatter.dart';
-import '../design_system/sp_money_field.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import '../../testing/test_id.dart';
 
 enum AdvanceExitSettlementChoice { keep, payout, transfer }

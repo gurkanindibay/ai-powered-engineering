@@ -1,21 +1,21 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import '../components/sp_dialog_pages.dart';
 
-import '../design_system/sp_typography.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:intl/intl.dart';
 
-import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/repositories/payments_phase2_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
-import '../design_system/money_formatter.dart';
-import '../design_system/sp_feedback.dart';
-import '../design_system/sp_money_field.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// İşletme projesi (KMK 35/37 as amended by Law 7579): the manager drafts the
 /// yearly budget, issues it as an interim project (capped by the revaluation

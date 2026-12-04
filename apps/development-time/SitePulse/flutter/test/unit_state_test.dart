@@ -1,7 +1,7 @@
 // EPIC-08 §3.3: the screens offer only the commands legal for a unit's state.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/dues_models.dart';
-import 'package:sitepulse/domain/models/unit_state.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/unit_state.dart';
 
 void main() {
   group('allowedOccupancyCommands', () {

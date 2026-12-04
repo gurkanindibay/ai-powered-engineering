@@ -1,18 +1,18 @@
-import '../design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../../testing/test_id.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
 import '../dashboard/dashboard_controller.dart';
-import '../theme/app_theme.dart';
-import '../design_system/sp_semantics.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'capital_projects_view.dart';
 import 'payment_tracking_page.dart';
 
-import '../design_system/money_formatter.dart';
-import '../design_system/sp_metric.dart';
-import '../design_system/sp_tone.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'dues/dues_accrual_dialog.dart';
 import 'dues/dues_flats_section.dart';
 import 'dues/dues_period_matrix.dart';

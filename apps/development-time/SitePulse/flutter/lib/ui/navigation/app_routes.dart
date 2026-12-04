@@ -1,4 +1,4 @@
-import '../../domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import '../dashboard/dashboard_controller.dart';
 
 /// One URL per role and tab, so browser back, reload and bookmarks work on web.

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
-import 'data/register_repositories.dart';
+import 'package:sitepulse/register_data_repositories.dart';
 import 'ui/dashboard/dashboard_controller.dart';
 import 'ui/navigation/app_router.dart';
-import 'ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'testing/test_id.dart';
 
 void main() {

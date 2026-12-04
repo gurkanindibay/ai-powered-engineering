@@ -5,10 +5,10 @@ import 'dart:math' as math;
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
-import 'package:sitepulse/ui/design_system/sp_typography.dart';
-import 'package:sitepulse/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 Decimal d(String v) => Decimal.parse(v);
 

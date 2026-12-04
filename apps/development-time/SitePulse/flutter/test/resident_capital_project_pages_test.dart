@@ -1,7 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/components/hero_balance_card.dart';
 import 'package:sitepulse/ui/components/resident_capital_project_pages.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';

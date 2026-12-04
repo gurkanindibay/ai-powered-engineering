@@ -435,8 +435,9 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
         sign_in_manager(page, login_page, fixture)
         ResidentsTab(page).open()
 
-        # Search for an absent unit label
-        fill(page, "resident_search_field", "Z-999-ABSENT")
+        # Search for an absent unit label. Keep this query alphabetic: numeric
+        # substrings intentionally match phone numbers in the directory search.
+        fill(page, "resident_search_field", "ZZZ-ABSENT-SEARCH")
 
         # Directory reports zero matches. Waiting for `units_filtered_empty_state` to be
         # "visible" burned the whole timeout (its semantics node has no box) and reading the

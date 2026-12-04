@@ -1,19 +1,19 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
-import '../../../domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
-import '../../design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../design_system/sp_filter_chip.dart';
-import '../../design_system/sp_guidance_card.dart';
-import '../../design_system/sp_status_badge.dart';
-import '../../design_system/sp_tonal_button.dart';
-import '../../design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../residents/owners_residents_module_page.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../app_fullscreen_page.dart';
 import '../payment_tracking_page.dart';
 import 'dues_accrual_dialog.dart';

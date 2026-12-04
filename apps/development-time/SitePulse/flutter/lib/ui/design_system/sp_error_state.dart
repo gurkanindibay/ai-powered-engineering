@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import '../../l10n/app_strings.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Standard full-content or card error state with diagnostic details and retry action.
 class SpErrorState extends StatelessWidget {

@@ -1,0 +1,16 @@
+[package]
+name = "sitepulse-domain"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+hex = "0.4"
+hmac = "0.13"
+regex = "1.10"
+rust_decimal = { version = "1.35", features = ["serde-str", "maths"] }
+serde = { version = "1.0", features = ["derive"] }
+sha2 = "0.11"
+thiserror = "2"

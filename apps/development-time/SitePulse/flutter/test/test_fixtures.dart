@@ -1,6 +1,6 @@
 import 'package:decimal/decimal.dart';
-import 'package:sitepulse/domain/models/auth_models.dart';
-import 'package:sitepulse/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 
 class TestFixtures {

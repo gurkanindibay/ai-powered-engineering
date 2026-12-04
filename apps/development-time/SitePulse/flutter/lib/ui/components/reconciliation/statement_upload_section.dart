@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../domain/services/bank_file_picker.dart';
+import 'package:sitepulse/bank_file_picker.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Loads a bank statement from a file or from pasted text.
 class StatementUploadSection extends StatefulWidget {

@@ -1,11 +1,11 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
-import '../../domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../dashboard/dashboard_controller.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
-import '../design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'reconciliation/reconciliation_account_section.dart';
 import 'reconciliation/reconciliation_approval_flows.dart';
 import 'reconciliation/reconciliation_queue_item_card.dart';

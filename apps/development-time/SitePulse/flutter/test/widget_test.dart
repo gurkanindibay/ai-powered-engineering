@@ -3,7 +3,7 @@ library;
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse/main.dart';
 import 'package:sitepulse/ui/components/payment_checkout_dialog.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';

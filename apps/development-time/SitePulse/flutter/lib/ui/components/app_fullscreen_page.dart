@@ -1,7 +1,7 @@
 import '../../testing/test_id.dart';
 import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Papara-Style Full-Screen Page Component for SitePulse.
 ///

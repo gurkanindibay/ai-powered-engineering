@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';
-import '../design_system/sp_guidance_card.dart';
-import '../design_system/sp_tone.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Minimum length of a new password; mirrors the server's `MIN_PASSWORD_LENGTH`.
 const int kMinPasswordLength = 10;

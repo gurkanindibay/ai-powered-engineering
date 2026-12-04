@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
-import '../../../domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
-import '../../design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../design_system/sp_feedback.dart';
-import '../../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../manual_unit_assignment_page.dart';
 
 /// Bank transfers not yet matched to a unit, with manual assignment.

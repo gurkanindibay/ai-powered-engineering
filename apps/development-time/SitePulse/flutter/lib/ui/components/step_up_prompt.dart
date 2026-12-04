@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/repositories/auth_security_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
-import '../design_system/sp_guidance_card.dart';
-import '../design_system/sp_tone.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';
 
 /// Asks the signed-in user to re-enter their password before a sensitive action

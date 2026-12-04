@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/errors/app_exception.dart';
-import '../../domain/repositories/person_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
-import '../../domain/validation/person_validators.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../../testing/test_id.dart';
 import '../components/sp_dialog_pages.dart';
-import '../design_system/sp_feedback.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Edits how the site reaches a person (person module F7). Pops with the saved
 /// preferences, or `null` when cancelled.

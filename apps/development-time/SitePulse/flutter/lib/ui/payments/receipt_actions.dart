@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../components/sp_dialog_pages.dart';
 
-import '../design_system/sp_typography.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 
-import '../../domain/repositories/payments_phase2_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
-import '../../domain/services/platform_env.dart';
-import '../design_system/sp_feedback.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/platform_env.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
 
 /// Downloads a receipt as PDF (the backend renders it with its verification QR code).

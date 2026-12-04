@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
-import '../design_system/sp_clipboard.dart';
+import 'package:sitepulse/ui/design_system/sp_clipboard.dart';
 class VirtualIbanCard extends StatelessWidget {
   final String iban;
   final String unitDesc;

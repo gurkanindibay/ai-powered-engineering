@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sitepulse/ui/design_system/sp_semantics.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 
 void main() {
   testWidgets('buttonSemantics announces a tappable card as one expandable button',

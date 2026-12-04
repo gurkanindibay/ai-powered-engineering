@@ -3,10 +3,10 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:sitepulse/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse/ui/payments/seller_pays_override_queue.dart';
 import 'package:sitepulse/ui/residents/sale_clearance_panel.dart';
-import 'package:sitepulse/ui/theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 Decimal d(String s) => Decimal.parse(s);
 

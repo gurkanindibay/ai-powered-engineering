@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sitepulse/domain/services/api_client.dart';
-import 'package:sitepulse/domain/services/person_directory_repository.dart';
+import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse_data/data/services/person_directory_repository.dart';
 
 /// Request contract of the picker search: the repository sends the query
 /// parameters the backend `PersonSearchParams` declares, with numeric paging
