@@ -107,6 +107,9 @@ def build_report(artifact_dir: Path | None, rtm_path: Path, commit: str,
         raw_status = task.get("status")
         status = raw_status if isinstance(raw_status, str) and raw_status in TASK_STATUSES else "UNVERIFIED"
         evidence = _clean_evidence(_load_json(evidence_dir / f"{task_id}.json"), task_id, safe_commit)
+        current_passing_evidence = bool(
+            evidence and evidence["passed"] and evidence["current_commit"] and not evidence["dirty"]
+        )
         requirements = rtm.get(task_id)
         report["tasks"].append({
             "id": task_id,
@@ -115,6 +118,10 @@ def build_report(artifact_dir: Path | None, rtm_path: Path, commit: str,
             "attempts": task.get("attempts", 0) if type(task.get("attempts", 0)) is int and task.get("attempts", 0) >= 0 else 0,
             "requirement_id": requirements["requirement_id"] if requirements else "",
             "requirement_status": requirements["status"] if requirements else "NOT_MAPPED",
+            "requirement_status_reproven": bool(
+                requirements and requirements["status"] == "VERIFIED" and current_passing_evidence
+            ),
+            "current_passing_evidence": current_passing_evidence,
             "evidence": evidence,
         })
     return report
@@ -123,11 +130,12 @@ def build_report(artifact_dir: Path | None, rtm_path: Path, commit: str,
 def render_html(report: dict[str, Any]) -> str:
     tasks = report.get("tasks", [])
     completed = sum(task["status"] == "COMPLETED" for task in tasks)
+    current_passing = sum(task.get("current_passing_evidence", False) for task in tasks)
+    missing_current_evidence = sum(not task.get("current_passing_evidence", False) for task in tasks)
     failed = sum(task["status"] == "FAILED" or
                  (task.get("evidence") is not None and not task["evidence"]["passed"])
                  for task in tasks)
     blocked = sum(task["status"] == "BLOCKED" for task in tasks)
-    recorded = sum(task.get("evidence") is not None for task in tasks)
     total = len(tasks)
     run_id = report.get("run_id", "")
     run_link = f'<a href="https://github.com/gurkanindibay/ai-powered-engineering/actions/runs/{run_id}">{run_id}</a>' if run_id else "unavailable"
@@ -136,8 +144,9 @@ def render_html(report: dict[str, Any]) -> str:
     elif not tasks:
         message = "The task evidence artifact did not contain a valid task DAG."
     else:
-        message = ("Task status is from the harness DAG. RTM status is the committed label, not revalidated by this page; "
-                   "compare it with the evidence commit and test results. Task completion alone does not mark a requirement VERIFIED.")
+        message = ("DAG completion records workflow state. Current passing evidence requires a passing, clean record "
+                   "for this commit. A declared RTM VERIFIED status is marked not re-proven when that evidence is missing, "
+                   "stale, dirty, or failed.")
     rows = []
     for task in tasks:
         evidence = task.get("evidence")
@@ -169,14 +178,19 @@ def render_html(report: dict[str, Any]) -> str:
             if tests:
                 details.append(f"<h4>Acceptance tests</h4><ul>{tests}</ul>")
         requirement = html.escape(task["requirement_id"] or "—")
+        requirement_status = html.escape(task["requirement_status"])
+        if requirement_status == "VERIFIED" and not task.get("requirement_status_reproven", False):
+            requirement_status += " · NOT RE-PROVEN"
         rows.append(
             f'<tr><td><details><summary><b>{html.escape(task["id"])}</b> · {html.escape(task["name"])}</summary>'
             f'{"".join(details) if details else "<p>No task evidence record is present.</p>"}</details></td>'
             f'<td><span class="status {task["status"].lower()}">{html.escape(task["status"])}</span></td>'
             f'<td>{html.escape(evidence_label)}</td><td>{html.escape(freshness_label)}</td><td>{requirement}</td>'
-            f'<td>{html.escape(task["requirement_status"])}</td><td>{task["attempts"]}</td></tr>'
+            f'<td>{requirement_status}</td><td>{task["attempts"]}</td></tr>'
         )
-    commit = html.escape(report.get("commit", "")[:12] or "unavailable")
+    full_commit = report.get("commit", "")
+    commit = (f'<a href="https://github.com/gurkanindibay/ai-powered-engineering/commit/{full_commit}">'
+              f'<code>{html.escape(full_commit[:12])}</code></a>' if full_commit else "unavailable")
     job = html.escape(report.get("job_status", "unknown"))
     table = ("<div class=scroll><table><thead><tr><th>Task</th><th>DAG status</th><th>Run result</th>"
              "<th>Evidence freshness</th><th>Requirement</th><th>RTM declared status</th><th>Attempts</th></tr></thead><tbody>"
@@ -186,10 +200,11 @@ def render_html(report: dict[str, Any]) -> str:
 :root{{color-scheme:light dark;--bg:#f9f9f7;--surface:#fff;--text:#161616;--muted:#595959;--line:#deded8;--link:#185abc;--green:#147d32;--red:#b42318;--amber:#9a6700}}
 @media(prefers-color-scheme:dark){{:root{{--bg:#101110;--surface:#1b1c1b;--text:#eee;--muted:#bbb;--line:#393a39;--link:#8ab4f8;--green:#63c174;--red:#ff7168;--amber:#f4bf4f}}}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}}main{{max-width:1200px;margin:0 auto;padding:28px 16px 64px}}a{{color:var(--link)}}header{{display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap}}h1{{margin:0;font-size:26px}}h2{{font-size:18px}}.meta,.lede{{color:var(--muted);font-size:13px}}nav{{display:flex;gap:12px}}.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:22px 0}}.card{{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}}.card b{{display:block;font-size:24px}}.notice{{background:var(--surface);border-left:4px solid var(--amber);padding:12px 14px;margin:14px 0}}.scroll{{overflow-x:auto}}table{{border-collapse:collapse;width:100%;background:var(--surface)}}th,td{{padding:10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}}th{{font-size:12px;color:var(--muted)}}.status{{font-weight:650}}.status.completed{{color:var(--green)}}.status.failed{{color:var(--red)}}.status.blocked{{color:var(--amber)}}details summary{{cursor:pointer;min-width:230px}}details p,ul{{font-size:13px}}code{{font-size:12px}}footer{{margin-top:24px;color:var(--muted);font-size:12px}}
-</style></head><body><main><header><div><h1>SitePulse task evidence</h1><p class="meta">Commit <code>{commit}</code> · evidence job: {job} · Actions run {run_link}</p></div>
+</style></head><body><main><header><div><h1>SitePulse task evidence</h1><p class="meta">Commit {commit} · evidence job: {job} · Actions run {run_link}</p></div>
 <nav><a href="index.html">Product status</a><a href="latest.html">Latest test report</a></nav></header>
-<p class="notice">{html.escape(message)}</p><section class="cards"><div class="card">Tasks<b>{total}</b></div><div class="card">Completed<b>{completed}</b></div>
-<div class="card">Failed<b>{failed}</b></div><div class="card">Blocked<b>{blocked}</b></div><div class="card">With evidence<b>{recorded}</b></div></section>
+<p class="notice">{html.escape(message)}</p><section class="cards"><div class="card">Tasks<b>{total}</b></div><div class="card">DAG completed<b>{completed}</b></div>
+<div class="card">Current passing evidence<b>{current_passing}</b></div><div class="card">Missing current evidence<b>{missing_current_evidence}</b></div>
+<div class="card">Failed<b>{failed}</b></div><div class="card">Blocked<b>{blocked}</b></div></section>
 <p class="lede">Detailed commands and failure diagnostics are not published. Expand a task to see allowlisted gate and acceptance-test outcomes.</p>{table}
 <footer>Source: same-run sitepulse-evidence artifact and the committed RTM. Task execution status and requirement verification are shown separately.</footer></main></body></html>'''
 

@@ -491,6 +491,12 @@ def build(site: Path, report: Path, run_id: str, attempt: str, run_number: int,
     site.mkdir(parents=True, exist_ok=True)
     marker = site / "sitepulse-pages.json"
     previous = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() and not marker.is_symlink() else None
+    previous_task_evidence = site / "task-evidence.html"
+    previous_task_evidence_html = (
+        previous_task_evidence.read_bytes()
+        if previous_task_evidence.is_file() and not previous_task_evidence.is_symlink()
+        else None
+    )
     if not isinstance(previous, dict) or not all((
             isinstance(previous.get("run_id"), str) and re.fullmatch(r"\d+", previous["run_id"]),
             isinstance(previous.get("run_number"), int) and previous["run_number"] > 0,
@@ -590,9 +596,12 @@ def build(site: Path, report: Path, run_id: str, attempt: str, run_number: int,
     _render_history(site)
     _render_dashboard(site, current if is_latest else None)
     rtm_path = Path(__file__).resolve().parents[1] / "docs" / "engineering-process" / "cmmi-pipeline" / "traceability-matrix.md"
-    (site / "task-evidence.html").write_text(
-        task_evidence_report.render_page(task_evidence_dir, rtm_path, commit, action_run_id,
-                                         record_evidence_status), encoding="utf-8")
+    if is_latest:
+        (site / "task-evidence.html").write_text(
+            task_evidence_report.render_page(task_evidence_dir, rtm_path, commit, action_run_id,
+                                             record_evidence_status), encoding="utf-8")
+    elif previous_task_evidence_html is not None:
+        (site / "task-evidence.html").write_bytes(previous_task_evidence_html)
     return {"serenity": serenity_stats, "archive": current_key, "archives": len(list(report_root.glob("*/summary.json"))),
             "latest": json.loads(marker.read_text(encoding="utf-8")), "is_latest": is_latest,
             "site": str(site)}
