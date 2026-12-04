@@ -285,6 +285,9 @@ fn map_save_unit_member_error(error: crate::db::SaveUnitMemberError) -> AddUnitM
         crate::db::SaveUnitMemberError::Person(person_error) => {
             AddUnitMemberError::Person(person_error)
         }
+        crate::db::SaveUnitMemberError::PersonResolve(person_error) => {
+            AddUnitMemberError::Storage(person_error.to_string())
+        }
         crate::db::SaveUnitMemberError::NoCurrentOccupant => AddUnitMemberError::NoCurrentOccupant,
         crate::db::SaveUnitMemberError::Repo(repo_error) => {
             AddUnitMemberError::Storage(crate::db::describe_db_error(&repo_error))

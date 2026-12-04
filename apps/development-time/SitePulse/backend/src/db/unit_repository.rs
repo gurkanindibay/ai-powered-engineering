@@ -19,6 +19,8 @@ pub enum SaveUnitMemberError {
     NoCurrentOccupant,
     #[error(transparent)]
     Person(#[from] crate::domain::PersonApiError),
+    #[error(transparent)]
+    PersonResolve(#[from] super::person_repository::ResolvePersonError),
 }
 
 pub async fn save_unit(
@@ -200,28 +202,30 @@ pub async fn save_unit_member(
     relationship: &str,
     phone: &str,
     email: &str,
-) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
-    let site = require_id("site", site_id)?;
-    let mut connection = pool.get().await?;
+) -> Result<i64, SaveUnitMemberError> {
+    let site = require_id("site", site_id).map_err(RepositoryError::InvalidInput)?;
+    let mut connection = pool.get().await.map_err(RepositoryError::from)?;
     let client = super::begin_tenant_tx(&mut connection, site).await?;
-    let u_num = require_id("unit", unit_id)?;
+    let u_num = require_id("unit", unit_id).map_err(RepositoryError::InvalidInput)?;
     // Serialize occupancy selection and membership creation on the actual unit.
+    // NULL-site units are outside the tenant model and intentionally cannot receive members.
     client
         .query_opt(
             "SELECT id FROM units WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL FOR UPDATE",
             &[&u_num, &site],
         )
-        .await?
-        .ok_or_else(|| "Unit not found".to_string())?;
+        .await
+        .map_err(RepositoryError::from)?
+        .ok_or_else(|| SaveUnitMemberError::UnitNotFound(unit_id.to_string()))?;
     let existing = client.query_opt(
         "SELECT id FROM unit_occupancies WHERE unit_id=$1 AND is_active AND end_date IS NULL ORDER BY id DESC LIMIT 1",
         &[&u_num],
-    ).await?;
+    ).await.map_err(RepositoryError::from)?;
     // Invariant 6 (EPIC-08 §3.4): a member joins the active occupancy; adding
     // one never opens a session, which only a move-in or registration does.
     let occupancy_id: i64 = existing
         .map(|row| row.get(0))
-        .ok_or_else(|| NO_CURRENT_OCCUPANT.to_string())?;
+        .ok_or(SaveUnitMemberError::NoCurrentOccupant)?;
     let normalized_email = crate::domain::email::NormalizedEmail::normalize(email);
     // S1: a household member is the unit's site's person; an address is matched only in that site.
     let existing_person = if normalized_email.is_empty() {
@@ -232,7 +236,8 @@ pub async fn save_unit_member(
                 "SELECT id FROM persons WHERE site_id=$1 AND lower(email)=$2 AND deleted_at IS NULL",
                 &[&site, &normalized_email],
             )
-            .await?
+            .await
+            .map_err(RepositoryError::from)?
     };
     let person_id: i64 = match existing_person {
         Some(row) => row.get(0),
@@ -252,8 +257,8 @@ pub async fn save_unit_member(
     let row = client.query_one(
         "INSERT INTO occupancy_members(occupancy_id,person_id,full_name,relationship,phone,email,is_emergency_contact) VALUES ($1,$2,$3,$4,$5,$6,false) ON CONFLICT(occupancy_id,person_id) WHERE person_id IS NOT NULL DO UPDATE SET full_name=EXCLUDED.full_name,relationship=EXCLUDED.relationship,phone=EXCLUDED.phone,email=EXCLUDED.email RETURNING id",
         &[&occupancy_id,&person_id,&full_name,&relationship,&phone,&normalized_email],
-    ).await?;
-    client.commit().await?;
+    ).await.map_err(RepositoryError::from)?;
+    client.commit().await.map_err(RepositoryError::from)?;
 
     let member_id: i64 = row.get(0);
     info!(
