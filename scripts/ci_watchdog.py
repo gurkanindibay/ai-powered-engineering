@@ -196,6 +196,7 @@ def _inspect(
             fresh_run = _get(run, path)
             if _current_pr(fresh_run, [fresh_pr]) is None or fresh_run.get("status") != "completed":
                 return {**result, "status": "reviewed_run_changed"}
+            # `cancelled_jobs` is ID-sorted; both multi-job response paths use the lowest ID for `job_id`.
             if len(cancelled_jobs) == 1:
                 rerun_endpoint = f"{base}/jobs/{cancelled_jobs[0]['id']}/rerun"
             else:
@@ -222,7 +223,6 @@ def _inspect(
                     }
                 rerun_endpoint = f"{path}/rerun-failed-jobs"
             status = _action(run, rerun_endpoint, record, "rerun", now, save, apply)
-            # Keep the singular field for compatibility; multi-job results use the lowest sorted ID.
             return {
                 **result,
                 "job_id": cancelled_jobs[0]["id"],
