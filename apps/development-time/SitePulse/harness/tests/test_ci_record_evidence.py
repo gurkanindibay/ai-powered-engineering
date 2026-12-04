@@ -54,10 +54,13 @@ class RecordEvidenceJobTools(unittest.TestCase):
     def test_rust_job_validates_fully_qualified_lib_ids_after_building_tests(self):
         rust_job = _job("rust")
         build = rust_job.index("scripts/run_tests.py --group rust")
-        inventory = rust_job.index("cargo nextest list --locked --profile ci --features e2e --lib --message-format json")
+        inventory = rust_job.index("cargo nextest list")
         validator = rust_job.index("validate_rust_acceptance_ids.py")
         self.assertLess(build, inventory)
         self.assertLess(inventory, validator)
+        inventory_command = rust_job[inventory:validator]
+        for option in ("--locked", "--profile ci", "--features e2e", "--lib", "--message-format json"):
+            self.assertIn(option, inventory_command)
 
 
 class ScenarioAcceptanceTestsAreRecordableInCi(unittest.TestCase):
