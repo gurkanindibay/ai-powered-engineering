@@ -57,7 +57,7 @@ pub(crate) fn system_error(message: String) -> (StatusCode, Json<serde_json::Val
 
 /// Resets all payments, advance balances, reconciliation items, and dues back to a 100% clean state (₺0.00 debt, 0 transactions)
 pub async fn reset_demo_data(State(state): State<AppState>) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -91,7 +91,7 @@ pub async fn reset_demo_data(State(state): State<AppState>) -> impl IntoResponse
 
 /// Accrues a single test monthly due (Eylül 2026: ₺1.400,00) for d-14 to test payment clearing
 pub async fn accrue_test_due(State(state): State<AppState>) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -116,7 +116,7 @@ pub async fn accrue_test_due(State(state): State<AppState>) -> impl IntoResponse
 
 /// Explicitly loads test fixtures on demand (development/testing environments only)
 pub async fn seed_test_fixtures(State(state): State<AppState>) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -152,7 +152,7 @@ pub async fn seed_test_fixtures(State(state): State<AppState>) -> impl IntoRespo
 
 /// Clears all business data (sites, users, units, dues, transactions) leaving only system lookups
 pub async fn clear_all_data(State(state): State<AppState>) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -187,7 +187,7 @@ pub async fn clear_all_data(State(state): State<AppState>) -> impl IntoResponse 
 
 /// Drops all tables, recreates schema with auto-increment BIGINT identity, and seeds fresh initial state
 pub async fn recreate_db(State(state): State<AppState>) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -232,7 +232,7 @@ pub async fn recreate_db(State(state): State<AppState>) -> impl IntoResponse {
 
 /// Fully restores the application and database back to pristine initial seed fixtures
 pub async fn reset_to_initial_state(State(state): State<AppState>) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -280,7 +280,7 @@ pub async fn reset_to_initial_state(State(state): State<AppState>) -> impl IntoR
 /// If bootstrap admin creation fails after the wipe, this returns 500 with the database empty;
 /// the next backend startup retries bootstrap creation.
 pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -344,7 +344,7 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
             email: "admin@sitepulse.io".to_string(),
             phone: "+90 850 555 0000".to_string(),
             password_hash: crate::state::seed_password_hash(
-                &crate::state::bootstrap_admin_password(),
+                &crate::auth::bootstrap_admin_password(),
             ),
             role: crate::models::Role::SaasAdmin,
             must_change_password: true,
@@ -395,7 +395,7 @@ pub async fn purge_site_cascade(
     axum::extract::Path(site_id): axum::extract::Path<String>,
     State(state): State<AppState>,
 ) -> impl IntoResponse {
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({
@@ -474,7 +474,7 @@ pub async fn provision_site_units(
     if let Err(denied) = scope.pin_opt(&mut payload.site_id) {
         return denied.json();
     }
-    if crate::state::AppStateInner::is_production() {
+    if crate::config::is_production() {
         return (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({

@@ -3,10 +3,35 @@ use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use tracing::info;
 
-use super::base::{parse_id_to_i64, require_id, DbResult};
+use super::base::{parse_id_to_i64, require_id, DbResult, RepositoryError};
 use super::user_repository::save_user;
 use crate::domain::virtual_iban::VirtualIbanService;
 use crate::models::{CreateUnitsRequest, IndependentUnit, UnitDto, User};
+
+/// Errors returned when adding an existing person card to a unit household.
+#[derive(Debug, thiserror::Error)]
+pub enum SaveUnitMemberError {
+    #[error("{0}")]
+    Repo(#[from] RepositoryError),
+    #[error("Unit {0} not found")]
+    UnitNotFound(String),
+    #[error("{NO_CURRENT_OCCUPANT}")]
+    NoCurrentOccupant,
+    #[error(transparent)]
+    Person(#[from] crate::domain::PersonApiError),
+}
+
+impl From<deadpool_postgres::PoolError> for SaveUnitMemberError {
+    fn from(err: deadpool_postgres::PoolError) -> Self {
+        Self::Repo(RepositoryError::from(err))
+    }
+}
+
+impl From<tokio_postgres::Error> for SaveUnitMemberError {
+    fn from(err: tokio_postgres::Error) -> Self {
+        Self::Repo(RepositoryError::from(err))
+    }
+}
 pub async fn save_unit(
     pool: &Pool,
     unit: &IndependentUnit,
@@ -277,19 +302,19 @@ pub async fn save_unit_member_ref(
     unit_id: &str,
     person: &crate::models::PersonRef,
     relationship: &str,
-) -> Result<SavedMember, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<SavedMember, SaveUnitMemberError> {
     let mut connection = pool.get().await?;
     let tx = connection.transaction().await?;
     // tenant-guard: platform — resolves site_id from units(id), then binds tenant below.
     super::tx_bind_platform(&tx).await?;
-    let u_num = require_id("unit", unit_id)?;
+    let u_num = require_id("unit", unit_id).map_err(RepositoryError::InvalidInput)?;
     let unit = tx
         .query_opt(
             "SELECT site_id FROM units WHERE id=$1 AND deleted_at IS NULL AND site_id IS NOT NULL FOR UPDATE",
             &[&u_num],
         )
         .await?
-        .ok_or_else(|| format!("Unit {unit_id} not found"))?;
+        .ok_or_else(|| SaveUnitMemberError::UnitNotFound(unit_id.to_string()))?;
     let site: i64 = unit.get(0);
     super::tx_bind_tenant(&tx, site).await?;
     let occupancy_id: i64 = tx
@@ -299,7 +324,7 @@ pub async fn save_unit_member_ref(
         )
         .await?
         .map(|row| row.get(0))
-        .ok_or_else(|| NO_CURRENT_OCCUPANT.to_string())?;
+        .ok_or(SaveUnitMemberError::NoCurrentOccupant)?;
     let person_id = super::person_repository::resolve_person_ref(&tx, site, person).await?;
     let card = tx
         .query_one(
@@ -456,9 +481,7 @@ pub async fn transfer_unit_ownership_db(
         .await
         .map_err(|e| OccupancyError::Storage(e.to_string()))?;
     let tx = client.transaction().await?;
-    crate::db::tx_bind_tenant(&tx, site_id_num)
-        .await
-        .map_err(storage)?;
+    crate::db::tx_bind_tenant(&tx, site_id_num).await?;
     let snapshot =
         occupancy::lock_unit_snapshot(&tx, site_id_num, unit_id_num, transfer.today).await?;
     let buyer: i64 = match transfer.buyer_person_id {

@@ -89,7 +89,7 @@ pub fn validate_e2e_configuration() -> Result<bool, E2eClockError> {
     validate_requested_configuration(
         enabled,
         cfg!(feature = "e2e"),
-        crate::state::AppStateInner::is_production(),
+        crate::config::is_production(),
     )
 }
 
@@ -349,7 +349,7 @@ pub async fn reload_state(
     axum::extract::State(state): axum::extract::State<crate::state::AppState>,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
-    if state.settings.is_production() || crate::state::AppStateInner::is_production() {
+    if state.settings.is_production() || crate::config::is_production() {
         return (
             axum::http::StatusCode::FORBIDDEN,
             axum::Json(serde_json::json!({

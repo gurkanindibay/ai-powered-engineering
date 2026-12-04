@@ -296,7 +296,7 @@ where
         .map_err(|e| capital_db_error("transaction start", &e))?;
     crate::db::tx_bind_tenant(&tx, site_num)
         .await
-        .map_err(|e| capital_db_error("tenant binding", e.as_ref()))?;
+        .map_err(|e| capital_db_error("tenant binding", &e))?;
     let db_units = tx
         .query(
             "SELECT id, land_share FROM units WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id",

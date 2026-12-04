@@ -7,7 +7,13 @@ use tracing::{info, warn};
 /// A database error with PostgreSQL's own message and detail (tokio-postgres'
 /// `Display` prints only "db error").
 pub fn describe_db_error(e: &(dyn std::error::Error + Send + Sync + 'static)) -> String {
-    if let Some(pg) = e.downcast_ref::<tokio_postgres::Error>() {
+    let pg = e.downcast_ref::<tokio_postgres::Error>().or_else(|| {
+        match e.downcast_ref::<RepositoryError>() {
+            Some(RepositoryError::Postgres(pg)) => Some(pg),
+            _ => None,
+        }
+    });
+    if let Some(pg) = pg {
         if let Some(db) = pg.as_db_error() {
             return match db.detail() {
                 Some(detail) => format!("{} ({})", db.message(), detail),
@@ -16,6 +22,19 @@ pub fn describe_db_error(e: &(dyn std::error::Error + Send + Sync + 'static)) ->
         }
     }
     e.to_string()
+}
+
+/// Typed error returned by PostgreSQL repository and tenant-guard helpers.
+#[derive(Debug, thiserror::Error)]
+pub enum RepositoryError {
+    #[error("database pool error: {0}")]
+    Pool(#[from] deadpool_postgres::PoolError),
+    #[error("database query error: {0}")]
+    Postgres(#[from] tokio_postgres::Error),
+    #[error("{0}")]
+    InvalidInput(String),
+    #[error("tenant guard error: {0}")]
+    TenantGuard(String),
 }
 
 pub type DbResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;

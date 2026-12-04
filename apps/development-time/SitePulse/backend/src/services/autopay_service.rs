@@ -82,7 +82,7 @@ impl TokenCharger for SandboxCharger {
 pub fn configured_charger() -> Result<Box<dyn TokenCharger>, ChargeError> {
     let name = std::env::var("SITEPULSE_PAYMENT_PROVIDER").unwrap_or_else(|_| "SANDBOX".into());
     match name.trim().to_ascii_uppercase().as_str() {
-        "SANDBOX" if !crate::state::AppStateInner::is_production() => Ok(Box::new(SandboxCharger)),
+        "SANDBOX" if !crate::config::is_production() => Ok(Box::new(SandboxCharger)),
         "SANDBOX" => Err(ChargeError(
             "Autopay is not available: no licensed payment provider is configured".into(),
         )),

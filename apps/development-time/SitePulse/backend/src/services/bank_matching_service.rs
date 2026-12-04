@@ -55,7 +55,7 @@ impl BankFeed for StatementFileFeed {
 
 pub fn feed_for(provider: &str) -> Result<Box<dyn BankFeed>, FeedError> {
     match provider {
-        "SANDBOX" if !crate::state::AppStateInner::is_production() => Ok(Box::new(SandboxFeed)),
+        "SANDBOX" if !crate::config::is_production() => Ok(Box::new(SandboxFeed)),
         "STATEMENT_FILE" => Ok(Box::new(StatementFileFeed)),
         other => Err(FeedError(format!(
             "The {} corporate feed is configured through its own integration (see /bank/kuveyt-turk)",
