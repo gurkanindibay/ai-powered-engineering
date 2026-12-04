@@ -18,6 +18,12 @@ use crate::domain::unit_state::{
 };
 pub use crate::models::OccupancyError;
 
+impl From<super::base::RepositoryError> for OccupancyError {
+    fn from(err: super::base::RepositoryError) -> Self {
+        Self::Storage(err.to_string())
+    }
+}
+
 /// An owner on record.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct OwnerOnRecord {
@@ -505,7 +511,7 @@ pub async fn find_unit_seller(
     pool: &deadpool_postgres::Pool,
     site_id: i64,
     unit_id: i64,
-) -> Result<Option<(i64, bool)>, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<Option<(i64, bool)>, super::base::RepositoryError> {
     let mut conn = pool.get().await?;
     let client = super::tenant_guard::begin_tenant_read(&mut conn, site_id).await?;
     let row = client

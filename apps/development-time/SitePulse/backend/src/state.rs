@@ -13,13 +13,6 @@ use crate::models::{
 };
 use crate::services::VirtualIbanService;
 
-/// Password for the bootstrap SaaS administrator: `SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD`
-/// when set, otherwise a random one-time password logged once at startup. The
-/// account is always created with `must_change_password = true`.
-pub fn bootstrap_admin_password() -> String {
-    crate::auth::bootstrap_admin_password()
-}
-
 /// Runtime configuration injected into [`AppState`], defaulting to environment
 /// variables via [`AppSettings::from_env`] and overridable in tests without
 /// mutating process-wide environment variables.
@@ -56,7 +49,7 @@ impl AppSettings {
     }
 
     pub fn from_env() -> Self {
-        let production = AppStateInner::is_production();
+        let production = crate::config::is_production();
         let dev_routes_setting = std::env::var("SITEPULSE_ENABLE_DEV_ROUTES").ok();
         let dev_routes_enabled =
             development_routes_enabled(production, dev_routes_setting.as_deref());
@@ -205,7 +198,7 @@ impl AppStateInner {
     pub fn new() -> Self {
         let mut inner = Self::blank();
         inner.seed_system_lookups();
-        if Self::should_seed_test_fixtures() {
+        if crate::config::should_seed_test_fixtures() {
             inner.seed_test_fixtures();
         }
         inner
@@ -259,53 +252,6 @@ impl AppStateInner {
         }
     }
 
-    /// Parses a declared `APP_ENV` / `ENVIRONMENT` value: `Some(Some(true))`
-    /// production, `Some(Some(false))` development, `Some(None)` unrecognised,
-    /// `None` not declared.
-    pub fn parse_production_mode(raw: Option<&str>) -> Option<Option<bool>> {
-        crate::config::parse_production_mode(raw)
-    }
-
-    /// Fails closed: production unless development was explicitly requested.
-    /// Test binaries that run against seeded fixtures count as development
-    /// when no mode is declared.
-    pub fn is_production_from(raw: Option<&str>, is_test_ctx: bool) -> bool {
-        crate::config::is_production_from(raw, is_test_ctx)
-    }
-
-    /// Fails closed: production unless development was explicitly requested.
-    /// Test binaries that run against seeded fixtures count as development
-    /// when no mode is declared.
-    pub fn is_production() -> bool {
-        crate::config::is_production()
-    }
-
-    /// Validates a declared runtime mode without reading process env.
-    ///
-    /// # Errors
-    /// Returns a message when `raw` is `None` (outside tests) or unknown.
-    pub fn validate_mode_from(raw: Option<&str>, is_test_ctx: bool) -> Result<(), String> {
-        crate::config::validate_mode_from(raw, is_test_ctx)
-    }
-
-    /// Validates that the runtime mode is declared with a recognised value.
-    ///
-    /// # Errors
-    /// Returns a message when `APP_ENV`/`ENVIRONMENT` is unset (outside tests) or unknown.
-    pub fn validate_mode() -> Result<(), String> {
-        crate::config::validate_mode()
-    }
-
-    /// Determines whether test fixtures should be seeded into memory
-    pub fn should_seed_test_fixtures() -> bool {
-        crate::config::should_seed_test_fixtures()
-    }
-
-    /// Whether a test binary file name belongs to a suite that runs against the seeded fixtures.
-    pub fn is_fixture_test_binary(file_name: &str) -> bool {
-        crate::config::is_fixture_test_binary(file_name)
-    }
-
     /// Essential system lookups and root administrator identity required for platform operation.
     /// Production-safe: contains ZERO mock sites, ZERO flats, and ZERO debts.
     pub fn seed_system_lookups(&mut self) {
@@ -326,7 +272,7 @@ impl AppStateInner {
                 full_name: "SaaS Platform Admin".to_string(),
                 email: "admin@sitepulse.io".to_string(),
                 phone: "+90 532 999 0000".to_string(),
-                password_hash: seed_password_hash(&bootstrap_admin_password()),
+                password_hash: seed_password_hash(&crate::auth::bootstrap_admin_password()),
                 role: Role::SaasAdmin,
                 must_change_password: true,
                 auth_provider: AuthProvider::Local,
@@ -1105,24 +1051,24 @@ mod fixture_detection_tests {
     #[test]
     fn when_test_binary_uses_either_cargo_layout_then_fixtures_are_seeded() {
         // Same file name in target/debug/deps/ (classic) and target/debug/build/<pkg>/<hash>/out/ (Cargo 1.100+).
-        assert!(AppStateInner::is_fixture_test_binary(
+        assert!(crate::config::is_fixture_test_binary(
             "integration_tests-2c11bc1fa6fc1e5c"
         ));
-        assert!(AppStateInner::is_fixture_test_binary(
+        assert!(crate::config::is_fixture_test_binary(
             "integration_tests-376014e7de84e0fc"
         ));
-        assert!(AppStateInner::is_fixture_test_binary(
+        assert!(crate::config::is_fixture_test_binary(
             "sitepulse_backend-0123456789abcdef"
         ));
     }
 
     #[test]
     fn when_binary_is_the_server_or_another_suite_then_fixtures_are_not_seeded() {
-        assert!(!AppStateInner::is_fixture_test_binary("sitepulse-backend"));
-        assert!(!AppStateInner::is_fixture_test_binary(
+        assert!(!crate::config::is_fixture_test_binary("sitepulse-backend"));
+        assert!(!crate::config::is_fixture_test_binary(
             "payments_phase3_tests-0123456789abcdef"
         ));
-        assert!(!AppStateInner::is_fixture_test_binary(""));
+        assert!(!crate::config::is_fixture_test_binary(""));
     }
 
     #[test]

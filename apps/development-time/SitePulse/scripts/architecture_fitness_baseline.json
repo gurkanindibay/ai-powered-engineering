@@ -1,7 +1,7 @@
 {
   "be-handler-db-import": 0,
   "be-handler-raw-sql": 0,
-  "be-module-cycles": 16,
+  "be-module-cycles": 15,
   "be-oversized-files": 23,
   "be-reverse-layer-import": 0,
   "be-service-raw-sql": 0,

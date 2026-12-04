@@ -3,6 +3,8 @@
 use chrono::{DateTime, Utc};
 use deadpool_postgres::{GenericClient, Pool};
 
+use super::base::RepositoryError;
+
 /// Result returned when checking/issuing an activation target in PostgreSQL.
 pub enum ActivationLookup {
     Ok {
@@ -55,7 +57,7 @@ pub async fn issue_unit_activation_in_db(
     tenant: bool,
     token_digest: &str,
     expires_at: DateTime<Utc>,
-) -> Result<ActivationLookup, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<ActivationLookup, RepositoryError> {
     let mut connection = pool.get().await?;
     let tx = connection.transaction().await?;
     super::tenant_guard::tx_bind_tenant(&tx, site).await?;
@@ -131,8 +133,10 @@ pub async fn activate_account_in_db(
     pool: &Pool,
     digest: &str,
     password_hash: &str,
-) -> Result<Option<i64>, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<Option<i64>, RepositoryError> {
     let mut client = pool.get().await?;
+    // tenant-guard: platform — identity flow keyed by a one-time token; the
+    // site is unknown until it is consumed and only users/activations change.
     let tx = client.transaction().await?;
     super::tenant_guard::tx_bind_platform(&tx).await?;
     let Some((user_id, _)) = consume_activation_token(&tx, digest, "ACTIVATE").await? else {
@@ -157,7 +161,7 @@ pub async fn activate_account_in_db(
 pub async fn confirm_email_change_in_db(
     pool: &Pool,
     digest: &str,
-) -> Result<Option<(String, String)>, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<Option<(String, String)>, RepositoryError> {
     let mut client = pool.get().await?;
     // tenant-guard: platform — identity flow keyed by a one-time token (users only).
     let tx = client.transaction().await?;

@@ -854,7 +854,7 @@ impl PaymentTrackingService {
             // hides every other site's rows (V21).
             crate::db::tx_bind_tenant(&tx, site_num)
                 .await
-                .map_err(db_err)?;
+                .map_err(|e| db_err(e.into()))?;
 
             if let Some(key) = idempotency_key.as_deref() {
                 if let Some(rid) = crate::db::tx_find_idempotent_receipt(&tx, site_num, key)
@@ -1462,7 +1462,7 @@ impl PaymentTrackingService {
             // hides every other site's rows (V21).
             crate::db::tx_bind_tenant(&tx, site_num)
                 .await
-                .map_err(db_err)?;
+                .map_err(|e| db_err(e.into()))?;
             if !crate::db::tx_lock_unit(&tx, unit_num, site_num)
                 .await
                 .map_err(db_err)?
@@ -1698,7 +1698,7 @@ impl PaymentTrackingService {
             // hides every other site's rows (V21).
             crate::db::tx_bind_tenant(&tx, site_num)
                 .await
-                .map_err(db_err)?;
+                .map_err(|e| db_err(e.into()))?;
             let target = crate::db::tx_lock_entry_of_receipt(&tx, site_num, &identifier)
                 .await
                 .map_err(db_err)?

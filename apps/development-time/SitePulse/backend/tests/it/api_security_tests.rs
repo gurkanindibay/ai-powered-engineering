@@ -507,30 +507,27 @@ async fn profile_reports_role_unit_and_permissions_of_the_signed_in_owner() {
 // covers: SC-06-05-09
 #[tokio::test]
 async fn s3_production_mode_fails_closed_and_disables_dev_routes_even_if_enabled() {
-    use sitepulse_backend::state::AppStateInner;
+    use sitepulse_backend::config;
 
-    assert!(AppStateInner::is_production_from(None, false));
-    assert!(AppStateInner::is_production_from(Some("staging"), false));
-    assert!(AppStateInner::is_production_from(Some("staging"), true));
-    assert!(!AppStateInner::is_production_from(
-        Some("development"),
-        false
-    ));
-    assert!(AppStateInner::is_production_from(Some("production"), false));
+    assert!(config::is_production_from(None, false));
+    assert!(config::is_production_from(Some("staging"), false));
+    assert!(config::is_production_from(Some("staging"), true));
+    assert!(!config::is_production_from(Some("development"), false));
+    assert!(config::is_production_from(Some("production"), false));
 
-    let unset_err = AppStateInner::validate_mode_from(None, false).unwrap_err();
+    let unset_err = config::validate_mode_from(None, false).unwrap_err();
     assert!(unset_err.contains("APP_ENV is not set"), "got: {unset_err}");
-    let unknown_err = AppStateInner::validate_mode_from(Some("staging"), false).unwrap_err();
+    let unknown_err = config::validate_mode_from(Some("staging"), false).unwrap_err();
     assert!(
         unknown_err.contains("APP_ENV must be"),
         "got: {unknown_err}"
     );
     assert_eq!(
-        AppStateInner::validate_mode_from(Some("development"), false),
+        config::validate_mode_from(Some("development"), false),
         Ok(())
     );
     assert_eq!(
-        AppStateInner::validate_mode_from(Some("production"), false),
+        config::validate_mode_from(Some("production"), false),
         Ok(())
     );
 

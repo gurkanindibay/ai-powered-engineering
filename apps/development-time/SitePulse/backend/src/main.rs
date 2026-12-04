@@ -22,7 +22,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     if let Some(ref p) = pool {
         // A schema that cannot be verified is fatal: never serve on top of it.
-        if state::AppStateInner::is_production() && !migrations_only {
+        if sitepulse_backend::config::is_production() && !migrations_only {
             db::validate_runtime_role(p).await?;
             sitepulse_backend::migrations::verify_current(p).await?;
         } else {
@@ -54,7 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     "{}",
                     reason
                 );
-                if state::AppStateInner::is_production() {
+                if sitepulse_backend::config::is_production() {
                     return Err(reason.into());
                 }
             }
@@ -65,7 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         tracing::info!("Schema initialization complete; migrations-only mode");
         return Ok(());
     }
-    if state::AppStateInner::is_production() {
+    if sitepulse_backend::config::is_production() {
         let pool = pool.as_ref().ok_or("Production requires PostgreSQL")?;
         db::validate_runtime_role(pool).await?;
     }

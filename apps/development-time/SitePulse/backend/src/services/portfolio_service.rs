@@ -46,9 +46,7 @@ impl EInvoiceIntegrator for SandboxIntegrator {
 pub fn configured_integrator() -> Result<Box<dyn EInvoiceIntegrator>, IntegratorError> {
     let name = std::env::var("SITEPULSE_EINVOICE_INTEGRATOR").unwrap_or_else(|_| "SANDBOX".into());
     match name.trim().to_ascii_uppercase().as_str() {
-        "SANDBOX" if !crate::state::AppStateInner::is_production() => {
-            Ok(Box::new(SandboxIntegrator))
-        }
+        "SANDBOX" if !crate::config::is_production() => Ok(Box::new(SandboxIntegrator)),
         "SANDBOX" => Err(IntegratorError(
             "No e-invoice integrator is configured for production".into(),
         )),

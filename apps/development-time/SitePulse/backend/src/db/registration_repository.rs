@@ -1,14 +1,14 @@
 use deadpool_postgres::Pool;
 use tracing::info;
 
-use super::base::require_id;
+use super::base::{require_id, RepositoryError};
 use crate::models::PendingRegistrationResponse;
 pub async fn save_pending_registration(
     pool: &Pool,
     req: &PendingRegistrationResponse,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<(), RepositoryError> {
     let mut client = pool.get().await?;
-    let site_id_num = require_id("entity", &req.site_id)?;
+    let site_id_num = require_id("entity", &req.site_id).map_err(RepositoryError::InvalidInput)?;
     let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
     tx
         .execute(
@@ -48,7 +48,7 @@ pub async fn update_pending_registration_status(
     pool: &Pool,
     request_id: &str,
     status: &str,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<(), RepositoryError> {
     // tenant-guard: platform — registration status update keyed by request_id.
     let mut client = pool.get().await?;
     let tx = super::tenant_guard::begin_platform_tx(&mut client).await?;

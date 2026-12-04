@@ -2,15 +2,16 @@ use chrono::{DateTime, Utc};
 use deadpool_postgres::Pool;
 use tracing::info;
 
-use super::base::{parse_id_to_i64, require_id};
+use super::base::{parse_id_to_i64, require_id, RepositoryError};
 use crate::models::{BankStatementFormat, SiteBankAccount};
 pub async fn save_site_bank_account(
     pool: &Pool,
     account: &SiteBankAccount,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<(), RepositoryError> {
     let mut client = pool.get().await?;
     let maybe_id = parse_id_to_i64(&account.id);
-    let site_id_num = require_id("entity", &account.site_id)?;
+    let site_id_num =
+        require_id("entity", &account.site_id).map_err(RepositoryError::InvalidInput)?;
     let config_by_num = account.configured_by.as_deref().and_then(parse_id_to_i64);
     let tx = super::tenant_guard::begin_tenant_tx(&mut client, site_id_num).await?;
 
@@ -88,9 +89,9 @@ pub async fn save_site_bank_account(
 pub async fn get_active_site_bank_account(
     pool: &Pool,
     site_id: &str,
-) -> Result<Option<SiteBankAccount>, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<Option<SiteBankAccount>, RepositoryError> {
     let mut client = pool.get().await?;
-    let site_id_num = require_id("entity", site_id)?;
+    let site_id_num = require_id("entity", site_id).map_err(RepositoryError::InvalidInput)?;
     let tx = super::tenant_guard::begin_tenant_read(&mut client, site_id_num).await?;
     let row = tx
         .query_opt(
@@ -143,7 +144,7 @@ pub async fn replace_active_site_bank_account(
     format_str: &str,
     configured_by: Option<i64>,
     now: DateTime<Utc>,
-) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<i64, RepositoryError> {
     let mut conn = pool.get().await?;
     let client = super::tenant_guard::begin_tenant_tx(&mut conn, site_id_num).await?;
     client

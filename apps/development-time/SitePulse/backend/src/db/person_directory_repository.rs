@@ -451,7 +451,7 @@ pub async fn fetch_import_site_facts(
     emails: &[String],
 ) -> Result<
     (Vec<(String, i32)>, Vec<String>, Vec<(String, PersonKeys)>),
-    Box<dyn std::error::Error + Send + Sync>,
+    super::base::RepositoryError,
 > {
     let mut conn = pool.get().await?;
     let client = super::tenant_guard::begin_tenant_read(&mut conn, site).await?;
@@ -501,7 +501,7 @@ pub async fn record_person_import_audit(
     site: Option<i64>,
     rows: i64,
     created: i64,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> Result<(), super::base::RepositoryError> {
     let client = pool.get().await?;
     client
         .execute(

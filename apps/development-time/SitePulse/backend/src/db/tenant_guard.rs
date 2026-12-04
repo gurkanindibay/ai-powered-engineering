@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use deadpool_postgres::Pool;
 
-use super::base::DbResult;
+use super::base::RepositoryError;
 
 /// The non-bypass role tenant-bound transactions switch to (V21).
 pub const TENANT_ROLE: &str = "sitepulse_tenant";
@@ -26,7 +26,9 @@ pub const TENANT_ROLE: &str = "sitepulse_tenant";
 /// 0 = not probed yet, 1 = role usable, 2 = role missing or not granted.
 static ROLE_STATE: AtomicU8 = AtomicU8::new(0);
 
-async fn tenant_role_usable(tx: &deadpool_postgres::Transaction<'_>) -> DbResult<bool> {
+async fn tenant_role_usable(
+    tx: &deadpool_postgres::Transaction<'_>,
+) -> Result<bool, RepositoryError> {
     match ROLE_STATE.load(Ordering::Relaxed) {
         1 => return Ok(true),
         2 => return Ok(false),
@@ -53,9 +55,15 @@ async fn tenant_role_usable(tx: &deadpool_postgres::Transaction<'_>) -> DbResult
 
 /// Binds the transaction to one tenant. Must be the first statement of a
 /// tenant-scoped transaction; everything after it is filtered by RLS.
-pub async fn tx_bind_tenant(tx: &deadpool_postgres::Transaction<'_>, site_id: i64) -> DbResult<()> {
+pub async fn tx_bind_tenant(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site_id: i64,
+) -> Result<(), RepositoryError> {
     if site_id <= 0 {
-        return Err(format!("refusing to bind an invalid tenant id {}", site_id).into());
+        return Err(RepositoryError::InvalidInput(format!(
+            "refusing to bind an invalid tenant id {}",
+            site_id
+        )));
     }
     let use_role = tenant_role_usable(tx).await?;
     tx.execute(
@@ -74,7 +82,9 @@ pub async fn tx_bind_tenant(tx: &deadpool_postgres::Transaction<'_>, site_id: i6
 /// Used by start-up loads, schedulers, and SaaS administration: `sp_platform()` is
 /// the only predicate that lets a session without a tenant site read tenant tables
 /// (V56), so anything that forgets to bind reads nothing.
-pub async fn tx_bind_platform(tx: &deadpool_postgres::Transaction<'_>) -> DbResult<()> {
+pub async fn tx_bind_platform(
+    tx: &deadpool_postgres::Transaction<'_>,
+) -> Result<(), RepositoryError> {
     tx.execute(
         "SELECT set_config('app.platform', 'on', true), set_config('app.tenant_site_id', '', true)",
         &[],
@@ -89,13 +99,19 @@ pub async fn tx_bind_platform(tx: &deadpool_postgres::Transaction<'_>) -> DbResu
 /// Test fixtures run with split identities: the owner creates and migrates the
 /// throwaway database, the runtime role serves the application. This call gives
 /// that runtime role the tenant role it needs for `SET LOCAL ROLE` binding.
-pub async fn provision_runtime_role(admin: &Pool, runtime_role: &str) -> DbResult<()> {
+pub async fn provision_runtime_role(
+    admin: &Pool,
+    runtime_role: &str,
+) -> Result<(), RepositoryError> {
     if runtime_role.is_empty()
         || !runtime_role
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_')
     {
-        return Err(format!("refusing to grant a role name '{}'", runtime_role).into());
+        return Err(RepositoryError::InvalidInput(format!(
+            "refusing to grant a role name '{}'",
+            runtime_role
+        )));
     }
     let client = admin.get().await?;
     let statement = format!("GRANT {} TO {}", TENANT_ROLE, runtime_role);
@@ -104,7 +120,9 @@ pub async fn provision_runtime_role(admin: &Pool, runtime_role: &str) -> DbResul
 }
 
 /// The tenant the current transaction is bound to, if any (diagnostics/tests).
-pub async fn tx_bound_tenant(tx: &deadpool_postgres::Transaction<'_>) -> DbResult<Option<i64>> {
+pub async fn tx_bound_tenant(
+    tx: &deadpool_postgres::Transaction<'_>,
+) -> Result<Option<i64>, RepositoryError> {
     let row = tx
         .query_one(
             "SELECT NULLIF(current_setting('app.tenant_site_id', true), '')::BIGINT",
@@ -119,7 +137,7 @@ pub async fn tx_bound_tenant(tx: &deadpool_postgres::Transaction<'_>) -> DbResul
 pub async fn begin_tenant_read(
     client: &mut deadpool_postgres::Object,
     site_id: i64,
-) -> DbResult<deadpool_postgres::Transaction<'_>> {
+) -> Result<deadpool_postgres::Transaction<'_>, RepositoryError> {
     let tx = client.build_transaction().read_only(true).start().await?;
     tx_bind_tenant(&tx, site_id).await?;
     Ok(tx)
@@ -129,7 +147,7 @@ pub async fn begin_tenant_read(
 pub async fn begin_tenant_tx(
     client: &mut deadpool_postgres::Object,
     site_id: i64,
-) -> DbResult<deadpool_postgres::Transaction<'_>> {
+) -> Result<deadpool_postgres::Transaction<'_>, RepositoryError> {
     let tx = client.transaction().await?;
     tx_bind_tenant(&tx, site_id).await?;
     Ok(tx)
@@ -138,7 +156,7 @@ pub async fn begin_tenant_tx(
 /// Starts a read-only, platform-wide transaction (`app.platform = 'on'`).
 pub async fn begin_platform_read(
     client: &mut deadpool_postgres::Object,
-) -> DbResult<deadpool_postgres::Transaction<'_>> {
+) -> Result<deadpool_postgres::Transaction<'_>, RepositoryError> {
     let tx = client.build_transaction().read_only(true).start().await?;
     tx_bind_platform(&tx).await?;
     Ok(tx)
@@ -147,7 +165,7 @@ pub async fn begin_platform_read(
 /// Starts a read-write, platform-wide transaction (`app.platform = 'on'`).
 pub async fn begin_platform_tx(
     client: &mut deadpool_postgres::Object,
-) -> DbResult<deadpool_postgres::Transaction<'_>> {
+) -> Result<deadpool_postgres::Transaction<'_>, RepositoryError> {
     let tx = client.transaction().await?;
     tx_bind_platform(&tx).await?;
     Ok(tx)
@@ -158,7 +176,7 @@ pub async fn begin_platform_tx(
 /// the read (`polqual`) and the write (`polwithcheck`) side. A migration that adds
 /// a policy by hand without `sp_enable_tenant_rls` fails readiness instead of
 /// leaving a permissive policy in a running deployment.
-pub async fn rls_guard_installed(pool: &Pool) -> DbResult<bool> {
+pub async fn rls_guard_installed(pool: &Pool) -> Result<bool, RepositoryError> {
     let client = pool.get().await?;
     #[derive(serde::Deserialize)]
     struct TenantRlsConfig {
@@ -168,7 +186,8 @@ pub async fn rls_guard_installed(pool: &Pool) -> DbResult<bool> {
         exemptions: std::collections::HashMap<String, String>,
     }
     let config: TenantRlsConfig =
-        serde_json::from_str(include_str!("../../../scripts/tenant_rls_config.json"))?;
+        serde_json::from_str(include_str!("../../../scripts/tenant_rls_config.json"))
+            .map_err(|e| RepositoryError::TenantGuard(e.to_string()))?;
     let mut tenant_keys = config.tenant_keys;
     tenant_keys.extend(config.parent_tenant_keys.into_keys());
     let exemptions: Vec<String> = config.exemptions.into_keys().collect();

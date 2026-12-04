@@ -70,9 +70,7 @@ pub fn configured_provider() -> Result<Box<dyn PaymentProvider>, CardPaymentErro
     let name = std::env::var("SITEPULSE_PAYMENT_PROVIDER")
         .unwrap_or_else(|_| SANDBOX_PROVIDER.to_string());
     match name.trim().to_uppercase().as_str() {
-        SANDBOX_PROVIDER if !crate::state::AppStateInner::is_production() => {
-            Ok(Box::new(SandboxProvider))
-        }
+        SANDBOX_PROVIDER if !crate::config::is_production() => Ok(Box::new(SandboxProvider)),
         SANDBOX_PROVIDER => Err(CardPaymentError::Unavailable(
             "Card payments are not available: no licensed payment provider is configured"
                 .to_string(),
@@ -85,7 +83,7 @@ pub fn configured_provider() -> Result<Box<dyn PaymentProvider>, CardPaymentErro
 }
 
 pub fn sandbox_enabled() -> bool {
-    !crate::state::AppStateInner::is_production()
+    !crate::config::is_production()
 }
 
 /// Base URL the provider's hosted page and callbacks are reached on.

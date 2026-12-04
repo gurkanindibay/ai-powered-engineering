@@ -263,12 +263,14 @@ impl PersonService {
             .ok_or(AddUnitMemberError::DatabaseRequired)?;
         let saved = crate::db::save_unit_member_ref(pool, unit_id, person, relationship_code)
             .await
-            .map_err(|error| match error.downcast::<PersonApiError>() {
-                Ok(person_error) => AddUnitMemberError::Person(*person_error),
-                Err(other) if other.to_string() == crate::db::NO_CURRENT_OCCUPANT => {
+            .map_err(|error| match error {
+                crate::db::SaveUnitMemberError::Person(person_error) => {
+                    AddUnitMemberError::Person(person_error)
+                }
+                crate::db::SaveUnitMemberError::NoCurrentOccupant => {
                     AddUnitMemberError::NoCurrentOccupant
                 }
-                Err(other) => AddUnitMemberError::Storage(other.to_string()),
+                other => AddUnitMemberError::Storage(other.to_string()),
             })?;
         Ok(crate::models::UnitMemberDto {
             resident_id: saved.member_id.to_string(),
