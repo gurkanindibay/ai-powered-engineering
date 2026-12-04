@@ -194,26 +194,25 @@ pub const NO_CURRENT_OCCUPANT: &str = "Unit has no current occupant";
 
 pub async fn save_unit_member(
     pool: &Pool,
+    site_id: &str,
     unit_id: &str,
     full_name: &str,
     relationship: &str,
     phone: &str,
     email: &str,
 ) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
+    let site = require_id("site", site_id)?;
     let mut connection = pool.get().await?;
-    let client = connection.transaction().await?;
-    // tenant-guard: platform — resolves site_id from units(id), then binds tenant below.
-    super::tx_bind_platform(&client).await?;
+    let client = super::begin_tenant_tx(&mut connection, site).await?;
     let u_num = require_id("unit", unit_id)?;
     // Serialize occupancy selection and membership creation on the actual unit.
-    let unit = client.query_opt(
-        "SELECT owner_person_id,tenant_person_id,site_id FROM units WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
-        &[&u_num],
-    ).await?.ok_or_else(|| format!("Unit {unit_id} not found"))?;
-    let site_id: Option<i64> = unit.get(2);
-    if let Some(site) = site_id {
-        super::tx_bind_tenant(&client, site).await?;
-    }
+    client
+        .query_opt(
+            "SELECT id FROM units WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL FOR UPDATE",
+            &[&u_num, &site],
+        )
+        .await?
+        .ok_or_else(|| "Unit not found".to_string())?;
     let existing = client.query_opt(
         "SELECT id FROM unit_occupancies WHERE unit_id=$1 AND is_active AND end_date IS NULL ORDER BY id DESC LIMIT 1",
         &[&u_num],
@@ -228,36 +227,26 @@ pub async fn save_unit_member(
     let existing_person = if normalized_email.is_empty() {
         None
     } else {
-        client.query_opt(
-            "SELECT id FROM persons WHERE site_id IS NOT DISTINCT FROM $1 AND lower(email)=$2 AND deleted_at IS NULL",
-            &[&site_id,&normalized_email],
-        ).await?
+        client
+            .query_opt(
+                "SELECT id FROM persons WHERE site_id=$1 AND lower(email)=$2 AND deleted_at IS NULL",
+                &[&site, &normalized_email],
+            )
+            .await?
     };
     let person_id: i64 = match existing_person {
         Some(row) => row.get(0),
         None => {
-            if let Some(site) = site_id {
-                super::person_repository::resolve_new_site_person(
-                    &client,
-                    full_name,
-                    Some(phone),
-                    (!normalized_email.is_empty()).then_some(normalized_email.as_str()),
-                    "HOME_RESIDENT",
-                    site,
-                    true,
-                )
-                .await?
-            } else {
-                super::person_repository::insert_site_person(
-                    &client,
-                    full_name,
-                    Some(phone),
-                    (!normalized_email.is_empty()).then_some(normalized_email.as_str()),
-                    "HOME_RESIDENT",
-                    None,
-                )
-                .await?
-            }
+            super::person_repository::resolve_new_site_person(
+                &client,
+                full_name,
+                Some(phone),
+                (!normalized_email.is_empty()).then_some(normalized_email.as_str()),
+                "HOME_RESIDENT",
+                site,
+                true,
+            )
+            .await?
         }
     };
     let row = client.query_one(

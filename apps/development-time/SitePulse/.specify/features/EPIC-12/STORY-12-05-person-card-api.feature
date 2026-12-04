@@ -51,3 +51,12 @@ Feature: Person card API and reference-based commands
     When the manager searches with q, context, unit_id, page=1 and limit=50 in the query string
     Then the request succeeds with the requested page
     And no query parameter the picker sends is rejected for its type
+
+  @SC-12-05-07
+  @layer:db
+  @linked
+  Scenario: Household mutation services stay within the manager's site
+    Given site B has an active household member in a unit
+    When the manager of site A adds, updates, or removes a member using site B's unit ID
+    Then the legacy add service rejects the foreign unit without creating a person
+    And the site B household member remains unchanged

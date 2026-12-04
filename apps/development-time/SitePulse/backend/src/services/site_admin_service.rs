@@ -1481,7 +1481,7 @@ impl SiteAdminService {
 
     pub async fn add_unit_member(
         &self,
-        _site_id: &str, // the unit, authorized for this site, determines the site
+        site_id: &str,
         unit_id: &str,
         full_name: &str,
         phone: &str,
@@ -1516,6 +1516,7 @@ impl SiteAdminService {
         let member_id = match self.state.pool {
             Some(ref pool) => crate::db::save_unit_member(
                 pool,
+                site_id,
                 unit_id,
                 full_name,
                 relationship_val,
@@ -1527,6 +1528,8 @@ impl SiteAdminService {
                 // A vacant unit has no household to join (EPIC-08 invariant 6).
                 if e.to_string() == crate::db::NO_CURRENT_OCCUPANT {
                     SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string())
+                } else if e.to_string() == UNIT_NOT_FOUND {
+                    SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string())
                 } else {
                     SiteAdminError::Unavailable("Household storage unavailable".to_string())
                 }
