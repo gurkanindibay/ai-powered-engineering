@@ -1,4 +1,6 @@
-import '../../domain/repositories/repository_registry.dart';
+import 'package:flutter/foundation.dart';
+
+import '../domain/repositories/repository_registry.dart';
 import 'datasources/sitepulse_api_client.dart';
 import 'repositories/api_auth_security_repository.dart';
 import 'repositories/api_payments_phase2_repository.dart';
@@ -31,4 +33,12 @@ void ensureDataRepositoriesRegistered() {
   if (!_dataRepositoriesRegistered) {
     registerDataRepositories();
   }
+}
+
+/// Resets registration state and cached bindings in tests.
+@visibleForTesting
+void resetDataRepositoriesForTest() {
+  _dataRepositoriesRegistered = false;
+  // ignore: invalid_use_of_visible_for_testing_member
+  RepositoryRegistry.resetForTest();
 }

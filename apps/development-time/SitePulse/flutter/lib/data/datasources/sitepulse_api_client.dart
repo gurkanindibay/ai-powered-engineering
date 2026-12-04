@@ -96,13 +96,20 @@ class SitePulseApiClient {
 
   final SessionStore sessionStore;
   final String? baseUrlOverride;
-  http.Client transport;
+  http.Client _transport;
+
+  /// Legacy test hook used by `ApiClient.transport`; prefer constructor
+  /// injection (`SitePulseApiClient(transport: ...)`) in new code.
+  // ignore: unnecessary_getters_setters
+  http.Client get transport => _transport;
+  @visibleForTesting
+  set transport(http.Client value) => _transport = value;
 
   SitePulseApiClient({
     http.Client? transport,
     SessionStore? sessionStore,
     this.baseUrlOverride,
-  }) : transport = transport ?? http.Client(),
+  }) : _transport = transport ?? http.Client(),
        sessionStore = sessionStore ?? SessionStore();
 
   String? get accessToken => sessionStore.accessToken;

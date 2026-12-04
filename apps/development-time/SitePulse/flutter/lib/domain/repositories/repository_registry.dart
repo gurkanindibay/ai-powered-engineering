@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'auth_security_repository.dart';
 import 'payments_phase2_repository.dart';
 import 'payments_phase3_repository.dart';
@@ -27,6 +29,15 @@ class RepositoryRegistry {
     _paymentsPhase2 = paymentsPhase2;
     _paymentsPhase3 = paymentsPhase3;
     _authSecurity = authSecurity;
+  }
+
+  @visibleForTesting
+  static void resetForTest() {
+    _person = null;
+    _personDirectory = null;
+    _paymentsPhase2 = null;
+    _paymentsPhase3 = null;
+    _authSecurity = null;
   }
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();

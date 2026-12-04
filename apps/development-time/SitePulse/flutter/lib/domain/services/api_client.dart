@@ -32,6 +32,7 @@ class ApiClient {
   @visibleForTesting
   static set transport(http.Client value) {
     ensureDataRepositoriesRegistered();
+    // ignore: invalid_use_of_visible_for_testing_member
     SitePulseApiClient.shared.transport = value;
   }
 

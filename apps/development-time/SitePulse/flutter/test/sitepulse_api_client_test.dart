@@ -129,6 +129,7 @@ void main() {
         }),
       );
 
+      addTearDown(resetDataRepositoriesForTest);
       registerDataRepositories(client: client);
       expect(RepositoryRegistry.paymentsPhase2(), isA<ApiPaymentsPhase2Repository>());
 
@@ -161,6 +162,11 @@ void main() {
 
       expect(find.byType(AccountLinkScreen), findsOneWidget);
       expect(find.byType(CardPaymentPanel), findsOneWidget);
+
+      resetDataRepositoriesForTest();
+      expect(RepositoryRegistry.paymentsPhase2, throwsStateError);
+      ensureDataRepositoriesRegistered();
+      expect(RepositoryRegistry.paymentsPhase2(), isA<ApiPaymentsPhase2Repository>());
     },
   );
 }
