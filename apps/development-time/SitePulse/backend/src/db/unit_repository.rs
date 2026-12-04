@@ -5,8 +5,8 @@ use tracing::info;
 
 use super::base::{parse_id_to_i64, require_id, DbResult};
 use super::user_repository::save_user;
+use crate::domain::virtual_iban::VirtualIbanService;
 use crate::models::{CreateUnitsRequest, IndependentUnit, UnitDto, User};
-use crate::services::virtual_iban_service::VirtualIbanService;
 pub async fn save_unit(
     pool: &Pool,
     unit: &IndependentUnit,
@@ -300,7 +300,7 @@ pub async fn save_unit_member_ref(
         .await?
         .map(|row| row.get(0))
         .ok_or_else(|| NO_CURRENT_OCCUPANT.to_string())?;
-    let person_id = crate::services::person_service::resolve_person_ref(&tx, site, person).await?;
+    let person_id = super::person_repository::resolve_person_ref(&tx, site, person).await?;
     let card = tx
         .query_one(
             // person-scope: person — person_id is resolved by resolve_person_ref within the unit's site

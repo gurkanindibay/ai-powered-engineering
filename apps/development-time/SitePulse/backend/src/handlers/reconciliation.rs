@@ -156,16 +156,21 @@ pub async fn parse_bank_statement(
     if let Some(ref pool) = state.pool {
         let site_bank_id = active_account
             .as_ref()
-            .and_then(|a| crate::db::parse_id_to_i64(&a.id));
+            .and_then(|a| crate::domain::parse_id_to_i64(&a.id));
         for m in &matches {
-            crate::db::save_reconciliation_match_for_site(pool, m, &payload.site_id, site_bank_id)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        crate::error::sanitized("Database write failed", &e),
-                    )
-                })?;
+            crate::services::ReconciliationService::save_match_for_site(
+                pool,
+                m,
+                &payload.site_id,
+                site_bank_id,
+            )
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
         }
     }
 
@@ -205,7 +210,8 @@ pub async fn get_reconciliation_queue(
         .or_else(|| params.get("siteId"))
         .map(String::as_str);
     if let Some(p) = state.db_pool() {
-        if let Ok(db_queue) = crate::db::fetch_reconciliation_queue_from_db(p, site_id).await {
+        if let Ok(db_queue) = crate::services::ReconciliationService::fetch_queue(p, site_id).await
+        {
             return Json(db_queue);
         }
     }
@@ -489,15 +495,20 @@ pub async fn confirm_reconciliation(
 
     if let Some(ref pool) = state.pool {
         for m in &confirmed_matches {
-            crate::db::save_reconciliation_match_for_site(pool, m, &payload.site_id, None)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        crate::error::sanitized("Database write failed", &e),
-                    )
-                })?;
-            crate::db::update_reconciliation_status(
+            crate::services::ReconciliationService::save_match_for_site(
+                pool,
+                m,
+                &payload.site_id,
+                None,
+            )
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
+            crate::services::ReconciliationService::update_status(
                 pool,
                 &m.match_id,
                 ReconciliationStatus::Approved,
@@ -514,14 +525,16 @@ pub async fn confirm_reconciliation(
         for (uid, iban) in &remembered {
             // (iban, unit_id): the arguments used to be swapped, so remembering a
             // sender IBAN always failed after the payments had settled.
-            crate::db::save_remembered_sender_iban(pool, iban, uid, None, None)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        crate::error::sanitized("Database write failed", &e),
-                    )
-                })?;
+            crate::services::ReconciliationService::save_remembered_sender_iban(
+                pool, iban, uid, None, None,
+            )
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
         }
     }
     if let Some((code, msg)) = failure {
@@ -666,7 +679,7 @@ pub async fn assign_reconciliation_match(
     // Phase 2: the database row first, without the global lock; the update is
     // scoped to the match's site, so a foreign match can never be written.
     if let Some(p) = state.db_pool() {
-        let saved = crate::db::save_reconciliation_assignment(
+        let saved = crate::services::ReconciliationService::save_assignment(
             p,
             &match_id,
             &payload.site_id,
@@ -782,7 +795,7 @@ pub async fn reject_reconciliation_match(
 
     // Phase 2: update in PostgreSQL
     if let Some(p) = state.db_pool() {
-        crate::db::update_reconciliation_status(
+        crate::services::ReconciliationService::update_status(
             p,
             &match_id,
             ReconciliationStatus::Rejected,
@@ -844,7 +857,7 @@ pub async fn remember_sender_iban(
 
     // Database first, without the global lock; memory follows on success.
     if let Some(ref pool) = state.pool {
-        crate::db::save_remembered_sender_iban(
+        crate::services::ReconciliationService::save_remembered_sender_iban(
             pool,
             &clean,
             &payload.unit_id,
@@ -972,7 +985,7 @@ pub async fn add_unit_sender_iban(
     // Database first, without the global lock: (iban, unit_id) — the arguments
     // used to be swapped, so every database-backed save failed.
     if let Some(ref pool) = state.pool {
-        crate::db::save_remembered_sender_iban(
+        crate::services::ReconciliationService::save_remembered_sender_iban(
             pool,
             &clean,
             &unit_id,
@@ -1017,7 +1030,7 @@ pub async fn delete_unit_sender_iban(
     }
 
     if let Some(ref pool) = state.pool {
-        crate::db::delete_remembered_sender_iban(pool, &clean)
+        crate::services::ReconciliationService::delete_remembered_sender_iban(pool, &clean)
             .await
             .map_err(|e| {
                 (
@@ -1057,14 +1070,18 @@ pub async fn update_unit_payer_names(
     }
 
     if let Some(ref pool) = state.pool {
-        crate::db::save_unit_payer_names(pool, &unit_id, &cleaned_names)
-            .await
-            .map_err(|e| {
-                (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    crate::error::sanitized("Database write failed", &e),
-                )
-            })?;
+        crate::services::ReconciliationService::save_unit_payer_names(
+            pool,
+            &unit_id,
+            &cleaned_names,
+        )
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Database write failed", &e),
+            )
+        })?;
     }
 
     get_unit_matching_criteria(Path(unit_id), State(state)).await
@@ -1257,11 +1274,12 @@ pub async fn handle_bank_incoming_webhook(
             )
         };
         let destination = payload.virtual_iban.replace(' ', "").to_uppercase();
-        let scope = crate::db::resolve_webhook_scope(pool, &destination)
-            .await
-            .map_err(unavailable)?;
+        let scope =
+            crate::services::ReconciliationService::resolve_webhook_scope(pool, &destination)
+                .await
+                .map_err(unavailable)?;
         account_scope = scope.site_bank_account_id;
-        match crate::db::claim_bank_webhook_transaction(
+        match crate::services::ReconciliationService::claim_bank_webhook_transaction(
             pool,
             &scope,
             &payload.transaction_id,
@@ -1270,8 +1288,10 @@ pub async fn handle_bank_incoming_webhook(
         .await
         .map_err(unavailable)?
         {
-            crate::db::WebhookClaim::Claimed(id) => claim_id = Some(id),
-            crate::db::WebhookClaim::Duplicate {
+            crate::services::reconciliation_service::WebhookClaim::Claimed(id) => {
+                claim_id = Some(id)
+            }
+            crate::services::reconciliation_service::WebhookClaim::Duplicate {
                 same_payload: false,
                 ..
             } => {
@@ -1283,7 +1303,9 @@ pub async fn handle_bank_incoming_webhook(
                     ),
                 ));
             }
-            crate::db::WebhookClaim::Duplicate { receipt_id, .. } => {
+            crate::services::reconciliation_service::WebhookClaim::Duplicate {
+                receipt_id, ..
+            } => {
                 let mut resp = duplicate_webhook_response(payload.transaction_id);
                 if let Some(rid) = receipt_id {
                     let inner = state.inner.read().await;
@@ -1296,10 +1318,15 @@ pub async fn handle_bank_incoming_webhook(
         }
     }
     let result = process_bank_incoming_webhook_scoped(state.clone(), payload, account_scope).await;
-    if let (Some(pool), Some(id)) = (state.pool.as_ref(), claim_id) {
+    if let (Some(pool), Some(id)) = (state.db_pool(), claim_id) {
         match &result {
             Err(_) => {
-                if let Err(e) = crate::db::release_bank_webhook_transaction(pool, id).await {
+                if let Err(e) =
+                    crate::services::ReconciliationService::release_bank_webhook_transaction(
+                        pool, id,
+                    )
+                    .await
+                {
                     tracing::error!("Could not release webhook claim {}: {}", id, e);
                 }
             }
@@ -1316,7 +1343,12 @@ pub async fn handle_bank_incoming_webhook(
                         .map(|r| r.id)
                 };
                 if let Some(rid) = receipt {
-                    if let Err(e) = crate::db::attach_bank_webhook_receipt(pool, id, rid).await {
+                    if let Err(e) =
+                        crate::services::ReconciliationService::attach_bank_webhook_receipt(
+                            pool, id, rid,
+                        )
+                        .await
+                    {
                         tracing::error!(
                             "Could not link webhook claim {} to receipt {}: {}",
                             id,
@@ -1560,7 +1592,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 .site_bank_accounts
                 .iter()
                 .find(|ba| ba.iban.replace(' ', "").to_uppercase() == clean_viban)
-                .map(|ba| (ba.site_id.clone(), crate::db::parse_id_to_i64(&ba.id)))
+                .map(|ba| (ba.site_id.clone(), crate::domain::parse_id_to_i64(&ba.id)))
                 .ok_or_else(|| {
                     (
                         StatusCode::UNPROCESSABLE_ENTITY,
@@ -1611,7 +1643,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
             // The global lock is released for the write and re-taken for memory.
             drop(inner);
             if let Some(ref pool) = state.pool {
-                crate::db::save_reconciliation_match_for_site(
+                crate::services::ReconciliationService::save_match_for_site(
                     pool,
                     &unmatched,
                     &unmatched.site_id,
@@ -1694,14 +1726,19 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         };
         drop(inner);
         if let Some(p) = state.db_pool() {
-            crate::db::save_reconciliation_match_for_site(p, &held, &held.site_id, account_scope)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        crate::error::sanitized("Database write failed", &e),
-                    )
-                })?;
+            crate::services::ReconciliationService::save_match_for_site(
+                p,
+                &held,
+                &held.site_id,
+                account_scope,
+            )
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
         }
         state.inner.write().await.reconciliation_queue.push(held);
         return Ok((
@@ -1770,7 +1807,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         };
         drop(inner);
         if let Some(ref pool) = state.pool {
-            crate::db::save_reconciliation_match_for_site(
+            crate::services::ReconciliationService::save_match_for_site(
                 pool,
                 &review_match,
                 &review_match.site_id,

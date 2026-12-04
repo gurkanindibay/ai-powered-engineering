@@ -15,13 +15,13 @@ use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
 use crate::db::dues_repository::SupplementaryInsert;
-use crate::db::finance_store::FinanceStore;
 use crate::domain::billing_period::BillingPeriod;
 use crate::domain::occupancy_proration::unbilled_days_amount;
 use crate::models::{
     DebtStatus, DebtorType, DuesLiability, DuesPeriodStatus, ExpenseType, OccupancyHistoryItem,
 };
 use crate::services::finance_common::{conflict, FinanceResult};
+use crate::services::finance_store::FinanceStore;
 use crate::services::operating_budget_service as budgets;
 use crate::state::{AppState, AppStateInner};
 

@@ -146,103 +146,38 @@ impl From<crate::db::occupancy_repository::OccupancyError> for SiteAdminError {
     }
 }
 
-fn email_storage(e: impl std::fmt::Display) -> EmailChangeError {
-    EmailChangeError::Storage(e.to_string())
-}
-
-/// S5: change a person's email. A contact-only person is updated at once; a person
-/// with a login gets a confirmation link at the new address and keeps the old login
-/// until it is used.
-async fn stage_person_email_change<C: deadpool_postgres::GenericClient>(
-    client: &C,
-    person_id: i64,
-    requested: &str,
-    site: i64,
-    changes: &mut Vec<PendingEmailChange>,
-    login_change_allowed: bool,
-) -> Result<(), EmailChangeError> {
-    let new_email = crate::domain::email::NormalizedEmail::normalize(requested);
-    validate_email(&new_email).map_err(|e| EmailChangeError::Invalid(e.to_string()))?;
-    let row = client
-        .query_opt(
-            "SELECT COALESCE(p.email, ''), p.full_name, u.id, COALESCE(u.email, '') FROM persons p \
-             LEFT JOIN users u ON u.person_id = p.id AND u.is_active \
-             WHERE p.id = $1 AND (p.site_id = $2 OR p.site_id IS NULL) LIMIT 1",
-            &[&person_id, &site],
-        )
-        .await
-        .map_err(email_storage)?
-        .ok_or(EmailChangeError::NotFound)?;
-    let contact_email: String = row.get(0);
-    let name: String = row.get(1);
-    let user_id: Option<i64> = row.get(2);
-    let login_email: String = row.get(3);
-    let current = if login_email.is_empty() {
-        contact_email
-    } else {
-        login_email
-    };
-    if crate::domain::email::same_email(&current, &new_email) {
-        return Ok(());
-    }
-    let taken_in_site = client
-        .query_opt(
-            "SELECT 1 FROM persons WHERE site_id = $1 AND lower(email) = $2 AND id <> $3 AND deleted_at IS NULL",
-            &[&site, &new_email, &person_id],
-        )
-        .await
-        .map_err(email_storage)?
-        .is_some();
-    if taken_in_site {
-        return Err(EmailChangeError::NotAvailable);
-    }
-    match user_id {
-        None => {
-            client
-                .execute(
-                    "UPDATE persons SET email = $1 WHERE id = $2",
-                    &[&new_email, &person_id],
-                )
-                .await
-                .map_err(email_storage)?;
-        }
-        Some(user_id) => {
-            if !login_change_allowed {
-                return Err(EmailChangeError::LoginChangeNotAllowed);
+impl From<crate::db::site_admin_unit_repository::SiteAdminDbError> for SiteAdminError {
+    fn from(err: crate::db::site_admin_unit_repository::SiteAdminDbError) -> Self {
+        use crate::db::site_admin_unit_repository::SiteAdminDbError;
+        match err {
+            SiteAdminDbError::Invalid(m) => Self::Invalid(m),
+            SiteAdminDbError::NotFound(m) => Self::NotFound(m),
+            SiteAdminDbError::Conflict(m) => Self::Conflict(m),
+            SiteAdminDbError::LoginChangeNotAllowed => {
+                Self::LoginChangeNotAllowed(LOGIN_CHANGE_NEEDS_STEP_UP.to_string())
             }
-            let taken = client
-                .query_opt(
-                    "SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2 AND is_active",
-                    &[&new_email, &user_id],
-                )
-                .await
-                .map_err(email_storage)?
-                .is_some();
-            if taken {
-                return Err(EmailChangeError::NotAvailable);
+            SiteAdminDbError::EmailNotAvailable => Self::Conflict(EMAIL_NOT_AVAILABLE.to_string()),
+            SiteAdminDbError::NoHouseholdToJoin => Self::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string()),
+            SiteAdminDbError::UnitNotFound => Self::NotFound(UNIT_NOT_FOUND.to_string()),
+            SiteAdminDbError::UnitHasFinancialHistory => {
+                Self::Conflict(UNIT_HAS_FINANCIAL_HISTORY.to_string())
             }
-            let issued = activation::issue_in(
-                client,
-                user_id,
-                Some(site),
-                ActivationPurpose::EmailChange,
-                Some(&new_email),
-            )
-            .await
-            .map_err(email_storage)?;
-            changes.push(PendingEmailChange {
-                user_id: user_id.to_string(),
-                name,
-                old_email: current,
-                new_email,
-                issued,
-            });
+            SiteAdminDbError::Occupancy(e) => e.into(),
+            SiteAdminDbError::Internal(m) => Self::Internal(m),
         }
     }
-    Ok(())
 }
 
-/// The no-database counterpart of [`stage_person_email_change`] for a login user.
+fn make_token_material() -> crate::db::site_admin_unit_repository::IssuedTokenMaterial {
+    let (issued, digest) = activation::prepare_issued_token();
+    crate::db::site_admin_unit_repository::IssuedTokenMaterial {
+        token: issued.token,
+        digest,
+        expires_at: issued.expires_at,
+    }
+}
+
+/// The no-database counterpart of database email staging for a login user.
 fn stage_memory_email_change(
     inner: &mut crate::state::AppStateInner,
     user_idx: usize,
@@ -305,31 +240,7 @@ pub fn validate_email(email: &str) -> SiteAdminResult<()> {
 }
 
 pub fn validate_phone(phone: &str) -> SiteAdminResult<()> {
-    let phone_trimmed = phone.trim();
-    if phone_trimmed.is_empty() {
-        return Err(SiteAdminError::Invalid(
-            "Telefon numarası boş bırakılamaz.".to_string(),
-        ));
-    }
-    let clean: String = phone_trimmed
-        .chars()
-        .filter(|c| c.is_ascii_digit())
-        .collect();
-    if clean.is_empty() {
-        return Err(SiteAdminError::Invalid(
-            "Telefon numarası geçerli rakamlar içermelidir.".to_string(),
-        ));
-    }
-    let is_valid = (clean.len() == 10 && clean.starts_with('5'))
-        || (clean.len() == 11 && clean.starts_with("05"))
-        || (clean.len() == 12 && clean.starts_with("905"));
-
-    if !is_valid {
-        return Err(SiteAdminError::Invalid(
-            "Geçerli bir cep telefonu numarası giriniz (örn: 05XX XXX XX XX).".to_string(),
-        ));
-    }
-    Ok(())
+    crate::domain::validate_tr_phone(phone).map_err(SiteAdminError::Invalid)
 }
 
 /// The code a block is registered under: "a blok", "A-Blok" and "A" are all `A`;
@@ -498,449 +409,43 @@ impl SiteAdminService {
         };
         // 2. Persist to PostgreSQL if pool is available
         if let Some(ref pool) = self.state.pool {
-            let mut connection = pool
-                .get()
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB connection error: {}", e)))?;
-            // F11: the person, account, block, unit, occupancy and dues are one unit of work.
-            let client = connection
-                .transaction()
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
             persisted = true;
-            // Tenant guardrail (RLS, V25): the new unit and its dues stay in this site.
-            crate::db::tx_bind_tenant(&client, site_numeric_id)
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
-
-            // The owner reference is resolved in this transaction, so the card and the
-            // registration commit or roll back together.
-            let owner_ref_pid: Option<i64> = match &request.owner {
-                Some(reference) => Some(
-                    crate::services::person_service::resolve_person_ref(
-                        &client,
-                        site_numeric_id,
-                        reference,
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Invalid(e.to_string()))?,
-                ),
-                None => None,
-            };
-
-            // Check duplicate email in DB. An owner card that already has this login
-            // keeps it: registering another unit must not need a second account.
-            let existing_user = client
-                .query_opt(
-                    "SELECT id, person_id FROM users WHERE LOWER(email) = $1 AND is_active",
-                    &[&email_norm],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
-            let reused_user_id: Option<i64> = match (&existing_user, owner_ref_pid) {
-                (Some(row), Some(pid)) if row.get::<_, Option<i64>>(1) == Some(pid) => {
-                    Some(row.get(0))
-                }
-                (Some(_), _) => {
-                    return Err(SiteAdminError::Conflict(EMAIL_NOT_AVAILABLE.to_string()))
-                }
-                (None, _) => None,
-            };
-
-            // Find or create block
-            let existing_block = client
-                .query_opt(
-                    "SELECT id FROM blocks WHERE site_id = $1 AND (block_name ILIKE $2 OR block_name ILIKE $3)",
-                    &[&site_numeric_id, &formatted_block_name, &effective_clean_block],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
-
-            block_numeric_id = if let Some(row) = existing_block {
-                row.get(0)
-            } else {
-                let row = client
-                    .query_one(
-                        "INSERT INTO blocks (site_id, block_name, total_floors) VALUES ($1, $2, 10) RETURNING id",
-                        &[&site_numeric_id, &formatted_block_name],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(format!("Failed to insert block: {}", e)))?;
-                row.get(0)
-            };
-
-            // Find or create person
-            let person_type = if request.is_resident {
-                "HOME_RESIDENT"
-            } else {
-                "HOME_OWNER"
-            };
-            // S1: a person is matched only inside this site.
-            let existing_person = client
-                .query_opt(
-                    "SELECT id FROM persons WHERE site_id = $2 AND LOWER(email) = $1 AND deleted_at IS NULL",
-                    &[&email_norm, &site_numeric_id],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
-
-            person_numeric_id = if let Some(pid) = owner_ref_pid {
-                pid
-            } else if let Some(row) = existing_person {
-                row.get(0)
-            } else {
-                crate::db::person_repository::resolve_new_site_person(
-                    &client,
-                    &request.owner_full_name,
-                    Some(&request.phone),
-                    Some(&email_norm),
-                    person_type,
-                    site_numeric_id,
-                    true,
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("Failed to insert person: {}", e)))?
-            };
-
-            // Insert user
-            if let Some(existing_login) = reused_user_id {
-                user_numeric_id = existing_login;
-            } else {
-                let user_role_str = if is_tenant || is_resident_only {
-                    "HOME_RESIDENT"
-                } else {
-                    "HOME_OWNER"
-                };
-                let user_row = client
-                .query_one(
-                    r#"
-                    INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
-                    VALUES ($1, $2, $3, NULL, $4, TRUE)
-                    RETURNING id
-                    "#,
-                    &[
-                        &site_numeric_id,
-                        &person_numeric_id,
-                        &email_norm,
-                        &user_role_str,
-                    ],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("Failed to insert user: {}", e)))?;
-                user_numeric_id = user_row.get(0);
-                // S2/S3: no password is issued; the person sets one through their own link.
-                let issued = activation::issue_in(
-                    &client,
-                    user_numeric_id,
-                    Some(site_numeric_id),
-                    ActivationPurpose::Activate,
-                    None,
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
+            let outcome = crate::db::site_admin_unit_repository::register_home_owner_in_db(
+                pool,
+                site_numeric_id,
+                &request,
+                &email_norm,
+                &formatted_block_name,
+                &effective_clean_block,
+                effective_floor,
+                effective_house_type.as_deref(),
+                custom_tariff_override,
+                &viban,
+                requested_land_share,
+                is_tenant,
+                is_resident_only,
+                has_explicit_tenant,
+                registration_today,
+                make_token_material,
+            )
+            .await?;
+            user_numeric_id = outcome.user_numeric_id;
+            person_numeric_id = outcome.person_numeric_id;
+            block_numeric_id = outcome.block_numeric_id;
+            unit_numeric_id = outcome.unit_numeric_id;
+            effective_land_share = outcome.effective_land_share;
+            explicit_tenant_pid = outcome.explicit_tenant_pid;
+            for rec in outcome.pending_activations {
                 pending_activations.push((
-                    user_numeric_id,
-                    request.owner_full_name.clone(),
-                    email_norm.clone(),
-                    issued,
+                    rec.user_id,
+                    rec.name,
+                    rec.email,
+                    IssuedToken {
+                        token: rec.token,
+                        expires_at: rec.expires_at,
+                    },
                 ));
             }
-
-            // Handle optional explicit tenant when registered together with owner
-            let mut explicit_tenant_person_id: Option<i64> = None;
-
-            if has_explicit_tenant {
-                let t_name = request.tenant_full_name.as_deref().unwrap_or("").trim();
-                let t_phone = request.tenant_phone.as_deref().unwrap_or("").trim();
-                let t_email_norm = crate::domain::email::NormalizedEmail::normalize(
-                    request.tenant_email.as_deref().unwrap_or(""),
-                );
-
-                let existing_t_person = if !t_email_norm.is_empty() {
-                    client
-                        .query_opt(
-                            "SELECT id FROM persons WHERE site_id = $2 AND LOWER(email) = $1 AND deleted_at IS NULL",
-                            &[&t_email_norm, &site_numeric_id],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?
-                } else {
-                    None
-                };
-
-                let tenant_ref_pid: Option<i64> = match &request.tenant {
-                    Some(reference) => Some(
-                        crate::services::person_service::resolve_person_ref(
-                            &client,
-                            site_numeric_id,
-                            reference,
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Invalid(e.to_string()))?,
-                    ),
-                    None => None,
-                };
-                let t_pid: i64 = if let Some(pid) = tenant_ref_pid {
-                    pid
-                } else if let Some(row) = existing_t_person {
-                    row.get(0)
-                } else {
-                    crate::db::person_repository::resolve_new_site_person(
-                        &client,
-                        t_name,
-                        Some(t_phone),
-                        Some(&t_email_norm),
-                        "HOME_RESIDENT",
-                        site_numeric_id,
-                        true,
-                    )
-                    .await
-                    .map_err(|e| {
-                        SiteAdminError::Internal(format!("Failed to insert tenant person: {}", e))
-                    })?
-                };
-                explicit_tenant_person_id = Some(t_pid);
-                explicit_tenant_pid = Some(t_pid);
-
-                if !t_email_norm.is_empty() {
-                    let existing_t_user = client
-                        .query_opt(
-                            // person-scope: identity — registration checks that the email is globally unique
-                            "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active",
-                            &[&t_email_norm],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
-                    if existing_t_user.is_none() {
-                        // S2: the tenant gets their own account and their own activation link.
-                        let tenant_user_id: i64 = client
-                            .query_one(
-                                // person-scope: site — creates the tenant's login for the caller's site
-                                r#"
-                                INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
-                                VALUES ($1, $2, $3, NULL, 'HOME_RESIDENT', TRUE)
-                                RETURNING id
-                                "#,
-                                &[&site_numeric_id, &t_pid, &t_email_norm],
-                            )
-                            .await
-                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?
-                            .get(0);
-                        let issued = activation::issue_in(
-                            &client,
-                            tenant_user_id,
-                            Some(site_numeric_id),
-                            ActivationPurpose::Activate,
-                            None,
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        pending_activations.push((
-                            tenant_user_id,
-                            t_name.to_string(),
-                            t_email_norm.clone(),
-                            issued,
-                        ));
-                    }
-                }
-            }
-
-            if requested_land_share.is_none() {
-                // The site's most common share, so a missing value does not shrink the unit's weight.
-                let typical: Option<i32> = client
-                    .query_one(
-                        "SELECT mode() WITHIN GROUP (ORDER BY land_share) FROM units WHERE site_id = $1 AND deleted_at IS NULL",
-                        &[&site_numeric_id],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?
-                    .get(0);
-                effective_land_share = typical.unwrap_or(1);
-            }
-
-            // Check if unit already exists
-            let existing_unit_opt = client
-                .query_opt(
-                    "SELECT id, owner_person_id, tenant_person_id, occupancy_status FROM units WHERE block_id = $1 AND unit_number = $2",
-                    &[&block_numeric_id, &request.unit_no],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
-
-            if let Some(existing_unit) = existing_unit_opt {
-                unit_numeric_id = existing_unit.get("id");
-
-                if is_resident_only {
-                    client
-                        .execute(
-                            r#"
-                            INSERT INTO occupancy_members (occupancy_id, person_id, resident_user_id, full_name, relationship, phone, email, is_emergency_contact, created_at)
-                            SELECT uo.id, $2, $3, $4, 'OTHER', $5, $6, false, CURRENT_TIMESTAMP
-                            FROM unit_occupancies uo
-                            WHERE uo.unit_id = $1 AND uo.is_active = true
-                            "#,
-                            &[
-                                &unit_numeric_id,
-                                &Some(person_numeric_id),
-                                &Some(user_numeric_id),
-                                &request.owner_full_name,
-                                &request.phone,
-                                &email_norm,
-                            ],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                } else {
-                    // T1 (+T2) through the guarded transitions: an existing
-                    // owner is never replaced and no session is closed here.
-                    register_occupancy(
-                        &client,
-                        site_numeric_id,
-                        unit_numeric_id,
-                        registration_today,
-                        person_numeric_id,
-                        is_tenant,
-                        request.is_resident && !has_explicit_tenant,
-                        explicit_tenant_person_id,
-                    )
-                    .await?;
-                    client
-                        .execute(
-                            "UPDATE units SET house_type = COALESCE($1, house_type), virtual_iban = COALESCE(virtual_iban, $2), monthly_tariff_override = COALESCE($3, monthly_tariff_override) WHERE id = $4",
-                            &[&effective_house_type, &viban, &custom_tariff_override, &unit_numeric_id],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                }
-            } else {
-                // New Unit: owner, tenant and status are projections that the
-                // transitions below fill in.
-                let owner_pid: Option<i64> = None;
-                let tenant_pid: Option<i64> = None;
-                let occ_status = "VACANT";
-                let unit_row = client
-                    .query_one(
-                        r#"
-                        INSERT INTO units (block_id, site_id, unit_number, floor, land_share, owner_person_id, tenant_person_id, virtual_iban, house_type, occupancy_status, monthly_tariff_override)
-                        VALUES ($1, $2, $3, $4, $10, $5, $6, $7, $8, $9, $11)
-                        ON CONFLICT (block_id, unit_number) DO UPDATE SET
-                            deleted_at = NULL,
-                            floor = EXCLUDED.floor,
-                            owner_person_id = EXCLUDED.owner_person_id,
-                            tenant_person_id = EXCLUDED.tenant_person_id,
-                            house_type = EXCLUDED.house_type,
-                            occupancy_status = EXCLUDED.occupancy_status,
-                            monthly_tariff_override = COALESCE(EXCLUDED.monthly_tariff_override, units.monthly_tariff_override)
-                        -- only an archived (soft-deleted) flat is revived; an active one still conflicts
-                        WHERE units.deleted_at IS NOT NULL
-                        RETURNING id
-                        "#,
-                        &[
-                            &block_numeric_id,
-                            &site_numeric_id,
-                            &request.unit_no,
-                            &effective_floor,
-                            &owner_pid,
-                            &tenant_pid,
-                            &viban,
-                            &effective_house_type,
-                            &occ_status,
-                            &effective_land_share,
-                            &custom_tariff_override,
-                        ],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(format!("Failed to insert unit: {}", e)))?;
-                unit_numeric_id = unit_row.get(0);
-                if is_resident_only {
-                    client
-                        .execute(
-                            r#"
-                            INSERT INTO occupancy_members (occupancy_id, person_id, resident_user_id, full_name, relationship, phone, email, is_emergency_contact, created_at)
-                            SELECT uo.id, $2, $3, $4, 'OTHER', $5, $6, false, CURRENT_TIMESTAMP
-                            FROM unit_occupancies uo
-                            WHERE uo.unit_id = $1 AND uo.is_active = true
-                            "#,
-                            &[
-                                &unit_numeric_id,
-                                &Some(person_numeric_id),
-                                &Some(user_numeric_id),
-                                &request.owner_full_name,
-                                &request.phone,
-                                &email_norm,
-                            ],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                } else {
-                    register_occupancy(
-                        &client,
-                        site_numeric_id,
-                        unit_numeric_id,
-                        registration_today,
-                        person_numeric_id,
-                        is_tenant,
-                        request.is_resident && !has_explicit_tenant,
-                        explicit_tenant_person_id,
-                    )
-                    .await?;
-                }
-            }
-
-            // An explicitly given land share also corrects an existing unit.
-            if let Some(share) = requested_land_share {
-                client
-                    .execute(
-                        "UPDATE units SET land_share = $1 WHERE id = $2",
-                        &[&share, &unit_numeric_id],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-            }
-
-            // Household members given by reference join the unit's active occupancy.
-            for member in &request.members {
-                let relationship =
-                    crate::domain::household_relationship::HouseholdRelationship::from_input(
-                        member.relationship.as_deref().unwrap_or("OTHER"),
-                    )
-                    .ok_or_else(|| {
-                        SiteAdminError::Invalid(
-                            crate::domain::household_relationship::UNKNOWN_RELATIONSHIP.to_string(),
-                        )
-                    })?
-                    .as_str();
-                let member_pid = crate::services::person_service::resolve_person_ref(
-                    &client,
-                    site_numeric_id,
-                    &member.person,
-                )
-                .await
-                .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
-                let joined = client
-                    .execute(
-                        // person-scope: person — person id and unit are resolved within the site before the household insert
-                        r#"
-                        INSERT INTO occupancy_members (occupancy_id, person_id, full_name, relationship, phone, email, is_emergency_contact)
-                        SELECT uo.id, p.id, p.full_name, $3, COALESCE(p.phone, ''), COALESCE(p.email, ''), false
-                        FROM unit_occupancies uo JOIN persons p ON p.id = $2
-                        WHERE uo.unit_id = $1 AND uo.is_active AND uo.end_date IS NULL
-                        ORDER BY uo.id DESC LIMIT 1
-                        ON CONFLICT (occupancy_id, person_id) WHERE person_id IS NOT NULL
-                        DO UPDATE SET relationship = EXCLUDED.relationship
-                        "#,
-                        &[&unit_numeric_id, &member_pid, &relationship],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                if joined == 0 {
-                    return Err(SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string()));
-                }
-            }
-
-            client.commit().await.map_err(|e| {
-                SiteAdminError::Internal(format!("Transaction commit error: {}", e))
-            })?;
         }
 
         // 3. Update in-memory state
@@ -1382,179 +887,14 @@ impl SiteAdminService {
 
         // 1. Try DB first if pool available
         if let Some(ref pool) = self.state.pool {
-            if let Ok(mut conn) = pool.get().await {
-                let tx_res = if site_numeric > 0 {
-                    crate::db::begin_tenant_read(&mut conn, site_numeric).await
-                } else {
-                    // tenant-guard: platform — empty/non-numeric site_id fallback.
-                    crate::db::begin_platform_read(&mut conn).await
-                };
-                if let Ok(client) = tx_res {
-                    let query = r#"
-                    SELECT 
-                        u.id::text as unit_id,
-                        u.primary_responsible_contact,
-                        u.site_id as site_id,
-                        COALESCE(b.block_name, 'A Blok') as block_name,
-                        COALESCE(u.unit_number, 0) as unit_number,
-                        COALESCE(u.floor, 1) as floor,
-                        COALESCE(po.full_name, '') as full_name,
-                        COALESCE(po.email, '') as email,
-                        COALESCE(po.phone, '') as phone,
-                        COALESCE(u.land_share, 24) as land_share,
-                        u.house_type,
-                        COALESCE(
-                            u.monthly_tariff_override,
-                            (SELECT ht.dues_amount FROM house_types ht WHERE ht.site_id = u.site_id AND LOWER(ht.type_name) = LOWER(u.house_type) LIMIT 1),
-                            (SELECT principal_amount FROM dues_liabilities WHERE unit_id = u.id ORDER BY id DESC LIMIT 1),
-                            1400.00
-                        ) as monthly_dues,
-                        COALESCE(usr.must_change_password, false) as must_change_password,
-                        COALESCE(usr.created_at, NOW()) as created_at,
-                        COALESCE(u.occupancy_status, 'OWNER_OCCUPIED') as occupancy_status,
-                        pt.full_name as tenant_full_name,
-                        pt.email as tenant_email,
-                        pt.phone as tenant_phone,
-                        u.owner_person_id as owner_person_id,
-                        u.tenant_person_id as tenant_person_id,
-                        COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status != 'PAID' AND (expense_type = 'OPERATIONAL_DUES' OR debtor_type = 'TENANT')), 0.00) as operational_dues_balance,
-                        COALESCE((SELECT SUM(principal_amount + delay_penalty - paid_amount) FROM dues_liabilities WHERE unit_id = u.id AND status != 'PAID' AND (expense_type = 'CAPITAL_DUES' OR debtor_type = 'OWNER')), 0.00) as capital_dues_balance,
-                        CASE 
-                            WHEN u.tenant_person_id IS NOT NULL THEN false
-                            ELSE true
-                        END as is_resident
-                    FROM units u
-                    LEFT JOIN blocks b ON u.block_id = b.id
-                    LEFT JOIN persons po ON u.owner_person_id = po.id
-                    LEFT JOIN persons pt ON u.tenant_person_id = pt.id
-                    LEFT JOIN users usr ON LOWER(usr.email) = LOWER(po.email)
-                    WHERE u.site_id = $1
-                    ORDER BY b.block_name, u.unit_number
-                "#;
-                    let mut household_map: std::collections::HashMap<
-                        String,
-                        Vec<crate::models::UnitMemberDto>,
-                    > = std::collections::HashMap::new();
-                    if let Some(m_rows) = crate::db::logged(client
-                    .query(
-                        r#"
-                        SELECT uo.unit_id, om.id, om.full_name, om.relationship, COALESCE(om.phone, ''), COALESCE(om.email, ''), (uo.occupancy_type = 'OWNER'), om.occupancy_id, om.person_id
-                        FROM occupancy_members om
-                        JOIN unit_occupancies uo ON om.occupancy_id = uo.id
-                        WHERE uo.is_active = true
-                        ORDER BY om.id ASC
-                        "#,
-                        &[],
-                    )
-                    .await, "site_admin_service") {
-                    for mr in m_rows {
-                        let u_id: i64 = mr.get(0);
-                        let u_id = u_id.to_string();
-                        let mem = crate::models::UnitMemberDto {
-                            resident_id: mr.get::<_, i64>(1).to_string(),
-                            full_name: mr.get(2),
-                            relationship: mr.get(3),
-                            phone: mr.get(4),
-                            email: mr.get(5),
-                            is_owner: mr.get(6),
-                            occupancy_id: mr.try_get(7).ok().flatten(),
-                            person_id: mr.try_get(8).ok().flatten(),
-                            resident_user_id: None,
-                        };
-                        household_map.entry(u_id).or_default().push(mem);
-                    }
-                }
-
-                    let rows_res = client.query(query, &[&site_numeric]).await;
-                    if let Some(rows) = crate::db::logged(rows_res, "site_admin_service") {
-                        if !rows.is_empty() {
-                            let mut db_result = Vec::new();
-                            let mut seen = std::collections::HashSet::new();
-                            for r in rows {
-                                let email: String = r.get("email");
-                                let full_name: String = r.get("full_name");
-                                let block_name: String = r.get("block_name");
-                                let unit_no: i32 = r.get("unit_number");
-                                let unit_id_val: String = r.get("unit_id");
-
-                                let dedup_key = format!("{}-{}", block_name, unit_no);
-                                if !seen.insert(dedup_key) {
-                                    continue;
-                                }
-                                let floor_val: i32 = r.get("floor");
-                                let land_share_val: i32 = r.get("land_share");
-                                let dues_val: Decimal = r.get("monthly_dues");
-                                let is_resident: bool = r.get("is_resident");
-                                let occ_status: String = r.get("occupancy_status");
-                                let t_name: Option<String> = r.get("tenant_full_name");
-                                let t_email: Option<String> = r.get("tenant_email");
-                                let t_phone: Option<String> = r.get("tenant_phone");
-                                let op_balance: Decimal = r.get("operational_dues_balance");
-                                let cap_balance: Decimal = r.get("capital_dues_balance");
-
-                                let mut household =
-                                    household_map.get(&unit_id_val).cloned().unwrap_or_default();
-                                if household.is_empty() {
-                                    household = household_map
-                                        .get(&unit_no.to_string())
-                                        .cloned()
-                                        .unwrap_or_default();
-                                }
-                                if household.is_empty() {
-                                    household = household_map
-                                        .get(&format!("d-{}", unit_no))
-                                        .cloned()
-                                        .unwrap_or_default();
-                                }
-                                if household.is_empty() {
-                                    household = household_map
-                                        .get(&format!("unit-{}", unit_no))
-                                        .cloned()
-                                        .unwrap_or_default();
-                                }
-
-                                db_result.push(HomeOwnerResponse {
-                                    primary_responsible: r
-                                        .get::<_, Option<serde_json::Value>>(
-                                            "primary_responsible_contact",
-                                        )
-                                        .and_then(|value| serde_json::from_value(value).ok()),
-                                    unit_id: unit_id_val,
-                                    site_id: site_id.to_string(),
-                                    block: block_name,
-                                    unit_no,
-                                    floor: floor_val,
-                                    owner_full_name: full_name,
-                                    email,
-                                    phone: r.get("phone"),
-                                    land_share: format!("{}/24", land_share_val),
-                                    monthly_dues: dues_val,
-                                    house_type: r.get("house_type"),
-                                    is_resident,
-                                    activation: None,
-                                    tenant_activation: None,
-                                    pending_email_changes: Vec::new(),
-                                    warnings: Vec::new(),
-                                    must_change_password: r.get("must_change_password"),
-                                    created_at: r.get("created_at"),
-                                    occupancy_status: Some(OccupancyStatus::from_str_loose(
-                                        &occ_status,
-                                    )),
-                                    tenant_full_name: t_name,
-                                    tenant_email: t_email,
-                                    tenant_phone: t_phone,
-                                    operational_dues_balance: Some(op_balance),
-                                    capital_dues_balance: Some(cap_balance),
-                                    advance_balance: None,
-                                    household_residents: household,
-                                    owner_person_id: r.get("owner_person_id"),
-                                    tenant_person_id: r.get("tenant_person_id"),
-                                });
-                            }
-                            return db_result;
-                        }
-                    }
-                }
+            if let Some(db_result) = crate::db::site_admin_repository::load_home_owners_in_db(
+                pool,
+                site_id,
+                site_numeric,
+            )
+            .await
+            {
+                return db_result;
             }
         }
 
@@ -1716,228 +1056,30 @@ impl SiteAdminService {
 
         // 1. If DB pool is available, update database
         if let Some(ref pool) = self.state.pool {
-            {
-                let mut connection = pool.get().await.map_err(|e| {
-                    SiteAdminError::Internal(format!("Database connection error: {}", e))
-                })?;
-                let client = connection
-                    .transaction()
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
-                // Tenant guardrail (RLS, V25).
-                crate::db::tx_bind_tenant(&client, site_numeric)
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
-                persisted = true;
-                // S7: the route authorizes `:id` as a unit of this site, so it is read as nothing else.
-                let unit_row_opt = match id_numeric {
-                    Some(uid) => client
-                        .query_opt(
-                            "SELECT id, block_id, unit_number, floor, owner_person_id, tenant_person_id, house_type FROM units \
-                             WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL FOR UPDATE",
-                            &[&uid, &site_numeric],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?,
-                    None => None,
-                };
-                if unit_row_opt.is_none() {
-                    return Err(SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string()));
-                }
-
-                if let Some(u_row) = unit_row_opt {
-                    let u_id: i64 = u_row.get(0);
-                    resolved_unit_id = Some(u_id.to_string());
-                    let p_id: Option<i64> = u_row.get(4);
-                    let t_id: Option<i64> = u_row.get(5);
-
-                    if req.remove_tenant == Some(true) {
-                        // STORY-08-08: the same commands as the occupancy actions,
-                        // so the outgoing tenant is settled with an exit balance.
-                        if t_id.is_some() {
-                            let command = if req.is_resident == Some(true) {
-                                crate::domain::unit_state::Command::OwnerTakesBack
-                            } else {
-                                crate::domain::unit_state::Command::MoveOut
-                            };
-                            crate::db::occupancy_repository::apply_occupancy_command(
-                                &client,
-                                site_numeric,
-                                u_id,
-                                command,
-                                &edit_transition_input(edit_today, None, p_id),
-                            )
-                            .await?;
-                        }
-                    } else if let Some(tenant_person_id) = t_id {
-                        if let Some(ref t_name) = req.tenant_full_name {
-                            client
-                                .execute(
-                                    // person-scope: person — tenant/owner person ids come from the unit row selected with site_id = $2
-                                    "UPDATE persons SET full_name = $1 WHERE id = $2",
-                                    &[t_name, &tenant_person_id],
-                                )
-                                .await
-                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        }
-                        if let Some(ref t_phone) = req.tenant_phone {
-                            client
-                                .execute(
-                                    // person-scope: person — person id from the unit row selected with site_id = $2
-                                    "UPDATE persons SET phone = $1 WHERE id = $2",
-                                    &[t_phone, &tenant_person_id],
-                                )
-                                .await
-                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        }
-                        if let Some(ref t_email) = req.tenant_email {
-                            stage_person_email_change(
-                                &client,
-                                tenant_person_id,
-                                t_email,
-                                site_numeric,
-                                &mut email_changes,
-                                login_change_allowed,
-                            )
-                            .await?;
-                        }
-                    } else if let Some(ref t_name) = req.tenant_full_name {
-                        if !t_name.trim().is_empty() {
-                            let t_email = crate::domain::email::NormalizedEmail::normalize(
-                                req.tenant_email.as_deref().unwrap_or(""),
-                            );
-                            if !t_email.is_empty() {
-                                validate_email(&t_email)?;
-                            }
-                            let t_phone = req.tenant_phone.clone().unwrap_or_default();
-                            // S1: reuse a person of this site only; never invent an address.
-                            let existing = if t_email.is_empty() {
-                                None
-                            } else {
-                                client
-                                    .query_opt(
-                                        "SELECT id FROM persons WHERE site_id = $1 AND lower(email) = $2 AND deleted_at IS NULL",
-                                        &[&site_numeric, &t_email],
-                                    )
-                                    .await
-                                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?
-                            };
-                            let new_t_id: i64 = match existing {
-                                Some(row) => row.get(0),
-                                None => crate::db::person_repository::resolve_new_site_person(
-                                    &client,
-                                    t_name,
-                                    Some(&t_phone),
-                                    Some(&t_email),
-                                    "HOME_RESIDENT",
-                                    site_numeric,
-                                    true,
-                                )
-                                .await
-                                .map_err(|e| {
-                                    SiteAdminError::Internal(format!(
-                                        "Failed to save tenant: {}",
-                                        e
-                                    ))
-                                })?,
-                            };
-                            {
-                                // T2 on a vacant unit, C2 when the owner lives there.
-                                let snapshot = crate::db::occupancy_repository::lock_unit_snapshot(
-                                    &client,
-                                    site_numeric,
-                                    u_id,
-                                    edit_today,
-                                )
-                                .await
-                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                                let command = if snapshot.state.occupancy
-                                    == crate::domain::unit_state::Occupancy::OwnerOccupied
-                                {
-                                    crate::domain::unit_state::Command::OwnerRentsOut
-                                } else {
-                                    crate::domain::unit_state::Command::TenantMoveIn
-                                };
-                                crate::db::occupancy_repository::apply_occupancy_command(
-                                    &client,
-                                    site_numeric,
-                                    u_id,
-                                    command,
-                                    &edit_transition_input(edit_today, Some(new_t_id), None),
-                                )
-                                .await?;
-                            }
-                        }
-                    }
-
-                    if let Some(owner_person_id) = p_id {
-                        if let Some(ref name) = req.owner_full_name {
-                            client
-                                .execute(
-                                    // person-scope: person — person id from the unit row selected with site_id = $2
-                                    "UPDATE persons SET full_name = $1 WHERE id = $2",
-                                    &[name, &owner_person_id],
-                                )
-                                .await
-                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        }
-                        if let Some(ref phone) = req.phone {
-                            client
-                                .execute(
-                                    // person-scope: person — person id from the unit row selected with site_id = $2
-                                    "UPDATE persons SET phone = $1 WHERE id = $2",
-                                    &[phone, &owner_person_id],
-                                )
-                                .await
-                                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        }
-                        if let Some(ref email) = req.email {
-                            stage_person_email_change(
-                                &client,
-                                owner_person_id,
-                                email,
-                                site_numeric,
-                                &mut email_changes,
-                                login_change_allowed,
-                            )
-                            .await?;
-                        }
-                    }
-
-                    if let Some(ref ht) = req.house_type {
-                        client
-                            .execute(
-                                "UPDATE units SET house_type = $1 WHERE id = $2",
-                                &[ht, &u_id],
-                            )
-                            .await
-                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                    }
-                    if let Some(dues) = req.monthly_dues {
-                        let override_val = if dues > rust_decimal::Decimal::ZERO {
-                            Some(dues)
-                        } else {
-                            None
-                        };
-                        client
-                            .execute(
-                                "UPDATE units SET monthly_tariff_override = $1 WHERE id = $2",
-                                &[&override_val, &u_id],
-                            )
-                            .await
-                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        client
-                            .execute(
-                                "UPDATE dues_liabilities SET principal_amount = $1 WHERE unit_id = $2 AND status = 'PENDING'",
-                                &[&dues, &u_id],
-                            )
-                            .await
-                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                    }
-                }
-                client.commit().await.map_err(|e| {
-                    SiteAdminError::Internal(format!("Transaction commit error: {}", e))
-                })?;
+            persisted = true;
+            let outcome = crate::db::site_admin_unit_update_repository::update_home_owner_in_db(
+                pool,
+                site_numeric,
+                id_numeric,
+                &req,
+                login_change_allowed,
+                edit_today,
+                |email| validate_email(email).map_err(|e| e.to_string()),
+                make_token_material,
+            )
+            .await?;
+            resolved_unit_id = outcome.resolved_unit_id;
+            for ch in outcome.email_changes {
+                email_changes.push(PendingEmailChange {
+                    user_id: ch.user_id,
+                    name: ch.name,
+                    old_email: ch.old_email,
+                    new_email: ch.new_email,
+                    issued: IssuedToken {
+                        token: ch.token,
+                        expires_at: ch.expires_at,
+                    },
+                });
             }
         }
 
@@ -2140,110 +1282,13 @@ impl SiteAdminService {
 
         // 1. If DB pool is available, dissociate in PostgreSQL inside a single transaction
         if let Some(ref pool) = self.state.pool {
-            let mut client = pool.get().await.map_err(|e| {
-                SiteAdminError::Internal(format!("Database connection error: {}", e))
-            })?;
-            let tx = client
-                .transaction()
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
-            // Tenant guardrail (V21): rows of other sites are invisible from here on.
-            crate::db::tx_bind_tenant(&tx, site_numeric)
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("Transaction error: {}", e)))?;
-
-            let unit_row_opt = if let Some(uid) = id_numeric {
-                tx.query_opt(
-                    // S7: the route authorizes `:id` as a unit of this site, so it is read as nothing else.
-                    "SELECT id, owner_person_id, tenant_person_id FROM units WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL FOR UPDATE",
-                    &[&uid, &site_numeric],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(e.to_string()))?
-            } else {
-                None
-            };
-
-            if let Some(u_row) = unit_row_opt {
-                let u_id: i64 = u_row.get(0);
-                let related_people = tx
-                    .query(
-                        "SELECT person_id FROM (SELECT owner_person_id AS person_id FROM units WHERE id = $1 UNION SELECT tenant_person_id FROM units WHERE id = $1 UNION SELECT person_id FROM unit_occupancies WHERE unit_id = $1 UNION SELECT m.person_id FROM occupancy_members m JOIN unit_occupancies o ON o.id = m.occupancy_id WHERE o.unit_id = $1 UNION SELECT person_id FROM unit_ownerships WHERE unit_id = $1) related WHERE person_id IS NOT NULL",
-                        &[&u_row.get::<_, i64>(0)],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                let person_ids: Vec<i64> = related_people
-                    .into_iter()
-                    .map(|row| row.get(0))
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .collect();
-
-                // Zero data loss: a unit with financial history (any payment, receipt,
-                // advance movement, paid due or matured receivable) is never removed; the
-                // manager uses move-out or ownership transfer instead. Only untouched,
-                // not-yet-due charges (e.g. the one issued at registration) are voided.
-                let has_history =
-                    crate::db::unit_repository::tx_unit_has_financial_history(&tx, u_id, today)
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                if has_history {
-                    return Err(SiteAdminError::Conflict(
-                        UNIT_HAS_FINANCIAL_HISTORY.to_string(),
-                    ));
-                }
-
-                // Archive (soft-delete) the unit: untouched dues are cancelled, the
-                // occupancy and ownership history is closed, nothing is physically deleted.
-                crate::db::unit_repository::tx_close_unit_history(&tx, u_id, today)
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                tx.execute(
-                    "UPDATE units SET owner_person_id = NULL, tenant_person_id = NULL, deleted_at = CURRENT_TIMESTAMP WHERE id = $1",
-                    &[&u_id],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-
-                for person_id in person_ids {
-                    let other_units: i64 = tx
-                        .query_one(
-                            "SELECT COUNT(*) FROM units u WHERE u.deleted_at IS NULL AND (u.owner_person_id = $1 OR u.tenant_person_id = $1 OR EXISTS (SELECT 1 FROM unit_ownerships o WHERE o.unit_id = u.id AND o.person_id = $1 AND o.is_active))",
-                            &[&person_id],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?
-                        .get(0);
-                    let other_occ: i64 = tx
-                        .query_one(
-                            "SELECT COUNT(*) FROM unit_occupancies o JOIN units u ON u.id = o.unit_id WHERE o.person_id = $1 AND o.is_active AND o.end_date IS NULL AND u.deleted_at IS NULL",
-                            &[&person_id],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?
-                        .get(0);
-                    let other_members: i64 = tx
-                        .query_one(
-                            "SELECT COUNT(*) FROM occupancy_members m JOIN unit_occupancies o ON o.id = m.occupancy_id AND o.is_active AND o.end_date IS NULL JOIN units u ON u.id = o.unit_id AND u.deleted_at IS NULL WHERE m.person_id = $1",
-                            &[&person_id],
-                        )
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?
-                        .get(0);
-
-                    if other_units == 0 && other_occ == 0 && other_members == 0 {
-                        // Keep historical references while releasing the retired person's identifiers.
-                        tx.execute("UPDATE users SET is_active = false, auth_version = auth_version + 1 WHERE site_id = $1 AND person_id = $2 AND is_active", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        tx.execute("UPDATE persons SET deleted_at = now() WHERE site_id = $1 AND id = $2 AND deleted_at IS NULL", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        tx.execute("UPDATE auth_sessions SET revoked_at = now() WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE site_id = $1 AND person_id = $2)", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                        tx.execute("UPDATE account_activations SET used_at = now() WHERE used_at IS NULL AND user_id IN (SELECT id FROM users WHERE site_id = $1 AND person_id = $2)", &[&site_numeric, &person_id]).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                    }
-                }
-            }
-            tx.commit().await.map_err(|e| {
-                SiteAdminError::Internal(format!("Transaction commit error: {}", e))
-            })?;
+            crate::db::site_admin_unit_update_repository::delete_home_owner_in_db(
+                pool,
+                site_numeric,
+                id_numeric,
+                today,
+            )
+            .await?;
         }
 
         // 2. In-memory state cleanup
@@ -2524,29 +1569,19 @@ impl SiteAdminService {
         resident_id: &str,
     ) -> SiteAdminResult<()> {
         if let Some(ref pool) = self.state.pool {
-            if let Ok(mut conn) = pool.get().await {
-                let site_num =
-                    crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
-                if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_num).await {
-                    let unit_id_num = crate::db::require_id("entity", unit_id)
-                        .map_err(SiteAdminError::Invalid)?;
-                    let member_id = crate::db::parse_id_to_i64(resident_id);
-                    client.execute(
-                    "DELETE FROM occupancy_members WHERE id = $1 AND occupancy_id IN (SELECT id FROM unit_occupancies WHERE unit_id = $2)",
-                    &[&member_id, &unit_id_num],
-                ).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                    crate::db::responsible_contact_repository::clear_stale_primary_contact(
-                        &client,
-                        unit_id_num,
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                    client
-                        .commit()
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                }
-            }
+            let site_num =
+                crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
+            let unit_id_num =
+                crate::db::require_id("entity", unit_id).map_err(SiteAdminError::Invalid)?;
+            let member_id = crate::db::parse_id_to_i64(resident_id);
+            crate::db::site_admin_unit_update_repository::delete_unit_member_in_db(
+                pool,
+                site_num,
+                unit_id_num,
+                member_id,
+            )
+            .await
+            .map_err(SiteAdminError::Internal)?;
         }
 
         let mut inner = self.state.inner.write().await;
@@ -2582,23 +1617,23 @@ impl SiteAdminService {
                 })?
                 .as_str();
         if let Some(ref pool) = self.state.pool {
-            if let Ok(mut conn) = pool.get().await {
-                let site_num =
-                    crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
-                if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_num).await {
-                    let unit_id_num = crate::db::require_id("entity", unit_id)
-                        .map_err(SiteAdminError::Invalid)?;
-                    let member_id = crate::db::parse_id_to_i64(resident_id);
-                    client.execute(
-                    "UPDATE occupancy_members SET full_name = $1, phone = $2, email = $3, relationship = $4 WHERE id = $5 AND occupancy_id IN (SELECT id FROM unit_occupancies WHERE unit_id = $6)",
-                    &[&full_name, &phone, &email, &relationship, &member_id, &unit_id_num],
-                ).await.map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                    client
-                        .commit()
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                }
-            }
+            let site_num =
+                crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
+            let unit_id_num =
+                crate::db::require_id("entity", unit_id).map_err(SiteAdminError::Invalid)?;
+            let member_id = crate::db::parse_id_to_i64(resident_id);
+            crate::db::site_admin_unit_update_repository::update_unit_member_in_db(
+                pool,
+                site_num,
+                unit_id_num,
+                member_id,
+                full_name,
+                phone,
+                email,
+                relationship,
+            )
+            .await
+            .map_err(SiteAdminError::Internal)?;
         }
 
         let mut inner = self.state.inner.write().await;
@@ -2629,33 +1664,10 @@ impl SiteAdminService {
 
         // 1. Try DB first if pool available
         if let Some(ref pool) = self.state.pool {
-            if let Ok(mut conn) = pool.get().await {
-                if let Ok(client) = crate::db::begin_tenant_read(&mut conn, site_numeric).await {
-                    if let Some(rows) = crate::db::logged(client
-                    .query(
-                        "SELECT id, site_id, type_name, dues_amount, description FROM house_types WHERE site_id = $1 ORDER BY dues_amount ASC",
-                        &[&site_numeric],
-                    )
-                    .await, "site_admin_service") {
-                    return rows
-                        .into_iter()
-                        .map(|row| {
-                            let id: i64 = row.get(0);
-                            let s_id: i64 = row.get(1);
-                            let type_name: String = row.get(2);
-                            let dues_amount: Decimal = row.get(3);
-                            let description: Option<String> = row.get(4);
-                            crate::models::HouseTypeTariff {
-                                id: id.to_string(),
-                                site_id: s_id.to_string(),
-                                type_name,
-                                dues_amount,
-                                description,
-                            }
-                        })
-                        .collect();
-                }
-                }
+            if let Some(rows) =
+                crate::db::site_admin_repository::list_house_types_in_db(pool, site_numeric).await
+            {
+                return rows;
             }
         }
 
@@ -2733,38 +1745,15 @@ impl SiteAdminService {
         let type_name_trimmed = request.type_name.trim().to_string();
 
         let id_str = if let Some(ref pool) = self.state.pool {
-            let mut conn = pool
-                .get()
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB connection error: {}", e)))?;
-            let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
-                .await
-                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-            let row = client
-                .query_one(
-                    r#"
-                    INSERT INTO house_types (site_id, type_name, dues_amount, description)
-                    VALUES ($1, $2, $3, $4)
-                    ON CONFLICT (site_id, type_name) DO UPDATE SET
-                        dues_amount = EXCLUDED.dues_amount,
-                        description = EXCLUDED.description
-                    RETURNING id
-                    "#,
-                    &[
-                        &site_numeric,
-                        &type_name_trimmed,
-                        &request.dues_amount,
-                        &request.description,
-                    ],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB insert error: {}", e)))?;
-            let db_id: i64 = row.get(0);
-            client
-                .commit()
-                .await
-                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-            db_id.to_string()
+            crate::db::site_admin_repository::upsert_house_type_in_db(
+                pool,
+                site_numeric,
+                &type_name_trimmed,
+                request.dues_amount,
+                &request.description,
+            )
+            .await
+            .map_err(SiteAdminError::Internal)?
         } else {
             let inner = self.state.inner.read().await;
             let max_id = inner
@@ -2802,23 +1791,9 @@ impl SiteAdminService {
         let site_numeric =
             crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
         if let Some(ref pool) = self.state.pool {
-            if let Ok(mut conn) = pool.get().await {
-                if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_numeric).await {
-                    if let Ok(numeric_id) = id.parse::<i64>() {
-                        client
-                            .execute(
-                                "DELETE FROM house_types WHERE id = $1 AND site_id = $2",
-                                &[&numeric_id, &site_numeric],
-                            )
-                            .await
-                            .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                    }
-                    client
-                        .commit()
-                        .await
-                        .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                }
-            }
+            crate::db::site_admin_repository::delete_house_type_in_db(pool, site_numeric, id)
+                .await
+                .map_err(SiteAdminError::Internal)?;
         }
         let mut inner = self.state.inner.write().await;
         inner.house_types.retain(|h| h.id != id);
@@ -2895,47 +1870,14 @@ impl SiteAdminService {
             crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
 
         let id_str = if let Some(ref pool) = self.state.pool {
-            let mut conn = pool
-                .get()
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB connection error: {}", e)))?;
-            let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
-                .await
-                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-            let existing = client
-                .query_opt(
-                    "SELECT id FROM blocks WHERE site_id = $1 AND LOWER(block_name) = LOWER($2)",
-                    &[&site_numeric, &block_name],
-                )
-                .await
-                .map_err(|e| SiteAdminError::Internal(format!("DB query error: {}", e)))?;
-
-            let id = if let Some(row) = existing {
-                let db_id: i64 = row.get(0);
-                client
-                    .execute(
-                        "UPDATE blocks SET total_floors = $1 WHERE id = $2",
-                        &[&total_floors, &db_id],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-                db_id.to_string()
-            } else {
-                let row = client
-                    .query_one(
-                        "INSERT INTO blocks (site_id, block_name, total_floors) VALUES ($1, $2, $3) RETURNING id",
-                        &[&site_numeric, &block_name, &total_floors],
-                    )
-                    .await
-                    .map_err(|e| SiteAdminError::Internal(format!("DB insert error: {}", e)))?;
-                let db_id: i64 = row.get(0);
-                db_id.to_string()
-            };
-            client
-                .commit()
-                .await
-                .map_err(|e| SiteAdminError::Internal(e.to_string()))?;
-            id
+            crate::db::site_admin_repository::upsert_block_in_db(
+                pool,
+                site_numeric,
+                block_name,
+                total_floors,
+            )
+            .await
+            .map_err(SiteAdminError::Internal)?
         } else {
             let inner = self.state.inner.read().await;
             let max_id = inner
@@ -3052,7 +1994,7 @@ impl SiteAdminService {
             "Creating units for site"
         );
 
-        let storage = crate::db::Storage::of(&self.state);
+        let storage = crate::db::Storage::from_pool(self.state.db_pool());
         if let crate::db::Storage::Postgres(ref pool) = storage {
             let result_dtos = crate::db::create_units_in_db(pool, site_id, &req, &unit_numbers)
                 .await
@@ -3206,7 +2148,7 @@ impl SiteAdminService {
         site_id: &str,
         block_id: Option<&str>,
     ) -> Result<Vec<crate::models::UnitDto>, crate::error::AppError> {
-        let storage = crate::db::Storage::of(&self.state);
+        let storage = crate::db::Storage::from_pool(self.state.db_pool());
         if let crate::db::Storage::Postgres(ref pool) = storage {
             match crate::db::get_units_for_site_from_db(pool, site_id, block_id).await {
                 Ok(db_units) => return Ok(db_units),
@@ -3406,57 +2348,15 @@ impl SiteAdminService {
             .ok_or_else(|| SiteAdminError::Invalid(format!("Invalid unit ID: {}", unit_id)))?;
 
         if let Some(ref pool) = self.state.pool {
-            if let Ok(mut conn) = pool.get().await {
-                let site_num = crate::db::parse_id_to_i64(site_id).unwrap_or(0);
-                if let Ok(client) = crate::db::begin_tenant_read(&mut conn, site_num).await {
-                    // person-scope: person — the unit id is read inside a tenant-bound transaction
-                    let query = r#"
-                    SELECT 
-                        uo.id,
-                        uo.unit_id,
-                        uo.person_id,
-                        p.full_name,
-                        p.phone,
-                        p.email,
-                        uo.occupancy_type,
-                        uo.start_date::text,
-                        uo.end_date::text,
-                        uo.is_active,
-                        uo.exit_balance,
-                        uo.notes,
-                        uo.created_at
-                    FROM unit_occupancies uo
-                    JOIN persons p ON uo.person_id = p.id
-                    WHERE uo.unit_id = $1
-                    ORDER BY uo.start_date DESC, uo.id DESC
-                "#;
-                    if let Some(rows) = crate::db::logged(
-                        client.query(query, &[&unit_numeric]).await,
-                        "site_admin_service",
-                    ) {
-                        let items = rows
-                            .into_iter()
-                            .map(|r| crate::models::OccupancyHistoryItem {
-                                id: r.get(0),
-                                unit_id: r.get(1),
-                                person_id: r.get(2),
-                                person_name: r.get(3),
-                                person_phone: r.get(4),
-                                person_email: r.get(5),
-                                role: DebtorType::from_str_loose(&r.get::<_, String>(6)),
-                                start_date: r.get(7),
-                                end_date: r.get(8),
-                                is_active: r.get(9),
-                                exit_balance: r.get(10),
-                                notes: r.get(11),
-                                created_at: r.get(12),
-                            })
-                            .collect::<Vec<_>>();
-                        if !items.is_empty() {
-                            return Ok(items);
-                        }
-                    }
-                }
+            let site_num = crate::db::parse_id_to_i64(site_id).unwrap_or(0);
+            if let Some(items) = crate::db::site_admin_repository::get_unit_occupancy_history_in_db(
+                pool,
+                site_num,
+                unit_numeric,
+            )
+            .await
+            {
+                return Ok(items);
             }
         }
 
@@ -3514,93 +2414,6 @@ pub fn move_in_request(
         owner_person_id: None,
         notes: req.notes,
     })
-}
-
-/// The occupancy part of a registration, as guarded transitions: T1 for an
-/// owner (with residence when the owner lives there), T2 for a tenant, and T2
-/// for a tenant named next to the owner. An owner on record is never
-/// replaced; that is a title deed transfer.
-#[allow(clippy::too_many_arguments)]
-async fn register_occupancy(
-    tx: &deadpool_postgres::Transaction<'_>,
-    site: i64,
-    unit: i64,
-    today: chrono::NaiveDate,
-    person: i64,
-    is_tenant: bool,
-    resides: bool,
-    explicit_tenant: Option<i64>,
-) -> Result<(), crate::db::occupancy_repository::OccupancyError> {
-    use crate::db::occupancy_repository::{self as repo, TransitionInput};
-    use crate::domain::unit_state::{self, Command, Ownership};
-
-    let input = |tenant: Option<i64>, owner: Option<i64>| TransitionInput {
-        effective_date: today,
-        today,
-        tenant_person_id: tenant,
-        owner_person_id: owner,
-        new_owner_person_id: None,
-        notes: None,
-    };
-    if is_tenant {
-        repo::apply_occupancy_command(
-            tx,
-            site,
-            unit,
-            Command::TenantMoveIn,
-            &input(Some(person), None),
-        )
-        .await?;
-        return Ok(());
-    }
-    let snapshot = repo::lock_unit_snapshot(tx, site, unit, today).await?;
-    if !snapshot.is_owner(person) {
-        if snapshot.state.ownership == Ownership::Owned {
-            return Err(crate::db::occupancy_repository::OccupancyError::UnitHasOwner);
-        }
-        let plan = unit_state::plan(snapshot.state, Command::RegisterOwner { resides })?;
-        tx.execute(
-            "INSERT INTO unit_ownerships (unit_id, person_id, share_percentage, start_date, is_active) VALUES ($1, $2, 100.00, $3, TRUE)",
-            &[&unit, &person, &today],
-        )
-        .await
-        ?;
-        repo::execute_plan(
-            tx,
-            &snapshot,
-            plan,
-            plan.opens.map(|_| person),
-            &input(None, Some(person)),
-        )
-        .await?;
-    }
-    if let Some(tenant) = explicit_tenant {
-        repo::apply_occupancy_command(
-            tx,
-            site,
-            unit,
-            Command::TenantMoveIn,
-            &input(Some(tenant), None),
-        )
-        .await?;
-    }
-    Ok(())
-}
-
-/// Today's move by the owner edit screen, as a guarded transition input.
-fn edit_transition_input(
-    today: chrono::NaiveDate,
-    tenant: Option<i64>,
-    owner: Option<i64>,
-) -> crate::db::occupancy_repository::TransitionInput {
-    crate::db::occupancy_repository::TransitionInput {
-        effective_date: today,
-        today,
-        tenant_person_id: tenant,
-        owner_person_id: owner,
-        new_owner_person_id: None,
-        notes: None,
-    }
 }
 
 /// Copies the contact data of `owner` and `tenant` references into the legacy

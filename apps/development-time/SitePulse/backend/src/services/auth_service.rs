@@ -75,21 +75,19 @@ impl AuthService {
         if !matches!(user.role, Role::HomeOwner | Role::HomeResident) {
             return Ok(None);
         }
-        if let Some(mut conn) = crate::db::security_connection(&self.state)
-            .await
-            .map_err(|e| IdentityError::Unavailable(e.to_string()))?
-        {
+        if self.state.db_pool().is_some() {
             let site =
                 crate::db::require_id("site", &user.site_id).map_err(IdentityError::Invalid)?;
-            let client = crate::db::begin_tenant_read(&mut conn, site)
-                .await
-                .map_err(|_| {
-                    IdentityError::Unavailable("Identity storage unavailable".to_string())
-                })?;
-            // A former resident whose charge is still open keeps the unit, so the
-            // statement they must settle stays reachable; a current tie wins the pick.
-            let row=client.query_opt("SELECT u.id FROM units u WHERE u.site_id=$1 AND u.deleted_at IS NULL AND (u.owner_person_id=$2 OR u.tenant_person_id=$2 OR EXISTS(SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id WHERE o.unit_id=u.id AND o.is_active AND o.end_date IS NULL AND m.person_id=$2) OR EXISTS(SELECT 1 FROM dues_liabilities d WHERE d.unit_id=u.id AND d.liable_person_id=$2 AND d.status NOT IN ('PAID','CANCELLED'))) ORDER BY (CASE WHEN u.owner_person_id=$2 OR u.tenant_person_id=$2 THEN 0 ELSE 1 END), u.id LIMIT 1",&[&site,&user.person_id]).await.map_err(|_| IdentityError::Unavailable("Identity storage unavailable".to_string()))?;
-            return Ok(row.map(|r| r.get::<_, i64>(0).to_string()));
+            if let Some(found) = crate::db::auth_repository::find_user_unit_id(
+                self.state.db_pool(),
+                site,
+                user.person_id,
+            )
+            .await
+            .map_err(IdentityError::Unavailable)?
+            {
+                return Ok(found);
+            }
         }
         let inner = self.state.inner.read().await;
         let mut still_owing = None;
@@ -331,18 +329,9 @@ impl AuthService {
         let email_norm = crate::domain::email::NormalizedEmail::normalize(&payload.email);
 
         if let Some(pool) = &self.state.pool {
-            let client = pool.get().await.map_err(|_| {
-                IdentityError::Unavailable("Identity storage unavailable".to_string())
-            })?;
-            let id = client
-                // person-scope: identity — sign-in by global identity (google_sub) before a site is known
-                .query_opt("SELECT id FROM users WHERE google_sub=$1", &[&payload.sub])
+            let id = crate::db::auth_repository::find_user_id_by_google_sub(pool, &payload.sub)
                 .await
-                .map_err(|_| {
-                    IdentityError::Unavailable("Identity storage unavailable".to_string())
-                })?
-                .map(|r| r.get::<_, i64>(0).to_string());
-            drop(client);
+                .map_err(IdentityError::Unavailable)?;
             if let Some(id) = id {
                 let user = crate::security::user(&self.state, &id)
                     .await
@@ -472,20 +461,13 @@ impl AuthService {
             crate::db::save_user(pool, &user).await.map_err(|e| {
                 IdentityError::Unavailable(format!("Failed to persist user: {}", e))
             })?;
-            if let Ok(client) = pool.get().await {
-                if let Ok(Some(row)) = client
-                    .query_opt(
-                        // person-scope: identity — sign-in by globally unique email
-                        "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active",
-                        &[&crate::domain::email::NormalizedEmail::normalize(
-                            &user.email,
-                        )],
-                    )
-                    .await
-                {
-                    let db_id: i64 = row.get("id");
-                    user.id = db_id.to_string();
-                }
+            if let Some(db_id) = crate::db::auth_repository::find_active_user_id_by_email(
+                pool,
+                &crate::domain::email::NormalizedEmail::normalize(&user.email),
+            )
+            .await
+            {
+                user.id = db_id.to_string();
             }
         }
         self.auth_response(&user).await
@@ -587,20 +569,13 @@ impl AuthService {
             crate::db::save_user(pool, &new_user).await.map_err(|e| {
                 IdentityError::Unavailable(format!("Failed to persist user: {}", e))
             })?;
-            if let Ok(client) = pool.get().await {
-                if let Ok(Some(row)) = client
-                    .query_opt(
-                        // person-scope: identity — registration checks that the email is globally unique
-                        "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active",
-                        &[&crate::domain::email::NormalizedEmail::normalize(
-                            &new_user.email,
-                        )],
-                    )
-                    .await
-                {
-                    let db_id: i64 = row.get("id");
-                    new_user.id = db_id.to_string();
-                }
+            if let Some(db_id) = crate::db::auth_repository::find_active_user_id_by_email(
+                pool,
+                &crate::domain::email::NormalizedEmail::normalize(&new_user.email),
+            )
+            .await
+            {
+                new_user.id = db_id.to_string();
             }
         }
         self.auth_response(&new_user).await
@@ -629,14 +604,15 @@ impl AuthService {
                 "Account is already linked".to_string(),
             ));
         }
-        if let Some(client) = crate::db::security_connection(&self.state)
+        if let Some(client) = crate::db::security_connection(self.state.db_pool())
             .await
             .map_err(|e| IdentityError::Unavailable(e.to_string()))?
         {
             let id = crate::db::require_id("user", &user.id).map_err(IdentityError::Invalid)?;
-            // person-scope: identity — links google_sub to the authenticated user
-            let n=client.execute("UPDATE users SET google_sub=$1,auth_provider='HYBRID' WHERE id=$2 AND (google_sub IS NULL OR google_sub=$1)",&[&payload.sub,&id]).await.map_err(|_| IdentityError::Conflict("Google identity cannot be linked".to_string()))?;
-            if n != 1 {
+            let linked = crate::db::auth_repository::link_google_sub(&client, id, &payload.sub)
+                .await
+                .map_err(IdentityError::Conflict)?;
+            if !linked {
                 return Err(IdentityError::Conflict(
                     "Google identity cannot be linked".to_string(),
                 ));
@@ -677,82 +653,25 @@ impl AuthService {
         let pool = self.state.db_pool().ok_or_else(|| {
             IdentityError::Unavailable("Identity storage unavailable".to_string())
         })?;
-        let mut client = pool
-            .get()
-            .await
-            .map_err(|_| IdentityError::Unavailable("Identity storage unavailable".to_string()))?;
-        let tx = client
-            .transaction()
-            .await
-            .map_err(|_| IdentityError::Unavailable("Identity storage unavailable".to_string()))?;
         let digest = auth::token_digest(raw_token.trim());
-        // The site is unknown until the invitation is consumed, and `invitation_tokens`
-        // is tenant-isolated: resolve it as an explicit platform step, then bind the
-        // invitation's tenant for every write below (RLS, V21).
-        crate::db::tx_bind_platform(&tx)
+        let accepted = crate::db::auth_repository::accept_unit_invite(pool, &digest, &user)
             .await
-            .map_err(|_| IdentityError::Unavailable("Identity storage unavailable".to_string()))?;
-        let row=tx.query_opt("DELETE FROM invitation_tokens invite USING units unit,sites site WHERE invite.token=$1 AND invite.token_type='UNIT' AND invite.expires_at>now() AND invite.unit_id=unit.id AND unit.site_id=site.id AND unit.deleted_at IS NULL AND site.deleted_at IS NULL AND site.status IN ('ACTIVE','TRIAL') RETURNING invite.unit_id,unit.site_id,invite.relationship",&[&digest]).await.map_err(|_| IdentityError::Unavailable("Invitation storage unavailable".to_string()))?.ok_or_else(|| IdentityError::Invalid("Invitation token is invalid or has already been used.".to_string()))?;
-        let unit: i64 = row.get(0);
-        let site: i64 = row.get(1);
-        let relationship: Option<String> = row.get(2);
-        crate::db::tx_bind_tenant(&tx, site)
-            .await
-            .map_err(|_| IdentityError::Unavailable("Identity storage unavailable".to_string()))?;
-        tx.query_one(
-            "SELECT id FROM sites WHERE id=$1 AND status IN ('ACTIVE','TRIAL') FOR SHARE",
-            &[&site],
-        )
-        .await
-        .map_err(|_| IdentityError::Unavailable("Site is unavailable".to_string()))?;
-        tx.query_opt(
-            "SELECT id FROM units WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL FOR UPDATE",
-            &[&unit, &site],
-        )
-        .await
-        .map_err(|_| IdentityError::Unavailable("Household storage unavailable".to_string()))?
-        .ok_or_else(|| IdentityError::Unavailable("The invited unit is unavailable".to_string()))?;
-        let person = crate::db::person_repository::resolve_new_site_person(
-            &tx,
-            &user.full_name,
-            Some(&user.phone),
-            Some(&user.email),
-            "HOME_RESIDENT",
-            site,
-            true,
-        )
-        .await
-        .map_err(|_| {
-            IdentityError::Conflict(
-                "This identity cannot be registered; ask your site manager for assistance"
-                    .to_string(),
-            )
-        })?;
-        // person-scope: site — registers the invited user for the invitation's site
-        let id:i64=tx.query_one("INSERT INTO users(site_id,person_id,email,password_hash,role,must_change_password,auth_provider,google_sub,avatar_url) VALUES ($1,$2,$3,$4,'HOME_RESIDENT',$5,$6,$7,$8) RETURNING id",&[&site,&person,&user.email,&user.password_hash,&user.must_change_password,&user.auth_provider,&user.google_sub,&user.avatar_url]).await.map_err(|_| IdentityError::Conflict("This identity cannot be registered".to_string()))?.get(0);
-        let occupancy=tx.query_opt("SELECT id FROM unit_occupancies WHERE unit_id=$1 AND is_active AND end_date IS NULL ORDER BY start_date DESC,id DESC LIMIT 1 FOR UPDATE",&[&unit]).await.map_err(|_| IdentityError::Unavailable("Household storage unavailable".to_string()))?;
-        // Invariant 6 (EPIC-08 §3.4): joining a household never opens a session.
-        let occupancy: i64 = occupancy.map(|row| row.get(0)).ok_or_else(|| {
-            IdentityError::Conflict(
-                "The unit has no active household; contact your site manager".to_string(),
-            )
-        })?;
-        tx.execute("INSERT INTO occupancy_members(occupancy_id,person_id,resident_user_id,full_name,email,phone,relationship) VALUES ($1,$2,$3,$4,$5,$6,$7)",&[&occupancy,&person,&id,&user.full_name,&user.email,&user.phone,&crate::domain::household_relationship::HouseholdRelationship::from_input(relationship.as_deref().unwrap_or("")).unwrap_or(crate::domain::household_relationship::HouseholdRelationship::Other).as_str()]).await.map_err(|_| IdentityError::Unavailable("Household storage unavailable".to_string()))?;
-        tx.execute(
-            // person-scope: site — role row for the invitation's site
-            "INSERT INTO user_site_roles(user_id,site_id,role) VALUES ($1,$2,'HOME_RESIDENT')",
-            &[&id, &site],
-        )
-        .await
-        .map_err(|_| IdentityError::Unavailable("Membership storage unavailable".to_string()))?;
-        tx.commit()
-            .await
-            .map_err(|_| IdentityError::Unavailable("Identity storage unavailable".to_string()))?;
-        user.id = id.to_string();
-        user.site_id = site.to_string();
-        user.person_id = Some(person);
+            .map_err(|err| match err {
+                crate::db::auth_repository::AuthInviteDbError::Invalid(msg) => {
+                    IdentityError::Invalid(msg)
+                }
+                crate::db::auth_repository::AuthInviteDbError::Conflict(msg) => {
+                    IdentityError::Conflict(msg)
+                }
+                crate::db::auth_repository::AuthInviteDbError::Unavailable(msg) => {
+                    IdentityError::Unavailable(msg)
+                }
+            })?;
+        user.id = accepted.user_id.to_string();
+        user.site_id = accepted.site_id.to_string();
+        user.person_id = Some(accepted.person_id);
         user.role = Role::HomeResident;
-        let unit_id = unit.to_string();
+        let unit_id = accepted.unit_id.to_string();
         let mut inner = self.state.inner.write().await;
         inner.unit_invite_tokens.remove(&digest);
         inner.users.push(user.clone());
@@ -832,20 +751,9 @@ impl AuthService {
             .await
             .map_err(IdentityError::Unavailable)?;
         if let Some(ref pool) = self.state.pool {
-            let client = pool
-                .get()
+            crate::db::auth_repository::update_password_by_email(pool, &email_norm, &new_hash)
                 .await
-                .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
-            client
-                .execute(
-                    // person-scope: identity — password change by the globally unique email before sign-in
-                    "UPDATE users SET password_hash = $1, must_change_password = false WHERE LOWER(email) = $2 AND is_active",
-                    &[&new_hash, &email_norm],
-                )
-                .await
-                .map_err(|e| {
-                    IdentityError::Unavailable(format!("Failed to persist new password: {}", e))
-                })?;
+                .map_err(IdentityError::Unavailable)?;
         }
         {
             let mut inner = self.state.inner.write().await;

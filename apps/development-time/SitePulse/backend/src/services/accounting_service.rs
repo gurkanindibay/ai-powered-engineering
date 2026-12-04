@@ -10,7 +10,6 @@
 use chrono::{Datelike, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::double_entry::{self as de, Posting};
 use crate::domain::tax_id::TaxId;
 use crate::domain::TrIban;
@@ -18,6 +17,7 @@ use crate::finance_book::col;
 use crate::models::*;
 use crate::services::dues_calculation_service::DuesCalculationService;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
 

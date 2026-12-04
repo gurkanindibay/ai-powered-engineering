@@ -4,10 +4,18 @@ use deadpool_postgres::Pool;
 
 use crate::{
     db::{base::require_id, tenant_guard::tx_bind_tenant},
+    domain::finance_error::{conflict, FinanceError, FinanceResult},
     models::{DuesPeriodReopenRequest, DuesPeriodSnapshot, RequestPeriodReopen},
-    services::finance_common::{conflict, Caller, FinanceError, FinanceResult},
-    state::AppState,
 };
+
+/// Authenticated actor identity passed from services into the billing period repository.
+#[derive(Debug, Clone, Copy)]
+pub struct BillingActor<'a> {
+    pub site_id: &'a str,
+    pub user_id: &'a str,
+    pub role_str: &'a str,
+    pub actor_display: &'a str,
+}
 
 #[derive(Clone)]
 pub enum BillingPeriodRepository {
@@ -16,21 +24,21 @@ pub enum BillingPeriodRepository {
 }
 
 impl BillingPeriodRepository {
-    pub fn for_app(app: &AppState) -> Self {
-        app.pool.clone().map_or(Self::Memory, Self::Postgres)
+    pub fn for_pool(pool: Option<&Pool>) -> Self {
+        pool.cloned().map_or(Self::Memory, Self::Postgres)
     }
 
     pub async fn close(
         &self,
-        caller: &Caller,
+        caller: BillingActor<'_>,
         snapshot: &DuesPeriodSnapshot,
         request_id: &str,
     ) -> FinanceResult<()> {
         let Self::Postgres(pool) = self else {
             return Ok(());
         };
-        let site = require_id("site", &caller.site_id)
-            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let id = require_id("billing period", &snapshot.period_id)
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let mut client = pool
@@ -66,7 +74,7 @@ impl BillingPeriodRepository {
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_CLOSED','dues_period',$5,'SUCCESS',jsonb_build_object('period_key',$6::text,'snapshot_version',$7::int))",
-            &[&request_id,&caller.user_id,&caller.role.as_str(),&site,&snapshot.period_id,&snapshot.period_key,&snapshot.snapshot_version],
+            &[&request_id,&caller.user_id,&caller.role_str,&site,&snapshot.period_id,&snapshot.period_key,&snapshot.snapshot_version],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -78,7 +86,7 @@ impl BillingPeriodRepository {
 
     pub async fn request_reopen(
         &self,
-        caller: &Caller,
+        caller: BillingActor<'_>,
         period_id: &str,
         request: &RequestPeriodReopen,
         requested_at: chrono::DateTime<chrono::Utc>,
@@ -87,8 +95,8 @@ impl BillingPeriodRepository {
         let Self::Postgres(pool) = self else {
             return Ok(None);
         };
-        let site = require_id("site", &caller.site_id)
-            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let period = require_id("billing period", period_id)
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let mut client = pool
@@ -128,14 +136,14 @@ impl BillingPeriodRepository {
         let row = tx
             .query_one(
                 "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_at,status) VALUES ($1,$2,$3,$4,$5,'PENDING') RETURNING id",
-                &[&site,&period,&request.reason,&caller.actor(),&requested_at],
+                &[&site,&period,&request.reason,&caller.actor_display,&requested_at],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         let id: i64 = row.get(0);
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_REQUESTED','dues_period',$5,'SUCCESS',jsonb_build_object('reason',$6::text))",
-            &[&audit_request_id,&caller.user_id,&caller.role.as_str(),&site,&period_id,&request.reason],
+            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&period_id,&request.reason],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -147,7 +155,7 @@ impl BillingPeriodRepository {
 
     pub async fn decide_reopen(
         &self,
-        caller: &Caller,
+        caller: BillingActor<'_>,
         request: &DuesPeriodReopenRequest,
         approve: bool,
         decided_at: chrono::DateTime<chrono::Utc>,
@@ -157,8 +165,8 @@ impl BillingPeriodRepository {
         let Self::Postgres(pool) = self else {
             return Ok(());
         };
-        let site = require_id("site", &caller.site_id)
-            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let id = require_id("reopen request", &request.id)
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let period = require_id("billing period", &request.period_id)
@@ -178,7 +186,7 @@ impl BillingPeriodRepository {
         let row = tx
             .query_opt(
                 "UPDATE dues_period_reopen_requests SET status=$3,decided_by=$4,decided_at=$5,decision_note=$6 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND requested_by<>$4 RETURNING id",
-                &[&id,&site,&status,&caller.actor(),&decided_at,&decision_note],
+                &[&id,&site,&status,&caller.actor_display,&decided_at,&decision_note],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -199,7 +207,7 @@ impl BillingPeriodRepository {
         }
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_DECIDED','dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('approved',$6::boolean,'period_id',$7::text))",
-            &[&audit_request_id,&caller.user_id,&caller.role.as_str(),&site,&request.id,&approve,&request.period_id],
+            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&request.id,&approve,&request.period_id],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

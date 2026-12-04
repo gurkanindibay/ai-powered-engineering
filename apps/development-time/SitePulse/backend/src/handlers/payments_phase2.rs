@@ -589,7 +589,9 @@ pub async fn verify_receipt(
     };
     if found.is_none() && code.len() == 64 {
         if let Some(ref pool) = state.pool {
-            if let Ok(Some(r)) = crate::db::find_payment_receipt(pool, 0, &number).await {
+            if let Ok(Some(r)) =
+                crate::services::payment_queries::find_public_receipt(pool, &number).await
+            {
                 if r.verification_hash == code {
                     found = Some((r, false));
                 }

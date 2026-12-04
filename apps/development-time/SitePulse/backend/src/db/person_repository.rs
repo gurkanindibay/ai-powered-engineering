@@ -1,10 +1,58 @@
 //! Person persistence. All new person rows are inserted through this module.
 
-/// Candidate found by the shared soft duplicate rules.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DuplicateMatch {
-    pub person_id: i64,
-    pub reasons: Vec<crate::services::person_record_service::DuplicateReason>,
+use crate::domain::{clean_email, clean_name, clean_phone};
+pub use crate::domain::{DuplicateMatch, DuplicateReason, PersonApiError};
+
+const ROLE_FREE_PERSON_TYPE: Option<&str> = None;
+
+fn person_storage_error(e: impl std::fmt::Display) -> PersonApiError {
+    PersonApiError::Storage(e.to_string())
+}
+
+/// Resolves a [`crate::models::PersonRef`] inside the caller's transaction so the
+/// action and the card it uses commit or roll back together.
+pub async fn resolve_person_ref(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site: i64,
+    person: &crate::models::PersonRef,
+) -> Result<i64, PersonApiError> {
+    match person {
+        crate::models::PersonRef::Existing { person_id } => tx
+            .query_opt(
+                "SELECT id FROM persons WHERE id = $1 AND site_id = $2 \
+                 AND deleted_at IS NULL AND merged_into_person_id IS NULL FOR UPDATE",
+                &[person_id, &site],
+            )
+            .await
+            .map_err(person_storage_error)?
+            .map(|row| row.get(0))
+            .ok_or(PersonApiError::NotFound),
+        crate::models::PersonRef::New {
+            card,
+            confirm_distinct,
+        } => {
+            let name = clean_name(&card.full_name)?;
+            let phone = clean_phone(card.phone.as_deref())?;
+            let email = clean_email(card.email.as_deref())?;
+            resolve_new_site_person(
+                tx,
+                &name,
+                phone.as_deref(),
+                email.as_deref(),
+                ROLE_FREE_PERSON_TYPE,
+                site,
+                *confirm_distinct,
+            )
+            .await
+            .map_err(|e| match e {
+                ResolvePersonError::IdentityTaken(id) => PersonApiError::IdentityTaken(id),
+                ResolvePersonError::PossibleDuplicate(found) => {
+                    PersonApiError::PossibleDuplicate(found)
+                }
+                ResolvePersonError::Database(e) => person_storage_error(e),
+            })
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -72,7 +120,7 @@ pub async fn duplicate_candidates(
     email: &str,
     phone: &str,
 ) -> Result<Vec<DuplicateMatch>, tokio_postgres::Error> {
-    use crate::services::person_record_service::{match_reasons, PersonKeys};
+    use crate::domain::{match_reasons, PersonKeys};
 
     let rows = tx
         .query(

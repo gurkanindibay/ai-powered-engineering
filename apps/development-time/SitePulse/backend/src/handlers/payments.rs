@@ -151,7 +151,7 @@ pub async fn record_homeowner_payment(
     // Persist without holding the global lock; memory follows on success.
     drop(inner);
     if let Some(ref pool) = state.pool {
-        crate::db::save_reconciliation_match(pool, &r_match)
+        crate::services::payment_queries::save_reconciliation_match(pool, &r_match)
             .await
             .map_err(|e| {
                 (
@@ -298,7 +298,12 @@ pub async fn get_homeowner_payments(
     }
     let site = q.site_id;
     if let Some(p) = state.db_pool() {
-        return match crate::db::fetch_homeowner_payment_records_from_db(p, site.as_deref()).await {
+        return match crate::services::payment_queries::fetch_homeowner_payment_records(
+            p,
+            site.as_deref(),
+        )
+        .await
+        {
             Ok(records) => (
                 StatusCode::OK,
                 Json(serde_json::to_value(records).unwrap_or_default()),
@@ -348,8 +353,7 @@ pub async fn get_site_payments(
     }
     if let Some(p) = state.db_pool() {
         if let Ok(res) =
-            crate::db::payment_repository::fetch_site_payments_from_db(p, query.site_id.as_deref())
-                .await
+            crate::services::payment_queries::fetch_site_payments(p, query.site_id.as_deref()).await
         {
             return (StatusCode::OK, Json(res)).into_response();
         }
@@ -833,7 +837,7 @@ async fn apply_new_owner_ref(
     let site = payload
         .site_id
         .as_deref()
-        .and_then(crate::db::parse_id_to_i64)
+        .and_then(crate::domain::parse_id_to_i64)
         .ok_or_else(|| crate::error::AppError::validation("Site is not valid"))?;
     let service = crate::services::person_service::PersonService::new(state);
     let person_id = match reference {

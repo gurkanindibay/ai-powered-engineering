@@ -8,9 +8,9 @@ use axum::{
 use serde::Deserialize;
 
 use crate::authorization::{AuthzContext, SecurityError};
-use crate::db::occupancy_repository::OccupancyError;
 use crate::domain::unit_state::CommandKind;
 use crate::error::AppError;
+use crate::models::OccupancyError;
 use crate::models::Permission;
 use crate::models::{
     BlockDto, CreateBlockRequest, CreateHouseTypeRequest, CreateUnitsRequest, HomeOwnerResponse,
@@ -523,7 +523,7 @@ pub async fn get_person_profile(
     Query(q): Query<SiteIdParam>,
 ) -> Result<Json<PersonProfile>, AppError> {
     let site_id = scope.pinned(q.site_id)?;
-    let id = crate::db::parse_id_to_i64(&person_id)
+    let id = crate::domain::parse_id_to_i64(&person_id)
         .ok_or_else(|| AppError::not_found("Person not found"))?;
     PersonDirectoryService::new(state)
         .profile(&site_id, id)
@@ -588,7 +588,7 @@ fn record_error(e: PersonRecordError) -> AppError {
 }
 
 fn person_id_of(raw: &str) -> Result<i64, AppError> {
-    crate::db::parse_id_to_i64(raw).ok_or_else(|| AppError::not_found("Kişi bulunamadı."))
+    crate::domain::parse_id_to_i64(raw).ok_or_else(|| AppError::not_found("Kişi bulunamadı."))
 }
 
 /// Records or clears a person's national ID (person F10). The route needs
@@ -782,7 +782,7 @@ pub(crate) fn person_api_error(e: crate::services::person_service::PersonApiErro
 }
 
 fn site_number(site_id: &str) -> Result<i64, AppError> {
-    crate::db::parse_id_to_i64(site_id).ok_or_else(|| AppError::validation("Site is not valid"))
+    crate::domain::parse_id_to_i64(site_id).ok_or_else(|| AppError::validation("Site is not valid"))
 }
 
 /// Type-ahead person search with role eligibility for the picker.

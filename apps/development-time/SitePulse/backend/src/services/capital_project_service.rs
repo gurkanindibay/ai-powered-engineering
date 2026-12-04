@@ -1,6 +1,7 @@
 use rust_decimal::Decimal;
-use tracing::{info, warn};
+use tracing::info;
 
+use crate::db::capital_project_repository as repo;
 use crate::models::{
     AccrueInstallmentResponse, AllocationBasis, CapitalContractorDisbursement, CapitalProject,
     CapitalProjectCategory, CapitalProjectInstallment, CapitalProjectStatus,
@@ -22,17 +23,13 @@ pub enum CapitalProjectError {
     Unavailable(String),
 }
 
-fn capital_db_error(
-    operation: &str,
-    error: &(dyn std::error::Error + Send + Sync + 'static),
-) -> CapitalProjectError {
-    let detail = crate::db::describe_db_error(error);
-    tracing::error!(
-        operation,
-        error = %detail,
-        "Capital project persistence failed"
-    );
-    CapitalProjectError::Unavailable(format!("Capital project {operation} failed"))
+fn map_repo_err(err: repo::CapitalProjectDbError) -> CapitalProjectError {
+    match err {
+        repo::CapitalProjectDbError::Invalid(m) => CapitalProjectError::Invalid(m),
+        repo::CapitalProjectDbError::NotFound(m) => CapitalProjectError::NotFound(m),
+        repo::CapitalProjectDbError::Conflict(m) => CapitalProjectError::Conflict(m),
+        repo::CapitalProjectDbError::Unavailable(m) => CapitalProjectError::Unavailable(m),
+    }
 }
 
 #[derive(Clone)]
@@ -61,7 +58,7 @@ impl CapitalProjectService {
             ));
         }
 
-        let site_id = req.site_id.unwrap_or_default();
+        let site_id = req.site_id.clone().unwrap_or_default();
         let category = req.category.unwrap_or(CapitalProjectCategory::Elevator);
         let allocation_basis = req.allocation_basis.unwrap_or(AllocationBasis::ByLandShare);
         let target_start_date = match req.target_start_date {
@@ -75,81 +72,25 @@ impl CapitalProjectService {
         let now = crate::e2e_clock::now_utc();
 
         // 1. Database persistence if pool is present
-        if let Some(pool) = &self.state.pool {
+        let db_id = if let Some(pool) = &self.state.pool {
             let site_num =
                 crate::db::require_id("entity", &site_id).map_err(CapitalProjectError::Invalid)?;
-            if let Ok(mut conn) = pool.get().await {
-                if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_num).await {
-                    let row_res = client
-                        .query_one(
-                            r#"
-                            INSERT INTO capital_projects (
-                                site_id, title, category, description, total_budget, allocation_basis,
-                                target_start_date, target_completion_date, contractor_name,
-                                contractor_tax_no, contractor_iban, contract_amount, status, created_at
-                            )
-                            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'ACTIVE', $13)
-                            RETURNING id
-                            "#,
-                            &[
-                                &site_num,
-                                &req.title,
-                                &category,
-                                &req.description,
-                                &req.total_budget,
-                                &allocation_basis,
-                                &target_start_date,
-                                &req.target_completion_date,
-                                &req.contractor_name,
-                                &req.contractor_tax_no,
-                                &req.contractor_iban,
-                                &req.contract_amount,
-                                &now,
-                            ],
-                        )
-                        .await;
-
-                    match row_res {
-                        Ok(row) => {
-                            let id_num: i64 = row.get("id");
-                            client
-                                .commit()
-                                .await
-                                .map_err(|e| CapitalProjectError::Unavailable(e.to_string()))?;
-                            project_id_str = id_num.to_string();
-                        }
-                        Err(e) => {
-                            warn!("PostgreSQL error inserting capital_project: {}. Falling back to memory.", e);
-                            let inner = self.state.inner.read().await;
-                            let max_id = inner
-                                .capital_projects
-                                .iter()
-                                .filter_map(|p| crate::db::parse_id_to_i64(&p.id))
-                                .max()
-                                .unwrap_or(0);
-                            project_id_str = (max_id + 1).to_string();
-                        }
-                    }
-                } else {
-                    let inner = self.state.inner.read().await;
-                    let max_id = inner
-                        .capital_projects
-                        .iter()
-                        .filter_map(|p| crate::db::parse_id_to_i64(&p.id))
-                        .max()
-                        .unwrap_or(0);
-                    project_id_str = (max_id + 1).to_string();
-                }
-            } else {
-                let inner = self.state.inner.read().await;
-                let max_id = inner
-                    .capital_projects
-                    .iter()
-                    .filter_map(|p| crate::db::parse_id_to_i64(&p.id))
-                    .max()
-                    .unwrap_or(0);
-                project_id_str = (max_id + 1).to_string();
-            }
+            repo::insert_project_in_db(
+                pool,
+                site_num,
+                &req,
+                category,
+                allocation_basis,
+                target_start_date,
+                now,
+            )
+            .await
+            .map_err(map_repo_err)?
+        } else {
+            None
+        };
+        if let Some(id) = db_id {
+            project_id_str = id;
         } else {
             let inner = self.state.inner.read().await;
             let max_id = inner
@@ -183,51 +124,24 @@ impl CapitalProjectService {
                     }
                 });
 
-                let mut inst_id = String::new();
-
-                // DB insert if available
-                if let Some(pool) = &self.state.pool {
-                    if let (Ok(mut conn), Some(p_id)) = (
-                        pool.get().await,
-                        crate::db::parse_id_to_i64(&project_id_str),
-                    ) {
-                        let Some(site_num) = crate::db::parse_id_to_i64(&site_id) else {
-                            continue;
-                        };
-                        if let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_num).await {
-                            let row_res = client
-                                .query_one(
-                                    r#"
-                                    INSERT INTO capital_project_installments (
-                                        project_id, installment_number, total_installments,
-                                        due_date, installment_budget, percentage, is_accrued, created_at
-                                    )
-                                    VALUES ($1, $2, $3, $4, $5, $6, FALSE, $7)
-                                    ON CONFLICT (project_id, installment_number) DO UPDATE SET total_installments = EXCLUDED.total_installments
-                                    RETURNING id
-                                    "#,
-                                    &[
-                                        &p_id,
-                                        &item.installment_number,
-                                        &total_count,
-                                        &item.due_date,
-                                        &item.installment_budget,
-                                        &pct,
-                                        &now,
-                                    ],
-                                )
-                                .await;
-                            if let Ok(row) = row_res {
-                                let id_val: i64 = row.get("id");
-                                client
-                                    .commit()
-                                    .await
-                                    .map_err(|e| CapitalProjectError::Unavailable(e.to_string()))?;
-                                inst_id = id_val.to_string();
-                            }
-                        }
-                    }
-                }
+                let mut inst_id = if let Some(pool) = &self.state.pool {
+                    repo::upsert_installment_in_db(
+                        pool,
+                        &site_id,
+                        &project_id_str,
+                        item.installment_number,
+                        total_count,
+                        item.due_date,
+                        item.installment_budget,
+                        pct,
+                        now,
+                    )
+                    .await
+                    .map_err(map_repo_err)?
+                    .unwrap_or_default()
+                } else {
+                    String::new()
+                };
 
                 if inst_id.is_empty() {
                     let inner = self.state.inner.read().await;
@@ -302,82 +216,12 @@ impl CapitalProjectService {
 
     /// Lists all capital projects for a site with live collected & disbursed balances.
     pub async fn list_projects(&self, site_id: &str) -> Vec<CapitalProject> {
-        let mut projects: Vec<CapitalProject> = Vec::new();
-
         // 1. Try DB query
-        if let Some(pool) = &self.state.pool {
-            if let Ok(mut conn) = pool.get().await {
-                let site_opt = crate::db::parse_id_to_i64(site_id);
-                let tx_res = match site_opt {
-                    Some(site_num) if site_num > 0 => {
-                        crate::db::begin_tenant_read(&mut conn, site_num).await
-                    }
-                    _ => {
-                        // tenant-guard: platform — empty site_id lists across all sites.
-                        crate::db::begin_platform_read(&mut conn).await
-                    }
-                };
-                if let Ok(client) = tx_res {
-                    let rows_res = client
-                        .query(
-                            r#"
-                            SELECT 
-                                cp.id, cp.site_id, cp.title, cp.category, cp.description, cp.total_budget,
-                                cp.allocation_basis, cp.target_start_date, cp.target_completion_date,
-                                cp.contractor_name, cp.contractor_tax_no, cp.contractor_iban,
-                                cp.contract_amount, cp.status, cp.created_at,
-                                COALESCE((
-                                    SELECT SUM(paid_amount) FROM dues_liabilities 
-                                    WHERE capital_project_id = cp.id
-                                ), 0.00) as collected_amount,
-                                COALESCE((
-                                    SELECT SUM(amount) FROM capital_contractor_disbursements 
-                                    WHERE project_id = cp.id
-                                ), 0.00) as disbursed_amount,
-                                (SELECT COUNT(*) FROM capital_project_installments WHERE project_id = cp.id) as installments_count
-                            FROM capital_projects cp
-                            WHERE $1::bigint IS NULL OR cp.site_id = $1
-                            ORDER BY cp.created_at DESC
-                            "#,
-                            &[&site_opt],
-                        )
-                        .await;
-
-                    if let Ok(rows) = rows_res {
-                        for r in rows {
-                            let id_num: i64 = r.get("id");
-                            let total_b: Decimal = r.get("total_budget");
-                            let coll_b: Decimal = r.get("collected_amount");
-                            let disb_b: Decimal = r.get("disbursed_amount");
-                            let inst_c: i64 = r.get("installments_count");
-
-                            projects.push(CapitalProject {
-                                id: id_num.to_string(),
-                                site_id: r.get::<_, i64>("site_id").to_string(),
-                                title: r.get("title"),
-                                category: r.get("category"),
-                                description: r.get("description"),
-                                total_budget: total_b,
-                                allocation_basis: r.get("allocation_basis"),
-                                target_start_date: r.get("target_start_date"),
-                                target_completion_date: r.get("target_completion_date"),
-                                contractor_name: r.get("contractor_name"),
-                                contractor_tax_no: r.get("contractor_tax_no"),
-                                contractor_iban: r.get("contractor_iban"),
-                                contract_amount: r.get("contract_amount"),
-                                status: r.get("status"),
-                                collected_amount: coll_b,
-                                disbursed_amount: disb_b,
-                                remaining_fund_balance: coll_b - disb_b,
-                                total_units_count: 12,
-                                installments_count: inst_c,
-                                created_at: r.get("created_at"),
-                            });
-                        }
-                    }
-                }
-            }
-        }
+        let mut projects = if let Some(pool) = &self.state.pool {
+            repo::list_projects_in_db(pool, site_id).await
+        } else {
+            Vec::new()
+        };
 
         // 2. If DB was empty or unavailable, pull from memory
         if projects.is_empty() {
@@ -430,48 +274,11 @@ impl CapitalProjectService {
 
     /// Lists installments for a specific capital project.
     pub async fn list_installments(&self, project_id: &str) -> Vec<CapitalProjectInstallment> {
-        let mut list = Vec::new();
-
-        if let Some(pool) = &self.state.pool {
-            // tenant-guard: platform — project_id already verified by handler scope.
-            if let (Ok(mut conn), Some(p_id)) =
-                (pool.get().await, crate::db::parse_id_to_i64(project_id))
-            {
-                if let Ok(client) = crate::db::begin_platform_read(&mut conn).await {
-                    let rows_res = client
-                        .query(
-                            r#"
-                            SELECT id, project_id, installment_number, total_installments,
-                                   due_date, installment_budget, percentage, is_accrued, accrued_at, created_at
-                            FROM capital_project_installments
-                            WHERE project_id = $1
-                            ORDER BY installment_number ASC
-                            "#,
-                            &[&p_id],
-                        )
-                        .await;
-
-                    if let Ok(rows) = rows_res {
-                        for r in rows {
-                            let id_num: i64 = r.get("id");
-                            let p_id_num: i64 = r.get("project_id");
-                            list.push(CapitalProjectInstallment {
-                                id: id_num.to_string(),
-                                project_id: p_id_num.to_string(),
-                                installment_number: r.get("installment_number"),
-                                total_installments: r.get("total_installments"),
-                                due_date: r.get("due_date"),
-                                installment_budget: r.get("installment_budget"),
-                                percentage: r.get("percentage"),
-                                is_accrued: r.get("is_accrued"),
-                                accrued_at: r.get("accrued_at"),
-                                created_at: r.get("created_at"),
-                            });
-                        }
-                    }
-                }
-            }
-        }
+        let mut list = if let Some(pool) = &self.state.pool {
+            repo::list_installments_in_db(pool, project_id).await
+        } else {
+            Vec::new()
+        };
 
         if list.is_empty() {
             let inner = self.state.inner.read().await;
@@ -547,105 +354,24 @@ impl CapitalProjectService {
                     .map_err(CapitalProjectError::Invalid)?;
             let site_num = crate::db::require_id("site", &project.site_id)
                 .map_err(CapitalProjectError::Invalid)?;
-            let mut client = pool
-                .get()
-                .await
-                .map_err(|e| capital_db_error("connection acquisition", &e))?;
-            let tx = client
-                .transaction()
-                .await
-                .map_err(|e| capital_db_error("transaction start", &e))?;
-            crate::db::tx_bind_tenant(&tx, site_num)
-                .await
-                .map_err(|e| capital_db_error("tenant binding", e.as_ref()))?;
-            // Database IDs are authoritative for tenant RLS; API fixtures can
-            // leave synthetic unit IDs in the in-memory store.
-            let db_units = tx
-                .query(
-                    "SELECT id, land_share FROM units WHERE site_id = $1 AND deleted_at IS NULL ORDER BY id",
-                    &[&site_num],
-                )
-                .await
-                .map_err(|e| capital_db_error("site unit lookup", &e))?;
-            if db_units.is_empty() {
-                return Err(CapitalProjectError::Invalid(
-                    "Sitede kayıtlı bağımsız bölüm (daire) bulunamadı.".to_string(),
-                ));
-            }
-            charged_units_count = db_units.len() as i64;
-            let db_land_shares: Vec<i32> =
-                db_units.iter().map(|row| row.get("land_share")).collect();
-            let db_shares =
-                Self::apportion_by_land_shares(&project, installment_budget, &db_land_shares)
-                    .map_err(|e| CapitalProjectError::Invalid(e.to_string()))?;
-            for (row, share) in db_units.iter().zip(db_shares) {
-                let u_id: i64 = row.get("id");
-                // The owner on record at accrual owes the installment, unless an
-                // approved seller-pays override names the seller (STORY-08-05).
-                let seller =
-                    crate::services::sale_clearance_service::approved_seller_for_unit(&tx, u_id)
-                        .await
-                        .map_err(|e| capital_db_error("seller lookup", &e))?;
-                let due_row = tx
-                    .query_one(
-                        r#"
-                        INSERT INTO dues_liabilities (
-                            unit_id, period, debtor_type, expense_type,
-                            principal_amount, due_date, status, delay_penalty,
-                            paid_amount, capital_project_id, installment_number,
-                            capital_project_installment_id, created_at, liable_person_id
-                        )
-                        VALUES (
-                            $1, $2, 'OWNER', 'CAPITAL_DUES', $3, $4, 'PENDING', 0.00, 0.00,
-                            $5, $6, $7, $8, COALESCE($9::bigint,
-                                (SELECT owner_person_id FROM units WHERE id = $1))
-                        )
-                    RETURNING id, liable_person_id
-                    "#,
-                        &[
-                            &u_id,
-                            &period_name,
-                            &share,
-                            &installment.due_date,
-                            &p_id,
-                            &installment_number,
-                            &installment_id,
-                            &now,
-                            &seller,
-                        ],
-                    )
-                    .await
-                    .map_err(|e| capital_db_error("liability insertion", &e))?;
-                let due_id: i64 = due_row.get("id");
-                let liable_person_id: Option<i64> = due_row.get("liable_person_id");
-                persisted_dues.push(DuesLiability {
-                    id: due_id.to_string(),
-                    unit_id: u_id.to_string(),
-                    period: period_name.clone(),
-                    principal_amount: share,
-                    delay_penalty: Decimal::ZERO,
-                    total_amount: share,
-                    due_date: installment.due_date,
-                    status: DebtStatus::Pending,
-                    paid_principal: Decimal::ZERO,
-                    paid_penalty: Decimal::ZERO,
-                    debtor_type: DebtorType::Owner,
-                    expense_type: ExpenseType::CapitalDues,
-                    penalty_accrued_through: None,
-                    grace_days: 0,
-                    effective_due_date: None,
-                    liable_person_id,
-                });
-            }
-            tx.execute(
-                "UPDATE capital_project_installments SET is_accrued = TRUE, accrued_at = $1 WHERE project_id = $2 AND installment_number = $3",
-                &[&now, &p_id, &installment_number],
+            let (dues, count) = repo::accrue_installment_in_db(
+                pool,
+                site_num,
+                p_id,
+                installment_id,
+                installment_number,
+                installment.due_date,
+                &period_name,
+                now,
+                |db_land_shares| {
+                    Self::apportion_by_land_shares(&project, installment_budget, db_land_shares)
+                        .map_err(|e| e.to_string())
+                },
             )
             .await
-            .map_err(|e| capital_db_error("installment update", &e))?;
-            tx.commit()
-                .await
-                .map_err(|e| capital_db_error("transaction commit", &e))?;
+            .map_err(map_repo_err)?;
+            persisted_dues = dues;
+            charged_units_count = count;
         }
 
         // Also update memory state
@@ -812,111 +538,27 @@ impl CapitalProjectService {
             .disbursement_method
             .unwrap_or(DisbursementMethod::BankTransfer);
         let now = crate::e2e_clock::now_utc();
-        let mut dis_id = String::new();
-
         // Serialize disbursements per project and compare the requested amount
         // with collected principal before writing the contractor ledger row.
-        if let Some(pool) = &self.state.pool {
+        let mut dis_id = if let Some(pool) = &self.state.pool {
             let p_id = crate::db::require_id("capital project", project_id)
                 .map_err(CapitalProjectError::Invalid)?;
             let site_num =
                 crate::db::require_id("site", site_id).map_err(CapitalProjectError::Invalid)?;
-            let mut client = pool.get().await.map_err(|e| {
-                CapitalProjectError::Unavailable(format!("Database unavailable: {}", e))
-            })?;
-            let tx = client.transaction().await.map_err(|e| {
-                CapitalProjectError::Unavailable(format!("Database unavailable: {}", e))
-            })?;
-            crate::db::tx_bind_tenant(&tx, site_num)
-                .await
-                .map_err(|e| {
-                    CapitalProjectError::Unavailable(format!(
-                        "Could not bind project tenant: {}",
-                        e
-                    ))
-                })?;
-            let project = tx
-                .query_opt(
-                    "SELECT id FROM capital_projects WHERE id = $1 AND site_id = $2 FOR UPDATE",
-                    &[&p_id, &site_num],
-                )
-                .await
-                .map_err(|e| {
-                    CapitalProjectError::Unavailable(format!(
-                        "Could not load capital project: {}",
-                        e
-                    ))
-                })?
-                .ok_or_else(|| {
-                    CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
-                })?;
-            let locked_project_id: i64 = project.get("id");
-            let balances = tx
-                .query_one(
-                    r#"
-                    SELECT
-                        COALESCE((SELECT SUM(paid_amount) FROM dues_liabilities
-                                  WHERE capital_project_id = $1), 0.00) AS collected,
-                        COALESCE((SELECT SUM(amount) FROM capital_contractor_disbursements
-                                  WHERE project_id = $1), 0.00) AS disbursed
-                    "#,
-                    &[&locked_project_id],
-                )
-                .await
-                .map_err(|e| {
-                    CapitalProjectError::Unavailable(format!(
-                        "Could not read project fund balance: {}",
-                        e
-                    ))
-                })?;
-            let collected: Decimal = balances.get("collected");
-            let disbursed: Decimal = balances.get("disbursed");
-            if disbursed + req.amount > collected {
-                return Err(CapitalProjectError::Conflict(
-                    "Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz."
-                        .to_string(),
-                ));
-            }
-            let row = tx
-                .query_one(
-                    r#"
-                    INSERT INTO capital_contractor_disbursements (
-                        project_id, milestone_name, invoice_number, amount,
-                        disbursement_date, recipient_name, recipient_iban,
-                        payment_reference, disbursement_method, notes, created_at
-                    )
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-                    RETURNING id
-                    "#,
-                    &[
-                        &locked_project_id,
-                        &req.milestone_name,
-                        &req.invoice_number,
-                        &req.amount,
-                        &disbursement_date,
-                        &req.recipient_name,
-                        &req.recipient_iban,
-                        &req.payment_reference,
-                        &disbursement_method,
-                        &req.notes,
-                        &now,
-                    ],
-                )
-                .await
-                .map_err(|e| {
-                    CapitalProjectError::Unavailable(format!(
-                        "Could not record capital disbursement: {}",
-                        e
-                    ))
-                })?;
-            dis_id = row.get::<_, i64>("id").to_string();
-            tx.commit().await.map_err(|e| {
-                CapitalProjectError::Unavailable(format!(
-                    "Could not commit capital disbursement: {}",
-                    e
-                ))
-            })?;
-        }
+            repo::record_disbursement_in_db(
+                pool,
+                site_num,
+                p_id,
+                &req,
+                disbursement_date,
+                disbursement_method,
+                now,
+            )
+            .await
+            .map_err(map_repo_err)?
+        } else {
+            String::new()
+        };
 
         if dis_id.is_empty() {
             let inner = self.state.inner.read().await;
@@ -1000,51 +642,11 @@ impl CapitalProjectService {
 
     /// Lists disbursements for a specific project.
     pub async fn list_disbursements(&self, project_id: &str) -> Vec<CapitalContractorDisbursement> {
-        let mut list = Vec::new();
-
-        if let Some(pool) = &self.state.pool {
-            // tenant-guard: platform — project_id already verified by handler scope.
-            if let (Ok(mut conn), Some(p_id)) =
-                (pool.get().await, crate::db::parse_id_to_i64(project_id))
-            {
-                if let Ok(client) = crate::db::begin_platform_read(&mut conn).await {
-                    let rows_res = client
-                        .query(
-                            r#"
-                            SELECT id, project_id, milestone_name, invoice_number, amount,
-                                   disbursement_date, recipient_name, recipient_iban,
-                                   payment_reference, disbursement_method, notes, created_at
-                            FROM capital_contractor_disbursements
-                            WHERE project_id = $1
-                            ORDER BY disbursement_date DESC, created_at DESC
-                            "#,
-                            &[&p_id],
-                        )
-                        .await;
-
-                    if let Ok(rows) = rows_res {
-                        for r in rows {
-                            let id_num: i64 = r.get("id");
-                            let p_id_num: i64 = r.get("project_id");
-                            list.push(CapitalContractorDisbursement {
-                                id: id_num.to_string(),
-                                project_id: p_id_num.to_string(),
-                                milestone_name: r.get("milestone_name"),
-                                invoice_number: r.get("invoice_number"),
-                                amount: r.get("amount"),
-                                disbursement_date: r.get("disbursement_date"),
-                                recipient_name: r.get("recipient_name"),
-                                recipient_iban: r.get("recipient_iban"),
-                                payment_reference: r.get("payment_reference"),
-                                disbursement_method: r.get("disbursement_method"),
-                                notes: r.get("notes"),
-                                created_at: r.get("created_at"),
-                            });
-                        }
-                    }
-                }
-            }
-        }
+        let mut list = if let Some(pool) = &self.state.pool {
+            repo::list_disbursements_in_db(pool, project_id).await
+        } else {
+            Vec::new()
+        };
 
         if list.is_empty() {
             let inner = self.state.inner.read().await;

@@ -9,11 +9,11 @@
 
 use chrono::Utc;
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::assembly_vote::{has_quorum, passes, Electorate, Tally, Vote, VoteRule};
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::state::{AppState, AppStateInner};
 
 fn electorate(inner: &AppStateInner, site_id: &str) -> Electorate {

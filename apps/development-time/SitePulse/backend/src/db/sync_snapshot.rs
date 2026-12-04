@@ -1,0 +1,55 @@
+//! Pure DB-loaded boot snapshot container (decoupled from `AppStateInner`).
+
+use std::collections::HashMap;
+
+use rust_decimal::Decimal;
+
+use crate::domain::accrual_schedule::AccrualSchedule;
+use crate::models::{
+    BlockDto, DuesLiability, DuesPeriod, DuesPeriodReopenRequest, DuesPeriodSnapshot,
+    HomeownerPaymentRecord, HouseTypeTariff, IndependentUnit, JointLiabilityOwner,
+    OccupancyHistoryItem, PaymentEntry, PaymentReceipt, PendingRegistrationResponse,
+    ReconciliationMatch, Site, SiteBankAccount, UnitInviteLinkResponse, UnitMemberDto, User,
+};
+
+#[derive(Default)]
+pub struct DbLoadedSnapshot {
+    pub sites: Vec<Site>,
+    pub site_accrual_schedules: HashMap<String, AccrualSchedule>,
+    pub users: Vec<User>,
+    pub units: Vec<IndependentUnit>,
+    pub unit_payer_names: HashMap<String, Vec<String>>,
+    pub house_types: Vec<HouseTypeTariff>,
+    pub blocks: Vec<BlockDto>,
+    pub dues: Vec<DuesLiability>,
+    pub dues_source_period: HashMap<String, String>,
+    pub joint_liability_owners: HashMap<String, Vec<JointLiabilityOwner>>,
+    pub dues_periods: Vec<DuesPeriod>,
+    pub dues_period_snapshots: Vec<DuesPeriodSnapshot>,
+    pub dues_period_reopen_requests: Vec<DuesPeriodReopenRequest>,
+    pub site_bank_accounts: Vec<SiteBankAccount>,
+    pub payment_entries: Vec<PaymentEntry>,
+    pub homeowner_payments: Vec<HomeownerPaymentRecord>,
+    pub payment_receipts: Vec<PaymentReceipt>,
+    pub pending_registrations: Vec<PendingRegistrationResponse>,
+    pub unit_members: HashMap<String, Vec<UnitMemberDto>>,
+    pub unit_occupancies: HashMap<String, Vec<OccupancyHistoryItem>>,
+    pub unit_invite_tokens: HashMap<String, UnitInviteLinkResponse>,
+    pub advance_balances: Vec<(String, String, Decimal)>,
+    pub held_advances: Vec<(String, String, String, Decimal)>,
+    pub pending_exit_advance_reservations: HashMap<(String, String), Decimal>,
+    pub payment_idempotency: HashMap<(String, String), i64>,
+    pub remembered_sender_ibans: HashMap<String, String>,
+    pub sender_iban_metadata: HashMap<String, (Option<String>, Option<String>)>,
+    pub reconciliation_queue: Vec<ReconciliationMatch>,
+}
+
+/// Replaces the element with the same id, or appends it. One copy per id.
+pub(crate) fn upsert_by_id<T>(items: &mut Vec<T>, item: T, id: impl Fn(&T) -> &String) {
+    let key = id(&item).clone();
+    if let Some(pos) = items.iter().position(|x| *id(x) == key) {
+        items[pos] = item;
+    } else {
+        items.push(item);
+    }
+}

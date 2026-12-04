@@ -20,7 +20,7 @@ pub async fn health_check() -> impl IntoResponse {
 pub async fn readiness_check(State(state): State<AppState>) -> impl IntoResponse {
     let mut tenant_rls_status = "not_configured";
     let mut ready = true;
-    match crate::db::tenant_rls_readiness(state.db_pool()).await {
+    match crate::services::system_service::tenant_rls_readiness(state.db_pool()).await {
         Ok(Some((policies_installed, role))) => {
             ready = policies_installed && role.is_safe();
             tenant_rls_status = if ready { "ready" } else { "misconfigured" };
@@ -67,7 +67,7 @@ pub async fn reset_demo_data(State(state): State<AppState>) -> impl IntoResponse
         );
     }
     if let Some(ref pool) = state.pool {
-        if let Err(e) = crate::db::reset_db_to_seed_data(pool).await {
+        if let Err(e) = crate::services::system_service::reset_db_to_seed_data(pool).await {
             return system_error(crate::error::sanitized("Database write failed", &e));
         }
         if let Err(e) = state.reload_from_db().await {
@@ -126,7 +126,7 @@ pub async fn seed_test_fixtures(State(state): State<AppState>) -> impl IntoRespo
         );
     }
     if let Some(ref pool) = state.pool {
-        if let Err(e) = crate::db::seed_test_data(pool).await {
+        if let Err(e) = crate::services::system_service::seed_test_data(pool).await {
             return system_error(crate::error::sanitized("Database write failed", &e));
         }
         if let Err(e) = state.reload_from_db().await {
@@ -162,7 +162,7 @@ pub async fn clear_all_data(State(state): State<AppState>) -> impl IntoResponse 
         );
     }
     if let Some(ref pool) = state.pool {
-        if let Err(e) = crate::db::wipe_all_db_data(pool).await {
+        if let Err(e) = crate::services::system_service::wipe_all_db_data(pool).await {
             return system_error(crate::error::sanitized("Database write failed", &e));
         }
         if let Err(e) = state.reload_from_db().await {
@@ -197,7 +197,7 @@ pub async fn recreate_db(State(state): State<AppState>) -> impl IntoResponse {
         );
     }
     if let Some(ref pool) = state.pool {
-        if let Err(e) = crate::db::recreate_db_schema_and_seed(pool).await {
+        if let Err(e) = crate::services::system_service::recreate_db_schema_and_seed(pool).await {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({
@@ -242,7 +242,7 @@ pub async fn reset_to_initial_state(State(state): State<AppState>) -> impl IntoR
         );
     }
     if let Some(ref pool) = state.pool {
-        if let Err(e) = crate::db::recreate_db_schema_and_seed(pool).await {
+        if let Err(e) = crate::services::system_service::recreate_db_schema_and_seed(pool).await {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({
@@ -290,7 +290,7 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
         );
     }
     if let Some(ref pool) = state.pool {
-        if let Err(e) = crate::db::wipe_all_db_data(pool).await {
+        if let Err(e) = crate::services::system_service::wipe_all_db_data(pool).await {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({
@@ -302,8 +302,10 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
         // Run in a fresh task so the wiped caller's task-local audit session_id is not
         // forwarded into sp_audit_domain_change() after the sessions table was dropped.
         let pool_clone = pool.clone();
-        match tokio::spawn(async move { crate::db::ensure_bootstrap_admin(&pool_clone).await })
-            .await
+        match tokio::spawn(async move {
+            crate::services::system_service::ensure_bootstrap_admin(&pool_clone).await
+        })
+        .await
         {
             Ok(Ok(())) => {}
             Ok(Err(e)) => {
@@ -380,74 +382,11 @@ pub async fn sync_db(State(_state): State<AppState>) -> impl IntoResponse {
     )
 }
 
-/// Deletes every row of one site in a single transaction, child tables first.
-/// The append-only ledger guard (V16) is lifted for this transaction only via
-/// `sitepulse.allow_ledger_purge`; callers must be non-production test rollbacks.
 pub(crate) async fn purge_site_rows(
     pool: &deadpool_postgres::Pool,
     site_id: i64,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    const UNIT_SCOPED: &[&str] = &[
-        "payment_allocations WHERE payment_entry_id IN (SELECT id FROM payment_entries WHERE site_id = $1)",
-        "payment_allocations WHERE dues_liability_id IN (SELECT d.id FROM dues_liabilities d JOIN units u ON u.id = d.unit_id WHERE u.site_id = $1)",
-        "processed_bank_webhooks WHERE site_id = $1 OR receipt_id IN (SELECT id FROM payment_receipts WHERE site_id = $1)
-             OR site_bank_account_id IN (SELECT id FROM site_bank_accounts WHERE site_id = $1)",
-        "payment_entries WHERE site_id = $1 AND reverses_entry_id IS NOT NULL",
-        "payment_entries WHERE site_id = $1",
-        "payment_idempotency_keys WHERE site_id = $1",
-        "payment_intents WHERE site_id = $1",
-        "payment_receipts WHERE site_id = $1 AND reverses_receipt_id IS NOT NULL",
-        "payment_receipts WHERE site_id = $1",
-        "receipt_counters WHERE site_id = $1",
-        "advance_ledger_entries WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1)",
-        "advance_balances WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1)",
-        "person_advance_holds WHERE site_id = $1",
-        "debt_aging_snapshots WHERE site_id = $1",
-        "reconciliation_queue WHERE site_id = $1",
-        "unit_sender_ibans WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1)",
-        "unit_payer_names WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1)",
-        "dues_liabilities WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1)",
-        // Budget lines, shares, service records and objections cascade with the budget.
-        "operating_budgets WHERE site_id = $1",
-        "occupancy_transitions WHERE site_id = $1",
-        "occupancy_members WHERE occupancy_id IN (SELECT o.id FROM unit_occupancies o JOIN units u ON u.id = o.unit_id WHERE u.site_id = $1)",
-        "unit_occupancies WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1)",
-        "unit_ownerships WHERE unit_id IN (SELECT id FROM units WHERE site_id = $1)",
-        "invitation_tokens WHERE site_id = $1",
-        "pending_registrations WHERE site_id = $1",
-        "capital_contractor_disbursements WHERE project_id IN (SELECT id FROM capital_projects WHERE site_id = $1)",
-        "capital_project_installments WHERE project_id IN (SELECT id FROM capital_projects WHERE site_id = $1)",
-        "capital_projects WHERE site_id = $1",
-        "dues_periods WHERE site_id = $1",
-        "user_site_roles WHERE site_id = $1",
-        "account_activations WHERE site_id = $1",
-        "users WHERE site_id = $1",
-        "units WHERE site_id = $1",
-        // Persons belong to one site (V21); every reference to them is gone by now.
-        "persons WHERE site_id = $1",
-        "blocks WHERE site_id = $1",
-        "house_types WHERE site_id = $1",
-        "site_bank_accounts WHERE site_id = $1",
-        "sites WHERE id = $1",
-    ];
-    let mut client = pool.get().await?;
-    let tx = client.transaction().await?;
-    crate::db::tx_bind_tenant(&tx, site_id).await?;
-    tx.batch_execute("SET LOCAL sitepulse.allow_ledger_purge = 'on'")
-        .await?;
-    for target in UNIT_SCOPED {
-        let table = target.split_whitespace().next().unwrap_or_default();
-        let exists: bool = tx
-            .query_one("SELECT to_regclass($1) IS NOT NULL", &[&table])
-            .await?
-            .get(0);
-        if exists {
-            tx.execute(&format!("DELETE FROM {}", target), &[&site_id])
-                .await?;
-        }
-    }
-    tx.commit().await?;
-    Ok(())
+    crate::services::system_service::purge_site_rows(pool, site_id).await
 }
 
 /// Permanently purges a specific residential site and all associated units, residents,
@@ -574,14 +513,15 @@ pub async fn provision_site_units(
                 .iter()
                 .find(|s| {
                     s.id == *s_id
-                        || crate::db::parse_id_to_i64(&s.id) == crate::db::parse_id_to_i64(s_id)
+                        || crate::domain::parse_id_to_i64(&s.id)
+                            == crate::domain::parse_id_to_i64(s_id)
                 })
                 .map(|s| s.id.clone())
         };
         if let Some(id) = in_mem {
             id
         } else if let Some(ref pool) = state.pool {
-            let id_num = match crate::db::parse_id_to_i64(s_id) {
+            let id_num = match crate::domain::parse_id_to_i64(s_id) {
                 Some(n) => n,
                 None => {
                     return (
@@ -593,63 +533,33 @@ pub async fn provision_site_units(
                     );
                 }
             };
-            let mut conn = match pool.get().await {
-                Ok(c) => c,
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(serde_json::json!({
-                            "status": "ERROR",
-                            "message": crate::error::sanitized("Database error", &e)
-                        })),
-                    );
-                }
-            };
-            let client = match crate::db::begin_tenant_read(&mut conn, id_num).await {
-                Ok(tx) => tx,
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(serde_json::json!({
-                            "status": "ERROR",
-                            "message": crate::error::sanitized("Database error", &e)
-                        })),
-                    );
-                }
-            };
-            let row = match client.query_opt("SELECT id, name, slug, address, status, plan_type, license_end_date FROM sites WHERE id = $1", &[&id_num]).await {
-                Ok(r) => {
-                    r
-                }
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(serde_json::json!({
-                            "status": "ERROR",
-                            "message": crate::error::sanitized("Database error", &e)
-                        })),
-                    );
-                }
-            };
+            let row =
+                match crate::services::system_service::find_site_by_id_for_provision(pool, id_num)
+                    .await
+                {
+                    Ok(r) => r,
+                    Err(e) => {
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(serde_json::json!({
+                                "status": "ERROR",
+                                "message": crate::error::sanitized("Database error", &e)
+                            })),
+                        );
+                    }
+                };
             if let Some(r) = row {
-                let id_val: i64 = r.get(0);
-                let id_str = id_val.to_string();
-                let name: String = r.get(1);
-                let s_slug: Option<String> = r.get(2);
-                let addr: Option<String> = r.get(3);
-                let st: SiteStatus = r.get(4);
-                let plan: PlanType = r.get(5);
-                let lic_end: Option<chrono::NaiveDate> = r.get(6);
+                let id_str = r.id.to_string();
                 let mut inner = state.inner.write().await;
                 if !inner.sites.iter().any(|s| s.id == id_str) {
                     inner.sites.push(Site {
                         id: id_str.clone(),
-                        name,
-                        address: addr.unwrap_or_else(|| "Adres".to_string()),
-                        slug: s_slug.unwrap_or_else(|| slug.clone()),
-                        status: st,
-                        plan_type: plan,
-                        license_end_date: lic_end.unwrap_or_else(new_site_license_end),
+                        name: r.name,
+                        address: r.address.unwrap_or_else(|| "Adres".to_string()),
+                        slug: r.slug.unwrap_or_else(|| slug.clone()),
+                        status: r.status,
+                        plan_type: r.plan_type,
+                        license_end_date: r.license_end_date.unwrap_or_else(new_site_license_end),
                         timezone: crate::models::default_site_timezone(),
                         proration_enabled: false,
                         tax_id: None,
@@ -687,64 +597,39 @@ pub async fn provision_site_units(
         if let Some(id) = in_mem {
             id
         } else if let Some(ref pool) = state.pool {
-            // tenant-guard: platform — test helper lookup by slug/name before site_id is known.
-            let mut conn = match pool.get().await {
-                Ok(c) => c,
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(serde_json::json!({
-                            "status": "ERROR",
-                            "message": crate::error::sanitized("Database error", &e)
-                        })),
-                    );
-                }
-            };
-            let client = match crate::db::begin_platform_read(&mut conn).await {
-                Ok(tx) => tx,
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(serde_json::json!({
-                            "status": "ERROR",
-                            "message": crate::error::sanitized("Database error", &e)
-                        })),
-                    );
-                }
-            };
-            let row = match client.query_opt("SELECT id, name, slug, address, status, plan_type, license_end_date FROM sites WHERE slug = $1 OR LOWER(name) = LOWER($2)", &[&slug, &s_name]).await {
-                Ok(r) => {
-                    r
-                }
-                Err(e) => {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(serde_json::json!({
-                            "status": "ERROR",
-                            "message": crate::error::sanitized("Database error", &e)
-                        })),
-                    );
-                }
-            };
-            if let Some(r) = row {
-                let id_val: i64 = r.get(0);
-                let id_str = id_val.to_string();
-                let name: String = r.get(1);
-                let s_slug: Option<String> = r.get(2);
-                let addr: Option<String> = r.get(3);
-                let st: SiteStatus = r.get(4);
-                let plan: PlanType = r.get(5);
-                let lic_end: Option<chrono::NaiveDate> = r.get(6);
+            let license_end = new_site_license_end();
+            let (existing, new_id) =
+                match crate::services::system_service::find_or_create_site_for_provision(
+                    pool,
+                    &s_name,
+                    &slug,
+                    license_end,
+                )
+                .await
+                {
+                    Ok(res) => res,
+                    Err(e) => {
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(serde_json::json!({
+                                "status": "ERROR",
+                                "message": crate::error::sanitized("Failed to create site", &e)
+                            })),
+                        );
+                    }
+                };
+            if let Some(r) = existing {
+                let id_str = r.id.to_string();
                 let mut inner = state.inner.write().await;
                 if !inner.sites.iter().any(|s| s.id == id_str) {
                     inner.sites.push(Site {
                         id: id_str.clone(),
-                        name,
-                        address: addr.unwrap_or_else(|| "Kadıköy, İstanbul".to_string()),
-                        slug: s_slug.unwrap_or_else(|| slug.clone()),
-                        status: st,
-                        plan_type: plan,
-                        license_end_date: lic_end.unwrap_or_else(new_site_license_end),
+                        name: r.name,
+                        address: r.address.unwrap_or_else(|| "Kadıköy, İstanbul".to_string()),
+                        slug: r.slug.unwrap_or_else(|| slug.clone()),
+                        status: r.status,
+                        plan_type: r.plan_type,
+                        license_end_date: r.license_end_date.unwrap_or_else(new_site_license_end),
                         timezone: crate::models::default_site_timezone(),
                         proration_enabled: false,
                         tax_id: None,
@@ -753,54 +638,6 @@ pub async fn provision_site_units(
                 }
                 id_str
             } else {
-                let license_end = new_site_license_end();
-                drop(client);
-                // tenant-guard: platform — the read above is finished; the insert is its own transaction.
-                let wtx = match crate::db::begin_platform_tx(&mut conn).await {
-                    Ok(tx) => tx,
-                    Err(e) => {
-                        return (
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            Json(serde_json::json!({
-                                "status": "ERROR",
-                                "message": crate::error::sanitized("Failed to create site", &e)
-                            })),
-                        );
-                    }
-                };
-                let ins_row = match wtx
-                    .query_one(
-                        r#"
-                        INSERT INTO sites (name, address, slug, status, plan_type, license_end_date)
-                        VALUES ($1, $2, $3, 'ACTIVE', 'PREMIUM', $4)
-                        ON CONFLICT (slug) WHERE deleted_at IS NULL DO UPDATE SET name = EXCLUDED.name
-                        RETURNING id
-                        "#,
-                        &[&s_name, &"Kadıköy, İstanbul", &slug, &license_end],
-                    )
-                    .await
-                {
-                    Ok(r) => r,
-                    Err(e) => {
-                        return (
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            Json(serde_json::json!({
-                                "status": "ERROR",
-                                "message": crate::error::sanitized("Failed to create site", &e)
-                            })),
-                        );
-                    }
-                };
-                if let Err(e) = wtx.commit().await {
-                    return (
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        Json(serde_json::json!({
-                            "status": "ERROR",
-                            "message": crate::error::sanitized("Failed to create site", &e)
-                        })),
-                    );
-                }
-                let new_id: i64 = ins_row.get(0);
                 let id_str = new_id.to_string();
                 let mut inner = state.inner.write().await;
                 inner.sites.push(Site {
@@ -830,7 +667,7 @@ pub async fn provision_site_units(
                 let max_id = inner
                     .sites
                     .iter()
-                    .filter_map(|s| crate::db::parse_id_to_i64(&s.id))
+                    .filter_map(|s| crate::domain::parse_id_to_i64(&s.id))
                     .max()
                     .unwrap_or(0);
                 let id_str = (max_id + 1).to_string();
@@ -919,7 +756,7 @@ pub async fn provision_site_units(
                 let max_u = inner
                     .users
                     .iter()
-                    .filter_map(|u| crate::db::parse_id_to_i64(&u.id))
+                    .filter_map(|u| crate::domain::parse_id_to_i64(&u.id))
                     .max()
                     .unwrap_or(0);
                 let u_id = (max_u + 1).to_string();
@@ -961,7 +798,7 @@ pub async fn provision_site_units(
             let max_unit = inner
                 .units
                 .iter()
-                .filter_map(|u| crate::db::parse_id_to_i64(&u.id))
+                .filter_map(|u| crate::domain::parse_id_to_i64(&u.id))
                 .max()
                 .unwrap_or(0);
             let new_unit_id = (max_unit + 1).to_string();
@@ -1012,7 +849,7 @@ pub async fn provision_site_units(
             let max_due = inner
                 .dues
                 .iter()
-                .filter_map(|d| crate::db::parse_id_to_i64(&d.id))
+                .filter_map(|d| crate::domain::parse_id_to_i64(&d.id))
                 .max()
                 .unwrap_or(0);
             let due_id = (max_due + 1).to_string();
@@ -1065,7 +902,7 @@ pub async fn provision_site_units(
     }
 
     // Persist this site's provisioned rows without holding the global lock.
-    let batch = crate::db::ProvisionedSiteBatch::collect(
+    let batch = crate::services::state_sync::collect_provisioned_site_batch(
         &inner,
         &site_id,
         &touched_users,
@@ -1075,7 +912,9 @@ pub async fn provision_site_units(
     );
     drop(inner);
     if let Some(ref pool) = state.pool {
-        if let Err(e) = crate::db::persist_provisioned_site(pool, &batch).await {
+        if let Err(e) =
+            crate::services::system_service::persist_provisioned_site(pool, &batch).await
+        {
             tracing::error!("Provisioned site {} was not saved: {}", site_id, e);
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -1128,7 +967,7 @@ pub async fn provision_site_units(
 /// Returns a summary list of all units in the system for testing & simulator dropdowns
 pub async fn get_units_summary(State(state): State<AppState>) -> impl IntoResponse {
     if let Some(p) = state.db_pool() {
-        if let Ok(units) = crate::db::unit_repository::fetch_units_summary_from_db(p).await {
+        if let Ok(units) = crate::services::system_service::fetch_units_summary(p).await {
             return (StatusCode::OK, Json(units)).into_response();
         }
     }

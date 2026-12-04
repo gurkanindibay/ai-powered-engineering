@@ -389,6 +389,102 @@ impl ReconciliationService {
     }
 }
 
+pub use crate::db::{WebhookClaim, WebhookScope};
+
+impl ReconciliationService {
+    pub async fn save_match_for_site(
+        pool: &deadpool_postgres::Pool,
+        m: &ReconciliationMatch,
+        site_id: &str,
+        site_bank_account_id: Option<i64>,
+    ) -> crate::db::DbResult<()> {
+        crate::db::save_reconciliation_match_for_site(pool, m, site_id, site_bank_account_id).await
+    }
+
+    pub async fn fetch_queue(
+        pool: &deadpool_postgres::Pool,
+        site_id: Option<&str>,
+    ) -> crate::db::DbResult<Vec<ReconciliationMatch>> {
+        crate::db::fetch_reconciliation_queue_from_db(pool, site_id).await
+    }
+
+    pub async fn update_status(
+        pool: &deadpool_postgres::Pool,
+        match_id: &str,
+        status: ReconciliationStatus,
+        notes: Option<&str>,
+    ) -> crate::db::DbResult<()> {
+        crate::db::update_reconciliation_status(pool, match_id, status, notes).await
+    }
+
+    pub async fn save_assignment(
+        pool: &deadpool_postgres::Pool,
+        match_id: &str,
+        site_id: &str,
+        unit_id: &str,
+        debtor_role: crate::models::DebtorType,
+    ) -> crate::db::DbResult<bool> {
+        crate::db::save_reconciliation_assignment(pool, match_id, site_id, unit_id, debtor_role)
+            .await
+    }
+
+    pub async fn save_remembered_sender_iban(
+        pool: &deadpool_postgres::Pool,
+        iban: &str,
+        unit_id: &str,
+        label: Option<&str>,
+        bank_name: Option<&str>,
+    ) -> crate::db::DbResult<()> {
+        crate::db::save_remembered_sender_iban(pool, iban, unit_id, label, bank_name).await
+    }
+
+    pub async fn delete_remembered_sender_iban(
+        pool: &deadpool_postgres::Pool,
+        iban: &str,
+    ) -> crate::db::DbResult<()> {
+        crate::db::delete_remembered_sender_iban(pool, iban).await
+    }
+
+    pub async fn save_unit_payer_names(
+        pool: &deadpool_postgres::Pool,
+        unit_id: &str,
+        names: &[String],
+    ) -> crate::db::DbResult<()> {
+        crate::db::save_unit_payer_names(pool, unit_id, names).await
+    }
+
+    pub async fn resolve_webhook_scope(
+        pool: &deadpool_postgres::Pool,
+        destination_iban: &str,
+    ) -> crate::db::DbResult<WebhookScope> {
+        crate::db::resolve_webhook_scope(pool, destination_iban).await
+    }
+
+    pub async fn claim_bank_webhook_transaction(
+        pool: &deadpool_postgres::Pool,
+        scope: &WebhookScope,
+        transaction_id: &str,
+        payload_hash: &str,
+    ) -> crate::db::DbResult<WebhookClaim> {
+        crate::db::claim_bank_webhook_transaction(pool, scope, transaction_id, payload_hash).await
+    }
+
+    pub async fn release_bank_webhook_transaction(
+        pool: &deadpool_postgres::Pool,
+        claim_id: i64,
+    ) -> crate::db::DbResult<()> {
+        crate::db::release_bank_webhook_transaction(pool, claim_id).await
+    }
+
+    pub async fn attach_bank_webhook_receipt(
+        pool: &deadpool_postgres::Pool,
+        claim_id: i64,
+        receipt_id: i64,
+    ) -> crate::db::DbResult<()> {
+        crate::db::attach_bank_webhook_receipt(pool, claim_id, receipt_id).await
+    }
+}
+
 #[cfg(test)]
 mod pattern_tests {
     use super::*;

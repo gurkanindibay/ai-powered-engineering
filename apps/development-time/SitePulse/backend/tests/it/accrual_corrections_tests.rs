@@ -805,7 +805,7 @@ async fn corrections_round_trip_through_postgresql() {
     let state = AppState::with_pool(Some(pool.clone()));
     {
         let mut inner = state.inner.write().await;
-        sitepulse_backend::db::load_all_from_db(&pool, &mut inner)
+        sitepulse_backend::services::state_sync::load_all_from_db(&pool, &mut inner)
             .await
             .unwrap();
     }
@@ -831,7 +831,7 @@ async fn corrections_round_trip_through_postgresql() {
         email: "m2@pg".into(),
         ..first.clone()
     };
-    let store = sitepulse_backend::db::finance_store::FinanceStore::new(&state);
+    let store = sitepulse_backend::services::finance_store::FinanceStore::new(&state);
     let period = format!("PG-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
     let make = |amount: &str, expense: ExpenseType| {
         let mut due = liability("pending", amount, today() + Days::new(20));
@@ -1094,7 +1094,7 @@ async fn corrections_round_trip_through_postgresql() {
     let reloaded = AppState::with_pool(Some(pool.clone()));
     {
         let mut inner = reloaded.inner.write().await;
-        sitepulse_backend::db::load_all_from_db(&pool, &mut inner)
+        sitepulse_backend::services::state_sync::load_all_from_db(&pool, &mut inner)
             .await
             .unwrap();
     }

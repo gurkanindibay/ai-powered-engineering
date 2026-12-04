@@ -17,19 +17,7 @@ use crate::services::VirtualIbanService;
 /// when set, otherwise a random one-time password logged once at startup. The
 /// account is always created with `must_change_password = true`.
 pub fn bootstrap_admin_password() -> String {
-    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    PASSWORD
-        .get_or_init(|| match std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD") {
-            Ok(p) if p.chars().count() >= crate::auth::MIN_PASSWORD_LENGTH => p,
-            _ => {
-                let p = crate::auth::generate_scoped_temporary_password(
-                    crate::auth::TemporaryPasswordScope::BootstrapAdmin,
-                );
-                tracing::warn!("Bootstrap administrator requires a configured password for interactive sign-in");
-                p
-            }
-        })
-        .clone()
+    crate::auth::bootstrap_admin_password()
 }
 
 /// Runtime configuration injected into [`AppState`], defaulting to environment
@@ -275,44 +263,21 @@ impl AppStateInner {
     /// production, `Some(Some(false))` development, `Some(None)` unrecognised,
     /// `None` not declared.
     pub fn parse_production_mode(raw: Option<&str>) -> Option<Option<bool>> {
-        match raw.map(str::to_ascii_lowercase).as_deref() {
-            Some("production" | "prod" | "live") => Some(Some(true)),
-            Some("development" | "dev" | "local" | "test") => Some(Some(false)),
-            Some(_) => Some(None),
-            None => None,
-        }
-    }
-
-    /// Declared runtime mode from process env.
-    fn declared_production_mode() -> Option<Option<bool>> {
-        let raw = std::env::var("APP_ENV")
-            .or_else(|_| std::env::var("ENVIRONMENT"))
-            .ok();
-        Self::parse_production_mode(raw.as_deref())
+        crate::config::parse_production_mode(raw)
     }
 
     /// Fails closed: production unless development was explicitly requested.
     /// Test binaries that run against seeded fixtures count as development
     /// when no mode is declared.
     pub fn is_production_from(raw: Option<&str>, is_test_ctx: bool) -> bool {
-        match Self::parse_production_mode(raw) {
-            Some(Some(production)) => production,
-            Some(None) => true,
-            None => !is_test_ctx,
-        }
+        crate::config::is_production_from(raw, is_test_ctx)
     }
 
     /// Fails closed: production unless development was explicitly requested.
     /// Test binaries that run against seeded fixtures count as development
     /// when no mode is declared.
     pub fn is_production() -> bool {
-        let raw = std::env::var("APP_ENV")
-            .or_else(|_| std::env::var("ENVIRONMENT"))
-            .ok();
-        Self::is_production_from(
-            raw.as_deref(),
-            cfg!(test) || Self::is_running_fixture_test_binary(),
-        )
+        crate::config::is_production()
     }
 
     /// Validates a declared runtime mode without reading process env.
@@ -320,13 +285,7 @@ impl AppStateInner {
     /// # Errors
     /// Returns a message when `raw` is `None` (outside tests) or unknown.
     pub fn validate_mode_from(raw: Option<&str>, is_test_ctx: bool) -> Result<(), String> {
-        match Self::parse_production_mode(raw) {
-            Some(None) => Err("APP_ENV must be 'development' or 'production'".to_string()),
-            None if !is_test_ctx => {
-                Err("APP_ENV is not set; set it to 'development' or 'production'".to_string())
-            }
-            _ => Ok(()),
-        }
+        crate::config::validate_mode_from(raw, is_test_ctx)
     }
 
     /// Validates that the runtime mode is declared with a recognised value.
@@ -334,51 +293,17 @@ impl AppStateInner {
     /// # Errors
     /// Returns a message when `APP_ENV`/`ENVIRONMENT` is unset (outside tests) or unknown.
     pub fn validate_mode() -> Result<(), String> {
-        match Self::declared_production_mode() {
-            Some(None) => Err("APP_ENV must be 'development' or 'production'".to_string()),
-            None if !cfg!(test) => {
-                Err("APP_ENV is not set; set it to 'development' or 'production'".to_string())
-            }
-            _ => Ok(()),
-        }
+        crate::config::validate_mode()
     }
 
     /// Determines whether test fixtures should be seeded into memory
     pub fn should_seed_test_fixtures() -> bool {
-        // Strict guard: NEVER seed test fixtures in production under any circumstances
-        if Self::is_production() {
-            return false;
-        }
-        // 1. Explicit environment variable
-        if let Ok(val) = std::env::var("SITEPULSE_SEED_TEST_DATA") {
-            return val == "true" || val == "1";
-        }
-        // 2. Active test runner detection (cargo test)
-        Self::is_running_fixture_test_binary() || cfg!(test)
-    }
-
-    /// Whether the current executable is a test binary that runs against the seeded fixtures.
-    fn is_running_fixture_test_binary() -> bool {
-        // `cargo test` sets this for every test binary, whatever its name. The server
-        // refuses to start without a declared mode (`validate_mode`), so this can only
-        // relax behaviour inside tests.
-        std::env::var_os("CARGO_MANIFEST_DIR").is_some()
-            || std::env::current_exe()
-                .ok()
-                .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()))
-                .is_some_and(|name| Self::is_fixture_test_binary(&name))
+        crate::config::should_seed_test_fixtures()
     }
 
     /// Whether a test binary file name belongs to a suite that runs against the seeded fixtures.
-    ///
-    /// Matched on the file name, not the directory: Cargo names test binaries
-    /// `<target>-<hash>` both in the classic `target/debug/deps/` layout and in the
-    /// build-dir layout of Cargo 1.100+ (`target/debug/build/<pkg>/<hash>/out/`).
-    /// The server binary (`sitepulse-backend`, with a hyphen) never matches.
     pub fn is_fixture_test_binary(file_name: &str) -> bool {
-        file_name.starts_with("integration_tests-")
-            || file_name.starts_with("sitepulse_backend-")
-            || file_name.ends_with("test")
+        crate::config::is_fixture_test_binary(file_name)
     }
 
     /// Essential system lookups and root administrator identity required for platform operation.
@@ -610,7 +535,7 @@ impl AppStateInner {
             .insert("14".to_string(), initial_history);
 
         // Seed September 2026 Dues only when actively executing cargo test suites
-        let is_running_test = cfg!(test) || Self::is_running_fixture_test_binary();
+        let is_running_test = cfg!(test) || crate::config::is_running_fixture_test_binary();
 
         if is_running_test && !self.dues.iter().any(|d| d.id == "b-101") {
             self.dues.push(DuesLiability {
@@ -1136,7 +1061,7 @@ impl AppState {
         };
         let mut fresh = AppStateInner::blank();
         fresh.clear_all_data();
-        crate::db::load_all_from_db(pool, &mut fresh)
+        crate::services::state_sync::load_all_from_db(pool, &mut fresh)
             .await
             .map_err(|e| format!("Reloading state from PostgreSQL failed: {}", e))?;
         let mut inner = self.inner.write().await;

@@ -11,12 +11,12 @@
 use chrono::{Datelike, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::kvkk::DeliveryChannel;
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::services::notification_service::{Message, NotificationService};
 use crate::state::AppState;
 

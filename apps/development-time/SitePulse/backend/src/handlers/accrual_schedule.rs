@@ -31,19 +31,12 @@ pub async fn update_accrual_schedule(
 ) -> Result<Json<AccrualSchedule>, AppError> {
     schedule.validate().map_err(AppError::validation)?;
     let site_id = ctx.claims.site_id.clone();
-    if let Some(ref pool) = state.pool {
-        crate::db::save_site_accrual_schedule(pool, &site_id, &schedule)
+    if let Err(e) =
+        crate::services::accrual_schedule_service::save_site_schedule(&state, &site_id, &schedule)
             .await
-            .map_err(|e| {
-                tracing::error!(error = %e, site_id = %site_id, "Accrual schedule could not be saved");
-                AppError::internal("Accrual schedule could not be saved")
-            })?;
+    {
+        tracing::error!(error = %e, site_id = %site_id, "Accrual schedule could not be saved");
+        return Err(AppError::internal("Accrual schedule could not be saved"));
     }
-    state
-        .inner
-        .write()
-        .await
-        .site_accrual_schedules
-        .insert(site_id, schedule);
     Ok(Json(schedule))
 }

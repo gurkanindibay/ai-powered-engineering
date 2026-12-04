@@ -9,11 +9,11 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, Months, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::collection_metrics::{self as cm, RiskInput, Settlement};
 use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::state::{AppState, AppStateInner};
 
 /// Channels settled without a person matching the payment.

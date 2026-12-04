@@ -114,39 +114,30 @@ async fn add_unit_member_by_ref(
     person: &crate::models::PersonRef,
     relationship: &str,
 ) -> Result<(StatusCode, Json<UnitMemberDto>), AppError> {
-    use crate::services::person_service::PersonApiError;
-    let pool = state
-        .pool
-        .as_ref()
-        .ok_or_else(|| AppError::unavailable("Person records need the database"))?;
+    use crate::services::person_service::{AddUnitMemberError, PersonService};
     let code =
         crate::domain::household_relationship::HouseholdRelationship::from_input(relationship)
             .ok_or_else(|| {
                 AppError::validation(crate::domain::household_relationship::UNKNOWN_RELATIONSHIP)
             })?
             .as_str();
-    let saved = crate::db::save_unit_member_ref(pool, unit_id, person, code)
+    let member = PersonService::new(state)
+        .add_unit_member_ref(unit_id, person, code)
         .await
-        .map_err(|error| match error.downcast::<PersonApiError>() {
-            Ok(person_error) => super::site_admin::person_api_error(*person_error),
-            Err(other) if other.to_string() == crate::db::NO_CURRENT_OCCUPANT => {
+        .map_err(|error| match error {
+            AddUnitMemberError::DatabaseRequired => {
+                AppError::unavailable("Person records need the database")
+            }
+            AddUnitMemberError::Person(person_error) => {
+                super::site_admin::person_api_error(person_error)
+            }
+            AddUnitMemberError::NoCurrentOccupant => {
                 AppError::conflict("The unit has no current household to join")
             }
-            Err(other) => {
-                tracing::error!(error = %other, "Household member storage failure");
+            AddUnitMemberError::Storage(detail) => {
+                tracing::error!(error = %detail, "Household member storage failure");
                 AppError::unavailable("Household storage unavailable")
             }
         })?;
-    let member = UnitMemberDto {
-        resident_id: saved.member_id.to_string(),
-        full_name: saved.full_name,
-        relationship: code.to_string(),
-        phone: saved.phone,
-        email: saved.email,
-        is_owner: false,
-        occupancy_id: None,
-        person_id: Some(saved.person_id),
-        resident_user_id: None,
-    };
     Ok((StatusCode::CREATED, Json(member)))
 }

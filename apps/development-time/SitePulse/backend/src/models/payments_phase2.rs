@@ -137,7 +137,7 @@ impl OperatingBudget {
     pub fn share_of(&self, unit_id: &str) -> Option<&OperatingBudgetUnitShare> {
         self.unit_shares
             .iter()
-            .find(|s| crate::auth::same_id(&s.unit_id, unit_id))
+            .find(|s| crate::domain::same_id(&s.unit_id, unit_id))
     }
 }
 

@@ -25,7 +25,8 @@ pub async fn list_dues_periods(
         .iter()
         .filter(|p| {
             p.site_id == site_id
-                || crate::db::parse_id_to_i64(&p.site_id) == crate::db::parse_id_to_i64(&site_id)
+                || crate::domain::parse_id_to_i64(&p.site_id)
+                    == crate::domain::parse_id_to_i64(&site_id)
         })
         .cloned()
         .collect();
@@ -59,8 +60,8 @@ pub async fn create_dues_period(
     // Check if period already exists
     if let Some(existing) = inner.dues_periods.iter().find(|p| {
         (p.site_id == payload.site_id
-            || crate::db::parse_id_to_i64(&p.site_id)
-                == crate::db::parse_id_to_i64(&payload.site_id))
+            || crate::domain::parse_id_to_i64(&p.site_id)
+                == crate::domain::parse_id_to_i64(&payload.site_id))
             && BillingPeriod::parse(&p.period_name).ok() == Some(billing_period)
     }) {
         return Ok((StatusCode::OK, Json(existing.clone())));
@@ -69,7 +70,7 @@ pub async fn create_dues_period(
     let max_p = inner
         .dues_periods
         .iter()
-        .filter_map(|p| crate::db::parse_id_to_i64(&p.id))
+        .filter_map(|p| crate::domain::parse_id_to_i64(&p.id))
         .max()
         .unwrap_or(0);
     let new_period = DuesPeriod {
@@ -84,7 +85,7 @@ pub async fn create_dues_period(
     // Persist first, without the global lock; memory follows only on success.
     drop(inner);
     if let Some(ref pool) = state.pool {
-        crate::db::save_dues_period(pool, &new_period)
+        crate::services::dues_accrual_service::save_dues_period(pool, &new_period)
             .await
             .map_err(|e| {
                 if e.to_string()
@@ -268,15 +269,16 @@ pub async fn accrue_monthly_dues(
         Option<std::collections::HashSet<String>>,
     ) = match state.pool {
         Some(ref pool) => {
-            let t = crate::db::tenanted_unit_ids(pool, &payload.site_id)
-                .await
-                .map_err(|e| {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        crate::error::sanitized("Database unavailable", &e),
-                    )
-                })?;
-            let o = crate::db::owned_unit_ids(pool, &payload.site_id)
+            let t =
+                crate::services::dues_accrual_service::tenanted_unit_ids(pool, &payload.site_id)
+                    .await
+                    .map_err(|e| {
+                        (
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            crate::error::sanitized("Database unavailable", &e),
+                        )
+                    })?;
+            let o = crate::services::dues_accrual_service::owned_unit_ids(pool, &payload.site_id)
                 .await
                 .map_err(|e| {
                     (
@@ -293,15 +295,17 @@ pub async fn accrue_monthly_dues(
     // not exist, or belong to another site, in the database). Accrue only against
     // the canonical tenant-scoped inventory so every insert satisfies row-level
     // security instead of failing the whole batch.
-    let canonical =
-        crate::db::unit_repository::canonical_unit_ids(state.db_pool(), &payload.site_id)
-            .await
-            .map_err(|e| {
-                (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    crate::error::sanitized("Database unavailable", &e),
-                )
-            })?;
+    let canonical = crate::services::dues_accrual_service::canonical_unit_ids(
+        state.db_pool(),
+        &payload.site_id,
+    )
+    .await
+    .map_err(|e| {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::error::sanitized("Database unavailable", &e),
+        )
+    })?;
     let (planned, dropped_from_canonical): (Vec<_>, Vec<_>) = planned
         .into_iter()
         .partition(|(unit, ..)| canonical.as_ref().is_none_or(|ids| ids.contains(&unit.id)));
@@ -374,7 +378,7 @@ pub async fn accrue_monthly_dues(
         if proration_enabled && history.is_empty() && is_tenant {
             history.push(OccupancyHistoryItem {
                 id: 0,
-                unit_id: crate::db::parse_id_to_i64(&unit.id).unwrap_or_default(),
+                unit_id: crate::domain::parse_id_to_i64(&unit.id).unwrap_or_default(),
                 person_id: 0,
                 person_name: String::new(),
                 person_phone: None,
@@ -465,9 +469,9 @@ pub async fn accrue_monthly_dues(
     let mut joint_owners = std::collections::HashMap::new();
     if let Some(ref pool) = state.pool {
         if !accrued.is_empty() || !skipped.is_empty() || !units_without_owner.is_empty() {
-            let committed = crate::db::commit_accrual_batch(
+            let committed = crate::services::dues_accrual_service::commit_accrual_batch(
                 pool,
-                &crate::db::AccrualBatch {
+                &crate::services::dues_accrual_service::AccrualBatch {
                     site_id: &payload.site_id,
                     period_key: &period_key,
                     period_label: &period_label,
@@ -515,7 +519,7 @@ pub async fn accrue_monthly_dues(
                 (inner
                     .dues_periods
                     .iter()
-                    .filter_map(|p| crate::db::parse_id_to_i64(&p.id))
+                    .filter_map(|p| crate::domain::parse_id_to_i64(&p.id))
                     .max()
                     .unwrap_or(0)
                     + 1)
@@ -549,7 +553,7 @@ pub async fn accrue_monthly_dues(
             due.id = (inner
                 .dues
                 .iter()
-                .filter_map(|d| crate::db::parse_id_to_i64(&d.id))
+                .filter_map(|d| crate::domain::parse_id_to_i64(&d.id))
                 .max()
                 .unwrap_or(0)
                 + 1)
@@ -662,7 +666,8 @@ pub async fn list_accrual_runs(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Query(mut query): Query<DuesPeriodsQuery>,
-) -> Result<Json<Vec<crate::db::AccrualRunRecord>>, (StatusCode, String)> {
+) -> Result<Json<Vec<crate::services::dues_accrual_service::AccrualRunRecord>>, (StatusCode, String)>
+{
     scope.pin_opt(&mut query.site_id)?;
     let site_id = query
         .site_id
@@ -670,7 +675,7 @@ pub async fn list_accrual_runs(
     let Some(ref pool) = state.pool else {
         return Ok(Json(Vec::new()));
     };
-    crate::db::list_accrual_runs(pool, &site_id, 50)
+    crate::services::dues_accrual_service::list_accrual_runs(pool, &site_id, 50)
         .await
         .map(Json)
         .map_err(|e| {
