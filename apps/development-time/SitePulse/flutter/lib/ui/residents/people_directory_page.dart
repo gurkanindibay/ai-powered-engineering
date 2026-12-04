@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
@@ -116,7 +117,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
       });
     } on ApiException catch (e) {
       if (mounted && requestId == _requestId) {
-        setState(() => _error = e.message);
+        setState(() => _error = AppStrings.userErrorMessage(e));
       }
     } catch (_) {
       if (mounted && requestId == _requestId) {
@@ -188,7 +189,7 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
       );
     } on ApiException catch (e) {
       messenger.showSnackBar(
-        spSnackBar(kind: ToastKind.error, content: Text(e.message)),
+        spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))),
       );
     } catch (_) {
       messenger.showSnackBar(

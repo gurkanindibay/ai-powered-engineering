@@ -16,7 +16,8 @@ Hard rules (any violation fails immediately):
 * `fe-design-system-purity` `flutter/lib/ui/design_system/` must not import
                             `dashboard_controller`, `*_api.dart`, `api_client.dart`,
                             `sitepulse_data`, `repositories/`, or `package:http`.
-* `fe-domain-purity`        `sitepulse_domain` must not import Flutter, HTTP, or data packages.
+* `fe-domain-purity`        sitepulse_domain must not import Flutter, HTTP, or data;
+                            compatibility code under app/domain must not import Flutter or HTTP.
 * `fe-domain-no-ui`         `flutter/lib/domain/` must not import `ui/` modules.
 * `fe-domain-repo-purity`   `flutter/lib/domain/repositories/` must not import `services/` or `data/`.
 * `fe-data-no-app`          `sitepulse_data` must not import the root application package.
@@ -634,9 +635,13 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                 )
 
             # Hard rule: fe-domain-purity
-            if rel.startswith("domain/") and re.search(
+            workspace_domain_import = rel.startswith("domain/") and re.search(
                 r"(?:package:flutter/|package:http/|package:sitepulse_data/)", imp
-            ):
+            )
+            legacy_domain_import = rel.startswith("app/domain/") and re.search(
+                r"(?:package:flutter/|package:http/)", imp
+            )
+            if workspace_domain_import or legacy_domain_import:
                 findings.append(
                     Finding(
                         "fe-domain-purity",

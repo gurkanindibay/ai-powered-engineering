@@ -93,14 +93,16 @@ formatting and has no data-package edge. The app package depends on these worksp
 
 1. **Design System Purity (`fe-design-system-purity` — Hard Rule):**
    - `packages/sitepulse_design_system/lib/ui/design_system/` and app compatibility widgets must never import `DashboardController`, `ApiClient`, `*_api.dart`, repositories, `sitepulse_data`, or `package:http`. Widgets receive plain data, `SpTone`, callbacks, and optional automation `id`.
-2. **Domain Purity (`fe-domain-no-ui` — Hard Rule):**
-   - `packages/sitepulse_domain/lib/domain/` must never import Flutter, HTTP, data, or UI packages. New network/platform adapters go under `sitepulse_data`, never the domain package.
-3. **Zero Circular Imports (`fe-no-dart-import-cycles` — Hard Rule):**
+2. **Domain Purity (`fe-domain-purity` — Hard Rule):**
+   - `packages/sitepulse_domain/lib/domain/` must never import Flutter, HTTP, or data packages. Compatibility code under `flutter/lib/domain/` must not import Flutter or HTTP. New network/platform adapters go under `sitepulse_data`, never the domain package.
+3. **Domain/UI Separation (`fe-domain-no-ui` — Hard Rule):**
+   - Domain code must not import `ui/` modules. Keep user-facing messages and presentation behavior in the application UI layer.
+4. **Zero Circular Imports (`fe-no-dart-import-cycles` — Hard Rule):**
    - `flutter/lib/` must maintain **0** file-level import cycles.
-4. **No Raw HTTP or Direct API Calls in UI (`fe-ui-no-raw-http` Hard Rule; `fe-ui-direct-api-imports` Ratchet):**
+5. **No Raw HTTP or Direct API Calls in UI (`fe-ui-no-raw-http` Hard Rule; `fe-ui-direct-api-imports` Ratchet):**
    - UI views/widgets must never import `package:http/http.dart` or call `ApiClient` / `*_api.dart` directly.
    - All data fetching goes through an injected `Repository` interface called by a feature ViewModel.
-5. **Freeze & Decompose `DashboardController` (`fe-dashboard-controller-loc`, `fe-dashboard-controller-dependents` — Ratcheted):**
+6. **Freeze & Decompose `DashboardController` (`fe-dashboard-controller-loc`, `fe-dashboard-controller-dependents` — Ratcheted):**
    - Do **not** add new fields, methods, `part` files, or new UI dependents to `DashboardController`.
    - New features must create a dedicated scoped `ChangeNotifier` ViewModel with constructor-injected repositories (following the `PersonRepository` pattern).
    - **Bug-fix workflow:** If fixing a bug in `dashboard_controller*.dart` would add lines and exceed `fe-dashboard-controller-loc`, extract the touched method or sub-domain slice into a dedicated feature helper/ViewModel file instead of raising the baseline.

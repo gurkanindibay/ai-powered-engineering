@@ -181,15 +181,7 @@ class SpToast {
     Object error, {
     SnackBarAction? action,
   }) {
-    final String message;
-    if (error is AppException) {
-      message = AppStrings.localizedErrorMessage(
-        error.code,
-        fallback: error.message,
-      );
-    } else {
-      message = error.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
-    }
+    final message = AppStrings.userErrorMessage(error);
     SpToast.error(context, message, action: action);
   }
 }

@@ -58,6 +58,12 @@ class ApiFailure extends ApiException {
   }) : super(statusCode: status, message: message);
 }
 
+/// A successful response body could not be decoded into the expected shape.
+class InvalidServerResponseException extends AppException {
+  const InvalidServerResponseException()
+    : super('Unexpected server response.', code: 'INVALID_SERVER_RESPONSE');
+}
+
 /// Network connectivity, socket, or offline errors.
 class NetworkException extends AppException {
   const NetworkException([super.message = 'İnternet bağlantısı kurulamadı.'])
@@ -66,9 +72,8 @@ class NetworkException extends AppException {
 
 /// Request timed out before completion.
 class RequestTimeoutException extends AppException {
-  const RequestTimeoutException([
-    super.message = 'İstek zaman aşımına uğradı.',
-  ]) : super(code: 'TIMEOUT');
+  const RequestTimeoutException([super.message = 'İstek zaman aşımına uğradı.'])
+    : super(code: 'TIMEOUT');
 }
 
 /// Authentication required or session expired.

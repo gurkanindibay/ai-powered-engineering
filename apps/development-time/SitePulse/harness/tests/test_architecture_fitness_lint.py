@@ -262,6 +262,11 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             )
             _write(
                 root,
+                "flutter/lib/domain/repositories/bad_flutter_repo.dart",
+                "import 'package:flutter/foundation.dart';\n",
+            )
+            _write(
+                root,
                 "flutter/lib/ui/payments/bad_http.dart",
                 "import 'package:http/http.dart' as http;\n",
             )
@@ -280,6 +285,7 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             rules = {f["rule"] for f in report["hard_findings"]}
             self.assertIn("fe-design-system-purity", rules)
             self.assertIn("fe-domain-no-ui", rules)
+            self.assertIn("fe-domain-purity", rules)
             self.assertIn("fe-domain-repo-purity", rules)
             self.assertIn("fe-ui-no-raw-http", rules)
             self.assertIn("fe-ui-direct-api-imports", rules)

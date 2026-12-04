@@ -9,8 +9,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse_data/data/datasources/payments_phase3_remote_datasource.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/services/payments_phase2_api.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
@@ -79,32 +82,46 @@ void main() {
     );
   }
 
-  test('resident details use the server day count rather than the device calendar', () async {
-    final previousTransport = ApiClient.transport;
-    final transport = MockClient((request) async {
-      if (request.url.path.endsWith('/dashboard')) {
-        return http.Response(jsonEncode({
-          'total_debt': '1423.33', 'is_overdue': true,
-          'dues': [{
-            'id': 'due-1', 'period': 'Test period', 'principal_amount': '1400.00',
-            'delay_penalty': '23.33', 'total_amount': '1423.33',
-            'due_date': '2000-01-01', 'status': 'OVERDUE', 'days_overdue': 10,
-          }],
-        }), 200);
-      }
-      return http.Response('{}', 200);
-    });
-    ApiClient.transport = transport;
-    final controller = DashboardController();
-    addTearDown(() {
-      controller.dispose();
-      ApiClient.transport = previousTransport;
-      transport.close();
-    });
-    await controller.fetchResidentDashboard('unit-1');
-    expect(controller.primaryDues.daysOverdue, 10);
-    expect(controller.primaryDues.delayPenalty.toString(), '23.33');
-  });
+  test(
+    'resident details use the server day count rather than the device calendar',
+    () async {
+      final previousTransport = ApiClient.transport;
+      final transport = MockClient((request) async {
+        if (request.url.path.endsWith('/dashboard')) {
+          return http.Response(
+            jsonEncode({
+              'total_debt': '1423.33',
+              'is_overdue': true,
+              'dues': [
+                {
+                  'id': 'due-1',
+                  'period': 'Test period',
+                  'principal_amount': '1400.00',
+                  'delay_penalty': '23.33',
+                  'total_amount': '1423.33',
+                  'due_date': '2000-01-01',
+                  'status': 'OVERDUE',
+                  'days_overdue': 10,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      });
+      ApiClient.transport = transport;
+      final controller = DashboardController();
+      addTearDown(() {
+        controller.dispose();
+        ApiClient.transport = previousTransport;
+        transport.close();
+      });
+      await controller.fetchResidentDashboard('unit-1');
+      expect(controller.primaryDues.daysOverdue, 10);
+      expect(controller.primaryDues.delayPenalty.toString(), '23.33');
+    },
+  );
   group('Standardized Error Management - Flutter Tests', () {
     test('ApiException correctly identifies error categories and details', () {
       final notFound = ApiException(
@@ -181,6 +198,134 @@ void main() {
         }
       },
     );
+
+    test('transport fallback errors localize by HTTP code in the UI layer', () {
+      try {
+        ApiClient.decode(http.Response('', 503));
+        fail('Expected ApiException to be thrown');
+      } on ApiException catch (error) {
+        expect(error.code, 'HTTP_503');
+        expect(error.message, isEmpty);
+        expect(
+          AppStrings.localizedErrorMessage(error.code, fallback: error.message),
+          contains('Hizmet geçici olarak kullanılamıyor'),
+        );
+      }
+      expect(
+        AppStrings.localizedErrorMessage('HTTP_409'),
+        contains('mevcut kayıtla veya durumla çakışıyor'),
+      );
+      expect(
+        AppStrings.localizedErrorMessage(null, fallback: ''),
+        'Bir hata oluştu.',
+      );
+    });
+
+    test(
+      'user error messages preserve backend details and FormatException copy',
+      () {
+        const validationMessage =
+            'Geçerli bir T.C. kimlik numarası giriniz (11 hane).';
+        expect(
+          AppStrings.userErrorMessage(
+            const ApiException(
+              message: validationMessage,
+              statusCode: 400,
+              code: 'VALIDATION_FAILED',
+            ),
+          ),
+          validationMessage,
+        );
+        expect(
+          AppStrings.userErrorMessage(
+            const FormatException('Geçerli bir Excel (.xlsx) dosyası değil.'),
+          ),
+          'Geçerli bir Excel (.xlsx) dosyası değil.',
+        );
+      },
+    );
+
+    test('fixed generic backend errors use Turkish code messages', () {
+      expect(
+        AppStrings.localizedErrorMessage(
+          'DATABASE_ERROR',
+          fallback: 'A data persistence error occurred.',
+        ),
+        'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
+      );
+      expect(
+        AppStrings.localizedErrorMessage(
+          'RATE_LIMITED',
+          fallback:
+              'Too many authentication attempts. Please wait before retrying.',
+        ),
+        'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
+      );
+    });
+
+    testWidgets('direct error toast localizes empty HTTP fallback', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => SpToast.exception(
+                  context,
+                  const ApiException(
+                    message: '',
+                    statusCode: 503,
+                    code: 'HTTP_503',
+                  ),
+                ),
+                child: const Text('Show error'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Show error'));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    test('malformed API responses use a localized application error code', () {
+      try {
+        ApiClient.decode(http.Response('not-json', 200));
+        fail('Expected InvalidServerResponseException to be thrown');
+      } on InvalidServerResponseException catch (error) {
+        expect(error.code, 'INVALID_SERVER_RESPONSE');
+        expect(
+          AppStrings.localizedErrorMessage(error.code, fallback: error.message),
+          contains('beklenmeyen bir yanıt'),
+        );
+      }
+    });
+
+    test('phase 3 datasource preserves shared HTTP error metadata', () async {
+      final client = SitePulseApiClient(
+        transport: MockClient((_) async => http.Response('', 503)),
+      );
+      final datasource = PaymentsPhase3RemoteDatasource(client: client);
+
+      await expectLater(
+        datasource.privacyStatus(),
+        throwsA(
+          isA<ApiFailure>()
+              .having((error) => error.statusCode, 'statusCode', 503)
+              .having((error) => error.code, 'code', 'HTTP_503')
+              .having((error) => error.message, 'message', isEmpty),
+        ),
+      );
+    });
 
     test('ApiClient.decode gracefully handles legacy or plain text error responses', () {
       final plainResponse = http.Response('Sender IBAN cannot be empty.', 400);
@@ -264,7 +409,7 @@ void main() {
     ) async {
       var retryCalled = false;
       final exception = ApiException(
-        message: 'İşlem gerçekleştirilemedi',
+        message: 'An internal server error occurred.',
         statusCode: 500,
         code: 'INTERNAL_SERVER_ERROR',
       );
@@ -282,7 +427,9 @@ void main() {
 
       expect(find.text('Bir Sorun Oluştu'), findsOneWidget);
       expect(
-        find.textContaining('Sunucuda bir hata meydana geldi'),
+        find.text(
+          'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Tekrar Dene'), findsOneWidget);

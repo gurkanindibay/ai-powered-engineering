@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
@@ -73,7 +74,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
       final profile = await widget.api.profile(widget.personId);
       if (mounted) setState(() => _profile = profile);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _error = AppStrings.userErrorMessage(e));
     } catch (_) {
       if (mounted) setState(() => _error = 'Sunucuya ulaşılamadı. Tekrar deneyin.');
     }
@@ -110,7 +111,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
       await _load();
       await _notifyChanged();
     } on ApiException catch (e) {
-      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
     } catch (_) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Giriş hesabı açılamadı.')));
     } finally {
@@ -130,7 +131,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
         content: Text(activationStatusMessage(status, profile.person.email)),
       ));
     } on ApiException catch (e) {
-      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
     } catch (_) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Bağlantı gönderilemedi.')));
     } finally {
@@ -180,7 +181,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
       ));
       await _load();
     } on ApiException catch (e) {
-      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
     } catch (_) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Kimlik numarası kaydedilemedi.')));
     } finally {
@@ -205,7 +206,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
     try {
       target = await widget.api.profile(targetId);
     } on ApiException catch (e) {
-      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
       return;
     } catch (_) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Kişi yüklenemedi.')));
@@ -247,7 +248,7 @@ class _PersonProfilePageState extends State<PersonProfilePage> {
       await _notifyChanged(target.person);
       if (mounted) Navigator.of(context).maybePop();
     } on ApiException catch (e) {
-      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
     } catch (_) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Kişiler birleştirilemedi.')));
     } finally {

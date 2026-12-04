@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -84,7 +85,12 @@ class _SaleClearancePanelState extends State<SaleClearancePanel> {
         SpToast.error(context, 'İndirme bu platformda desteklenmiyor.');
       }
     } catch (error) {
-      if (mounted) SpToast.error(context, 'Bildirim indirilemedi: $error');
+      if (mounted) {
+        SpToast.error(
+          context,
+          'Bildirim indirilemedi: ${AppStrings.userErrorMessage(error)}',
+        );
+      }
     }
   }
 

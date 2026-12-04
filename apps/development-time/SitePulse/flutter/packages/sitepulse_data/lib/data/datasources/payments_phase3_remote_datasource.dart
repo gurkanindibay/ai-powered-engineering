@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+
 import 'sitepulse_api_client.dart';
 
 /// Remote datasource for SPEC-009 finance desk, resident self-service,
@@ -14,54 +15,43 @@ class PaymentsPhase3RemoteDatasource {
   final SitePulseApiClient _client;
 
   PaymentsPhase3RemoteDatasource({SitePulseApiClient? client})
-      : _client = client ?? SitePulseApiClient.shared;
+    : _client = client ?? SitePulseApiClient.shared;
 
   static const _timeout = Duration(seconds: 15);
   static const _json = {'Content-Type': 'application/json'};
 
   dynamic _decode(http.Response r) {
-    final text = utf8.decode(r.bodyBytes);
-    if (r.statusCode >= 200 && r.statusCode < 300) {
-      return text.isEmpty ? null : json.decode(text);
-    }
-    var message = text;
     try {
-      final parsed = json.decode(text);
-      if (parsed is Map) {
-        final m =
-            parsed['message'] ??
-            (parsed['error'] is Map ? parsed['error']['message'] : null);
-        if (m != null) message = m.toString();
-      }
-    } catch (_) {}
-    throw ApiFailure(
-      r.statusCode,
-      message.isEmpty ? 'İstek başarısız (${r.statusCode})' : message,
-    );
+      return _client.decode(r);
+    } on ApiException catch (error) {
+      throw ApiFailure(
+        error.statusCode,
+        error.message,
+        code: error.code,
+        traceId: error.traceId,
+        details: error.details,
+      );
+    }
   }
 
   Future<dynamic> _get(String path, [Map<String, String>? query]) async =>
       _decode(await _client.get(_client.uri(path, query)).timeout(_timeout));
 
   Future<dynamic> _post(String path, [Object? body]) async => _decode(
-        await _client
-            .post(
-              _client.uri(path),
-              headers: _json,
-              body: json.encode(body ?? const <String, dynamic>{}),
-            )
-            .timeout(_timeout),
-      );
+    await _client
+        .post(
+          _client.uri(path),
+          headers: _json,
+          body: json.encode(body ?? const <String, dynamic>{}),
+        )
+        .timeout(_timeout),
+  );
 
   Future<dynamic> _put(String path, Object body) async => _decode(
-        await _client
-            .put(
-              _client.uri(path),
-              headers: _json,
-              body: json.encode(body),
-            )
-            .timeout(_timeout),
-      );
+    await _client
+        .put(_client.uri(path), headers: _json, body: json.encode(body))
+        .timeout(_timeout),
+  );
 
   Future<List<int>> _bytes(String path, [Map<String, String>? query]) async {
     final r = await _client.get(_client.uri(path, query)).timeout(_timeout);
@@ -116,13 +106,12 @@ class PaymentsPhase3RemoteDatasource {
     String unitId,
     Decimal amount, {
     String? note,
-  }) async =>
-      VirmanRequestItem.fromJson(
-        await _post('/api/v1/residents/$unitId/virman-requests', {
-          'amount': _money(amount),
-          if (note != null && note.isNotEmpty) 'note': note,
-        }),
-      );
+  }) async => VirmanRequestItem.fromJson(
+    await _post('/api/v1/residents/$unitId/virman-requests', {
+      'amount': _money(amount),
+      if (note != null && note.isNotEmpty) 'note': note,
+    }),
+  );
 
   Future<List<VirmanRequestItem>> unitVirmanRequests(String unitId) async =>
       _rows(await _get('/api/v1/residents/$unitId/virman-requests'))
@@ -134,11 +123,10 @@ class PaymentsPhase3RemoteDatasource {
           .map(VirmanRequestItem.fromJson)
           .toList();
 
-  Future<void> decideVirman(int id, bool approve, {String? note}) =>
-      _post('/api/v1/resident-requests/virman/$id/decide', {
-        'approve': approve,
-        'note': ?note,
-      });
+  Future<void> decideVirman(int id, bool approve, {String? note}) => _post(
+    '/api/v1/resident-requests/virman/$id/decide',
+    {'approve': approve, 'note': ?note},
+  );
 
   Future<AdvanceExitSettlement> createAdvanceExitSettlement(
     String unitId, {
@@ -150,20 +138,18 @@ class PaymentsPhase3RemoteDatasource {
     String? beneficiaryPersonId,
     String? targetDebtor,
     String? note,
-  }) async =>
-      AdvanceExitSettlement.fromJson(
-        await _post(
-            '/api/v1/site-admin/units/$unitId/advance-exit-settlements', {
-          'kind': kind,
-          'beneficiary_name': beneficiaryName,
-          'source_debtor': sourceDebtor,
-          'request_key': requestKey,
-          'amount': _money(amount),
-          'beneficiary_person_id': ?beneficiaryPersonId,
-          'target_debtor': ?targetDebtor,
-          if (note != null && note.isNotEmpty) 'note': note,
-        }),
-      );
+  }) async => AdvanceExitSettlement.fromJson(
+    await _post('/api/v1/site-admin/units/$unitId/advance-exit-settlements', {
+      'kind': kind,
+      'beneficiary_name': beneficiaryName,
+      'source_debtor': sourceDebtor,
+      'request_key': requestKey,
+      'amount': _money(amount),
+      'beneficiary_person_id': ?beneficiaryPersonId,
+      'target_debtor': ?targetDebtor,
+      if (note != null && note.isNotEmpty) 'note': note,
+    }),
+  );
 
   Future<List<AdvanceExitSettlement>> advanceExitSettlements() async =>
       _rows(await _get('/api/v1/site-admin/advance-exit-settlements'))
@@ -175,40 +161,40 @@ class PaymentsPhase3RemoteDatasource {
     required bool approve,
     String? paymentReference,
     String? note,
-  }) =>
-      _post('/api/v1/site-admin/advance-exit-settlements/$id/decide', {
-        'approve': approve,
-        if (paymentReference != null && paymentReference.isNotEmpty)
-          'payment_reference': paymentReference,
-        if (note != null && note.isNotEmpty) 'note': note,
-      });
+  }) => _post('/api/v1/site-admin/advance-exit-settlements/$id/decide', {
+    'approve': approve,
+    if (paymentReference != null && paymentReference.isNotEmpty)
+      'payment_reference': paymentReference,
+    if (note != null && note.isNotEmpty) 'note': note,
+  });
 
-  Future<DisputeItem> dispute(String unitId, String dueId, String reason) async =>
-      DisputeItem.fromJson(
-        await _post('/api/v1/residents/$unitId/disputes', {
-          'due_id': dueId,
-          'reason': reason,
-        }),
-      );
+  Future<DisputeItem> dispute(
+    String unitId,
+    String dueId,
+    String reason,
+  ) async => DisputeItem.fromJson(
+    await _post('/api/v1/residents/$unitId/disputes', {
+      'due_id': dueId,
+      'reason': reason,
+    }),
+  );
 
   Future<SaleClearance> saleClearance(
     String unitId, {
     DateTime? effectiveDate,
-  }) async =>
-      SaleClearance.fromJson(
-        await _get('/api/v1/site-admin/units/$unitId/sale-clearance', {
-          if (effectiveDate != null) 'effective_date': _date(effectiveDate),
-        }) as Map<String, dynamic>,
-      );
+  }) async => SaleClearance.fromJson(
+    await _get('/api/v1/site-admin/units/$unitId/sale-clearance', {
+      if (effectiveDate != null) 'effective_date': _date(effectiveDate),
+    }) as Map<String, dynamic>,
+  );
 
   Future<List<int>> saleClearanceCsv(
     String unitId, {
     DateTime? effectiveDate,
-  }) =>
-      _bytes('/api/v1/site-admin/units/$unitId/sale-clearance', {
-        'format': 'csv',
-        if (effectiveDate != null) 'effective_date': _date(effectiveDate),
-      });
+  }) => _bytes('/api/v1/site-admin/units/$unitId/sale-clearance', {
+    'format': 'csv',
+    if (effectiveDate != null) 'effective_date': _date(effectiveDate),
+  });
 
   Future<List<SellerPaysOverrideItem>> sellerPaysOverrides() async =>
       _rows(await _get('/api/v1/site-admin/seller-pays-overrides'))
@@ -219,11 +205,10 @@ class PaymentsPhase3RemoteDatasource {
     int id, {
     required bool approve,
     String? note,
-  }) =>
-      _post('/api/v1/site-admin/seller-pays-overrides/$id/decide', {
-        'approve': approve,
-        if (note != null && note.isNotEmpty) 'note': note,
-      });
+  }) => _post('/api/v1/site-admin/seller-pays-overrides/$id/decide', {
+    'approve': approve,
+    if (note != null && note.isNotEmpty) 'note': note,
+  });
 
   Future<List<DisputeItem>> unitDisputes(String unitId) async =>
       _rows(await _get('/api/v1/residents/$unitId/disputes'))
@@ -236,9 +221,9 @@ class PaymentsPhase3RemoteDatasource {
           .toList();
 
   Future<void> resolveDispute(int id, bool accept, String note) => _post(
-        '/api/v1/resident-requests/disputes/$id/resolve',
-        {'accept': accept, 'note': note},
-      );
+    '/api/v1/resident-requests/disputes/$id/resolve',
+    {'accept': accept, 'note': note},
+  );
 
   Future<CardPaymentIntent> payDesignated(
     String unitId,
@@ -247,27 +232,22 @@ class PaymentsPhase3RemoteDatasource {
     bool saveCard = false,
     int installments = 1,
     bool paysTenantLiability = false,
-  }) async =>
-      CardPaymentIntent.fromJson(
-        await _post('/api/v1/residents/$unitId/payment-intents', {
-          'amount': _money(amount),
-          if (dueIds.isNotEmpty) 'designation': {'due_ids': dueIds},
-          if (paysTenantLiability) 'pays_tenant_liability': true,
-          'save_card': saveCard,
-          'installments': installments,
-        }),
-      );
+  }) async => CardPaymentIntent.fromJson(
+    await _post('/api/v1/residents/$unitId/payment-intents', {
+      'amount': _money(amount),
+      if (dueIds.isNotEmpty) 'designation': {'due_ids': dueIds},
+      if (paysTenantLiability) 'pays_tenant_liability': true,
+      'save_card': saveCard,
+      'installments': installments,
+    }),
+  );
 
   Future<AutopayOverviewData> autopay(String unitId) async =>
       AutopayOverviewData.fromJson(
         await _get('/api/v1/residents/$unitId/autopay'),
       );
 
-  Future<void> createMandate(
-    String unitId,
-    int cardId, {
-    Decimal? maxAmount,
-  }) =>
+  Future<void> createMandate(String unitId, int cardId, {Decimal? maxAmount}) =>
       _post('/api/v1/residents/$unitId/autopay/mandates', {
         'payment_method_id': cardId,
         if (maxAmount != null) 'max_amount': _money(maxAmount),
@@ -288,17 +268,17 @@ class PaymentsPhase3RemoteDatasource {
       _post('/api/v1/accounting/expenses/$id/reject', {'reason': reason});
 
   Future<void> payExpense(int id, Decimal amount) => _post(
-        '/api/v1/accounting/expenses/$id/payments',
-        {'amount': _money(amount)},
-      );
+    '/api/v1/accounting/expenses/$id/payments',
+    {'amount': _money(amount)},
+  );
 
   Future<TrialBalanceData> trialBalance() async =>
       TrialBalanceData.fromJson(await _get('/api/v1/accounting/trial-balance'));
 
   Future<List<int>> accountReportPdf(int year) => _bytes(
-        '/api/v1/accounting/account-report',
-        {'year': '$year', 'format': 'pdf'},
-      );
+    '/api/v1/accounting/account-report',
+    {'year': '$year', 'format': 'pdf'},
+  );
 
   Future<List<CaseItem>> cases() async =>
       _rows(await _get('/api/v1/collections/cases'))
@@ -314,10 +294,9 @@ class PaymentsPhase3RemoteDatasource {
   Future<List<int>> evidencePackPdf(int id) =>
       _bytes('/api/v1/collections/cases/$id/evidence-pack', {'format': 'pdf'});
 
-  Future<String> lawyerLink(int id) async =>
-      ((await _post('/api/v1/collections/cases/$id/lawyer-access'))
-              as Map<String, dynamic>)['pack_url']
-          .toString();
+  Future<String> lawyerLink(int id) async => ((await _post(
+    '/api/v1/collections/cases/$id/lawyer-access',
+  )) as Map<String, dynamic>)['pack_url'].toString();
 
   Future<List<PlanItem>> plans() async =>
       _rows(await _get('/api/v1/payment-plans'))

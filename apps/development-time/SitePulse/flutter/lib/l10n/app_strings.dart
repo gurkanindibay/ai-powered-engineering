@@ -4,6 +4,8 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+
 class AppStrings {
   const AppStrings._();
 
@@ -38,46 +40,94 @@ class AppStrings {
 
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {
+    final usableFallback = fallback?.trim().isNotEmpty == true
+        ? fallback
+        : null;
+    if (code == 'INVALID_SERVER_RESPONSE') {
+      return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
+    }
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
       return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
     }
-    if (fallback != null) {
-      final localized = localizeBackendMessage(fallback);
-      if (localized != fallback) return localized;
+    if (code == 'INTERNAL_SERVER_ERROR' || code == 'DATABASE_ERROR') {
+      return 'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.';
+    }
+    if (code == 'RATE_LIMITED') {
+      return 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
+    }
+    if (usableFallback != null) {
+      final localized = localizeBackendMessage(usableFallback);
+      if (localized != usableFallback) return localized;
+      return usableFallback;
     }
     if (code == null || code.isEmpty) {
-      return fallback ?? 'Bir hata oluştu.';
+      return usableFallback ?? 'Bir hata oluştu.';
     }
     return switch (code) {
+      'HTTP_400' ||
       'VALIDATION_FAILED' ||
       'INVALID_REQUEST' => 'Girilen bilgiler geçersiz veya eksik.',
-      'AUTHENTICATION_REQUIRED' =>
+      'HTTP_401' || 'AUTHENTICATION_REQUIRED' =>
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
-      'PERMISSION_DENIED' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'HTTP_403' || 'PERMISSION_DENIED' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'HTTP_404' ||
       'RESOURCE_NOT_FOUND' ||
       'NOT_FOUND' => 'İstenen kayıt veya kaynak bulunamadı.',
+      'HTTP_409' ||
       'CONFLICT' => 'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
-      'BUSINESS_RULE_VIOLATION' =>
+      'HTTP_422' || 'BUSINESS_RULE_VIOLATION' =>
         'İşlem bina yönetim kurallarına uygun değil.',
       'STEP_UP_REQUIRED' =>
         'Güvenli işlem için şifrenizi yeniden doğrulamanız gerekiyor.',
       'PASSWORD_CHANGE_REQUIRED' =>
         'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
-      'RATE_LIMITED' =>
+      'HTTP_429' =>
         'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
-      'SERVICE_UNAVAILABLE' || 'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
-      'INTERNAL_SERVER_ERROR' || 'DATABASE_ERROR' =>
+      'HTTP_502' ||
+      'HTTP_503' ||
+      'SERVICE_UNAVAILABLE' ||
+      'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
+      'HTTP_500' =>
         'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
       'NETWORK_ERROR' =>
         'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.',
       'TIMEOUT' => 'İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.',
-      _ => fallback ?? 'İşlem gerçekleştirilemedi ($code).',
+      _ => usableFallback ?? 'İşlem gerçekleştirilemedi ($code).',
     };
+  }
+
+  /// Converts an exception into a localized, non-empty message for UI display.
+  static String userErrorMessage(Object? error) {
+    if (error is FormatException) {
+      return localizedErrorMessage(null, fallback: error.message?.toString());
+    }
+    if (error is AppException) {
+      final code =
+          error.code ??
+          (error is ApiException && error.message.trim().isEmpty
+              ? 'HTTP_${error.statusCode}'
+              : null);
+      return localizedErrorMessage(code, fallback: error.message);
+    }
+    return localizedErrorMessage(
+      null,
+      fallback: error?.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
+    );
   }
 
   /// Localizes known English database and service messages before they reach the UI.
   static String localizeBackendMessage(String message) {
     final normalized = message.toLowerCase();
+    if (normalized.contains('server rejected login input')) {
+      return 'Girilen bilgiler geçersiz veya eksik.';
+    }
+    final existingUnits = RegExp(
+      r'^Units already exist in block (.+?) Blok: (.+)$',
+      caseSensitive: false,
+    ).firstMatch(message);
+    if (existingUnits != null) {
+      return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
+    }
     if (normalized.contains(
           'an account with this email address already exists',
         ) ||
@@ -97,6 +147,11 @@ class AppStrings {
     }
     if (normalized.contains('uq_persons_site_national_id_hash')) {
       return 'Bu kimlik numarası başka bir kişi kaydında kullanılıyor.';
+    }
+    if (normalized.contains(
+      'the approver must be a different person from the requester',
+    )) {
+      return 'Talebi gönderen kişiden farklı bir yönetici onay vermelidir.';
     }
     return message;
   }
