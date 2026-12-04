@@ -51,6 +51,14 @@ class RecordEvidenceJobTools(unittest.TestCase):
         self.assertIn("always()", deploy_job)
         self.assertIn("!cancelled()", deploy_job)
 
+    def test_rust_job_validates_fully_qualified_lib_ids_after_building_tests(self):
+        rust_job = _job("rust")
+        build = rust_job.index("scripts/run_tests.py --group rust")
+        inventory = rust_job.index("cargo nextest list --locked --profile ci --features e2e --lib --message-format json")
+        validator = rust_job.index("validate_rust_acceptance_ids.py")
+        self.assertLess(build, inventory)
+        self.assertLess(inventory, validator)
+
 
 class ScenarioAcceptanceTestsAreRecordableInCi(unittest.TestCase):
     def test_every_scenario_gate_can_get_a_ci_execution_record(self):

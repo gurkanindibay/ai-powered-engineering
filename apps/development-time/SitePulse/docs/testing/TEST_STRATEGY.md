@@ -187,6 +187,8 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 | 12 | Long journeys (N) | The 111 s auditor journey sets the floor for any shard | Split journeys into checkpointed stages sharing one fixture, or run the full chains in the master lane only | Shards can shrink below 2 minutes each |
 | 13 | Post-merge evidence (M) | record-evidence re-runs global gates once per DAG task | Run global gates once per commit and reuse the results for every task | Shorter master post-merge time |
 
+The Rust CI job also validates every `rust:lib::…` acceptance ID against `cargo nextest list` after the Rust gate has built and tested the library. This compares the full compiled module path, including re-export and `#[path]` modules, and rejects missing or ignored tests before merge. It reuses the already-built test binaries, so it adds an inventory command rather than another Rust build. This guards against the task-06 module-path drift corrected in [#775](https://github.com/gurkanindibay/ai-powered-engineering/pull/775); implementation is tracked in [#779](https://github.com/gurkanindibay/ai-powered-engineering/issues/779).
+
 Keep two things exactly as they are: the parallel gate groups with the guard test that fails if one is dropped, and cancel-in-progress for superseded PR pushes.
 
 ### Manual and exploratory testing (PM lane)
@@ -255,7 +257,7 @@ There is one place to look: the [SitePulse Pages dashboard](https://gurkanindiba
 | --- | --- | --- | --- |
 | Epic → story → scenario | `feature_traceability.py`, `ci_test_report.py` | Status per scenario from execution records | Mark scenarios verified only through wrappers or file-level links as COARSE, not PASS |
 | Per-suite case inventory | `ci_case_results.py`, `ci_scenario_evidence.py` | Named Rust, Flutter, API, harness and browser cases linked to stable scenario IDs; passing, failing, skipped, scheduled and unresolved evidence | Investigate unresolved links listed in the report |
-| Task and requirement evidence | `task_evidence_report.py`, fed by `sitepulse-evidence` | Per-task DAG result, same-run evidence freshness, linked RTM status, and expanded gate/test outcomes | Investigate task-06 mismatch (#771); keep the page allowlisted and commit-bound |
+| Task and requirement evidence | `task_evidence_report.py`, fed by `sitepulse-evidence` | Per-task DAG result, same-run evidence freshness, linked RTM status, and expanded gate/test outcomes | Task-06 mismatch corrected in #775; validate all Rust library acceptance paths in CI (#779); keep the page allowlisted and commit-bound |
 | Quality signals | new | Verified-scenario share, changed-lines coverage, mutation score, test-quality findings, flake rate | Add one panel each, with a 30-run trend |
 | Timing | `run_tests.py --json` per gate, shard JUnit | Duration per gate, shard and test | Upload per-gate `duration_s` as an artifact (time analysis §5) and feed shard balancing |
 | Mutation | nightly shard JSON | Kills, survivors, per layer | Publish even when survivors fail the run |
@@ -298,7 +300,7 @@ Recommended optimization order, preserving the same commit and pass criteria:
 3. **If any acceptance tests still need rerunning, batch by runner across the DAG:** invoke Rust tests by target and system checks in larger groups once, then fan each named result back out to its owning tasks. The current CLI groups tests only within each task, so shared setup and test binaries can be repeated across tasks.
 4. **Keep evidence recording separate from dashboard generation:** `record-evidence` should remain only if the harness needs current-commit task/RTM status. It must not rerun the public report pipeline, which already consumes `e2e-test-report`.
 
-The first implementation decision is whether every task must be re-proven on every master commit. If yes, reuse complete same-run CI results rather than weakening freshness or acceptance criteria. Investigate why the task-06 named test was not observed by the evidence runner before treating a faster evidence assembler as complete; [issue #771](https://github.com/gurkanindibay/ai-powered-engineering/issues/771) tracks that work.
+The first implementation decision is whether every task must be re-proven on every master commit. If yes, reuse complete same-run CI results rather than weakening freshness or acceptance criteria. The task-06 named-test failure was corrected in [#775](https://github.com/gurkanindibay/ai-powered-engineering/pull/775); [issue #779](https://github.com/gurkanindibay/ai-powered-engineering/issues/779) adds CI validation of all fully qualified Rust library acceptance IDs.
 
 **Linked-evidence audits.** Principle 1 stops at "a named test runs in CI"; whether its assertions prove the rule needs a reading. [linked-evidence-audit-2026-11-26.md](linked-evidence-audit-2026-11-26.md) records that reading for the financial, tenant-isolation and multi-scenario links, with the verdict, the assertion inspected and the gaps, and it names the follow-ups for the scenarios still only partly proven. Re-run the selection it documents when the link set changes materially.
 
