@@ -48,6 +48,7 @@ import sys
 from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_names  # noqa: E402
 import claim_guards  # noqa: E402
 
 MAX_FILE_BYTES = 50_000
@@ -70,6 +71,33 @@ CHECKPOINT_SCRIPTS = {
 
 
 def _resolve(path: str, cwd: str) -> Path:
+    candidate = Path(path).expanduser()
+    return candidate if candidate.is_absolute() else Path(cwd) / candidate
+
+
+def _parse_release_command(sub_args: list[str]) -> tuple[int | None, str | None, bool]:
+    """Extract `(issue_number, explicit_worktree, bypassed)` for `issue_claim.py release`."""
+    bypassed = bool({"--discard-wip", "--handoff"}.intersection(sub_args))
+    explicit_wt: str | None = None
+    issue_num: int | None = None
+    skip_next = False
+    value_flags = {"--harness", "--session", "--pr", "--repo", "--worktree",
+                   "--model", "--to-harness", "--to-session", "--to-model"}
+    for i, token in enumerate(sub_args):
+        if skip_next:
+            skip_next = False
+            continue
+        if token == "--worktree" and i + 1 < len(sub_args):
+            explicit_wt = sub_args[i + 1]
+            skip_next = True
+        elif token.startswith("--worktree="):
+            explicit_wt = token.split("=", 1)[1]
+        elif token in value_flags:
+            skip_next = True
+        elif not token.startswith("-") and token != "release" and token.isdigit():
+            issue_num = int(token)
+            break
+    return issue_num, explicit_wt, bypassed
     candidate = Path(path).expanduser()
     return candidate if candidate.is_absolute() else Path(cwd) / candidate
 
@@ -109,16 +137,23 @@ def check_bash(command: str, cwd: str, max_file_bytes: int) -> Optional[str]:
             if Path(arg).name == "issue_claim.py":
                 sub_args = args[idx + 1:]
                 sub = next((part for part in sub_args if not part.startswith("-")), "")
-                if sub == "release" and not {"--discard-wip", "--handoff"}.intersection(sub_args):
-                    info = claim_guards.worktree_root_and_branch(Path(cwd))
-                    if info is not None:
-                        wt_root, branch = info
-                        dirty = claim_guards.worktree_dirty(Path(wt_root))
-                        unpushed = claim_guards.unpushed_commit_count(Path(wt_root), branch)
-                        if dirty or unpushed > 0:
-                            return ("Do not release an issue claim while dirty or unpushed work remains in "
-                                    f"{wt_root} (dirty={len(dirty)}, unpushed={unpushed}). Commit, push, and "
-                                    "open a draft PR (`gh pr create --draft`), or pass `--discard-wip`/`--handoff`.")
+                if sub == "release":
+                    issue_num, explicit_wt, bypassed = _parse_release_command(sub_args)
+                    if issue_num is not None and not bypassed:
+                        try:
+                            state_path = agent_names.default_state_path(os.environ)
+                        except agent_names.RosterError:
+                            state_path = Path(cwd) / ".agents" / "local" / "agent-names.json"
+                        ok, reason = claim_guards.check_release_preconditions(
+                            state_path,
+                            issue_num,
+                            Path(cwd),
+                            lambda _: "",
+                            explicit_worktree=explicit_wt,
+                            offline_only=True,
+                        )
+                        if not ok:
+                            return reason
     return None
 
 
@@ -331,28 +366,36 @@ def evaluate(event: dict, max_file_bytes: int = MAX_FILE_BYTES, max_output_chars
             wt_root, branch = info
             dirty = claim_guards.worktree_dirty(Path(wt_root))
             unpushed = claim_guards.unpushed_commit_count(Path(wt_root), branch)
-            if dirty or unpushed > 0:
-                return {"hookSpecificOutput": {"hookEventName": "PreCompact", "additionalContext": (
-                    f"[token_guard] Preserving dirty WIP across compaction: worktree={wt_root}, "
+            try:
+                state_path = agent_names.default_state_path(os.environ)
+            except agent_names.RosterError:
+                state_path = Path(wt_root) / ".agents" / "local" / "agent-names.json"
+            active_claims = claim_guards.all_claims(state_path)
+            if dirty or unpushed > 0 or active_claims:
+                claim_guards.record_compact_state(state_path, {
+                    "worktree": wt_root,
+                    "branch": branch,
+                    "dirty_count": len(dirty),
+                    "unpushed_commits": unpushed,
+                    "active_issues": [c.get("issue") for c in active_claims],
+                })
+                return {"systemMessage": (
+                    f"[token_guard] Preserving WIP across compaction: worktree={wt_root}, "
                     f"branch={branch or 'detached'}, dirty={len(dirty)}, unpushed={unpushed}. "
-                    "Carry this state forward, and commit/push into a Draft PR or run `handover.py capture` before exiting.")}}
+                    "Re-verify `git status --short` and `python3 scripts/issue_claim.py doctor` after compact."
+                )}
     elif hook == "Stop" and not event.get("stop_hook_active") and os.environ.get("TOKEN_GUARD_STOP", "").lower() not in {"off", "0", "false"}:
-        info = claim_guards.worktree_root_and_branch(Path(cwd))
-        if info is not None:
-            wt_root, branch = info
-            on_task_branch = bool(branch and branch not in claim_guards.DEFAULT_BRANCHES)
-            if claim_guards.is_linked_worktree(Path(wt_root)) or on_task_branch:
-                dirty = claim_guards.worktree_dirty(Path(wt_root))
-                unpushed = claim_guards.unpushed_commit_count(Path(wt_root), branch)
-                if dirty or unpushed > 0:
-                    return {
-                        "decision": "block",
-                        "reason": (
-                            f"[token_guard] Cannot stop cleanly with unfinished WIP in {wt_root} "
-                            f"(branch={branch or 'detached'}, dirty={len(dirty)}, unpushed={unpushed}). "
-                            "Commit, push, and open/update a Draft PR (`gh pr create --draft`), or run `handover.py capture`."
-                        ),
-                    }
+        linked = claim_guards.is_linked_task_worktree(Path(cwd))
+        if linked is not None:
+            wt_root, branch = linked
+            dirty = claim_guards.worktree_dirty(Path(wt_root))
+            if dirty:
+                return {
+                    "systemMessage": (
+                        f"[token_guard] Note: {len(dirty)} uncommitted change(s) remain in {wt_root} "
+                        f"(branch={branch}). Commit/capture WIP before ending or releasing the task."
+                    ),
+                }
     return {}
 
 

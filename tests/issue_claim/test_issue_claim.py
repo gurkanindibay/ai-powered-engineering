@@ -562,6 +562,54 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         self.assertEqual(code2, 1)
         self.assertIn("uncommitted", out2["message"])
 
+    def test_claim_from_main_checkout_succeeds_even_when_dirty_and_allows_concurrent_claims(self):
+        (self.repo / "local-scratch.txt").write_text("unrelated", encoding="utf-8")
+        c1, _ = self._run_guarded(FakeGh(), "claim", "103", "--harness", "claude", "--session", "s-main-1", worktree=self.repo)
+        c2, _ = self._run_guarded(FakeGh(), "claim", "104", "--harness", "codex", "--session", "s-main-2", worktree=self.repo)
+        self.assertEqual((c1, c2), (0, 0))
+        self.assertIsNone(claim_guards.read_claim(self.state, 103)["worktree"])
+        self.assertIsNone(claim_guards.read_claim(self.state, 104)["worktree"])
+
+        # Subsequent sync from main checkout never overwrites a linked worktree binding.
+        wt_link = self.tmp / "wt-103"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/issue-103", str(wt_link), "origin/master")
+        fake_repo = FakeRepo(i103=FakeGh(["in progress", "claim:claude/s-main-1"]), p90=FakeGh())
+        self.assertEqual(self._run_guarded(fake_repo, "claim", "103", "--harness", "claude", "--session", "s-main-1", worktree=wt_link)[0], 0)
+        self.assertEqual(claim_guards.read_claim(self.state, 103)["worktree"], str(wt_link))
+        self.assertEqual(self._run_guarded(fake_repo, "sync", "103", "--pr", "90", worktree=self.repo)[0], 0)
+        self.assertEqual(claim_guards.read_claim(self.state, 103)["worktree"], str(wt_link))
+
+    def test_release_after_squash_merge_with_pruned_upstream_succeeds(self):
+        class MergedFake(FakeGh):
+            def __call__(self, args):
+                if args[:2] == ["pr", "list"]:
+                    return json.dumps([{"number": 91, "state": "MERGED"}])
+                return super().__call__(args)
+
+        fake = MergedFake()
+        self.assertEqual(self._run_guarded(fake, "claim", "101", "--harness", "claude", "--session", "s1")[0], 0)
+        (self.wt / "feature.txt").write_text("done", encoding="utf-8")
+        self._git(self.wt, "add", "feature.txt")
+        self._git(self.wt, "commit", "-q", "-m", "feat 101")
+        self._git(self.wt, "push", "-q", "-u", "origin", "feat/issue-101")
+
+        # Simulate GitHub squash merge on origin/master + branch deletion + fetch --prune.
+        self._git(self.repo, "checkout", "-q", "master")
+        self._git(self.repo, "commit", "-q", "--allow-empty", "-m", "Squash merge (#91)")
+        self._git(self.repo, "push", "-q", "origin", "master")
+        self._git(self.repo, "push", "-q", "origin", "--delete", "feat/issue-101")
+        self._git(self.repo, "fetch", "-q", "--prune", "origin")
+
+        c_rel, out_rel = self._run_guarded(fake, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c_rel, 0, out_rel)
+        self.assertIsNone(claim_guards.read_claim(self.state, 101))
+
+    def test_branch_mentions_issue_ignores_unrelated_trailing_digits(self):
+        self.assertTrue(claim_guards._branch_mentions_issue("feat/issue-7", 7))
+        self.assertTrue(claim_guards._branch_mentions_issue("refactor/issue-7-data", 7))
+        self.assertTrue(claim_guards._branch_mentions_issue("fix/7-slug", 7))
+        self.assertFalse(claim_guards._branch_mentions_issue("feat/epic-08-step-7", 7))
+
     def test_release_blocks_dirty_unpushed_and_unprd_branches_and_allows_discard_or_pr(self):
         fake_gh_calls: list[list[str]] = []
 
@@ -573,7 +621,7 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
             def __call__(self, args):
                 fake_gh_calls.append(list(args))
                 if args[:2] == ["pr", "list"]:
-                    return json.dumps([{"number": 99}] if self.has_pr else [])
+                    return json.dumps([{"number": 99, "state": "OPEN"}] if self.has_pr else [])
                 return super().__call__(args)
 
         fake = PrAwareFake(has_pr=False)

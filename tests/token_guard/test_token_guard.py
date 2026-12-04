@@ -181,16 +181,27 @@ class LifecycleGuardTests(unittest.TestCase):
         self.assertEqual(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1 --discard-wip"}, str(self.wt)), {})
         self.assertEqual(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1 --handoff"}, str(self.wt)), {})
 
-    def test_precompact_and_stop_hooks_guard_unfinished_worktree(self):
+    def test_release_from_dirty_main_checkout_does_not_block_unrelated_clean_issue(self):
+        (self.repo / "main-wip.txt").write_text("unrelated", encoding="utf-8")
+        res = pre(
+            "Bash",
+            {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1"},
+            str(self.repo),
+        )
+        self.assertEqual(res, {})
+
+    def test_precompact_and_stop_hooks_are_advisory_and_preserve_wip(self):
         (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
-        pc = token_guard.evaluate({"hook_event_name": "PreCompact", "cwd": str(self.wt)})
-        self.assertIn("Preserving dirty WIP", pc["hookSpecificOutput"]["additionalContext"])
+        with mock.patch.dict(os.environ, {"AGENT_NAMES_STATE": str(self.tmp / "state" / "agent-names.json")}, clear=False):
+            pc = token_guard.evaluate({"hook_event_name": "PreCompact", "cwd": str(self.wt)})
+        self.assertIn("Preserving WIP", pc["systemMessage"])
+        self.assertTrue((self.tmp / "state" / "claims" / "compact-state.json").is_file())
 
-        stop_blocked = token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": False})
-        self.assertEqual(stop_blocked["decision"], "block")
-        self.assertIn("feat/task-999", stop_blocked["reason"])
+        stop_msg = token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": False})
+        self.assertNotIn("decision", stop_msg)
+        self.assertNotIn("push", stop_msg["systemMessage"].lower())
+        self.assertIn("feat/task-999", stop_msg["systemMessage"])
 
-        # Loop guard: stop_hook_active=True must never deadlock
         self.assertEqual(token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": True}), {})
 
     def test_claude_settings_wires_edit_tools_precompact_and_stop(self):

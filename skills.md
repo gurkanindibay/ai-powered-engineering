@@ -457,18 +457,19 @@ python3 -m unittest discover -s tests/token_guard
 ## 5c-3. Issue Claim Labels (`issue_claim.py`)
 
 - **Executable Script:** [scripts/issue_claim.py](file:///scripts/issue_claim.py)
-- **Purpose:** Lets different agent harnesses identify each other. A claim is `in progress`, an `agent:<name>` label (see 5c-3a; `claim` needs `--model` or `$AGENT_MODEL`) and one owner label `claim:<harness>/<session-id>` (harness: codex, claude, antigravity, t3), so harness and session can't drift apart. Concurrent claims are settled by GitHub's labeled-event order: the first claim wins and the loser removes only its own label. `claim` refuses an issue owned by another session (or a legacy bare `in progress`), `release` only removes the caller's own claim, `status` reports the owner. For a handover, `transfer` adds the incoming claim before removing the outgoing one (no unclaimed gap), records `handover:count-N` and `handover:pending`, and refuses at `MAX_HANDOVERS = 3`; the incoming owner clears `handover:pending` with `accept`. Session id: `--session`, else `$AGENT_SESSION_ID`, else `$<HARNESS>_SESSION_ID`, else generated and printed.
+- **Purpose:** Lets different agent harnesses identify each other. A claim is `in progress`, an `agent:<name>` label (see 5c-3a; `claim` needs `--model` or `$AGENT_MODEL`) and one owner label `claim:<harness>/<session-id>` (harness: codex, claude, antigravity, t3), so harness and session can't drift apart. Concurrent claims are settled by GitHub's labeled-event order: the first claim wins and the loser removes only its own label. `claim` refuses an issue owned by another session (or a legacy bare `in progress`), a dirty/already-bound linked worktree, or a second active issue in the same session (`--allow-multi` / `--allow-dirty` opt-ins). `release` only removes the caller's own claim and refuses while uncommitted files, unpushed commits, or commits without a PR remain in the issue's linked worktree (`--handoff` / `--discard-wip` opt-ins). `doctor` scans worktrees, `.agents/local/claims/`, and reservations for orphaned dirty WIP, un-PR'd branches, and stale claims. `status` reports the owner. For a handover, `transfer` adds the incoming claim before removing the outgoing one (no unclaimed gap), records `handover:count-N` and `handover:pending`, and refuses at `MAX_HANDOVERS = 3`; the incoming owner clears `handover:pending` with `accept`. Session id: `--session`, else `$AGENT_SESSION_ID`, else `$<HARNESS>_SESSION_ID`, else generated and printed.
 
 ```bash
 python3 scripts/issue_claim.py claim 123 --harness claude --session <id> --model claude-sonnet-5-5
 python3 scripts/issue_claim.py sync 123 --pr 130   # copy the issue labels to its PR
 python3 scripts/issue_claim.py claim 123 --harness claude --session <id> --model opus --pr 130   # claim + label PR
 python3 scripts/issue_claim.py status 123 --json
+python3 scripts/issue_claim.py doctor --json
 python3 scripts/issue_claim.py transfer 123 --harness claude --session <old-id> --to-harness t3 \
     --to-session <new-id> --to-model deepseek-flash --pr 130
 python3 scripts/issue_claim.py accept 123 --harness t3 --session <new-id> --pr 130
 python3 scripts/issue_claim.py release 123 --harness claude --session <id> --pr 130   # clears issue and PR
-python3 -m unittest discover -s tests/issue_claim
+python3 -m unittest tests/issue_claim/test_issue_claim.py
 ```
 
 ## 5c-3c. Handover Protocol (`handover.py`)

@@ -467,15 +467,15 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
             ok, message = sync_pr(run, repo, args.number, args.pr, args.force)
             if ok:
                 state = agent_names.default_state_path(env)
-                wt_info = claim_guards.worktree_root_and_branch(target_cwd)
+                linked = claim_guards.is_linked_task_worktree(target_cwd)
                 meta = claim_guards.read_claim(state, args.number) or {}
                 harness_id = str(meta.get("harness") or "")
                 session_id = str(meta.get("session") or "")
                 if harness_id and session_id:
                     updated = claim_guards.record_claim(
                         state, args.number, harness_id, session_id,
-                        worktree=wt_info[0] if wt_info else meta.get("worktree"),
-                        branch=wt_info[1] if wt_info else meta.get("branch"),
+                        worktree=linked[0] if linked else meta.get("worktree"),
+                        branch=linked[1] if linked else meta.get("branch"),
                         pr=args.pr,
                     )
                     if updated.get("model"):
@@ -510,21 +510,20 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
                                           args.force, args.pr)
             if ok:
                 agent_names.release(state, harness, session, issue=args.number)
-                wt_info = claim_guards.worktree_root_and_branch(target_cwd)
+                linked = claim_guards.is_linked_task_worktree(target_cwd)
+                wt_root = linked[0] if linked else None
+                branch = linked[1] if linked else None
                 title = assign_name(run, repo, args.number, to_harness, to_session, model, state,
-                                    worktree=wt_info[0] if wt_info else None,
-                                    branch=wt_info[1] if wt_info else None)
+                                    worktree=wt_root, branch=branch)
                 agent_name = title[1:title.index("]")]
                 claim_guards.record_claim(
                     state, args.number, to_harness, to_session, model=model,
-                    worktree=wt_info[0] if wt_info else None,
-                    branch=wt_info[1] if wt_info else None, pr=args.pr,
+                    worktree=wt_root, branch=branch, pr=args.pr,
                 )
                 claim_guards.sync_lease(
                     claim_guards.sessions_dir_for(state, env),
                     to_harness, to_session, model=model, agent_name=agent_name,
-                    issue=args.number, worktree=wt_info[0] if wt_info else None,
-                    branch=wt_info[1] if wt_info else None, pr=args.pr,
+                    issue=args.number, worktree=wt_root, branch=branch, pr=args.pr,
                 )
                 if args.pr is not None:
                     sync_pr(run, repo, args.number, args.pr, True)
@@ -567,6 +566,7 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
                 ok, message = claim_guards.check_claim_preconditions(
                     state, args.number, harness, session, target_cwd,
                     active_session_issues=active_issues,
+                    explicit_worktree=args.worktree,
                     allow_multi=args.allow_multi,
                     allow_dirty=args.allow_dirty,
                     force=args.force,
@@ -578,9 +578,9 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
                     for owner_harness, owner_session in previous:
                         if (owner_harness, owner_session) != (harness, session):
                             agent_names.release(state, owner_harness, owner_session, issue=args.number)
-                    wt_info = claim_guards.worktree_root_and_branch(target_cwd)
-                    wt_root = wt_info[0] if wt_info else None
-                    branch = wt_info[1] if wt_info else None
+                    linked = claim_guards.is_linked_task_worktree(target_cwd)
+                    wt_root = linked[0] if linked else None
+                    branch = linked[1] if linked else None
                     title = assign_name(run, repo, args.number, harness, session, model, state,
                                         worktree=wt_root, branch=branch)
                     agent_name = title[1:title.index("]")]

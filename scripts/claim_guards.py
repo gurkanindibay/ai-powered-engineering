@@ -59,6 +59,17 @@ def is_linked_worktree(path: Path) -> bool:
     return Path(git_dir.stdout.strip()).resolve() != Path(common.stdout.strip()).resolve()
 
 
+def is_linked_task_worktree(path: Path) -> tuple[str, str] | None:
+    """Return `(wt_root, branch)` only for a linked worktree on a non-default branch."""
+    info = worktree_root_and_branch(path)
+    if info is None:
+        return None
+    wt_root, branch = info
+    if not branch or branch in DEFAULT_BRANCHES or not is_linked_worktree(Path(wt_root)):
+        return None
+    return wt_root, branch
+
+
 def list_worktrees(repo_path: Path) -> list[tuple[str, str | None]]:
     """Return `[(resolved_path, short_branch_or_none), ...]` from `git worktree list`."""
     res = git_run(repo_path, "worktree", "list", "--porcelain")
@@ -89,12 +100,22 @@ def worktree_dirty(path: Path) -> list[str]:
     return [line for line in res.stdout.splitlines() if line.strip()]
 
 
+def has_upstream_ref(path: Path, branch: str | None) -> bool:
+    """True when `branch` still has an existing upstream tracking ref."""
+    if not branch or branch in DEFAULT_BRANCHES:
+        return False
+    up = git_run(path, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}")
+    if up.returncode != 0 or not up.stdout.strip():
+        return False
+    return git_run(path, "rev-parse", "--verify", "--quiet", up.stdout.strip()).returncode == 0
+
+
 def unpushed_commit_count(path: Path, branch: str | None) -> int:
     """Count commits on non-default `branch` missing from upstream or origin base."""
     if not branch or branch in DEFAULT_BRANCHES:
         return 0
-    up = git_run(path, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}")
-    if up.returncode == 0 and up.stdout.strip():
+    if has_upstream_ref(path, branch):
+        up = git_run(path, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}")
         cnt = git_run(path, "rev-list", "--count", f"{up.stdout.strip()}..HEAD")
         return int(cnt.stdout.strip()) if cnt.returncode == 0 and cnt.stdout.strip().isdigit() else 0
     return ahead_of_base_count(path, branch)
@@ -113,10 +134,10 @@ def ahead_of_base_count(path: Path, branch: str | None) -> int:
     return 0
 
 
-def has_pr_for_branch(run_gh: Callable[[list[str]], str], branch: str) -> bool | None:
-    """Return True if any PR exists for `branch`, False if none, None if indeterminate."""
+def pr_states_for_branch(run_gh: Callable[[list[str]], str], branch: str) -> list[str] | None:
+    """Return uppercase PR states (`OPEN`, `MERGED`, `CLOSED`) for `branch`, or None."""
     try:
-        out = run_gh(["pr", "list", "--head", branch, "--state", "all", "--json", "number"])
+        out = run_gh(["pr", "list", "--head", branch, "--state", "all", "--json", "number,state"])
     except Exception:
         return None
     stripped = (out or "").strip()
@@ -124,13 +145,17 @@ def has_pr_for_branch(run_gh: Callable[[list[str]], str], branch: str) -> bool |
         return None
     try:
         parsed = json.loads(stripped)
-        if isinstance(parsed, list):
-            return len(parsed) > 0
     except ValueError:
-        pass
-    if stripped.isdigit():
-        return int(stripped) > 0
-    return None
+        return None
+    if not isinstance(parsed, list):
+        return None
+    return [str(item.get("state") or "OPEN").upper() for item in parsed if isinstance(item, dict)]
+
+
+def has_pr_for_branch(run_gh: Callable[[list[str]], str], branch: str) -> bool | None:
+    """Return True if any PR exists for `branch`, False if none, None if indeterminate."""
+    states = pr_states_for_branch(run_gh, branch)
+    return None if states is None else len(states) > 0
 
 
 def claims_dir_for(state_path: Path) -> Path:
@@ -171,6 +196,8 @@ def all_claims(state_path: Path) -> list[dict[str, Any]]:
         return []
     found: list[dict[str, Any]] = []
     for path in sorted(cdir.glob("*.json")):
+        if path.name == "compact-state.json":
+            continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict) and "issue" in data:
@@ -214,6 +241,14 @@ def remove_claim(state_path: Path, issue: int) -> None:
         pass
 
 
+def record_compact_state(state_path: Path, payload: dict[str, Any]) -> None:
+    """Persist pre-compaction WIP summary locally so recovery survives truncation."""
+    try:
+        _atomic_write_json(claims_dir_for(state_path) / "compact-state.json", payload)
+    except OSError as exc:
+        print(f"warning: could not save compact-state.json: {exc}", file=sys.stderr)
+
+
 def sync_lease(
     sessions_dir: Path,
     harness: str,
@@ -243,8 +278,9 @@ def sync_lease(
             ttl_seconds=INTERACTIVE_LEASE_TTL_SECONDS,
         )
         store.heartbeat(lease)
-    except Exception:
-        pass  # Local claim metadata stays authoritative; never fail GitHub sync over lease IO.
+    except Exception as exc:
+        # Local claim metadata stays authoritative; surface lease errors for diagnostics.
+        print(f"warning: could not update session lease for {harness}/{session}: {exc}", file=sys.stderr)
 
 
 def clear_lease(sessions_dir: Path, harness: str, session: str, remaining_issues: list[int]) -> None:
@@ -255,14 +291,20 @@ def clear_lease(sessions_dir: Path, harness: str, session: str, remaining_issues
         path.unlink()
     except FileNotFoundError:
         pass
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"warning: could not clear session lease for {harness}/{session}: {exc}", file=sys.stderr)
 
 
 def _branch_mentions_issue(branch: str | None, issue: int) -> bool:
+    """Match repo task branch naming (`issue-<n>`, `<prefix>/<n>-...`) cleanly."""
     if not branch or branch in DEFAULT_BRANCHES:
         return False
-    return bool(re.search(rf"(?:^|[^0-9]){issue}(?:[^0-9]|$)", branch))
+    return bool(
+        re.search(
+            rf"(?:^|/)issue[-_]?{issue}(?:$|[-_/])|(?:^|/){issue}(?:$|[-_])|[-_/]issue[-_]?{issue}(?:$|[-_/])",
+            branch,
+        )
+    )
 
 
 def check_claim_preconditions(
@@ -273,6 +315,7 @@ def check_claim_preconditions(
     target_cwd: Path,
     *,
     active_session_issues: list[int],
+    explicit_worktree: str | None = None,
     allow_multi: bool = False,
     allow_dirty: bool = False,
     force: bool = False,
@@ -287,10 +330,17 @@ def check_claim_preconditions(
             "use a fresh session, or pass --allow-multi."
         )
 
-    info = worktree_root_and_branch(target_cwd)
+    # Rule 10 allows claiming from the main checkout before `git worktree add` (Rule 11).
+    linked = is_linked_task_worktree(target_cwd)
+    if linked is None and not explicit_worktree:
+        return True, ""
+
+    info = linked or worktree_root_and_branch(target_cwd)
     if info is None:
         return True, ""
     wt_root, branch = info
+    if not is_linked_worktree(Path(wt_root)) or branch in DEFAULT_BRANCHES:
+        return True, ""
 
     if not force:
         for meta in all_claims(state_path):
@@ -320,7 +370,7 @@ def candidate_worktrees_for_release(
     target_cwd: Path,
     explicit_worktree: str | None,
 ) -> list[tuple[str, str | None]]:
-    """Collect existing worktrees associated with `issue` for release checks."""
+    """Collect existing linked/task worktrees associated with `issue` for release checks."""
     candidates: dict[str, str | None] = {}
     if explicit_worktree:
         info = worktree_root_and_branch(Path(explicit_worktree))
@@ -331,15 +381,14 @@ def candidate_worktrees_for_release(
     recorded = read_claim(state_path, issue)
     if recorded and recorded.get("worktree"):
         info = worktree_root_and_branch(Path(str(recorded["worktree"])))
-        if info and (info[1] not in DEFAULT_BRANCHES or worktree_dirty(Path(info[0]))):
+        if info and (info[1] not in DEFAULT_BRANCHES or is_linked_worktree(Path(info[0]))):
             candidates[info[0]] = info[1]
 
     cwd_info = worktree_root_and_branch(target_cwd)
     if cwd_info:
         cwd_root, cwd_branch = cwd_info
-        if cwd_branch not in DEFAULT_BRANCHES or is_linked_worktree(Path(cwd_root)):
-            if cwd_branch not in DEFAULT_BRANCHES:
-                candidates.setdefault(cwd_root, cwd_branch)
+        if cwd_branch not in DEFAULT_BRANCHES:
+            candidates.setdefault(cwd_root, cwd_branch)
         for wt_path, wt_branch in list_worktrees(Path(cwd_root)):
             if _branch_mentions_issue(wt_branch, issue) and Path(wt_path).exists():
                 candidates.setdefault(wt_path, wt_branch)
@@ -355,6 +404,7 @@ def check_release_preconditions(
     explicit_worktree: str | None = None,
     discard_wip: bool = False,
     handoff: bool = False,
+    offline_only: bool = False,
 ) -> tuple[bool, str]:
     """Prevent releasing an issue claim while dirty/unpushed/non-PR WIP remains."""
     if discard_wip or handoff:
@@ -370,21 +420,45 @@ def check_release_preconditions(
                 "change(s). Commit, push, and open a draft PR (or run handover.py capture --handoff), "
                 "or discard changes cleanly / pass --discard-wip."
             )
-        if branch and branch not in DEFAULT_BRANCHES:
+        if not branch or branch in DEFAULT_BRANCHES:
+            continue
+
+        if has_upstream_ref(wt_path, branch):
             unpushed = unpushed_commit_count(wt_path, branch)
             if unpushed > 0:
                 return False, (
                     f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {unpushed} unpushed "
                     "commit(s). Push and open a draft PR (`gh pr create --draft`) or pass --discard-wip."
                 )
-            ahead = ahead_of_base_count(wt_path, branch)
-            if ahead > 0:
-                has_pr = has_pr_for_branch(run_gh, branch)
-                if has_pr is False:
-                    return False, (
-                        f"refusing to release #{issue}: branch '{branch}' has {ahead} commit(s) ahead of "
-                        "master with no GitHub PR (Rule 12). Open a PR (`gh pr create --draft`) or pass --discard-wip."
-                    )
+            if not offline_only:
+                ahead = ahead_of_base_count(wt_path, branch)
+                if ahead > 0:
+                    pr_states = pr_states_for_branch(run_gh, branch)
+                    if pr_states is not None and not pr_states:
+                        return False, (
+                            f"refusing to release #{issue}: branch '{branch}' has {ahead} commit(s) ahead of "
+                            "master with no GitHub PR (Rule 12). Open a PR (`gh pr create --draft`) or pass --discard-wip."
+                        )
+            continue
+
+        if offline_only:
+            continue
+
+        pr_states = pr_states_for_branch(run_gh, branch)
+        if pr_states and any(state in ("MERGED", "CLOSED") for state in pr_states):
+            continue  # Remote branch deleted after PR merge/close (Rule 15 squash-merge flow).
+
+        ahead = ahead_of_base_count(wt_path, branch)
+        if ahead > 0:
+            if pr_states is not None and not pr_states:
+                return False, (
+                    f"refusing to release #{issue}: branch '{branch}' has {ahead} commit(s) ahead of "
+                    "master with no GitHub PR (Rule 12). Open a PR (`gh pr create --draft`) or pass --discard-wip."
+                )
+            return False, (
+                f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {ahead} unpushed "
+                "commit(s). Push and open a draft PR (`gh pr create --draft`) or pass --discard-wip."
+            )
     return True, ""
 
 
@@ -412,9 +486,13 @@ def run_doctor(
             dirty = worktree_dirty(p)
             bound_issue = claimed_worktrees.get(wt_path)
             linked = is_linked_worktree(p)
-            unpushed = unpushed_commit_count(p, branch) if branch and branch not in DEFAULT_BRANCHES else 0
             ahead = ahead_of_base_count(p, branch) if branch and branch not in DEFAULT_BRANCHES else 0
-            has_pr = has_pr_for_branch(run_gh, branch) if (ahead > 0 and branch) else None
+            pr_states = pr_states_for_branch(run_gh, branch) if (ahead > 0 and branch) else None
+            merged_or_closed = bool(pr_states and any(s in ("MERGED", "CLOSED") for s in pr_states))
+            unpushed = 0 if (not has_upstream_ref(p, branch) and merged_or_closed) else (
+                unpushed_commit_count(p, branch) if branch and branch not in DEFAULT_BRANCHES else 0
+            )
+            has_pr = None if pr_states is None else len(pr_states) > 0
 
             if (dirty or unpushed > 0) and bound_issue is None and linked:
                 orphaned_dirty.append({
