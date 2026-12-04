@@ -193,7 +193,8 @@ def render_html(report: dict[str, Any]) -> str:
               f'<code>{html.escape(full_commit[:12])}</code></a>' if full_commit else "unavailable")
     job_status = report.get("job_status", "unknown")
     normalized_job_status = job_status.strip() if isinstance(job_status, str) else ""
-    job_label = (job_status if normalized_job_status and normalized_job_status != "unknown"
+    job_label = (normalized_job_status
+                 if normalized_job_status and normalized_job_status.casefold() != "unknown"
                  else "Not recorded for this run")
     job = html.escape(job_label)
     table = ("<div class=scroll><table><thead><tr><th>Task</th><th>DAG status</th><th>Run result</th>"
