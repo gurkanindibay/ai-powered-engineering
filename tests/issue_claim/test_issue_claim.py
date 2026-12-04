@@ -605,10 +605,37 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         self.assertIsNone(claim_guards.read_claim(self.state, 101))
 
     def test_branch_mentions_issue_ignores_unrelated_trailing_digits(self):
-        self.assertTrue(claim_guards._branch_mentions_issue("feat/issue-7", 7))
-        self.assertTrue(claim_guards._branch_mentions_issue("refactor/issue-7-data", 7))
-        self.assertTrue(claim_guards._branch_mentions_issue("fix/7-slug", 7))
-        self.assertFalse(claim_guards._branch_mentions_issue("feat/epic-08-step-7", 7))
+        cases = {
+            "task-751": True,
+            "feat/task-751-x": True,
+            "issue_751": True,
+            "task-7510": False,
+            "issue-17510": False,
+            "feat/7510-x": False,
+            "feat/issue-7": False,
+            "refactor/issue-7-data": False,
+            "fix/7-slug": False,
+            "feat/epic-08-step-7": False,
+        }
+        for branch, expected in cases.items():
+            with self.subTest(branch=branch):
+                self.assertEqual(claim_guards._branch_mentions_issue(branch, 751), expected)
+
+    def test_release_candidate_falls_back_to_linked_task_cwd_without_other_issue_number(self):
+        self.assertEqual(
+            self._run_guarded(FakeGh(), "claim", "105", "--harness", "claude", "--session", "s105", worktree=self.repo)[0],
+            0,
+        )
+        freeform = self.tmp / "wt-freeform"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "fix/claim-guard-cleanup", str(freeform), "origin/master")
+        self.assertEqual(
+            claim_guards.candidate_worktrees_for_release(self.state, 105, freeform, None),
+            [(str(freeform), "fix/claim-guard-cleanup")],
+        )
+
+        other_issue = self.tmp / "wt-other-issue"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/task-106-followup", str(other_issue), "origin/master")
+        self.assertEqual(claim_guards.candidate_worktrees_for_release(self.state, 105, other_issue, None), [])
 
     def test_release_blocks_dirty_unpushed_and_unprd_branches_and_allows_discard_or_pr(self):
         fake_gh_calls: list[list[str]] = []

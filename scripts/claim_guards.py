@@ -50,15 +50,20 @@ def _worktree_git_paths(path: Path) -> tuple[str, Path, Path] | None:
     return str(Path(lines[0]).resolve()), Path(lines[1]).resolve(), Path(lines[2]).resolve()
 
 
+def _current_branch(root: Path) -> str | None:
+    """Return the current short branch name, or None for detached HEAD/non-git paths."""
+    head = git_run(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+    branch = head.stdout.strip() if head.returncode == 0 else ""
+    return branch or None
+
+
 def worktree_root_and_branch(path: Path) -> tuple[str, str | None] | None:
     """Return `(resolved_worktree_root, branch_name_or_none)` or None if not git."""
     probes = _worktree_git_paths(path)
     if probes is None:
         return None
     root = probes[0]
-    head = git_run(Path(root), "symbolic-ref", "--quiet", "--short", "HEAD")
-    branch = head.stdout.strip() if head.returncode == 0 and head.stdout.strip() else None
-    return root, branch
+    return root, _current_branch(Path(root))
 
 
 def is_linked_worktree(path: Path) -> bool:
@@ -73,8 +78,7 @@ def is_linked_task_worktree(path: Path) -> tuple[str, str] | None:
     if probes is None or probes[1] == probes[2]:
         return None
     wt_root = probes[0]
-    head = git_run(Path(wt_root), "symbolic-ref", "--quiet", "--short", "HEAD")
-    branch = head.stdout.strip() if head.returncode == 0 and head.stdout.strip() else None
+    branch = _current_branch(Path(wt_root))
     if not branch or branch in DEFAULT_BRANCHES:
         return None
     return wt_root, branch
@@ -316,16 +320,25 @@ def clear_lease(sessions_dir: Path, harness: str, session: str, remaining_issues
         print(f"warning: could not clear session lease for {harness}/{session}: {exc}", file=sys.stderr)
 
 
+def _branch_issue_numbers(branch: str | None) -> set[int]:
+    """Extract issue numbers from repo task branch naming conventions."""
+    if not branch or branch in DEFAULT_BRANCHES:
+        return set()
+    matches = re.finditer(
+        r"(?:^|/)(?:issue|task)[-_]?(\d+)(?=$|[-_/])|(?:^|/)(\d+)(?=$|[-_])|[-_/](?:issue|task)[-_]?(\d+)(?=$|[-_/])",
+        branch,
+    )
+    return {int(next(group for group in match.groups() if group is not None)) for match in matches}
+
+
 def _branch_mentions_issue(branch: str | None, issue: int) -> bool:
     """Match repo task branch naming (`issue-<n>`, `task-<n>`, `<prefix>/<n>-...`)."""
-    if not branch or branch in DEFAULT_BRANCHES:
-        return False
-    return bool(
-        re.search(
-            rf"(?:^|/)(?:issue|task)[-_]?{issue}(?:$|[-_/])|(?:^|/){issue}(?:$|[-_])|[-_/](?:issue|task)[-_]?{issue}(?:$|[-_/])",
-            branch,
-        )
-    )
+    return issue in _branch_issue_numbers(branch)
+
+
+def _branch_mentions_other_issue(branch: str | None, issue: int) -> bool:
+    """True when a task-style branch explicitly names an issue other than `issue`."""
+    return any(number != issue for number in _branch_issue_numbers(branch))
 
 
 def check_claim_preconditions(
@@ -418,6 +431,10 @@ def candidate_worktrees_for_release(
         for wt_path, wt_branch in list_worktrees(Path(cwd_root)):
             if _branch_mentions_issue(wt_branch, issue) and Path(wt_path).exists():
                 candidates.setdefault(wt_path, wt_branch)
+        if not candidates and not _branch_mentions_other_issue(cwd_branch, issue):
+            linked_cwd = is_linked_task_worktree(target_cwd)
+            if linked_cwd:
+                candidates[linked_cwd[0]] = linked_cwd[1]
     return list(candidates.items())
 
 
