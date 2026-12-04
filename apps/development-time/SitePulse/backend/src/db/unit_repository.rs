@@ -283,17 +283,18 @@ pub struct SavedMember {
     pub email: String,
 }
 
-async fn fetch_unit_site_for_update(
+async fn verify_unit_in_site_for_update(
     tx: &deadpool_postgres::Transaction<'_>,
+    site_id: i64,
     unit_id: i64,
-) -> Result<Option<i64>, RepositoryError> {
+) -> Result<bool, RepositoryError> {
     let row = tx
         .query_opt(
-            "SELECT site_id FROM units WHERE id=$1 AND deleted_at IS NULL AND site_id IS NOT NULL FOR UPDATE",
-            &[&unit_id],
+            "SELECT 1 FROM units WHERE id=$1 AND site_id=$2 AND deleted_at IS NULL FOR UPDATE",
+            &[&unit_id, &site_id],
         )
         .await?;
-    Ok(row.map(|r| r.get(0)))
+    Ok(row.is_some())
 }
 
 async fn fetch_active_occupancy_id(
@@ -344,18 +345,18 @@ async fn insert_occupancy_member_from_person(
 /// `occupancy_members` are filled from the card until they are dropped.
 pub async fn save_unit_member_ref(
     pool: &Pool,
+    site_id: &str,
     unit_id: &str,
     person: &crate::models::PersonRef,
     relationship: &str,
 ) -> Result<SavedMember, SaveUnitMemberError> {
-    let mut connection = pool.get().await.map_err(RepositoryError::from)?;
-    // tenant-guard: platform — resolves site_id from units(id), then binds tenant below.
-    let tx = super::tenant_guard::begin_platform_tx(&mut connection).await?;
+    let site = require_id("entity", site_id).map_err(RepositoryError::InvalidInput)?;
     let u_num = require_id("unit", unit_id).map_err(RepositoryError::InvalidInput)?;
-    let site = fetch_unit_site_for_update(&tx, u_num)
-        .await?
-        .ok_or_else(|| SaveUnitMemberError::UnitNotFound(unit_id.to_string()))?;
-    super::tx_bind_tenant(&tx, site).await?;
+    let mut connection = pool.get().await.map_err(RepositoryError::from)?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut connection, site).await?;
+    if !verify_unit_in_site_for_update(&tx, site, u_num).await? {
+        return Err(SaveUnitMemberError::UnitNotFound(unit_id.to_string()));
+    }
     let occupancy_id = fetch_active_occupancy_id(&tx, u_num)
         .await?
         .ok_or(SaveUnitMemberError::NoCurrentOccupant)?;

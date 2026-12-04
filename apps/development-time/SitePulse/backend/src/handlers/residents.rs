@@ -58,12 +58,12 @@ pub async fn add_unit_member(
     Query(q): Query<SiteIdParam>,
     Json(payload): Json<crate::models::AddUnitMemberRequest>,
 ) -> Result<(StatusCode, Json<UnitMemberDto>), AppError> {
-    scope.pinned(q.site_id)?;
+    let site_id = scope.pinned(q.site_id)?;
     let relationship = payload
         .relationship
         .clone()
         .unwrap_or_else(|| "OTHER".to_string());
-    add_unit_member_by_ref(&state, &unit_id, &payload.person, &relationship).await
+    add_unit_member_by_ref(&state, &site_id, &unit_id, &payload.person, &relationship).await
 }
 
 pub async fn delete_unit_member(
@@ -110,6 +110,7 @@ pub async fn update_unit_member(
 /// transaction as the membership.
 async fn add_unit_member_by_ref(
     state: &AppState,
+    site_id: &str,
     unit_id: &str,
     person: &crate::models::PersonRef,
     relationship: &str,
@@ -122,7 +123,7 @@ async fn add_unit_member_by_ref(
             })?
             .as_str();
     let member = PersonService::new(state)
-        .add_unit_member_ref(unit_id, person, code)
+        .add_unit_member_ref(site_id, unit_id, person, code)
         .await
         .map_err(|error| match error {
             AddUnitMemberError::DatabaseRequired => {
