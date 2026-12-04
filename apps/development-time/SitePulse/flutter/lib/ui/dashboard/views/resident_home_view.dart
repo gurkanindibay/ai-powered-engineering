@@ -3,19 +3,24 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../components/hero_balance_card.dart';
 import '../../components/resident_actions_row.dart';
-import '../../components/resident_capital_project_pages.dart';
+import '../../features/capital_projects/views/resident_capital_project_pages.dart';
 import '../../components/unit_matching_criteria_card.dart';
 import '../../design_system/sp_feedback.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
+
 import '../../payments/resident_statement_page.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../dashboard_controller.dart';
 import '../dialogs/community_dialogs.dart';
 import '../dialogs/receipt_dialogs.dart';
