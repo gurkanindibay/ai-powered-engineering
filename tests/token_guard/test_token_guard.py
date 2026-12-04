@@ -209,6 +209,23 @@ class LifecycleGuardTests(unittest.TestCase):
 
         self.assertEqual(token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": True}), {})
 
+    def test_precompact_matches_worktree_even_when_session_id_differs(self):
+        (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
+        state_path = self.tmp / "state" / "agent-names.json"
+        claim_guards_mod = token_guard.claim_guards
+        claim_guards_mod.record_claim(state_path, 999, "claude", "ses-manual", worktree=str(self.wt), branch="feat/task-999")
+        claim_guards_mod.record_claim(state_path, 888, "codex", "ses-other", worktree=str(self.repo), branch="master")
+        with mock.patch.dict(os.environ, {"AGENT_NAMES_STATE": str(state_path)}, clear=False):
+            pc = token_guard.evaluate({"hook_event_name": "PreCompact", "cwd": str(self.wt), "session_id": "claude-uuid-different"})
+        compact = json.loads((self.tmp / "state" / "claims" / "compact-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(compact["active_issues"], [999])
+        self.assertIn("Saved compact-state.json", pc["systemMessage"])
+
+    def test_release_in_unrelated_dirty_worktree_is_allowed_by_pretool_hook(self):
+        (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
+        res = pre("Bash", {"command": "python3 scripts/issue_claim.py release 751 --harness claude --session s1"}, str(self.wt))
+        self.assertEqual(res, {})
+
     def test_claude_settings_wires_edit_tools_precompact_and_stop(self):
         settings = json.loads((Path(__file__).resolve().parents[2] / ".claude" / "settings.json").read_text(encoding="utf-8"))
         pre_matcher = settings["hooks"]["PreToolUse"][0]["matcher"]
