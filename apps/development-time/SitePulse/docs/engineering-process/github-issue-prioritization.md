@@ -2,6 +2,10 @@
 
 The Product Owner scores open GitHub issues before the harness chooses work. GitHub holds the priority, supporting evidence, and readiness for each issue. Use this policy when triaging a new issue or when its evidence, deadline, or dependencies change.
 
+## Set up the repository labels
+
+Before enabling label updates, a repository maintainer creates any missing labels: `priority:p0`, `priority:p1`, `priority:p2`, `priority:p3`, `priority:locked`, `needs-triage`, `ready-for-dev`, and `blocked`. The Product Owner can still return recommendations while the repository labels are being set up.
+
 ## Score the issue
 
 Choose one value per dimension using evidence from the issue, reproduction steps, CI, a linked incident, or a maintainer-confirmed commitment. Apply the highest supported value in each dimension. Use SitePulse workflows such as submitting resident payments and recording ledger entries to assess whether the affected workflow is core.
@@ -43,6 +47,8 @@ Respect `priority:locked` as a maintainer override. Record the calculated recomm
 Use `ready-for-dev` when the issue is clear enough to implement and verify. Use `blocked` when a dependency or decision prevents progress. Priority expresses importance even when an issue is blocked or still needs triage.
 
 For harness selection, consider open issues with `ready-for-dev`, one priority label, resolved prerequisites, and no `blocked`, `needs-triage`, `in progress`, or `claim:*` labels. Select P0 before P1, P2, and P3. Within a band, use the oldest current `ready-for-dev` label assignment first, then the lowest issue number. If the readiness timestamp is unavailable, put that issue after dated issues in the same band and use the issue number to order undated issues. The dispatcher rechecks eligibility and uses the existing issue claim workflow before starting work. Active work continues when a higher-priority issue arrives.
+
+For an issue currently labeled `ready-for-dev`, read the most recent `labeled` event whose `label.name` is `ready-for-dev` and use its `created_at` value. Fetch all pages, for example with `gh api --paginate repos/OWNER/REPO/issues/NUMBER/timeline`. Removing and reapplying the label starts a new ready period. [GitHub issue timeline API](https://docs.github.com/en/rest/issues/timeline#list-timeline-events-for-an-issue)
 
 ## Worked decisions
 
