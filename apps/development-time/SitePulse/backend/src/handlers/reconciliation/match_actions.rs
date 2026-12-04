@@ -1,0 +1,614 @@
+use super::*;
+
+pub async fn get_reconciliation_queue(
+    State(state): State<AppState>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
+) -> Result<Json<Vec<ReconciliationMatch>>, crate::error::AppError> {
+    let site_id = params
+        .get("site_id")
+        .or_else(|| params.get("siteId"))
+        .map(String::as_str);
+    let queue = crate::services::reconciliation_store::reconciliation_store(&state)
+        .get_queue(site_id)
+        .await?;
+    Ok(Json(queue))
+}
+
+pub async fn confirm_reconciliation(
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Json(mut payload): Json<ConfirmReconciliationRequest>,
+) -> Result<(StatusCode, Json<ConfirmReconciliationResponse>), (StatusCode, String)> {
+    scope.pin(&mut payload.site_id)?;
+    // Phase 1 (state lock): tenant boundary and the lines to settle.
+    struct Line {
+        match_id: String,
+        unit: crate::models::IndependentUnit,
+        payer_role: DebtorType,
+        payer_name: String,
+        payer_person_id: Option<i64>,
+        request_designation: Option<crate::models::PaymentDesignation>,
+        settles_owner_capital_dues: bool,
+        item: ReconciliationMatch,
+    }
+    let lines: Vec<Line> = {
+        let inner = state.inner.read().await;
+        let submitted: std::collections::HashMap<_, _> = payload
+            .matches
+            .iter()
+            .map(|m| (m.match_id.as_str(), m))
+            .collect();
+        for match_id in &payload.match_ids {
+            if let Some(m) = inner
+                .reconciliation_queue
+                .iter()
+                .find(|m| m.match_id == *match_id)
+                .or_else(|| submitted.get(match_id.as_str()).copied())
+            {
+                if !m.site_id.is_empty() && !crate::auth::same_id(&m.site_id, &payload.site_id) {
+                    return Err((
+                        StatusCode::FORBIDDEN,
+                        format!(
+                            "Match {} belongs to site {}, not {}",
+                            match_id, m.site_id, payload.site_id
+                        ),
+                    ));
+                }
+            }
+        }
+        let mut lines = Vec::new();
+        for match_id in &payload.match_ids {
+            let Some(m) = inner
+                .reconciliation_queue
+                .iter()
+                .find(|m| m.match_id == *match_id)
+                .or_else(|| submitted.get(match_id.as_str()).copied())
+            else {
+                continue;
+            };
+            // A manager assignment only stands in for a missing automatic unit
+            // match; an item that already matched a unit keeps that unit.
+            let assignment = if m.matched_unit_id.is_none() {
+                m.assigned_unit_id.clone().zip(m.assigned_debtor_role)
+            } else {
+                None
+            };
+            let unit_id = m
+                .matched_unit_id
+                .clone()
+                .or_else(|| assignment.as_ref().map(|(unit_id, _)| unit_id.clone()));
+            let Some(unit) = unit_id
+                .as_deref()
+                .and_then(|uid| inner.units.iter().find(|u| u.id == uid).cloned())
+            else {
+                continue;
+            };
+            if !crate::auth::same_id(&unit.site_id, &payload.site_id) {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    format!(
+                        "Unit {} does not belong to site {}",
+                        unit.id, payload.site_id
+                    ),
+                ));
+            }
+            let queued = inner
+                .reconciliation_queue
+                .iter()
+                .find(|q| q.match_id == *match_id);
+            if queued.is_some_and(|q| q.status == ReconciliationStatus::Rejected) {
+                return Err((
+                    StatusCode::CONFLICT,
+                    format!("Match {} is rejected and cannot be approved", match_id),
+                ));
+            }
+            if match_id.starts_with(DEBTOR_REVIEW_PREFIX)
+                && queued.is_some_and(|q| q.status == ReconciliationStatus::Approved)
+            {
+                return Err((
+                    StatusCode::CONFLICT,
+                    format!("Match {} is already approved", match_id),
+                ));
+            }
+            let assigned = payload
+                .debtor_assignments
+                .get(match_id)
+                .cloned()
+                .or_else(|| {
+                    assignment
+                        .as_ref()
+                        .map(|(_, role)| crate::models::DebtorAssignment::Role(*role))
+                })
+                .or_else(|| {
+                    m.assigned_debtor_role
+                        .map(crate::models::DebtorAssignment::Role)
+                });
+            if assigned.is_none()
+                && queued.is_some_and(|q| {
+                    q.status == ReconciliationStatus::Unmatched
+                        && q.notes.as_deref() == Some(SEVERAL_OPEN_DEBTORS_REASON)
+                })
+            {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!(
+                        "Match {} needs a debtor assignment (several open debtors)",
+                        match_id
+                    ),
+                ));
+            }
+            let (payer_role, payer_name, payer_person_id) = resolve_payer_with_assignment(
+                &inner,
+                &unit,
+                m.transaction.sender_name.as_deref(),
+                assigned.as_ref(),
+            )?;
+            // A due id is only trusted when it names a real due of the matched unit;
+            // client-built rows may carry placeholders, which fall back to oldest-first.
+            let matched_due_id = m.matched_due_id.clone().filter(|due_id| {
+                inner
+                    .dues
+                    .iter()
+                    .any(|due| &due.id == due_id && due.unit_id == unit.id)
+            });
+            let request_designation =
+                matched_due_id
+                    .clone()
+                    .map(|due_id| crate::models::PaymentDesignation {
+                        due_ids: vec![due_id],
+                        ..Default::default()
+                    });
+            lines.push(Line {
+                match_id: match_id.clone(),
+                unit,
+                payer_role,
+                payer_name,
+                payer_person_id,
+                request_designation,
+                settles_owner_capital_dues: payload.owner_capital_match_ids.contains(match_id),
+                item: {
+                    let mut item = m.clone();
+                    item.site_id = payload.site_id.clone();
+                    item.matched_due_id = matched_due_id;
+                    item
+                },
+            });
+        }
+        lines
+    };
+
+    // Phase 2: each line through the canonical ingestion path (SPEC-005 R1),
+    // idempotent on the statement transaction, so a re-confirmation is harmless.
+    let service = crate::services::PaymentTrackingService::new(state.clone());
+    let mut confirmed: Vec<(Line, crate::models::PaymentReceipt)> = Vec::new();
+    let mut failure: Option<(StatusCode, String)> = None;
+    for line in lines {
+        let txn = &line.item.transaction;
+        let key = if txn.transaction_id.trim().is_empty() {
+            line.match_id.clone()
+        } else {
+            txn.transaction_id.clone()
+        };
+        let result = service
+            .record_and_allocate_payment(crate::models::RecordManualPaymentRequest {
+                site_id: Some(line.unit.site_id.clone()),
+                unit_id: line.unit.id.clone(),
+                amount: txn.amount,
+                payer_name: line.payer_name.clone(),
+                payer_role: line.payer_role,
+                payer_person_id: line.payer_person_id,
+                payment_channel: PaymentChannel::BankStatement,
+                description: Some(txn.description.clone()),
+                // The money arrived on the statement date; penalties stop accruing there.
+                payment_date: txn.date.and_hms_opt(0, 0, 0).map(|d| d.and_utc()),
+                idempotency_key: Some(format!("STMT:{}", key)),
+                designation: line.request_designation.clone(),
+                settles_owner_capital_dues: line.settles_owner_capital_dues,
+                settles_tenant_joint_liability: false,
+                external_reference: txn.reference_no.clone().or_else(|| Some(key.clone())),
+                designate_from_description: true,
+                settles_unmatched_entry_id: None,
+            })
+            .await;
+        match result {
+            Ok(receipt) => confirmed.push((line, receipt)),
+            Err(e) => {
+                let (code, msg) = payment_error_status(e);
+                failure = Some((
+                    code,
+                    format!("Statement line {} was not settled: {}", line.match_id, msg),
+                ));
+                break;
+            }
+        }
+    }
+
+    // Phase 3 (state lock): queue status and remembered sender IBANs for what settled.
+    let mut inner = state.inner.write().await;
+    let mut confirmed_matches = Vec::new();
+    let mut updated_unit_ids = Vec::new();
+    let mut total_amount_cleared = Decimal::ZERO;
+    let mut remembered: Vec<(String, String)> = Vec::new();
+    for (line, receipt) in &confirmed {
+        if let Some(m) = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|m| m.match_id == line.match_id)
+        {
+            m.status = ReconciliationStatus::Approved;
+            m.status_code = ReconciliationStatus::Approved.as_str().to_string();
+            m.notes = Some(format!(
+                "Makbuz {}: ₺{:.2} borca, ₺{:.2} avansa işlendi",
+                receipt.receipt_number,
+                receipt.allocated_principal + receipt.allocated_penalty,
+                receipt.allocated_advance
+            ));
+            confirmed_matches.push(m.clone());
+        } else {
+            let mut m = line.item.clone();
+            m.status = ReconciliationStatus::Approved;
+            m.status_code = ReconciliationStatus::Approved.as_str().to_string();
+            m.notes = Some(format!(
+                "Makbuz {}: ₺{:.2} borca, ₺{:.2} avansa işlendi",
+                receipt.receipt_number,
+                receipt.allocated_principal + receipt.allocated_penalty,
+                receipt.allocated_advance
+            ));
+            inner.reconciliation_queue.push(m.clone());
+            confirmed_matches.push(m);
+        }
+        updated_unit_ids.push(line.unit.id.clone());
+        total_amount_cleared += line.item.transaction.amount;
+        if payload.remember_sender_iban == Some(true) {
+            if let Some(sender_iban) = &line.item.transaction.sender_iban {
+                let clean = sender_iban.replace(' ', "").to_uppercase();
+                if !clean.is_empty() {
+                    remembered.push((line.unit.id.clone(), clean));
+                }
+            }
+        }
+    }
+    for (unit_id, iban) in &remembered {
+        inner
+            .remembered_sender_ibans
+            .insert(iban.clone(), unit_id.clone());
+    }
+    let confirmed_count = confirmed_matches.len();
+    // The queue is updated in memory; release the global lock before the
+    // database writes below.
+    drop(inner);
+
+    if let Some(ref pool) = state.pool {
+        for m in &confirmed_matches {
+            crate::services::ReconciliationService::save_match_for_site(
+                pool,
+                m,
+                &payload.site_id,
+                None,
+            )
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
+            crate::services::ReconciliationService::update_status(
+                pool,
+                &m.match_id,
+                ReconciliationStatus::Approved,
+                m.notes.as_deref(),
+            )
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
+        }
+        for (uid, iban) in &remembered {
+            // (iban, unit_id): the arguments used to be swapped, so remembering a
+            // sender IBAN always failed after the payments had settled.
+            crate::services::ReconciliationService::save_remembered_sender_iban(
+                pool, iban, uid, None, None,
+            )
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Database write failed", &e),
+                )
+            })?;
+        }
+    }
+    if let Some((code, msg)) = failure {
+        // Lines before the failing one are settled and recorded; retrying the
+        // whole batch is safe (each line is idempotent).
+        return Err((
+            code,
+            format!(
+                "{} ({} line(s) settled before the failure)",
+                msg, confirmed_count
+            ),
+        ));
+    }
+
+    let message_sent = payload
+        .optional_message
+        .as_ref()
+        .map(|msg| !msg.trim().is_empty())
+        .unwrap_or(false);
+    let notification_summary = if message_sent {
+        Some(format!(
+            "{} ev sahibine/kat sakinine bilgilendirme mesajı iletildi.",
+            confirmed_count
+        ))
+    } else {
+        None
+    };
+
+    Ok((
+        StatusCode::OK,
+        Json(ConfirmReconciliationResponse {
+            confirmed_count,
+            total_amount_cleared,
+            updated_unit_ids,
+            confirmed_matches,
+            message_sent,
+            notification_summary,
+            remembered_ibans_count: remembered.len(),
+        }),
+    ))
+}
+
+/// Assigns an unmatched statement item to a unit and the debtor who paid it.
+///
+/// The choice is stored beside the automatic match (never in `matched_unit_id`),
+/// so confirm-reconciliation can settle an item no rule matched and the decision
+/// survives a restart with the rest of the queue row. Assigning the same pair
+/// again is a no-op, and a manager may move an unapproved item to another unit.
+pub async fn assign_reconciliation_match(
+    Path(match_id): Path<String>,
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Json(mut payload): Json<AssignReconciliationMatchRequest>,
+) -> Result<Json<ReconciliationMatch>, (StatusCode, String)> {
+    scope.pin(&mut payload.site_id)?;
+
+    // Phase 1 (state lock): tenant boundary, approval state and the target unit.
+    let unit = {
+        let inner = state.inner.read().await;
+        let Some(queued) = inner
+            .reconciliation_queue
+            .iter()
+            .find(|m| m.match_id == match_id)
+        else {
+            return Err((
+                StatusCode::NOT_FOUND,
+                format!("Match {} not found", match_id),
+            ));
+        };
+        // An item with no site belongs to no tenant; assigning it would let any
+        // site's manager settle another tenant's statement line.
+        if queued.site_id.is_empty() {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!(
+                    "Match {} is not bound to a site and cannot be assigned",
+                    match_id
+                ),
+            ));
+        }
+        if !crate::auth::same_id(&queued.site_id, &payload.site_id) {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!(
+                    "Match {} belongs to site {}, not {}",
+                    match_id, queued.site_id, payload.site_id
+                ),
+            ));
+        }
+        if matches!(
+            queued.status,
+            ReconciliationStatus::Approved
+                | ReconciliationStatus::AlreadyProcessed
+                | ReconciliationStatus::Rejected
+        ) {
+            return Err((
+                StatusCode::CONFLICT,
+                format!(
+                    "Match {} is already {} and cannot be assigned",
+                    match_id,
+                    queued.status.as_str()
+                ),
+            ));
+        }
+        // An automatic match always wins at confirmation, so accepting an
+        // assignment for it would report success while settling another unit.
+        if let Some(matched_unit) = queued.matched_unit_id.as_deref() {
+            return Err((
+                StatusCode::CONFLICT,
+                format!(
+                    "Match {} is already matched to unit {}; only unmatched items can be assigned",
+                    match_id, matched_unit
+                ),
+            ));
+        }
+        let Some(unit) = inner
+            .units
+            .iter()
+            .find(|u| u.id == payload.unit_id && u.site_id == payload.site_id)
+            .cloned()
+        else {
+            return Err((
+                StatusCode::NOT_FOUND,
+                format!("Unit '{}' not found in this site.", payload.unit_id),
+            ));
+        };
+        // Settling a role the unit does not owe would turn the line into that
+        // role's advance, so only a role with an open charge can be assigned.
+        if !open_debtor_types(&inner, &unit.id).contains(&payload.debtor_role) {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!(
+                    "Unit {} has no open {} debt to settle; the assignment was not stored",
+                    unit.id,
+                    payload.debtor_role.as_str()
+                ),
+            ));
+        }
+        unit
+    };
+
+    // Phase 2: the database row first, without the global lock; the update is
+    // scoped to the match's site, so a foreign match can never be written.
+    if let Some(p) = state.db_pool() {
+        let saved = crate::services::ReconciliationService::save_assignment(
+            p,
+            &match_id,
+            &payload.site_id,
+            &unit.id,
+            payload.debtor_role,
+        )
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Database write failed", &e),
+            )
+        })?;
+        if !saved {
+            return Err((
+                StatusCode::NOT_FOUND,
+                format!("Match {} not found in this site", match_id),
+            ));
+        }
+    }
+
+    // Phase 3 (state lock): the read model follows the stored assignment.
+    let mut inner = state.inner.write().await;
+    let Some(assigned) = inner
+        .reconciliation_queue
+        .iter_mut()
+        .find(|m| m.match_id == match_id)
+    else {
+        return Err((
+            StatusCode::NOT_FOUND,
+            format!("Match {} not found", match_id),
+        ));
+    };
+    if assigned.status == ReconciliationStatus::Approved {
+        // Another request settled the item while this one was persisting.
+        return Err((
+            StatusCode::CONFLICT,
+            format!("Match {} is already approved", match_id),
+        ));
+    }
+    assigned.assigned_unit_id = Some(unit.id);
+    assigned.assigned_debtor_role = Some(payload.debtor_role);
+    Ok(Json(assigned.clone()))
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct RejectReconciliationMatchRequest {
+    pub site_id: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+pub async fn reject_reconciliation_match(
+    Path(match_id): Path<String>,
+    State(state): State<AppState>,
+    scope: crate::tenancy::TenantScope,
+    Json(mut payload): Json<RejectReconciliationMatchRequest>,
+) -> Result<Json<ReconciliationMatch>, (StatusCode, String)> {
+    scope.pin(&mut payload.site_id)?;
+
+    // Phase 1 (state lock): tenant boundary and approval check
+    {
+        let inner = state.inner.read().await;
+        let Some(queued) = inner
+            .reconciliation_queue
+            .iter()
+            .find(|m| m.match_id == match_id)
+        else {
+            return Err((
+                StatusCode::NOT_FOUND,
+                format!("Match {} not found", match_id),
+            ));
+        };
+        if queued.site_id.is_empty() {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!(
+                    "Match {} is not bound to a site and cannot be rejected",
+                    match_id
+                ),
+            ));
+        }
+        if !crate::auth::same_id(&queued.site_id, &payload.site_id) {
+            return Err((
+                StatusCode::FORBIDDEN,
+                format!(
+                    "Match {} belongs to site {}, not {}",
+                    match_id, queued.site_id, payload.site_id
+                ),
+            ));
+        }
+        if queued.status == ReconciliationStatus::Approved {
+            return Err((
+                StatusCode::CONFLICT,
+                format!(
+                    "Match {} is already approved and cannot be rejected",
+                    match_id
+                ),
+            ));
+        }
+        if queued.status == ReconciliationStatus::Rejected {
+            return Err((
+                StatusCode::CONFLICT,
+                format!("Match {} is already rejected", match_id),
+            ));
+        }
+    }
+
+    let reason_note = payload
+        .reason
+        .clone()
+        .unwrap_or_else(|| "Rejected by manager".to_string());
+
+    // Phase 2: update in PostgreSQL
+    if let Some(p) = state.db_pool() {
+        crate::services::ReconciliationService::update_status(
+            p,
+            &match_id,
+            ReconciliationStatus::Rejected,
+            Some(&reason_note),
+        )
+        .await
+        .map_err(|e| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Database write failed", &e),
+            )
+        })?;
+    }
+
+    // Phase 3: update in-memory read model
+    let mut inner = state.inner.write().await;
+    let Some(item) = inner
+        .reconciliation_queue
+        .iter_mut()
+        .find(|m| m.match_id == match_id)
+    else {
+        return Err((
+            StatusCode::NOT_FOUND,
+            format!("Match {} not found", match_id),
+        ));
+    };
+    item.status = ReconciliationStatus::Rejected;
+    item.status_code = ReconciliationStatus::Rejected.as_str().to_string();
+    item.notes = Some(reason_note);
+    Ok(Json(item.clone()))
+}
