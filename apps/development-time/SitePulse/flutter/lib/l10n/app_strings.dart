@@ -38,6 +38,14 @@ class AppStrings {
   static const householdResidents = 'Hane Sakini';
   static const residentSummaryTitle = 'Sakin & Mülkiyet Durum Özeti';
   static const noManagedSiteTitle = 'Yönetilen Site Bulunmuyor';
+  static const directoryLoadFailed = 'Daire dizini yüklenemedi';
+  static const directoryDetailsUnavailable =
+      'Daire bilgileri alınamadı. Site verileriniz değişmedi.';
+  static const directoryRefreshFailed = 'Dizin yenilenemedi';
+  static const directoryRefreshFallback =
+      'Mevcut kayıtlar gösteriliyor. Daha sonra yeniden deneyin.';
+  static const retry = 'Tekrar Dene';
+  static const reloadDirectory = 'Dizini Yeniden Yükle';
   static const sortByUnitAscending = 'Blok ve daire no (artan)';
   static const sortByUnitDescending = 'Blok ve daire no (azalan)';
   static const sortByUnitAscendingShort = '↑ Daire';
@@ -104,7 +112,7 @@ class AppStrings {
   /// Converts an exception into a localized, non-empty message for UI display.
   static String userErrorMessage(Object? error) {
     if (error is FormatException) {
-      return localizedErrorMessage(null, fallback: error.message?.toString());
+      return localizedErrorMessage(null, fallback: error.message.toString());
     }
     if (error is AppException) {
       final code =
@@ -116,7 +124,7 @@ class AppStrings {
     }
     return localizedErrorMessage(
       null,
-      fallback: error?.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
+      fallback: error.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
     );
   }
 

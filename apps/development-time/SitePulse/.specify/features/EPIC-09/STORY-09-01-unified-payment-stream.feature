@@ -71,13 +71,13 @@ Feature: Unified payment inflow stream and multi-channel ledger
     Then the filtered rows remain visible
     And the directory shows a refresh indicator
 
-  @SC-09-01-10 @layer:ui @role_manager @linked
+  @SC-09-01-10 @layer:gui @role_manager @linked
   Scenario: An empty directory provides a retry after a superseded first load
     Given a first owner-directory request was superseded before returning rows
     When the directory is idle and empty
     Then the empty state offers an action to retry loading the directory
 
-  @SC-09-01-11 @layer:api @role_manager @linked
+  @SC-09-01-11 @layer:flutter @role_manager @linked
   Scenario: Switching managed sites clears the previous directory error
     Given the current site's owner-directory request failed
     When the manager switches to another site without ancillary refreshes
