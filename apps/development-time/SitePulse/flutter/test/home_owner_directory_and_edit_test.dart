@@ -1,12 +1,19 @@
 @Tags(['residents'])
 library;
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
+import 'package:sitepulse/ui/dashboard/views/home_owners_management_view.dart';
 import 'test_fixtures.dart';
 
 void main() {
@@ -242,6 +249,115 @@ void main() {
       expect(updated.householdResidents.any((m) => m.id == 'mem-101'), isFalse);
     });
 
+    // covers: SC-09-01-09
+    testWidgets('same-site directory refresh keeps filtered rows visible with progress', (tester) async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      final refreshStarted = Completer<void>();
+      final releaseRefresh = Completer<void>();
+      var delayNextDirectory = false;
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerTestLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/home-owners') {
+          if (delayNextDirectory) {
+            delayNextDirectory = false;
+            refreshStarted.complete();
+            await releaseRefresh.future;
+          }
+          return http.Response(
+            jsonEncode([
+              {'unit_id': 'unit-1', 'site_id': '1', 'block': 'A', 'unit_no': 1, 'owner_full_name': 'Ada Owner'},
+              {'unit_id': 'unit-2', 'site_id': '1', 'block': 'A', 'unit_no': 2, 'owner_full_name': 'Bora Owner'},
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final controller = DashboardController(isTestMode: false);
+      addTearDown(controller.dispose);
+      await controller.loginWithPassword('manager@sitepulse.test', 'Pass1!');
+      await controller.fetchHomeOwners(siteId: '1');
+      final filters = ResidentDirectoryFilters();
+      addTearDown(filters.dispose);
+
+      await tester.binding.setSurfaceSize(const Size(1200, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AnimatedBuilder(
+              animation: controller,
+              builder: (context, _) => SingleChildScrollView(
+                child: HomeOwnersManagementView(
+                  controller: controller,
+                  filters: filters,
+                  onAddResident: () {},
+                  onManageHouseTypes: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final searchField = find.byKey(const Key('resident_search_field'));
+      await tester.enterText(searchField, 'Ada');
+      await tester.pump();
+      expect(find.text('Ada Owner'), findsOneWidget);
+      expect(find.text('Bora Owner'), findsNothing);
+
+      delayNextDirectory = true;
+      final refresh = controller.fetchHomeOwners(siteId: '1');
+      await refreshStarted.future;
+      await tester.pump();
+
+      expect(find.text('Ada Owner'), findsOneWidget);
+      expect(find.text('Bora Owner'), findsNothing);
+      expect(find.byKey(const Key('unit_directory_refreshing')), findsOneWidget);
+      expect(filters.searchController.text, 'Ada');
+
+      releaseRefresh.complete();
+      await refresh;
+      await tester.pumpAndSettle();
+      expect(find.text('Ada Owner'), findsOneWidget);
+      expect(filters.searchController.text, 'Ada');
+    });
+
+    // covers: SC-09-01-10
+    testWidgets('empty resident directory offers a retry action', (tester) async {
+      final controller = DashboardController(isTestMode: true);
+      controller.loadTestFixtures();
+      controller.switchSessionRole(UserRole.siteManager);
+      await controller.fetchHomeOwners(siteId: 'site-1');
+
+      await tester.binding.setSurfaceSize(const Size(1200, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(home: DashboardScreen(controller: controller)));
+      addTearDown(controller.dispose);
+      await tester.pumpAndSettle();
+      final residentsTab = find.text('Sakinler & Malikler');
+      await tester.ensureVisible(residentsTab);
+      await tester.tap(residentsTab);
+      await tester.pumpAndSettle();
+      controller.homeOwners.clear();
+      controller.notifyListeners();
+      await tester.pumpAndSettle();
+
+      final retryButton = find.byKey(const Key('empty_state_retry_directory_btn'));
+      expect(retryButton, findsOneWidget);
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pumpAndSettle();
+      expect(controller.homeOwners, isNotEmpty);
+    });
+
     // REQ-042: the residents tab only lists units; every action runs in the owners & residents
     // module workspace, whose pages reference person cards instead of person text inputs.
     Future<HomeOwnerItem> openResidentsTab(WidgetTester tester, DashboardController controller) async {
@@ -351,3 +467,26 @@ void main() {
     });
   });
 }
+
+http.Response _siteManagerTestLoginResponse() => http.Response(
+      jsonEncode({
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'token_type': 'Bearer',
+        'expires_in': 900,
+        'user': {
+          'id': '7',
+          'full_name': 'Site Manager',
+          'email': 'manager@sitepulse.test',
+          'phone': '',
+          'role': 'SITE_MANAGER',
+          'site_id': '1',
+          'unit_id': '',
+          'auth_provider': 'LOCAL',
+          'must_change_password': false,
+          'permissions': const <String>[],
+        },
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
