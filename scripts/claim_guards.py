@@ -320,25 +320,25 @@ def clear_lease(sessions_dir: Path, harness: str, session: str, remaining_issues
         print(f"warning: could not clear session lease for {harness}/{session}: {exc}", file=sys.stderr)
 
 
-def _branch_issue_numbers(branch: str | None) -> set[int]:
-    """Extract issue numbers from repo task branch naming conventions."""
+def _branch_issue_numbers(branch: str | None) -> set[str]:
+    """Extract canonical issue number tokens from repo task branch naming conventions."""
     if not branch or branch in DEFAULT_BRANCHES:
         return set()
     matches = re.finditer(
         r"(?:^|/)(?:issue|task)[-_]?(\d+)(?=$|[-_/])|(?:^|/)(\d+)(?=$|[-_])|[-_/](?:issue|task)[-_]?(\d+)(?=$|[-_/])",
         branch,
     )
-    return {int(next(group for group in match.groups() if group is not None)) for match in matches}
+    return {next(group for group in match.groups() if group is not None) for match in matches}
 
 
 def _branch_mentions_issue(branch: str | None, issue: int) -> bool:
     """Match repo task branch naming (`issue-<n>`, `task-<n>`, `<prefix>/<n>-...`)."""
-    return issue in _branch_issue_numbers(branch)
+    return str(issue) in _branch_issue_numbers(branch)
 
 
 def _branch_mentions_other_issue(branch: str | None, issue: int) -> bool:
     """True when a task-style branch explicitly names an issue other than `issue`."""
-    return any(number != issue for number in _branch_issue_numbers(branch))
+    return any(number != str(issue) for number in _branch_issue_numbers(branch))
 
 
 def check_claim_preconditions(
