@@ -569,7 +569,7 @@ def apply_probe_results(
     now = datetime.now(timezone.utc)
     for name, res in source_map.items():
         status = str(res.get("status") or "").upper()
-        if status not in ("HEALTHY", "EXHAUSTED"):
+        if status not in ("HEALTHY", "EXHAUSTED", "ERROR"):
             continue
         obs_dt = _parse_iso_utc(res.get("observed_at"))
         if obs_dt is not None and max_age_seconds > 0 and (now - obs_dt) > timedelta(seconds=max_age_seconds):

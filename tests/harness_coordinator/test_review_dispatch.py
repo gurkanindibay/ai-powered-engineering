@@ -152,6 +152,32 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(model_healthy["model"], "claude-opus-5-5")
 
+    def test_provider_error_status_is_skipped(self) -> None:
+        target = rd.select_reviewer_target(
+            {
+                "providers": {
+                    "claude": {"status": "ERROR"},
+                    "codex": {"status": "HEALTHY"},
+                },
+            },
+            self.registry,
+        )
+        self.assertEqual(target["model"], "gpt-6.2-sol")
+
+    def test_antigravity_probe_exhausted_falls_back_to_opencode(self) -> None:
+        target = rd.select_reviewer_target(
+            {
+                "providers": {
+                    "claude": {"status": "EXHAUSTED"},
+                    "codex": {"status": "EXHAUSTED"},
+                    "antigravity": {"status": "EXHAUSTED"},
+                },
+            },
+            self.registry,
+        )
+        self.assertEqual(target["provider"], "opencode")
+        self.assertEqual(target["model"], "google/gemini-4-neon")
+
     def test_temporary_model_errors_retry_three_attempts_with_exponential_backoff(self) -> None:
         calls: list[str] = []
 
@@ -323,7 +349,7 @@ class ReviewDispatcherTests(unittest.TestCase):
                 "type": "item.completed",
                 "item": {
                     "type": "agent_message",
-                    "text": "I stopped before reviewing PR #560. No review was posted.",
+                    "text": "REVIEW_NOT_POSTED: step=whoami reason=review bot identity lookup failed.",
                 },
             }), ""
 
@@ -346,7 +372,28 @@ class ReviewDispatcherTests(unittest.TestCase):
             "ci": "passed",
             "reason": "new",
         })
-        self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["status"], "verification_pending")
+        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[key]
+        self.assertEqual(stored["status"], "verification_pending")
+        self.assertEqual(stored["review_attempt_diagnostics"][0]["outcome"], "agent_reported_no_review")
+        self.assertIn("step=whoami", stored["review_attempt_diagnostics"][0]["message_excerpt"])
+        log_path = self.local / "review_no_post.log"
+        self.assertTrue(log_path.is_file())
+        self.assertEqual(log_path.stat().st_mode & 0o777, 0o600)
+        logged = json.loads(log_path.read_text().splitlines()[0])
+        self.assertEqual(logged["pr"], 560)
+        self.assertEqual(logged["head"], "630ddac753b3")
+
+    def test_no_review_diagnostic_redacts_secrets_and_contact_details(self) -> None:
+        diagnostic = rd._review_run_diagnostic(
+            "REVIEW_NOT_POSTED: step=post reason=token ghp_abcdefghijklmnopqrstuvwxyz0123456789\n"
+            "contact reviewer@example.com at +1 (555) 123-4567",
+            "",
+            0,
+        )
+        excerpt = diagnostic["message_excerpt"] or ""
+        self.assertNotIn("ghp_", excerpt)
+        self.assertNotIn("reviewer@example.com", excerpt)
+        self.assertNotIn("555", excerpt)
 
     def test_event_parks_when_all_reviewers_exhausted(self) -> None:
         res = rd.process_review_events(
@@ -495,6 +542,8 @@ class ReviewDispatcherTests(unittest.TestCase):
         stored = rd.load_dispatch_state(state_path)[key]
         self.assertEqual(stored["status"], "failed")
         self.assertTrue(stored["stuck"])
+        self.assertEqual(len(stored["review_attempt_diagnostics"]), 2)
+        self.assertTrue(all(item["log_path"].endswith("review_no_post.log") for item in stored["review_attempt_diagnostics"]))
         repeated = rd.dispatch_review_round(
             entry, repo="owner/repo", local_root=self.local, registry=self.registry,
             launchers=self.launchers, live_probe=False, spawner=never_posts,
@@ -685,6 +734,22 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(stored["payload_path"], "/tmp/review-payload.json")
         with self.assertRaises(ValueError):
             rd.reconcile_review_round(self.local, key, pr_number=560)
+
+    def test_reconcile_review_round_handles_failed_limit_status(self) -> None:
+        key = "560@630ddac753b3:passed:new:"
+        state_path = rd.default_state_path(self.local)
+        rd.record_dispatch_state(state_path, key, {
+            "pr": 560, "head": "630ddac753b3", "ci": "passed",
+            "status": "failed", "failure_stage": "review_redispatch_limit",
+            "stuck": True, "needs_attention": True, "redispatch_count": 1,
+        })
+        reconciled = rd.reconcile_review_round(self.local, key, pr_number=560)
+        self.assertEqual(reconciled["status"], "reconciled_no_review")
+        self.assertFalse(reconciled["stuck"])
+        self.assertEqual(reconciled["redispatch_count"], 0)
+        stored = rd.load_dispatch_state(state_path)[key]
+        self.assertEqual(stored["status"], "reconciled_no_review")
+        self.assertIsNone(stored["failure_stage"])
 
     def test_draft_and_pending_ci_rechecks_are_blocked_before_provider_selection(self) -> None:
         for is_draft, ci_status, expected in (

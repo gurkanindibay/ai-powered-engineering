@@ -29,6 +29,7 @@ import fcntl
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
@@ -72,6 +73,84 @@ REVIEW_VERIFY_INTERVAL_SECONDS = 1.0
 REVIEW_VERIFY_RETRY_DELAYS_SECONDS = (15, 30, 60, 120, 300)
 REVIEW_STUCK_AFTER_SECONDS = 300
 MAX_REVIEW_REDISPATCHES_PER_ROUND = 1
+REVIEW_DIAGNOSTIC_MAX_CHARS = 1200
+
+
+def _safe_diagnostic_text(value: str, limit: int = REVIEW_DIAGNOSTIC_MAX_CHARS) -> str:
+    """Keep useful reviewer failure context while excluding common secrets and PII."""
+    text = value.strip()
+    for pattern in (
+        r"(?i)\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,})\b",
+        r"(?i)\b(?:bearer|token)\s+[A-Za-z0-9._~+/=-]{16,}",
+        r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+        r"(?<!\w)(?:\+?\d[\d ()-]{7,}\d)(?!\w)",
+    ):
+        text = re.sub(pattern, "[REDACTED]", text)
+    return text[-limit:]
+
+
+def _review_run_diagnostic(stdout: str, stderr: str, returncode: int) -> dict[str, Any]:
+    """Summarize CLI evidence without persisting full PR contents or tool transcripts."""
+    event_types: list[str] = []
+    messages: list[str] = []
+    error_details: list[str] = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        event_type = str(event.get("type") or "")
+        if event_type:
+            event_types.append(event_type)
+        item = event.get("item")
+        if isinstance(item, dict):
+            item_type = str(item.get("type") or "")
+            if item_type:
+                event_types.append(item_type)
+            if item_type.lower() in {"agent_message", "agentmessage"}:
+                message = item.get("text")
+                if isinstance(message, str):
+                    messages.append(message)
+            if item_type.lower() == "error":
+                message = item.get("message")
+                if isinstance(message, str):
+                    error_details.append(message)
+        result = event.get("result")
+        if isinstance(result, str):
+            messages.append(result)
+        if str(event_type).lower() in {"error", "turn.failed"}:
+            message = event.get("message") or event.get("error")
+            if isinstance(message, str):
+                error_details.append(message)
+    fallback = stdout if not event_types else ""
+    excerpt = messages[-1] if messages else (error_details[-1] if error_details else fallback or stderr)
+    lowered = excerpt.lower()
+    if any(word in lowered for word in ("review_not_posted", "no review was posted", "stopped before reviewing")):
+        outcome = "agent_reported_no_review"
+    elif returncode != 0 or error_details:
+        outcome = "cli_error_without_review"
+    else:
+        outcome = "cli_exited_without_visible_review"
+    return {
+        "outcome": outcome,
+        "returncode": returncode,
+        "event_types": event_types[-12:],
+        "error": _safe_diagnostic_text(error_details[-1]) if error_details else None,
+        "message_excerpt": _safe_diagnostic_text(excerpt) if excerpt else None,
+    }
+
+
+def _append_no_review_log(local_root: Path, diagnostic: dict[str, Any]) -> str:
+    """Append a private JSONL record for a reviewer run that left no verified PR review."""
+    path = local_root / "review_no_post.log"
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as handle:
+        os.chmod(path, 0o600)
+        handle.write(json.dumps(diagnostic, sort_keys=True) + "\n")
+    return str(path)
 
 
 def _parse_timestamp(value: Any) -> datetime | None:
@@ -226,7 +305,11 @@ def build_review_prompt(entry: dict[str, Any], repo: str, model: str, *, bot_log
         f"3. Explicitly mention your model name (`{model}`) in your review comment body (e.g. `Reviewed by model: {model}`).\n"
         f"4. Write your review to a temp file outside git and post exactly one review pinned to {head}:\n"
         f"   python3 scripts/review_bot.py review {num} --event APPROVE|REQUEST_CHANGES|COMMENT "
-        f"--body-file /tmp/pr-{num}-review.md --commit {head}\n"
+        f"--body-file /tmp/pr-{num}-review.md --commit {head}\n\n"
+        f"5. Wait for the command result. Only report success if it confirms the review was posted. "
+        f"If posting fails or you cannot complete the review, end with one line in this exact form: "
+        f"REVIEW_NOT_POSTED: step=<whoami|inspect|write_body|post> reason=<short actionable error>. "
+        f"Do not include credentials, tokens, or personal data in that diagnostic."
     )
 
 
@@ -267,7 +350,7 @@ def select_reviewer_target(
             reset_at = model_health.get("reset_at")
         else:
             status, reset_at = routing.get_provider_health_status(target, health)
-        if status == "EXHAUSTED":
+        if status in ("EXHAUSTED", "ERROR"):
             exhausted.append(routing.canonical_provider(target))
             if reset_at:
                 resets.append(reset_at)
@@ -418,6 +501,7 @@ def _dispatch_review_round_claimed(
     state_path = default_state_path(local_root)
     previous = load_dispatch_state(state_path).get(key)
     redispatch_count = int(previous.get("redispatch_count") or 0) if isinstance(previous, dict) else 0
+    review_attempt_diagnostics = list(previous.get("review_attempt_diagnostics") or []) if isinstance(previous, dict) else []
     if isinstance(previous, dict) and previous.get("failure_stage") == "review_redispatch_limit":
         return {
             "pr": num, "head": head, "ci": ci, "status": "failed",
@@ -474,6 +558,7 @@ def _dispatch_review_round_claimed(
                         "No review was posted after "
                         f"{redispatch_count} automatic redispatch(es); operator attention is required"
                     ),
+                    "review_attempt_diagnostics": review_attempt_diagnostics,
                     "next_verification_at": None,
                     "reconciliation": {"outcome": "no_review", "source": "coordinator_watchdog", "reconciled_at": now.isoformat()},
                 })
@@ -680,27 +765,48 @@ def _dispatch_review_round_claimed(
                     error = None
                     posted_review = verified_review if isinstance(verified_review, dict) else {"outcome": "posted"}
                 elif error is None or unclear_review_output:
+                    diagnostic = _review_run_diagnostic(out, err, rc)
+                    diagnostic.update({
+                        "at": datetime.now(timezone.utc).isoformat(), "pr": num, "head": head,
+                        "provider": canon, "model": model, "transport": "cli",
+                    })
+                    diagnostic["log_path"] = _append_no_review_log(local_root, diagnostic)
+                    review_attempt_diagnostics.append(diagnostic)
                     record = {
                         "pr": num, "head": head, "ci": ci, "status": "verification_pending",
                         "failure_stage": "review_verification", "transport": "cli", "provider": canon,
                         "model": model, "returncode": rc,
-                        "detail": "The reviewer process exited successfully, but its posted review is not yet visible; reconcile before retrying",
+                        "detail": (
+                            "Reviewer process exited without a verified PR review; "
+                            f"diagnostic: {diagnostic['outcome']}"
+                            + (f" — {diagnostic['message_excerpt']}" if diagnostic.get("message_excerpt") else "")
+                        )[:1000],
                         "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
                         "worker_state": "exited", "review_outcome": "unknown",
                         "redispatch_count": redispatch_count,
+                        "review_attempt_diagnostics": review_attempt_diagnostics,
                     }
                     _schedule_review_verification(record, datetime.now(timezone.utc))
                     record_dispatch_state(state_path, key, record)
                     return record
             except Exception as exc:
+                diagnostic = _review_run_diagnostic(out, err, rc)
+                diagnostic.update({
+                    "at": datetime.now(timezone.utc).isoformat(), "pr": num, "head": head,
+                    "provider": canon, "model": model, "transport": "cli",
+                    "verification_error": _safe_diagnostic_text(str(exc), 400),
+                })
+                diagnostic["log_path"] = _append_no_review_log(local_root, diagnostic)
+                review_attempt_diagnostics.append(diagnostic)
                 record = {
                     "pr": num, "head": head, "ci": ci, "status": "verification_pending",
                     "failure_stage": "review_verification", "transport": "cli", "provider": canon,
                     "model": model, "returncode": rc,
-                    "detail": f"Could not verify the posted review: {exc}"[:240],
+                    "detail": f"Could not verify the posted review: {_safe_diagnostic_text(str(exc), 200)}",
                     "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
                     "worker_state": "exited", "review_outcome": "unknown",
                     "redispatch_count": redispatch_count,
+                    "review_attempt_diagnostics": review_attempt_diagnostics,
                 }
                 _schedule_review_verification(record, datetime.now(timezone.utc))
                 record_dispatch_state(state_path, key, record)
@@ -723,13 +829,21 @@ def _dispatch_review_round_claimed(
                 "returncode": rc,
                 "detail": (out or err).strip()[:240],
                 "attempts": attempts,
+                "review_attempt_diagnostics": review_attempt_diagnostics,
                 "dispatched_at": now_iso,
                 "last_verified_at": datetime.now(timezone.utc).isoformat() if review_verifier is not None else None,
             }
             record_dispatch_state(state_path, key, record)
             return record
 
-        attempts.append({"provider": canon, "model": model, "detail": error})
+        diagnostic = _review_run_diagnostic(out, err, rc)
+        diagnostic.update({
+            "at": datetime.now(timezone.utc).isoformat(), "pr": num, "head": head,
+            "provider": canon, "model": model, "transport": "cli",
+        })
+        diagnostic["log_path"] = _append_no_review_log(local_root, diagnostic)
+        review_attempt_diagnostics.append(diagnostic)
+        attempts.append({"provider": canon, "model": model, "detail": _safe_diagnostic_text(error, 240)})
         if _is_temporary_error(error):
             model_attempt_counts[model] = model_attempt_counts.get(model, 0) + 1
             if model_attempt_counts[model] < MODEL_MAX_ATTEMPTS:
@@ -746,6 +860,7 @@ def _dispatch_review_round_claimed(
         "failure_stage": "review_dispatch",
         "redispatch_count": redispatch_count,
         "attempts": attempts,
+        "review_attempt_diagnostics": review_attempt_diagnostics,
         "detail": "; ".join(item["model"] + ": " + item["detail"] for item in attempts)[:240],
         "last_verified_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -804,12 +919,16 @@ def reconcile_review_round(local_root: Path, round_id: str, *, pr_number: int) -
         record = load_dispatch_state(state_path).get(round_id)
         if not isinstance(record, dict) or int(record.get("pr") or 0) != pr_number:
             raise ValueError("review round was not found for this PR")
-        if record.get("status") != "verification_pending":
+        if record.get("status") not in {"verification_pending", "failed"}:
             raise ValueError("only a round awaiting outcome reconciliation can be reconciled")
         reconciled_at = datetime.now(timezone.utc).isoformat()
         record.update({
             "status": "reconciled_no_review",
             "review_outcome": "not_posted",
+            "failure_stage": None,
+            "stuck": False,
+            "needs_attention": False,
+            "redispatch_count": 0,
             "last_verified_at": reconciled_at,
             "reconciliation": {"outcome": "no_review", "reconciled_at": reconciled_at},
         })

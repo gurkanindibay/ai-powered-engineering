@@ -70,7 +70,16 @@ def get_provider_health_status(target: dict, health: dict | None) -> tuple[str, 
     if not isinstance(providers, dict):
         return ("HEALTHY", None)
     canon = canonical_provider(target)
-    info = providers.get(canon)
+    raw = str(target.get("provider", "")).strip().lower()
+    info = None
+    if raw and raw in providers:
+        raw_info = providers.get(raw)
+        if isinstance(raw_info, dict) and str(raw_info.get("status", "")).upper() in ("EXHAUSTED", "ERROR"):
+            info = raw_info
+    if not isinstance(info, dict):
+        info = providers.get(canon)
+    if not isinstance(info, dict) and raw and raw != canon:
+        info = providers.get(raw)
     if not isinstance(info, dict):
         return ("HEALTHY", None)
     return (str(info.get("status", "HEALTHY")).upper(), info.get("reset_at"))
