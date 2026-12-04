@@ -8,7 +8,8 @@ import json
 import sys
 from typing import Any
 
-from issue_priority import IssuePriorityError, gh_json, readiness_from_body, resolve_repo, score_from_body
+from issue_priority import (IssuePriorityError, gh_json, readiness_from_body, recorded_grade_matches_priority,
+                            resolve_repo, score_from_body)
 
 PRIORITY_ORDER = {"P1": 0, "P2": 1, "P3": 2}
 
@@ -25,14 +26,16 @@ def rank(issue: dict[str, Any]) -> tuple[int, int, int, str, int]:
     labels = {str(label.get("name")) for label in issue.get("labels", []) if isinstance(label, dict)}
     priority = priority_from_labels(labels)
     grade_rank = PRIORITY_ORDER.get(priority or "", 3)
-    score = score_from_body(issue.get("body"))
-    readiness = readiness_from_body(issue.get("body")) or 0
+    body = issue.get("body")
+    grade_is_current = recorded_grade_matches_priority(body, priority)
+    score = score_from_body(body) if grade_is_current else None
+    readiness = (readiness_from_body(body) or 0) if grade_is_current else 0
     return (grade_rank, -score if score is not None else 0, -readiness, created_key(issue), int(issue.get("number", 0)))
 
 
-def select_candidates(issues: list[dict[str, Any]], *, include_ungraded: bool = True) -> tuple[list[dict[str, Any]], dict[str, int]]:
+def select_candidates(issues: list[dict[str, Any]], *, include_ungraded: bool = True) -> tuple[list[dict[str, Any]], dict[str, int | bool]]:
     candidates: list[dict[str, Any]] = []
-    counts = {"claimed": 0, "blocked": 0, "ungraded": 0, "eligible": 0}
+    counts: dict[str, int | bool] = {"claimed": 0, "blocked": 0, "ungraded": 0, "eligible": 0, "truncated": False}
     for issue in issues:
         labels = {str(label.get("name")) for label in issue.get("labels", []) if isinstance(label, dict)}
         if "in progress" in labels or any(label.startswith("claim:") for label in labels):
@@ -73,13 +76,16 @@ def main(argv: list[str] | None = None) -> int:
         if not isinstance(issues, list):
             raise IssuePriorityError("GitHub returned an unexpected issue list")
         candidates, counts = select_candidates(issues, include_ungraded=not args.only_graded)
+        counts["truncated"] = len(issues) == 1000
         selected = candidates[:args.limit]
         rows = []
         for issue in selected:
             labels = {str(label.get("name")) for label in issue.get("labels", []) if isinstance(label, dict)}
             priority = priority_from_labels(labels) or "UNRATED"
+            body = issue.get("body")
+            score = score_from_body(body) if recorded_grade_matches_priority(body, priority) else None
             rows.append({"number": issue.get("number"), "title": issue.get("title"), "priority": priority,
-                         "score": score_from_body(issue.get("body")), "url": issue.get("url")})
+                         "score": score, "url": issue.get("url")})
         payload = {"repository": repo, "candidates": rows, "counts": counts}
         if args.json:
             print(json.dumps(payload, sort_keys=True))
@@ -91,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{row['priority']:<6}{score:<10} #{row['number']} {row['title']}\n       {row['url']}")
             print(f"Eligible: {counts['eligible']}; claimed: {counts['claimed']}; blocked: {counts['blocked']}; "
                   f"unrated: {counts['ungraded']}")
+            if counts["truncated"]:
+                print("Warning: fetched the 1000-issue maximum; results may be truncated. Narrow the queue before selecting.",
+                      file=sys.stderr)
         return 0
     except IssuePriorityError as exc:
         print(str(exc), file=sys.stderr)

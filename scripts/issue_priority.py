@@ -18,6 +18,10 @@ Runner = Callable[..., subprocess.CompletedProcess[str]]
 class IssuePriorityError(Exception):
     """Actionable CLI or GitHub error."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 @dataclass(frozen=True)
 class Grade:
@@ -35,8 +39,14 @@ def grade_issue(impact: int, urgency: int, readiness: int, effort: int) -> Grade
             raise IssuePriorityError(f"{field} must be between 1 and 5")
     raw = (impact * 40 + urgency * 30 + readiness * 20 + (6 - effort) * 10) / 5
     score = int(raw + 0.5)
-    priority = "P1" if score >= 70 else "P2" if score >= 45 else "P3"
+    priority = priority_for_score(score)
     return Grade(impact, urgency, readiness, effort, score, priority)
+
+
+def priority_for_score(score: int) -> str:
+    if not 0 <= score <= 100:
+        raise IssuePriorityError("score must be between 0 and 100")
+    return "P1" if score >= 70 else "P2" if score >= 45 else "P3"
 
 
 def gh_json(args: Sequence[str], *, run: Runner = subprocess.run, input_text: str | None = None) -> object:
@@ -46,7 +56,9 @@ def gh_json(args: Sequence[str], *, run: Runner = subprocess.run, input_text: st
         raise IssuePriorityError(f"could not run gh: {exc}") from exc
     if result.returncode:
         message = result.stderr.strip() or result.stdout.strip() or "GitHub command failed"
-        raise IssuePriorityError(message)
+        status_match = re.search(r"\bHTTP\s+(\d{3})\b", message, flags=re.IGNORECASE)
+        status_code = int(status_match.group(1)) if status_match else None
+        raise IssuePriorityError(message, status_code=status_code)
     try:
         return json.loads(result.stdout)
     except json.JSONDecodeError as exc:
@@ -73,7 +85,17 @@ def score_from_body(body: str | None) -> int | None:
 
 def readiness_from_body(body: str | None) -> int | None:
     match = SCORE_MARKER.search(body or "")
-    return int(match.group(3)) if match else None
+    return int(match.group(4)) if match else None
+
+
+def recorded_grade_matches_priority(body: str | None, priority: str | None) -> bool:
+    score = score_from_body(body)
+    if score is None or priority is None:
+        return False
+    try:
+        return priority_for_score(score) == priority
+    except IssuePriorityError:
+        return False
 
 
 def score_marker(grade: Grade) -> str:
@@ -96,12 +118,16 @@ def apply_grade(repo: str, number: int, grade: Grade, *, run: Runner = subproces
     if not isinstance(issue, dict):
         raise IssuePriorityError(f"GitHub returned no issue #{number}")
     current = [str(item["name"]) for item in issue.get("labels", []) if isinstance(item, dict) and item.get("name")]
-    retained = [name for name in current if not name.startswith(PRIORITY_PREFIX)]
-    labels = [*retained, priority_label]
+    for old_label in current:
+        if old_label.startswith(PRIORITY_PREFIX) and old_label != priority_label:
+            label_path = urllib.parse.quote(old_label, safe="")
+            gh_json(["api", f"{issue_endpoint(encoded_repo, number)}/labels/{label_path}", "--method", "DELETE"],
+                    run=run)
+    gh_json(["api", f"{issue_endpoint(encoded_repo, number)}/labels", "--method", "POST", "--input", "-"],
+            run=run, input_text=json.dumps({"labels": [priority_label]}))
     body = set_marker(str(issue.get("body") or ""), score_marker(grade))
-    payload = json.dumps({"labels": labels, "body": body})
-    gh_json(["api", f"repos/{encoded_repo}/issues/{number}", "--method", "PATCH", "--input", "-"],
-            run=run, input_text=payload)
+    gh_json(["api", issue_endpoint(encoded_repo, number), "--method", "PATCH", "--input", "-"],
+            run=run, input_text=json.dumps({"body": body}))
 
 
 def ensure_priority_label(encoded_repo: str, label: str, *, run: Runner = subprocess.run) -> None:
@@ -109,8 +135,9 @@ def ensure_priority_label(encoded_repo: str, label: str, *, run: Runner = subpro
     try:
         gh_json(["api", f"repos/{encoded_repo}/labels/{label_path}"], run=run)
         return
-    except IssuePriorityError:
-        pass
+    except IssuePriorityError as exc:
+        if exc.status_code != 404:
+            raise
     colors = {"priority:P1": "B60205", "priority:P2": "FBCA04", "priority:P3": "0E8A16"}
     descriptions = {
         "priority:P1": "Priority 1: do next",

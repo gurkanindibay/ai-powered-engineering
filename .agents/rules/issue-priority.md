@@ -26,11 +26,11 @@ Grade each factor from 1 (low) to 5 (high). Use evidence in the issue body, link
 | Readiness | 20% | Scope or acceptance criteria unclear; dependency unresolved | Mostly understood; some planning needed | Clear acceptance criteria and can start now |
 | Effort | 10% inverse | Small and bounded | Moderate | Large or cross-cutting |
 
-The score is `round((impact×40 + urgency×30 + readiness×20 + (6−effort)×10) / 5)`. Map scores 70–100 to P1, 45–69 to P2, and 0–44 to P3. `issue_grade.py` records the factor values and score in a hidden issue-body marker when `--apply` is used. Regrade when impact, urgency, readiness, or scope materially changes. A human may override the recommendation by changing the priority label; explain the override in the issue.
+The score is `round((impact×40 + urgency×30 + readiness×20 + (6−effort)×10) / 5)`. Map scores 70–100 to P1, 45–69 to P2, and 0–44 to P3. `issue_grade.py` records the factor values and score in a hidden issue-body marker when `--apply` is used. Regrade when impact, urgency, readiness, or scope materially changes. A human may override the recommendation by changing the priority label; explain the override in the issue. The selector ignores a recorded score/readiness marker when its score maps to a different priority label. After an override, update the factor ratings and run `issue_grade.py --apply` if the rubric should reflect the new priority; if the override remains intentional, the marker stays out of within-priority ranking.
 
 ## New issue intake
 
-Before implementation starts, grade new issues with the rubric and assign one priority label. Issues created without enough context remain ungraded and must be clarified or triaged before an agent claims them. Mark unresolved dependencies with `blocked`; remove that label when the dependency clears. Keep labels synchronized with the issue's current state.
+Before implementation starts, grade new issues with the rubric and assign one priority label. Issues created without enough context remain ungraded and must be clarified or triaged before an agent claims them. Mark unresolved dependencies with `blocked`; remove that label when the dependency clears. The `blocked` label is provisioned in this repository. Keep labels synchronized with the issue's current state.
 
 ## Agent selection procedure
 
