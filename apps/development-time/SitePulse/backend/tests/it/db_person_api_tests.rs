@@ -911,7 +911,8 @@ async fn add_unit_member_rejects_unit_from_another_site() {
         ))
         .await;
 
-    let legacy_add = sitepulse_backend::services::SiteAdminService::new(t.state().await)
+    let site_admin = sitepulse_backend::services::SiteAdminService::new(t.state().await);
+    let legacy_add = site_admin
         .add_unit_member(
             &site_a.to_string(),
             &foreign_unit.to_string(),
@@ -929,6 +930,24 @@ async fn add_unit_member_rejects_unit_from_another_site() {
                 if message == sitepulse_backend::services::site_admin_service::UNIT_NOT_FOUND
         ),
         "expected a non-disclosing unit-not-found error, got {legacy_add:?}"
+    );
+    let invalid_unit = site_admin
+        .add_unit_member(
+            &site_a.to_string(),
+            "not-a-number",
+            "Invalid Unit Probe",
+            "+905551112245",
+            "invalid-unit@example.test",
+            "SPOUSE",
+        )
+        .await
+        .expect_err("malformed unit IDs must be rejected as invalid input");
+    assert!(
+        matches!(
+            invalid_unit,
+            sitepulse_backend::services::SiteAdminError::Invalid(_)
+        ),
+        "expected invalid input instead of not-found or unavailable, got {invalid_unit:?}"
     );
     assert_eq!(
         t.scalar_i64(&format!(

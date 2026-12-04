@@ -1524,13 +1524,20 @@ impl SiteAdminService {
                 email,
             )
             .await
-            .map_err(|e| {
-                // A vacant unit has no household to join (EPIC-08 invariant 6).
-                if e.to_string() == crate::db::NO_CURRENT_OCCUPANT {
-                    SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string())
-                } else if e.to_string() == UNIT_NOT_FOUND {
+            .map_err(|error| match error {
+                crate::db::SaveUnitMemberError::UnitNotFound(_) => {
                     SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string())
-                } else {
+                }
+                crate::db::SaveUnitMemberError::NoCurrentOccupant => {
+                    // A vacant unit has no household to join (EPIC-08 invariant 6).
+                    SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string())
+                }
+                crate::db::SaveUnitMemberError::Repo(crate::db::RepositoryError::InvalidInput(
+                    message,
+                )) => SiteAdminError::Invalid(message),
+                crate::db::SaveUnitMemberError::Repo(_)
+                | crate::db::SaveUnitMemberError::Person(_)
+                | crate::db::SaveUnitMemberError::PersonResolve(_) => {
                     SiteAdminError::Unavailable("Household storage unavailable".to_string())
                 }
             })?,
