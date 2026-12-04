@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
 import '../../domain/models/dues_models.dart';
 import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/services/payments_phase2_api.dart';
+import '../../domain/repositories/payments_phase2_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/models/unit_state.dart';
 import '../../domain/models/person_ref.dart';
 import '../components/app_fullscreen_page.dart';
@@ -30,8 +31,6 @@ import 'sp_directory_scaffold.dart';
 import 'unit_directory_row.dart';
 import 'people_directory_page.dart';
 import 'person_profile_page.dart';
-import '../../domain/services/person_directory_api.dart';
-import '../../domain/services/person_directory_repository.dart';
 import 'sp_person_field.dart';
 import '../../domain/repositories/person_repository.dart';
 import '../design_system/sp_filter_chip.dart';
@@ -64,7 +63,14 @@ class OwnersResidentsModulePage extends StatefulWidget {
 
   /// Opens the registration page on top of the directory once it is shown.
   final bool openAddResident;
-  final PersonRepository personRepository;
+  final PersonRepository? _personRepository;
+  final PaymentsPhase2Repository? _paymentsRepository;
+
+  PersonRepository get personRepository =>
+      _personRepository ?? RepositoryRegistry.person();
+
+  PaymentsPhase2Repository get paymentsRepository =>
+      _paymentsRepository ?? RepositoryRegistry.paymentsPhase2();
 
   const OwnersResidentsModulePage({
     super.key,
@@ -74,8 +80,10 @@ class OwnersResidentsModulePage extends StatefulWidget {
     this.initialOccupancyFilter,
     this.initialMode = UnitWorkspaceMode.actions,
     this.openAddResident = false,
-    this.personRepository = const PersonDirectoryRepository(),
-  });
+    PersonRepository? personRepository,
+    PaymentsPhase2Repository? paymentsRepository,
+  }) : _personRepository = personRepository,
+       _paymentsRepository = paymentsRepository;
 
   @override
   State<OwnersResidentsModulePage> createState() => _OwnersResidentsModulePageState();

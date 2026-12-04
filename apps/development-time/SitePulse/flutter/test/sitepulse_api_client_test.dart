@@ -1,0 +1,166 @@
+import 'dart:convert';
+
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse/data/register_repositories.dart';
+import 'package:sitepulse/data/repositories/api_auth_security_repository.dart';
+import 'package:sitepulse/data/repositories/api_payments_phase2_repository.dart';
+import 'package:sitepulse/data/repositories/api_person_repository.dart';
+import 'package:sitepulse/domain/repositories/repository_registry.dart';
+import 'package:sitepulse/ui/auth/account_link_screen.dart';
+import 'package:sitepulse/ui/payments/card_payment_panel.dart';
+
+void main() {
+  test(
+    'independent SitePulseApiClient instances isolate tokens, transports, and expiry streams',
+    () async {
+      final storeA = SessionStore()
+        ..setSession({'access_token': 'token-a', 'refresh_token': 'refresh-a'});
+      final storeB = SessionStore()
+        ..setSession({'access_token': 'token-b', 'refresh_token': 'refresh-b'});
+
+      final authHeadersA = <String?>[];
+      final authHeadersB = <String?>[];
+
+      final clientA = SitePulseApiClient(
+        sessionStore: storeA,
+        transport: MockClient((request) async {
+          authHeadersA.add(request.headers['Authorization']);
+          if (request.url.path == '/api/v1/auth/refresh') {
+            return http.Response('{}', 401);
+          }
+          return http.Response('{}', 401);
+        }),
+      );
+
+      final clientB = SitePulseApiClient(
+        sessionStore: storeB,
+        transport: MockClient((request) async {
+          authHeadersB.add(request.headers['Authorization']);
+          return http.Response('{"ok":true}', 200);
+        }),
+      );
+
+      var expiredA = 0;
+      var expiredB = 0;
+      final subA = storeA.sessionExpired.listen((_) => expiredA++);
+      final subB = storeB.sessionExpired.listen((_) => expiredB++);
+      addTearDown(subA.cancel);
+      addTearDown(subB.cancel);
+
+      final resA = await clientA.get(clientA.uri('/api/v1/test-a'));
+      final resB = await clientB.get(clientB.uri('/api/v1/test-b'));
+
+      expect(resA.statusCode, 401);
+      expect(resB.statusCode, 200);
+      expect(authHeadersA, ['Bearer token-a', null]);
+      expect(authHeadersB, ['Bearer token-b']);
+      expect(expiredA, 1);
+      expect(expiredB, 0);
+      expect(storeA.accessToken, isNull);
+      expect(storeB.accessToken, 'token-b');
+    },
+  );
+
+  test(
+    'concrete repositories use injected SitePulseApiClient without static transport',
+    () async {
+      final client = SitePulseApiClient(
+        sessionStore: SessionStore()..setAccessToken('scoped-token'),
+        transport: MockClient((request) async {
+          expect(request.headers['Authorization'], 'Bearer scoped-token');
+          if (request.url.path == '/api/v1/site-admin/persons/7/card') {
+            return http.Response(
+              jsonEncode({
+                'card': {
+                  'person_id': 7,
+                  'full_name': 'Deniz Kaya',
+                  'email': 'deniz@example.com',
+                  'phone': '05320000007',
+                  'roles': ['OWNER'],
+                  'login': 'ACTIVE',
+                  'version': 2,
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode({'proration_enabled': true}),
+            200,
+          );
+        }),
+      );
+
+      final personRepo = ApiPersonRepository(client: client);
+      final phase2Repo = ApiPaymentsPhase2Repository(client: client);
+
+      final person = await personRepo.getById(7);
+      final proration = await phase2Repo.prorationPolicy();
+
+      expect(person, isNotNull);
+      expect(person!.fullName, 'Deniz Kaya');
+      expect(person.role, 'OWNER');
+      expect(proration, isTrue);
+    },
+  );
+
+  testWidgets(
+    'UI widgets accept injected repository instances and RepositoryRegistry resolves defaults',
+    (tester) async {
+      final client = SitePulseApiClient(
+        transport: MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/confirm-email') {
+            return http.Response('', 204);
+          }
+          return http.Response(
+            jsonEncode({
+              'id': 'intent-99',
+              'status': 'CAPTURED',
+              'amount': '100.00',
+              'receipt_number': 'MKB-99',
+            }),
+            201,
+          );
+        }),
+      );
+
+      registerDataRepositories(client: client);
+      expect(RepositoryRegistry.paymentsPhase2(), isA<ApiPaymentsPhase2Repository>());
+
+      final authRepo = ApiAuthSecurityRepository(client: client);
+      final payRepo = ApiPaymentsPhase2Repository(client: client);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              Expanded(
+                child: AccountLinkScreen(
+                  kind: AccountLinkKind.confirmEmail,
+                  token: 'tok-99',
+                  onDone: () {},
+                  repository: authRepo,
+                ),
+              ),
+              CardPaymentPanel(
+                unitId: 'u-1',
+                amount: Decimal.parse('100.00'),
+                settlesDebt: true,
+                repository: payRepo,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AccountLinkScreen), findsOneWidget);
+      expect(find.byType(CardPaymentPanel), findsOneWidget);
+    },
+  );
+}

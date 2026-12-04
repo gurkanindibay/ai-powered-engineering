@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/repositories/api_person_repository.dart';
+import '../../domain/errors/app_exception.dart';
 import '../../domain/repositories/person_repository.dart';
-import '../../domain/services/api_client.dart';
-import '../../domain/services/person_directory_api.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/validation/person_validators.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -24,8 +23,11 @@ import 'package:sitepulse/ui/design_system/sp_icons.dart';
 /// timeline (person module U3/U4/U10).
 class PersonProfilePage extends StatefulWidget {
   final int personId;
-  final PersonDirectoryApi api;
-  final PersonRepository repository;
+  final PersonDirectoryGateway? _api;
+  final PersonRepository? _repository;
+
+  PersonDirectoryGateway get api => _api ?? RepositoryRegistry.personDirectory();
+  PersonRepository get repository => _repository ?? RepositoryRegistry.person();
 
   /// Opens the unit workspace of a unit row. Rows are plain text without it.
   final Future<void> Function(String unitId)? onOpenUnit;
@@ -40,12 +42,13 @@ class PersonProfilePage extends StatefulWidget {
   const PersonProfilePage({
     super.key,
     required this.personId,
-    this.api = const PersonDirectoryApi(),
-    this.repository = const ApiPersonRepository(),
+    PersonDirectoryGateway? api,
+    PersonRepository? repository,
     this.onOpenUnit,
     this.onGiveRole,
     this.onChanged,
-  });
+  }) : _api = api,
+       _repository = repository;
 
   @override
   State<PersonProfilePage> createState() => _PersonProfilePageState();

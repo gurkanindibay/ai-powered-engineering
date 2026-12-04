@@ -1,0 +1,352 @@
+import 'dart:convert';
+
+import 'package:decimal/decimal.dart';
+import 'package:http/http.dart' as http;
+
+import '../../domain/errors/app_exception.dart';
+import '../../domain/models/payments_phase2_models.dart';
+import '../../domain/models/payments_phase3_models.dart';
+import 'sitepulse_api_client.dart';
+
+/// Remote datasource for SPEC-009 finance desk, resident self-service,
+/// sale clearance, advance exit settlements, collections, and KVKK endpoints.
+class PaymentsPhase3RemoteDatasource {
+  final SitePulseApiClient _client;
+
+  PaymentsPhase3RemoteDatasource({SitePulseApiClient? client})
+      : _client = client ?? SitePulseApiClient.shared;
+
+  static const _timeout = Duration(seconds: 15);
+  static const _json = {'Content-Type': 'application/json'};
+
+  dynamic _decode(http.Response r) {
+    final text = utf8.decode(r.bodyBytes);
+    if (r.statusCode >= 200 && r.statusCode < 300) {
+      return text.isEmpty ? null : json.decode(text);
+    }
+    var message = text;
+    try {
+      final parsed = json.decode(text);
+      if (parsed is Map) {
+        final m =
+            parsed['message'] ??
+            (parsed['error'] is Map ? parsed['error']['message'] : null);
+        if (m != null) message = m.toString();
+      }
+    } catch (_) {}
+    throw ApiFailure(
+      r.statusCode,
+      message.isEmpty ? 'İstek başarısız (${r.statusCode})' : message,
+    );
+  }
+
+  Future<dynamic> _get(String path, [Map<String, String>? query]) async =>
+      _decode(await _client.get(_client.uri(path, query)).timeout(_timeout));
+
+  Future<dynamic> _post(String path, [Object? body]) async => _decode(
+        await _client
+            .post(
+              _client.uri(path),
+              headers: _json,
+              body: json.encode(body ?? const <String, dynamic>{}),
+            )
+            .timeout(_timeout),
+      );
+
+  Future<dynamic> _put(String path, Object body) async => _decode(
+        await _client
+            .put(
+              _client.uri(path),
+              headers: _json,
+              body: json.encode(body),
+            )
+            .timeout(_timeout),
+      );
+
+  Future<List<int>> _bytes(String path, [Map<String, String>? query]) async {
+    final r = await _client.get(_client.uri(path, query)).timeout(_timeout);
+    if (r.statusCode != 200) _decode(r);
+    return r.bodyBytes;
+  }
+
+  List<Map<String, dynamic>> _rows(dynamic v) =>
+      (v as List<dynamic>).map((e) => e as Map<String, dynamic>).toList();
+
+  String _money(Decimal d) => d.toStringAsFixed(2);
+  String _date(DateTime d) => d.toIso8601String().substring(0, 10);
+
+  Future<void> closeBillingPeriod(String periodId) async {
+    await _post('/api/v1/dues/periods/$periodId/close');
+  }
+
+  Future<Map<String, dynamic>> requestBillingPeriodReopen(
+    String periodId,
+    String reason,
+  ) async =>
+      (await _post('/api/v1/dues/periods/$periodId/reopen', {'reason': reason}))
+          as Map<String, dynamic>;
+
+  Future<PrivacyStatus> privacyStatus() async =>
+      PrivacyStatus.fromJson(await _get('/api/v1/kvkk/me'));
+
+  Future<PrivacyStatus> acknowledgePrivacy() async =>
+      PrivacyStatus.fromJson(await _post('/api/v1/kvkk/me/acknowledge'));
+
+  Future<PrivacyStatus> setConsent(String channel, bool granted) async =>
+      PrivacyStatus.fromJson(
+        await _put('/api/v1/kvkk/me/consents', {
+          'consents': [
+            {'channel': channel, 'granted': granted},
+          ],
+        }),
+      );
+
+  Future<void> publishPrivacyNotice(String title, String body) =>
+      _post('/api/v1/kvkk/privacy-notices', {'title': title, 'body': body});
+
+  Future<List<AccessLogItem>> accessLog() async =>
+      _rows(await _get('/api/v1/kvkk/access-log'))
+          .map(AccessLogItem.fromJson)
+          .toList();
+
+  Future<Map<String, dynamic>> debtorExport() async =>
+      (await _get('/api/v1/kvkk/debtor-export')) as Map<String, dynamic>;
+
+  Future<VirmanRequestItem> requestVirman(
+    String unitId,
+    Decimal amount, {
+    String? note,
+  }) async =>
+      VirmanRequestItem.fromJson(
+        await _post('/api/v1/residents/$unitId/virman-requests', {
+          'amount': _money(amount),
+          if (note != null && note.isNotEmpty) 'note': note,
+        }),
+      );
+
+  Future<List<VirmanRequestItem>> unitVirmanRequests(String unitId) async =>
+      _rows(await _get('/api/v1/residents/$unitId/virman-requests'))
+          .map(VirmanRequestItem.fromJson)
+          .toList();
+
+  Future<List<VirmanRequestItem>> siteVirmanRequests() async =>
+      _rows(await _get('/api/v1/resident-requests/virman'))
+          .map(VirmanRequestItem.fromJson)
+          .toList();
+
+  Future<void> decideVirman(int id, bool approve, {String? note}) =>
+      _post('/api/v1/resident-requests/virman/$id/decide', {
+        'approve': approve,
+        'note': ?note,
+      });
+
+  Future<AdvanceExitSettlement> createAdvanceExitSettlement(
+    String unitId, {
+    required String kind,
+    required String beneficiaryName,
+    required String sourceDebtor,
+    required String requestKey,
+    required Decimal amount,
+    String? beneficiaryPersonId,
+    String? targetDebtor,
+    String? note,
+  }) async =>
+      AdvanceExitSettlement.fromJson(
+        await _post(
+            '/api/v1/site-admin/units/$unitId/advance-exit-settlements', {
+          'kind': kind,
+          'beneficiary_name': beneficiaryName,
+          'source_debtor': sourceDebtor,
+          'request_key': requestKey,
+          'amount': _money(amount),
+          'beneficiary_person_id': ?beneficiaryPersonId,
+          'target_debtor': ?targetDebtor,
+          if (note != null && note.isNotEmpty) 'note': note,
+        }),
+      );
+
+  Future<List<AdvanceExitSettlement>> advanceExitSettlements() async =>
+      _rows(await _get('/api/v1/site-admin/advance-exit-settlements'))
+          .map(AdvanceExitSettlement.fromJson)
+          .toList();
+
+  Future<void> decideAdvanceExitSettlement(
+    int id, {
+    required bool approve,
+    String? paymentReference,
+    String? note,
+  }) =>
+      _post('/api/v1/site-admin/advance-exit-settlements/$id/decide', {
+        'approve': approve,
+        if (paymentReference != null && paymentReference.isNotEmpty)
+          'payment_reference': paymentReference,
+        if (note != null && note.isNotEmpty) 'note': note,
+      });
+
+  Future<DisputeItem> dispute(String unitId, String dueId, String reason) async =>
+      DisputeItem.fromJson(
+        await _post('/api/v1/residents/$unitId/disputes', {
+          'due_id': dueId,
+          'reason': reason,
+        }),
+      );
+
+  Future<SaleClearance> saleClearance(
+    String unitId, {
+    DateTime? effectiveDate,
+  }) async =>
+      SaleClearance.fromJson(
+        await _get('/api/v1/site-admin/units/$unitId/sale-clearance', {
+          if (effectiveDate != null) 'effective_date': _date(effectiveDate),
+        }) as Map<String, dynamic>,
+      );
+
+  Future<List<int>> saleClearanceCsv(
+    String unitId, {
+    DateTime? effectiveDate,
+  }) =>
+      _bytes('/api/v1/site-admin/units/$unitId/sale-clearance', {
+        'format': 'csv',
+        if (effectiveDate != null) 'effective_date': _date(effectiveDate),
+      });
+
+  Future<List<SellerPaysOverrideItem>> sellerPaysOverrides() async =>
+      _rows(await _get('/api/v1/site-admin/seller-pays-overrides'))
+          .map(SellerPaysOverrideItem.fromJson)
+          .toList();
+
+  Future<void> decideSellerPaysOverride(
+    int id, {
+    required bool approve,
+    String? note,
+  }) =>
+      _post('/api/v1/site-admin/seller-pays-overrides/$id/decide', {
+        'approve': approve,
+        if (note != null && note.isNotEmpty) 'note': note,
+      });
+
+  Future<List<DisputeItem>> unitDisputes(String unitId) async =>
+      _rows(await _get('/api/v1/residents/$unitId/disputes'))
+          .map(DisputeItem.fromJson)
+          .toList();
+
+  Future<List<DisputeItem>> siteDisputes() async =>
+      _rows(await _get('/api/v1/resident-requests/disputes'))
+          .map(DisputeItem.fromJson)
+          .toList();
+
+  Future<void> resolveDispute(int id, bool accept, String note) => _post(
+        '/api/v1/resident-requests/disputes/$id/resolve',
+        {'accept': accept, 'note': note},
+      );
+
+  Future<CardPaymentIntent> payDesignated(
+    String unitId,
+    Decimal amount,
+    List<String> dueIds, {
+    bool saveCard = false,
+    int installments = 1,
+    bool paysTenantLiability = false,
+  }) async =>
+      CardPaymentIntent.fromJson(
+        await _post('/api/v1/residents/$unitId/payment-intents', {
+          'amount': _money(amount),
+          if (dueIds.isNotEmpty) 'designation': {'due_ids': dueIds},
+          if (paysTenantLiability) 'pays_tenant_liability': true,
+          'save_card': saveCard,
+          'installments': installments,
+        }),
+      );
+
+  Future<AutopayOverviewData> autopay(String unitId) async =>
+      AutopayOverviewData.fromJson(
+        await _get('/api/v1/residents/$unitId/autopay'),
+      );
+
+  Future<void> createMandate(
+    String unitId,
+    int cardId, {
+    Decimal? maxAmount,
+  }) =>
+      _post('/api/v1/residents/$unitId/autopay/mandates', {
+        'payment_method_id': cardId,
+        if (maxAmount != null) 'max_amount': _money(maxAmount),
+      });
+
+  Future<void> cancelMandate(String unitId, int mandateId) =>
+      _post('/api/v1/residents/$unitId/autopay/mandates/$mandateId/cancel');
+
+  Future<List<ExpenseItem>> expenses() async =>
+      _rows(await _get('/api/v1/accounting/expenses'))
+          .map(ExpenseItem.fromJson)
+          .toList();
+
+  Future<void> approveExpense(int id) =>
+      _post('/api/v1/accounting/expenses/$id/approve');
+
+  Future<void> rejectExpense(int id, String reason) =>
+      _post('/api/v1/accounting/expenses/$id/reject', {'reason': reason});
+
+  Future<void> payExpense(int id, Decimal amount) => _post(
+        '/api/v1/accounting/expenses/$id/payments',
+        {'amount': _money(amount)},
+      );
+
+  Future<TrialBalanceData> trialBalance() async =>
+      TrialBalanceData.fromJson(await _get('/api/v1/accounting/trial-balance'));
+
+  Future<List<int>> accountReportPdf(int year) => _bytes(
+        '/api/v1/accounting/account-report',
+        {'year': '$year', 'format': 'pdf'},
+      );
+
+  Future<List<CaseItem>> cases() async =>
+      _rows(await _get('/api/v1/collections/cases'))
+          .map(CaseItem.fromJson)
+          .toList();
+
+  Future<void> advanceCase(int id, String toStatus, {String? lawyerName}) =>
+      _post('/api/v1/collections/cases/$id/advance', {
+        'to_status': toStatus,
+        'lawyer_name': ?lawyerName,
+      });
+
+  Future<List<int>> evidencePackPdf(int id) =>
+      _bytes('/api/v1/collections/cases/$id/evidence-pack', {'format': 'pdf'});
+
+  Future<String> lawyerLink(int id) async =>
+      ((await _post('/api/v1/collections/cases/$id/lawyer-access'))
+              as Map<String, dynamic>)['pack_url']
+          .toString();
+
+  Future<List<PlanItem>> plans() async =>
+      _rows(await _get('/api/v1/payment-plans'))
+          .map(PlanItem.fromJson)
+          .toList();
+
+  Future<List<PlanItem>> unitPlans(String unitId) async =>
+      _rows(await _get('/api/v1/residents/$unitId/payment-plans'))
+          .map(PlanItem.fromJson)
+          .toList();
+
+  Future<List<AdjustmentItem>> adjustments() async =>
+      _rows(await _get('/api/v1/adjustments'))
+          .map(AdjustmentItem.fromJson)
+          .toList();
+
+  Future<void> decideAdjustment(int id, bool approve) =>
+      _post('/api/v1/adjustments/$id/decide', {'approve': approve});
+
+  Future<Map<String, dynamic>> runDunning() async =>
+      (await _post('/api/v1/dunning/run')) as Map<String, dynamic>;
+
+  Future<List<DecisionItem>> decisions() async =>
+      _rows(await _get('/api/v1/assembly/decisions'))
+          .map(DecisionItem.fromJson)
+          .toList();
+
+  Future<CollectionAnalyticsData> analytics() async =>
+      CollectionAnalyticsData.fromJson(
+        await _get('/api/v1/analytics/collections', {'months': '6'}),
+      );
+}

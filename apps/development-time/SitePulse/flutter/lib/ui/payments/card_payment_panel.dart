@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import '../design_system/sp_typography.dart';
 
 import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/services/payments_phase2_api.dart';
+import '../../domain/repositories/payments_phase2_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/services/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../design_system/money_formatter.dart';
@@ -22,14 +23,24 @@ class CardPaymentPanel extends StatefulWidget {
   final Decimal amount;
   final bool settlesDebt;
   final void Function(CardPaymentIntent intent)? onCaptured;
+  final PaymentsPhase2Repository? repository;
 
-  const CardPaymentPanel({super.key, required this.unitId, required this.amount, required this.settlesDebt, this.onCaptured});
+  const CardPaymentPanel({
+    super.key,
+    required this.unitId,
+    required this.amount,
+    required this.settlesDebt,
+    this.onCaptured,
+    this.repository,
+  });
 
   @override
   State<CardPaymentPanel> createState() => _CardPaymentPanelState();
 }
 
 class _CardPaymentPanelState extends State<CardPaymentPanel> {
+  PaymentsPhase2Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase2();
   CardPaymentIntent? _intent;
   String? _error;
   bool _busy = false;
@@ -47,7 +58,7 @@ class _CardPaymentPanelState extends State<CardPaymentPanel> {
       _error = null;
     });
     try {
-      final intent = await PaymentsPhase2Api.createCardPayment(widget.unitId, widget.amount);
+      final intent = await _repo.createCardPayment(widget.unitId, widget.amount);
       if (!mounted) return;
       setState(() => _intent = intent);
       final url = intent.checkoutUrl;
@@ -65,7 +76,7 @@ class _CardPaymentPanelState extends State<CardPaymentPanel> {
     final current = _intent;
     if (current == null) return;
     try {
-      final next = await PaymentsPhase2Api.cardPayment(widget.unitId, current.id);
+      final next = await _repo.cardPayment(widget.unitId, current.id);
       if (!mounted) return;
       setState(() => _intent = next);
       if (next.isFinished) {

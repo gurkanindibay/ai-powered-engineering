@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
+import 'data/register_repositories.dart';
 import 'ui/dashboard/dashboard_controller.dart';
 import 'ui/navigation/app_router.dart';
 import 'ui/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import 'testing/test_id.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   enableE2ESemantics();
+  ensureDataRepositoriesRegistered();
   final controller = DashboardController(startAuthenticated: false);
   runApp(SitePulseApp(controller: controller));
 }
@@ -33,6 +35,7 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
   @override
   void initState() {
     super.initState();
+    ensureDataRepositoriesRegistered();
     Intl.defaultLocale = 'tr_TR';
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_handleEscape);

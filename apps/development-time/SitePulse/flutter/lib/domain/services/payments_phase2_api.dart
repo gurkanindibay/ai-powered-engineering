@@ -1,191 +1,73 @@
 // SPEC-007 backend calls: statement, receipt PDF, card payment intents,
-// receipt reversal and the operating budget (işletme projesi) lifecycle.
-import 'dart:convert';
-
+// receipt reversal and the operating budget lifecycle.
 import 'package:decimal/decimal.dart';
-import 'package:http/http.dart' as http;
 
+import '../../data/datasources/payments_phase2_remote_datasource.dart';
 import '../models/payments_phase2_models.dart';
-import 'api_client.dart';
 
-/// A refused or failed call, with the server's message when it sent one.
-class ApiFailure extends ApiException {
-  int get status => statusCode;
+export '../errors/app_exception.dart' show ApiFailure;
 
-  const ApiFailure(
-    int status,
-    String message, {
-    super.code,
-    super.traceId,
-    super.details,
-  }) : super(statusCode: status, message: message);
-}
-
+/// Legacy static adapter forwarding to [PaymentsPhase2RemoteDatasource].
 class PaymentsPhase2Api {
   PaymentsPhase2Api._();
 
-  static const _timeout = Duration(seconds: 10);
-  static const _json = {'Content-Type': 'application/json'};
+  static PaymentsPhase2RemoteDatasource get _ds =>
+      PaymentsPhase2RemoteDatasource();
 
-  static dynamic _decode(http.Response r) {
-    try {
-      return ApiClient.decode(r);
-    } on ApiException catch (e) {
-      throw ApiFailure(
-        e.statusCode,
-        e.message,
-        code: e.code,
-        traceId: e.traceId,
-        details: e.details,
-      );
-    }
-  }
+  static Future<ResidentStatement> statement(String unitId) =>
+      _ds.statement(unitId);
 
-  static Future<ResidentStatement> statement(String unitId) async {
-    final r = await ApiClient.get(
-      ApiClient.uri('/api/v1/residents/$unitId/statement'),
-    ).timeout(_timeout);
-    return ResidentStatement.fromJson(_decode(r) as Map<String, dynamic>);
-  }
-
-  /// The receipt as PDF bytes.
-  static Future<List<int>> receiptPdf(
-    String receiptNumber, {
-    String? siteId,
-  }) async {
-    final r = await ApiClient.get(
-      ApiClient.uri(
-        '/api/v1/payments/receipts/$receiptNumber/pdf',
-        siteId == null || siteId.isEmpty ? null : {'site_id': siteId},
-      ),
-    ).timeout(_timeout);
-    if (r.statusCode != 200) _decode(r);
-    return r.bodyBytes;
-  }
+  static Future<List<int>> receiptPdf(String receiptNumber, {String? siteId}) =>
+      _ds.receiptPdf(receiptNumber, siteId: siteId);
 
   static Future<CardPaymentIntent> createCardPayment(
     String unitId,
     Decimal amount, {
     String? debtorType,
-  }) async {
-    final r = await ApiClient.post(
-      ApiClient.uri('/api/v1/residents/$unitId/payment-intents'),
-      headers: _json,
-      body: json.encode({
-        'amount': amount.toStringAsFixed(2),
-        'debtor_type': ?debtorType,
-      }),
-    ).timeout(_timeout);
-    return CardPaymentIntent.fromJson(_decode(r) as Map<String, dynamic>);
-  }
+  }) => _ds.createCardPayment(unitId, amount, debtorType: debtorType);
 
   static Future<CardPaymentIntent> cardPayment(
     String unitId,
     String intentId,
-  ) async {
-    final r = await ApiClient.get(
-      ApiClient.uri('/api/v1/residents/$unitId/payment-intents/$intentId'),
-    ).timeout(_timeout);
-    return CardPaymentIntent.fromJson(_decode(r) as Map<String, dynamic>);
-  }
+  ) => _ds.cardPayment(unitId, intentId);
 
-  /// Reverses a receipt (collection or virman); returns the reversal receipt number.
   static Future<String> reverseReceipt(
     String receiptNumber,
     String reason, {
     String? siteId,
-  }) async {
-    final r = await ApiClient.post(
-      ApiClient.uri('/api/v1/payments/reverse'),
-      headers: _json,
-      body: json.encode({
-        'receipt': receiptNumber,
-        'reason': reason,
-        if (siteId != null && siteId.isNotEmpty) 'site_id': siteId,
-      }),
-    ).timeout(_timeout);
-    final body = _decode(r) as Map<String, dynamic>;
-    return (body['reversal_receipt'] as Map<String, dynamic>)['receipt_number']
-        .toString();
-  }
+  }) => _ds.reverseReceipt(receiptNumber, reason, siteId: siteId);
 
-  // ---- işletme projesi -----------------------------------------------------
+  static Future<List<OperatingBudget>> budgets({String? siteId}) =>
+      _ds.budgets(siteId: siteId);
 
-  static Map<String, dynamic>? _site(String? siteId) =>
-      siteId == null || siteId.isEmpty ? null : {'site_id': siteId};
-
-  static Future<List<OperatingBudget>> budgets({String? siteId}) async {
-    final r = await ApiClient.get(
-      ApiClient.uri('/api/v1/operating-budgets', _site(siteId)),
-    ).timeout(_timeout);
-    return (_decode(r) as List<dynamic>)
-        .map((e) => OperatingBudget.fromJson(e as Map<String, dynamic>))
-        .toList();
-  }
-
-  static Future<BudgetCompliance> compliance({String? siteId}) async {
-    final r = await ApiClient.get(
-      ApiClient.uri('/api/v1/operating-budgets/compliance', _site(siteId)),
-    ).timeout(_timeout);
-    return BudgetCompliance.fromJson(_decode(r) as Map<String, dynamic>);
-  }
+  static Future<BudgetCompliance> compliance({String? siteId}) =>
+      _ds.compliance(siteId: siteId);
 
   static Future<OperatingBudget> createBudget(
     int fiscalYear,
     List<BudgetLine> lines, {
     String? siteId,
     String? notes,
-  }) async {
-    final r = await ApiClient.post(
-      ApiClient.uri('/api/v1/operating-budgets', _site(siteId)),
-      headers: _json,
-      body: json.encode({
-        'fiscal_year': fiscalYear,
-        'lines': lines.map((l) => l.toJson()).toList(),
-        if (notes != null && notes.trim().isNotEmpty) 'notes': notes,
-      }),
-    ).timeout(_timeout);
-    return OperatingBudget.fromJson(_decode(r) as Map<String, dynamic>);
-  }
-
-  static Future<OperatingBudget> _action(
-    String budgetId,
-    String action,
-    Map<String, dynamic> body, {
-    String? siteId,
-  }) async {
-    final r = await ApiClient.post(
-      ApiClient.uri(
-        '/api/v1/operating-budgets/$budgetId/$action',
-        _site(siteId),
-      ),
-      headers: _json,
-      body: json.encode(body),
-    ).timeout(_timeout);
-    return OperatingBudget.fromJson(_decode(r) as Map<String, dynamic>);
-  }
+  }) => _ds.createBudget(fiscalYear, lines, siteId: siteId, notes: notes);
 
   static Future<OperatingBudget> issueInterim(String id, {String? siteId}) =>
-      _action(id, 'issue-interim', {}, siteId: siteId);
+      _ds.issueInterim(id, siteId: siteId);
 
   static Future<OperatingBudget> approve(
     String id,
     String decisionRef,
     DateTime decisionDate, {
     String? siteId,
-  }) => _action(id, 'approve', {
-    'assembly_decision_ref': decisionRef,
-    'assembly_decision_date': _day(decisionDate),
-  }, siteId: siteId);
+  }) => _ds.approve(id, decisionRef, decisionDate, siteId: siteId);
 
   static Future<OperatingBudget> reject(
     String id,
     String reason, {
     String? siteId,
-  }) => _action(id, 'reject', {'reason': reason}, siteId: siteId);
+  }) => _ds.reject(id, reason, siteId: siteId);
 
   static Future<OperatingBudget> finalize(String id, {String? siteId}) =>
-      _action(id, 'finalize', {}, siteId: siteId);
+      _ds.finalize(id, siteId: siteId);
 
   static Future<OperatingBudget> recordService(
     String id,
@@ -194,12 +76,8 @@ class PaymentsPhase2Api {
     String method,
     DateTime servedOn, {
     String? siteId,
-  }) => _action(id, 'service', {
-    'unit_id': unitId,
-    'recipient_name': recipient,
-    'method': method,
-    'served_on': _day(servedOn),
-  }, siteId: siteId);
+  }) =>
+      _ds.recordService(id, unitId, recipient, method, servedOn, siteId: siteId);
 
   static Future<OperatingBudget> fileObjection(
     String id,
@@ -207,58 +85,24 @@ class PaymentsPhase2Api {
     String objector,
     String reason, {
     String? siteId,
-  }) => _action(id, 'objections', {
-    'unit_id': unitId,
-    'objector_name': objector,
-    'reason': reason,
-  }, siteId: siteId);
+  }) => _ds.fileObjection(id, unitId, objector, reason, siteId: siteId);
 
   static Future<OperatingBudget> resolveObjection(
     String id,
     String objectionId,
     String status, {
     String? siteId,
-  }) => _action(id, 'objections/$objectionId/resolve', {
-    'status': status,
-  }, siteId: siteId);
+  }) => _ds.resolveObjection(id, objectionId, status, siteId: siteId);
 
-  static Future<void> deleteDraft(String id, {String? siteId}) async {
-    final r = await ApiClient.delete(
-      ApiClient.uri('/api/v1/operating-budgets/$id', _site(siteId)),
-    ).timeout(_timeout);
-    if (r.statusCode != 204) _decode(r);
-  }
+  static Future<void> deleteDraft(String id, {String? siteId}) =>
+      _ds.deleteDraft(id, siteId: siteId);
 
-  static Future<BudgetCompliance> setPolicy(
-    bool require, {
-    String? siteId,
-  }) async {
-    final r = await ApiClient.put(
-      ApiClient.uri('/api/v1/operating-budgets/policy', _site(siteId)),
-      headers: _json,
-      body: json.encode({'require_operating_budget': require}),
-    ).timeout(_timeout);
-    return BudgetCompliance.fromJson(_decode(r) as Map<String, dynamic>);
-  }
+  static Future<BudgetCompliance> setPolicy(bool require, {String? siteId}) =>
+      _ds.setPolicy(require, siteId: siteId);
 
-  static Future<bool> prorationPolicy({String? siteId}) async {
-    final r = await ApiClient.get(
-      ApiClient.uri('/api/v1/site-admin/proration-policy', _site(siteId)),
-    ).timeout(_timeout);
-    return (_decode(r) as Map<String, dynamic>)['proration_enabled'] as bool? ??
-        false;
-  }
+  static Future<bool> prorationPolicy({String? siteId}) =>
+      _ds.prorationPolicy(siteId: siteId);
 
-  static Future<bool> setProrationPolicy(bool enabled, {String? siteId}) async {
-    final r = await ApiClient.put(
-      ApiClient.uri('/api/v1/site-admin/proration-policy', _site(siteId)),
-      headers: _json,
-      body: json.encode({'proration_enabled': enabled}),
-    ).timeout(_timeout);
-    return (_decode(r) as Map<String, dynamic>)['proration_enabled'] as bool? ??
-        false;
-  }
-
-  static String _day(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  static Future<bool> setProrationPolicy(bool enabled, {String? siteId}) =>
+      _ds.setProrationPolicy(enabled, siteId: siteId);
 }

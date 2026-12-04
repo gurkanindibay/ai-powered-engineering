@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../domain/services/api_client.dart';
-import '../../domain/services/person_directory_api.dart';
+import '../../domain/errors/app_exception.dart';
+import '../../domain/repositories/person_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/services/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -21,7 +22,9 @@ import 'sp_directory_scaffold.dart';
 /// The site's people (person module U3/U4/U8/F8): search, role and activation
 /// filters, paging, the person profile and an audited CSV export.
 class PeopleDirectoryPage extends StatefulWidget {
-  final PersonDirectoryApi api;
+  final PersonDirectoryGateway? _api;
+
+  PersonDirectoryGateway get api => _api ?? RepositoryRegistry.personDirectory();
 
   /// Cross-navigation hooks, forwarded to the person card (see [PersonProfilePage]).
   final Future<void> Function(String unitId)? onOpenUnit;
@@ -30,11 +33,11 @@ class PeopleDirectoryPage extends StatefulWidget {
 
   const PeopleDirectoryPage({
     super.key,
-    this.api = const PersonDirectoryApi(),
+    PersonDirectoryGateway? api,
     this.onOpenUnit,
     this.onGiveRole,
     this.onChanged,
-  });
+  }) : _api = api;
 
   @override
   State<PeopleDirectoryPage> createState() => _PeopleDirectoryPageState();

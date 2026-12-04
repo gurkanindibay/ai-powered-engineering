@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/services/api_client.dart';
-import '../../domain/services/person_directory_api.dart';
+import '../../domain/errors/app_exception.dart';
+import '../../domain/repositories/person_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/validation/person_validators.dart';
 import '../../testing/test_id.dart';
 import '../components/sp_dialog_pages.dart';
@@ -13,13 +14,13 @@ import '../theme/app_theme.dart';
 class PersonPreferencesPage extends StatefulWidget {
   final int personId;
   final ContactPreferences initial;
-  final PersonDirectoryApi api;
+  final PersonDirectoryGateway? api;
 
   const PersonPreferencesPage({
     super.key,
     required this.personId,
     required this.initial,
-    this.api = const PersonDirectoryApi(),
+    this.api,
   });
 
   @override
@@ -47,7 +48,8 @@ class _PersonPreferencesPageState extends State<PersonPreferencesPage> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _saving = true);
     try {
-      final saved = await widget.api.updatePreferences(
+      final api = widget.api ?? RepositoryRegistry.personDirectory();
+      final saved = await api.updatePreferences(
         widget.personId,
         ContactPreferences(
           channel: _channel,

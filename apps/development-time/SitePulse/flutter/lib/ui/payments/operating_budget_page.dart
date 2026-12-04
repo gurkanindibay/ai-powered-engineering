@@ -8,7 +8,8 @@ import '../design_system/sp_typography.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/services/payments_phase2_api.dart';
+import '../../domain/repositories/payments_phase2_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../design_system/money_formatter.dart';
@@ -23,8 +24,14 @@ import '../theme/app_theme.dart';
 class OperatingBudgetPage extends StatefulWidget {
   final String? siteId;
   final String siteName;
+  final PaymentsPhase2Repository? repository;
 
-  const OperatingBudgetPage({super.key, required this.siteId, required this.siteName});
+  const OperatingBudgetPage({
+    super.key,
+    required this.siteId,
+    required this.siteName,
+    this.repository,
+  });
 
   @override
   State<OperatingBudgetPage> createState() => _OperatingBudgetPageState();
@@ -37,6 +44,9 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
   bool _loading = true;
   bool _prorationEnabled = false;
 
+  PaymentsPhase2Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase2();
+
   @override
   void initState() {
     super.initState();
@@ -47,9 +57,9 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
     setState(() => _loading = true);
     try {
       final results = await Future.wait([
-        PaymentsPhase2Api.compliance(siteId: widget.siteId),
-        PaymentsPhase2Api.budgets(siteId: widget.siteId),
-        PaymentsPhase2Api.prorationPolicy(siteId: widget.siteId),
+        _repo.compliance(siteId: widget.siteId),
+        _repo.budgets(siteId: widget.siteId),
+        _repo.prorationPolicy(siteId: widget.siteId),
       ]);
       if (!mounted) return;
       setState(() {
@@ -151,7 +161,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
             title: const Text('Bütçesiz aidat tahakkukunu engelle', style: TextStyle(fontSize: SpFontSize.body)),
             subtitle: const Text('Açıkken aidat yalnızca yürürlükteki projenin paylarından tahakkuk eder.', style: TextStyle(fontSize: SpFontSize.caption)),
             value: c.requireOperatingBudget,
-            onChanged: (v) => _run(() => PaymentsPhase2Api.setPolicy(v, siteId: widget.siteId), v ? 'Bütçe zorunlu' : 'Bütçe zorunluluğu kaldırıldı'),
+            onChanged: (v) => _run(() => _repo.setPolicy(v, siteId: widget.siteId), v ? 'Bütçe zorunlu' : 'Bütçe zorunluluğu kaldırıldı'),
           )),
           testId('occupancy_proration_switch', SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -160,7 +170,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
             subtitle: const Text('Varsayılan kapalıdır. Yalnızca yönetim planınız izin veriyorsa açın; hukuki uygunluk ayrıca doğrulanmalıdır.', style: TextStyle(fontSize: SpFontSize.caption)),
             value: _prorationEnabled,
             onChanged: (v) => _run(() async {
-              final enabled = await PaymentsPhase2Api.setProrationPolicy(v, siteId: widget.siteId);
+              final enabled = await _repo.setProrationPolicy(v, siteId: widget.siteId);
               if (mounted) setState(() => _prorationEnabled = enabled);
               return null;
             }, v ? 'İşgal süresiyle orantılı tahakkuk açıldı' : 'İşgal süresiyle orantılı tahakkuk kapatıldı'),
@@ -225,11 +235,11 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
               child: Row(children: [
                 Expanded(child: Text('İtiraz: ${o.objectorName} — ${o.reason}', style: const TextStyle(fontSize: SpFontSize.caption))),
                 TextButton(
-                  onPressed: () => _run(() => PaymentsPhase2Api.resolveObjection(b.id, o.id, 'DISMISSED', siteId: widget.siteId), 'İtiraz reddedildi'),
+                  onPressed: () => _run(() => _repo.resolveObjection(b.id, o.id, 'DISMISSED', siteId: widget.siteId), 'İtiraz reddedildi'),
                   child: const Text('Reddet'),
                 ),
                 TextButton(
-                  onPressed: () => _run(() => PaymentsPhase2Api.resolveObjection(b.id, o.id, 'UPHELD', siteId: widget.siteId), 'İtiraz kabul edildi'),
+                  onPressed: () => _run(() => _repo.resolveObjection(b.id, o.id, 'UPHELD', siteId: widget.siteId), 'İtiraz kabul edildi'),
                   child: const Text('Kabul'),
                 ),
               ]),
@@ -247,12 +257,12 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
       case 'DRAFT':
         return [
           testId('budget_issue_interim_${b.id}', OutlinedButton(
-            onPressed: () => _run(() => PaymentsPhase2Api.issueInterim(b.id, siteId: site), 'Geçici proje yürürlüğe girdi'),
+            onPressed: () => _run(() => _repo.issueInterim(b.id, siteId: site), 'Geçici proje yürürlüğe girdi'),
             child: const Text('Geçici proje olarak yayımla'),
           )),
           testId('budget_approve_${b.id}', OutlinedButton(onPressed: () => _approve(b), child: const Text('Genel kurul onayı'))),
           TextButton(
-            onPressed: () => _run(() => PaymentsPhase2Api.deleteDraft(b.id, siteId: site), 'Taslak silindi'),
+            onPressed: () => _run(() => _repo.deleteDraft(b.id, siteId: site), 'Taslak silindi'),
             child: const Text('Sil'),
           ),
         ];
@@ -265,7 +275,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
         return [
           OutlinedButton(onPressed: () => _object(b), child: const Text('İtiraz kaydet')),
           testId('budget_finalize_${b.id}', OutlinedButton(
-            onPressed: () => _run(() => PaymentsPhase2Api.finalize(b.id, siteId: site), 'Proje kesinleşti'),
+            onPressed: () => _run(() => _repo.finalize(b.id, siteId: site), 'Proje kesinleşti'),
             child: const Text('Kesinleştir'),
           )),
           TextButton(onPressed: () => _reject(b), child: const Text('Reddet')),
@@ -315,13 +325,13 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
       helpText: 'Genel kurul karar tarihi',
     );
     if (date == null) return;
-    await _run(() => PaymentsPhase2Api.approve(b.id, ref, date, siteId: widget.siteId), 'Genel kurul onayı kaydedildi');
+    await _run(() => _repo.approve(b.id, ref, date, siteId: widget.siteId), 'Genel kurul onayı kaydedildi');
   }
 
   Future<void> _reject(OperatingBudget b) async {
     final reason = await _ask('Bütçeyi reddet', 'Gerekçe');
     if (reason == null) return;
-    await _run(() => PaymentsPhase2Api.reject(b.id, reason, siteId: widget.siteId), 'Bütçe reddedildi');
+    await _run(() => _repo.reject(b.id, reason, siteId: widget.siteId), 'Bütçe reddedildi');
   }
 
   Future<void> _serve(OperatingBudget b, BudgetUnitShare s) async {
@@ -339,7 +349,7 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
       }[m] ?? m,
     );
     if (method == null) return;
-    await _run(() => PaymentsPhase2Api.recordService(b.id, s.unitId, recipient, method, DateTime.now(), siteId: widget.siteId),
+    await _run(() => _repo.recordService(b.id, s.unitId, recipient, method, DateTime.now(), siteId: widget.siteId),
         'Tebliğ kaydedildi');
   }
 
@@ -356,13 +366,13 @@ class _OperatingBudgetPageState extends State<OperatingBudgetPage> {
     if (name == null) return;
     final reason = await _ask('İtiraz', 'Gerekçe');
     if (reason == null) return;
-    await _run(() => PaymentsPhase2Api.fileObjection(b.id, unit.unitId, name, reason, siteId: widget.siteId), 'İtiraz kaydedildi');
+    await _run(() => _repo.fileObjection(b.id, unit.unitId, name, reason, siteId: widget.siteId), 'İtiraz kaydedildi');
   }
 
   Future<void> _openCreate() async {
     final created = await AppFullscreenPage.push<bool>(
       context: context,
-      builder: (ctx) => _CreateBudgetPage(siteId: widget.siteId),
+      builder: (ctx) => _CreateBudgetPage(siteId: widget.siteId, repository: widget.repository),
     );
     if (created == true) await _load();
   }
@@ -376,7 +386,8 @@ class _LineDraft {
 
 class _CreateBudgetPage extends StatefulWidget {
   final String? siteId;
-  const _CreateBudgetPage({required this.siteId});
+  final PaymentsPhase2Repository? repository;
+  const _CreateBudgetPage({required this.siteId, this.repository});
 
   @override
   State<_CreateBudgetPage> createState() => _CreateBudgetPageState();
@@ -386,6 +397,9 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
   int _year = DateTime.now().year;
   final List<_LineDraft> _lines = [_LineDraft()];
   bool _saving = false;
+
+  PaymentsPhase2Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase2();
 
   @override
   void dispose() {
@@ -408,7 +422,7 @@ class _CreateBudgetPageState extends State<_CreateBudgetPage> {
     setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await PaymentsPhase2Api.createBudget(_year, lines, siteId: widget.siteId);
+      await _repo.createBudget(_year, lines, siteId: widget.siteId);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       SpToast.showOn(messenger, e.toString(), ToastKind.error);

@@ -45,6 +45,19 @@ class ApiException extends AppException {
   }
 }
 
+/// Legacy status-first alias for [ApiException] used across finance APIs.
+class ApiFailure extends ApiException {
+  int get status => statusCode;
+
+  const ApiFailure(
+    int status,
+    String message, {
+    super.code,
+    super.traceId,
+    super.details,
+  }) : super(statusCode: status, message: message);
+}
+
 /// Network connectivity, socket, or offline errors.
 class NetworkException extends AppException {
   const NetworkException([super.message = 'İnternet bağlantısı kurulamadı.'])

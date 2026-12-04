@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
-import '../../domain/services/api_client.dart';
+import '../../domain/repositories/auth_security_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../design_system/sp_guidance_card.dart';
 import '../design_system/sp_tone.dart';
@@ -15,10 +14,14 @@ import 'app_fullscreen_page.dart';
 ///
 /// Shared: use it for any action guarded by step-up (login email change,
 /// ownership transfer, payment reversal) instead of a screen-local password form.
-Future<bool> showStepUpPrompt(BuildContext context, {required String reason}) async {
+Future<bool> showStepUpPrompt(
+  BuildContext context, {
+  required String reason,
+  AuthSecurityRepository? repository,
+}) async {
   final verified = await AppFullscreenPage.push<bool>(
     context: context,
-    builder: (_) => StepUpPromptPage(reason: reason),
+    builder: (_) => StepUpPromptPage(reason: reason, repository: repository),
   );
   return verified ?? false;
 }
@@ -39,8 +42,9 @@ Future<Map<String, dynamic>?> runWithStepUp(
 
 class StepUpPromptPage extends StatefulWidget {
   final String reason;
+  final AuthSecurityRepository? repository;
 
-  const StepUpPromptPage({super.key, required this.reason});
+  const StepUpPromptPage({super.key, required this.reason, this.repository});
 
   @override
   State<StepUpPromptPage> createState() => _StepUpPromptPageState();
@@ -50,6 +54,9 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  AuthSecurityRepository get _repo =>
+      widget.repository ?? RepositoryRegistry.authSecurity();
 
   @override
   void dispose() {
@@ -69,13 +76,9 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
     final password = _password.text;
     _password.clear();
     try {
-      final response = await ApiClient.post(
-        ApiClient.uri('/api/v1/auth/step-up'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'password': password}),
-      ).timeout(const Duration(seconds: 15));
+      final verified = await _repo.verifyStepUpPassword(password);
       if (!mounted) return;
-      if (response.statusCode == 200) {
+      if (verified) {
         Navigator.pop(context, true);
         return;
       }
