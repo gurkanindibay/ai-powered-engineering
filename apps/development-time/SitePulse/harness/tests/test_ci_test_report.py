@@ -477,7 +477,33 @@ class CiTestReportTest(unittest.TestCase):
             self.assertEqual(rust_gate["status"], "not-selected")
             self.assertEqual(collection["selection_reasons"]["rust"], reason)
             self.assertEqual(ctr.incomplete_suite_count([rust_suite]), 0)
-            self.assertIn("intentionally not selected", (out / "suite-report.md").read_text(encoding="utf-8"))
+            suite_report = (out / "suite-report.md").read_text(encoding="utf-8")
+            report_lines = suite_report.splitlines()
+            header_index = report_lines.index("| Suite | Runner | Producer | Status | Cases | Missing shards |")
+            separator_index = header_index + 1
+            self.assertTrue(report_lines[separator_index].startswith("|---"))
+            first_suite = collection["suites"][0]
+            first_suite_row = (f"| {first_suite['suite']} | {first_suite['runner']} | {first_suite['producer']} | "
+                               f"{first_suite['status']} | {first_suite['case_count']} | "
+                               f"{', '.join(first_suite['missing_shards']) or '—'} |")
+            self.assertEqual(report_lines[separator_index + 1], first_suite_row)
+            lane_index = report_lines.index("### Lane selection")
+            for suite in collection["suites"]:
+                row = (f"| {suite['suite']} | {suite['runner']} | {suite['producer']} | {suite['status']} | "
+                       f"{suite['case_count']} | {', '.join(suite['missing_shards']) or '—'} |")
+                self.assertGreater(report_lines.index(row), separator_index)
+                self.assertLess(report_lines.index(row), lane_index)
+            self.assertIn("intentionally not selected", suite_report)
+
+            fallback_out = root / "fallback-out"
+            ctr.build(shards, fallback_out, "Flutter-only PR", root / "missing-history",
+                      run_id="322", attempt="1", suite_artifacts=suite_artifacts,
+                      producer_status={"rust": "skipped"}, commit_override="abc", rust_enabled=False)
+            fallback = json.loads((fallback_out / "suite-collection.json").read_text(encoding="utf-8"))
+            fallback_suite = next(suite for suite in fallback["suites"] if suite["suite"] == "rust")
+            fallback_gate = next(gate for gate in fallback["gates"] if gate["gate"] == "rust-test")
+            self.assertEqual(fallback["selection_reasons"]["rust"], "Rust lane was not selected")
+            self.assertEqual(fallback_suite["selection_reason"], fallback_gate["selection_reason"])
 
             inventory = ctr.collect_inventory(out, collection=collection)
             report = ctr.public_report_from_inventory(inventory)
