@@ -24,6 +24,7 @@ WORKFLOW = "sitepulse-ci.yml"
 STALL_AFTER = timedelta(minutes=60)
 STEP_LIMITS = {"Install psql client": timedelta(minutes=12)}
 ACTION_RETRY_AFTER = timedelta(minutes=2)
+FORCE_CANCEL_AFTER = timedelta(minutes=3)
 MAX_ACTION_REQUESTS = 3
 SCAN_INTERVAL = timedelta(minutes=1)
 STATE_NAME = "ci_watchdog.json"
@@ -146,6 +147,27 @@ def _action(
     return f"{field}_requested"
 
 
+def _maybe_force_cancel(
+    run: Runner, path: str, record: dict[str, Any], unfinished: list[dict[str, Any]],
+    recovery_job_ids: list[Any], now: datetime, save: Callable[[], None], apply: bool,
+) -> str | None:
+    """Escalate a stalled run to force-cancel when a recovery job is still wedged.
+
+    The initial cancel already validated the PR head and run attempt; force-cancel
+    only unblocks a wedged runner whose recovery job has not completed, avoiding
+    killing healthy `always()` jobs (such as `test-report` or `verify`).
+    """
+    if not record.get("cancel_requests") or record.get("force_cancel_accepted") or record.get("rerun_requests"):
+        return None
+    unfinished_ids = {job.get("id") for job in unfinished}
+    if not any(jid in unfinished_ids for jid in recovery_job_ids):
+        return None
+    cancel_at = _timestamp(record.get("cancel_requested_at"))
+    if not cancel_at or now - cancel_at < FORCE_CANCEL_AFTER:
+        return None
+    return _action(run, f"{path}/force-cancel", record, "force_cancel", now, save, apply)
+
+
 def _inspect(
     run: Runner, workflow: dict[str, Any], pulls: list[dict[str, Any]], record: dict[str, Any],
     now: datetime, save: Callable[[], None], apply: bool,
@@ -159,19 +181,57 @@ def _inspect(
     jobs_path = f"{path}/attempts/1/jobs?per_page=100"
     result = {"run_id": run_id, "pr": pr["number"]}
     recovery_job_id = record.get("job_id")
+    recovery_job_ids = list(record.get("job_ids") or ([recovery_job_id] if recovery_job_id is not None else []))
     jobs = _list(run, jobs_path, "jobs")
     if workflow["status"] == "completed":
-        recovery_job = next((job for job in jobs if job["id"] == recovery_job_id), None)
-        if recovery_job and record.get("cancel_requests") and recovery_job.get("conclusion") in {"cancelled", "timed_out"}:
+        cancelled_jobs = [
+            job for job in jobs
+            if job["id"] in recovery_job_ids and job.get("conclusion") in {"cancelled", "timed_out"}
+        ]
+        if cancelled_jobs and (record.get("cancel_requests") or record.get("force_cancel_requests")):
             fresh_pr = _get(run, f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}")
             fresh_run = _get(run, path)
             if _current_pr(fresh_run, [fresh_pr]) is None or fresh_run.get("status") != "completed":
                 return {**result, "status": "reviewed_run_changed"}
-            status = _action(run, f"{base}/jobs/{recovery_job_id}/rerun", record, "rerun", now, save, apply)
-            return {**result, "job_id": recovery_job_id, "status": status}
+            if len(cancelled_jobs) == 1:
+                rerun_endpoint = f"{base}/jobs/{cancelled_jobs[0]['id']}/rerun"
+            else:
+                # `cancel_requested_at` is local UTC and `completed_at` is GitHub UTC; minor skew
+                # only makes the check more conservative (skipping rerun) or excuses a failure at cancel time.
+                # Every unfinished job was stalled at cancel time, so any other cancelled job is downstream.
+                cancel_at = _timestamp(record.get("cancel_requested_at"))
+                unrelated_failures = [
+                    job for job in jobs
+                    if job["id"] not in recovery_job_ids
+                    and job.get("conclusion") in {"failure", "timed_out"}
+                    and not (
+                        cancel_at is not None
+                        and (completed_at := _timestamp(job.get("completed_at"))) is not None
+                        and completed_at >= cancel_at
+                    )
+                ]
+                if unrelated_failures:
+                    return {
+                        **result,
+                        "job_id": cancelled_jobs[0]["id"],
+                        "job_ids": [j["id"] for j in cancelled_jobs],
+                        "status": "rerun_would_include_unrelated_failures",
+                    }
+                rerun_endpoint = f"{path}/rerun-failed-jobs"
+            status = _action(run, rerun_endpoint, record, "rerun", now, save, apply)
+            # `job_ids` lists all recovered jobs; `job_id` is kept for single-job callers.
+            return {
+                **result,
+                "job_id": cancelled_jobs[0]["id"],
+                "job_ids": [j["id"] for j in cancelled_jobs],
+                "status": status,
+            }
         return None
 
     unfinished = [job for job in jobs if job.get("status") != "completed"]
+    escalated = _maybe_force_cancel(run, path, record, unfinished, recovery_job_ids, now, save, apply)
+    if escalated:
+        return {**result, "status": escalated}
     stale = _stale_jobs(unfinished, record, now)
     if not stale:
         return {**result, "status": "watching_cancellation"} if record.get("cancel_requests") else None
@@ -182,23 +242,30 @@ def _inspect(
         "step_age_seconds": int((now - started).total_seconds()),
         "stale_after_seconds": int(STEP_LIMITS.get(step_name, STALL_AFTER).total_seconds()),
     })
-    if len(unfinished) != 1:
+    if record.get("cancel_accepted"):
+        if job["id"] not in recovery_job_ids:
+            return {**result, "status": "cancellation_already_tracked"}
+        return {**result, "status": "waiting_after_cancel"}
+    if len(stale) != len(unfinished):
         return {**result, "status": "stalled_with_other_unfinished_jobs"}
-    if record.get("cancel_requests") and recovery_job_id != job["id"]:
+    stale_job_ids = [item[0]["id"] for item in stale]
+    if record.get("cancel_requests") and job["id"] not in recovery_job_ids:
         return {**result, "status": "cancellation_already_tracked"}
 
-    # Cancellation affects the workflow. Revalidate its attempt, PR head and only unfinished job.
+    # Cancellation affects the workflow. Revalidate its attempt, PR head and stalled unfinished jobs.
     fresh_pr = _get(run, f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}")
     fresh_run = _get(run, path)
     if _current_pr(fresh_run, [fresh_pr]) is None or fresh_run.get("status") != "in_progress":
         return {**result, "status": "reviewed_run_changed"}
     fresh_jobs = [item for item in _list(run, jobs_path, "jobs") if item.get("status") != "completed"]
-    if len(fresh_jobs) != 1:
+    if len(fresh_jobs) != len(stale_job_ids):
         return {**result, "status": "reviewed_job_changed"}
-    fresh_step = _running_step(fresh_jobs[0])
-    if not fresh_step or _step_key(fresh_jobs[0], fresh_step) != key:
-        return {**result, "status": "reviewed_job_changed"}
-    record.update({"job_id": job["id"], "pr": pr["number"], "step": step_name})
+    stale_keys = {item[1] for item in stale}
+    for fresh_job in fresh_jobs:
+        fresh_step = _running_step(fresh_job)
+        if not fresh_step or _step_key(fresh_job, fresh_step) not in stale_keys:
+            return {**result, "status": "reviewed_job_changed"}
+    record.update({"job_id": job["id"], "job_ids": stale_job_ids, "pr": pr["number"], "step": step_name})
     status = _action(run, f"{path}/cancel", record, "cancel", now, save, apply)
     return {**result, "status": status}
 

@@ -34,14 +34,20 @@ class Actions:
         self.mutations: list[str] = []
         self.fresh_jobs: list[dict] | None = None
         self.fail_next_mutation = False
+        self.rerun_started = False
 
     def __call__(self, args: list[str]) -> str:
         endpoint = next(arg for arg in args if arg.startswith("repos/"))
         if "POST" in args:
-            self.mutations.append(endpoint.rsplit("/", 1)[1])
+            action = endpoint.rsplit("/", 1)[1]
+            if action in {"rerun", "rerun-failed-jobs"} and self.rerun_started:
+                raise watchdog.WatchdogError("run is already in_progress")
+            self.mutations.append(action)
             if self.fail_next_mutation:
                 self.fail_next_mutation = False
                 raise watchdog.WatchdogError("request timed out")
+            if action in {"rerun", "rerun-failed-jobs"}:
+                self.rerun_started = True
             return ""
         if "pulls?" in endpoint:
             return json.dumps(self.pr)
@@ -152,3 +158,202 @@ class CiWatchdogTests(unittest.TestCase):
         report = self.check(1, pr_numbers=set())
         self.assertEqual(report["rerun"], 1)
         self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+
+    def test_escalates_to_force_cancel_when_cancel_leaves_run_wedged(self) -> None:
+        self.mark_stale()
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.assertEqual(self.check(1)["actions"][0]["status"], "waiting_after_cancel")
+        self.assertEqual(self.check(3)["actions"][0]["status"], "force_cancel_requested")
+        self.assertEqual(self.api.mutations, ["cancel", "force-cancel"])
+
+    def test_cancels_and_reruns_when_all_unfinished_jobs_are_stalled(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.cancel_finished()
+        second.update(status="completed", conclusion="cancelled")
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
+
+    def test_force_cancel_respects_request_limit_after_failures(self) -> None:
+        self.mark_stale()
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        for minute in (3, 5, 7):
+            self.api.fail_next_mutation = True
+            self.assertFalse(self.check(minute)["ok"])
+        self.assertEqual(self.check(9)["actions"][0]["status"], "force_cancel_request_limit")
+
+    def test_multi_job_stall_with_healthy_job_does_not_cancel(self) -> None:
+        self.mark_stale()
+        self.api.jobs.append(
+            {
+                "id": JOB_ID + 1,
+                "name": "e2e (shard 6/8)",
+                "status": "in_progress",
+                "steps": [
+                    {
+                        "number": 7,
+                        "name": "Install psql client",
+                        "status": "in_progress",
+                        "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                    }
+                ],
+            }
+        )
+        self.api.jobs.append({"id": JOB_ID + 2, "name": "e2e (shard 7/8)", "status": "in_progress", "steps": []})
+        self.assertEqual(self.check(0)["actions"][0]["status"], "stalled_with_other_unfinished_jobs")
+        self.assertEqual(self.api.mutations, [])
+
+    def test_new_stalled_job_after_multi_job_cancel_is_not_recancelled(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        # Now a different job is the only stalled unfinished job before force-cancel window.
+        self.api.jobs = [
+            {
+                "id": JOB_ID + 2,
+                "name": "e2e (shard 7/8)",
+                "status": "in_progress",
+                "steps": [
+                    {
+                        "number": 7,
+                        "name": "Install psql client",
+                        "status": "in_progress",
+                        "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                    }
+                ],
+            }
+        ]
+        self.assertEqual(self.check(1)["actions"][0]["status"], "cancellation_already_tracked")
+
+    def test_multi_job_rerun_skips_when_unrelated_job_failed(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        failed_shard = {
+            "id": JOB_ID + 2,
+            "name": "e2e (shard 3/8)",
+            "status": "completed",
+            "conclusion": "failure",
+            "completed_at": (NOW - timedelta(minutes=1)).isoformat(),
+            "steps": [],
+        }
+        self.api.jobs.extend([second, failed_shard])
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.cancel_finished()
+        second.update(status="completed", conclusion="cancelled")
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_would_include_unrelated_failures")
+        self.assertEqual(self.api.mutations, ["cancel"])
+
+    def test_multi_job_rerun_allows_downstream_always_failure_after_cancel(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.cancel_finished()
+        second.update(status="completed", conclusion="cancelled")
+        self.api.jobs.append(
+            {
+                "id": JOB_ID + 2,
+                "name": "SitePulse CI / verify",
+                "status": "completed",
+                "conclusion": "failure",
+                "completed_at": (NOW + timedelta(minutes=1)).isoformat(),
+                "steps": [],
+            }
+        )
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
+
+    def test_does_not_force_cancel_when_recovery_job_already_completed(self) -> None:
+        self.mark_stale()
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.api.job.update(status="completed", conclusion="cancelled")
+        self.api.jobs.append({"id": JOB_ID + 1, "name": "test-report", "status": "in_progress", "steps": []})
+        report = self.check(3)
+        self.assertEqual(report["actions"][0]["status"], "watching_cancellation")
+        self.assertEqual(self.api.mutations, ["cancel"])
+
+    def test_partial_cancel_preserves_all_job_ids_for_rerun(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        # First shard obeys cancel while second shard stays wedged at minute 1.
+        self.api.job.update(status="completed", conclusion="cancelled")
+        self.assertEqual(self.check(1)["actions"][0]["status"], "waiting_after_cancel")
+        # Both shards are now cancelled; rerun-failed-jobs must cover both ids.
+        self.api.workflow.update(status="completed", conclusion="cancelled")
+        second.update(status="completed", conclusion="cancelled")
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(report["actions"][0]["job_ids"], [JOB_ID, JOB_ID + 1])
+        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
