@@ -1,6 +1,7 @@
 """Unit tests for T3 Code child session correlation, zero double-counting, and refunding."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
@@ -105,7 +106,7 @@ class TestT3Correlation(unittest.TestCase):
         # 2. Ingest underlying Claude session correlated with att-001
         self.ledger.record_usage_event(
             source_event_key="claude:sess-t3-child:msg-1",
-            recorded_at="2026-11-27T10:00:00Z",
+            recorded_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             provider="claude",
             harness="claude_code",
             model="claude-sonnet-5-5",
