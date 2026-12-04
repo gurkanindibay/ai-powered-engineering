@@ -429,58 +429,65 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
           const SizedBox(height: AppSpacing.md),
           _sectionTitle(context, 'Görünüm'),
           const SizedBox(height: AppSpacing.sm),
-          testId(
-            'btn_profile_toggle_theme',
-            SwitchListTile(
-              key: const Key('btn_profile_toggle_theme'),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.md,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                side: BorderSide(color: AppColors.border(context)),
-              ),
-              secondary: Icon(
-                widget.controller.isDarkMode
-                    ? Icons.dark_mode_rounded
-                    : Icons.light_mode_rounded,
-                color: AppColors.textSecondary(context),
-              ),
-              title: Text(
-                'Koyu tema',
-                style: TextStyle(
-                  color: AppColors.textPrimary(context),
-                  fontSize: 14,
-                ),
-              ),
-              subtitle: Text(
-                widget.controller.themeMode == ThemeMode.system
-                    ? 'Sistem ayarını izliyor'
-                    : 'Seçiminiz bu cihazda saklanır',
-                style: TextStyle(
-                  color: AppColors.textSecondary(context),
-                  fontSize: 12,
-                ),
-              ),
-              value: widget.controller.isDarkMode,
-              onChanged: (_) => setState(widget.controller.toggleTheme),
-            ),
-            label: widget.controller.isDarkMode ? 'theme:dark' : 'theme:light',
-          ),
-          if (widget.controller.themeMode != ThemeMode.system)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: testId(
-                'btn_profile_theme_follow_system',
-                TextButton(
-                  key: const Key('btn_profile_theme_follow_system'),
-                  onPressed: () => setState(
-                    () => widget.controller.setThemeMode(ThemeMode.system),
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: widget.controller.themeNotifier,
+            builder: (context, mode, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                testId(
+                  'btn_profile_toggle_theme',
+                  SwitchListTile(
+                    key: const Key('btn_profile_toggle_theme'),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      side: BorderSide(color: AppColors.border(context)),
+                    ),
+                    secondary: Icon(
+                      widget.controller.isDarkMode
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
+                      color: AppColors.textSecondary(context),
+                    ),
+                    title: Text(
+                      'Koyu tema',
+                      style: TextStyle(
+                        color: AppColors.textPrimary(context),
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      mode == ThemeMode.system
+                          ? 'Sistem ayarını izliyor'
+                          : 'Seçiminiz bu cihazda saklanır',
+                      style: TextStyle(
+                        color: AppColors.textSecondary(context),
+                        fontSize: 12,
+                      ),
+                    ),
+                    value: widget.controller.isDarkMode,
+                    onChanged: (_) => widget.controller.toggleTheme(),
                   ),
-                  child: const Text('Sistem temasını kullan'),
+                  label: widget.controller.isDarkMode ? 'theme:dark' : 'theme:light',
                 ),
-              ),
+                if (mode != ThemeMode.system)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: testId(
+                      'btn_profile_theme_follow_system',
+                      TextButton(
+                        key: const Key('btn_profile_theme_follow_system'),
+                        onPressed: () =>
+                            widget.controller.setThemeMode(ThemeMode.system),
+                        child: const Text('Sistem temasını kullan'),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
           if (kShowDevTools) ...[
             const SizedBox(height: AppSpacing.lg),
             _sectionTitle(context, 'Geliştirici araçları'),
