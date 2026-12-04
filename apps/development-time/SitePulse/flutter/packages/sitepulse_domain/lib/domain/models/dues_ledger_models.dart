@@ -1,0 +1,363 @@
+part of 'dues_models.dart';
+
+class DuesLiability {
+  final String id;
+  final String unitId;
+  final String period;
+  final Decimal principalAmount;
+  final Decimal delayPenalty;
+  final Decimal totalAmount;
+  final DateTime dueDate;
+  final int daysOverdue;
+  final DebtStatus status;
+  final DebtorType debtorType;
+  final ExpenseType expenseType;
+
+  const DuesLiability({
+    required this.id,
+    required this.unitId,
+    required this.period,
+    required this.principalAmount,
+    required this.delayPenalty,
+    required this.totalAmount,
+    required this.dueDate,
+    this.daysOverdue = 0,
+    required this.status,
+    this.debtorType = DebtorType.tenant,
+    this.expenseType = ExpenseType.operationalDues,
+  });
+
+  DuesLiability copyWith({
+    String? id,
+    String? unitId,
+    String? period,
+    Decimal? principalAmount,
+    Decimal? delayPenalty,
+    Decimal? totalAmount,
+    DateTime? dueDate,
+    int? daysOverdue,
+    DebtStatus? status,
+    DebtorType? debtorType,
+    ExpenseType? expenseType,
+  }) {
+    return DuesLiability(
+      id: id ?? this.id,
+      unitId: unitId ?? this.unitId,
+      period: period ?? this.period,
+      principalAmount: principalAmount ?? this.principalAmount,
+      delayPenalty: delayPenalty ?? this.delayPenalty,
+      totalAmount: totalAmount ?? this.totalAmount,
+      dueDate: dueDate ?? this.dueDate,
+      daysOverdue: daysOverdue ?? this.daysOverdue,
+      status: status ?? this.status,
+      debtorType: debtorType ?? this.debtorType,
+      expenseType: expenseType ?? this.expenseType,
+    );
+  }
+}
+
+class CapitalDuesSummary {
+  final String projectId;
+  final String projectTitle;
+  final Decimal outstandingBalance;
+
+  const CapitalDuesSummary({
+    required this.projectId,
+    required this.projectTitle,
+    required this.outstandingBalance,
+  });
+
+  factory CapitalDuesSummary.fromJson(Map<String, dynamic> json) =>
+      CapitalDuesSummary(
+        projectId: json['project_id'] as String? ?? '',
+        projectTitle: json['project_title'] as String? ?? '',
+        outstandingBalance: readDecimal(json, 'outstanding_balance'),
+      );
+}
+
+class ApartmentUnit {
+  final String id;
+  final String siteId;
+  final String siteName;
+  final String block;
+  final int unitNo;
+  final int floor;
+  final int landShare;
+  final String ownerName;
+  final String tenantName;
+  final String? virtualIban;
+  final Decimal? advancePayment;
+
+  static const empty = ApartmentUnit(
+    id: '',
+    siteId: '',
+    siteName: '',
+    block: '',
+    unitNo: 0,
+    floor: 0,
+    landShare: 0,
+    ownerName: '',
+    tenantName: '',
+  );
+
+  const ApartmentUnit({
+    required this.id,
+    this.siteId = '',
+    required this.siteName,
+    required this.block,
+    required this.unitNo,
+    required this.floor,
+    required this.landShare,
+    required this.ownerName,
+    required this.tenantName,
+    this.virtualIban,
+    this.advancePayment,
+  });
+
+  Decimal get advanceBalance => advancePayment ?? Decimal.zero;
+  bool get hasAdvancePayment => (advancePayment ?? Decimal.zero) > Decimal.zero;
+  String get displayLabel =>
+      block.isNotEmpty && unitNo > 0 ? '$block Blok D:$unitNo' : '';
+  String get unitNumber => unitNo > 0 ? unitNo.toString() : '';
+
+  ApartmentUnit copyWith({
+    String? id,
+    String? siteId,
+    String? siteName,
+    String? block,
+    int? unitNo,
+    int? floor,
+    int? landShare,
+    String? ownerName,
+    String? tenantName,
+    String? virtualIban,
+    Decimal? advancePayment,
+  }) {
+    return ApartmentUnit(
+      id: id ?? this.id,
+      siteId: siteId ?? this.siteId,
+      siteName: siteName ?? this.siteName,
+      block: block ?? this.block,
+      unitNo: unitNo ?? this.unitNo,
+      floor: floor ?? this.floor,
+      landShare: landShare ?? this.landShare,
+      ownerName: ownerName ?? this.ownerName,
+      tenantName: tenantName ?? this.tenantName,
+      virtualIban: virtualIban ?? this.virtualIban,
+      advancePayment: advancePayment ?? this.advancePayment,
+    );
+  }
+}
+
+class AccountTransactionItem {
+  final String id;
+  final String title;
+  final String subtitle;
+  final Decimal amount;
+  final String date;
+  final bool isCredit;
+
+  /// The receipt the backend issued for this payment; `id` is the bank's transaction id.
+  final String? receiptNumber;
+
+  const AccountTransactionItem({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.amount,
+    required this.date,
+    required this.isCredit,
+    this.receiptNumber,
+  });
+
+  /// True for the itemised KMK delay-penalty row (`<due id>-penalty`).
+  bool get isDelayPenalty => id.endsWith('-penalty');
+
+  String get amountStr {
+    if (isCredit || isDelayPenalty) {
+      return MoneyFormatter.formatCredit(amount);
+    }
+    return MoneyFormatter.format(amount.abs());
+  }
+
+  factory AccountTransactionItem.fromJson(Map<String, dynamic> json) {
+    return AccountTransactionItem(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? 'Aidat Hareketi',
+      subtitle: json['subtitle'] as String? ?? '',
+      amount: readDecimal(json, 'amount'),
+      date: json['date'] as String? ?? 'Bugün',
+      isCredit: json['is_credit'] as bool? ?? false,
+      receiptNumber: json['receipt_number'] as String?,
+    );
+  }
+}
+
+class ComplexCollectionSummary {
+  final Decimal totalExpected;
+  final Decimal totalCollected;
+  final Decimal totalOverdueWithInterest;
+  final Decimal totalAdvanceBalance;
+  final int paidUnitsCount;
+  final int overdueUnitsCount;
+  final int totalUnitsCount;
+
+  ComplexCollectionSummary({
+    Decimal? totalExpected,
+    Decimal? totalCollected,
+    Decimal? totalOverdueWithInterest,
+    Decimal? totalAdvanceBalance,
+    this.paidUnitsCount = 0,
+    this.overdueUnitsCount = 0,
+    this.totalUnitsCount = 0,
+  }) : totalExpected = totalExpected ?? Decimal.zero,
+       totalCollected = totalCollected ?? Decimal.zero,
+       totalOverdueWithInterest = totalOverdueWithInterest ?? Decimal.zero,
+       totalAdvanceBalance = totalAdvanceBalance ?? Decimal.zero;
+
+  factory ComplexCollectionSummary.zero({int totalUnitsCount = 0}) =>
+      ComplexCollectionSummary(
+        totalExpected: Decimal.zero,
+        totalCollected: Decimal.zero,
+        totalOverdueWithInterest: Decimal.zero,
+        totalAdvanceBalance: Decimal.zero,
+        paidUnitsCount: 0,
+        overdueUnitsCount: 0,
+        totalUnitsCount: totalUnitsCount,
+      );
+
+  int get collectionRatePercent {
+    if (totalExpected == Decimal.zero) return 0;
+    final ratio = (totalCollected * Decimal.fromInt(100) / totalExpected);
+    return ratio.round().toInt();
+  }
+
+  int get collectionPercentage => collectionRatePercent;
+  Decimal get totalOverdueAmount => totalOverdueWithInterest;
+
+  ComplexCollectionSummary copyWith({
+    Decimal? totalExpected,
+    Decimal? totalCollected,
+    Decimal? totalOverdueWithInterest,
+    Decimal? totalAdvanceBalance,
+    int? paidUnitsCount,
+    int? overdueUnitsCount,
+    int? totalUnitsCount,
+  }) {
+    return ComplexCollectionSummary(
+      totalExpected: totalExpected ?? this.totalExpected,
+      totalCollected: totalCollected ?? this.totalCollected,
+      totalOverdueWithInterest:
+          totalOverdueWithInterest ?? this.totalOverdueWithInterest,
+      totalAdvanceBalance: totalAdvanceBalance ?? this.totalAdvanceBalance,
+      paidUnitsCount: paidUnitsCount ?? this.paidUnitsCount,
+      overdueUnitsCount: overdueUnitsCount ?? this.overdueUnitsCount,
+      totalUnitsCount: totalUnitsCount ?? this.totalUnitsCount,
+    );
+  }
+}
+
+class FlatPaymentStatus {
+  final String id;
+  final String block;
+  final int unitNo;
+  final String residentName;
+  final Decimal amountDue;
+  final Decimal advanceBalance;
+  final int daysOverdue;
+  final bool isPaid;
+  final String? paidDateStr;
+  final String? houseType;
+  final List<String> registeredPayerNames;
+
+  FlatPaymentStatus({
+    required this.id,
+    required this.block,
+    required this.unitNo,
+    required this.residentName,
+    required this.amountDue,
+    Decimal? advanceBalance,
+    required this.daysOverdue,
+    required this.isPaid,
+    this.paidDateStr,
+    this.houseType,
+    this.registeredPayerNames = const [],
+  }) : advanceBalance = advanceBalance ?? Decimal.zero;
+
+  bool get hasAdvanceBalance => advanceBalance > Decimal.zero;
+
+  String get shortLabel {
+    final match = RegExp(r'[a-zA-Z0-9]').firstMatch(block);
+    final letter = match != null
+        ? block.substring(match.start, match.end).toUpperCase()
+        : (block.isNotEmpty ? block[0].toUpperCase() : 'A');
+    return '$letter$unitNo';
+  }
+
+  String get flatDesc =>
+      block.contains('Blok') ? '$block D:$unitNo' : '$block Blok D:$unitNo';
+
+  FlatPaymentStatus copyWith({
+    String? id,
+    String? block,
+    int? unitNo,
+    String? residentName,
+    Decimal? amountDue,
+    Decimal? advanceBalance,
+    int? daysOverdue,
+    bool? isPaid,
+    String? paidDateStr,
+    String? houseType,
+    List<String>? registeredPayerNames,
+  }) {
+    return FlatPaymentStatus(
+      id: id ?? this.id,
+      block: block ?? this.block,
+      unitNo: unitNo ?? this.unitNo,
+      residentName: residentName ?? this.residentName,
+      amountDue: amountDue ?? this.amountDue,
+      advanceBalance: advanceBalance ?? this.advanceBalance,
+      daysOverdue: daysOverdue ?? this.daysOverdue,
+      isPaid: isPaid ?? this.isPaid,
+      paidDateStr: paidDateStr ?? this.paidDateStr,
+      houseType: houseType ?? this.houseType,
+      registeredPayerNames: registeredPayerNames ?? this.registeredPayerNames,
+    );
+  }
+}
+
+class HouseTypeTariff {
+  final String id;
+  final String siteId;
+  final String typeName;
+  final Decimal duesAmount;
+  final String? description;
+
+  HouseTypeTariff({
+    required this.id,
+    required this.siteId,
+    required this.typeName,
+    required this.duesAmount,
+    this.description,
+  });
+
+  factory HouseTypeTariff.fromJson(Map<String, dynamic> json) {
+    return HouseTypeTariff(
+      id: json['id']?.toString() ?? '',
+      siteId: json['site_id']?.toString() ?? '',
+      typeName: json['type_name']?.toString() ?? '',
+      duesAmount: readDecimal(json, 'dues_amount'),
+      description: json['description'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'site_id': siteId,
+      'type_name': typeName,
+      'dues_amount': duesAmount.toString(),
+      'description': description,
+    };
+  }
+}
