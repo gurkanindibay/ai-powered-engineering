@@ -1,10 +1,18 @@
 use super::*;
 
+const MAX_BANK_WEBHOOK_BODY_SIZE: usize = 64 * 1024;
+
 pub async fn handle_bank_incoming_webhook(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     body: axum::body::Bytes,
 ) -> Result<(StatusCode, Json<BankIncomingWebhookResponse>), (StatusCode, String)> {
+    if body.len() > MAX_BANK_WEBHOOK_BODY_SIZE {
+        return Err((
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Webhook payload exceeds the 64 KiB limit".to_string(),
+        ));
+    }
     let signature = headers
         .get(BANK_WEBHOOK_SIGNATURE_HEADER)
         .and_then(|v| v.to_str().ok());

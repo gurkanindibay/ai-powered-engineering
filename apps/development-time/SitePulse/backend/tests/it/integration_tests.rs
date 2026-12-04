@@ -4736,6 +4736,25 @@ async fn when_webhook_is_unsigned_or_forged_then_it_is_rejected() {
     assert!(state.inner.read().await.reconciliation_queue.is_empty());
 }
 
+// covers: SC-07-03-05
+#[tokio::test]
+async fn when_webhook_body_exceeds_limit_then_it_is_rejected_before_deserialization() {
+    let state = AppState::new();
+    let oversized_body = vec![b' '; 64 * 1024 + 1];
+
+    let result = sitepulse_backend::handlers::handle_bank_incoming_webhook(
+        axum::extract::State(state),
+        axum::http::HeaderMap::new(),
+        axum::body::Bytes::from(oversized_body),
+    )
+    .await;
+
+    assert_eq!(
+        result.unwrap_err().0,
+        axum::http::StatusCode::PAYLOAD_TOO_LARGE
+    );
+}
+
 #[tokio::test]
 async fn when_webhook_currency_is_not_try_then_it_is_rejected() {
     let state = AppState::new();

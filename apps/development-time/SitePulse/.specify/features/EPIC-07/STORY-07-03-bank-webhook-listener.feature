@@ -30,3 +30,9 @@ Feature: Real-time bank webhook and payment notification listener
     Given a transfer is held UNMATCHED for several open debtors
     When the bank webhook sends the same transaction id again
     Then the delivery is reported as a duplicate and the queue still holds one item
+
+  @SC-07-03-05 @layer:backend @linked @edge
+  Scenario: An oversized bank webhook is rejected before deserialization
+    Given a bank webhook request body larger than 64 KiB
+    When the webhook handler receives the request
+    Then it responds with payload too large before verifying or deserializing the body
