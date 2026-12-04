@@ -1524,23 +1524,7 @@ impl SiteAdminService {
                 email,
             )
             .await
-            .map_err(|error| match error {
-                crate::db::SaveUnitMemberError::UnitNotFound(_) => {
-                    SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string())
-                }
-                crate::db::SaveUnitMemberError::NoCurrentOccupant => {
-                    // A vacant unit has no household to join (EPIC-08 invariant 6).
-                    SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string())
-                }
-                crate::db::SaveUnitMemberError::Repo(crate::db::RepositoryError::InvalidInput(
-                    message,
-                )) => SiteAdminError::Invalid(message),
-                crate::db::SaveUnitMemberError::Repo(_)
-                | crate::db::SaveUnitMemberError::Person(_)
-                | crate::db::SaveUnitMemberError::PersonResolve(_) => {
-                    SiteAdminError::Unavailable("Household storage unavailable".to_string())
-                }
-            })?,
+            .map_err(map_save_unit_member_error)?,
             None => 0,
         };
 
@@ -2472,9 +2456,65 @@ async fn prefill_person_refs(
     Ok(())
 }
 
+fn map_save_unit_member_error(error: crate::db::SaveUnitMemberError) -> SiteAdminError {
+    match error {
+        crate::db::SaveUnitMemberError::UnitNotFound(_) => {
+            SiteAdminError::NotFound(UNIT_NOT_FOUND.to_string())
+        }
+        crate::db::SaveUnitMemberError::NoCurrentOccupant => {
+            // A vacant unit has no household to join (EPIC-08 invariant 6).
+            SiteAdminError::Invalid(NO_HOUSEHOLD_TO_JOIN.to_string())
+        }
+        crate::db::SaveUnitMemberError::Repo(crate::db::RepositoryError::InvalidInput(message)) => {
+            SiteAdminError::Invalid(message)
+        }
+        crate::db::SaveUnitMemberError::PersonResolve(
+            crate::db::person_repository::ResolvePersonError::IdentityTaken(_),
+        ) => SiteAdminError::Conflict("This person is already recorded in the site.".to_string()),
+        crate::db::SaveUnitMemberError::PersonResolve(
+            crate::db::person_repository::ResolvePersonError::PossibleDuplicate(_),
+        ) => SiteAdminError::Conflict("A similar person already exists in the site.".to_string()),
+        crate::db::SaveUnitMemberError::Repo(_)
+        | crate::db::SaveUnitMemberError::Person(_)
+        | crate::db::SaveUnitMemberError::PersonResolve(
+            crate::db::person_repository::ResolvePersonError::Database(_),
+        ) => SiteAdminError::Unavailable("Household storage unavailable".to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unit_member_person_resolution_conflicts_are_not_storage_errors() {
+        use crate::db::person_repository::ResolvePersonError;
+
+        let identity_taken = map_save_unit_member_error(
+            crate::db::SaveUnitMemberError::PersonResolve(ResolvePersonError::IdentityTaken(42)),
+        );
+        assert_eq!(
+            identity_taken,
+            SiteAdminError::Conflict("This person is already recorded in the site.".to_string())
+        );
+
+        let possible_duplicate =
+            map_save_unit_member_error(crate::db::SaveUnitMemberError::PersonResolve(
+                ResolvePersonError::PossibleDuplicate(Vec::new()),
+            ));
+        assert_eq!(
+            possible_duplicate,
+            SiteAdminError::Conflict("A similar person already exists in the site.".to_string())
+        );
+
+        let storage_failure = map_save_unit_member_error(crate::db::SaveUnitMemberError::Repo(
+            crate::db::RepositoryError::RlsConfig("test".to_string()),
+        ));
+        assert_eq!(
+            storage_failure,
+            SiteAdminError::Unavailable("Household storage unavailable".to_string())
+        );
+    }
 
     #[tokio::test]
     async fn when_registering_home_owner_then_does_not_create_due_liability() {
