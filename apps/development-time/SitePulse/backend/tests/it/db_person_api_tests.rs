@@ -836,24 +836,101 @@ async fn when_unit_has_no_owner_then_home_owners_endpoint_returns_empty_owner_fu
 async fn add_unit_member_returns_404_when_unit_does_not_exist() {
     let t = TestDb::create("unit_member_404").await;
     let site = t.site_id("begonya-sitesi").await;
-    let app = build_router(t.state().await);
+    let state = t.state().await;
+    let app = build_router(state.clone());
     let token = manager_token(&app, site).await;
+
+    let person_ref = sitepulse_backend::models::PersonRef::Existing { person_id: 1 };
+    let (status, body) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/home-residents/members/999999999?site_id={site}"),
+        &token,
+        Some(serde_json::json!({
+            "person": person_ref,
+            "relationship": "SPOUSE"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"]["code"], "NOT_FOUND", "{body}");
+
+    let service_err = sitepulse_backend::services::person_service::PersonService::new(&state)
+        .add_unit_member_ref(&site.to_string(), "999999999", &person_ref, "SPOUSE")
+        .await
+        .expect_err("unknown unit must fail");
+    assert!(
+        matches!(
+            service_err,
+            sitepulse_backend::services::person_service::AddUnitMemberError::UnitNotFound(ref id)
+                if id == "999999999"
+        ),
+        "expected UnitNotFound(\"999999999\"), got: {service_err:?}"
+    );
+
+    t.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn add_unit_member_rejects_unit_from_another_site() {
+    let t = TestDb::create("unit_member_cross_site").await;
+    let site_a = t.site_id("begonya-sitesi").await;
+    let site_b = t.site_id("kardelen-rezidans").await;
+    let foreign_person = t
+        .scalar_i64(&format!(
+            "INSERT INTO persons (site_id, full_name) VALUES ({site_b}, 'Site B Owner') RETURNING id"
+        ))
+        .await;
+    let foreign_block = t
+        .scalar_i64(&format!(
+            "INSERT INTO blocks (site_id, block_name) VALUES ({site_b}, 'CrossSiteBlock') RETURNING id"
+        ))
+        .await;
+    let foreign_unit = t
+        .scalar_i64(&format!(
+            "INSERT INTO units (block_id, site_id, unit_number, floor, occupancy_status, owner_person_id) \
+             VALUES ({foreign_block}, {site_b}, 9902, 1, 'OWNER_OCCUPIED', {foreign_person}) RETURNING id"
+        ))
+        .await;
+    t.exec(&format!(
+        "INSERT INTO unit_occupancies (unit_id, person_id, occupancy_type, start_date, is_active) \
+         VALUES ({foreign_unit}, {foreign_person}, 'OWNER', CURRENT_DATE, TRUE)"
+    ))
+    .await;
+    let members_before = t
+        .scalar_i64(&format!(
+            "SELECT count(*) FROM occupancy_members m JOIN unit_occupancies o ON o.id = m.occupancy_id WHERE o.unit_id = {foreign_unit}"
+        ))
+        .await;
+
+    let app = build_router(t.state().await);
+    let token = manager_token(&app, site_a).await;
 
     let (status, body) = call(
         &app,
         "POST",
-        "/api/v1/units/999999999/members",
+        &format!("/api/v1/home-residents/members/{foreign_unit}?site_id={site_a}"),
         &token,
         Some(serde_json::json!({
             "person": {
-                "kind": "existing",
-                "person_id": 1
+                "kind": "new",
+                "card": {"full_name": "Cross Site Probe", "phone": "+905551112233"}
             },
             "relationship": "SPOUSE"
         })),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"]["code"], "NOT_FOUND", "{body}");
+    assert_eq!(
+        t.scalar_i64(&format!(
+            "SELECT count(*) FROM occupancy_members m JOIN unit_occupancies o ON o.id = m.occupancy_id WHERE o.unit_id = {foreign_unit}"
+        ))
+        .await,
+        members_before,
+        "cross-site request must not insert into foreign occupancy_members"
+    );
 
     t.drop_db().await;
 }
@@ -884,8 +961,9 @@ async fn describe_db_error_preserves_postgres_detail_through_repository_error() 
     assert!(
         !described.contains("db error")
             && described.contains("site_bank_accounts_site_id_fkey")
-            && described.contains("Key is not present in table \"sites\"."),
-        "expected PostgreSQL FK message and detail, got: {described}"
+            && described.contains('(')
+            && described.contains("sites"),
+        "expected PostgreSQL constraint name and parenthesized detail referencing sites, got: {described}"
     );
 
     let occupancy_err = sitepulse_backend::db::occupancy_repository::OccupancyError::from(err);

@@ -252,6 +252,7 @@ impl PersonService {
 
     pub async fn add_unit_member_ref(
         &self,
+        site_id: &str,
         unit_id: &str,
         person: &PersonRef,
         relationship_code: &str,
@@ -261,9 +262,10 @@ impl PersonService {
             .pool
             .as_ref()
             .ok_or(AddUnitMemberError::DatabaseRequired)?;
-        let saved = crate::db::save_unit_member_ref(pool, unit_id, person, relationship_code)
-            .await
-            .map_err(map_save_unit_member_error)?;
+        let saved =
+            crate::db::save_unit_member_ref(pool, site_id, unit_id, person, relationship_code)
+                .await
+                .map_err(map_save_unit_member_error)?;
         Ok(crate::models::UnitMemberDto {
             resident_id: saved.member_id.to_string(),
             full_name: saved.full_name,
