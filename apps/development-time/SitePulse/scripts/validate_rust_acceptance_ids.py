@@ -23,17 +23,21 @@ def compiled_test_names(document: dict[str, Any]) -> tuple[dict[str, set[str]], 
 
     runnable: dict[str, set[str]] = {}
     ignored: dict[str, set[str]] = {}
+    library_suites = 0
     for suite_name, suite in suites.items():
         if not isinstance(suite, dict) or not isinstance(suite.get("testcases"), dict):
             raise ValueError(f"test suite '{suite_name}' has no testcases object")
         if suite.get("kind") != "lib":
             continue
+        library_suites += 1
         target_id = f"{suite.get('package-id', suite_name)}::{suite.get('binary-id', suite_name)}"
         for name, metadata in suite["testcases"].items():
             if not isinstance(metadata, dict) or metadata.get("kind") != "test":
                 continue
             inventory = ignored if metadata.get("ignored") is True else runnable
             inventory.setdefault(name, set()).add(target_id)
+    if library_suites == 0:
+        raise ValueError("test list contains no library suites in the 'rust-suites' object")
     return runnable, ignored
 
 
@@ -45,7 +49,7 @@ def validate_acceptance_ids(
     if not isinstance(tasks, list):
         raise ValueError("task DAG is missing the 'tasks' array")
 
-    rows: list[dict[str, str]] = []
+    rows: list[dict[str, Any]] = []
     for task in tasks:
         if not isinstance(task, dict):
             continue
@@ -119,7 +123,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         for failure in report["failures"]:
-            print(f"[FAIL] {failure['task']} {failure['id']}: {failure['status']} in compiled Rust library tests")
+            targets = f" ({', '.join(failure['targets'])})" if failure["status"] == "ambiguous" else ""
+            print(
+                f"[FAIL] {failure['task']} {failure['id']}: {failure['status']} "
+                f"in compiled Rust library tests{targets}"
+            )
         if report["passed"]:
             print(f"[PASS] {report['checked']} Rust library acceptance ID(s) matched compiled tests.")
         else:
