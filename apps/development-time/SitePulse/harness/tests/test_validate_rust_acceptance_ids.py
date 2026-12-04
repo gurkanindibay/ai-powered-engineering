@@ -130,6 +130,25 @@ class RustAcceptanceIdValidation(unittest.TestCase):
         self.assertEqual(exit_code, 1)
         self.assertIn("ignored in compiled Rust library tests (package-backend::backend)", stdout.getvalue())
 
+    def test_text_mode_missing_test_has_no_target_suffix(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            test_list = Path(temp_dir) / "tests.json"
+            dag = Path(temp_dir) / "dag.json"
+            test_list.write_text(json.dumps({"rust-suites": {"backend": {
+                "kind": "lib", "binary-id": "backend", "testcases": {},
+            }}}), encoding="utf-8")
+            dag.write_text(json.dumps({"tasks": [{"id": "task-01", "acceptance_tests": [
+                "rust:lib::domain::tests::missing",
+            ]}]}), encoding="utf-8")
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                from scripts.validate_rust_acceptance_ids import main
+                exit_code = main(["--test-list", str(test_list), "--dag", str(dag)])
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn("missing in compiled Rust library tests", stdout.getvalue())
+        self.assertNotIn(" (", stdout.getvalue().splitlines()[0])
+
     def test_bin_only_inventory_cli_exits_as_input_error(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             test_list = Path(temp_dir) / "tests.json"
