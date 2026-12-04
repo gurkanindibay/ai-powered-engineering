@@ -10,7 +10,7 @@ runs:
           echo "psql already installed: $(psql --version)"
           exit 0
         fi
-        # The ubuntu-24.04 runner ships PostgreSQL 16 binaries here, so adding this path avoids apt-get.
+        # The ubuntu-24.04 runner currently ships PostgreSQL 16 binaries here, so adding this path avoids apt-get.
         for pg_bin in /usr/lib/postgresql/*/bin; do
           if [ -x "$pg_bin/psql" ]; then
             echo "$pg_bin" >> "$GITHUB_PATH"
