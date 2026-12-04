@@ -29,7 +29,8 @@ class TaskEvidenceReportTests(unittest.TestCase):
         }), encoding="utf-8")
         rtm = root / "traceability-matrix.md"
         rtm.write_text(
-            "| **REQ-001** | A requirement | `SPEC-001` | `ARCH-001` | `task-01` | `src/a.rs` | `rust:lib::test_safe` | criterion | **VERIFIED** |\n",
+            "| **REQ-001** | A requirement | `SPEC-001` | `ARCH-001` | `task-01` | `src/a.rs` | `rust:lib::test_safe` | criterion | **VERIFIED** |\n"
+            "| **REQ-002** | Another requirement | `SPEC-002` | `ARCH-002` | `task-02` | `src/b.rs` | test | criterion | **VERIFIED** |\n",
             encoding="utf-8")
         return artifact, rtm
 
@@ -39,11 +40,15 @@ class TaskEvidenceReportTests(unittest.TestCase):
             page = report.render_page(artifact, rtm, "a" * 40, "123456", "failure")
 
         self.assertIn("task evidence", page)
-        self.assertIn("Completed<b>1</b>", page)
+        self.assertIn("DAG completed<b>1</b>", page)
         self.assertIn("Blocked<b>1</b>", page)
         self.assertIn("REQ-001", page)
         self.assertIn("VERIFIED", page)
+        self.assertIn("NOT RE-PROVEN", page)
+        self.assertIn("Current passing evidence<b>1</b>", page)
+        self.assertIn("Missing current evidence<b>1</b>", page)
         self.assertIn("Passed</td><td>Current SHA", page)
+        self.assertIn("/commit/" + "a" * 40, page)
         self.assertIn("Blocked task", page)
         self.assertIn("&lt;Task one&gt;", page)
         self.assertIn("&lt;schema gate&gt;", page)
@@ -67,6 +72,20 @@ class TaskEvidenceReportTests(unittest.TestCase):
 
         self.assertIn("Stale SHA", page)
         self.assertNotIn("Passed</td><td>Current SHA", page)
+        self.assertIn("NOT RE-PROVEN", page)
+
+    def test_failed_current_evidence_does_not_reprove_declared_requirement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            artifact, rtm = self._artifact(Path(temporary))
+            (artifact / ".specify" / "evidence" / "task-01.json").write_text(json.dumps({
+                "task_id": "task-01", "passed": False, "commit": "a" * 40, "dirty": False,
+                "gates": [{"name": "failed gate", "passed": False}], "acceptance_tests": [],
+            }), encoding="utf-8")
+            page = report.render_page(artifact, rtm, "a" * 40, "123456", "success")
+
+        self.assertIn("Failed</td><td>Current SHA", page)
+        self.assertIn("NOT RE-PROVEN", page)
+        self.assertIn("Current passing evidence<b>0</b>", page)
 
 
 if __name__ == "__main__":

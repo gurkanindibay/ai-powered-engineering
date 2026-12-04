@@ -215,6 +215,7 @@ class PagesSiteTests(unittest.TestCase):
             site = root / "site"
             newer = self._report(root)
             pages.build(site, newer, "200", "2", 20, "b" * 40, "3000")
+            newest_evidence_page = (site / "task-evidence.html").read_bytes()
             # Put the older run's report in a sibling location because report fixtures are isolated.
             old_root = root / "old"
             old_root.mkdir()
@@ -225,6 +226,7 @@ class PagesSiteTests(unittest.TestCase):
             marker = json.loads((site / "sitepulse-pages.json").read_text(encoding="utf-8"))
             self.assertEqual(marker["run_id"], "200")
             self.assertIn("200", (site / "latest.html").read_text(encoding="utf-8"))
+            self.assertEqual((site / "task-evidence.html").read_bytes(), newest_evidence_page)
             self.assertIn('<a href="harness/">Engineering harness status</a>',
                           (site / "index.html").read_text(encoding="utf-8"))
             self.assertTrue((site / "reports/100-1/index.html").is_file())

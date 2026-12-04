@@ -40,11 +40,16 @@ class RecordEvidenceJobTools(unittest.TestCase):
     def test_pages_consumes_the_hidden_task_artifact_even_when_recording_fails(self):
         evidence_job = _job("record-evidence")
         pages_job = _job("build-pages")
+        deploy_job = _job("deploy-pages")
         self.assertIn("include-hidden-files: true", evidence_job)
         self.assertRegex(pages_job, r"(?m)^    needs: .*record-evidence")
         self.assertIn("always()", pages_job)
+        self.assertIn("!cancelled()", pages_job)
+        self.assertNotRegex(pages_job, r"needs\[['\"]record-evidence['\"]\]\.result\s*==\s*['\"]success")
         self.assertIn("name: sitepulse-evidence", pages_job)
         self.assertIn("--task-evidence-dir", pages_job)
+        self.assertIn("always()", deploy_job)
+        self.assertIn("!cancelled()", deploy_job)
 
 
 class ScenarioAcceptanceTestsAreRecordableInCi(unittest.TestCase):
