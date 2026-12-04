@@ -72,6 +72,58 @@ class GateGroupTests(unittest.TestCase):
             "auth",
             matched("backend/crates/sitepulse-domain/src/domain/ids.rs"),
         )
+        self.assertIn(
+            "finance",
+            matched("backend/crates/sitepulse-domain/src/domain/accrual_schedule.rs"),
+        )
+        self.assertIn(
+            "residents",
+            matched("backend/crates/sitepulse-domain/src/domain/unit_state.rs"),
+        )
+        self.assertIn(
+            "auth",
+            matched("backend/crates/sitepulse-domain/src/domain/fingerprint.rs"),
+        )
+
+    def test_every_domain_module_has_a_targeted_area_or_core_only_mapping(self):
+        domain_mod = PROJECT_ROOT / "backend" / "crates" / "sitepulse-domain" / "src" / "domain" / "mod.rs"
+        modules = re.findall(
+            r"^pub mod ([a-z_]+);",
+            domain_mod.read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
+        self.assertTrue(modules)
+        for module in modules:
+            path = f"backend/crates/sitepulse-domain/src/domain/{module}.rs"
+            matches = {
+                name for name, area in run_tests.AREAS.items()
+                if any(re.search(pattern, path) for pattern in area.path_patterns)
+            }
+            if module in run_tests.CORE_ONLY_DOMAIN_MODULES:
+                self.assertEqual(matches, {"core"}, module)
+            else:
+                self.assertTrue(matches - {"core"}, f"{module} has no targeted functional area")
+
+    def test_area_library_tests_run_across_workspace_crates(self):
+        captured = []
+        plan = run_tests.build_area_execution_plan(["finance"])
+
+        def capture_command(name, spec, root):
+            if name.startswith("rust-area-unit"):
+                captured.append(spec.argv)
+            return run_tests.GateResult(name, True)
+
+        with mock.patch.object(run_tests, "run_gate", return_value=run_tests.GateResult("gate", True)), \
+                mock.patch.object(run_tests, "run_command", side_effect=capture_command), \
+                mock.patch.object(run_tests, "announce"), \
+                mock.patch.object(run_tests, "record"):
+            run_tests.execute_area_plan(plan, PROJECT_ROOT)
+
+        self.assertEqual(len(captured), 1)
+        self.assertIn("--workspace", captured[0])
+        self.assertEqual(captured[0][1:3], ["nextest", "run"])
+        self.assertIn("-E", captured[0])
+        self.assertIn("test(/accrual_schedule::/)", captured[0][-1])
 
     def test_report_gate_manifest_tracks_ci_group_partition(self):
         expected = dict(run_tests.GATE_GROUPS)

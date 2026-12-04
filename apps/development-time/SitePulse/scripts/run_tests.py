@@ -147,6 +147,11 @@ class AreaSpec:
     path_patterns: List[str] = field(default_factory=list)
 
 
+# Generic domain helpers intentionally run through the core area. Keep this list
+# explicit so a newly declared domain module cannot silently fall back to core.
+CORE_ONLY_DOMAIN_MODULES = {"clock", "ids", "text"}
+
+
 AREAS: Dict[str, AreaSpec] = {
     "finance": AreaSpec(
         name="finance",
@@ -161,13 +166,22 @@ AREAS: Dict[str, AreaSpec] = {
             "payments_phase2_tests",
         ],
         rust_lib_tests=[
+            "accrual_schedule::",
             "apportionment::",
+            "billing_period::",
             "collection_metrics::",
             "double_entry::",
+            "dunning::",
+            "finance_error::",
             "installments::",
-            "payer_match::",
             "heat_share::",
             "iban::",
+            "joint_liability::",
+            "limitation::",
+            "occupancy_proration::",
+            "payer_match::",
+            "sale_clearance::",
+            "tax_id::",
             "dues_calculation_service::",
             "dues_ledger::",
             "virtual_iban_service::",
@@ -191,7 +205,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_finance"],
         path_patterns=[
-            r"backend/crates/sitepulse-domain/src/domain/(?:apportionment|collection_metrics|double_entry|heat_share|iban|installments|payer_match|virtual_iban)\.rs",
+            r"backend/crates/sitepulse-domain/src/domain/(?:accrual_schedule|apportionment|billing_period|collection_metrics|double_entry|dunning|finance_error|heat_share|iban|installments|joint_liability|limitation|occupancy_proration|payer_match|sale_clearance|tax_id|virtual_iban)\.rs",
             r"backend/src/services/.*(?:aidat|payment|reconciliation|bank|capital|plan|budget|tariff|dispute|virtual_iban|receipt|autopay|collections|dunning|heat_share|operating_budget|accounting)",
             r"backend/src/db/finance_.*",
             r"backend/tests/.*(?:financial|payment|capital)",
@@ -213,6 +227,8 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         rust_lib_tests=[
             "auth::",
+            "email::",
+            "fingerprint::",
         ],
         flutter_tags=["auth"],
         flutter_files=[
@@ -221,6 +237,7 @@ AREAS: Dict[str, AreaSpec] = {
         e2e_markers=["area_auth"],
         path_patterns=[
             r"backend/src/auth\.rs",
+            r"backend/crates/sitepulse-domain/src/domain/(?:email|fingerprint)\.rs",
             r"backend/src/services/.*(?:auth|tenant|role|saas)",
             r"backend/tests/.*(?:security|auth)",
             r"flutter/lib/ui/(?:auth|saas)/",
@@ -243,10 +260,17 @@ AREAS: Dict[str, AreaSpec] = {
             "person_record_service::",
             "person_import_service::",
             "person_directory_service::",
-            "joint_liability::",
             "assembly_vote::",
             "dunning::",
+            "email::",
+            "household_relationship::",
+            "joint_liability::",
             "kvkk::",
+            "occupancy_proration::",
+            "person_matching::",
+            "phone::",
+            "tax_id::",
+            "unit_state::",
         ],
         flutter_tags=["residents"],
         flutter_files=[
@@ -257,6 +281,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_residents"],
         path_patterns=[
+            r"backend/crates/sitepulse-domain/src/domain/(?:assembly_vote|dunning|email|household_relationship|joint_liability|kvkk|occupancy_proration|person_matching|phone|tax_id|unit_state)\.rs",
             r"backend/src/services/.*(?:site_admin|registration|invitation|occupancy|lease)",
             r"backend/tests/shared_rules_tests\.rs",
             r"flutter/lib/ui/(?:residents|home_owner_directory|invitation)/",
@@ -329,8 +354,10 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         rust_lib_tests=[
             "error::",
+            "clock::",
             "email::",
             "fingerprint::",
+            "ids::",
             "tax_id::",
             "text::",
         ],
@@ -343,6 +370,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_core"],
         path_patterns=[
+            r"backend/crates/sitepulse-domain/src/domain/(?:clock|ids|text)\.rs",
             r"backend/src/errors\.rs",
             r"backend/src/handlers/",
             r"backend/src/main\.rs",
@@ -575,8 +603,12 @@ def execute_area_plan(plan: Dict[str, object], root: Path, is_json: bool = False
         record(report, gate_name, res, is_json)
 
     if rust_lib:
-        filter_pattern = "|".join(rust_lib)
-        cmd = ["cargo", "test", "--locked", "--lib", "--", filter_pattern]
+        module_names = sorted({module.removesuffix("::") for module in rust_lib})
+        filter_expression = " | ".join(f"test(/{re.escape(module)}::/)" for module in module_names)
+        cmd = [
+            "cargo", "nextest", "run", "--workspace", "--locked", "--profile", "ci", "--lib",
+            "-E", filter_expression,
+        ]
         gate_name = f"rust-area-unit [{', '.join(rust_lib[:3])}{'...' if len(rust_lib) > 3 else ''}]"
 
         announce(gate_name, is_json)
