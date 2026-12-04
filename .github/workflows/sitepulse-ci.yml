@@ -235,6 +235,13 @@ jobs:
         env:
           SITEPULSE_GATE_ARTIFACT_DIR: ${{ runner.temp }}/sitepulse-suite-rust/gates
         run: python3 scripts/run_tests.py --group rust
+      - name: Validate task DAG Rust library acceptance IDs
+        working-directory: apps/development-time/SitePulse/backend
+        run: |
+          cargo nextest list --locked --profile ci --features e2e --lib --message-format json \
+            > "${RUNNER_TEMP}/rust-lib-test-list.json"
+          python3 ../scripts/validate_rust_acceptance_ids.py \
+            --test-list "${RUNNER_TEMP}/rust-lib-test-list.json" --json
       - name: Upload Rust nextest reports
         if: always()
         continue-on-error: true

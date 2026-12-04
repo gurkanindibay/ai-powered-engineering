@@ -685,6 +685,12 @@ Execution needs a digest-pinned bridge/toolchain image and operator policy. The 
 - **Strategy:** [apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md](file:///apps/development-time/SitePulse/docs/testing/TEST_STRATEGY.md) ("Method and reproduction")
 - **Purpose:** Reproduces the current-state assessment of the test strategy. Classifies every Rust, Dart and Python test by how CI runs it (gate, DB gate, conditional, never run, silent skip), flags shortcuts (no or weak assertions, unwrap-only, wait-only GUI checks, fixed sleeps, swallowed results) and joins the result with the Gherkin catalogue to find scenarios covered only on paper (never-run, wrapper-only, file-level or script-only links).
 
+## 5b-6a. Rust Acceptance ID Validator (`validate_rust_acceptance_ids.py`)
+
+- **Executable Script:** [apps/development-time/SitePulse/scripts/validate_rust_acceptance_ids.py](file:///apps/development-time/SitePulse/scripts/validate_rust_acceptance_ids.py)
+- **Purpose:** Checks every `rust:lib::…` acceptance ID in the task DAG against Cargo Nextest's compiled library test inventory, including full module paths. Missing and ignored tests fail validation. The Rust CI job runs it after the Rust gate to reuse the build already performed.
+- **Usage:** `python3 apps/development-time/SitePulse/scripts/validate_rust_acceptance_ids.py --test-list <cargo-nextest-json> [--json]`; generate the inventory with `cargo nextest list --locked --profile ci --features e2e --lib --message-format json`.
+
 ### Quick Usage Examples:
 ```bash
 cd apps/development-time/SitePulse
