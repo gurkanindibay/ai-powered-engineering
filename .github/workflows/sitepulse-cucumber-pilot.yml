@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: sitepulse-cucumber-pilot-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   cucumber-pilot:
     name: Cucumber comparison pilot
