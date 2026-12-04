@@ -50,6 +50,39 @@ async fn finance_error_maps_cleanly_to_app_error_response() {
     assert!(envelope.error.trace_id.starts_with("req-"));
 }
 
+// covers: SC-06-01-02
+#[tokio::test]
+async fn forbidden_and_business_rule_errors_keep_stable_codes_and_messages() {
+    let cases = [
+        (
+            AppError::forbidden("Not your mandate"),
+            StatusCode::FORBIDDEN,
+            "PERMISSION_DENIED",
+            "Not your mandate",
+        ),
+        (
+            AppError::business_rule("The payment cannot be reversed"),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "BUSINESS_RULE_VIOLATION",
+            "The payment cannot be reversed",
+        ),
+    ];
+
+    for (error, expected_status, expected_code, expected_message) in cases {
+        let response = error.into_response();
+        assert_eq!(response.status(), expected_status);
+
+        let body_bytes = axum::body::to_bytes(response.into_body(), 1024 * 16)
+            .await
+            .expect("body read failed");
+        let envelope: ErrorEnvelope =
+            serde_json::from_slice(&body_bytes).expect("valid error envelope");
+
+        assert_eq!(envelope.error.code, expected_code);
+        assert_eq!(envelope.error.message, expected_message);
+    }
+}
+
 #[tokio::test]
 async fn security_error_maps_cleanly_with_trace_id() {
     let sec_err = sitepulse_backend::authorization::SecurityError::Unauthenticated;

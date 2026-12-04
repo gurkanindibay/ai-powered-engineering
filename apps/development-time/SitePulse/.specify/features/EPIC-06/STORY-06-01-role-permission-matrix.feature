@@ -8,3 +8,9 @@ Feature: Multi-role scoped permission matrix
     When they attempt to access site expense audit or invite other units
     Then access is denied with 403 Forbidden
     And they are permitted only to view dues and open tickets for "A Blok D:14"
+
+  @SC-06-01-02 @layer:gui @linked @core @role_homeowner
+  Scenario: Show a localized reason for an authorization denial
+    Given the backend returns a forbidden response with a specific reason
+    When the application displays the error to the user
+    Then the reason is shown in Turkish with its useful context preserved

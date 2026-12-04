@@ -118,8 +118,38 @@ class AppStrings {
   /// Localizes known English database and service messages before they reach the UI.
   static String localizeBackendMessage(String message) {
     final normalized = message.toLowerCase();
+    final fixedSecurityMessage = switch (normalized) {
+      'security context missing' =>
+        'Güvenlik yapılandırması eksik. Sistem yöneticisine bildirildi.',
+      'authentication required' =>
+        'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
+      'permission denied' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'resource not found' => 'İstenen kayıt veya kaynak bulunamadı.',
+      'invalid identifier or request' => 'İstek veya kimlik bilgisi geçersiz.',
+      'password change required' =>
+        'Devam etmek için parolanızı değiştirmeniz gerekiyor.',
+      'recent password verification required' ||
+      'step-up authentication is required.' =>
+        'Güvenli işlem için parolanızı yeniden doğrulamanız gerekiyor.',
+      'security dependency unavailable' =>
+        'Güvenlik hizmetine şu anda ulaşılamıyor.',
+      'request conflicts with current state' =>
+        'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
+      'email and password are required.' => 'E-posta ve parola zorunludur.',
+      'invalid email or password (kullanıcı adı veya şifre hatalı).' =>
+        'E-posta veya parola geçersiz.',
+      _ => null,
+    };
+    if (fixedSecurityMessage != null) return fixedSecurityMessage;
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
+    }
+    final ownAdvance = RegExp(
+      r'^you can only move your own \((.+)\) advance$',
+      caseSensitive: false,
+    ).firstMatch(message);
+    if (ownAdvance != null) {
+      return 'Yalnızca size ait avans kaydını (${ownAdvance.group(1)}) taşıyabilirsiniz.';
     }
     final existingUnits = RegExp(
       r'^Units already exist in block (.+?) Blok: (.+)$',
@@ -152,6 +182,54 @@ class AppStrings {
       'the approver must be a different person from the requester',
     )) {
       return 'Talebi gönderen kişiden farklı bir yönetici onay vermelidir.';
+    }
+    if (normalized.contains(
+      'the person who recorded the invoice cannot approve it',
+    )) {
+      return 'Faturayı kaydeden kişi onaylayamaz; farklı bir yönetici onayı gerekir.';
+    }
+    if (normalized.contains('a plan is approved by a second person')) {
+      return 'Plan için farklı bir yöneticinin onayı gerekir.';
+    }
+    if (normalized.contains(
+      'approved_by must be another site manager or the auditor of this site',
+    )) {
+      return 'Onaylayan kişi bu sitenin farklı bir yöneticisi veya denetçisi olmalıdır.';
+    }
+    if (normalized.contains('the link is invalid or has expired')) {
+      return 'Bağlantı geçersiz veya süresi dolmuş. Yeni bir bağlantı için site yöneticinizle iletişime geçin.';
+    }
+    if (normalized.contains(
+      'the card belongs to the other debtor of the unit',
+    )) {
+      return 'Bu kart dairenin diğer borçlusuna ait.';
+    }
+    if (normalized == 'not your mandate') {
+      return 'Bu ödeme talimatı size ait değil.';
+    }
+    if (normalized.contains('you can only dispute your own liabilities')) {
+      return 'Yalnızca kendi borçlarınıza itiraz edebilirsiniz.';
+    }
+    if (normalized.contains('you are not a member of this company')) {
+      return 'Bu şirketin üyesi değilsiniz.';
+    }
+    if (normalized.contains('you can only change your own password')) {
+      return 'Yalnızca kendi parolanızı değiştirebilirsiniz.';
+    }
+    if (normalized.contains(
+      'the requester cannot approve their own reopen request',
+    )) {
+      return 'Yeniden açma talebini gönderen kişi talebi onaylayamaz.';
+    }
+    if (normalized.contains(
+      'only a site manager can change the billing period lifecycle',
+    )) {
+      return 'Fatura döneminin durumunu yalnızca site yöneticisi değiştirebilir.';
+    }
+    if (normalized.contains(
+      'the operator reversing the payment must be known',
+    )) {
+      return 'Ödeme iadesini yapan kullanıcı doğrulanamadı.';
     }
     return message;
   }
