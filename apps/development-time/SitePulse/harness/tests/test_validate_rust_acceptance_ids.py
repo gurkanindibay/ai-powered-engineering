@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import unittest
 import sys
+import contextlib
+import io
+import json
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -13,6 +17,9 @@ class RustAcceptanceIdValidation(unittest.TestCase):
         runnable, ignored = compiled_test_names({
             "rust-suites": {
                 "sitepulse-backend": {
+                    "kind": "lib",
+                    "package-id": "path+file:///backend#sitepulse-backend@1.0.0",
+                    "binary-id": "sitepulse-backend",
                     "testcases": {
                         "domain::dues_ledger::tests::records_payment": {"kind": "test", "ignored": False},
                         "domain::dues_ledger::tests::old_case": {"kind": "test", "ignored": True},
@@ -35,6 +42,45 @@ class RustAcceptanceIdValidation(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertEqual([row["status"] for row in report["results"]], ["passed", "ignored", "missing"])
         self.assertEqual(report["checked"], 3)
+
+    def test_same_test_path_in_multiple_library_targets_is_ambiguous(self):
+        suites = {
+            name: {
+                "kind": "lib",
+                "package-id": f"path+file:///{name}#crate@1.0.0",
+                "binary-id": name,
+                "testcases": {"domain::tests::same_name": {"kind": "test", "ignored": False}},
+            }
+            for name in ("first-crate", "second-crate")
+        }
+        runnable, ignored = compiled_test_names({"rust-suites": suites})
+        report = validate_acceptance_ids({"tasks": [{
+            "id": "task-01",
+            "acceptance_tests": ["rust:lib::domain::tests::same_name"],
+        }]}, runnable, ignored)
+
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["failures"][0]["status"], "ambiguous")
+        self.assertEqual(len(report["failures"][0]["targets"]), 2)
+
+    def test_json_failure_writes_summary_to_stderr_and_report_to_stdout(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            test_list = Path(temp_dir) / "tests.json"
+            dag = Path(temp_dir) / "dag.json"
+            test_list.write_text(json.dumps({"rust-suites": {"backend": {
+                "kind": "lib", "binary-id": "backend", "testcases": {},
+            }}}), encoding="utf-8")
+            dag.write_text(json.dumps({"tasks": [{"id": "task-01", "acceptance_tests": [
+                "rust:lib::domain::tests::missing",
+            ]}]}), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                from scripts.validate_rust_acceptance_ids import main
+                exit_code = main(["--test-list", str(test_list), "--dag", str(dag), "--json"])
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn('"status": "missing"', stdout.getvalue())
+        self.assertIn("[FAIL] 1 of 1", stderr.getvalue())
 
     def test_rejects_missing_nextest_suite_inventory(self):
         with self.assertRaisesRegex(ValueError, "rust-suites"):

@@ -15,26 +15,30 @@ DAG_PATH = PROJECT_ROOT / ".specify" / "tasks" / "task-dag.json"
 RUST_LIB_PREFIX = "rust:lib::"
 
 
-def compiled_test_names(document: dict[str, Any]) -> tuple[set[str], set[str]]:
-    """Return runnable and ignored test names from `cargo nextest list --message-format json`."""
+def compiled_test_names(document: dict[str, Any]) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """Map runnable and ignored test names to their Cargo library target identities."""
     suites = document.get("rust-suites")
     if not isinstance(suites, dict):
         raise ValueError("test list is missing the 'rust-suites' object")
 
-    runnable: set[str] = set()
-    ignored: set[str] = set()
+    runnable: dict[str, set[str]] = {}
+    ignored: dict[str, set[str]] = {}
     for suite_name, suite in suites.items():
         if not isinstance(suite, dict) or not isinstance(suite.get("testcases"), dict):
             raise ValueError(f"test suite '{suite_name}' has no testcases object")
+        if suite.get("kind") != "lib":
+            continue
+        target_id = f"{suite.get('package-id', suite_name)}::{suite.get('binary-id', suite_name)}"
         for name, metadata in suite["testcases"].items():
             if not isinstance(metadata, dict) or metadata.get("kind") != "test":
                 continue
-            (ignored if metadata.get("ignored") is True else runnable).add(name)
+            inventory = ignored if metadata.get("ignored") is True else runnable
+            inventory.setdefault(name, set()).add(target_id)
     return runnable, ignored
 
 
 def validate_acceptance_ids(
-    dag: dict[str, Any], runnable: set[str], ignored: set[str]
+    dag: dict[str, Any], runnable: dict[str, set[str]], ignored: dict[str, set[str]]
 ) -> dict[str, Any]:
     """Compare every `rust:lib::` task ID with the actual compiled unit-test names."""
     tasks = dag.get("tasks")
@@ -53,14 +57,29 @@ def validate_acceptance_ids(
             if not isinstance(test_id, str) or not test_id.startswith(RUST_LIB_PREFIX):
                 continue
             name = test_id[len(RUST_LIB_PREFIX):]
-            status = "passed" if name in runnable else "ignored" if name in ignored else "missing"
-            rows.append({"task": task_id, "id": test_id, "status": status})
+            runnable_targets = runnable.get(name, set())
+            ignored_targets = ignored.get(name, set())
+            matching_targets = runnable_targets | ignored_targets
+            if len(matching_targets) > 1:
+                status = "ambiguous"
+            elif runnable_targets:
+                status = "passed"
+            elif ignored_targets:
+                status = "ignored"
+            else:
+                status = "missing"
+            rows.append({
+                "task": task_id,
+                "id": test_id,
+                "status": status,
+                "targets": sorted(matching_targets),
+            })
 
     failures = [row for row in rows if row["status"] != "passed"]
     return {
         "passed": not failures,
         "checked": len(rows),
-        "compiled_tests": len(runnable) + len(ignored),
+        "compiled_tests": sum(map(len, runnable.values())) + sum(map(len, ignored.values())),
         "results": rows,
         "failures": failures,
     }
@@ -91,6 +110,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     if args.json:
+        if report["failures"]:
+            print(
+                f"[FAIL] {len(report['failures'])} of {report['checked']} Rust library acceptance ID(s) "
+                "did not resolve uniquely to a runnable test.",
+                file=sys.stderr,
+            )
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:
         for failure in report["failures"]:
