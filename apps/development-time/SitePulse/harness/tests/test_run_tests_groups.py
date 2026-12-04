@@ -53,6 +53,26 @@ class GateGroupTests(unittest.TestCase):
         standards_command = run_tests.GATES["rust-standards-lint"][0]
         self.assertIn("rust_standards_lint.py", standards_command.argv[1])
 
+    def test_domain_changes_select_only_relevant_areas(self):
+        def matched(path):
+            return {
+                name for name, area in run_tests.AREAS.items()
+                if any(re.search(pattern, path) for pattern in area.path_patterns)
+            }
+
+        self.assertIn(
+            "finance",
+            matched("backend/crates/sitepulse-domain/src/domain/apportionment.rs"),
+        )
+        self.assertNotIn(
+            "finance",
+            matched("backend/crates/sitepulse-domain/src/domain/unit_state.rs"),
+        )
+        self.assertNotIn(
+            "auth",
+            matched("backend/crates/sitepulse-domain/src/domain/ids.rs"),
+        )
+
     def test_report_gate_manifest_tracks_ci_group_partition(self):
         expected = dict(run_tests.GATE_GROUPS)
         expected["verify"] = expected.pop("final")

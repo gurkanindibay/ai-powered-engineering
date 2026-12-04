@@ -15,7 +15,7 @@
 
 [suites.rust-unit]
 cwd = "backend"
-cmd = ["cargo", "test", "--locked", "--lib"]
+cmd = ["cargo", "test", "--workspace", "--locked", "--lib"]
 timeout = 900
 
 [suites.rust-integration]

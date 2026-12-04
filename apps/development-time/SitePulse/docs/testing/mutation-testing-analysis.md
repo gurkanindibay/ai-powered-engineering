@@ -43,7 +43,7 @@ Generic tools (`cargo-mutants`, `mutmut`) produce thousands of mechanical mutant
 
 | Suite | Command | Needs |
 | --- | --- | --- |
-| `rust-unit` | `cargo test --locked --lib` (in-module `#[cfg(test)]` tests) | — |
+| `rust-unit` | `cargo test --workspace --locked --lib` (in-module `#[cfg(test)]` tests for every backend workspace crate) | — |
 | `rust-integration` | `cargo test --locked --test '*'` (`backend/tests/*.rs`; the `db_*` tests are `#[ignore]` and skipped) | — |
 | `rust-db` | `cargo test --locked --test 'db_*' -- --ignored --test-threads=1` (throwaway databases) | PostgreSQL |
 | `flutter-money` | `flutter test` on the money format, design-system, reusable-components and financial-fixture tests | — |
