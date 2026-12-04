@@ -73,8 +73,8 @@ class TaskEvidenceReportTests(unittest.TestCase):
         self.assertIn("evidence job: Not recorded for this run", page)
         self.assertNotIn("evidence job: unknown", page)
 
-    def test_render_html_empty_or_non_string_job_status_uses_user_facing_wording(self):
-        for job_status in ("", None):
+    def test_render_html_empty_whitespace_or_non_string_job_status_uses_user_facing_wording(self):
+        for job_status in ("", "  ", None):
             with self.subTest(job_status=job_status):
                 page = report.render_html({"job_status": job_status})
 
