@@ -263,15 +263,7 @@ impl PersonService {
             .ok_or(AddUnitMemberError::DatabaseRequired)?;
         let saved = crate::db::save_unit_member_ref(pool, unit_id, person, relationship_code)
             .await
-            .map_err(|error| match error {
-                crate::db::SaveUnitMemberError::Person(person_error) => {
-                    AddUnitMemberError::Person(person_error)
-                }
-                crate::db::SaveUnitMemberError::NoCurrentOccupant => {
-                    AddUnitMemberError::NoCurrentOccupant
-                }
-                other => AddUnitMemberError::Storage(other.to_string()),
-            })?;
+            .map_err(map_save_unit_member_error)?;
         Ok(crate::models::UnitMemberDto {
             resident_id: saved.member_id.to_string(),
             full_name: saved.full_name,
@@ -283,6 +275,21 @@ impl PersonService {
             person_id: Some(saved.person_id),
             resident_user_id: None,
         })
+    }
+}
+
+fn map_save_unit_member_error(error: crate::db::SaveUnitMemberError) -> AddUnitMemberError {
+    match error {
+        crate::db::SaveUnitMemberError::Person(person_error) => {
+            AddUnitMemberError::Person(person_error)
+        }
+        crate::db::SaveUnitMemberError::NoCurrentOccupant => AddUnitMemberError::NoCurrentOccupant,
+        crate::db::SaveUnitMemberError::Repo(repo_error) => {
+            AddUnitMemberError::Storage(crate::db::describe_db_error(&repo_error))
+        }
+        other @ crate::db::SaveUnitMemberError::UnitNotFound(_) => {
+            AddUnitMemberError::Storage(other.to_string())
+        }
     }
 }
 
@@ -337,5 +344,31 @@ mod tests {
         assert!(clean_phone(Some("123")).is_err());
         assert_eq!(clean_phone(Some(" ")).unwrap(), None);
         assert!(clean_email(Some("nope")).is_err());
+    }
+
+    #[test]
+    fn save_unit_member_error_maps_typed_variants() {
+        assert!(matches!(
+            map_save_unit_member_error(crate::db::SaveUnitMemberError::NoCurrentOccupant),
+            AddUnitMemberError::NoCurrentOccupant
+        ));
+        assert!(matches!(
+            map_save_unit_member_error(crate::db::SaveUnitMemberError::Person(
+                PersonApiError::NotFound
+            )),
+            AddUnitMemberError::Person(PersonApiError::NotFound)
+        ));
+        assert!(matches!(
+            map_save_unit_member_error(crate::db::SaveUnitMemberError::UnitNotFound(
+                "42".to_string()
+            )),
+            AddUnitMemberError::Storage(ref msg) if msg == "Unit 42 not found"
+        ));
+        assert!(matches!(
+            map_save_unit_member_error(crate::db::SaveUnitMemberError::Repo(
+                crate::db::RepositoryError::InvalidInput("bad id".to_string())
+            )),
+            AddUnitMemberError::Storage(ref msg) if msg == "bad id"
+        ));
     }
 }

@@ -187,7 +187,7 @@ pub async fn rls_guard_installed(pool: &Pool) -> Result<bool, RepositoryError> {
     }
     let config: TenantRlsConfig =
         serde_json::from_str(include_str!("../../../scripts/tenant_rls_config.json"))
-            .map_err(|e| RepositoryError::TenantGuard(e.to_string()))?;
+            .map_err(|e| RepositoryError::RlsConfig(e.to_string()))?;
     let mut tenant_keys = config.tenant_keys;
     tenant_keys.extend(config.parent_tenant_keys.into_keys());
     let exemptions: Vec<String> = config.exemptions.into_keys().collect();
