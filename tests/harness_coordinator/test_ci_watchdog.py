@@ -357,3 +357,36 @@ class CiWatchdogTests(unittest.TestCase):
         self.assertEqual(report["actions"][0]["status"], "rerun_requested")
         self.assertEqual(report["actions"][0]["job_ids"], [JOB_ID, JOB_ID + 1])
         self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
+
+    def test_unknown_cancel_retry_preserves_job_ids_after_partial_cancel(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.api.fail_next_mutation = True
+        self.assertFalse(self.check(0)["ok"])
+
+        # GitHub applied the cancel despite the timed-out response: one job stopped, one stayed wedged.
+        self.api.job.update(status="completed", conclusion="cancelled")
+        self.assertEqual(self.check(1)["actions"][0]["status"], "waiting_after_cancel")
+        state = json.loads((self.state / watchdog.STATE_NAME).read_text())
+        self.assertEqual(state["runs"][str(RUN_ID)]["job_ids"], [JOB_ID, JOB_ID + 1])
+
+        self.api.workflow.update(status="completed", conclusion="cancelled")
+        second.update(status="completed", conclusion="cancelled")
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(report["actions"][0]["job_ids"], [JOB_ID, JOB_ID + 1])
+        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
