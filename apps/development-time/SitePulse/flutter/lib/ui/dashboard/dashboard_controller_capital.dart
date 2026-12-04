@@ -4,17 +4,12 @@ class ResidentCapitalProjectDetails {
   final CapitalProjectItem project;
   final List<CapitalProjectInstallmentItem> installments;
 
-  const ResidentCapitalProjectDetails({
-    required this.project,
-    required this.installments,
-  });
+  const ResidentCapitalProjectDetails({required this.project, required this.installments});
 }
 
 /// Capital expenditures, fixtures, contractor installments and disbursement tracking.
 extension DashboardControllerCapital on DashboardController {
-  Future<List<CapitalProjectItem>> fetchResidentCapitalProjects(
-    String siteId,
-  ) async {
+  Future<List<CapitalProjectItem>> fetchResidentCapitalProjects(String siteId) async {
     if (siteId.isEmpty) return const [];
     if (isTestMode) {
       _residentCapitalProjects = _getTestFixtureCapitalProjects()
@@ -27,7 +22,9 @@ extension DashboardControllerCapital on DashboardController {
     try {
       _residentCapitalProjects = (await capitalProjectsRepository.projects(
         siteId: siteId,
-      )).where((project) => project.status == 'ACTIVE').toList();
+      ))
+          .where((project) => project.status == 'ACTIVE')
+          .toList();
     } catch (error, stackTrace) {
       AppLogger.warn(
         'Resident capital project list request failed before receiving a response',
@@ -41,13 +38,9 @@ extension DashboardControllerCapital on DashboardController {
     return _residentCapitalProjects;
   }
 
-  Future<ResidentCapitalProjectDetails?> fetchResidentCapitalProjectDetails(
-    String projectId,
-  ) async {
+  Future<ResidentCapitalProjectDetails?> fetchResidentCapitalProjectDetails(String projectId) async {
     if (isTestMode) {
-      final project = _getTestFixtureCapitalProjects()
-          .where((item) => item.id == projectId)
-          .firstOrNull;
+      final project = _getTestFixtureCapitalProjects().where((item) => item.id == projectId).firstOrNull;
       if (project == null) return null;
       return ResidentCapitalProjectDetails(
         project: project,
@@ -57,9 +50,7 @@ extension DashboardControllerCapital on DashboardController {
 
     try {
       final project = await capitalProjectsRepository.project(projectId);
-      final installments = await capitalProjectsRepository.installments(
-        projectId,
-      );
+      final installments = await capitalProjectsRepository.installments(projectId);
       return ResidentCapitalProjectDetails(
         project: project,
         installments: installments,
@@ -75,9 +66,7 @@ extension DashboardControllerCapital on DashboardController {
     }
   }
 
-  Future<List<CapitalProjectItem>> fetchCapitalProjects({
-    String? siteId,
-  }) async {
+  Future<List<CapitalProjectItem>> fetchCapitalProjects({String? siteId}) async {
     _isLoadingCapitalProjects = true;
     _capitalProjectError = null;
     notify();
@@ -86,9 +75,7 @@ extension DashboardControllerCapital on DashboardController {
 
     if (!isTestMode) {
       try {
-        _capitalProjects = await capitalProjectsRepository.projects(
-          siteId: effectiveSiteId,
-        );
+        _capitalProjects = await capitalProjectsRepository.projects(siteId: effectiveSiteId);
         if (_capitalProjects.isNotEmpty) {
           _activeCapitalProject = _capitalProjects.first;
           await selectCapitalProject(_activeCapitalProject!);
@@ -99,11 +86,7 @@ extension DashboardControllerCapital on DashboardController {
         notify();
         return _capitalProjects;
       } catch (e) {
-        AppLogger.warn(
-          'Capital project list request failed',
-          tag: 'CapitalProjects',
-          error: e,
-        );
+        AppLogger.warn('Capital project list request failed', tag: 'CapitalProjects', error: e);
       }
     }
 
@@ -121,15 +104,9 @@ extension DashboardControllerCapital on DashboardController {
     _capitalProjects = _getTestFixtureCapitalProjects();
     if (_capitalProjects.isNotEmpty) {
       _activeCapitalProject = _capitalProjects.first;
-      _capitalInstallments = _getTestFixtureCapitalInstallments(
-        _activeCapitalProject!.id,
-      );
-      _unitCapitalShares = _getTestFixtureUnitCapitalShares(
-        _activeCapitalProject!.id,
-      );
-      _capitalDisbursements = _getTestFixtureCapitalDisbursements(
-        _activeCapitalProject!.id,
-      );
+      _capitalInstallments = _getTestFixtureCapitalInstallments(_activeCapitalProject!.id);
+      _unitCapitalShares = _getTestFixtureUnitCapitalShares(_activeCapitalProject!.id);
+      _capitalDisbursements = _getTestFixtureCapitalDisbursements(_activeCapitalProject!.id);
     }
     _isLoadingCapitalProjects = false;
     notify();
@@ -163,9 +140,7 @@ extension DashboardControllerCapital on DashboardController {
     ];
   }
 
-  List<CapitalProjectInstallmentItem> _getTestFixtureCapitalInstallments(
-    String projectId,
-  ) {
+  List<CapitalProjectInstallmentItem> _getTestFixtureCapitalInstallments(String projectId) {
     return [
       CapitalProjectInstallmentItem(
         id: '1',
@@ -212,9 +187,7 @@ extension DashboardControllerCapital on DashboardController {
     ];
   }
 
-  List<CapitalContractorDisbursementItem> _getTestFixtureCapitalDisbursements(
-    String projectId,
-  ) {
+  List<CapitalContractorDisbursementItem> _getTestFixtureCapitalDisbursements(String projectId) {
     return [
       CapitalContractorDisbursementItem(
         id: '1',
@@ -233,9 +206,7 @@ extension DashboardControllerCapital on DashboardController {
     ];
   }
 
-  List<UnitCapitalShareItem> _getTestFixtureUnitCapitalShares(
-    String projectId,
-  ) {
+  List<UnitCapitalShareItem> _getTestFixtureUnitCapitalShares(String projectId) {
     return [
       UnitCapitalShareItem(
         unitId: '1',
@@ -286,80 +257,50 @@ extension DashboardControllerCapital on DashboardController {
     ]);
   }
 
-  Future<List<CapitalProjectInstallmentItem>> fetchCapitalInstallments(
-    String projectId,
-  ) async {
+  Future<List<CapitalProjectInstallmentItem>> fetchCapitalInstallments(String projectId) async {
     if (!isTestMode) {
       try {
-        _capitalInstallments = await capitalProjectsRepository.installments(
-          projectId,
-        );
+        _capitalInstallments = await capitalProjectsRepository.installments(projectId);
         notify();
         return _capitalInstallments;
       } catch (e) {
-        AppLogger.warn(
-          'Capital project installment request failed',
-          tag: 'CapitalProjects',
-          error: e,
-        );
+        AppLogger.warn('Capital project installment request failed', tag: 'CapitalProjects', error: e);
       }
     }
 
-    _capitalInstallments = isTestMode
-        ? _getTestFixtureCapitalInstallments(projectId)
-        : [];
+    _capitalInstallments = isTestMode ? _getTestFixtureCapitalInstallments(projectId) : [];
     notify();
     return _capitalInstallments;
   }
 
-  Future<List<CapitalContractorDisbursementItem>> fetchCapitalDisbursements(
-    String projectId,
-  ) async {
+  Future<List<CapitalContractorDisbursementItem>> fetchCapitalDisbursements(String projectId) async {
     if (!isTestMode) {
       try {
-        _capitalDisbursements = await capitalProjectsRepository.disbursements(
-          projectId,
-        );
+        _capitalDisbursements = await capitalProjectsRepository.disbursements(projectId);
         notify();
         return _capitalDisbursements;
       } catch (e) {
-        AppLogger.warn(
-          'Capital project disbursement request failed',
-          tag: 'CapitalProjects',
-          error: e,
-        );
+        AppLogger.warn('Capital project disbursement request failed', tag: 'CapitalProjects', error: e);
       }
     }
 
-    _capitalDisbursements = isTestMode
-        ? _getTestFixtureCapitalDisbursements(projectId)
-        : [];
+    _capitalDisbursements = isTestMode ? _getTestFixtureCapitalDisbursements(projectId) : [];
     notify();
     return _capitalDisbursements;
   }
 
-  Future<List<UnitCapitalShareItem>> fetchUnitCapitalShares(
-    String projectId,
-  ) async {
+  Future<List<UnitCapitalShareItem>> fetchUnitCapitalShares(String projectId) async {
     if (!isTestMode) {
       try {
-        _unitCapitalShares = await capitalProjectsRepository.unitShares(
-          projectId,
-        );
+        _unitCapitalShares = await capitalProjectsRepository.unitShares(projectId);
         notify();
         return _unitCapitalShares;
       } catch (e) {
-        AppLogger.warn(
-          'Capital project unit-share request failed',
-          tag: 'CapitalProjects',
-          error: e,
-        );
+        AppLogger.warn('Capital project unit-share request failed', tag: 'CapitalProjects', error: e);
       }
     }
 
-    _unitCapitalShares = isTestMode
-        ? _getTestFixtureUnitCapitalShares(projectId)
-        : [];
+    _unitCapitalShares = isTestMode ? _getTestFixtureUnitCapitalShares(projectId) : [];
     notify();
     return _unitCapitalShares;
   }
@@ -396,34 +337,22 @@ extension DashboardControllerCapital on DashboardController {
             contractorTaxNo: contractorTaxNo,
             contractorIban: contractorIban,
             contractAmount: contractAmount,
-            installments:
-                installments
-                    ?.map(
-                      (item) => CapitalProjectInstallmentDraft(
-                        number: item['installment_number'] as int,
-                        total: item['total_installments'] as int,
-                        dueDate:
-                            DateTime.tryParse(
-                              item['due_date']?.toString() ?? '',
-                            ) ??
-                            DateTime.now(),
-                        budget: readDecimal(item, 'installment_budget'),
-                        percentage: readDecimal(item, 'percentage'),
-                      ),
-                    )
-                    .toList() ??
-                const [],
+            installments: installments
+                ?.map((item) => CapitalProjectInstallmentDraft(
+                      number: item['installment_number'] as int,
+                      total: item['total_installments'] as int,
+                      dueDate: DateTime.tryParse(item['due_date']?.toString() ?? '') ?? DateTime.now(),
+                      budget: readDecimal(item, 'installment_budget'),
+                      percentage: readDecimal(item, 'percentage'),
+                    ))
+                .toList() ?? const [],
           ),
         );
         await fetchCapitalProjects(siteId: effectiveSiteId);
         await selectCapitalProject(created);
         return created;
       } catch (e) {
-        AppLogger.warn(
-          'Capital project creation failed',
-          tag: 'CapitalProjects',
-          error: e,
-        );
+        AppLogger.warn('Capital project creation failed', tag: 'CapitalProjects', error: e);
       }
       return null;
     }
@@ -435,8 +364,7 @@ extension DashboardControllerCapital on DashboardController {
         maxProjId = parsed;
       }
     }
-    final nextProjId =
-        '${maxProjId > 0 ? maxProjId + 1 : _capitalProjects.length + 1}';
+    final nextProjId = '${maxProjId > 0 ? maxProjId + 1 : _capitalProjects.length + 1}';
 
     final newProject = CapitalProjectItem(
       id: nextProjId,
@@ -469,9 +397,7 @@ extension DashboardControllerCapital on DashboardController {
           projectId: newProject.id,
           installmentNumber: inst['installment_number'] as int,
           totalInstallments: inst['total_installments'] as int,
-          dueDate:
-              DateTime.tryParse(inst['due_date']?.toString() ?? '') ??
-              DateTime.now(),
+          dueDate: DateTime.tryParse(inst['due_date']?.toString() ?? '') ?? DateTime.now(),
           installmentBudget: readDecimal(inst, 'installment_budget'),
           percentage: readDecimal(inst, 'percentage'),
           isAccrued: false,
@@ -482,16 +408,10 @@ extension DashboardControllerCapital on DashboardController {
     return newProject;
   }
 
-  Future<Map<String, dynamic>> accrueCapitalInstallment(
-    String projectId,
-    int installmentNumber,
-  ) async {
+  Future<Map<String, dynamic>> accrueCapitalInstallment(String projectId, int installmentNumber) async {
     if (!isTestMode) {
       try {
-        final result = await capitalProjectsRepository.accrueInstallment(
-          projectId,
-          installmentNumber,
-        );
+        final result = await capitalProjectsRepository.accrueInstallment(projectId, installmentNumber);
         await Future.wait([
           fetchCapitalInstallments(projectId),
           fetchUnitCapitalShares(projectId),
@@ -499,26 +419,16 @@ extension DashboardControllerCapital on DashboardController {
         ]);
         return result;
       } catch (e) {
-        AppLogger.warn(
-          'Capital project installment accrual failed',
-          tag: 'CapitalProjects',
-          error: e,
-        );
+        AppLogger.warn('Capital project installment accrual failed', tag: 'CapitalProjects', error: e);
       }
     }
 
     if (!isTestMode) {
-      return {
-        'success': false,
-        'message': 'Bağlantı hatası: Taksit tahakkuk ettirilemedi.',
-      };
+      return {'success': false, 'message': 'Bağlantı hatası: Taksit tahakkuk ettirilemedi.'};
     }
 
     // Test mode fallback
-    final idx = _capitalInstallments.indexWhere(
-      (i) =>
-          i.projectId == projectId && i.installmentNumber == installmentNumber,
-    );
+    final idx = _capitalInstallments.indexWhere((i) => i.projectId == projectId && i.installmentNumber == installmentNumber);
     if (idx != -1) {
       final old = _capitalInstallments[idx];
       _capitalInstallments[idx] = CapitalProjectInstallmentItem(
@@ -536,8 +446,7 @@ extension DashboardControllerCapital on DashboardController {
     }
     return {
       'success': true,
-      'message':
-          '$installmentNumber. Taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.',
+      'message': '$installmentNumber. Taksit tüm kat maliklerine başarıyla tahakkuk ettirildi.',
     };
   }
 
@@ -575,11 +484,7 @@ extension DashboardControllerCapital on DashboardController {
         ]);
         return created;
       } catch (e) {
-        AppLogger.warn(
-          'Capital project disbursement failed',
-          tag: 'CapitalProjects',
-          error: e,
-        );
+        AppLogger.warn('Capital project disbursement failed', tag: 'CapitalProjects', error: e);
       }
       return null;
     }
@@ -591,8 +496,7 @@ extension DashboardControllerCapital on DashboardController {
         maxDisbId = parsed;
       }
     }
-    final nextDisbId =
-        '${maxDisbId > 0 ? maxDisbId + 1 : _capitalDisbursements.length + 1}';
+    final nextDisbId = '${maxDisbId > 0 ? maxDisbId + 1 : _capitalDisbursements.length + 1}';
 
     final newDisbursement = CapitalContractorDisbursementItem(
       id: nextDisbId,
@@ -609,8 +513,7 @@ extension DashboardControllerCapital on DashboardController {
       createdAt: DateTime.now(),
     );
     _capitalDisbursements.insert(0, newDisbursement);
-    if (_activeCapitalProject != null &&
-        _activeCapitalProject!.id == projectId) {
+    if (_activeCapitalProject != null && _activeCapitalProject!.id == projectId) {
       final old = _activeCapitalProject!;
       final newDisbursed = old.disbursedAmount + amount;
       final newRemaining = old.collectedAmount - newDisbursed;
@@ -640,4 +543,5 @@ extension DashboardControllerCapital on DashboardController {
     notify();
     return newDisbursement;
   }
+
 }
