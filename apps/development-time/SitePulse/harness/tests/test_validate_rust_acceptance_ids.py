@@ -82,6 +82,33 @@ class RustAcceptanceIdValidation(unittest.TestCase):
         self.assertIn('"status": "missing"', stdout.getvalue())
         self.assertIn("[FAIL] 1 of 1", stderr.getvalue())
 
+    def test_text_mode_lists_targets_for_ambiguous_test_paths(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            test_list = Path(temp_dir) / "tests.json"
+            dag = Path(temp_dir) / "dag.json"
+            test_list.write_text(json.dumps({"rust-suites": {
+                name: {
+                    "kind": "lib",
+                    "package-id": f"package-{name}",
+                    "binary-id": name,
+                    "testcases": {"domain::tests::duplicate": {"kind": "test", "ignored": False}},
+                }
+                for name in ("first", "second")
+            }}), encoding="utf-8")
+            dag.write_text(json.dumps({"tasks": [{"id": "task-01", "acceptance_tests": [
+                "rust:lib::domain::tests::duplicate",
+            ]}]}), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                from scripts.validate_rust_acceptance_ids import main
+                exit_code = main(["--test-list", str(test_list), "--dag", str(dag)])
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn("ambiguous", stdout.getvalue())
+        self.assertIn("package-first::first", stdout.getvalue())
+        self.assertIn("package-second::second", stdout.getvalue())
+        self.assertEqual(stderr.getvalue(), "")
+
     def test_rejects_missing_nextest_suite_inventory(self):
         with self.assertRaisesRegex(ValueError, "rust-suites"):
             compiled_test_names({})
@@ -89,6 +116,12 @@ class RustAcceptanceIdValidation(unittest.TestCase):
     def test_rejects_malformed_suite_inventory(self):
         with self.assertRaisesRegex(ValueError, "testcases"):
             compiled_test_names({"rust-suites": {"sitepulse-backend": {}}})
+
+    def test_rejects_inventory_without_library_suites(self):
+        with self.assertRaisesRegex(ValueError, "no library suites"):
+            compiled_test_names({"rust-suites": {"backend-bin": {
+                "kind": "bin", "testcases": {},
+            }}})
 
 
 if __name__ == "__main__":
