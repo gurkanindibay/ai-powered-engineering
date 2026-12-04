@@ -380,7 +380,8 @@ jobs:
       needs.e2e-plan.outputs.run_e2e == 'true' &&
       needs.build-e2e.result == 'success' &&
       needs.lint.result == 'success' &&
-      needs.rust.result == 'success' &&
+      (needs.rust.result == 'success' ||
+       (needs.rust.result == 'skipped' && needs.e2e-plan.outputs.run_rust == 'false')) &&
       needs.flutter.result == 'success'
     name: e2e (browser suite, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04

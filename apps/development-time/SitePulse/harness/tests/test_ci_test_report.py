@@ -430,6 +430,23 @@ class CiTestReportTest(unittest.TestCase):
         self.assertIn("rust_reason: ${{ steps.plan.outputs.rust_reason }}", plan_job.group(1))
         self.assertIn("intentionally not selected — $RUST_REASON", plan_job.group(1))
 
+    def test_e2e_can_run_when_rust_lane_is_intentionally_skipped(self):
+        workflow_path = Path(__file__).resolve().parents[5] / ".github" / "workflows" / "sitepulse-ci.yml"
+        workflow = workflow_path.read_text(encoding="utf-8")
+        e2e_job = re.search(r"(?ms)^  e2e:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow)
+        self.assertIsNotNone(e2e_job)
+        job = e2e_job.group(1)
+
+        self.assertIn("needs.e2e-plan.outputs.run_e2e == 'true'", job)
+        self.assertIn("needs.build-e2e.result == 'success'", job)
+        self.assertIn("needs.lint.result == 'success'", job)
+        self.assertIn("needs.flutter.result == 'success'", job)
+        self.assertIn("needs.rust.result == 'success' ||", job)
+        self.assertIn(
+            "needs.rust.result == 'skipped' && needs.e2e-plan.outputs.run_rust == 'false'",
+            job,
+        )
+
     def test_malformed_execution_records_keep_valid_evidence_and_mark_incomplete(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
