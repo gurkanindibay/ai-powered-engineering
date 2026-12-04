@@ -34,14 +34,20 @@ class Actions:
         self.mutations: list[str] = []
         self.fresh_jobs: list[dict] | None = None
         self.fail_next_mutation = False
+        self.rerun_started = False
 
     def __call__(self, args: list[str]) -> str:
         endpoint = next(arg for arg in args if arg.startswith("repos/"))
         if "POST" in args:
-            self.mutations.append(endpoint.rsplit("/", 1)[1])
+            action = endpoint.rsplit("/", 1)[1]
+            if action in {"rerun", "rerun-failed-jobs"} and self.rerun_started:
+                raise watchdog.WatchdogError("run is already in_progress")
+            self.mutations.append(action)
             if self.fail_next_mutation:
                 self.fail_next_mutation = False
                 raise watchdog.WatchdogError("request timed out")
+            if action in {"rerun", "rerun-failed-jobs"}:
+                self.rerun_started = True
             return ""
         if "pulls?" in endpoint:
             return json.dumps(self.pr)
@@ -182,4 +188,68 @@ class CiWatchdogTests(unittest.TestCase):
         second.update(status="completed", conclusion="cancelled")
         report = self.check(2)
         self.assertEqual(report["actions"][0]["status"], "rerun_requested")
-        self.assertEqual(self.api.mutations, ["cancel", "rerun", "rerun"])
+        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
+
+    def test_force_cancel_respects_request_limit_after_failures(self) -> None:
+        self.mark_stale()
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        for minute in (3, 5, 7):
+            self.api.fail_next_mutation = True
+            self.assertFalse(self.check(minute)["ok"])
+        self.assertEqual(self.check(9)["actions"][0]["status"], "force_cancel_request_limit")
+
+    def test_multi_job_stall_with_healthy_job_does_not_cancel(self) -> None:
+        self.mark_stale()
+        self.api.jobs.append(
+            {
+                "id": JOB_ID + 1,
+                "name": "e2e (shard 6/8)",
+                "status": "in_progress",
+                "steps": [
+                    {
+                        "number": 7,
+                        "name": "Install psql client",
+                        "status": "in_progress",
+                        "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                    }
+                ],
+            }
+        )
+        self.api.jobs.append({"id": JOB_ID + 2, "name": "e2e (shard 7/8)", "status": "in_progress", "steps": []})
+        self.assertEqual(self.check(0)["actions"][0]["status"], "stalled_with_other_unfinished_jobs")
+        self.assertEqual(self.api.mutations, [])
+
+    def test_cancellation_already_tracked_for_different_job_with_multi_job_ids(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        # Now a different job is the only stalled unfinished job before force-cancel window.
+        self.api.jobs = [
+            {
+                "id": JOB_ID + 2,
+                "name": "e2e (shard 7/8)",
+                "status": "in_progress",
+                "steps": [
+                    {
+                        "number": 7,
+                        "name": "Install psql client",
+                        "status": "in_progress",
+                        "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                    }
+                ],
+            }
+        ]
+        self.assertEqual(self.check(1)["actions"][0]["status"], "cancellation_already_tracked")

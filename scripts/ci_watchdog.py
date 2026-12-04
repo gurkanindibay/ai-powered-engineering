@@ -147,6 +147,23 @@ def _action(
     return f"{field}_requested"
 
 
+def _maybe_force_cancel(
+    run: Runner, path: str, record: dict[str, Any], now: datetime,
+    save: Callable[[], None], apply: bool,
+) -> str | None:
+    """Escalate a stalled run to force-cancel when normal cancel leaves it in_progress.
+
+    The initial cancel already validated the PR head and run attempt; force-cancel
+    only unblocks a wedged runner that failed to acknowledge cancellation.
+    """
+    if not record.get("cancel_requests") or record.get("force_cancel_accepted") or record.get("rerun_requests"):
+        return None
+    cancel_at = _timestamp(record.get("cancel_requested_at"))
+    if not cancel_at or now - cancel_at < FORCE_CANCEL_AFTER:
+        return None
+    return _action(run, f"{path}/force-cancel", record, "force_cancel", now, save, apply)
+
+
 def _inspect(
     run: Runner, workflow: dict[str, Any], pulls: list[dict[str, Any]], record: dict[str, Any],
     now: datetime, save: Callable[[], None], apply: bool,
@@ -172,28 +189,26 @@ def _inspect(
             fresh_run = _get(run, path)
             if _current_pr(fresh_run, [fresh_pr]) is None or fresh_run.get("status") != "completed":
                 return {**result, "status": "reviewed_run_changed"}
-            rerun_statuses = [
-                _action(run, f"{base}/jobs/{job['id']}/rerun", record, "rerun", now, save, apply)
-                if idx == 0 else (
-                    "would_rerun" if not apply else (
-                        run(["api", "--method", "POST", f"{base}/jobs/{job['id']}/rerun"]) or "rerun_requested"
-                    )
-                )
-                for idx, job in enumerate(cancelled_jobs)
-            ]
-            return {**result, "job_id": cancelled_jobs[0]["id"], "job_ids": [j["id"] for j in cancelled_jobs], "status": rerun_statuses[0]}
+            if len(cancelled_jobs) == 1:
+                rerun_endpoint = f"{base}/jobs/{cancelled_jobs[0]['id']}/rerun"
+            else:
+                rerun_endpoint = f"{path}/rerun-failed-jobs"
+            status = _action(run, rerun_endpoint, record, "rerun", now, save, apply)
+            return {
+                **result,
+                "job_id": cancelled_jobs[0]["id"],
+                "job_ids": [j["id"] for j in cancelled_jobs],
+                "status": status,
+            }
         return None
 
     unfinished = [job for job in jobs if job.get("status") != "completed"]
     stale = _stale_jobs(unfinished, record, now)
     if not stale:
-        if record.get("cancel_requests"):
-            cancel_at = _timestamp(record.get("cancel_requested_at"))
-            if cancel_at and now - cancel_at >= FORCE_CANCEL_AFTER and not record.get("force_cancel_accepted"):
-                status = _action(run, f"{path}/force-cancel", record, "force_cancel", now, save, apply)
-                return {**result, "status": status}
-            return {**result, "status": "watching_cancellation"}
-        return None
+        escalated = _maybe_force_cancel(run, path, record, now, save, apply)
+        if escalated:
+            return {**result, "status": escalated}
+        return {**result, "status": "watching_cancellation"} if record.get("cancel_requests") else None
     job, key, step_name, started = stale[0]
     result.update({
         "job_id": job["id"], "job": job["name"], "job_started_at": job.get("started_at"),
@@ -205,10 +220,9 @@ def _inspect(
         return {**result, "status": "stalled_with_other_unfinished_jobs"}
     stale_job_ids = [item[0]["id"] for item in stale]
     if record.get("cancel_requests"):
-        cancel_at = _timestamp(record.get("cancel_requested_at"))
-        if cancel_at and now - cancel_at >= FORCE_CANCEL_AFTER and not record.get("force_cancel_accepted"):
-            status = _action(run, f"{path}/force-cancel", record, "force_cancel", now, save, apply)
-            return {**result, "status": status}
+        escalated = _maybe_force_cancel(run, path, record, now, save, apply)
+        if escalated:
+            return {**result, "status": escalated}
         if recovery_job_id != job["id"] and job["id"] not in recovery_job_ids:
             return {**result, "status": "cancellation_already_tracked"}
 
