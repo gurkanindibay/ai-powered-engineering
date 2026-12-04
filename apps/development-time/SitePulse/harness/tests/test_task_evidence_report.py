@@ -65,6 +65,14 @@ class TaskEvidenceReportTests(unittest.TestCase):
         self.assertIn("Tasks<b>0</b>", page)
         self.assertNotIn("VERIFIED", page)
 
+    def test_unknown_evidence_job_status_uses_user_facing_wording(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            page = report.render_page(root / "missing", root / "missing-rtm.md", "b" * 40, "456", "unknown")
+
+        self.assertIn("evidence job: Not recorded for this run", page)
+        self.assertNotIn("evidence job: unknown", page)
+
     def test_stale_commit_is_not_presented_as_current_evidence(self):
         with tempfile.TemporaryDirectory() as temporary:
             artifact, rtm = self._artifact(Path(temporary))
