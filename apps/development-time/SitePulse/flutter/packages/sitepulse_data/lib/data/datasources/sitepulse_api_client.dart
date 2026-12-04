@@ -60,7 +60,9 @@ class SessionStore {
     }
   }
 
-  Future<bool> runRenewal(Future<bool> Function(String refreshToken, int epoch) action) async {
+  Future<bool> runRenewal(
+    Future<bool> Function(String refreshToken, int epoch) action,
+  ) async {
     final token = _refreshToken;
     final epoch = _sessionEpoch;
     if (token == null) return false;
@@ -332,54 +334,51 @@ class SitePulseApiClient {
     Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) =>
-      _send(
-        url,
-        (h) => transport.post(url, headers: h, body: body, encoding: encoding),
-        headers,
-      );
+  }) => _send(
+    url,
+    (h) => transport.post(url, headers: h, body: body, encoding: encoding),
+    headers,
+  );
 
   Future<http.Response> put(
     Uri url, {
     Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) =>
-      _send(
-        url,
-        (h) => transport.put(url, headers: h, body: body, encoding: encoding),
-        headers,
-      );
+  }) => _send(
+    url,
+    (h) => transport.put(url, headers: h, body: body, encoding: encoding),
+    headers,
+  );
 
   Future<http.Response> patch(
     Uri url, {
     Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) =>
-      _send(
-        url,
-        (h) => transport.patch(url, headers: h, body: body, encoding: encoding),
-        headers,
-      );
+  }) => _send(
+    url,
+    (h) => transport.patch(url, headers: h, body: body, encoding: encoding),
+    headers,
+  );
 
   Future<http.Response> delete(
     Uri url, {
     Map<String, String>? headers,
     Object? body,
     Encoding? encoding,
-  }) =>
-      _send(
-        url,
-        (h) => transport.delete(url, headers: h, body: body, encoding: encoding),
-        headers,
-      );
+  }) => _send(
+    url,
+    (h) => transport.delete(url, headers: h, body: body, encoding: encoding),
+    headers,
+  );
 
   String newIdempotencyKey() {
     final rnd = Random.secure();
-    return List<int>.generate(16, (_) => rnd.nextInt(256))
-        .map((b) => b.toRadixString(16).padLeft(2, '0'))
-        .join();
+    return List<int>.generate(
+      16,
+      (_) => rnd.nextInt(256),
+    ).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
   Future<http.Response> postIdempotent(
@@ -405,7 +404,7 @@ class SitePulseApiClient {
       try {
         return json.decode(bodyText);
       } catch (_) {
-        throw const FormatException('Sunucudan geçersiz JSON verisi alındı.');
+        throw const InvalidServerResponseException();
       }
     }
 
@@ -438,18 +437,21 @@ class SitePulseApiClient {
       }
     }
 
-    final resolvedMessage = (message != null && message.isNotEmpty)
+    final resolvedMessage = message != null && message.isNotEmpty
         ? message
-        : _defaultStatusMessage(response.statusCode);
+        : '';
+    final resolvedCode =
+        code ??
+        (resolvedMessage.isEmpty ? 'HTTP_${response.statusCode}' : null);
 
     traceId ??= response.headers['x-request-id'];
 
     final errorContext = <String, dynamic>{'status': response.statusCode};
-    if (code != null) errorContext['code'] = code;
+    if (resolvedCode != null) errorContext['code'] = resolvedCode;
     if (details != null) errorContext['details'] = details;
 
     AppLogger.error(
-      'API Error: ${response.statusCode} - $resolvedMessage',
+      'API request failed with status ${response.statusCode}',
       tag: 'ApiClient',
       traceId: traceId,
       context: errorContext,
@@ -458,7 +460,7 @@ class SitePulseApiClient {
     throw ApiException(
       message: resolvedMessage,
       statusCode: response.statusCode,
-      code: code,
+      code: resolvedCode,
       traceId: traceId,
       details: details,
     );
@@ -469,7 +471,7 @@ class SitePulseApiClient {
   Map<String, dynamic> decodeMap(http.Response response) {
     final result = decode(response);
     if (result is! Map<String, dynamic>) {
-      throw const FormatException('Beklenen veri haritası (Map) alınamadı.');
+      throw const InvalidServerResponseException();
     }
     return result;
   }
@@ -477,23 +479,8 @@ class SitePulseApiClient {
   List<dynamic> decodeList(http.Response response) {
     final result = decode(response);
     if (result is! List) {
-      throw const FormatException('Beklenen veri listesi (List) alınamadı.');
+      throw const InvalidServerResponseException();
     }
     return result;
-  }
-
-  static String _defaultStatusMessage(int statusCode) {
-    return switch (statusCode) {
-      400 => 'Geçersiz istek parametreleri (400).',
-      401 => 'Oturum açmanız gerekiyor (401).',
-      403 => 'Bu işlem için yetkiniz bulunmuyor (403).',
-      404 => 'İstenen kaynak bulunamadı (404).',
-      409 => 'İşlem mevcut durum ile çakışıyor (409).',
-      422 => 'İşlem kurallara uygun değil (422).',
-      429 => 'Çok fazla istek yapıldı. Lütfen biraz bekleyin (429).',
-      500 => 'Sunucu hatası oluştu (500).',
-      503 => 'Hizmet şu anda kullanılamıyor (503).',
-      _ => 'İstek başarısız oldu ($statusCode).',
-    };
   }
 }

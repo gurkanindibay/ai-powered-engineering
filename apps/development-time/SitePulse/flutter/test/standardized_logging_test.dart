@@ -163,7 +163,7 @@ void main() {
         );
         expect(errorLogs.isNotEmpty, isTrue);
         expect(errorLogs.last.traceId, 'trace-site-not-found');
-        expect(errorLogs.last.message, contains('API Error: 404 - Site bulunamadı'));
+        expect(errorLogs.last.message, contains('API request failed with status 404'));
       }
     });
 

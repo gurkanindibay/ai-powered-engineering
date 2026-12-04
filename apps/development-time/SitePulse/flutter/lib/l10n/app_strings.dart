@@ -38,40 +38,48 @@ class AppStrings {
 
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {
+    final usableFallback = fallback?.trim().isNotEmpty == true
+        ? fallback
+        : null;
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
       return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
     }
-    if (fallback != null) {
-      final localized = localizeBackendMessage(fallback);
-      if (localized != fallback) return localized;
+    if (usableFallback != null) {
+      final localized = localizeBackendMessage(usableFallback);
+      if (localized != usableFallback) return localized;
     }
     if (code == null || code.isEmpty) {
-      return fallback ?? 'Bir hata oluştu.';
+      return usableFallback ?? 'Bir hata oluştu.';
     }
     return switch (code) {
+      'HTTP_400' ||
       'VALIDATION_FAILED' ||
       'INVALID_REQUEST' => 'Girilen bilgiler geçersiz veya eksik.',
-      'AUTHENTICATION_REQUIRED' =>
+      'HTTP_401' || 'AUTHENTICATION_REQUIRED' =>
         'Oturum açmanız gerekiyor. Lütfen tekrar giriş yapın.',
-      'PERMISSION_DENIED' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'HTTP_403' || 'PERMISSION_DENIED' => 'Bu işlem için yetkiniz bulunmuyor.',
+      'HTTP_404' ||
       'RESOURCE_NOT_FOUND' ||
       'NOT_FOUND' => 'İstenen kayıt veya kaynak bulunamadı.',
+      'HTTP_409' ||
       'CONFLICT' => 'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
-      'BUSINESS_RULE_VIOLATION' =>
+      'HTTP_422' || 'BUSINESS_RULE_VIOLATION' =>
         'İşlem bina yönetim kurallarına uygun değil.',
       'STEP_UP_REQUIRED' =>
         'Güvenli işlem için şifrenizi yeniden doğrulamanız gerekiyor.',
       'PASSWORD_CHANGE_REQUIRED' =>
         'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
-      'RATE_LIMITED' =>
+      'HTTP_429' || 'RATE_LIMITED' =>
         'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
-      'SERVICE_UNAVAILABLE' || 'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
-      'INTERNAL_SERVER_ERROR' || 'DATABASE_ERROR' =>
+      'HTTP_503' || 'SERVICE_UNAVAILABLE' || 'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
+      'INVALID_SERVER_RESPONSE' =>
+        'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.',
+      'HTTP_500' || 'INTERNAL_SERVER_ERROR' || 'DATABASE_ERROR' =>
         'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
       'NETWORK_ERROR' =>
         'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.',
       'TIMEOUT' => 'İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.',
-      _ => fallback ?? 'İşlem gerçekleştirilemedi ($code).',
+      _ => usableFallback ?? 'İşlem gerçekleştirilemedi ($code).',
     };
   }
 

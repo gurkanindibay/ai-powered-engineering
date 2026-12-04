@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse_data/data/datasources/payments_phase3_remote_datasource.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/services/payments_phase2_api.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';
@@ -79,32 +81,46 @@ void main() {
     );
   }
 
-  test('resident details use the server day count rather than the device calendar', () async {
-    final previousTransport = ApiClient.transport;
-    final transport = MockClient((request) async {
-      if (request.url.path.endsWith('/dashboard')) {
-        return http.Response(jsonEncode({
-          'total_debt': '1423.33', 'is_overdue': true,
-          'dues': [{
-            'id': 'due-1', 'period': 'Test period', 'principal_amount': '1400.00',
-            'delay_penalty': '23.33', 'total_amount': '1423.33',
-            'due_date': '2000-01-01', 'status': 'OVERDUE', 'days_overdue': 10,
-          }],
-        }), 200);
-      }
-      return http.Response('{}', 200);
-    });
-    ApiClient.transport = transport;
-    final controller = DashboardController();
-    addTearDown(() {
-      controller.dispose();
-      ApiClient.transport = previousTransport;
-      transport.close();
-    });
-    await controller.fetchResidentDashboard('unit-1');
-    expect(controller.primaryDues.daysOverdue, 10);
-    expect(controller.primaryDues.delayPenalty.toString(), '23.33');
-  });
+  test(
+    'resident details use the server day count rather than the device calendar',
+    () async {
+      final previousTransport = ApiClient.transport;
+      final transport = MockClient((request) async {
+        if (request.url.path.endsWith('/dashboard')) {
+          return http.Response(
+            jsonEncode({
+              'total_debt': '1423.33',
+              'is_overdue': true,
+              'dues': [
+                {
+                  'id': 'due-1',
+                  'period': 'Test period',
+                  'principal_amount': '1400.00',
+                  'delay_penalty': '23.33',
+                  'total_amount': '1423.33',
+                  'due_date': '2000-01-01',
+                  'status': 'OVERDUE',
+                  'days_overdue': 10,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 200);
+      });
+      ApiClient.transport = transport;
+      final controller = DashboardController();
+      addTearDown(() {
+        controller.dispose();
+        ApiClient.transport = previousTransport;
+        transport.close();
+      });
+      await controller.fetchResidentDashboard('unit-1');
+      expect(controller.primaryDues.daysOverdue, 10);
+      expect(controller.primaryDues.delayPenalty.toString(), '23.33');
+    },
+  );
   group('Standardized Error Management - Flutter Tests', () {
     test('ApiException correctly identifies error categories and details', () {
       final notFound = ApiException(
@@ -181,6 +197,58 @@ void main() {
         }
       },
     );
+
+    test('transport fallback errors localize by HTTP code in the UI layer', () {
+      try {
+        ApiClient.decode(http.Response('', 503));
+        fail('Expected ApiException to be thrown');
+      } on ApiException catch (error) {
+        expect(error.code, 'HTTP_503');
+        expect(error.message, isEmpty);
+        expect(
+          AppStrings.localizedErrorMessage(error.code, fallback: error.message),
+          contains('Hizmet geçici olarak kullanılamıyor'),
+        );
+      }
+      expect(
+        AppStrings.localizedErrorMessage('HTTP_409'),
+        contains('mevcut kayıtla veya durumla çakışıyor'),
+      );
+      expect(
+        AppStrings.localizedErrorMessage(null, fallback: ''),
+        'Bir hata oluştu.',
+      );
+    });
+
+    test('malformed API responses use a localized application error code', () {
+      try {
+        ApiClient.decode(http.Response('not-json', 200));
+        fail('Expected InvalidServerResponseException to be thrown');
+      } on InvalidServerResponseException catch (error) {
+        expect(error.code, 'INVALID_SERVER_RESPONSE');
+        expect(
+          AppStrings.localizedErrorMessage(error.code, fallback: error.message),
+          contains('beklenmeyen bir yanıt'),
+        );
+      }
+    });
+
+    test('phase 3 datasource preserves shared HTTP error metadata', () async {
+      final client = SitePulseApiClient(
+        transport: MockClient((_) async => http.Response('', 503)),
+      );
+      final datasource = PaymentsPhase3RemoteDatasource(client: client);
+
+      await expectLater(
+        datasource.privacyStatus(),
+        throwsA(
+          isA<ApiFailure>()
+              .having((error) => error.statusCode, 'statusCode', 503)
+              .having((error) => error.code, 'code', 'HTTP_503')
+              .having((error) => error.message, 'message', isEmpty),
+        ),
+      );
+    });
 
     test('ApiClient.decode gracefully handles legacy or plain text error responses', () {
       final plainResponse = http.Response('Sender IBAN cannot be empty.', 400);
