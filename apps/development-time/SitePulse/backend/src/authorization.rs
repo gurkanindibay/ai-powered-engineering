@@ -204,7 +204,7 @@ pub async fn statement_unit(
         Err(err) => return Err(err),
     }
     let unit_id = UnitId::parse(id)?;
-    if let Some(mut conn) = crate::db::security_connection(state).await? {
+    if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
         let site = SiteId::parse(&claims.site_id)?;
         let user = crate::db::require_id("user", &claims.sub)
             .map_err(|_| SecurityError::Unauthenticated)?;
@@ -277,7 +277,7 @@ async fn unit_relationship(
     owner_only: bool,
 ) -> Result<(), SecurityError> {
     let unit = UnitId::parse(id)?;
-    if let Some(mut conn) = crate::db::security_connection(state).await? {
+    if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
         let site = SiteId::parse(&claims.site_id)?;
         let user = crate::db::require_id("user", &claims.sub)
             .map_err(|_| SecurityError::Unauthenticated)?;
@@ -320,7 +320,7 @@ pub async fn resource(
     kind: &str,
     id: &str,
 ) -> Result<(), SecurityError> {
-    if let Some(mut conn) = crate::db::security_connection(state).await? {
+    if let Some(mut conn) = crate::db::security_connection(state.db_pool()).await? {
         let site = SiteId::parse(&claims.site_id)?;
         let client = crate::db::begin_tenant_read(&mut conn, site.0)
             .await
@@ -479,7 +479,7 @@ pub async fn audit_events(
     path: axum::extract::MatchedPath,
     Query(query): Query<AuditQuery>,
 ) -> Result<Json<serde_json::Value>, SecurityError> {
-    let pool = state.pool.as_ref().ok_or(SecurityError::Unavailable)?;
+    let pool = state.db_pool().ok_or(SecurityError::Unavailable)?;
     let client = pool.get().await.map_err(|_| SecurityError::Unavailable)?;
     let site = if ctx.claims.site_id.is_empty() {
         None
@@ -678,7 +678,7 @@ pub async fn assign_role(
     {
         return Err(SecurityError::Forbidden);
     }
-    let pool = state.pool.as_ref().ok_or(SecurityError::Unavailable)?;
+    let pool = state.db_pool().ok_or(SecurityError::Unavailable)?;
     let mut client = pool.get().await.map_err(|_| SecurityError::Unavailable)?;
     let site = SiteId::parse(&ctx.claims.site_id)?.0;
     let user =

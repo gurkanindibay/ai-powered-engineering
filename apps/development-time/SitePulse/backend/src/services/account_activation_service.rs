@@ -9,8 +9,9 @@
 
 use chrono::{DateTime, Duration, Utc};
 use deadpool_postgres::{GenericClient, Pool};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
+use crate::db::activation_repository::{self as repo, ActivationLookup};
 use crate::db::Storage;
 use crate::domain::kvkk::DeliveryChannel;
 use crate::services::notification_service::Recipient;
@@ -62,6 +63,7 @@ impl ActivationPurpose {
             Self::EmailChange => "EMAIL_CHANGE",
         }
     }
+    #[cfg(test)]
     fn parse(value: &str) -> Option<Self> {
         match value {
             "ACTIVATE" => Some(Self::Activate),
@@ -79,22 +81,7 @@ pub struct IssuedToken {
     pub expires_at: DateTime<Utc>,
 }
 
-/// What a site manager may know about an activation: whether it was sent, never the link.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ActivationDelivery {
-    /// `SENT`, `DELIVERY_FAILED` or `NO_EMAIL`.
-    pub status: String,
-    pub expires_at: Option<DateTime<Utc>>,
-}
-
-impl ActivationDelivery {
-    pub fn no_email() -> Self {
-        Self {
-            status: "NO_EMAIL".to_string(),
-            expires_at: None,
-        }
-    }
-}
+pub use crate::models::ActivationDelivery;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -119,48 +106,44 @@ pub struct MemoryActivation {
     pub used: bool,
 }
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     use rand::RngExt;
     let mut bytes = [0u8; 32];
     rand::rng().fill(&mut bytes[..]);
     hex::encode(bytes)
 }
 
+pub(crate) fn prepare_issued_token() -> (IssuedToken, String) {
+    let token = new_token();
+    let expires_at = Utc::now() + Duration::hours(ACTIVATION_TTL_HOURS);
+    let digest = crate::auth::token_digest(&token);
+    (IssuedToken { token, expires_at }, digest)
+}
+
 /// Issue a token inside the caller's transaction, voiding older unused tokens of the same purpose.
 ///
 /// # Errors
 /// [`ActivationError::Storage`] when the token cannot be stored.
-pub async fn issue_in<C: GenericClient>(
+pub async fn issue_in<C: GenericClient + Sync>(
     client: &C,
     user_id: i64,
     site_id: Option<i64>,
     purpose: ActivationPurpose,
     new_email: Option<&str>,
 ) -> Result<IssuedToken, ActivationError> {
-    let token = new_token();
-    let expires_at = Utc::now() + Duration::hours(ACTIVATION_TTL_HOURS);
-    client
-        .execute(
-            "UPDATE account_activations SET used_at = now() WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL",
-            &[&user_id, &purpose.as_str()],
-        )
-        .await
-        .map_err(storage)?;
-    client
-        .execute(
-            "INSERT INTO account_activations (token_hash, user_id, site_id, purpose, new_email, expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
-            &[
-                &crate::auth::token_digest(&token),
-                &user_id,
-                &site_id,
-                &purpose.as_str(),
-                &new_email,
-                &expires_at,
-            ],
-        )
-        .await
-        .map_err(storage)?;
-    Ok(IssuedToken { token, expires_at })
+    let (issued, digest) = prepare_issued_token();
+    repo::tx_store_activation_token(
+        client,
+        user_id,
+        site_id,
+        purpose.as_str(),
+        new_email,
+        &digest,
+        issued.expires_at,
+    )
+    .await
+    .map_err(storage)?;
+    Ok(issued)
 }
 
 /// Issue a token in the in-memory store.
@@ -205,7 +188,7 @@ pub struct AccountActivationService {
 
 impl AccountActivationService {
     pub fn new(state: AppState) -> Self {
-        let store = Storage::of(&state);
+        let store = Storage::from_pool(state.db_pool());
         Self { state, store }
     }
 
@@ -324,50 +307,32 @@ impl AccountActivationService {
         unit: i64,
         tenant: bool,
     ) -> Result<ActivationTarget, ActivationError> {
-        let mut connection = pool.get().await.map_err(storage)?;
-        let tx = connection.transaction().await.map_err(storage)?;
-        // Tenant guardrail (RLS, V25): only this site's rows are visible below.
-        crate::db::tx_bind_tenant(&tx, site)
-            .await
-            .map_err(storage)?;
-        let sql = if tenant {
-            "SELECT usr.id, COALESCE(p.full_name, ''), usr.email, usr.password_hash IS NULL AND usr.google_sub IS NULL FROM units u \
-             JOIN persons p ON p.id = u.tenant_person_id JOIN users usr ON usr.person_id = p.id AND usr.is_active \
-             WHERE u.id = $1 AND u.site_id = $2 AND u.deleted_at IS NULL"
-        } else {
-            "SELECT usr.id, COALESCE(p.full_name, ''), usr.email, usr.password_hash IS NULL AND usr.google_sub IS NULL FROM units u \
-             JOIN persons p ON p.id = u.owner_person_id JOIN users usr ON usr.person_id = p.id AND usr.is_active \
-             WHERE u.id = $1 AND u.site_id = $2 AND u.deleted_at IS NULL"
-        };
-        let unit_exists = tx
-            .query_opt(
-                "SELECT 1 FROM units WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
-                &[&unit, &site],
-            )
-            .await
-            .map_err(storage)?
-            .is_some();
-        if !unit_exists {
-            return Err(ActivationError::UnitNotFound);
+        let (issued, digest) = prepare_issued_token();
+        match repo::issue_unit_activation_in_db(
+            pool,
+            site,
+            unit,
+            tenant,
+            &digest,
+            issued.expires_at,
+        )
+        .await
+        .map_err(storage)?
+        {
+            ActivationLookup::Ok {
+                user_id,
+                name,
+                email,
+            } => Ok(ActivationTarget {
+                user_id: user_id.to_string(),
+                name,
+                email,
+                issued,
+            }),
+            ActivationLookup::UnitNotFound => Err(ActivationError::UnitNotFound),
+            ActivationLookup::NoLoginAccount => Err(ActivationError::NoLoginAccount),
+            ActivationLookup::AlreadyActive => Err(ActivationError::AlreadyActive),
         }
-        let row = tx
-            .query_opt(sql, &[&unit, &site])
-            .await
-            .map_err(storage)?
-            .ok_or(ActivationError::NoLoginAccount)?;
-        let user_id: i64 = row.get(0);
-        let awaiting: bool = row.get(3);
-        if !awaiting {
-            return Err(ActivationError::AlreadyActive);
-        }
-        let issued = issue_in(&tx, user_id, Some(site), ActivationPurpose::Activate, None).await?;
-        tx.commit().await.map_err(storage)?;
-        Ok(ActivationTarget {
-            user_id: user_id.to_string(),
-            name: row.get(1),
-            email: row.get(2),
-            issued,
-        })
     }
 
     async fn resend_target_in_memory(
@@ -422,24 +387,12 @@ impl AccountActivationService {
         let digest = crate::auth::token_digest(request.token.trim());
         let mut inner = match &self.store {
             Storage::Postgres(pool) => {
-                let mut client = pool.get().await.map_err(storage)?;
-                // tenant-guard: platform — identity flow keyed by a one-time token; the
-                // site is unknown until it is consumed and only users/activations change.
-                let tx = client.transaction().await.map_err(storage)?;
-                crate::db::tx_bind_platform(&tx).await.map_err(storage)?;
-                let (user_id, _) = Self::consume(&tx, &digest, ActivationPurpose::Activate).await?;
-                let updated = tx
-                    .execute(
-                        // person-scope: identity — the activation token names the user; no site is known yet
-                        "UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active",
-                        &[&hash, &user_id],
-                    )
+                let Some(user_id) = repo::activate_account_in_db(pool, &digest, &hash)
                     .await
-                    .map_err(storage)?;
-                if updated != 1 {
+                    .map_err(storage)?
+                else {
                     return Err(ActivationError::InvalidToken);
-                }
-                tx.commit().await.map_err(storage)?;
+                };
                 let mut inner = self.state.inner.write().await;
                 Self::apply_password(&mut inner, &user_id.to_string(), hash);
                 tracing::info!(user_id = %user_id, "Account activated");
@@ -504,65 +457,10 @@ impl AccountActivationService {
         pool: &Pool,
         digest: &str,
     ) -> Result<(String, String), ActivationError> {
-        let mut client = pool.get().await.map_err(storage)?;
-        // tenant-guard: platform — identity flow keyed by a one-time token (users only).
-        let tx = client.transaction().await.map_err(storage)?;
-        crate::db::tx_bind_platform(&tx).await.map_err(storage)?;
-        let (user_id, new_email) =
-            Self::consume(&tx, digest, ActivationPurpose::EmailChange).await?;
-        let new_email = new_email.ok_or(ActivationError::InvalidToken)?;
-        let taken = tx
-            .query_opt(
-                // person-scope: identity — activation flow: the user id comes from the token and its person id from that user
-                "SELECT 1 FROM users WHERE lower(email) = lower($1) AND id <> $2 AND is_active",
-                &[&new_email, &user_id],
-            )
-            .await
-            .map_err(storage)?;
-        if taken.is_some() {
-            return Err(ActivationError::InvalidToken);
-        }
-        let row = tx
-            .query_opt(
-                // person-scope: identity — the activation names its user; no site is known yet
-                "UPDATE users SET email = $1 WHERE id = $2 AND is_active RETURNING person_id",
-                &[&new_email, &user_id],
-            )
+        repo::confirm_email_change_in_db(pool, digest)
             .await
             .map_err(storage)?
-            .ok_or(ActivationError::InvalidToken)?;
-        let person_id: Option<i64> = row.get(0);
-        if let Some(person_id) = person_id {
-            tx.execute(
-                // person-scope: identity — the person id comes from the activated user
-                "UPDATE persons SET email = $1 WHERE id = $2",
-                &[&new_email, &person_id],
-            )
-            .await
-            .map_err(storage)?;
-        }
-        tx.commit().await.map_err(storage)?;
-        Ok((user_id.to_string(), new_email))
-    }
-
-    async fn consume<C: GenericClient>(
-        client: &C,
-        digest: &str,
-        purpose: ActivationPurpose,
-    ) -> Result<(i64, Option<String>), ActivationError> {
-        let row = client
-            .query_opt(
-                "UPDATE account_activations SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id, purpose, new_email",
-                &[&digest],
-            )
-            .await
-            .map_err(storage)?
-            .ok_or(ActivationError::InvalidToken)?;
-        let stored: String = row.get(1);
-        if ActivationPurpose::parse(&stored) != Some(purpose) {
-            return Err(ActivationError::InvalidToken);
-        }
-        Ok((row.get(0), row.get(2)))
+            .ok_or(ActivationError::InvalidToken)
     }
 
     fn consume_in_memory(

@@ -1,124 +1,28 @@
 //! Unified person API: scoped search, role-free creation, card reads and
 //! version-checked edits. Every query is limited to the caller's site.
 
-use std::collections::HashMap;
-
-use crate::db::person_repository::{self, DuplicateMatch, ResolvePersonError};
+pub use crate::db::person_repository::resolve_person_ref;
+use crate::db::person_repository::{self, ResolvePersonError};
 use crate::db::Storage;
-use crate::domain::email::NormalizedEmail;
+pub use crate::domain::PersonApiError;
+use crate::domain::{clean_email, clean_name, clean_phone};
 use crate::models::{
     CreatePersonRequest, NewPerson, PersonCard, PersonCardResponse, PersonEligibility,
-    PersonLoginState, PersonMutationResponse, PersonRef, PersonRole, PersonSearchContext,
-    PersonSearchItem, PersonSearchQuery, PersonSearchResponse, PersonUnitRelation,
-    UpdatePersonRequest,
+    PersonMutationResponse, PersonRef, PersonSearchContext, PersonSearchQuery,
+    PersonSearchResponse, UpdatePersonRequest,
 };
 use crate::services::account_activation_service::{
     self as activation, AccountActivationService, ActivationDelivery, ActivationPurpose,
 };
-use crate::services::site_admin_service::validate_phone;
 use crate::state::AppState;
 
 const DEFAULT_LIMIT: i64 = 20;
 const MAX_LIMIT: i64 = 50;
-const MAX_NAME_LEN: usize = 120;
 /// `persons.person_type` for cards that hold no role yet: none (V35).
 const ROLE_FREE_PERSON_TYPE: Option<&str> = None;
 
-#[derive(Debug, thiserror::Error)]
-pub enum PersonApiError {
-    #[error("Person not found")]
-    NotFound,
-    #[error("{0}")]
-    Validation(String),
-    #[error("Person identity is already recorded")]
-    IdentityTaken(i64),
-    #[error("Possible duplicate people")]
-    PossibleDuplicate(Vec<DuplicateMatch>),
-    #[error("The person already has an active login")]
-    LoginAlreadyActive,
-    #[error("The person has no login to remove")]
-    NoLogin,
-    #[error("The person card changed since it was loaded")]
-    StaleVersion,
-    #[error("Person records need the database")]
-    Unavailable,
-    #[error("Person storage error: {0}")]
-    Storage(String),
-}
-
 fn storage(e: impl std::fmt::Display) -> PersonApiError {
     PersonApiError::Storage(e.to_string())
-}
-
-/// Collapses internal whitespace and rejects empty or oversized names.
-fn clean_name(raw: &str) -> Result<String, PersonApiError> {
-    let name = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.is_empty() {
-        return Err(PersonApiError::Validation("Full name is required.".into()));
-    }
-    if name.chars().count() > MAX_NAME_LEN {
-        return Err(PersonApiError::Validation("Full name is too long.".into()));
-    }
-    Ok(name)
-}
-
-fn clean_phone(raw: Option<&str>) -> Result<Option<String>, PersonApiError> {
-    match raw.map(str::trim).filter(|v| !v.is_empty()) {
-        None => Ok(None),
-        Some(phone) => validate_phone(phone)
-            .map(|()| Some(phone.to_string()))
-            .map_err(|e| PersonApiError::Validation(e.to_string())),
-    }
-}
-
-fn clean_email(raw: Option<&str>) -> Result<Option<String>, PersonApiError> {
-    match raw.map(str::trim).filter(|v| !v.is_empty()) {
-        None => Ok(None),
-        Some(email) => NormalizedEmail::parse(email)
-            .map(|e| Some(e.into_string()))
-            .map_err(|e| PersonApiError::Validation(e.to_string())),
-    }
-}
-
-const CARD_SELECT: &str = "SELECT person_id, full_name, email, phone, national_id_masked, version, \
-     is_owner, is_owner_occupant, is_tenant, is_member, is_primary_contact, login_state, unit_labels \
-     FROM v_person_card";
-
-fn card_of(row: &tokio_postgres::Row) -> PersonCard {
-    let flags: [(usize, PersonRole); 5] = [
-        (6, PersonRole::Owner),
-        (7, PersonRole::OccupantOwner),
-        (8, PersonRole::Tenant),
-        (9, PersonRole::Member),
-        (10, PersonRole::PrimaryContact),
-    ];
-    let roles = flags
-        .iter()
-        .filter(|(idx, _)| row.get::<_, bool>(*idx))
-        .map(|(_, role)| *role)
-        .collect();
-    let login: String = row.get(11);
-    let version: i32 = row.get(5);
-    PersonCard {
-        person_id: row.get(0),
-        full_name: row.get(1),
-        email: row.get(2),
-        phone: row.get(3),
-        masked_national_id: row.get(4),
-        roles,
-        unit_labels: row.get(12),
-        login: if login == "ACTIVE" {
-            PersonLoginState::Active
-        } else {
-            PersonLoginState::None
-        },
-        version: i64::from(version),
-        allowed_actions: if login == "ACTIVE" {
-            vec!["EDIT".to_string(), "REMOVE_LOGIN".to_string()]
-        } else {
-            vec!["EDIT".to_string(), "OPEN_LOGIN".to_string()]
-        },
-    }
 }
 
 /// Whether `relations` (the person's active relations to the unit) permit `context`.
@@ -141,58 +45,6 @@ pub(crate) fn eligibility_for(
     }
 }
 
-/// Resolves a [`PersonRef`] inside the caller's transaction so the action and the
-/// card it uses commit or roll back together.
-///
-/// `Existing` locks the card in the caller's site and rejects archived or merged
-/// cards. `New` validates and normalizes the fields and applies the duplicate rules.
-///
-/// # Errors
-/// A missing card, invalid fields, a taken identity or an unconfirmed duplicate.
-pub async fn resolve_person_ref(
-    tx: &deadpool_postgres::Transaction<'_>,
-    site: i64,
-    person: &PersonRef,
-) -> Result<i64, PersonApiError> {
-    match person {
-        PersonRef::Existing { person_id } => tx
-            .query_opt(
-                "SELECT id FROM persons WHERE id = $1 AND site_id = $2 \
-                 AND deleted_at IS NULL AND merged_into_person_id IS NULL FOR UPDATE",
-                &[person_id, &site],
-            )
-            .await
-            .map_err(storage)?
-            .map(|row| row.get(0))
-            .ok_or(PersonApiError::NotFound),
-        PersonRef::New {
-            card,
-            confirm_distinct,
-        } => {
-            let name = clean_name(&card.full_name)?;
-            let phone = clean_phone(card.phone.as_deref())?;
-            let email = clean_email(card.email.as_deref())?;
-            person_repository::resolve_new_site_person(
-                tx,
-                &name,
-                phone.as_deref(),
-                email.as_deref(),
-                ROLE_FREE_PERSON_TYPE,
-                site,
-                *confirm_distinct,
-            )
-            .await
-            .map_err(|e| match e {
-                ResolvePersonError::IdentityTaken(id) => PersonApiError::IdentityTaken(id),
-                ResolvePersonError::PossibleDuplicate(found) => {
-                    PersonApiError::PossibleDuplicate(found)
-                }
-                ResolvePersonError::Database(e) => storage(e),
-            })
-        }
-    }
-}
-
 pub struct PersonService {
     state: AppState,
     store: Storage,
@@ -202,7 +54,7 @@ impl PersonService {
     pub fn new(state: &AppState) -> Self {
         Self {
             state: state.clone(),
-            store: Storage::of(state),
+            store: Storage::from_pool(state.db_pool()),
         }
     }
 
@@ -227,75 +79,18 @@ impl PersonService {
         let offset = page.saturating_sub(1).saturating_mul(limit);
         let term = query.q.as_deref().unwrap_or_default().trim().to_lowercase();
         let digits: String = term.chars().filter(char::is_ascii_digit).collect();
-        let mut conn = self.pool()?.get().await.map_err(storage)?;
-        // `v_person_card` and `v_person_unit_relations` read tenant tables.
-        let client = crate::db::begin_tenant_read(&mut conn, site)
-            .await
-            .map_err(storage)?;
-        let filter = " WHERE site_id = $1 AND ($2 = '' OR strpos(lower(full_name), $2) > 0 \
-             OR strpos(lower(COALESCE(email, '')), $2) > 0 \
-             OR ($3 <> '' AND strpos(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), $3) > 0))";
-        let total: i64 = client
-            .query_one(
-                &format!("SELECT count(*) FROM v_person_card{filter}"),
-                &[&site, &term, &digits],
-            )
-            .await
-            .map_err(storage)?
-            .get(0);
-        let rows = client
-            .query(
-                &format!(
-                    "{CARD_SELECT}{filter} ORDER BY lower(full_name), person_id LIMIT $4 OFFSET $5"
-                ),
-                &[&site, &term, &digits, &limit, &offset],
-            )
-            .await
-            .map_err(storage)?;
-        let relations = self.unit_relations(&*client, site, query).await?;
-        let items = rows
-            .iter()
-            .map(card_of)
-            .map(|card| {
-                let eligibility = query.context.map(|context| {
-                    let own = relations.get(&card.person_id).cloned().unwrap_or_default();
-                    eligibility_for(context, &own)
-                });
-                PersonSearchItem { card, eligibility }
-            })
-            .collect();
-        Ok(PersonSearchResponse {
-            items,
-            total,
-            page,
-            page_size: limit,
-        })
-    }
-
-    async fn unit_relations<C: tokio_postgres::GenericClient + Sync>(
-        &self,
-        client: &C,
-        site: i64,
-        query: &PersonSearchQuery,
-    ) -> Result<HashMap<i64, Vec<String>>, PersonApiError> {
-        let Some(raw_unit) = query.unit_id.as_deref().filter(|_| query.context.is_some()) else {
-            return Ok(HashMap::new());
-        };
-        let unit = crate::db::parse_id_to_i64(raw_unit)
-            .ok_or_else(|| PersonApiError::Validation("Unit reference is not valid.".into()))?;
-        let rows = client
-            .query(
-                "SELECT person_id, relation FROM v_person_unit_relations \
-                 WHERE site_id = $1 AND unit_id = $2 AND active",
-                &[&site, &unit],
-            )
-            .await
-            .map_err(storage)?;
-        let mut map: HashMap<i64, Vec<String>> = HashMap::new();
-        for row in &rows {
-            map.entry(row.get(0)).or_default().push(row.get(1));
-        }
-        Ok(map)
+        let pool = self.pool()?;
+        crate::db::person_directory_repository::search_person_cards(
+            pool,
+            site,
+            query,
+            &term,
+            &digits,
+            limit,
+            offset,
+            eligibility_for,
+        )
+        .await
     }
 
     /// Creates a role-free card after validation and the shared duplicate rules.
@@ -340,19 +135,8 @@ impl PersonService {
     }
 
     async fn load_card(&self, site: i64, person_id: i64) -> Result<PersonCard, PersonApiError> {
-        let mut conn = self.pool()?.get().await.map_err(storage)?;
-        let client = crate::db::begin_tenant_read(&mut conn, site)
-            .await
-            .map_err(storage)?;
-        client
-            .query_opt(
-                &format!("{CARD_SELECT} WHERE site_id = $1 AND person_id = $2"),
-                &[&site, &person_id],
-            )
-            .await
-            .map_err(storage)?
-            .map(|row| card_of(&row))
-            .ok_or(PersonApiError::NotFound)
+        let pool = self.pool()?;
+        crate::db::person_directory_repository::fetch_person_card(pool, site, person_id).await
     }
 
     /// One card with its unit history.
@@ -364,38 +148,12 @@ impl PersonService {
         site: i64,
         person_id: i64,
     ) -> Result<PersonCardResponse, PersonApiError> {
+        let pool = self.pool()?;
         let card = self.load_card(site, person_id).await?;
-        let mut conn = self.pool()?.get().await.map_err(storage)?;
-        let client = crate::db::begin_tenant_read(&mut conn, site)
-            .await
-            .map_err(storage)?;
-        let rows = client
-            .query(
-                "SELECT unit_id, unit_label, relation, start_date, end_date, active \
-                 FROM v_person_unit_relations WHERE site_id = $1 AND person_id = $2 \
-                 ORDER BY active DESC, start_date DESC NULLS LAST",
-                &[&site, &person_id],
-            )
-            .await
-            .map_err(storage)?;
-        let units = rows
-            .iter()
-            .map(|row| {
-                let relation: String = row.get(2);
-                PersonUnitRelation {
-                    unit_id: row.get::<_, i64>(0).to_string(),
-                    unit_label: row.get::<_, String>(1).trim().to_string(),
-                    relation: match relation.as_str() {
-                        "OWNER" => PersonRole::Owner,
-                        "TENANT" => PersonRole::Tenant,
-                        _ => PersonRole::Member,
-                    },
-                    start_date: row.get(3),
-                    end_date: row.get(4),
-                    active: row.get(5),
-                }
-            })
-            .collect();
+        let units = crate::db::person_directory_repository::fetch_person_unit_relations(
+            pool, site, person_id,
+        )
+        .await?;
         Ok(PersonCardResponse { card, units })
     }
 
@@ -426,70 +184,16 @@ impl PersonService {
         site: i64,
         person_id: i64,
     ) -> Result<ActivationDelivery, PersonApiError> {
-        let mut client = self.pool()?.get().await.map_err(storage)?;
-        let tx = client.transaction().await.map_err(storage)?;
-        crate::db::tx_bind_tenant(&tx, site)
-            .await
-            .map_err(storage)?;
-        let person = tx
-            .query_opt(
-                "SELECT p.full_name, COALESCE(p.email, ''), \
-                        EXISTS (SELECT 1 FROM v_person_roles r WHERE r.person_id = p.id AND r.is_owner) \
-                 FROM persons p WHERE p.id = $1 AND p.site_id = $2 \
-                 AND p.deleted_at IS NULL AND p.merged_into_person_id IS NULL FOR UPDATE",
-                &[&person_id, &site],
-            )
-            .await
-            .map_err(storage)?
-            .ok_or(PersonApiError::NotFound)?;
-        let (name, email, is_owner): (String, String, bool) =
-            (person.get(0), person.get(1), person.get(2));
-        if email.trim().is_empty() {
-            return Err(PersonApiError::Validation(
-                "An email address is required to open a login.".into(),
-            ));
-        }
-        let existing = tx
-            .query_opt(
-                "SELECT id, role, (password_hash IS NOT NULL OR google_sub IS NOT NULL) \
-                 FROM users WHERE person_id = $1 AND site_id = $2 AND is_active",
-                &[&person_id, &site],
-            )
-            .await
-            .map_err(storage)?;
-        let user_id: i64 = match existing {
-            Some(row) => {
-                let role: String = row.get(1);
-                let active: bool = row.get(2);
-                if active || !matches!(role.as_str(), "HOME_OWNER" | "HOME_RESIDENT") {
-                    return Err(PersonApiError::LoginAlreadyActive);
-                }
-                row.get(0)
-            }
-            None => {
-                let role = if is_owner {
-                    "HOME_OWNER"
-                } else {
-                    "HOME_RESIDENT"
-                };
-                tx.query_one(
-                    // person-scope: site — opens the login for the person's site
-                    "INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password) \
-                     VALUES ($1, $2, $3, NULL, $4, TRUE) RETURNING id",
-                    &[&site, &person_id, &email, &role],
-                )
-                .await
-                .map_err(|_| {
-                    PersonApiError::Validation("This email is already used by another login.".into())
-                })?
-                .get(0)
-            }
-        };
-        let issued =
-            activation::issue_in(&tx, user_id, Some(site), ActivationPurpose::Activate, None)
-                .await
-                .map_err(storage)?;
-        tx.commit().await.map_err(storage)?;
+        let pool = self.pool()?;
+        let (issued, digest) = activation::prepare_issued_token();
+        let (user_id, name, email) = crate::db::person_directory_repository::open_person_login_tx(
+            pool,
+            site,
+            person_id,
+            &digest,
+            issued.expires_at,
+        )
+        .await?;
         Ok(AccountActivationService::new(self.state.clone()).deliver(
             &format!("user-{user_id}"),
             &name,
@@ -505,39 +209,8 @@ impl PersonService {
     /// A missing card, no removable login, or a storage failure.
     pub async fn remove_login(&self, site: i64, person_id: i64) -> Result<(), PersonApiError> {
         self.load_card(site, person_id).await?;
-        let mut client = self.pool()?.get().await.map_err(storage)?;
-        let tx = client.transaction().await.map_err(storage)?;
-        crate::db::tx_bind_tenant(&tx, site)
-            .await
-            .map_err(storage)?;
-        let ids: Vec<i64> = tx
-            .query(
-                "UPDATE users SET is_active = false, auth_version = auth_version + 1 \
-                 WHERE site_id = $1 AND person_id = $2 AND is_active \
-                 AND role IN ('HOME_OWNER', 'HOME_RESIDENT') RETURNING id",
-                &[&site, &person_id],
-            )
-            .await
-            .map_err(storage)?
-            .iter()
-            .map(|r| r.get(0))
-            .collect();
-        if ids.is_empty() {
-            return Err(PersonApiError::NoLogin);
-        }
-        tx.execute(
-            "UPDATE auth_sessions SET revoked_at = now() WHERE revoked_at IS NULL AND user_id = ANY($1)",
-            &[&ids],
-        )
-        .await
-        .map_err(storage)?;
-        tx.execute(
-            "UPDATE account_activations SET used_at = now() WHERE used_at IS NULL AND user_id = ANY($1)",
-            &[&ids],
-        )
-        .await
-        .map_err(storage)?;
-        tx.commit().await.map_err(storage)
+        let pool = self.pool()?;
+        crate::db::person_directory_repository::remove_person_login_tx(pool, site, person_id).await
     }
 
     /// Edits name, phone and email under optimistic version checking.
@@ -561,20 +234,7 @@ impl PersonService {
         crate::db::tx_bind_tenant(&tx, site)
             .await
             .map_err(storage)?;
-        if let Some(email) = email.as_deref() {
-            let taken = tx
-                .query_opt(
-                    "SELECT id FROM persons WHERE site_id = $1 AND lower(email) = lower($2) \
-                     AND id <> $3 AND deleted_at IS NULL",
-                    &[&site, &email, &person_id],
-                )
-                .await
-                .map_err(storage)?;
-            if let Some(row) = taken {
-                return Err(PersonApiError::IdentityTaken(row.get(0)));
-            }
-        }
-        person_repository::update_person_contact(
+        crate::db::person_directory_repository::update_person_in_db(
             &tx,
             site,
             person_id,
@@ -583,14 +243,57 @@ impl PersonService {
             email.as_deref(),
             version,
         )
-        .await
-        .map_err(storage)?
-        .ok_or(PersonApiError::StaleVersion)?;
+        .await?;
         tx.commit().await.map_err(storage)?;
         Ok(PersonMutationResponse {
             card: self.load_card(site, person_id).await?,
         })
     }
+
+    pub async fn add_unit_member_ref(
+        &self,
+        unit_id: &str,
+        person: &PersonRef,
+        relationship_code: &str,
+    ) -> Result<crate::models::UnitMemberDto, AddUnitMemberError> {
+        let pool = self
+            .state
+            .pool
+            .as_ref()
+            .ok_or(AddUnitMemberError::DatabaseRequired)?;
+        let saved = crate::db::save_unit_member_ref(pool, unit_id, person, relationship_code)
+            .await
+            .map_err(|error| match error.downcast::<PersonApiError>() {
+                Ok(person_error) => AddUnitMemberError::Person(*person_error),
+                Err(other) if other.to_string() == crate::db::NO_CURRENT_OCCUPANT => {
+                    AddUnitMemberError::NoCurrentOccupant
+                }
+                Err(other) => AddUnitMemberError::Storage(other.to_string()),
+            })?;
+        Ok(crate::models::UnitMemberDto {
+            resident_id: saved.member_id.to_string(),
+            full_name: saved.full_name,
+            relationship: relationship_code.to_string(),
+            phone: saved.phone,
+            email: saved.email,
+            is_owner: false,
+            occupancy_id: None,
+            person_id: Some(saved.person_id),
+            resident_user_id: None,
+        })
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AddUnitMemberError {
+    #[error("Person records need the database")]
+    DatabaseRequired,
+    #[error("The unit has no current household to join")]
+    NoCurrentOccupant,
+    #[error(transparent)]
+    Person(#[from] PersonApiError),
+    #[error("Household storage failure: {0}")]
+    Storage(String),
 }
 
 #[cfg(test)]

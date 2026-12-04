@@ -1,0 +1,37 @@
+//! Typed error values shared by finance repositories, domain rules, and services.
+
+/// Why a SPEC-009 operation was refused; handlers map it to an HTTP status.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum FinanceError {
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Invalid(String),
+    /// The request conflicts with the record's state or a legal rule (409).
+    #[error("{0}")]
+    Conflict(String),
+    #[error("{0}")]
+    Forbidden(String),
+    #[error("{0}")]
+    Unavailable(String),
+}
+
+pub type FinanceResult<T> = Result<T, FinanceError>;
+
+impl From<Box<dyn std::error::Error + Send + Sync>> for FinanceError {
+    fn from(e: Box<dyn std::error::Error + Send + Sync>) -> Self {
+        FinanceError::Unavailable(format!("The change was not saved: {}", e))
+    }
+}
+
+pub fn invalid(message: impl Into<String>) -> FinanceError {
+    FinanceError::Invalid(message.into())
+}
+
+pub fn conflict(message: impl Into<String>) -> FinanceError {
+    FinanceError::Conflict(message.into())
+}
+
+pub fn not_found(message: impl Into<String>) -> FinanceError {
+    FinanceError::NotFound(message.into())
+}

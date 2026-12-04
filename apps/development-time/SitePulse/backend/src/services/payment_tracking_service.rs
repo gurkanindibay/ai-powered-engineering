@@ -882,15 +882,13 @@ impl PaymentTrackingService {
             if let Some(des) = designation.as_ref() {
                 for due_id_str in &des.due_ids {
                     if let Ok(id_num) = crate::db::require_id("dues liability", due_id_str) {
-                        let row = tx
-                            .query_opt(
-                                "SELECT status FROM dues_liabilities WHERE id = $1 AND unit_id = $2",
-                                &[&id_num, &unit_num],
+                        if let Some(status) =
+                            crate::db::payment_ops_repository::tx_due_status_by_id(
+                                &tx, id_num, unit_num,
                             )
                             .await
-                            .map_err(|e| db_err(Box::new(e)))?;
-                        if let Some(r) = row {
-                            let status: String = r.get("status");
+                            .map_err(|e| db_err(Box::new(e)))?
+                        {
                             if status == "PAID" {
                                 return Err(PaymentError::Conflict(
                                     "The designated liability is already PAID".to_string(),
@@ -904,15 +902,12 @@ impl PaymentTrackingService {
                     }
                 }
                 for period in &des.periods {
-                    let rows = tx
-                        .query(
-                            "SELECT status FROM dues_liabilities WHERE unit_id = $1 AND period = $2",
-                            &[&unit_num, period],
-                        )
-                        .await
-                        .map_err(|e| db_err(Box::new(e)))?;
-                    if !rows.is_empty() {
-                        let statuses: Vec<String> = rows.iter().map(|r| r.get("status")).collect();
+                    let statuses = crate::db::payment_ops_repository::tx_due_statuses_by_period(
+                        &tx, unit_num, period,
+                    )
+                    .await
+                    .map_err(|e| db_err(Box::new(e)))?;
+                    if !statuses.is_empty() {
                         if statuses.iter().all(|s| s == "PAID") {
                             return Err(PaymentError::Conflict(
                                 "The designated liability is already PAID".to_string(),
@@ -1480,17 +1475,11 @@ impl PaymentTrackingService {
             let credit = crate::db::tx_lock_advance(&tx, unit_num, source)
                 .await
                 .map_err(db_err)?;
-            let reserved: Decimal = tx
-                .query_one(
-                    "SELECT COALESCE(SUM(amount), 0)::NUMERIC(15,2)
-                       FROM advance_exit_settlements
-                      WHERE site_id = $1 AND unit_id = $2 AND source_debtor = $3
-                        AND status = 'PENDING'",
-                    &[&site_num, &unit_num, &source],
-                )
-                .await
-                .map_err(|error| db_err(Box::new(error)))?
-                .get(0);
+            let reserved = crate::db::payment_ops_repository::tx_pending_exit_advance_reserved(
+                &tx, site_num, unit_num, source,
+            )
+            .await
+            .map_err(|error| db_err(Box::new(error)))?;
             let spendable = credit - reserved;
             if spendable < transfer_amount {
                 return Err(PaymentError::Conflict(insufficient(spendable)));
@@ -1768,17 +1757,14 @@ impl PaymentTrackingService {
                 let have = crate::db::tx_lock_advance(&tx, target.unit_id, &debtor)
                     .await
                     .map_err(db_err)?;
-                let reserved: Decimal = tx
-                    .query_one(
-                        "SELECT COALESCE(SUM(amount), 0)::NUMERIC(15,2)
-                           FROM advance_exit_settlements
-                          WHERE site_id = $1 AND unit_id = $2 AND source_debtor = $3
-                            AND status = 'PENDING'",
-                        &[&site_num, &target.unit_id, &debtor],
-                    )
-                    .await
-                    .map_err(|error| db_err(Box::new(error)))?
-                    .get(0);
+                let reserved = crate::db::payment_ops_repository::tx_pending_exit_advance_reserved(
+                    &tx,
+                    site_num,
+                    target.unit_id,
+                    &debtor,
+                )
+                .await
+                .map_err(|error| db_err(Box::new(error)))?;
                 let spendable = have - reserved;
                 if spendable < original.allocated_advance {
                     return Err(PaymentError::Conflict(format!(

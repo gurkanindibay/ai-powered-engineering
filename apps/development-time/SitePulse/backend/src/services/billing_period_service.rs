@@ -3,7 +3,7 @@
 use chrono::Utc;
 
 use crate::{
-    db::billing_period_repository::BillingPeriodRepository,
+    db::billing_period_repository::{BillingActor, BillingPeriodRepository},
     domain::billing_period::BillingPeriod,
     models::{
         DecidePeriodReopen, DuesPeriod, DuesPeriodReopenRequest, DuesPeriodSnapshot,
@@ -23,7 +23,7 @@ impl<'a> BillingPeriodService<'a> {
     pub fn new(state: &'a AppState) -> Self {
         Self {
             state,
-            repository: BillingPeriodRepository::for_app(state),
+            repository: BillingPeriodRepository::for_pool(state.db_pool()),
         }
     }
 
@@ -96,7 +96,18 @@ impl<'a> BillingPeriodService<'a> {
             }
         };
 
-        self.repository.close(caller, &snapshot, request_id).await?;
+        self.repository
+            .close(
+                BillingActor {
+                    site_id: &caller.site_id,
+                    user_id: &caller.user_id,
+                    role_str: caller.role.as_str(),
+                    actor_display: &caller.actor(),
+                },
+                &snapshot,
+                request_id,
+            )
+            .await?;
 
         let mut inner = self.state.inner.write().await;
         if let Some(period) = inner.dues_periods.iter_mut().find(|p| {
@@ -145,9 +156,21 @@ impl<'a> BillingPeriodService<'a> {
         let normalized_request = RequestPeriodReopen {
             reason: reason.to_string(),
         };
+        let actor_display = caller.actor();
         let db_id = self
             .repository
-            .request_reopen(caller, period_id, &normalized_request, now, request_id)
+            .request_reopen(
+                BillingActor {
+                    site_id: &caller.site_id,
+                    user_id: &caller.user_id,
+                    role_str: caller.role.as_str(),
+                    actor_display: &actor_display,
+                },
+                period_id,
+                &normalized_request,
+                now,
+                request_id,
+            )
             .await?;
         let memory_id = self
             .state
@@ -218,9 +241,15 @@ impl<'a> BillingPeriodService<'a> {
             ));
         }
         let now = Utc::now();
+        let actor_display = caller.actor();
         self.repository
             .decide_reopen(
-                caller,
+                BillingActor {
+                    site_id: &caller.site_id,
+                    user_id: &caller.user_id,
+                    role_str: caller.role.as_str(),
+                    actor_display: &actor_display,
+                },
                 &current,
                 req.approve,
                 now,

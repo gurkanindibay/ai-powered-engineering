@@ -14,13 +14,13 @@
 
 use chrono::Utc;
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::kvkk::{check_delivery, DeliveryChannel};
 use crate::finance_book::col;
 use crate::models::{
     IndependentUnit, Notification, Role, NOTIFY_BLOCKED, NOTIFY_FAILED, NOTIFY_SENT,
 };
 use crate::services::finance_common::{debtor_user, invalid, Caller, FinanceResult};
+use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -13,7 +13,7 @@
 use chrono::{Days, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::db::finance_records::Record;
-use sitepulse_backend::db::finance_store::{load_finance_book, FinanceStore};
+use sitepulse_backend::db::finance_store::load_finance_book;
 use sitepulse_backend::domain::TrIban;
 use sitepulse_backend::finance_book::{col, FinanceBook};
 use sitepulse_backend::models::*;
@@ -24,6 +24,7 @@ use sitepulse_backend::services::bank_matching_service::BankMatchingService;
 use sitepulse_backend::services::collections_service::CollectionsService;
 use sitepulse_backend::services::dunning_service::DunningService;
 use sitepulse_backend::services::finance_common::Caller;
+use sitepulse_backend::services::finance_store::FinanceStore;
 use sitepulse_backend::services::heat_share_service::HeatShareService;
 use sitepulse_backend::services::kvkk_service::KvkkService;
 use sitepulse_backend::services::lease_service::LeaseService;
@@ -136,7 +137,7 @@ async fn every_spec009_record_round_trips_through_postgresql() {
     let state = AppState::with_pool(Some(pool.clone()));
     {
         let mut inner = state.inner.write().await;
-        sitepulse_backend::db::load_all_from_db(&pool, &mut inner)
+        sitepulse_backend::services::state_sync::load_all_from_db(&pool, &mut inner)
             .await
             .unwrap();
     }

@@ -8,36 +8,7 @@ use crate::models::{DuesLiability, IndependentUnit, Role, User};
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
 use crate::state::AppStateInner;
 
-/// Why a SPEC-009 operation was refused; handlers map it to an HTTP status.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum FinanceError {
-    #[error("{0}")]
-    NotFound(String),
-    #[error("{0}")]
-    Invalid(String),
-    /// The request conflicts with the record's state or a legal rule (409).
-    #[error("{0}")]
-    Conflict(String),
-    #[error("{0}")]
-    Forbidden(String),
-    #[error("{0}")]
-    Unavailable(String),
-}
-
-pub type FinanceResult<T> = Result<T, FinanceError>;
-
-impl From<Box<dyn std::error::Error + Send + Sync>> for FinanceError {
-    fn from(e: Box<dyn std::error::Error + Send + Sync>) -> Self {
-        FinanceError::Unavailable(format!("The change was not saved: {}", e))
-    }
-}
-
-pub fn invalid(message: impl Into<String>) -> FinanceError {
-    FinanceError::Invalid(message.into())
-}
-pub fn conflict(message: impl Into<String>) -> FinanceError {
-    FinanceError::Conflict(message.into())
-}
+pub use crate::domain::finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
 
 /// Returns the first date in an open period that can book an event dated in a
 /// closed period. An open date is preserved; a closed month moves to the day
@@ -70,9 +41,6 @@ pub fn open_period_booking_date(
         booking_date = next_date;
     }
     booking_date
-}
-pub fn not_found(message: impl Into<String>) -> FinanceError {
-    FinanceError::NotFound(message.into())
 }
 
 /// Who is calling, already authenticated and pinned to a site by the middleware.

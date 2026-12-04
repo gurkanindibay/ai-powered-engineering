@@ -6,8 +6,8 @@ fn site_ids_match(left: &str, right: &str) -> bool {
     left == right
         || matches!(
             (
-                crate::db::parse_id_to_i64(left),
-                crate::db::parse_id_to_i64(right)
+                crate::domain::parse_id_to_i64(left),
+                crate::domain::parse_id_to_i64(right)
             ),
             (Some(left_id), Some(right_id)) if left_id == right_id
         )
@@ -170,48 +170,7 @@ pub async fn get_resident_dashboard(
     let unit_opt = if let Some(u) = cached_unit {
         Some(u)
     } else if let Some(ref pool) = state.pool {
-        // tenant-guard: platform — unit lookup by unit_id (middleware already scoped access).
-        if let Ok(mut conn) = pool.get().await {
-            let num_id = crate::db::parse_id_to_i64(&unit_id).unwrap_or(0);
-            if let Ok(client) = crate::db::begin_platform_read(&mut conn).await {
-                if let Ok(Some(row)) = client.query_opt(
-                    "SELECT u.id, u.site_id, COALESCE(b.block_name, 'A Blok'), u.unit_number, u.floor, u.land_share, u.owner_person_id, u.tenant_person_id, u.virtual_iban, u.house_type, u.monthly_tariff_override FROM units u LEFT JOIN blocks b ON u.block_id = b.id WHERE u.id = $1 OR u.id::text = $2",
-                    &[&num_id, &unit_id],
-                ).await {
-                let u_id: i64 = row.get(0);
-                let s_id: Option<i64> = row.get(1);
-                let b_name: String = row.get(2);
-                let u_num: i32 = row.get(3);
-                let floor: i32 = row.get(4);
-                let land_share: i32 = row.get(5);
-                let o_pid: Option<i64> = row.get(6);
-                let t_pid: Option<i64> = row.get(7);
-                let v_iban: Option<String> = row.get(8);
-                let h_type: Option<String> = row.get(9);
-                let m_override: Option<Decimal> = row.get(10);
-                Some(IndependentUnit {
-                    id: u_id.to_string(),
-                    site_id: s_id.map(|s| s.to_string()).unwrap_or_default(),
-                    block_id: b_name,
-                    unit_number: u_num,
-                    floor,
-                    land_share,
-                    owner_user_id: o_pid.map(|p| p.to_string()),
-                    tenant_user_id: t_pid.map(|p| p.to_string()),
-                    virtual_iban: v_iban,
-                    house_type: h_type,
-                    monthly_tariff_override: m_override,
-                    created_on: None,
-                })
-            } else {
-                None
-            }
-            } else {
-                None
-            }
-        } else {
-            None
-        }
+        crate::services::dashboard_service::find_unit_by_id(pool, &unit_id).await
     } else {
         None
     };
@@ -425,7 +384,13 @@ pub async fn get_resident_dashboard(
 
     if may_view_capital_dues {
         if let Some(pool) = &state.pool {
-            match crate::db::fetch_unit_capital_dues_from_db(pool, &unit.site_id, &unit_id).await {
+            match crate::services::dashboard_service::fetch_unit_capital_dues(
+                pool,
+                &unit.site_id,
+                &unit_id,
+            )
+            .await
+            {
                 Ok(rows) => capital_dues = rows,
                 Err(_) => {
                     return (

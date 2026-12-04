@@ -477,35 +477,15 @@ impl OccupancyService {
         let pool = self.state.db_pool()?;
         let site = crate::db::require_id("site", site_id).ok()?;
         let unit = parse_unit_id(unit_id)?;
-        let mut conn = pool
-            .get()
-            .await
-            .inspect_err(
-                |error| tracing::warn!(%error, "seller lookup could not reach the database"),
-            )
-            .ok()?;
-        let client = crate::db::begin_tenant_read(&mut conn, site)
-            .await
-            .inspect_err(|error| tracing::warn!(%error, "seller lookup could not bind the site"))
-            .ok()?;
-        let row = client
-            .query_opt(
-                "SELECT u.owner_person_id,
-                        EXISTS (SELECT 1 FROM unit_occupancies o
-                                 WHERE o.unit_id = u.id AND o.is_active AND o.end_date IS NULL
-                                   AND o.occupancy_type = 'OWNER'
-                                   AND o.person_id = u.owner_person_id)
-                   FROM units u WHERE u.id = $1 AND u.site_id = $2",
-                &[&unit, &site],
-            )
+        crate::db::occupancy_repository::find_unit_seller(pool, site, unit)
             .await
             .inspect_err(|error| tracing::warn!(%error, "seller lookup failed"))
-            .ok()??;
-        let person_id: Option<i64> = row.get(0);
-        person_id.map(|person_id| Seller {
-            person_id,
-            owner_occupied: row.get(1),
-        })
+            .ok()
+            .flatten()
+            .map(|(person_id, owner_occupied)| Seller {
+                person_id,
+                owner_occupied,
+            })
     }
 
     /// Today's date in the site's time zone.
@@ -530,7 +510,7 @@ impl OccupancyService {
         let unit = parse_unit_id(unit_id).ok_or(OccupancyError::UnitNotFound)?;
         let command = occupancy_command(req.command)?;
         let today = self.today(site_id).await;
-        let pool = self.state.pool.as_ref().ok_or_else(|| {
+        let pool = self.state.db_pool().ok_or_else(|| {
             OccupancyError::Storage("Database connection unavailable".to_string())
         })?;
         let mut client = pool
@@ -641,7 +621,7 @@ impl OccupancyService {
             crate::db::require_id("site", site_id).map_err(|_| OccupancyError::UnitNotFound)?;
         let unit = parse_unit_id(unit_id).ok_or(OccupancyError::UnitNotFound)?;
         let today = self.today(site_id).await;
-        let pool = self.state.pool.as_ref().ok_or_else(|| {
+        let pool = self.state.db_pool().ok_or_else(|| {
             OccupancyError::Storage("Database connection unavailable".to_string())
         })?;
         let mut client = pool
@@ -714,14 +694,11 @@ async fn resolve_tenant(
         return Ok(crate::services::person_service::resolve_person_ref(tx, site, person).await?);
     }
     if let Some(person_id) = req.person_id {
-        return tx
-            .query_opt(
-                "SELECT id FROM persons WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
-                &[&person_id, &site],
-            )
-            .await?
-            .map(|row| row.get(0))
-            .ok_or(OccupancyError::PersonNotFound);
+        return crate::db::occupancy_repository::find_active_person_in_site_by_id(
+            tx, site, person_id,
+        )
+        .await?
+        .ok_or(OccupancyError::PersonNotFound);
     }
     let email = req
         .email
@@ -731,14 +708,11 @@ async fn resolve_tenant(
     if let Some(ref email) = email {
         crate::services::site_admin_service::validate_email(email)
             .map_err(|e| OccupancyError::InvalidEmail(e.to_string()))?;
-        if let Some(row) = tx
-            .query_opt(
-                "SELECT id FROM persons WHERE site_id = $2 AND LOWER(email) = $1 AND deleted_at IS NULL",
-                &[email, &site],
-            )
-            .await?
+        if let Some(id) =
+            crate::db::occupancy_repository::find_active_person_in_site_by_email(tx, site, email)
+                .await?
         {
-            return Ok(row.get(0));
+            return Ok(id);
         }
     }
     let full_name = req
@@ -782,14 +756,12 @@ async fn resolve_owner_choice(
         .map(crate::domain::email::NormalizedEmail::normalize)
         .filter(|e| !e.is_empty());
     if let Some(email) = email {
-        return tx
-            .query_opt(
-                "SELECT id FROM persons WHERE site_id = $2 AND LOWER(email) = $1 AND deleted_at IS NULL",
-                &[&email, &site],
-            )
-            .await?
-            .map(|row| Some(row.get(0)))
-            .ok_or(OccupancyError::NotAnOwner);
+        return crate::db::occupancy_repository::find_active_person_in_site_by_email(
+            tx, site, &email,
+        )
+        .await?
+        .map(Some)
+        .ok_or(OccupancyError::NotAnOwner);
     }
     if req
         .full_name
@@ -805,14 +777,7 @@ async fn person_contact(
     tx: &Transaction<'_>,
     person_id: i64,
 ) -> Result<(String, Option<String>, Option<String>), OccupancyError> {
-    let row = tx
-        .query_one(
-            // person-scope: person — person ids come from the occupancy sessions loaded for this site's unit
-            "SELECT full_name, phone, email FROM persons WHERE id = $1",
-            &[&person_id],
-        )
-        .await?;
-    Ok((row.get(0), row.get(1), row.get(2)))
+    Ok(crate::db::occupancy_repository::fetch_person_contact(tx, person_id).await?)
 }
 
 async fn closed_item(

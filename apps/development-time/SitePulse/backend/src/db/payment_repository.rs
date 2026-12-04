@@ -367,7 +367,7 @@ fn due_from_row(r: &tokio_postgres::Row, unit_id: i64) -> DuesLiability {
         effective_due_date: r.get(12),
         liable_person_id: r.get(13),
     };
-    crate::services::dues_ledger::refresh(&mut d);
+    crate::domain::dues_ledger::refresh(&mut d);
     d
 }
 

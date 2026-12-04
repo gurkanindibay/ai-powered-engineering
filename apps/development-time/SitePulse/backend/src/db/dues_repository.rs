@@ -975,7 +975,7 @@ pub async fn fetch_debt_aging_report_from_db(
         rows
     };
 
-    let calc = crate::services::DuesCalculationService::new();
+    let calc = crate::domain::DuesCalculationService::new();
     let mut brackets_map: std::collections::HashMap<
         (String, crate::models::DebtorType),
         crate::models::DebtAgingBracket,
@@ -1060,8 +1060,8 @@ pub async fn fetch_debt_aging_report_from_db(
                 total_outstanding: Decimal::ZERO,
             });
 
-        let principal_remaining = crate::services::dues_ledger::outstanding_principal(&due);
-        let penalty = crate::services::dues_ledger::outstanding_penalty(&due);
+        let principal_remaining = crate::domain::dues_ledger::outstanding_principal(&due);
+        let penalty = crate::domain::dues_ledger::outstanding_penalty(&due);
         bracket.accrued_delay_penalty += penalty;
 
         let days_overdue = (today - due.due_date).num_days();

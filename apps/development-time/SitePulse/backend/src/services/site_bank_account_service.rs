@@ -93,48 +93,25 @@ impl SiteBankAccountService {
 
         let now = Utc::now();
         let new_id = if let Some(ref pool) = self.state.pool {
-            let mut conn = pool
-                .get()
-                .await
-                .map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
             let site_id_num =
                 crate::db::require_id("entity", site_id).map_err(BankAccountError::Invalid)?;
-            let client = crate::db::begin_tenant_tx(&mut conn, site_id_num)
-                .await
-                .map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
             let config_by_num = req
                 .configured_by
                 .as_deref()
-                .and_then(crate::db::parse_id_to_i64);
-            client.execute(
-                "UPDATE site_bank_accounts SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE site_id = $1 AND is_active = true",
-                &[&site_id_num],
-            ).await.map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
-
-            let row = client.query_one(
-                r#"
-                INSERT INTO site_bank_accounts (site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active, configured_by, created_at, updated_at)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-                RETURNING id
-                "#,
-                &[
-                    &site_id_num,
-                    &bank.as_code().to_string(),
-                    &bank.display_name().to_string(),
-                    &iban_clean,
-                    &req.account_holder.trim().to_string(),
-                    &format_str.to_string(),
-                    &true,
-                    &config_by_num,
-                    &now,
-                    &now,
-                ],
-            ).await.map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
-            let db_id: i64 = row.get(0);
-            client
-                .commit()
-                .await
-                .map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
+                .and_then(crate::domain::parse_id_to_i64);
+            let db_id = crate::db::bank_account_repository::replace_active_site_bank_account(
+                pool,
+                site_id_num,
+                bank.as_code(),
+                bank.display_name(),
+                &iban_clean,
+                req.account_holder.trim(),
+                format_str,
+                config_by_num,
+                now,
+            )
+            .await
+            .map_err(|e| BankAccountError::Unavailable(e.to_string()))?;
             db_id.to_string()
         } else {
             let inner = self.state.inner.read().await;

@@ -154,3 +154,169 @@ pub struct PersonCardResponse {
 pub struct PersonMutationResponse {
     pub card: PersonCard,
 }
+
+/// Login state of a person, as a manager may see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum LoginState {
+    /// No login account (a household member, for example).
+    None,
+    /// An account waiting for the person to use their activation link.
+    Pending,
+    /// The person has set a password or linked Google.
+    Active,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct DirectoryQuery {
+    /// Matches name, email or phone (case-insensitive substring).
+    #[serde(default)]
+    pub q: Option<String>,
+    /// `HOME_OWNER` or `HOME_RESIDENT`.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// `NONE`, `PENDING` or `ACTIVE`.
+    #[serde(default)]
+    pub login: Option<String>,
+    #[serde(default)]
+    pub page: Option<i64>,
+    #[serde(default)]
+    pub page_size: Option<i64>,
+    #[serde(default)]
+    pub site_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PersonSummary {
+    pub person_id: i64,
+    pub full_name: String,
+    pub email: String,
+    pub phone: String,
+    /// Derived from what the person holds now (V23).
+    pub role: String,
+    pub owned_units: i64,
+    pub occupied_units: i64,
+    pub login: LoginState,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DirectoryPage {
+    pub items: Vec<PersonSummary>,
+    pub total: i64,
+    pub page: i64,
+    pub page_size: i64,
+}
+
+/// One period of a person's relation to a unit.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PersonUnit {
+    pub unit_id: String,
+    pub block: String,
+    pub unit_no: i32,
+    /// `OWNER`, `OCCUPANT_OWNER`, `TENANT` or `MEMBER`.
+    pub relation: String,
+    pub start_date: Option<NaiveDate>,
+    pub end_date: Option<NaiveDate>,
+    pub active: bool,
+}
+
+/// How the site reaches a person (F7).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ContactPreferences {
+    pub preferred_channel: String,
+    pub preferred_language: String,
+    #[serde(default)]
+    pub emergency_contact_name: Option<String>,
+    #[serde(default)]
+    pub emergency_contact_phone: Option<String>,
+}
+
+impl Default for ContactPreferences {
+    fn default() -> Self {
+        Self {
+            preferred_channel: "EMAIL".into(),
+            preferred_language: "tr".into(),
+            emergency_contact_name: None,
+            emergency_contact_phone: None,
+        }
+    }
+}
+
+/// A channel consent as the person set it; a channel without a record is granted.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ChannelConsent {
+    pub channel: String,
+    pub granted: bool,
+}
+
+/// The record shown on the person profile.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub struct PersonRecord {
+    /// Last four digits only; the full number is never stored (V15).
+    pub national_id_masked: Option<String>,
+    pub preferences: ContactPreferences,
+    /// Empty when the person has no login account, so cannot have chosen any.
+    pub consents: Vec<ChannelConsent>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PersonProfile {
+    pub person: PersonSummary,
+    /// Newest first; active relations before ended ones.
+    pub units: Vec<PersonUnit>,
+    /// National ID (masked), contact preferences and channel consents (F7/F10).
+    pub record: PersonRecord,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PersonDirectoryError {
+    #[error("Person not found")]
+    NotFound,
+    #[error("Invalid directory filter: {0}")]
+    InvalidFilter(String),
+    #[error("Person directory storage error: {0}")]
+    Storage(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PersonRecordError {
+    #[error("Person not found")]
+    NotFound,
+    #[error("Invalid national ID")]
+    InvalidNationalId,
+    #[error("This national ID is already recorded for another person of this site")]
+    NationalIdInUse,
+    #[error("Invalid contact preference: {0}")]
+    InvalidPreference(&'static str),
+    #[error("Person records need the database")]
+    Unavailable,
+    #[error("Person record storage error: {0}")]
+    Storage(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PersonMergeError {
+    #[error("Person not found")]
+    NotFound,
+    #[error("A person cannot be merged into itself")]
+    SamePerson,
+    #[error("Archived or already merged cards cannot be merged")]
+    NotMergeable,
+    #[error("The target card changed since it was loaded")]
+    VersionMismatch,
+    #[error("Both cards hold conflicting roles on unit {unit_id}")]
+    RoleConflict { unit_id: i64 },
+    #[error("Merging a person needs a recent step-up verification")]
+    StepUpRequired,
+    #[error("Person merge needs the database")]
+    Unavailable,
+    #[error("Person merge storage error: {0}")]
+    Storage(String),
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct MergeOutcome {
+    pub source_person_id: String,
+    pub target_person_id: String,
+    pub target_version: i32,
+}

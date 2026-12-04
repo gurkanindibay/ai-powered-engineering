@@ -17,12 +17,12 @@ use rust_decimal::{Decimal, RoundingStrategy};
 use crate::db::correction_repository::{
     apply_accrual_correction, reject_accrual_correction, Approval, CorrectionWrite,
 };
-use crate::db::finance_store::FinanceStore;
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::advance_offset_service::{settle_advances, OffsetScope};
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
 /// What approving a correction does to one liability.

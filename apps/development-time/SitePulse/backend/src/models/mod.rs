@@ -1355,11 +1355,75 @@ pub struct UpdateHomeOwnerRequest {
     pub is_resident: Option<bool>,
 }
 
+/// What a site manager may know about an activation: whether it was sent, never the link.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ActivationDelivery {
+    /// `SENT`, `DELIVERY_FAILED` or `NO_EMAIL`.
+    pub status: String,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+impl ActivationDelivery {
+    pub fn no_email() -> Self {
+        Self {
+            status: "NO_EMAIL".to_string(),
+            expires_at: None,
+        }
+    }
+}
+
+/// Why a unit ownership/occupancy transition could not be applied.
+#[derive(Debug, thiserror::Error)]
+pub enum OccupancyError {
+    #[error(transparent)]
+    Rule(#[from] crate::domain::unit_state::TransitionError),
+    #[error("Unit not found")]
+    UnitNotFound,
+    #[error("Person not found")]
+    PersonNotFound,
+    #[error("The incoming tenant must be named")]
+    TenantRequired,
+    #[error("This person is an owner of the unit; use owner move-in instead of tenant move-in")]
+    TenantIsOwner,
+    #[error("This person is already the unit's tenant")]
+    SameTenant,
+    #[error("Only an owner on record can move in as owner; a new owner is recorded by a title deed transfer")]
+    NotAnOwner,
+    #[error("The buyer is already an owner of the unit")]
+    BuyerIsOwner,
+    #[error("The unit has several owners; choose which owner moves in")]
+    OwnerChoiceRequired,
+    #[error("{0} is not an occupancy command; use owner registration or title transfer")]
+    UnsupportedCommand(&'static str),
+    #[error("{0}")]
+    InvalidEmail(String),
+    #[error("Invalid date {0}; expected YYYY-MM-DD")]
+    InvalidDate(String),
+    #[error(
+        "The unit already has an owner on record; a new owner is recorded by a title deed transfer"
+    )]
+    UnitHasOwner,
+    #[error(transparent)]
+    Person(#[from] crate::domain::PersonApiError),
+    #[error("Database error: {0}")]
+    Storage(String),
+}
+
+impl From<tokio_postgres::Error> for OccupancyError {
+    fn from(error: tokio_postgres::Error) -> Self {
+        // "db error" alone hides the cause; keep the server's message for the log.
+        let detail = error
+            .as_db_error()
+            .map_or_else(|| error.to_string(), |db| db.message().to_string());
+        Self::Storage(detail)
+    }
+}
+
 /// A login email change the person has not confirmed yet.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PendingEmailChange {
     pub new_email: String,
-    pub delivery: crate::services::account_activation_service::ActivationDelivery,
+    pub delivery: ActivationDelivery,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1513,10 +1577,10 @@ pub struct HomeOwnerResponse {
     pub is_resident: bool,
     /// Whether the owner's activation link was sent. The link itself is never returned.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub activation: Option<crate::services::account_activation_service::ActivationDelivery>,
+    pub activation: Option<ActivationDelivery>,
     /// The same for a tenant account created together with the owner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tenant_activation: Option<crate::services::account_activation_service::ActivationDelivery>,
+    pub tenant_activation: Option<ActivationDelivery>,
     /// Login email changes waiting for the new address to confirm them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending_email_changes: Vec<PendingEmailChange>,

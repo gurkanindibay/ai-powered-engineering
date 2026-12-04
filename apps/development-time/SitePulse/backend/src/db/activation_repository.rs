@@ -1,0 +1,204 @@
+//! PostgreSQL persistence for single-use account activation and email-confirmation tokens.
+
+use chrono::{DateTime, Utc};
+use deadpool_postgres::{GenericClient, Pool};
+
+/// Result returned when checking/issuing an activation target in PostgreSQL.
+pub enum ActivationLookup {
+    Ok {
+        user_id: i64,
+        name: String,
+        email: String,
+    },
+    UnitNotFound,
+    NoLoginAccount,
+    AlreadyActive,
+}
+
+/// Persists a hashed activation/confirmation token inside the caller's transaction,
+/// voiding any older unused token of the same purpose.
+pub async fn tx_store_activation_token<C: GenericClient>(
+    client: &C,
+    user_id: i64,
+    site_id: Option<i64>,
+    purpose: &str,
+    new_email: Option<&str>,
+    token_digest: &str,
+    expires_at: DateTime<Utc>,
+) -> Result<(), tokio_postgres::Error> {
+    client
+        .execute(
+            "UPDATE account_activations SET used_at = now() WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL",
+            &[&user_id, &purpose],
+        )
+        .await?;
+    client
+        .execute(
+            "INSERT INTO account_activations (token_hash, user_id, site_id, purpose, new_email, expires_at) VALUES ($1, $2, $3, $4, $5, $6)",
+            &[
+                &token_digest,
+                &user_id,
+                &site_id,
+                &purpose,
+                &new_email,
+                &expires_at,
+            ],
+        )
+        .await?;
+    Ok(())
+}
+
+pub async fn issue_unit_activation_in_db(
+    pool: &Pool,
+    site: i64,
+    unit: i64,
+    tenant: bool,
+    token_digest: &str,
+    expires_at: DateTime<Utc>,
+) -> Result<ActivationLookup, Box<dyn std::error::Error + Send + Sync>> {
+    let mut connection = pool.get().await?;
+    let tx = connection.transaction().await?;
+    super::tenant_guard::tx_bind_tenant(&tx, site).await?;
+    let sql = if tenant {
+        "SELECT usr.id, COALESCE(p.full_name, ''), usr.email, usr.password_hash IS NULL AND usr.google_sub IS NULL FROM units u \
+         JOIN persons p ON p.id = u.tenant_person_id JOIN users usr ON usr.person_id = p.id AND usr.is_active \
+         WHERE u.id = $1 AND u.site_id = $2 AND u.deleted_at IS NULL"
+    } else {
+        "SELECT usr.id, COALESCE(p.full_name, ''), usr.email, usr.password_hash IS NULL AND usr.google_sub IS NULL FROM units u \
+         JOIN persons p ON p.id = u.owner_person_id JOIN users usr ON usr.person_id = p.id AND usr.is_active \
+         WHERE u.id = $1 AND u.site_id = $2 AND u.deleted_at IS NULL"
+    };
+    let unit_exists = tx
+        .query_opt(
+            "SELECT 1 FROM units WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+            &[&unit, &site],
+        )
+        .await?
+        .is_some();
+    if !unit_exists {
+        return Ok(ActivationLookup::UnitNotFound);
+    }
+    let Some(row) = tx.query_opt(sql, &[&unit, &site]).await? else {
+        return Ok(ActivationLookup::NoLoginAccount);
+    };
+    let user_id: i64 = row.get(0);
+    let awaiting: bool = row.get(3);
+    if !awaiting {
+        return Ok(ActivationLookup::AlreadyActive);
+    }
+    tx_store_activation_token(
+        &tx,
+        user_id,
+        Some(site),
+        "ACTIVATE",
+        None,
+        token_digest,
+        expires_at,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(ActivationLookup::Ok {
+        user_id,
+        name: row.get(1),
+        email: row.get(2),
+    })
+}
+
+async fn consume_activation_token<C: GenericClient>(
+    client: &C,
+    digest: &str,
+    expected_purpose: &str,
+) -> Result<Option<(i64, Option<String>)>, tokio_postgres::Error> {
+    let Some(row) = client
+        .query_opt(
+            "UPDATE account_activations SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING user_id, purpose, new_email",
+            &[&digest],
+        )
+        .await?
+    else {
+        return Ok(None);
+    };
+    let stored: String = row.get(1);
+    if stored != expected_purpose {
+        return Ok(None);
+    }
+    Ok(Some((row.get(0), row.get(2))))
+}
+
+/// Consumes an activation token and sets the account's first password atomically.
+/// Returns `Ok(Some(user_id))` on success, `Ok(None)` for any invalid/expired token.
+pub async fn activate_account_in_db(
+    pool: &Pool,
+    digest: &str,
+    password_hash: &str,
+) -> Result<Option<i64>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    super::tenant_guard::tx_bind_platform(&tx).await?;
+    let Some((user_id, _)) = consume_activation_token(&tx, digest, "ACTIVATE").await? else {
+        return Ok(None);
+    };
+    let updated = tx
+        .execute(
+            // person-scope: identity — the activation token names the user; no site is known yet
+            "UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active",
+            &[&password_hash, &user_id],
+        )
+        .await?;
+    if updated != 1 {
+        return Ok(None);
+    }
+    tx.commit().await?;
+    Ok(Some(user_id))
+}
+
+/// Consumes an `EMAIL_CHANGE` token and updates both `users` and linked `persons`.
+/// Returns `Ok(Some((user_id_str, new_email)))`, or `Ok(None)` if invalid/taken.
+pub async fn confirm_email_change_in_db(
+    pool: &Pool,
+    digest: &str,
+) -> Result<Option<(String, String)>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut client = pool.get().await?;
+    // tenant-guard: platform — identity flow keyed by a one-time token (users only).
+    let tx = client.transaction().await?;
+    super::tenant_guard::tx_bind_platform(&tx).await?;
+    let Some((user_id, maybe_email)) =
+        consume_activation_token(&tx, digest, "EMAIL_CHANGE").await?
+    else {
+        return Ok(None);
+    };
+    let Some(new_email) = maybe_email else {
+        return Ok(None);
+    };
+    let taken = tx
+        .query_opt(
+            // person-scope: identity — activation flow: the user id comes from the token and its person id from that user
+            "SELECT 1 FROM users WHERE lower(email) = lower($1) AND id <> $2 AND is_active",
+            &[&new_email, &user_id],
+        )
+        .await?;
+    if taken.is_some() {
+        return Ok(None);
+    }
+    let Some(row) = tx
+        .query_opt(
+            // person-scope: identity — the activation names its user; no site is known yet
+            "UPDATE users SET email = $1 WHERE id = $2 AND is_active RETURNING person_id",
+            &[&new_email, &user_id],
+        )
+        .await?
+    else {
+        return Ok(None);
+    };
+    let person_id: Option<i64> = row.get(0);
+    if let Some(person_id) = person_id {
+        tx.execute(
+            // person-scope: identity — the person id comes from the activated user
+            "UPDATE persons SET email = $1 WHERE id = $2",
+            &[&new_email, &person_id],
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Some((user_id.to_string(), new_email)))
+}

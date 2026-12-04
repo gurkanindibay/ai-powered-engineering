@@ -238,7 +238,7 @@ pub async fn upgrade_legacy_password_hashes(
 /// non-production E2E backend (`SITEPULSE_E2E=true`) with an explicitly
 /// configured `SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD`.
 fn e2e_password_resync_enabled() -> bool {
-    !crate::state::AppStateInner::is_production()
+    !crate::config::is_production()
         && std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true")
         && std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD")
             .is_ok_and(|p| p.chars().count() >= crate::auth::MIN_PASSWORD_LENGTH)
@@ -256,7 +256,7 @@ async fn resync_e2e_bootstrap_admin_password(
     let email = std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_EMAIL")
         .unwrap_or_else(|_| "admin@sitepulse.io".to_string())
         .to_lowercase();
-    let password = crate::state::bootstrap_admin_password();
+    let password = crate::auth::bootstrap_admin_password();
     let tx = super::tenant_guard::begin_platform_tx(client).await?;
     let existing_hash: Option<String> = tx
         .query_opt(
@@ -311,7 +311,7 @@ pub async fn ensure_bootstrap_admin(
     let email = std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_EMAIL")
         .unwrap_or_else(|_| "admin@sitepulse.io".to_string())
         .to_lowercase();
-    let hash = crate::auth::hash_password_async(crate::state::bootstrap_admin_password()).await?;
+    let hash = crate::auth::hash_password_async(crate::auth::bootstrap_admin_password()).await?;
     // Platform people have no site; persons are unique per site, so look up before inserting.
     let existing = tx
         .query_opt(
@@ -539,4 +539,60 @@ pub async fn list_dev_users(
             site_name: r.get(4),
         })
         .collect())
+}
+
+/// Looks up the active user id matching `email_norm` across the platform.
+pub async fn find_active_user_id_by_email(pool: &Pool, email_norm: &str) -> Option<i64> {
+    let client = pool.get().await.ok()?;
+    let row = client
+        .query_opt(
+            // person-scope: identity — invitation checks that the email is globally unique
+            "SELECT id FROM users WHERE LOWER(email) = $1 AND is_active",
+            &[&email_norm],
+        )
+        .await
+        .ok()??;
+    Some(row.get("id"))
+}
+
+/// Lists active household members for a unit.
+pub async fn list_active_unit_members(
+    pool: &Pool,
+    unit_id: i64,
+) -> Option<Vec<crate::models::UnitMemberDto>> {
+    // tenant-guard: platform — unit_id already verified by handler scope.
+    let mut conn = pool.get().await.ok()?;
+    let client = super::tenant_guard::begin_platform_read(&mut conn)
+        .await
+        .ok()?;
+    let rows_res = client
+        .query(
+            r#"
+            SELECT om.id, om.full_name, om.relationship, om.phone, om.email,
+                   COALESCE(om.person_id = unit.owner_person_id, false), om.occupancy_id, om.person_id, om.resident_user_id
+            FROM occupancy_members om
+            JOIN unit_occupancies uo ON om.occupancy_id = uo.id
+            JOIN units unit ON unit.id = uo.unit_id
+            WHERE uo.unit_id = $1 AND uo.is_active = true
+            ORDER BY om.id ASC
+            "#,
+            &[&unit_id],
+        )
+        .await;
+    let rows = super::base::logged(rows_res, "list_active_unit_members")?;
+    Some(
+        rows.into_iter()
+            .map(|r| crate::models::UnitMemberDto {
+                resident_id: r.get::<_, i64>(0).to_string(),
+                full_name: r.get(1),
+                relationship: r.get(2),
+                phone: r.get::<_, Option<String>>(3).unwrap_or_default(),
+                email: r.get::<_, Option<String>>(4).unwrap_or_default(),
+                is_owner: r.get(5),
+                occupancy_id: r.try_get(6).ok().flatten(),
+                person_id: r.try_get(7).ok().flatten(),
+                resident_user_id: r.try_get(8).ok().flatten(),
+            })
+            .collect(),
+    )
 }

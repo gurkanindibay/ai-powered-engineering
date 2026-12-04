@@ -9,16 +9,32 @@ pub mod accrual_schedule;
 pub mod apportionment;
 pub mod billing_period;
 pub mod clock;
+pub mod dues_calculation;
+pub mod dues_ledger;
 pub mod email;
+pub mod finance_error;
 pub mod fingerprint;
 pub mod household_relationship;
 pub mod iban;
+pub mod ids;
+pub mod person_matching;
+pub mod phone;
 pub mod text;
+pub mod virtual_iban;
 
 pub use apportionment::{apportion, ApportionmentError};
+pub use dues_calculation::DuesCalculationService;
 pub use email::{EmailError, NormalizedEmail};
+pub use finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
 pub use iban::{IbanError, TrIban};
+pub use ids::{parse_id_to_i64, same_id};
+pub use person_matching::{
+    clean_email, clean_name, clean_phone, match_reasons, name_key, national_id_digits, phone_key,
+    DuplicateMatch, DuplicateReason, PersonApiError, PersonKeys,
+};
+pub use phone::validate_tr_phone;
 pub use text::fold_turkish;
+pub use virtual_iban::VirtualIbanService;
 // SPEC-009 (payments phase 3) rules.
 pub mod assembly_vote;
 pub mod collection_metrics;

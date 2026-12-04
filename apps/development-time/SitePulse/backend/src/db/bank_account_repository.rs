@@ -129,3 +129,51 @@ pub async fn get_active_site_bank_account(
     }
     Ok(None)
 }
+
+/// Deactivates previous active bank accounts for `site_id` and inserts a new active one,
+/// returning the newly assigned row id.
+#[allow(clippy::too_many_arguments)]
+pub async fn replace_active_site_bank_account(
+    pool: &Pool,
+    site_id_num: i64,
+    bank_code: &str,
+    bank_display_name: &str,
+    iban_clean: &str,
+    account_holder: &str,
+    format_str: &str,
+    configured_by: Option<i64>,
+    now: DateTime<Utc>,
+) -> Result<i64, Box<dyn std::error::Error + Send + Sync>> {
+    let mut conn = pool.get().await?;
+    let client = super::tenant_guard::begin_tenant_tx(&mut conn, site_id_num).await?;
+    client
+        .execute(
+            "UPDATE site_bank_accounts SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE site_id = $1 AND is_active = true",
+            &[&site_id_num],
+        )
+        .await?;
+    let row = client
+        .query_one(
+            r#"
+            INSERT INTO site_bank_accounts (site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active, configured_by, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            RETURNING id
+            "#,
+            &[
+                &site_id_num,
+                &bank_code,
+                &bank_display_name,
+                &iban_clean,
+                &account_holder,
+                &format_str,
+                &true,
+                &configured_by,
+                &now,
+                &now,
+            ],
+        )
+        .await?;
+    let db_id: i64 = row.get(0);
+    client.commit().await?;
+    Ok(db_id)
+}

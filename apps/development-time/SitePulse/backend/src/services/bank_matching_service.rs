@@ -13,7 +13,6 @@
 use chrono::{NaiveDate, Utc};
 use rust_decimal::Decimal;
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::payer_match;
 use crate::domain::text::fold_turkish;
 use crate::domain::TrIban;
@@ -21,6 +20,7 @@ use crate::finance_book::col;
 use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::state::{AppState, AppStateInner};
 
 pub const FEED_PROVIDERS: [&str; 3] = ["SANDBOX", "STATEMENT_FILE", "KUVEYT_TURK"];

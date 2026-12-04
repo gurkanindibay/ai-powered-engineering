@@ -16,11 +16,11 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 
 use crate::db::finance_records as rec;
-use crate::db::finance_store::FinanceStore;
 use crate::models::*;
 use crate::services::dues_calculation_service::DuesCalculationService;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
 /// The fee of one segment: `principal * 5% * days / 30`, rounded once.
@@ -303,22 +303,11 @@ impl LateFeeService {
             let tx = client.transaction().await?;
             let site = crate::db::require_id("site", &rows[0].site_id)?;
             crate::db::tx_bind_tenant(&tx, site).await?;
-            let changed = tx
-                .execute(
-                    "UPDATE dues_liabilities
-                     SET delay_penalty = $2, penalty_accrued_through = $3, status = $4, version = version + 1
-                     WHERE id = $1 AND paid_principal = $5 AND delay_penalty = $6",
-                    &[
-                        &due_id,
-                        &due.delay_penalty,
-                        &due.penalty_accrued_through,
-                        &"OVERDUE",
-                        &before.paid_principal,
-                        &before.delay_penalty,
-                    ],
-                )
-                .await?;
-            if changed != 1 {
+            if !crate::db::payment_ops_repository::tx_update_due_delay_penalty_checked(
+                &tx, due_id, &due, &before,
+            )
+            .await?
+            {
                 return Ok(false);
             }
             for row in rows.iter_mut() {

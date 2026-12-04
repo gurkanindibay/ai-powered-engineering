@@ -5,11 +5,11 @@
 use chrono::Utc;
 use rust_decimal::Decimal;
 
-use crate::db::finance_store::FinanceStore;
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::dues_ledger::{DEBTOR_OWNER, DEBTOR_TENANT};
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
 pub struct ResidentRequestService {

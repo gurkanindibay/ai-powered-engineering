@@ -10,12 +10,12 @@
 use chrono::{Datelike, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::tax_id::TaxId;
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::state::{AppState, AppStateInner};
 
 /// Default VAT on management services (verify the current rate).

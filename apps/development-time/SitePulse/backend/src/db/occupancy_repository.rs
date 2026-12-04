@@ -16,53 +16,7 @@ use crate::domain::unit_state::{
     self, Command, Occupancy, Occupant, Ownership, SessionRole, TransitionError, TransitionPlan,
     UnitState,
 };
-
-/// Why a transition could not be applied.
-#[derive(Debug, thiserror::Error)]
-pub enum OccupancyError {
-    #[error(transparent)]
-    Rule(#[from] TransitionError),
-    #[error("Unit not found")]
-    UnitNotFound,
-    #[error("Person not found")]
-    PersonNotFound,
-    #[error("The incoming tenant must be named")]
-    TenantRequired,
-    #[error("This person is an owner of the unit; use owner move-in instead of tenant move-in")]
-    TenantIsOwner,
-    #[error("This person is already the unit's tenant")]
-    SameTenant,
-    #[error("Only an owner on record can move in as owner; a new owner is recorded by a title deed transfer")]
-    NotAnOwner,
-    #[error("The buyer is already an owner of the unit")]
-    BuyerIsOwner,
-    #[error("The unit has several owners; choose which owner moves in")]
-    OwnerChoiceRequired,
-    #[error("{0} is not an occupancy command; use owner registration or title transfer")]
-    UnsupportedCommand(&'static str),
-    #[error("{0}")]
-    InvalidEmail(String),
-    #[error("Invalid date {0}; expected YYYY-MM-DD")]
-    InvalidDate(String),
-    #[error(
-        "The unit already has an owner on record; a new owner is recorded by a title deed transfer"
-    )]
-    UnitHasOwner,
-    #[error(transparent)]
-    Person(#[from] crate::services::person_service::PersonApiError),
-    #[error("Database error: {0}")]
-    Storage(String),
-}
-
-impl From<tokio_postgres::Error> for OccupancyError {
-    fn from(error: tokio_postgres::Error) -> Self {
-        // "db error" alone hides the cause; keep the server's message for the log.
-        let detail = error
-            .as_db_error()
-            .map_or_else(|| error.to_string(), |db| db.message().to_string());
-        Self::Storage(detail)
-    }
-}
+pub use crate::models::OccupancyError;
 
 /// An owner on record.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -544,4 +498,72 @@ pub async fn read_unit_snapshot(
     .await?
     .ok_or(OccupancyError::UnitNotFound)?;
     read_snapshot(tx, site_id, unit_id, today, false).await
+}
+
+/// Reads the current unit owner before a title transfer (if any) and whether they occupy as owner.
+pub async fn find_unit_seller(
+    pool: &deadpool_postgres::Pool,
+    site_id: i64,
+    unit_id: i64,
+) -> Result<Option<(i64, bool)>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut conn = pool.get().await?;
+    let client = super::tenant_guard::begin_tenant_read(&mut conn, site_id).await?;
+    let row = client
+        .query_opt(
+            "SELECT u.owner_person_id,
+                    EXISTS (SELECT 1 FROM unit_occupancies o
+                             WHERE o.unit_id = u.id AND o.is_active AND o.end_date IS NULL
+                               AND o.occupancy_type = 'OWNER'
+                               AND o.person_id = u.owner_person_id)
+               FROM units u WHERE u.id = $1 AND u.site_id = $2",
+            &[&unit_id, &site_id],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let person_id: Option<i64> = row.get(0);
+    Ok(person_id.map(|pid| (pid, row.get(1))))
+}
+
+pub async fn find_active_person_in_site_by_id(
+    tx: &Transaction<'_>,
+    site_id: i64,
+    person_id: i64,
+) -> Result<Option<i64>, tokio_postgres::Error> {
+    let row = tx
+        .query_opt(
+            "SELECT id FROM persons WHERE id = $1 AND site_id = $2 AND deleted_at IS NULL",
+            &[&person_id, &site_id],
+        )
+        .await?;
+    Ok(row.map(|r| r.get(0)))
+}
+
+pub async fn find_active_person_in_site_by_email(
+    tx: &Transaction<'_>,
+    site_id: i64,
+    email: &str,
+) -> Result<Option<i64>, tokio_postgres::Error> {
+    let row = tx
+        .query_opt(
+            "SELECT id FROM persons WHERE site_id = $2 AND LOWER(email) = $1 AND deleted_at IS NULL",
+            &[&email, &site_id],
+        )
+        .await?;
+    Ok(row.map(|r| r.get(0)))
+}
+
+pub async fn fetch_person_contact(
+    tx: &Transaction<'_>,
+    person_id: i64,
+) -> Result<(String, Option<String>, Option<String>), tokio_postgres::Error> {
+    let row = tx
+        .query_one(
+            // person-scope: person — person ids come from the occupancy sessions loaded for this site's unit
+            "SELECT full_name, phone, email FROM persons WHERE id = $1",
+            &[&person_id],
+        )
+        .await?;
+    Ok((row.get(0), row.get(1), row.get(2)))
 }

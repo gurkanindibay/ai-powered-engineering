@@ -378,7 +378,7 @@ struct SiteFacts {
 
 impl PersonImportService {
     pub fn new(state: AppState) -> Self {
-        let store = Storage::of(&state);
+        let store = Storage::from_pool(state.db_pool());
         Self { state, store }
     }
 
@@ -390,43 +390,16 @@ impl PersonImportService {
         match &self.store {
             Storage::Postgres(pool) => {
                 let site = crate::db::require_id("site", site_id).map_err(storage)?;
-                let mut conn = pool.get().await.map_err(storage)?;
-                let client = crate::db::begin_tenant_read(&mut conn, site)
+                let (raw_units, login_emails, people) =
+                    crate::db::person_directory_repository::fetch_import_site_facts(
+                        pool, site, emails,
+                    )
                     .await
                     .map_err(storage)?;
-                let units = client
-                    .query(
-                        "SELECT b.block_name, u.unit_number FROM units u JOIN blocks b ON b.id = u.block_id \
-                         WHERE u.site_id = $1 AND u.deleted_at IS NULL",
-                        &[&site],
-                    )
-                    .await
-                    .map_err(storage)?
-                    .iter()
-                    .map(|r| (block_code(r.get::<_, &str>(0)), r.get(1)))
+                let units = raw_units
+                    .into_iter()
+                    .map(|(block, unit_no)| (block_code(&block), unit_no))
                     .collect();
-                // Login emails are unique across the platform, as registration requires.
-                let login_emails = client
-                    .query(
-                        "SELECT lower(email) FROM users WHERE is_active AND lower(email) = ANY($1)",
-                        &[&emails],
-                    )
-                    .await
-                    .map_err(storage)?
-                    .iter()
-                    .map(|r| r.get(0))
-                    .collect();
-                let people = client
-                    .query(
-                        "SELECT full_name, COALESCE(email, ''), COALESCE(phone, '') FROM persons WHERE site_id = $1 AND deleted_at IS NULL",
-                        &[&site],
-                    )
-                    .await
-                    .map_err(storage)?
-                    .iter()
-                    .map(|r| (r.get::<_, String>(0), PersonKeys::of(r.get(0), r.get(1), r.get(2), None)))
-                    .collect();
-                client.commit().await.map_err(storage)?;
                 Ok(SiteFacts {
                     units,
                     login_emails,
@@ -571,21 +544,22 @@ impl PersonImportService {
         let Storage::Postgres(pool) = &self.store else {
             return Ok(());
         };
-        let client = pool.get().await.map_err(storage)?;
-        let site = crate::db::parse_id_to_i64(site_id);
+        let site = crate::domain::parse_id_to_i64(site_id);
         let (rows, created) = (
             i64::try_from(rows).unwrap_or(i64::MAX),
             i64::try_from(created).unwrap_or(i64::MAX),
         );
-        client
-            .execute(
-                "INSERT INTO audit_events(request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,outcome,changes) \
-                 VALUES ($1,'USER',$2,$3,$4,'PERSON_IMPORT_COMMITTED','persons','SUCCESS', \
-                         jsonb_build_object('rows',$5::bigint,'created',$6::bigint))",
-                &[&ctx.request_id, &ctx.claims.sub, &ctx.claims.role.as_str(), &site, &rows, &created],
-            )
-            .await
-            .map_err(storage)?;
+        crate::db::person_directory_repository::record_person_import_audit(
+            pool,
+            &ctx.request_id,
+            &ctx.claims.sub,
+            ctx.claims.role.as_str(),
+            site,
+            rows,
+            created,
+        )
+        .await
+        .map_err(storage)?;
         Ok(())
     }
 }

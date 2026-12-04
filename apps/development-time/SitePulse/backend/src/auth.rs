@@ -71,7 +71,7 @@ fn jwt_secret() -> Result<&'static [u8], String> {
         .get_or_init(|| match std::env::var("SITEPULSE_JWT_SECRET") {
             Ok(s) if s.len() >= 32 => Ok(s.into_bytes()),
             Ok(_) => Err("SITEPULSE_JWT_SECRET must be at least 32 bytes".to_string()),
-            Err(_) if crate::state::AppStateInner::is_production() => {
+            Err(_) if crate::config::is_production() => {
                 Err("SITEPULSE_JWT_SECRET is required".to_string())
             }
             Err(_) => {
@@ -85,14 +85,31 @@ fn jwt_secret() -> Result<&'static [u8], String> {
         .map_err(Clone::clone)
 }
 
+/// Password for the bootstrap SaaS administrator: `SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD`
+/// when set, otherwise a random one-time password logged once at startup. The
+/// account is always created with `must_change_password = true`.
+pub fn bootstrap_admin_password() -> String {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD
+        .get_or_init(|| match std::env::var("SITEPULSE_BOOTSTRAP_ADMIN_PASSWORD") {
+            Ok(p) if p.chars().count() >= MIN_PASSWORD_LENGTH => p,
+            _ => {
+                let p = generate_scoped_temporary_password(TemporaryPasswordScope::BootstrapAdmin);
+                tracing::warn!("Bootstrap administrator requires a configured password for interactive sign-in");
+                p
+            }
+        })
+        .clone()
+}
+
 /// Validate secrets before accepting requests.
 ///
 /// # Errors
 /// Rejects missing production secrets or invalid configuration.
 pub fn validate_configuration() -> Result<(), String> {
-    crate::state::AppStateInner::validate_mode()?;
+    crate::config::validate_mode()?;
     jwt_secret()?;
-    if crate::state::AppStateInner::is_production()
+    if crate::config::is_production()
         && std::env::var("SITEPULSE_BANK_WEBHOOK_SECRET")
             .map(|s| s.is_empty())
             .unwrap_or(true)
@@ -427,29 +444,7 @@ pub fn sign_webhook_body(secret: &str, raw_body: &[u8]) -> String {
 // Route policy
 // ---------------------------------------------------------------------------
 
-/// Two ids refer to the same entity. In-memory ids carry prefixes (`site-1`) while
-/// PostgreSQL ids are bare integers (`1`), so compare their numeric forms too.
-pub fn same_id(a: &str, b: &str) -> bool {
-    let kind = |id: &str| {
-        if id.starts_with("site-") {
-            1
-        } else if id.starts_with("unit-") || id.starts_with("d-") {
-            2
-        } else {
-            0
-        }
-    };
-    if kind(a) != 0 && kind(b) != 0 && kind(a) != kind(b) {
-        return false;
-    }
-    if a == b {
-        return true;
-    }
-    match (crate::db::parse_id_to_i64(a), crate::db::parse_id_to_i64(b)) {
-        (Some(x), Some(y)) => x == y,
-        _ => false,
-    }
-}
+pub use crate::domain::same_id;
 
 fn error(status: StatusCode, message: &str) -> Response {
     (
@@ -833,7 +828,7 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
     }
     audit.site_id = crate::authorization::SiteId::parse(&claims.site_id)
         .ok()
-        .and_then(|_| crate::db::parse_id_to_i64(&claims.site_id).map(|s| s.to_string()));
+        .and_then(|_| crate::domain::parse_id_to_i64(&claims.site_id).map(|s| s.to_string()));
     audit.permissions = permissions.clone();
     audit.platform = matches!(
         policy,

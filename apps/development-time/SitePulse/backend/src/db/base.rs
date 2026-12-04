@@ -69,7 +69,7 @@ fn create_pool_named(
     let in_memory = std::env::var("SITEPULSE_IN_MEMORY")
         .map(|v| v == "true")
         .unwrap_or(false);
-    let production = crate::state::AppStateInner::is_production();
+    let production = crate::config::is_production();
     let (user, password) = if let Some(credentials) = credentials {
         credentials
     } else {
@@ -172,22 +172,7 @@ fn create_pool_named(
 /// (`site-1`, `d-14`, `person-7`, ...). Anything else is `None`: there are no
 /// hard-coded name mappings and no hex fallback, so an unknown id can never be
 /// silently mapped onto some other row.
-pub fn parse_id_to_i64(s: &str) -> Option<i64> {
-    const PREFIXES: [&str; 21] = [
-        "site-", "unit-", "d-", "b-", "borc-", "person-", "kisi-", "blk-", "blok-", "sba-", "txn-",
-        "cproj-", "cinst-", "cdis-", "usr-", "user-", "req-", "inv-", "match-", "ref-", "due-",
-    ];
-    let s = s.trim();
-    let positive = |n: i64| if n > 0 { Some(n) } else { None };
-    if let Ok(n) = s.parse::<i64>() {
-        return positive(n);
-    }
-    PREFIXES
-        .iter()
-        .find_map(|p| s.strip_prefix(p))
-        .and_then(|rest| rest.parse::<i64>().ok())
-        .and_then(positive)
-}
+pub use crate::domain::parse_id_to_i64;
 
 /// Turns a read error into `None` *after logging it*, for read paths that can
 /// fall back to cached data. Database errors are never dropped silently.
@@ -474,8 +459,8 @@ pub enum Storage {
 }
 
 impl Storage {
-    pub fn of(state: &crate::state::AppState) -> Self {
-        match state.pool.clone() {
+    pub fn from_pool(pool: Option<&deadpool_postgres::Pool>) -> Self {
+        match pool.cloned() {
             Some(pool) => Self::Postgres(pool),
             None => Self::Memory,
         }

@@ -10,12 +10,12 @@
 use chrono::{Days, Months, NaiveDate, Utc};
 use rust_decimal::Decimal;
 
-use crate::db::finance_store::FinanceStore;
 use crate::domain::limitation;
 use crate::finance_book::col;
 use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
 
