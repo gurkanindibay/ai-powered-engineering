@@ -147,7 +147,8 @@ class RustAcceptanceIdValidation(unittest.TestCase):
 
         self.assertEqual(exit_code, 1)
         self.assertIn("missing in compiled Rust library tests", stdout.getvalue())
-        self.assertNotIn(" (", stdout.getvalue().splitlines()[0])
+        failure_line = stdout.getvalue().splitlines()[0]
+        self.assertTrue(failure_line.endswith("in compiled Rust library tests"))
 
     def test_bin_only_inventory_cli_exits_as_input_error(self):
         with tempfile.TemporaryDirectory() as temp_dir:
