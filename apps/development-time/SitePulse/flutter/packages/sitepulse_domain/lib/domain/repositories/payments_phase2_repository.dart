@@ -1,5 +1,5 @@
 import 'package:decimal/decimal.dart';
-import '../models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 
 /// Repository contract for SPEC-007 statements, receipts, card intents, and
 /// operating budgets (işletme projesi).

@@ -1,6 +1,6 @@
 import '../../data/repositories/api_person_repository.dart';
-import '../models/person_ref.dart';
-import '../repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
 /// Legacy compatibility adapter forwarding to [ApiPersonRepository].
 class PersonDirectoryRepository implements PersonRepository {

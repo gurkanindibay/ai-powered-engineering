@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
-import '../../domain/errors/app_exception.dart';
-import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'sitepulse_api_client.dart';
 
 /// Remote datasource for SPEC-009 finance desk, resident self-service,

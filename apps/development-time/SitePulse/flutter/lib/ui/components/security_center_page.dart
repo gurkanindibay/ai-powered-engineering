@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../../domain/errors/app_exception.dart';
-import '../../domain/models/auth_models.dart';
-import '../../domain/repositories/auth_security_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
 

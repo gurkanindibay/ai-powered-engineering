@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Placeholder list shown while a list loads (instead of a lone spinner), so
 /// the page keeps its shape and the wait feels shorter.

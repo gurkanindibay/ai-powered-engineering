@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/errors/app_exception.dart';
-import '../../domain/logging/app_logger.dart';
-import '../../domain/repositories/auth_security_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
-import '../design_system/sp_guidance_card.dart';
-import '../design_system/sp_tone.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// What a single-use account link does.
 enum AccountLinkKind {

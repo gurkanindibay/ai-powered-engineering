@@ -16,7 +16,7 @@ import '../residents/owners_residents_module_page.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'dashboard_controller.dart';
 
-import '../design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'dialogs/community_dialogs.dart';
 import 'dialogs/provisioning_dialogs.dart';
 import 'dialogs/add_site_dialog.dart';

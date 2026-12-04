@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../../domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'sitepulse_api_client.dart';
 
 /// Remote datasource for account activation/confirmation links, step-up password

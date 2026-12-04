@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
-import 'package:sitepulse_data/data/services/bank_statement_sample_generator.dart';
+import 'package:sitepulse/bank_statement_sample_generator.dart';
 
 void main() {
   const excelBanks = [

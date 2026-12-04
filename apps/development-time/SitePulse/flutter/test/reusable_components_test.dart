@@ -14,7 +14,7 @@ import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/components/step_up_prompt.dart';
-import 'package:sitepulse_data/data/services/api_client.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/testing/test_id.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

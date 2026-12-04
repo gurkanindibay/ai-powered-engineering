@@ -1,4 +1,4 @@
-import '../../domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import '../datasources/auth_security_remote_datasource.dart';
 import '../datasources/sitepulse_api_client.dart';
 

@@ -1,21 +1,21 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
-import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/models/payments_phase3_models.dart';
-import '../../domain/repositories/payments_phase3_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
-import '../../domain/services/platform_env.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
-import '../design_system/money_formatter.dart';
-import '../design_system/sp_feedback.dart';
-import '../design_system/sp_guidance_card.dart';
-import '../design_system/sp_status_badge.dart';
-import '../design_system/sp_tone.dart';
-import '../design_system/sp_typography.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// The sum of the selected open items (the designated payment amount).
 Decimal designatedTotal(

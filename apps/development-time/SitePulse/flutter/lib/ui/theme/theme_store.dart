@@ -1,6 +1,6 @@
 import 'dart:ui' show Brightness, PlatformDispatcher;
 import 'package:flutter/material.dart' show ThemeMode, ValueNotifier;
-import 'package:sitepulse_data/data/services/platform_env.dart';
+import 'package:sitepulse/platform_env.dart';
 
 /// Isolated observable theme preference and resolved light/dark mode.
 ///

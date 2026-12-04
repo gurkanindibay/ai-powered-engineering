@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../testing/test_id.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'sp_tone.dart';
 
 /// Tonal outlined action button backed by [SpTone] colours.

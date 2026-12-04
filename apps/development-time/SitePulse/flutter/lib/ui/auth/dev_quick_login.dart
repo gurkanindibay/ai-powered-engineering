@@ -5,7 +5,7 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../l10n/app_strings.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import '../design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';

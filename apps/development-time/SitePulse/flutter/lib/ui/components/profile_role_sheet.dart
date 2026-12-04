@@ -11,7 +11,7 @@ import 'change_password_form.dart';
 import 'security_center_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/brand_marks.dart';
-import '../design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 class ProfileRoleSheet extends StatefulWidget {
   final DashboardController controller;

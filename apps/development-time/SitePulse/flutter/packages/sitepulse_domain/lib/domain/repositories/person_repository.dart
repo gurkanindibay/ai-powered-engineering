@@ -1,5 +1,5 @@
 import '../models/person_directory_models.dart';
-import '../models/person_ref.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
 export '../models/person_directory_models.dart';
 
 /// Search result metadata needed to explain role eligibility in a person picker.

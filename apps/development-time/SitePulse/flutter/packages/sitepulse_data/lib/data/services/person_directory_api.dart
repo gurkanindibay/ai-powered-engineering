@@ -1,7 +1,7 @@
 import '../../data/datasources/person_directory_remote_datasource.dart';
-import '../repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
-export '../models/person_directory_models.dart';
+export 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 
 /// Legacy compatibility adapter forwarding to [PersonDirectoryRemoteDatasource].
 class PersonDirectoryApi implements PersonDirectoryGateway {

@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-import 'auth_security_repository.dart';
-import 'payments_phase2_repository.dart';
-import 'payments_phase3_repository.dart';
-import 'person_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
 /// Composition hooks connecting abstract domain repository interfaces to concrete
 /// `lib/data/` implementations at application startup without adding `data/`

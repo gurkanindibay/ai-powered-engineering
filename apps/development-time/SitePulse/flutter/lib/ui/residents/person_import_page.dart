@@ -2,19 +2,19 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import '../../domain/errors/app_exception.dart';
-import '../../domain/repositories/person_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
-import '../../domain/services/bank_file_picker.dart';
-import '../../domain/services/person_import_xlsx.dart';
-import '../../domain/services/platform_env.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/bank_file_picker.dart';
+import 'package:sitepulse/person_import_xlsx.dart';
+import 'package:sitepulse/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
-import '../design_system/sp_feedback.dart';
-import '../design_system/sp_guidance_card.dart';
-import '../design_system/sp_status_badge.dart';
-import '../design_system/sp_tone.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 /// Registers many owners from a CSV file (person module F8). The file is checked
 /// first (a dry run that changes nothing); the import button is enabled only after

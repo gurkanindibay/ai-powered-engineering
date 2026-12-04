@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:sitepulse_data/data/services/bank_file_picker.dart';
+import 'package:sitepulse/bank_file_picker.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';

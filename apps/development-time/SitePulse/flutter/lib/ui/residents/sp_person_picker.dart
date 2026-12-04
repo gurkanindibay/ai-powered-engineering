@@ -2,14 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../domain/models/person_ref.dart';
-import '../../domain/repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
-import '../design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'sp_person_card.dart';
 import 'sp_person_form.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 /// Opens the full-screen person search and returns an existing card reference.
 Future<PersonRef?> showSpPersonPicker({

@@ -5,8 +5,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../../domain/errors/app_exception.dart';
-import '../../domain/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 
 /// Holds per-client authentication tokens, epoch counters, and auth event streams.
 class SessionStore {

@@ -2,9 +2,9 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_data/data/services/bank_file_picker.dart';
-import 'package:sitepulse_data/data/services/bank_statement_sample_generator.dart';
-import 'package:sitepulse_data/data/services/platform_env.dart';
+import 'package:sitepulse/bank_file_picker.dart';
+import 'package:sitepulse/bank_statement_sample_generator.dart';
+import 'package:sitepulse/platform_env.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';

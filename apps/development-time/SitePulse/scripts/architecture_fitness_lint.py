@@ -13,9 +13,11 @@ Hard rules (any violation fails immediately):
                             or `axum::`.
 * `fe-design-system-purity` `flutter/lib/ui/design_system/` must not import
                             `dashboard_controller`, `*_api.dart`, `api_client.dart`,
-                            `repositories/`, or `package:http`.
+                            `sitepulse_data`, `repositories/`, or `package:http`.
+* `fe-domain-purity`        `sitepulse_domain` must not import Flutter, HTTP, or data packages.
 * `fe-domain-no-ui`         `flutter/lib/domain/` must not import `ui/` modules.
 * `fe-domain-repo-purity`   `flutter/lib/domain/repositories/` must not import `services/` or `data/`.
+* `fe-data-no-app`          `sitepulse_data` must not import the root application package.
 * `fe-no-dart-import-cycles` `flutter/lib/` must have zero file-level import cycles.
 * `fe-ui-no-raw-http`       UI files (excluding the legacy `dashboard_controller.dart`)
                             must not import `package:http/http.dart`.
@@ -76,7 +78,7 @@ SQL_STMT_RE = re.compile(
 )
 DART_IMPORT_RE = re.compile(r"^\s*(?:import|export)\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 FE_DS_FORBIDDEN_RE = re.compile(
-    r"(?:dashboard_controller|api_client\.dart|_api\.dart|(?:^|/|\.\./)data/|repositories/|package:http/)"
+    r"(?:dashboard_controller|api_client\.dart|_api\.dart|(?:^|/|\.\./)data/|sitepulse_data|repositories/|package:http/)"
 )
 FE_UI_API_IMPORT_RE = re.compile(r"(?:api_client\.dart|_api\.dart|(?:^|/|\.\./)data/)")
 FE_DOMAIN_REPO_FORBIDDEN_RE = re.compile(r"(?:^|/|\.\./)(?:services|data)/")
@@ -472,7 +474,21 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
             "fe-oversized-files": 0,
         }, {}
 
-    dart_files = {p.resolve(): p.relative_to(flutter_lib).as_posix() for p in sorted(flutter_lib.rglob("*.dart"))}
+    flutter_root = flutter_lib.parent
+    package_sources = [
+        flutter_lib,
+        flutter_root / "packages/sitepulse_domain/lib",
+        flutter_root / "packages/sitepulse_data/lib",
+        flutter_root / "packages/sitepulse_design_system/lib",
+    ]
+    dart_files: dict[Path, str] = {}
+    for source_root in package_sources:
+        if source_root.exists():
+            for source in sorted(source_root.rglob("*.dart")):
+                rel = source.relative_to(source_root).as_posix()
+                if source_root == flutter_lib and rel.startswith("domain/"):
+                    rel = f"app/{rel}"
+                dart_files[source.resolve()] = rel
     dart_graph: dict[str, set[str]] = defaultdict(set)
 
     dc_loc = 0
@@ -481,7 +497,7 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
     oversized_files = 0
 
     for abs_path, rel in sorted(dart_files.items(), key=lambda item: item[1]):
-        rel_full = f"flutter/lib/{rel}"
+        rel_full = f"flutter/{rel}"
         raw = abs_path.read_text(encoding="utf-8", errors="ignore")
         code = _strip_dart_line_comments(raw)
         loc = len(raw.splitlines())
@@ -516,7 +532,7 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                 )
 
             # Hard rule: fe-domain-no-ui
-            if rel.startswith("domain/") and (
+            if (rel.startswith("domain/") or rel.startswith("app/domain/")) and (
                 "/ui/" in imp or imp.startswith("../ui/") or imp.startswith("package:sitepulse/ui/")
             ):
                 findings.append(
@@ -528,8 +544,21 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                     )
                 )
 
+            # Hard rule: fe-domain-purity
+            if rel.startswith("domain/") and re.search(
+                r"(?:package:flutter/|package:http/|package:sitepulse_data/)", imp
+            ):
+                findings.append(
+                    Finding(
+                        "fe-domain-purity",
+                        rel_full,
+                        lineno,
+                        f"Domain package must not depend on Flutter, HTTP, or data: {imp}",
+                    )
+                )
+
             # Hard rule: fe-domain-repo-purity
-            if rel.startswith("domain/repositories/") and FE_DOMAIN_REPO_FORBIDDEN_RE.search(imp):
+            if (rel.startswith("domain/repositories/") or rel.startswith("app/domain/repositories/")) and FE_DOMAIN_REPO_FORBIDDEN_RE.search(imp):
                 findings.append(
                     Finding(
                         "fe-domain-repo-purity",
@@ -558,16 +587,37 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                         "fe-ui-direct-api-imports",
                         rel_full,
                         lineno,
-                        f"UI file must use repository interface instead of direct API/data import: {imp}",
+                        f"UI file must use repository interfaces instead of direct API/data imports: {imp}",
+                    )
+                )
+            if rel.startswith("data/") and imp.startswith("package:sitepulse/"):
+                findings.append(
+                    Finding(
+                        "fe-data-no-app",
+                        rel_full,
+                        lineno,
+                        f"Data package must not depend on the application package: {imp}",
                     )
                 )
 
             # Resolve internal graph edge for cycle detection
-            if imp.startswith("package:sitepulse/"):
-                target = (flutter_lib / imp.removeprefix("package:sitepulse/")).resolve()
-                if target in dart_files:
-                    dart_graph[rel].add(dart_files[target])
-            elif not imp.startswith("dart:") and not imp.startswith("package:"):
+            package_roots = {
+                "package:sitepulse/": flutter_lib,
+                "package:sitepulse_domain/": flutter_root / "packages/sitepulse_domain/lib",
+                "package:sitepulse_data/": flutter_root / "packages/sitepulse_data/lib",
+                "package:sitepulse_design_system/": flutter_root / "packages/sitepulse_design_system/lib",
+            }
+            resolved_package = False
+            for prefix, package_root in package_roots.items():
+                if imp.startswith(prefix):
+                    target = (package_root / imp.removeprefix(prefix)).resolve()
+                    if target in dart_files:
+                        dart_graph[rel].add(dart_files[target])
+                    resolved_package = True
+                    break
+            if resolved_package:
+                continue
+            if not imp.startswith("dart:") and not imp.startswith("package:"):
                 target = (abs_path.parent / imp).resolve()
                 if target in dart_files:
                     dart_graph[rel].add(dart_files[target])
@@ -580,7 +630,7 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
         findings.append(
             Finding(
                 "fe-no-dart-import-cycles",
-                f"flutter/lib/{cycle[0]}",
+                f"flutter/{cycle[0]}",
                 1,
                 f"Dart import cycle detected: {' -> '.join(cycle)}",
             )

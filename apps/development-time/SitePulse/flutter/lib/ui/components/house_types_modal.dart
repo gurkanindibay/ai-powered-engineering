@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../dashboard/dashboard_controller.dart';
-import '../design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'app_fullscreen_page.dart';

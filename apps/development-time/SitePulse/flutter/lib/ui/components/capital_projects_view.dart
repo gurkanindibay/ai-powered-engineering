@@ -10,7 +10,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'app_fullscreen_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import '../design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'sp_dialog_pages.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';

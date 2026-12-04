@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../../domain/models/person_directory_models.dart';
+import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'sitepulse_api_client.dart';
 
 /// Remote datasource for site-admin person directory, cards, activation, merge,

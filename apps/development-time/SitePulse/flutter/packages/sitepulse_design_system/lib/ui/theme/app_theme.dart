@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../design_system/sp_typography.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 
 /// Colour tokens.
 ///

@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
-import 'package:sitepulse_data/data/services/api_client.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';

@@ -1,6 +1,6 @@
 import 'package:decimal/decimal.dart';
-import '../models/payments_phase2_models.dart';
-import '../models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
 /// Repository contract for SPEC-009 finance desk, resident self-service,
 /// sale clearance, advance exit settlements, collections, and KVKK actions.

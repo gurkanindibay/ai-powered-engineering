@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 
-import '../domain/repositories/repository_registry.dart';
-import 'datasources/sitepulse_api_client.dart';
-import 'repositories/api_auth_security_repository.dart';
-import 'repositories/api_payments_phase2_repository.dart';
-import 'repositories/api_payments_phase3_repository.dart';
-import 'repositories/api_person_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
 
 bool _dataRepositoriesRegistered = false;
 

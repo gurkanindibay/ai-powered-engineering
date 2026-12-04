@@ -1,8 +1,8 @@
 import 'package:decimal/decimal.dart';
 
-import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/models/payments_phase3_models.dart';
-import '../../domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import '../datasources/payments_phase3_remote_datasource.dart';
 import '../datasources/sitepulse_api_client.dart';
 

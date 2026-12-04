@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/errors/app_exception.dart';
-import '../../domain/repositories/person_repository.dart';
-import '../../domain/repositories/repository_registry.dart';
-import '../../domain/validation/person_validators.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
 import '../components/step_up_prompt.dart';
-import '../design_system/sp_feedback.dart';
-import '../design_system/sp_guidance_card.dart';
-import '../design_system/sp_status_badge.dart';
-import '../design_system/sp_tone.dart';
-import '../theme/app_theme.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'activation_status.dart';
 import 'person_preferences_page.dart';
 import 'sp_person_form.dart';
 import 'sp_person_picker.dart';
-import 'package:sitepulse/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 /// One person: contact, login state and every unit they own, rent or live in, as a
 /// timeline (person module U3/U4/U10).

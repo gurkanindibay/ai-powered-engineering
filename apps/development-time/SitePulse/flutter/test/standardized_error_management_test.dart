@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
-import 'package:sitepulse_data/data/services/api_client.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_data/data/services/payments_phase2_api.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';

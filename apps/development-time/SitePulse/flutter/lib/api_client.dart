@@ -3,11 +3,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../../data/datasources/sitepulse_api_client.dart';
-import '../../data/register_repositories.dart';
-import '../errors/app_exception.dart';
-export '../errors/app_exception.dart';
-export '../logging/app_logger.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse/register_data_repositories.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+export 'package:sitepulse_domain/domain/errors/app_exception.dart';
+export 'package:sitepulse_data/logging/app_logger.dart';
 
 /// Legacy static adapter forwarding to [SitePulseApiClient.shared] while the
 /// remaining `DashboardController` methods are decomposed onto injected

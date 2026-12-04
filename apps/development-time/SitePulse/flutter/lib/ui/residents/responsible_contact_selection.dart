@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../components/sp_dialog_pages.dart';
 import '../dashboard/dashboard_controller.dart';
-import '../design_system/sp_feedback.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 class _ResponsibleChoice {
   final String name;

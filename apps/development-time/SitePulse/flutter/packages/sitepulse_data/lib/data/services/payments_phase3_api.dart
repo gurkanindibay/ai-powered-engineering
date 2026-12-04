@@ -2,10 +2,10 @@
 import 'package:decimal/decimal.dart';
 
 import '../../data/datasources/payments_phase3_remote_datasource.dart';
-import '../models/payments_phase2_models.dart';
-import '../models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
-export '../errors/app_exception.dart' show ApiFailure;
+export 'package:sitepulse_domain/domain/errors/app_exception.dart' show ApiFailure;
 
 /// Legacy static adapter forwarding to [PaymentsPhase3RemoteDatasource].
 class PaymentsPhase3Api {

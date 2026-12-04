@@ -12,7 +12,7 @@ import 'package:http/testing.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
-import 'package:sitepulse_data/data/services/api_client.dart';
+import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
