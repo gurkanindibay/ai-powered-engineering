@@ -374,7 +374,6 @@ class CiWatchdogTests(unittest.TestCase):
                 }
             ],
         }
-        self.api.jobs.append(second)
         self.api.jobs = [second, self.api.job]
         self.api.fail_next_mutation = True
         self.assertFalse(self.check(0)["ok"])
@@ -392,5 +391,5 @@ class CiWatchdogTests(unittest.TestCase):
         second.update(status="completed", conclusion="cancelled")
         report = self.check(3)
         self.assertEqual(report["actions"][0]["status"], "rerun_requested")
-        self.assertEqual(sorted(report["actions"][0]["job_ids"]), [JOB_ID, JOB_ID + 1])
+        self.assertEqual(report["actions"][0]["job_ids"], [JOB_ID, JOB_ID + 1])
         self.assertEqual(self.api.mutations, ["cancel", "cancel", "rerun-failed-jobs"])

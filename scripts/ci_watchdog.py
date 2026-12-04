@@ -184,10 +184,13 @@ def _inspect(
     recovery_job_ids = list(record.get("job_ids") or ([recovery_job_id] if recovery_job_id is not None else []))
     jobs = _list(run, jobs_path, "jobs")
     if workflow["status"] == "completed":
-        cancelled_jobs = [
-            job for job in jobs
-            if job["id"] in recovery_job_ids and job.get("conclusion") in {"cancelled", "timed_out"}
-        ]
+        cancelled_jobs = sorted(
+            (
+                job for job in jobs
+                if job["id"] in recovery_job_ids and job.get("conclusion") in {"cancelled", "timed_out"}
+            ),
+            key=lambda job: job["id"],
+        )
         if cancelled_jobs and (record.get("cancel_requests") or record.get("force_cancel_requests")):
             fresh_pr = _get(run, f"repos/{{owner}}/{{repo}}/pulls/{pr['number']}")
             fresh_run = _get(run, path)
