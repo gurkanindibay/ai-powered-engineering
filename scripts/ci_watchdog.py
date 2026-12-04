@@ -196,9 +196,16 @@ def _inspect(
             if len(cancelled_jobs) == 1:
                 rerun_endpoint = f"{base}/jobs/{cancelled_jobs[0]['id']}/rerun"
             else:
+                cancel_at = _timestamp(record.get("cancel_requested_at"))
                 unrelated_failures = [
                     job for job in jobs
-                    if job["id"] not in recovery_job_ids and job.get("conclusion") in {"failure", "timed_out"}
+                    if job["id"] not in recovery_job_ids
+                    and job.get("conclusion") in {"failure", "timed_out"}
+                    and not (
+                        cancel_at is not None
+                        and (completed_at := _timestamp(job.get("completed_at"))) is not None
+                        and completed_at >= cancel_at
+                    )
                 ]
                 if unrelated_failures:
                     return {

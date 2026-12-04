@@ -275,6 +275,7 @@ class CiWatchdogTests(unittest.TestCase):
             "name": "e2e (shard 3/8)",
             "status": "completed",
             "conclusion": "failure",
+            "completed_at": (NOW - timedelta(minutes=1)).isoformat(),
             "steps": [],
         }
         self.api.jobs.extend([second, failed_shard])
@@ -284,6 +285,40 @@ class CiWatchdogTests(unittest.TestCase):
         report = self.check(2)
         self.assertEqual(report["actions"][0]["status"], "rerun_would_include_unrelated_failures")
         self.assertEqual(self.api.mutations, ["cancel"])
+
+    def test_multi_job_rerun_allows_downstream_always_failure_after_cancel(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.cancel_finished()
+        second.update(status="completed", conclusion="cancelled")
+        self.api.jobs.append(
+            {
+                "id": JOB_ID + 2,
+                "name": "SitePulse CI / verify",
+                "status": "completed",
+                "conclusion": "failure",
+                "completed_at": (NOW + timedelta(minutes=1)).isoformat(),
+                "steps": [],
+            }
+        )
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
 
     def test_does_not_force_cancel_when_recovery_job_already_completed(self) -> None:
         self.mark_stale()
