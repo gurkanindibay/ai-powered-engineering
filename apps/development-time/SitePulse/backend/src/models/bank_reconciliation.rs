@@ -375,6 +375,7 @@ pub struct RememberSenderIbanResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BankIncomingWebhookRequest {
     pub transaction_id: String,
     pub virtual_iban: String,

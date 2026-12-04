@@ -36,3 +36,9 @@ Feature: Real-time bank webhook and payment notification listener
     Given a bank webhook request body larger than 64 KiB
     When the webhook handler receives the request
     Then it responds with payload too large before verifying or deserializing the body
+
+  @SC-07-03-06 @layer:backend @linked @edge
+  Scenario: A bank webhook with fields outside the request schema is rejected
+    Given a valid bank webhook body with an unrecognized field
+    When the webhook handler deserializes the request
+    Then the request is rejected as invalid

@@ -4755,6 +4755,19 @@ async fn when_webhook_body_exceeds_limit_then_it_is_rejected_before_deserializat
     );
 }
 
+// covers: SC-07-03-06
+#[test]
+fn when_webhook_payload_contains_unknown_fields_then_deserialization_rejects_it() {
+    let payload = serde_json::json!({
+        "transaction_id": "TXN-UNKNOWN-FIELD",
+        "virtual_iban": "TR000000000000000000000000",
+        "amount": "100.00",
+        "unexpected": "unrecognized input"
+    });
+
+    assert!(serde_json::from_value::<BankIncomingWebhookRequest>(payload).is_err());
+}
+
 #[tokio::test]
 async fn when_webhook_currency_is_not_try_then_it_is_rejected() {
     let state = AppState::new();
