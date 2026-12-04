@@ -17,7 +17,7 @@ pub enum SaveUnitMemberError {
     UnitNotFound(String),
     #[error("{NO_CURRENT_OCCUPANT}")]
     NoCurrentOccupant,
-    /// Person-reference API errors produced while resolving an existing card.
+    /// Errors from the person-reference path for existing and new cards.
     #[error(transparent)]
     Person(#[from] crate::domain::PersonApiError),
     /// Legacy flat-card creation errors produced by `resolve_new_site_person`.

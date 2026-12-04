@@ -63,6 +63,9 @@ mod db_tenant_isolation_tests;
 #[path = "it/db_unit_person_action_cycles_tests.rs"]
 mod db_unit_person_action_cycles_tests;
 
+#[path = "it/unit_member_error_mapping_tests.rs"]
+mod unit_member_error_mapping_tests;
+
 #[cfg(feature = "e2e")]
 #[path = "it/e2e_clock_reset_tests.rs"]
 mod e2e_clock_reset_tests;
