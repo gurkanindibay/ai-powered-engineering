@@ -245,6 +245,24 @@ void main() {
       },
     );
 
+    test('fixed generic backend errors use Turkish code messages', () {
+      expect(
+        AppStrings.localizedErrorMessage(
+          'DATABASE_ERROR',
+          fallback: 'A data persistence error occurred.',
+        ),
+        'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
+      );
+      expect(
+        AppStrings.localizedErrorMessage(
+          'RATE_LIMITED',
+          fallback:
+              'Too many authentication attempts. Please wait before retrying.',
+        ),
+        'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
+      );
+    });
+
     testWidgets('direct error toast localizes empty HTTP fallback', (
       tester,
     ) async {
@@ -391,7 +409,7 @@ void main() {
     ) async {
       var retryCalled = false;
       final exception = ApiException(
-        message: 'İşlem gerçekleştirilemedi',
+        message: 'An internal server error occurred.',
         statusCode: 500,
         code: 'INTERNAL_SERVER_ERROR',
       );
@@ -408,7 +426,12 @@ void main() {
       );
 
       expect(find.text('Bir Sorun Oluştu'), findsOneWidget);
-      expect(find.text('İşlem gerçekleştirilemedi'), findsOneWidget);
+      expect(
+        find.text(
+          'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Tekrar Dene'), findsOneWidget);
 
       await tester.tap(find.text('Tekrar Dene'));

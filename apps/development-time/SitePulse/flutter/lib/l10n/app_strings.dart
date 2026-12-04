@@ -49,6 +49,12 @@ class AppStrings {
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
       return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
     }
+    if (code == 'INTERNAL_SERVER_ERROR' || code == 'DATABASE_ERROR') {
+      return 'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.';
+    }
+    if (code == 'RATE_LIMITED') {
+      return 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
+    }
     if (usableFallback != null) {
       final localized = localizeBackendMessage(usableFallback);
       if (localized != usableFallback) return localized;
@@ -75,13 +81,13 @@ class AppStrings {
         'Güvenli işlem için şifrenizi yeniden doğrulamanız gerekiyor.',
       'PASSWORD_CHANGE_REQUIRED' =>
         'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
-      'HTTP_429' || 'RATE_LIMITED' =>
+      'HTTP_429' =>
         'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
       'HTTP_502' ||
       'HTTP_503' ||
       'SERVICE_UNAVAILABLE' ||
       'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
-      'HTTP_500' || 'INTERNAL_SERVER_ERROR' || 'DATABASE_ERROR' =>
+      'HTTP_500' =>
         'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
       'NETWORK_ERROR' =>
         'İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.',
