@@ -370,10 +370,11 @@ def evaluate(event: dict, max_file_bytes: int = MAX_FILE_BYTES, max_output_chars
                 state_path = Path(wt_root) / ".agents" / "local" / "agent-names.json"
             session_id = str(event.get("session_id") or "").strip()
             all_active = claim_guards.all_claims(state_path)
-            if session_id:
-                active_claims = [c for c in all_active if str(c.get("session") or "") == session_id]
-            else:
-                active_claims = [c for c in all_active if str(c.get("worktree") or "") == wt_root]
+            active_claims = [
+                c for c in all_active
+                if (session_id and str(c.get("session") or "") == session_id)
+                or str(c.get("worktree") or "") == wt_root
+            ]
             if dirty or unpushed > 0 or active_claims:
                 claim_guards.record_compact_state(state_path, {
                     "worktree": wt_root,

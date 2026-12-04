@@ -673,6 +673,51 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         )
         self.assertEqual(c5, 0)
 
+    def test_release_from_unrelated_dirty_worktree_or_explicit_main_checkout_succeeds(self):
+        fake = FakeGh(["in progress", "claim:claude/s1"])
+        wt_other = self.tmp / "wt-760"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "fix/issue-760-other", str(wt_other), "origin/master")
+        (wt_other / "dirty.txt").write_text("other work", encoding="utf-8")
+        c1, out1 = self._run_guarded(fake, "release", "101", "--harness", "claude", "--session", "s1", worktree=wt_other)
+        self.assertEqual(c1, 0, out1)
+
+        fake2 = FakeGh(["in progress", "claim:claude/s2"])
+        (self.repo / "main-dirty.txt").write_text("scratch", encoding="utf-8")
+        c2, out2 = self._run_guarded(
+            fake2, "release", "102", "--harness", "claude", "--session", "s2", "--worktree", str(self.repo), worktree=self.repo
+        )
+        self.assertEqual(c2, 0, out2)
+
+    def test_release_pushed_without_upstream_uses_origin_ref_and_fails_safe_on_gh_error(self):
+        class FlakyPrGh(FakeGh):
+            def __init__(self, fail_pr_list=False):
+                super().__init__()
+                self.fail_pr_list = fail_pr_list
+
+            def __call__(self, args):
+                if args[:2] == ["pr", "list"]:
+                    if self.fail_pr_list:
+                        raise RuntimeError("gh unavailable")
+                    return json.dumps([{"number": 92, "state": "OPEN"}])
+                return super().__call__(args)
+
+        gh_ok = FlakyPrGh(fail_pr_list=False)
+        self.assertEqual(self._run_guarded(gh_ok, "claim", "101", "--harness", "claude", "--session", "s1")[0], 0)
+        (self.wt / "feature.txt").write_text("pushed without -u", encoding="utf-8")
+        self._git(self.wt, "add", "feature.txt")
+        self._git(self.wt, "commit", "-q", "-m", "feat 101")
+        self._git(self.wt, "push", "-q", "origin", "feat/issue-101")  # no -u upstream tracking
+
+        # When gh pr list fails, even with origin/feat/issue-101 present, fail safe instead of passing.
+        gh_broken = FlakyPrGh(fail_pr_list=True)
+        c_fail, out_fail = self._run_guarded(gh_broken, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c_fail, 1)
+        self.assertIn("could not be verified", out_fail["message"])
+
+        # When gh pr list confirms the OPEN PR, origin/feat/issue-101 avoids a false unpushed refusal.
+        c_ok, out_ok = self._run_guarded(gh_ok, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c_ok, 0, out_ok)
+
 
 if __name__ == "__main__":
     unittest.main()

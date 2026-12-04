@@ -37,14 +37,25 @@ def git_run(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def worktree_root_and_branch(path: Path) -> tuple[str, str | None] | None:
-    """Return `(resolved_worktree_root, branch_name_or_none)` or None if not git."""
+def _worktree_git_paths(path: Path) -> tuple[str, Path, Path] | None:
+    """Return `(resolved_root, git_dir, common_dir)` in one git subprocess."""
     if not path.exists():
         return None
-    top = git_run(path, "rev-parse", "--show-toplevel")
-    if top.returncode != 0 or not top.stdout.strip():
+    res = git_run(path, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir")
+    if res.returncode != 0:
         return None
-    root = str(Path(top.stdout.strip()).resolve())
+    lines = [line.strip() for line in res.stdout.splitlines() if line.strip()]
+    if len(lines) < 3:
+        return None
+    return str(Path(lines[0]).resolve()), Path(lines[1]).resolve(), Path(lines[2]).resolve()
+
+
+def worktree_root_and_branch(path: Path) -> tuple[str, str | None] | None:
+    """Return `(resolved_worktree_root, branch_name_or_none)` or None if not git."""
+    probes = _worktree_git_paths(path)
+    if probes is None:
+        return None
+    root = probes[0]
     head = git_run(Path(root), "symbolic-ref", "--quiet", "--short", "HEAD")
     branch = head.stdout.strip() if head.returncode == 0 and head.stdout.strip() else None
     return root, branch
@@ -52,20 +63,19 @@ def worktree_root_and_branch(path: Path) -> tuple[str, str | None] | None:
 
 def is_linked_worktree(path: Path) -> bool:
     """True when `path` is a linked worktree rather than the main checkout."""
-    git_dir = git_run(path, "rev-parse", "--path-format=absolute", "--git-dir")
-    common = git_run(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    if git_dir.returncode != 0 or common.returncode != 0:
-        return False
-    return Path(git_dir.stdout.strip()).resolve() != Path(common.stdout.strip()).resolve()
+    probes = _worktree_git_paths(path)
+    return probes is not None and probes[1] != probes[2]
 
 
 def is_linked_task_worktree(path: Path) -> tuple[str, str] | None:
     """Return `(wt_root, branch)` only for a linked worktree on a non-default branch."""
-    info = worktree_root_and_branch(path)
-    if info is None:
+    probes = _worktree_git_paths(path)
+    if probes is None or probes[1] == probes[2]:
         return None
-    wt_root, branch = info
-    if not branch or branch in DEFAULT_BRANCHES or not is_linked_worktree(Path(wt_root)):
+    wt_root = probes[0]
+    head = git_run(Path(wt_root), "symbolic-ref", "--quiet", "--short", "HEAD")
+    branch = head.stdout.strip() if head.returncode == 0 and head.stdout.strip() else None
+    if not branch or branch in DEFAULT_BRANCHES:
         return None
     return wt_root, branch
 
@@ -100,23 +110,34 @@ def worktree_dirty(path: Path) -> list[str]:
     return [line for line in res.stdout.splitlines() if line.strip()]
 
 
-def has_upstream_ref(path: Path, branch: str | None) -> bool:
-    """True when `branch` still has an existing upstream tracking ref."""
+def remote_tracking_ref(path: Path, branch: str | None) -> str | None:
+    """Return the remote tracking ref for `branch` (ignoring inherited default-branch upstreams)."""
     if not branch or branch in DEFAULT_BRANCHES:
-        return False
+        return None
     up = git_run(path, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}")
-    if up.returncode != 0 or not up.stdout.strip():
-        return False
-    return git_run(path, "rev-parse", "--verify", "--quiet", up.stdout.strip()).returncode == 0
+    if up.returncode == 0 and up.stdout.strip():
+        ref = up.stdout.strip()
+        remote_leaf = ref.split("/", 1)[-1]
+        if remote_leaf not in DEFAULT_BRANCHES and git_run(path, "rev-parse", "--verify", "--quiet", ref).returncode == 0:
+            return ref
+    origin_ref = f"origin/{branch}"
+    if git_run(path, "rev-parse", "--verify", "--quiet", f"refs/remotes/{origin_ref}").returncode == 0:
+        return origin_ref
+    return None
+
+
+def has_upstream_ref(path: Path, branch: str | None) -> bool:
+    """True when `branch` has an existing upstream ref or `origin/<branch>` ref."""
+    return remote_tracking_ref(path, branch) is not None
 
 
 def unpushed_commit_count(path: Path, branch: str | None) -> int:
     """Count commits on non-default `branch` missing from upstream or origin base."""
     if not branch or branch in DEFAULT_BRANCHES:
         return 0
-    if has_upstream_ref(path, branch):
-        up = git_run(path, "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}")
-        cnt = git_run(path, "rev-list", "--count", f"{up.stdout.strip()}..HEAD")
+    ref = remote_tracking_ref(path, branch)
+    if ref is not None:
+        cnt = git_run(path, "rev-list", "--count", f"{ref}..HEAD")
         return int(cnt.stdout.strip()) if cnt.returncode == 0 and cnt.stdout.strip().isdigit() else 0
     return ahead_of_base_count(path, branch)
 
@@ -296,12 +317,12 @@ def clear_lease(sessions_dir: Path, harness: str, session: str, remaining_issues
 
 
 def _branch_mentions_issue(branch: str | None, issue: int) -> bool:
-    """Match repo task branch naming (`issue-<n>`, `<prefix>/<n>-...`) cleanly."""
+    """Match repo task branch naming (`issue-<n>`, `task-<n>`, `<prefix>/<n>-...`)."""
     if not branch or branch in DEFAULT_BRANCHES:
         return False
     return bool(
         re.search(
-            rf"(?:^|/)issue[-_]?{issue}(?:$|[-_/])|(?:^|/){issue}(?:$|[-_])|[-_/]issue[-_]?{issue}(?:$|[-_/])",
+            rf"(?:^|/)(?:issue|task)[-_]?{issue}(?:$|[-_/])|(?:^|/){issue}(?:$|[-_])|[-_/](?:issue|task)[-_]?{issue}(?:$|[-_/])",
             branch,
         )
     )
@@ -364,6 +385,11 @@ def check_claim_preconditions(
     return True, ""
 
 
+def _is_task_worktree_info(info: tuple[str, str | None] | None) -> bool:
+    """True unless `info` points to the main checkout on a default branch."""
+    return bool(info and (info[1] not in DEFAULT_BRANCHES or is_linked_worktree(Path(info[0]))))
+
+
 def candidate_worktrees_for_release(
     state_path: Path,
     issue: int,
@@ -374,25 +400,47 @@ def candidate_worktrees_for_release(
     candidates: dict[str, str | None] = {}
     if explicit_worktree:
         info = worktree_root_and_branch(Path(explicit_worktree))
-        if info:
+        if info and _is_task_worktree_info(info):
             candidates[info[0]] = info[1]
         return list(candidates.items())
 
     recorded = read_claim(state_path, issue)
     if recorded and recorded.get("worktree"):
         info = worktree_root_and_branch(Path(str(recorded["worktree"])))
-        if info and (info[1] not in DEFAULT_BRANCHES or is_linked_worktree(Path(info[0]))):
+        if info and _is_task_worktree_info(info):
             candidates[info[0]] = info[1]
 
     cwd_info = worktree_root_and_branch(target_cwd)
     if cwd_info:
         cwd_root, cwd_branch = cwd_info
-        if cwd_branch not in DEFAULT_BRANCHES:
+        if _branch_mentions_issue(cwd_branch, issue):
             candidates.setdefault(cwd_root, cwd_branch)
         for wt_path, wt_branch in list_worktrees(Path(cwd_root)):
             if _branch_mentions_issue(wt_branch, issue) and Path(wt_path).exists():
                 candidates.setdefault(wt_path, wt_branch)
     return list(candidates.items())
+
+
+def _check_pr_presence(
+    issue: int,
+    wt_root: str,
+    branch: str,
+    ahead: int,
+    pr_states: list[str] | None,
+) -> tuple[bool, str]:
+    """Fail safe when `gh pr list` fails or reports no PR for ahead commits."""
+    if pr_states is None:
+        return False, (
+            f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {ahead} commit(s) ahead of "
+            "master and GitHub PR state could not be verified (`gh pr list` failed or unavailable). "
+            "Verify the PR is merged/open or pass --discard-wip."
+        )
+    if not pr_states:
+        return False, (
+            f"refusing to release #{issue}: branch '{branch}' has {ahead} commit(s) ahead of "
+            "master with no GitHub PR (Rule 12). Open a PR (`gh pr create --draft`) or pass --discard-wip."
+        )
+    return True, ""
 
 
 def check_release_preconditions(
@@ -433,12 +481,9 @@ def check_release_preconditions(
             if not offline_only:
                 ahead = ahead_of_base_count(wt_path, branch)
                 if ahead > 0:
-                    pr_states = pr_states_for_branch(run_gh, branch)
-                    if pr_states is not None and not pr_states:
-                        return False, (
-                            f"refusing to release #{issue}: branch '{branch}' has {ahead} commit(s) ahead of "
-                            "master with no GitHub PR (Rule 12). Open a PR (`gh pr create --draft`) or pass --discard-wip."
-                        )
+                    ok, msg = _check_pr_presence(issue, wt_root, branch, ahead, pr_states_for_branch(run_gh, branch))
+                    if not ok:
+                        return False, msg
             continue
 
         if offline_only:
@@ -451,19 +496,17 @@ def check_release_preconditions(
         ahead = ahead_of_base_count(wt_path, branch)
         if ahead > 0:
             if pr_states is None:
-                return False, (
-                    f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {ahead} commit(s) ahead of "
-                    "master and GitHub PR state could not be verified (`gh pr list` failed or unavailable). "
-                    "Verify the PR is merged/open or pass --discard-wip."
-                )
+                return _check_pr_presence(issue, wt_root, branch, ahead, pr_states)
             if not pr_states:
                 return False, (
-                    f"refusing to release #{issue}: branch '{branch}' has {ahead} commit(s) ahead of "
-                    "master with no GitHub PR (Rule 12). Open a PR (`gh pr create --draft`) or pass --discard-wip."
+                    f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {ahead} unpushed "
+                    "commit(s) ahead of master and no GitHub PR. Push and open a draft PR (`gh pr create --draft`) "
+                    "or pass --discard-wip."
                 )
             return False, (
                 f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {ahead} unpushed "
-                "commit(s). Push and open a draft PR (`gh pr create --draft`) or pass --discard-wip."
+                f"commit(s) ahead of master with no local tracking ref (`origin/{branch}` missing). Push with "
+                f"`git push -u origin {branch}` (or `git fetch`) or pass --discard-wip."
             )
     return True, ""
 
