@@ -523,7 +523,7 @@ python3 scripts/ci_watchdog.py --pr 746 --apply --json     # allow cancellation 
 python3 -m unittest discover -s tests/harness_coordinator
 ```
 
-The CI watchdog checks the first attempt of SitePulse CI for the current head of an open PR. It treats an unchanged active step as stalled after 12 minutes for `Install psql client` and 60 minutes for other steps. It records the first observation when GitHub omits the step start time. Before cancelling, it rechecks the PR head, workflow attempt, and active step, and requires the stalled job to be the only unfinished job. After cancellation finishes, it asks GitHub to rerun that job and its dependents once. The authenticated CLI needs Actions write access for recovery. Pass the coordinator's `--state-root` for manual recovery calls so both use the same record.
+The CI watchdog checks the first attempt of SitePulse CI for the current head of an open PR. It treats an unchanged active step as stalled after 12 minutes for `Install psql client` and 60 minutes for other steps. It records the first observation when GitHub omits the step start time. Before cancelling, it rechecks the PR head, workflow attempt, and active step, and requires the stalled job to be the only unfinished job. After cancellation finishes, it asks GitHub to rerun that job and its dependents once. Recovery action records use `job_ids` for the complete, sorted set of recovered jobs; the compatibility `job_id` field is the lowest ID in a multi-job result. Use `job_ids` when all recovered jobs matter. The authenticated CLI needs Actions write access for recovery. Pass the coordinator's `--state-root` for manual recovery calls so both use the same record.
 
 ## 5c-3a. Agent Names (`agent_names.py`)
 

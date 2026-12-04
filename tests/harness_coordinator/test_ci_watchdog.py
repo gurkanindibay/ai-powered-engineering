@@ -391,5 +391,6 @@ class CiWatchdogTests(unittest.TestCase):
         second.update(status="completed", conclusion="cancelled")
         report = self.check(3)
         self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(report["actions"][0]["job_id"], JOB_ID)
         self.assertEqual(report["actions"][0]["job_ids"], [JOB_ID, JOB_ID + 1])
         self.assertEqual(self.api.mutations, ["cancel", "cancel", "rerun-failed-jobs"])
