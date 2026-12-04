@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
@@ -16,6 +17,7 @@ class RepositoryRegistry {
   static PaymentsPhase2Repository Function()? _paymentsPhase2;
   static PaymentsPhase3Repository Function()? _paymentsPhase3;
   static AuthSecurityRepository Function()? _authSecurity;
+  static CapitalProjectsRepository Function()? _capitalProjects;
 
   static void register({
     required PersonRepository Function() person,
@@ -23,12 +25,14 @@ class RepositoryRegistry {
     required PaymentsPhase2Repository Function() paymentsPhase2,
     required PaymentsPhase3Repository Function() paymentsPhase3,
     required AuthSecurityRepository Function() authSecurity,
+    required CapitalProjectsRepository Function() capitalProjects,
   }) {
     _person = person;
     _personDirectory = personDirectory;
     _paymentsPhase2 = paymentsPhase2;
     _paymentsPhase3 = paymentsPhase3;
     _authSecurity = authSecurity;
+    _capitalProjects = capitalProjects;
   }
 
   @visibleForTesting
@@ -38,6 +42,7 @@ class RepositoryRegistry {
     _paymentsPhase2 = null;
     _paymentsPhase3 = null;
     _authSecurity = null;
+    _capitalProjects = null;
   }
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
@@ -53,6 +58,9 @@ class RepositoryRegistry {
 
   static AuthSecurityRepository authSecurity() =>
       _require(_authSecurity, 'AuthSecurityRepository')();
+
+  static CapitalProjectsRepository capitalProjects() =>
+      _require(_capitalProjects, 'CapitalProjectsRepository')();
 
   static T _require<T>(T? value, String name) {
     if (value == null) {

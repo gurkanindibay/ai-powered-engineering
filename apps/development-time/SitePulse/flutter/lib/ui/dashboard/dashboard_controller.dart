@@ -12,7 +12,11 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/models/capital_project_commands.dart';
+import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
@@ -73,13 +77,16 @@ class DashboardController extends ChangeNotifier {
   }
 
   final CalculateDuesUseCase _calculateDuesUseCase;
+  final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
 
 
   DashboardController({
     CalculateDuesUseCase? calculateDuesUseCase,
+    CapitalProjectsRepository? capitalProjectsRepository,
     bool startAuthenticated = false,
     this.isTestMode = false,
   })  : _calculateDuesUseCase = calculateDuesUseCase ?? CalculateDuesUseCase(),
+        _capitalProjectsRepositoryOverride = capitalProjectsRepository,
         _isAuthenticated = startAuthenticated {
     _isOffline = isPlatformOffline();
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
@@ -97,6 +104,13 @@ class DashboardController extends ChangeNotifier {
       notifyListeners();
     });
     _initData();
+  }
+
+  CapitalProjectsRepository get capitalProjectsRepository {
+    final override = _capitalProjectsRepositoryOverride;
+    if (override != null) return override;
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.capitalProjects();
   }
 
   StreamSubscription<bool>? _offlineSubscription;

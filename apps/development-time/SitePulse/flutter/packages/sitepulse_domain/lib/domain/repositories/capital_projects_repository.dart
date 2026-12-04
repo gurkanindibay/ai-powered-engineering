@@ -1,0 +1,29 @@
+import 'package:sitepulse_domain/domain/models/capital_project_commands.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
+/// Data boundary for capital-project summaries, schedules, and disbursements.
+abstract interface class CapitalProjectsRepository {
+  Future<List<CapitalProjectItem>> projects({String? siteId});
+
+  Future<CapitalProjectItem> project(String projectId);
+
+  Future<List<CapitalProjectInstallmentItem>> installments(String projectId);
+
+  Future<List<CapitalContractorDisbursementItem>> disbursements(
+    String projectId,
+  );
+
+  Future<List<UnitCapitalShareItem>> unitShares(String projectId);
+
+  Future<CapitalProjectItem> createProject(CapitalProjectDraft draft);
+
+  Future<Map<String, dynamic>> accrueInstallment(
+    String projectId,
+    int installmentNumber,
+  );
+
+  Future<CapitalContractorDisbursementItem> recordDisbursement(
+    String projectId,
+    CapitalDisbursementDraft draft,
+  );
+}

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_capital_projects_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
@@ -17,6 +18,9 @@ void registerDataRepositories({SitePulseApiClient? client}) {
   final phase2Repo = ApiPaymentsPhase2Repository(client: resolvedClient);
   final phase3Repo = ApiPaymentsPhase3Repository(client: resolvedClient);
   final authSecurityRepo = ApiAuthSecurityRepository(client: resolvedClient);
+  final capitalProjectsRepo = ApiCapitalProjectsRepository(
+    client: resolvedClient,
+  );
 
   RepositoryRegistry.register(
     person: () => personRepo,
@@ -24,6 +28,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     paymentsPhase2: () => phase2Repo,
     paymentsPhase3: () => phase3Repo,
     authSecurity: () => authSecurityRepo,
+    capitalProjects: () => capitalProjectsRepo,
   );
   _dataRepositoriesRegistered = true;
 }
