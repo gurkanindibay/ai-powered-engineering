@@ -4,6 +4,10 @@ The harness runs a sequential software engineering team: Product Owner → Busin
 
 Python 3.12+ and Git support planning and persistent state. Execution requires Linux, Docker, a locally available digest-pinned worker/toolchain image and an operator-owned policy. No host execution fallback, production deployment or automatic merge is provided. The user's checkout is never reset, staged, committed or rewritten.
 
+## Prioritize GitHub issues
+
+Before a development run, the Product Owner can use the [GitHub issue prioritization policy](github-issue-prioritization.md) to score the backlog and identify the next eligible issue. Invoke the Product Owner triage workflow for this step. The current harness takes an accepted task as input. Automatic selection and dispatch from the GitHub backlog require a queue integration.
+
 ## Start with planning
 
 ```bash
