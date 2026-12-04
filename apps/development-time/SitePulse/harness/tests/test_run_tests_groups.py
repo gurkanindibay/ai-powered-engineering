@@ -38,7 +38,11 @@ DOMAIN_MODULE_DECLARATION = re.compile(
 
 
 def _without_rust_comments(source):
-    """Remove Rust line and block comments without treating comment markers in strings as comments."""
+    """Strip comments from declaration-only domain/mod.rs input.
+
+    This handles ordinary quoted #[path] strings and nested block comments, not
+    character literals or raw strings. Do not reuse it as a general Rust lexer.
+    """
     cleaned = []
     index = 0
     in_string = False
@@ -231,7 +235,7 @@ pub mod new_finance; // finance mapping must be required
             with self.assertRaisesRegex(AssertionError, "example2.*restricted3.*new_finance"):
                 self._assert_domain_modules_mapped(domain_mod)
 
-    def test_area_library_tests_run_across_workspace_crates(self):
+    def test_area_rust_tests_use_exact_module_segments(self):
         captured = {}
         plan = run_tests.build_area_execution_plan(["finance"])
 
@@ -252,8 +256,15 @@ pub mod new_finance; // finance mapping must be required
         for command in captured.values():
             self.assertEqual(command[1:3], ["nextest", "run"])
             self.assertIn("-E", command)
-        self.assertIn("test(/accrual_schedule::/)", captured["unit"][-1])
-        self.assertIn("test(/virtual_iban::/)", captured["unit"][-1])
+        self.assertIn("test(/(^|::)accrual_schedule::/)", captured["unit"][-1])
+        self.assertIn("test(/(^|::)iban::/)", captured["unit"][-1])
+        self.assertIn("test(/(^|::)virtual_iban::/)", captured["unit"][-1])
+        self.assertNotIn("test(/iban::/)", captured["unit"][-1])
+        self.assertIn("test(/(^|::)payment_compliance_tests::/)", captured["integration"][-1])
+        self.assertRegex("sitepulse_domain::domain::iban::tests::matches", r"(^|::)iban::")
+        self.assertNotRegex("sitepulse_domain::domain::virtual_iban::tests::matches", r"(^|::)iban::")
+        self.assertRegex("sitepulse_domain::domain::clock::tests::matches", r"(^|::)clock::")
+        self.assertNotRegex("sitepulse_domain::domain::wall_clock::tests::matches", r"(^|::)clock::")
         self.assertIn("--workspace", captured["unit"])
         self.assertEqual(captured["integration"][captured["integration"].index("--profile") + 1], "ci")
         self.assertEqual(captured["unit"][captured["unit"].index("--profile") + 1], "area-unit")

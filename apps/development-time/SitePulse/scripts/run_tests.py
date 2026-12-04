@@ -596,7 +596,9 @@ def execute_area_plan(plan: Dict[str, object], root: Path, is_json: bool = False
         if "e2e_clock_tests" in rust_tests:
             cmd.extend(["--features", "e2e"])
         module_names = sorted(rust_tests)
-        filter_expression = " | ".join(f"test(/{re.escape(module)}::/)" for module in module_names)
+        filter_expression = " | ".join(
+            f"test(/(^|::){re.escape(module)}::/)" for module in module_names
+        )
         cmd.extend(["-E", filter_expression])
         gate_name = f"rust-area-integration [{', '.join(rust_tests)}]"
         announce(gate_name, is_json)
@@ -605,7 +607,9 @@ def execute_area_plan(plan: Dict[str, object], root: Path, is_json: bool = False
 
     if rust_lib:
         module_names = sorted({module.removesuffix("::") for module in rust_lib})
-        filter_expression = " | ".join(f"test(/{re.escape(module)}::/)" for module in module_names)
+        filter_expression = " | ".join(
+            f"test(/(^|::){re.escape(module)}::/)" for module in module_names
+        )
         cmd = [
             "cargo", "nextest", "run", "--workspace", "--locked", "--profile", "area-unit", "--lib",
             "-E", filter_expression,
