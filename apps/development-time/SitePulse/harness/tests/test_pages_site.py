@@ -232,6 +232,25 @@ class PagesSiteTests(unittest.TestCase):
             self.assertTrue((site / "reports/100-1/index.html").is_file())
             pages.verify_local(site, marker)
 
+    def test_late_older_run_creates_placeholder_when_legacy_latest_has_no_task_evidence_page(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            site = root / "site"
+            newer = self._report(root)
+            pages.build(site, newer, "200", "2", 20, "b" * 40, "3000")
+            (site / "task-evidence.html").unlink()
+            old_root = root / "old"
+            old_root.mkdir()
+            older = self._report(old_root)
+
+            result = pages.build(site, older, "100", "1", 19, "c" * 40, "2000")
+            evidence_page = (site / "task-evidence.html").read_text(encoding="utf-8")
+
+        self.assertFalse(result["is_latest"])
+        self.assertIn("artifact is missing or unavailable", evidence_page)
+        self.assertIn("Actions run <a href=\"https://github.com/gurkanindibay/ai-powered-engineering/actions/runs/3000\">3000</a>",
+                      evidence_page)
+
     def test_serenity_site_is_published_redacted_and_survives_later_builds(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -131,7 +131,7 @@ def render_html(report: dict[str, Any]) -> str:
     tasks = report.get("tasks", [])
     completed = sum(task["status"] == "COMPLETED" for task in tasks)
     current_passing = sum(task.get("current_passing_evidence", False) for task in tasks)
-    missing_current_evidence = sum(not task.get("current_passing_evidence", False) for task in tasks)
+    without_current_passing_evidence = sum(not task.get("current_passing_evidence", False) for task in tasks)
     failed = sum(task["status"] == "FAILED" or
                  (task.get("evidence") is not None and not task["evidence"]["passed"])
                  for task in tasks)
@@ -203,7 +203,7 @@ def render_html(report: dict[str, Any]) -> str:
 </style></head><body><main><header><div><h1>SitePulse task evidence</h1><p class="meta">Commit {commit} · evidence job: {job} · Actions run {run_link}</p></div>
 <nav><a href="index.html">Product status</a><a href="latest.html">Latest test report</a></nav></header>
 <p class="notice">{html.escape(message)}</p><section class="cards"><div class="card">Tasks<b>{total}</b></div><div class="card">DAG completed<b>{completed}</b></div>
-<div class="card">Current passing evidence<b>{current_passing}</b></div><div class="card">Missing current evidence<b>{missing_current_evidence}</b></div>
+<div class="card">Current passing evidence<b>{current_passing}</b></div><div class="card">Without current passing evidence<b>{without_current_passing_evidence}</b></div>
 <div class="card">Failed<b>{failed}</b></div><div class="card">Blocked<b>{blocked}</b></div></section>
 <p class="lede">Detailed commands and failure diagnostics are not published. Expand a task to see allowlisted gate and acceptance-test outcomes.</p>{table}
 <footer>Source: same-run sitepulse-evidence artifact and the committed RTM. Task execution status and requirement verification are shown separately.</footer></main></body></html>'''

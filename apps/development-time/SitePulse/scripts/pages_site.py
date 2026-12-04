@@ -602,6 +602,10 @@ def build(site: Path, report: Path, run_id: str, attempt: str, run_number: int,
                                              record_evidence_status), encoding="utf-8")
     elif previous_task_evidence_html is not None:
         (site / "task-evidence.html").write_bytes(previous_task_evidence_html)
+    elif previous is not None:
+        (site / "task-evidence.html").write_text(
+            task_evidence_report.render_page(None, rtm_path, previous["commit"],
+                                             previous["action_run_id"], "unknown"), encoding="utf-8")
     return {"serenity": serenity_stats, "archive": current_key, "archives": len(list(report_root.glob("*/summary.json"))),
             "latest": json.loads(marker.read_text(encoding="utf-8")), "is_latest": is_latest,
             "site": str(site)}

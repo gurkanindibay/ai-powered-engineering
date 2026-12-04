@@ -46,7 +46,7 @@ class TaskEvidenceReportTests(unittest.TestCase):
         self.assertIn("VERIFIED", page)
         self.assertIn("NOT RE-PROVEN", page)
         self.assertIn("Current passing evidence<b>1</b>", page)
-        self.assertIn("Missing current evidence<b>1</b>", page)
+        self.assertIn("Without current passing evidence<b>1</b>", page)
         self.assertIn("Passed</td><td>Current SHA", page)
         self.assertIn("/commit/" + "a" * 40, page)
         self.assertIn("Blocked task", page)
@@ -86,6 +86,20 @@ class TaskEvidenceReportTests(unittest.TestCase):
         self.assertIn("Failed</td><td>Current SHA", page)
         self.assertIn("NOT RE-PROVEN", page)
         self.assertIn("Current passing evidence<b>0</b>", page)
+
+    def test_dirty_current_evidence_does_not_reprove_declared_requirement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            artifact, rtm = self._artifact(Path(temporary))
+            evidence_path = artifact / ".specify" / "evidence" / "task-01.json"
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            evidence["dirty"] = True
+            evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+            page = report.render_page(artifact, rtm, "a" * 40, "123456", "success")
+
+        self.assertIn("Current SHA · dirty snapshot", page)
+        self.assertIn("VERIFIED · NOT RE-PROVEN", page)
+        self.assertIn("Current passing evidence<b>0</b>", page)
+        self.assertIn("Without current passing evidence<b>2</b>", page)
 
 
 if __name__ == "__main__":
