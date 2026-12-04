@@ -567,6 +567,108 @@ void main() {
       expect(networkController.currentMonthSummary.paidUnitsCount, 1);
     });
 
+    // covers: SC-09-01-05
+    test('payment refresh preserves a period switch that is still loading', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      final paymentStarted = Completer<void>();
+      final releasePayment = Completer<void>();
+      final periodOverviewStarted = Completer<void>();
+      final releasePeriodOverview = Completer<void>();
+      var delayNextNovemberOverview = false;
+      var novemberOverviewCount = 0;
+
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          final requestedPeriod = request.url.queryParameters['period'];
+          if (requestedPeriod == 'November 2026') {
+            novemberOverviewCount++;
+            if (delayNextNovemberOverview) {
+              delayNextNovemberOverview = false;
+              periodOverviewStarted.complete();
+              await releasePeriodOverview.future;
+              return _siteManagerOverviewResponse(selectedPeriod: 'November 2026');
+            }
+            return _siteManagerOverviewResponse(
+              isPaid: true,
+              selectedPeriod: 'November 2026',
+            );
+          }
+          return _siteManagerOverviewResponse(selectedPeriod: 'October 2026');
+        }
+        if (request.url.path == '/api/v1/payments/record-manual') {
+          paymentStarted.complete();
+          await releasePayment.future;
+          return http.Response(
+            jsonEncode({
+              'id': 2,
+              'site_id': '1',
+              'unit_id': '2',
+              'receipt_number': 'TAH-2026-000002',
+              'sequence_number': 2,
+              'payer_name': 'Ali Avaz',
+              'payer_role': 'OWNER',
+              'total_amount': '1800.00',
+              'payment_channel': 'MANUAL_CASH',
+              'allocated_principal': '1800.00',
+              'allocated_penalty': '0.00',
+              'allocated_advance': '0.00',
+              'is_rent_offset_eligible': false,
+              'verification_hash': 'abc',
+              'issued_at': DateTime.now().toIso8601String(),
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/payments/stream') {
+          return _paymentStreamResponse(totalCount: 1);
+        }
+        if (request.url.path == '/api/v1/payments/debt-aging') {
+          return _emptyDebtAgingResponse();
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = await _loggedInNetworkSiteManager();
+      addTearDown(networkController.dispose);
+      await networkController.fetchSiteManagerOverview(
+        siteId: '1',
+        period: 'October 2026',
+        includeAncillaryData: false,
+      );
+
+      final payment = networkController.recordManualPayment(
+        unitId: '2',
+        amount: Decimal.parse('1800.00'),
+        payerName: 'Ali Avaz',
+        payerRole: 'OWNER',
+        paymentChannel: 'MANUAL_CASH',
+        siteId: '1',
+      );
+      await paymentStarted.future;
+
+      delayNextNovemberOverview = true;
+      networkController.setSelectedDuesMonth('November 2026');
+      await periodOverviewStarted.future;
+
+      releasePayment.complete();
+      expect(await payment, isNotNull);
+      expect(novemberOverviewCount, 2);
+      expect(networkController.selectedDuesMonth, 'November 2026');
+      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+
+      releasePeriodOverview.complete();
+      await pumpEventQueue();
+      expect(networkController.selectedDuesMonth, 'November 2026');
+      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+    });
+
     // covers: SC-10-04-03
     test('executeInterLedgerTransfer refreshes the overview advance balance', () async {
       final originalTransport = ApiClient.transport;
@@ -712,6 +814,62 @@ void main() {
       expect(networkController.currentMonthFlats.single.isPaid, isTrue);
       expect(networkController.currentMonthSummary.paidUnitsCount, 1);
     });
+
+    // covers: SC-09-01-06
+    test('stale overview stops before requesting more ancillary site data', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      final bankAccountStarted = Completer<void>();
+      final releaseBankAccount = Completer<void>();
+      var delayBankAccount = false;
+      var staleAncillaryRequestCount = 0;
+      const laterAncillaryPaths = {
+        '/api/v1/bank/statements/reconciliation-queue',
+        '/api/v1/site-admin/house-types',
+        '/api/v1/site-admin/blocks',
+        '/api/v1/site-admin/home-owners',
+      };
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          final siteId = request.url.queryParameters['site_id'] ?? '1';
+          return _siteManagerOverviewResponse(siteId: siteId);
+        }
+        if (request.url.path == '/api/v1/registration/pending') {
+          return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.url.path == '/api/v1/site-admin/bank-account/1' && delayBankAccount) {
+          delayBankAccount = false;
+          bankAccountStarted.complete();
+          await releaseBankAccount.future;
+          return http.Response('', 404);
+        }
+        if (laterAncillaryPaths.contains(request.url.path)) staleAncillaryRequestCount++;
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = await _loggedInNetworkSiteManager();
+      addTearDown(networkController.dispose);
+      await pumpEventQueue();
+      staleAncillaryRequestCount = 0;
+      delayBankAccount = true;
+
+      final staleOverview = networkController.fetchSiteManagerOverview(siteId: '1');
+      await bankAccountStarted.future;
+      await networkController.fetchSiteManagerOverview(
+        siteId: '2',
+        includeAncillaryData: false,
+      );
+      releaseBankAccount.complete();
+      await staleOverview;
+
+      expect(networkController.currentManagedSite?.id, '2');
+      expect(staleAncillaryRequestCount, 0);
+    });
   });
 }
 
@@ -749,9 +907,10 @@ http.Response _siteManagerOverviewResponse({
   bool isPaid = false,
   String advanceBalance = '0.00',
   String selectedPeriod = 'Aralık 2026',
+  String siteId = '1',
 }) => http.Response(
       jsonEncode({
-        'site_id': '1',
+        'site_id': siteId,
         'site_name': 'Test Site',
         'available_periods': [selectedPeriod],
         'selected_period': selectedPeriod,

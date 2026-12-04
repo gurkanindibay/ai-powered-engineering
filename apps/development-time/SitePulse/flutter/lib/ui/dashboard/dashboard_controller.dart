@@ -72,7 +72,6 @@ class DashboardController extends ChangeNotifier {
   final CalculateDuesUseCase _calculateDuesUseCase;
 
 
-
   DashboardController({
     CalculateDuesUseCase? calculateDuesUseCase,
     bool startAuthenticated = false,
@@ -1490,7 +1489,6 @@ class DashboardController extends ChangeNotifier {
       final queryParams = <String, String>{};
       if (siteId != null && siteId.isNotEmpty) queryParams['site_id'] = siteId;
       if (period != null && period.isNotEmpty) queryParams['period'] = period;
-
       final uri = ApiClient.uri('/api/v1/site-admin/overview', queryParams);
       final response = await ApiClient.get(uri).timeout(const Duration(seconds: 2));
       if (response.statusCode != 200 || requestGeneration != _siteManagerOverviewRequestGeneration) return;
@@ -1517,13 +1515,15 @@ class DashboardController extends ChangeNotifier {
         _monthlyFlats[_selectedDuesMonth] = List.from(_flatsList);
       }
       if (overview.summary != null) _collectionSummary = overview.summary!;
-
       if (includeAncillaryData && overview.siteId.isNotEmpty) {
-        await fetchBankAccount(overview.siteId);
-        await fetchReconciliationQueue(overview.siteId);
-        await fetchHouseTypes(siteId: overview.siteId);
-        await fetchBlocks(siteId: overview.siteId);
-        await fetchHomeOwners(siteId: overview.siteId);
+        final ancillaryFetches = [
+          () => fetchBankAccount(overview.siteId), () => fetchReconciliationQueue(overview.siteId),
+          () => fetchHouseTypes(siteId: overview.siteId), () => fetchBlocks(siteId: overview.siteId), () => fetchHomeOwners(siteId: overview.siteId),
+        ];
+        for (final fetch in ancillaryFetches) {
+          if (requestGeneration != _siteManagerOverviewRequestGeneration) return;
+          await fetch();
+        }
       }
 
       if (_userSession.role == UserRole.siteManager && requestGeneration == _siteManagerOverviewRequestGeneration) {
