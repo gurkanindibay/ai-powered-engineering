@@ -16,6 +16,7 @@ session id, find that session. `claim` refuses an issue another session owns
 Usage:
     python3 scripts/issue_claim.py claim 123 --harness claude --session <id> --model <model-id>
     python3 scripts/issue_claim.py sync 123 --pr 130      # copy the issue's labels to its PR
+    python3 scripts/issue_claim.py mark-review-skip 123 # create/apply the minor-notes review exclusion
     python3 scripts/issue_claim.py status 123 [--json]
     python3 scripts/issue_claim.py release 123 --harness claude --session <id>
     python3 scripts/issue_claim.py claim 123 --harness codex --model gpt-6.2-sol
@@ -77,7 +78,8 @@ HANDOVER_PENDING = f"{HANDOVER_PREFIX}pending"
 HANDOVER_COUNT_PREFIX = f"{HANDOVER_PREFIX}count-"
 MAX_HANDOVERS = 3  # anti-thrash cap: a task handed over this often parks for the reviewer/human
 HANDOVER_COLOR = "d93f0b"
-LABEL_COLORS = {IN_PROGRESS: "fbca04", CLAIM_PREFIX: "5319e7"}
+REVIEW_SKIP_LABEL = "review:skip"
+LABEL_COLORS = {IN_PROGRESS: "fbca04", CLAIM_PREFIX: "5319e7", REVIEW_SKIP_LABEL: "d4c5f9"}
 MAX_LABEL = 50  # GitHub label name limit
 _SLUG = re.compile(r"[^a-z0-9._-]+")
 
@@ -159,6 +161,8 @@ def ensure_label(run: Runner, repo: str, name: str) -> None:
         color = AGENT_COLOR
     elif name.startswith(HANDOVER_PREFIX):
         color = HANDOVER_COLOR
+    elif name == REVIEW_SKIP_LABEL:
+        color = LABEL_COLORS[REVIEW_SKIP_LABEL]
     else:
         color = LABEL_COLORS[IN_PROGRESS if name == IN_PROGRESS else CLAIM_PREFIX]
     try:
@@ -291,7 +295,7 @@ def drop_unused_claim_label(run: Runner, repo: str, label: str) -> None:
 
 
 def sync_pr(run: Runner, repo: str, issue: int, pr: int, force: bool = False) -> tuple[bool, str]:
-    """Copy the issue's `in progress`, owner and agent-name labels to the PR that delivers it."""
+    """Copy claim, agent-name and review-skip labels from the issue to its PR."""
     issue_labels = read_labels(run, repo, issue)
     claims = [f"{CLAIM_PREFIX}{h}/{s}" for h, s in claims_in(issue_labels)]
     if not claims:
@@ -308,7 +312,8 @@ def sync_pr(run: Runner, repo: str, issue: int, pr: int, force: bool = False) ->
         for label in pr_labels:
             if label.startswith(AGENT_PREFIX) and label not in names:
                 remove_label(run, repo, pr, label)
-    missing = [l for l in (IN_PROGRESS, *claims, *names) if l not in pr_labels]
+    review_skip = [REVIEW_SKIP_LABEL] if REVIEW_SKIP_LABEL in issue_labels else []
+    missing = [l for l in (IN_PROGRESS, *claims, *names, *review_skip) if l not in pr_labels]
     if missing:
         add_labels(run, repo, pr, missing)
     return True, f"PR #{pr} labeled like #{issue} ({', '.join(claims)})"
@@ -397,7 +402,7 @@ def release(run: Runner, repo: str, number: int, harness: str, session: str, for
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("action", choices=["claim", "status", "release", "sync", "transfer", "accept", "doctor"])
+    parser.add_argument("action", choices=["claim", "status", "release", "sync", "mark-review-skip", "transfer", "accept", "doctor"])
     parser.add_argument("number", nargs="?", type=int, help="issue or PR number (omitted for doctor)")
     parser.add_argument("--harness", help=f"harness name, e.g. {', '.join(KNOWN_HARNESSES)}")
     parser.add_argument("--session", help="harness session id (default: env or generated)")
@@ -455,6 +460,11 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
         if args.number is None:
             raise ClaimError(f"issue/PR number is required for {args.action}")
         repo = args.repo or repo_slug(run)
+        if args.action == "mark-review-skip":
+            add_labels(run, repo, args.number, [REVIEW_SKIP_LABEL])
+            message = f"Applied {REVIEW_SKIP_LABEL} to issue #{args.number}"
+            print(json.dumps({"ok": True, "message": message}) if args.json else message)
+            return 0
         if args.action == "status":
             owner = parse_owner(read_labels(run, repo, args.number))
             payload = {"issue": args.number, **asdict(owner), "owned": owner.owned}

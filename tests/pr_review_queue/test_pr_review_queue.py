@@ -156,6 +156,10 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.bucket(pr(1, draft=True)), ("skipped", "draft"))
         self.assertEqual(self.bucket(pr(1, author="me"), skip=["me"]), ("skipped", "own_pr"))
 
+    def test_review_skip_label_skips_pr(self):
+        item = {**pr(1), "labels": [{"name": q.SKIP_REVIEW_LABEL}]}
+        self.assertEqual(self.bucket(item), ("skipped", "review_skipped_by_label"))
+
 
 class BuildQueue(unittest.TestCase):
     def test_uses_latest_bot_review_and_skips_draft_lookup(self):
@@ -172,6 +176,8 @@ class BuildQueue(unittest.TestCase):
                          {2: "approved", 4: "draft"})
         looked_up = [c[1] for c in gh.calls if c[0] == "api"]
         self.assertFalse(any("/pulls/4/" in c for c in looked_up))
+        list_call = next(c for c in gh.calls if c[:2] == ["pr", "list"])
+        self.assertIn("labels", list_call[list_call.index("--json") + 1].split(","))
 
     def test_rounds_read_the_timeline_only_after_an_earlier_review(self):
         gh = FakeGh([pr(1), pr(2, "bbb"), pr(3, "ccc")],

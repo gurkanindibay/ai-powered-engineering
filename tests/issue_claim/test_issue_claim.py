@@ -206,6 +206,12 @@ class IssueClaimTests(unittest.TestCase):
             ic.ensure_label(bad, "o/r", "claim:x/y")
 
 class PullRequestLabelTests(unittest.TestCase):
+    def test_mark_review_skip_creates_and_applies_label_before_claim(self):
+        repo = self.repo()
+        code, out = run_cli(repo, "mark-review-skip", "10")
+        self.assertEqual(code, 0, out)
+        self.assertIn(ic.REVIEW_SKIP_LABEL, repo.items[10].labels)
+
     def repo(self, issue=(), pr=()):
         return FakeRepo(i10=FakeGh(issue), p20=FakeGh(pr))
 
@@ -214,6 +220,12 @@ class PullRequestLabelTests(unittest.TestCase):
         code, out = run_cli(repo, "sync", "10", "--pr", "20")
         self.assertEqual(code, 0, out)
         self.assertEqual(sorted(repo.items[20].labels), ["claim:claude/abc", "in progress"])
+
+    def test_sync_copies_review_skip_label_to_the_pr(self):
+        repo = self.repo(["in progress", "claim:claude/abc", ic.REVIEW_SKIP_LABEL])
+        code, out = run_cli(repo, "sync", "10", "--pr", "20")
+        self.assertEqual(code, 0, out)
+        self.assertIn(ic.REVIEW_SKIP_LABEL, repo.items[20].labels)
 
     def test_sync_is_idempotent(self):
         repo = self.repo(["in progress", "claim:claude/abc"], ["in progress", "claim:claude/abc"])
