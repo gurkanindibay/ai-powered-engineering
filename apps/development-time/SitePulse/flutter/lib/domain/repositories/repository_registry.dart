@@ -1,0 +1,65 @@
+import 'package:flutter/foundation.dart';
+
+import 'auth_security_repository.dart';
+import 'payments_phase2_repository.dart';
+import 'payments_phase3_repository.dart';
+import 'person_repository.dart';
+
+/// Composition hooks connecting abstract domain repository interfaces to concrete
+/// `lib/data/` implementations at application startup without adding `data/`
+/// imports inside `lib/domain/` or `lib/ui/`.
+class RepositoryRegistry {
+  RepositoryRegistry._();
+
+  static PersonRepository Function()? _person;
+  static PersonDirectoryGateway Function()? _personDirectory;
+  static PaymentsPhase2Repository Function()? _paymentsPhase2;
+  static PaymentsPhase3Repository Function()? _paymentsPhase3;
+  static AuthSecurityRepository Function()? _authSecurity;
+
+  static void register({
+    required PersonRepository Function() person,
+    required PersonDirectoryGateway Function() personDirectory,
+    required PaymentsPhase2Repository Function() paymentsPhase2,
+    required PaymentsPhase3Repository Function() paymentsPhase3,
+    required AuthSecurityRepository Function() authSecurity,
+  }) {
+    _person = person;
+    _personDirectory = personDirectory;
+    _paymentsPhase2 = paymentsPhase2;
+    _paymentsPhase3 = paymentsPhase3;
+    _authSecurity = authSecurity;
+  }
+
+  @visibleForTesting
+  static void resetForTest() {
+    _person = null;
+    _personDirectory = null;
+    _paymentsPhase2 = null;
+    _paymentsPhase3 = null;
+    _authSecurity = null;
+  }
+
+  static PersonRepository person() => _require(_person, 'PersonRepository')();
+
+  static PersonDirectoryGateway personDirectory() =>
+      _require(_personDirectory, 'PersonDirectoryGateway')();
+
+  static PaymentsPhase2Repository paymentsPhase2() =>
+      _require(_paymentsPhase2, 'PaymentsPhase2Repository')();
+
+  static PaymentsPhase3Repository paymentsPhase3() =>
+      _require(_paymentsPhase3, 'PaymentsPhase3Repository')();
+
+  static AuthSecurityRepository authSecurity() =>
+      _require(_authSecurity, 'AuthSecurityRepository')();
+
+  static T _require<T>(T? value, String name) {
+    if (value == null) {
+      throw StateError(
+        '$name has not been registered. Call registerDataRepositories() or inject a repository explicitly.',
+      );
+    }
+    return value;
+  }
+}

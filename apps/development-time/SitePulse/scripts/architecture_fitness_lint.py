@@ -15,9 +15,12 @@ Hard rules (any violation fails immediately):
                             `dashboard_controller`, `*_api.dart`, `api_client.dart`,
                             `repositories/`, or `package:http`.
 * `fe-domain-no-ui`         `flutter/lib/domain/` must not import `ui/` modules.
+* `fe-domain-repo-purity`   `flutter/lib/domain/repositories/` must not import `services/` or `data/`.
 * `fe-no-dart-import-cycles` `flutter/lib/` must have zero file-level import cycles.
 * `fe-ui-no-raw-http`       UI files (excluding the legacy `dashboard_controller.dart`)
                             must not import `package:http/http.dart`.
+* `fe-ui-direct-api-imports` Non-controller UI files must not import `*_api.dart`,
+                            `api_client.dart`, or `lib/data/` directly.
 
 Ratchet rules (counts may only stay equal or decrease; `--update-baseline` records
 improvements after refactoring, and any missing key in an existing baseline file
@@ -31,7 +34,7 @@ fails the check):
 * `be-oversized-files`                Rust production files exceeding 800 LOC.
 * `fe-dashboard-controller-loc`       Total LOC across `dashboard_controller*.dart`.
 * `fe-dashboard-controller-dependents` Non-controller UI files referencing `DashboardController`.
-* `fe-ui-direct-api-imports`          Non-controller UI files importing `*_api.dart` / `api_client.dart`.
+* `fe-ui-direct-api-imports`          Baseline lock (`0`) for non-controller UI direct API/data imports.
 * `fe-oversized-files`                Dart production files exceeding 800 LOC.
 
 Usage:
@@ -73,9 +76,10 @@ SQL_STMT_RE = re.compile(
 )
 DART_IMPORT_RE = re.compile(r"^\s*(?:import|export)\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 FE_DS_FORBIDDEN_RE = re.compile(
-    r"(?:dashboard_controller|api_client\.dart|_api\.dart|repositories/|package:http/)"
+    r"(?:dashboard_controller|api_client\.dart|_api\.dart|(?:^|/|\.\./)data/|repositories/|package:http/)"
 )
-FE_UI_API_IMPORT_RE = re.compile(r"(?:api_client\.dart|_api\.dart)")
+FE_UI_API_IMPORT_RE = re.compile(r"(?:api_client\.dart|_api\.dart|(?:^|/|\.\./)data/)")
+FE_DOMAIN_REPO_FORBIDDEN_RE = re.compile(r"(?:^|/|\.\./)(?:services|data)/")
 FE_RAW_HTTP_RE = re.compile(r"package:http/http\.dart")
 
 
@@ -524,6 +528,17 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                     )
                 )
 
+            # Hard rule: fe-domain-repo-purity
+            if rel.startswith("domain/repositories/") and FE_DOMAIN_REPO_FORBIDDEN_RE.search(imp):
+                findings.append(
+                    Finding(
+                        "fe-domain-repo-purity",
+                        rel_full,
+                        lineno,
+                        f"Domain repository must not depend on services or data layer: {imp}",
+                    )
+                )
+
             # Hard rule: fe-ui-no-raw-http (allow legacy dashboard_controller.dart only)
             if rel.startswith("ui/") and not is_dc and FE_RAW_HTTP_RE.search(imp):
                 findings.append(
@@ -535,9 +550,17 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                     )
                 )
 
-            # Ratchet: non-controller UI files importing API clients directly
+            # Hard rule + 0 baseline: non-controller UI files importing API clients or data layer directly
             if rel.startswith("ui/") and not is_dc and FE_UI_API_IMPORT_RE.search(imp):
                 has_direct_api_import = True
+                findings.append(
+                    Finding(
+                        "fe-ui-direct-api-imports",
+                        rel_full,
+                        lineno,
+                        f"UI file must use repository interface instead of direct API/data import: {imp}",
+                    )
+                )
 
             # Resolve internal graph edge for cycle detection
             if imp.startswith("package:sitepulse/"):

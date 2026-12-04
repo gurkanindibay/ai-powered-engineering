@@ -1,0 +1,18 @@
+/// Repository contract for account activation, email confirmation, step-up
+/// password verification, and tenant-scoped audit log queries.
+abstract interface class AuthSecurityRepository {
+  Future<void> activateAccount({
+    required String token,
+    required String newPassword,
+  });
+
+  Future<void> confirmEmail({required String token});
+
+  Future<bool> verifyStepUpPassword(String password);
+
+  Future<List<Map<String, dynamic>>> fetchAuditEvents({
+    bool export = false,
+    int? beforeEventId,
+    int limit = 100,
+  });
+}

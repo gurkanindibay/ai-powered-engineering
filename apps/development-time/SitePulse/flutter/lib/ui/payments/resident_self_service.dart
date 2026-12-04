@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../domain/models/payments_phase2_models.dart';
 import '../../domain/models/payments_phase3_models.dart';
-import '../../domain/services/payments_phase3_api.dart';
+import '../../domain/repositories/payments_phase3_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/services/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -30,12 +31,14 @@ class StatementSelfService extends StatefulWidget {
   final String unitId;
   final ResidentStatement statement;
   final VoidCallback onChanged;
+  final PaymentsPhase3Repository? repository;
 
   const StatementSelfService({
     super.key,
     required this.unitId,
     required this.statement,
     required this.onChanged,
+    this.repository,
   });
 
   @override
@@ -46,6 +49,9 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
   final Set<String> _selected = {};
   bool _saveCard = false;
   bool _busy = false;
+
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
 
   /// The dues the resident can pay here, one entry per due id.
   ///
@@ -91,7 +97,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     if (total <= Decimal.zero) return;
     setState(() => _busy = true);
     try {
-      final intent = await PaymentsPhase3Api.payDesignated(
+      final intent = await _repo.payDesignated(
         widget.unitId,
         total,
         _selected.toList(),
@@ -123,7 +129,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     );
     if (reason == null) return;
     try {
-      await PaymentsPhase3Api.dispute(widget.unitId, item.dueId, reason);
+      await _repo.dispute(widget.unitId, item.dueId, reason);
       if (mounted) SpToast.success(context, 'İtirazınız yönetime iletildi.');
       widget.onChanged();
     } catch (e) {
@@ -143,7 +149,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
     );
     if (note == null) return;
     try {
-      await PaymentsPhase3Api.requestVirman(
+      await _repo.requestVirman(
         widget.unitId,
         debtor.advanceBalance,
         note: note,
@@ -311,19 +317,23 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
 /// SPEC-009 R6: saved cards (provider tokens) and autopay mandates.
 class ResidentAutopayPage extends StatefulWidget {
   final String unitId;
-  const ResidentAutopayPage({super.key, required this.unitId});
+  final PaymentsPhase3Repository? repository;
+  const ResidentAutopayPage({super.key, required this.unitId, this.repository});
 
   @override
   State<ResidentAutopayPage> createState() => _ResidentAutopayPageState();
 }
 
 class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
-  late Future<AutopayOverviewData> _future = PaymentsPhase3Api.autopay(
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
+
+  late Future<AutopayOverviewData> _future = _repo.autopay(
     widget.unitId,
   );
 
   void _reload() =>
-      setState(() => _future = PaymentsPhase3Api.autopay(widget.unitId));
+      setState(() => _future = _repo.autopay(widget.unitId));
 
   Future<void> _act(Future<void> Function() action, String ok) async {
     try {
@@ -383,7 +393,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                             FilledButton(
                               key: Key('autopay_enable_${c.id}'),
                               onPressed: () => _act(
-                                () => PaymentsPhase3Api.createMandate(
+                                () => _repo.createMandate(
                                   widget.unitId,
                                   c.id,
                                 ),
@@ -418,7 +428,7 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
                             TextButton(
                               key: Key('mandate_cancel_${m.id}'),
                               onPressed: () => _act(
-                                () => PaymentsPhase3Api.cancelMandate(
+                                () => _repo.cancelMandate(
                                   widget.unitId,
                                   m.id,
                                 ),
@@ -440,14 +450,18 @@ class _ResidentAutopayPageState extends State<ResidentAutopayPage> {
 
 /// SPEC-009 R2: the site's privacy notice and the resident's channel consents.
 class ResidentPrivacyPage extends StatefulWidget {
-  const ResidentPrivacyPage({super.key});
+  final PaymentsPhase3Repository? repository;
+  const ResidentPrivacyPage({super.key, this.repository});
 
   @override
   State<ResidentPrivacyPage> createState() => _ResidentPrivacyPageState();
 }
 
 class _ResidentPrivacyPageState extends State<ResidentPrivacyPage> {
-  late Future<PrivacyStatus> _future = PaymentsPhase3Api.privacyStatus();
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
+
+  late Future<PrivacyStatus> _future = _repo.privacyStatus();
 
   Future<void> _update(Future<PrivacyStatus> Function() action) async {
     try {
@@ -521,8 +535,7 @@ class _ResidentPrivacyPageState extends State<ResidentPrivacyPage> {
                         'privacy_acknowledge',
                         FilledButton(
                           key: const Key('privacy_acknowledge'),
-                          onPressed: () =>
-                              _update(PaymentsPhase3Api.acknowledgePrivacy),
+                          onPressed: () => _update(_repo.acknowledgePrivacy),
                           child: const Text('Okudum, anladım'),
                         ),
                       ),
@@ -552,7 +565,7 @@ class _ResidentPrivacyPageState extends State<ResidentPrivacyPage> {
                     value: c.granted,
                     title: Text(_channelLabels[c.channel] ?? c.channel),
                     onChanged: (v) => _update(
-                      () => PaymentsPhase3Api.setConsent(c.channel, v),
+                      () => _repo.setConsent(c.channel, v),
                     ),
                   ),
                 ),

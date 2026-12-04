@@ -6,7 +6,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     final notesCtrl = TextEditingController();
     final advanceAmountCtrl = TextEditingController();
     final Future<ResidentStatement>? statementFuture = ho.isTenantOccupied
-        ? PaymentsPhase2Api.statement(ho.unitId).then(
+        ? widget.paymentsRepository.statement(ho.unitId).then(
             (statement) => statement,
             onError: (Object error, StackTrace stackTrace) {
               AppLogger.warn(

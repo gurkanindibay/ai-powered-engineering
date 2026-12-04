@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/models/payments_phase3_models.dart';
-import '../../domain/services/payments_phase3_api.dart';
+import '../../domain/repositories/payments_phase3_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../design_system/sp_feedback.dart';
@@ -18,8 +19,14 @@ class SellerPaysOverrideQueuePage extends StatefulWidget {
 
   /// Replaces the API decision call in tests.
   final Future<void> Function(int id, {required bool approve, String? note})? decider;
+  final PaymentsPhase3Repository? repository;
 
-  const SellerPaysOverrideQueuePage({super.key, this.loader, this.decider});
+  const SellerPaysOverrideQueuePage({
+    super.key,
+    this.loader,
+    this.decider,
+    this.repository,
+  });
 
   static Future<void> open(BuildContext context) => AppFullscreenPage.push<void>(
         context: context,
@@ -47,8 +54,11 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
     super.dispose();
   }
 
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
+
   Future<List<SellerPaysOverrideItem>> _load() =>
-      (widget.loader ?? PaymentsPhase3Api.sellerPaysOverrides)();
+      (widget.loader ?? _repo.sellerPaysOverrides)();
 
   void _reload() => setState(() => _requests = _load());
 
@@ -56,7 +66,7 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
     setState(() => _workingId = item.id);
     final note = _noteController.text.trim();
     try {
-      await (widget.decider ?? PaymentsPhase3Api.decideSellerPaysOverride)(
+      await (widget.decider ?? _repo.decideSellerPaysOverride)(
         item.id,
         approve: approve,
         note: note.isEmpty ? null : note,

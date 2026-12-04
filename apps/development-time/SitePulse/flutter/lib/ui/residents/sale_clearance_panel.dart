@@ -2,7 +2,8 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/models/payments_phase3_models.dart';
-import '../../domain/services/payments_phase3_api.dart';
+import '../../domain/repositories/payments_phase3_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/services/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../design_system/money_formatter.dart';
@@ -18,8 +19,13 @@ typedef SaleClearanceLoader = Future<SaleClearance> Function(String unitId, Date
 /// Downloads the statement; returns false where the platform cannot save files.
 typedef SaleClearanceDownloader = Future<bool> Function(String unitId, DateTime? effectiveDate);
 
-Future<bool> _downloadCsv(String unitId, DateTime? effectiveDate) async {
-  final bytes = await PaymentsPhase3Api.saleClearanceCsv(unitId, effectiveDate: effectiveDate);
+Future<bool> _downloadCsv(
+  String unitId,
+  DateTime? effectiveDate, {
+  PaymentsPhase3Repository? repository,
+}) async {
+  final repo = repository ?? RepositoryRegistry.paymentsPhase3();
+  final bytes = await repo.saleClearanceCsv(unitId, effectiveDate: effectiveDate);
   return downloadBytes('satis-mutabakat-$unitId.csv', bytes, 'text/csv');
 }
 
@@ -31,6 +37,7 @@ class SaleClearancePanel extends StatefulWidget {
   final DateTime? effectiveDate;
   final SaleClearanceLoader? loader;
   final SaleClearanceDownloader? downloader;
+  final PaymentsPhase3Repository? repository;
 
   const SaleClearancePanel({
     super.key,
@@ -38,6 +45,7 @@ class SaleClearancePanel extends StatefulWidget {
     this.effectiveDate,
     this.loader,
     this.downloader,
+    this.repository,
   });
 
   @override
@@ -47,6 +55,9 @@ class SaleClearancePanel extends StatefulWidget {
 class _SaleClearancePanelState extends State<SaleClearancePanel> {
   late Future<SaleClearance> _statement;
 
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
+
   @override
   void initState() {
     super.initState();
@@ -54,14 +65,18 @@ class _SaleClearancePanelState extends State<SaleClearancePanel> {
   }
 
   Future<SaleClearance> _load() => (widget.loader ??
-      (unitId, date) => PaymentsPhase3Api.saleClearance(unitId, effectiveDate: date))(
+      (unitId, date) => _repo.saleClearance(unitId, effectiveDate: date))(
         widget.unitId,
         widget.effectiveDate,
       );
 
   Future<void> _download() async {
     try {
-      final saved = await (widget.downloader ?? _downloadCsv)(widget.unitId, widget.effectiveDate);
+      final saved = await (widget.downloader ??
+          (unitId, date) => _downloadCsv(unitId, date, repository: _repo))(
+        widget.unitId,
+        widget.effectiveDate,
+      );
       if (!mounted) return;
       if (saved) {
         SpToast.success(context, 'Satış mutabakat bildirimi indirildi.');

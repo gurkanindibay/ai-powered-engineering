@@ -4,17 +4,24 @@ import '../components/sp_dialog_pages.dart';
 
 import '../design_system/sp_typography.dart';
 
-import '../../domain/services/payments_phase2_api.dart';
+import '../../domain/repositories/payments_phase2_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/services/platform_env.dart';
 import '../design_system/sp_feedback.dart';
 import '../theme/app_theme.dart';
 import '../../testing/test_id.dart';
 
 /// Downloads a receipt as PDF (the backend renders it with its verification QR code).
-Future<void> downloadReceiptPdf(BuildContext context, String receiptNumber, {String? siteId}) async {
+Future<void> downloadReceiptPdf(
+  BuildContext context,
+  String receiptNumber, {
+  String? siteId,
+  PaymentsPhase2Repository? repository,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
+  final repo = repository ?? RepositoryRegistry.paymentsPhase2();
   try {
-    final bytes = await PaymentsPhase2Api.receiptPdf(receiptNumber, siteId: siteId);
+    final bytes = await repo.receiptPdf(receiptNumber, siteId: siteId);
     final saved = downloadBytes('$receiptNumber.pdf', bytes, 'application/pdf');
     SpToast.showOn(
       messenger,
@@ -28,7 +35,12 @@ Future<void> downloadReceiptPdf(BuildContext context, String receiptNumber, {Str
 
 /// Asks for a reason and reverses a receipt (a collection or a virman). Returns the
 /// reversal receipt number, or null when cancelled or refused.
-Future<String?> reverseReceiptWithReason(BuildContext context, String receiptNumber, {String? siteId}) async {
+Future<String?> reverseReceiptWithReason(
+  BuildContext context,
+  String receiptNumber, {
+  String? siteId,
+  PaymentsPhase2Repository? repository,
+}) async {
   final reasonCtrl = TextEditingController();
   final confirmed = await showSpPage<bool>(
     context: context,
@@ -66,8 +78,9 @@ Future<String?> reverseReceiptWithReason(BuildContext context, String receiptNum
   reasonCtrl.dispose();
   if (confirmed != true || !context.mounted) return null;
   final messenger = ScaffoldMessenger.of(context);
+  final repo = repository ?? RepositoryRegistry.paymentsPhase2();
   try {
-    final number = await PaymentsPhase2Api.reverseReceipt(receiptNumber, reason, siteId: siteId);
+    final number = await repo.reverseReceipt(receiptNumber, reason, siteId: siteId);
     SpToast.showOn(messenger, '$receiptNumber iptal edildi: $number', ToastKind.success);
     return number;
   } catch (e) {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/repositories/person_repository.dart';
-import '../../domain/services/person_directory_api.dart';
 import '../../testing/test_id.dart';
 import '../design_system/sp_status_badge.dart';
 import '../design_system/sp_tone.dart';

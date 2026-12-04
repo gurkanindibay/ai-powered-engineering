@@ -1,0 +1,44 @@
+import 'package:flutter/foundation.dart';
+
+import '../domain/repositories/repository_registry.dart';
+import 'datasources/sitepulse_api_client.dart';
+import 'repositories/api_auth_security_repository.dart';
+import 'repositories/api_payments_phase2_repository.dart';
+import 'repositories/api_payments_phase3_repository.dart';
+import 'repositories/api_person_repository.dart';
+
+bool _dataRepositoriesRegistered = false;
+
+/// Registers the default [lib/data/] repository implementations in
+/// [RepositoryRegistry] for composition roots and legacy callers.
+void registerDataRepositories({SitePulseApiClient? client}) {
+  final resolvedClient = client ?? SitePulseApiClient.shared;
+  final personRepo = ApiPersonRepository(client: resolvedClient);
+  final phase2Repo = ApiPaymentsPhase2Repository(client: resolvedClient);
+  final phase3Repo = ApiPaymentsPhase3Repository(client: resolvedClient);
+  final authSecurityRepo = ApiAuthSecurityRepository(client: resolvedClient);
+
+  RepositoryRegistry.register(
+    person: () => personRepo,
+    personDirectory: () => personRepo,
+    paymentsPhase2: () => phase2Repo,
+    paymentsPhase3: () => phase3Repo,
+    authSecurity: () => authSecurityRepo,
+  );
+  _dataRepositoriesRegistered = true;
+}
+
+/// Ensures [registerDataRepositories] has run at least once with default bindings.
+void ensureDataRepositoriesRegistered() {
+  if (!_dataRepositoriesRegistered) {
+    registerDataRepositories();
+  }
+}
+
+/// Resets registration state and cached bindings in tests.
+@visibleForTesting
+void resetDataRepositoriesForTest() {
+  _dataRepositoriesRegistered = false;
+  // ignore: invalid_use_of_visible_for_testing_member
+  RepositoryRegistry.resetForTest();
+}

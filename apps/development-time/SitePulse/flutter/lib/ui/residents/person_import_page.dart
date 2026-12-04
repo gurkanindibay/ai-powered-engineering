@@ -2,9 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import '../../domain/services/api_client.dart';
+import '../../domain/errors/app_exception.dart';
+import '../../domain/repositories/person_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/services/bank_file_picker.dart';
-import '../../domain/services/person_directory_api.dart';
 import '../../domain/services/person_import_xlsx.dart';
 import '../../domain/services/platform_env.dart';
 import '../../testing/test_id.dart';
@@ -20,9 +21,9 @@ import '../theme/app_theme.dart';
 /// checking the exact text, and commits valid rows while leaving invalid rows visible.
 /// Pops with `true` when rows were registered.
 class PersonImportPage extends StatefulWidget {
-  final PersonDirectoryApi api;
+  final PersonDirectoryGateway? api;
 
-  const PersonImportPage({super.key, this.api = const PersonDirectoryApi()});
+  const PersonImportPage({super.key, this.api});
 
   /// The template: the header and one example row, with a BOM so spreadsheets read
   /// Turkish letters.
@@ -96,7 +97,8 @@ class _PersonImportPageState extends State<PersonImportPage> {
     final text = _text.text;
     setState(() => _busy = true);
     try {
-      final report = await widget.api.importCsv(text, dryRun: dryRun);
+      final api = widget.api ?? RepositoryRegistry.personDirectory();
+      final report = await api.importCsv(text, dryRun: dryRun);
       if (!mounted) return;
       setState(() {
         _report = report;

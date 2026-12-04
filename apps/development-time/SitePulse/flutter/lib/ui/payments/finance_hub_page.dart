@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/models/payments_phase3_models.dart';
-import '../../domain/services/payments_phase3_api.dart';
+import '../../domain/repositories/payments_phase3_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../domain/services/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
@@ -23,14 +24,15 @@ import '../theme/app_theme.dart';
 /// plans, resident requests, the decisions book, analytics and the KVKK log.
 class FinanceHubPage extends StatelessWidget {
   final String siteName;
-  const FinanceHubPage({super.key, required this.siteName});
+  final PaymentsPhase3Repository? repository;
+  const FinanceHubPage({super.key, required this.siteName, this.repository});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: const FinanceHubView(),
+        child: FinanceHubView(repository: repository),
       );
 }
 
@@ -39,7 +41,8 @@ class FinanceHubPage extends StatelessWidget {
 /// approval but no other changes and no resident requests.
 class FinanceHubView extends StatefulWidget {
   final bool readOnly;
-  const FinanceHubView({super.key, this.readOnly = false});
+  final PaymentsPhase3Repository? repository;
+  const FinanceHubView({super.key, this.readOnly = false, this.repository});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -62,6 +65,9 @@ extension on FinanceSection {
 class _FinanceHubViewState extends State<FinanceHubView> {
   FinanceSection _section = FinanceSection.expenses;
   int _reload = 0;
+
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
 
   void _refresh() => setState(() => _reload++);
 
@@ -103,19 +109,19 @@ class _FinanceHubViewState extends State<FinanceHubView> {
   }
 
   Widget _body() => switch (_section) {
-        FinanceSection.expenses => _Loader<List<ExpenseItem>>(load: PaymentsPhase3Api.expenses, build: _expenses),
-        FinanceSection.ledger => _Loader<TrialBalanceData>(load: PaymentsPhase3Api.trialBalance, build: _ledger),
+        FinanceSection.expenses => _Loader<List<ExpenseItem>>(load: _repo.expenses, build: _expenses),
+        FinanceSection.ledger => _Loader<TrialBalanceData>(load: _repo.trialBalance, build: _ledger),
         FinanceSection.collections => _Loader<(List<CaseItem>, List<PlanItem>, List<AdjustmentItem>)>(
-            load: () async => (await PaymentsPhase3Api.cases(), await PaymentsPhase3Api.plans(), await PaymentsPhase3Api.adjustments()),
+            load: () async => (await _repo.cases(), await _repo.plans(), await _repo.adjustments()),
             build: _collections,
           ),
         FinanceSection.requests => _Loader<(List<VirmanRequestItem>, List<DisputeItem>)>(
-            load: () async => (await PaymentsPhase3Api.siteVirmanRequests(), await PaymentsPhase3Api.siteDisputes()),
+            load: () async => (await _repo.siteVirmanRequests(), await _repo.siteDisputes()),
             build: _requests,
           ),
-        FinanceSection.assembly => _Loader<List<DecisionItem>>(load: PaymentsPhase3Api.decisions, build: _decisions),
-        FinanceSection.analytics => _Loader<CollectionAnalyticsData>(load: PaymentsPhase3Api.analytics, build: _analytics),
-        FinanceSection.kvkk => _Loader<List<AccessLogItem>>(load: PaymentsPhase3Api.accessLog, build: _kvkk),
+        FinanceSection.assembly => _Loader<List<DecisionItem>>(load: _repo.decisions, build: _decisions),
+        FinanceSection.analytics => _Loader<CollectionAnalyticsData>(load: _repo.analytics, build: _analytics),
+        FinanceSection.kvkk => _Loader<List<AccessLogItem>>(load: _repo.accessLog, build: _kvkk),
       };
 
   // ---- expenses ----------------------------------------------------------
@@ -138,14 +144,14 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           badge: SpStatusBadge(label: e.status, tone: _tone(e.status)),
           actions: [
             if (e.status == 'PENDING_APPROVAL') ...[
-              _Action('expense_approve_${e.id}', 'Onayla', () => _run(() => PaymentsPhase3Api.approveExpense(e.id), 'Onay kaydedildi.')),
+              _Action('expense_approve_${e.id}', 'Onayla', () => _run(() => _repo.approveExpense(e.id), 'Onay kaydedildi.')),
               _Action('expense_reject_${e.id}', 'Reddet', () async {
                 final reason = await showSpTextPrompt(context: context, title: 'Faturayı reddet', label: 'Gerekçe');
-                if (reason != null) await _run(() => PaymentsPhase3Api.rejectExpense(e.id, reason), 'Fatura reddedildi.');
+                if (reason != null) await _run(() => _repo.rejectExpense(e.id, reason), 'Fatura reddedildi.');
               }),
             ],
             if (_manage && (e.status == 'APPROVED' || e.status == 'PARTIALLY_PAID'))
-              _Action('expense_pay_${e.id}', 'Kalanı öde', () => _run(() => PaymentsPhase3Api.payExpense(e.id, e.open), 'Ödeme kaydedildi.')),
+              _Action('expense_pay_${e.id}', 'Kalanı öde', () => _run(() => _repo.payExpense(e.id, e.open), 'Ödeme kaydedildi.')),
           ],
         ),
     ]);
@@ -168,7 +174,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           key: const Key('finance_account_report_pdf'),
           icon: const Icon(Icons.picture_as_pdf_outlined),
           label: Text('$year hesap raporu (KMK 35)'),
-          onPressed: () => _download(() => PaymentsPhase3Api.accountReportPdf(year), 'hesap-raporu-$year.pdf'),
+          onPressed: () => _download(() => _repo.accountReportPdf(year), 'hesap-raporu-$year.pdf'),
         )),
         const SizedBox(height: AppSpacing.md),
         for (final r in tb.rows)
@@ -208,7 +214,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           label: const Text('Hatırlatma planını çalıştır'),
           onPressed: () async {
             try {
-              final r = await PaymentsPhase3Api.runDunning();
+              final r = await _repo.runDunning();
               if (!mounted) return;
               SpToast.info(this.context, '${r['sent']} gönderildi, ${r['blocked']} engellendi (KVKK), ${r['paused']} beklemede.');
             } catch (e) {
@@ -239,10 +245,10 @@ class _FinanceHubViewState extends State<FinanceHubView> {
                     lawyer = await showSpTextPrompt(context: context, title: 'Avukat ata', label: 'Avukat adı');
                     if (lawyer == null) return;
                   }
-                  await _run(() => PaymentsPhase3Api.advanceCase(c.id, c.nextStatus!, lawyerName: lawyer), 'Dosya güncellendi.');
+                  await _run(() => _repo.advanceCase(c.id, c.nextStatus!, lawyerName: lawyer), 'Dosya güncellendi.');
                 }),
               if (c.evidenceReady)
-                _Action('case_pack_${c.id}', 'Delil dosyası', () => _download(() => PaymentsPhase3Api.evidencePackPdf(c.id), 'delil-dosyasi-${c.id}.pdf')),
+                _Action('case_pack_${c.id}', 'Delil dosyası', () => _download(() => _repo.evidencePackPdf(c.id), 'delil-dosyasi-${c.id}.pdf')),
             ],
           ),
         const SizedBox(height: AppSpacing.lg),
@@ -267,8 +273,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             amount: a.amount,
             badge: const SpStatusBadge(label: 'PENDING', tone: SpTone.warning),
             actions: [
-              if (_manage) _Action('adjustment_approve_${a.id}', 'Onayla', () => _run(() => PaymentsPhase3Api.decideAdjustment(a.id, true), 'Onaylandı.')),
-              if (_manage) _Action('adjustment_reject_${a.id}', 'Reddet', () => _run(() => PaymentsPhase3Api.decideAdjustment(a.id, false), 'Reddedildi.')),
+              if (_manage) _Action('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.')),
+              if (_manage) _Action('adjustment_reject_${a.id}', 'Reddet', () => _run(() => _repo.decideAdjustment(a.id, false), 'Reddedildi.')),
             ],
           ),
       ],
@@ -293,8 +299,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             badge: SpStatusBadge(label: v.status, tone: _tone(v.status)),
             actions: [
               if (v.status == 'PENDING') ...[
-                _Action('virman_approve_${v.id}', 'Onayla', () => _run(() => PaymentsPhase3Api.decideVirman(v.id, true), 'Virman yapıldı.')),
-                _Action('virman_reject_${v.id}', 'Reddet', () => _run(() => PaymentsPhase3Api.decideVirman(v.id, false), 'Talep reddedildi.')),
+                _Action('virman_approve_${v.id}', 'Onayla', () => _run(() => _repo.decideVirman(v.id, true), 'Virman yapıldı.')),
+                _Action('virman_reject_${v.id}', 'Reddet', () => _run(() => _repo.decideVirman(v.id, false), 'Talep reddedildi.')),
               ],
             ],
           ),
@@ -312,7 +318,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
                 for (final accept in [true, false])
                   _Action('dispute_${accept ? 'accept' : 'reject'}_${d.id}', accept ? 'Kabul et' : 'Reddet', () async {
                     final note = await showSpTextPrompt(context: context, title: 'İtirazı sonuçlandır', label: 'Açıklama');
-                    if (note != null) await _run(() => PaymentsPhase3Api.resolveDispute(d.id, accept, note), 'İtiraz sonuçlandı.');
+                    if (note != null) await _run(() => _repo.resolveDispute(d.id, accept, note), 'İtiraz sonuçlandı.');
                   }),
               ],
             ],
@@ -390,7 +396,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               minLength: 20,
               maxLines: 10,
             );
-            if (body != null) await _run(() => PaymentsPhase3Api.publishPrivacyNotice('Aydınlatma Metni', body), 'Yayınlandı.');
+            if (body != null) await _run(() => _repo.publishPrivacyNotice('Aydınlatma Metni', body), 'Yayınlandı.');
           },
         )),
         const SizedBox(height: AppSpacing.lg),

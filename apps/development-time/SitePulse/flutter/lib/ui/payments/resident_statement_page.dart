@@ -5,7 +5,8 @@ import '../design_system/sp_typography.dart';
 import 'package:intl/intl.dart';
 
 import '../../domain/models/payments_phase2_models.dart';
-import '../../domain/services/payments_phase2_api.dart';
+import '../../domain/repositories/payments_phase2_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../design_system/money_formatter.dart';
@@ -18,8 +19,14 @@ import 'resident_self_service.dart';
 class ResidentStatementPage extends StatefulWidget {
   final String unitId;
   final String subtitle;
+  final PaymentsPhase2Repository? repository;
 
-  const ResidentStatementPage({super.key, required this.unitId, required this.subtitle});
+  const ResidentStatementPage({
+    super.key,
+    required this.unitId,
+    required this.subtitle,
+    this.repository,
+  });
 
   @override
   State<ResidentStatementPage> createState() => _ResidentStatementPageState();
@@ -28,10 +35,13 @@ class ResidentStatementPage extends StatefulWidget {
 class _ResidentStatementPageState extends State<ResidentStatementPage> {
   late Future<ResidentStatement> _future;
 
+  PaymentsPhase2Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase2();
+
   @override
   void initState() {
     super.initState();
-    _future = PaymentsPhase2Api.statement(widget.unitId);
+    _future = _repo.statement(widget.unitId);
   }
 
   /// A role can have several sections since #295 (the current holder and the
@@ -105,7 +115,7 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
               StatementSelfService(
                 unitId: widget.unitId,
                 statement: st,
-                onChanged: () => setState(() => _future = PaymentsPhase2Api.statement(widget.unitId)),
+                onChanged: () => setState(() => _future = _repo.statement(widget.unitId)),
               ),
               const SizedBox(height: 14),
               Text('Makbuzlar', style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.title, fontWeight: FontWeight.w700)),

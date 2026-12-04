@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../domain/errors/app_exception.dart';
 import '../../domain/models/auth_models.dart';
-import '../../domain/services/api_client.dart';
+import '../../domain/repositories/auth_security_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../theme/app_theme.dart';
 import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
@@ -9,7 +11,8 @@ import 'app_fullscreen_page.dart';
 /// Session verification and tenant-scoped audit access.
 class SecurityCenterPage extends StatefulWidget {
   final UserSession session;
-  const SecurityCenterPage({super.key, required this.session});
+  final AuthSecurityRepository? repository;
+  const SecurityCenterPage({super.key, required this.session, this.repository});
 
   @override
   State<SecurityCenterPage> createState() => _SecurityCenterPageState();
@@ -22,6 +25,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   bool _busy = false;
   int? _before;
   bool _more = true;
+
+  AuthSecurityRepository get _repo =>
+      widget.repository ?? RepositoryRegistry.authSecurity();
 
   @override
   void initState() {
@@ -42,11 +48,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     final password = _password.text;
     _password.clear();
     try {
-      final result = await ApiClient.post(ApiClient.uri('/api/v1/auth/step-up'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'password': password}));
+      final verified = await _repo.verifyStepUpPassword(password);
       if (mounted) {
-        setState(() => _message = result.statusCode == 200
+        setState(() => _message = verified
             ? 'Sensitive actions are verified for five minutes.'
             : 'Verification failed. Check your password and try again.');
       }
@@ -64,19 +68,10 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   Future<void> _load({bool export = false}) async {
     setState(() => _busy = true);
     try {
-      final result = await ApiClient.get(ApiClient.uri(
-          export ? '/api/v1/audit/export' : '/api/v1/audit/events',
-          {'limit': '100', if (!export && _before != null) 'before': '$_before'}));
-      if (result.statusCode != 200) {
-        if (mounted) {
-          setState(() => _message = 'Audit access is unavailable or not permitted.');
-        }
-        return;
-      }
-      final data = jsonDecode(result.body) as Map<String, dynamic>;
-      final rows = (data['events'] as List<dynamic>)
-          .map((row) => Map<String, dynamic>.from(row as Map))
-          .toList();
+      final rows = await _repo.fetchAuditEvents(
+        export: export,
+        beforeEventId: _before,
+      );
       if (!mounted) {
         return;
       }
@@ -90,6 +85,10 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           _before = rows.isEmpty ? _before : rows.last['event_id'] as int;
           _more = rows.length == 100;
         });
+      }
+    } on ApiException {
+      if (mounted) {
+        setState(() => _message = 'Audit access is unavailable or not permitted.');
       }
     } catch (_) {
       if (mounted) {

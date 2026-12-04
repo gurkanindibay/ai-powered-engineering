@@ -199,15 +199,32 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             )
             _write(
                 root,
+                "flutter/lib/domain/repositories/bad_repo.dart",
+                "import '../../data/datasources/sitepulse_api_client.dart';\n",
+            )
+            _write(
+                root,
                 "flutter/lib/ui/payments/bad_http.dart",
                 "import 'package:http/http.dart' as http;\n",
+            )
+            _write(
+                root,
+                "flutter/lib/ui/payments/bad_api.dart",
+                "import '../../domain/services/payments_phase2_api.dart';\n",
+            )
+            _write(
+                root,
+                "flutter/lib/ui/payments/bad_data.dart",
+                "import '../../data/repositories/api_payments_phase2_repository.dart';\n",
             )
             report = afl.run_fitness_check(root, None)
             self.assertFalse(report["passed"])
             rules = {f["rule"] for f in report["hard_findings"]}
             self.assertIn("fe-design-system-purity", rules)
             self.assertIn("fe-domain-no-ui", rules)
+            self.assertIn("fe-domain-repo-purity", rules)
             self.assertIn("fe-ui-no-raw-http", rules)
+            self.assertIn("fe-ui-direct-api-imports", rules)
 
     def test_dart_import_cycle_fails(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -224,7 +241,7 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             root = Path(tmp)
             baseline = root / "baseline.json"
             _write(root, "backend/src/handlers/h.rs", "use crate::db::repo;\n")
-            _write(root, "flutter/lib/ui/payments/p.dart", "import '../../domain/services/api_client.dart';\n")
+            _write(root, "flutter/lib/ui/payments/p.dart", "import '../dashboard/dashboard_controller.dart';\n")
 
             # Seed initial baseline
             r1 = afl.run_fitness_check(root, baseline, update_baseline=True)

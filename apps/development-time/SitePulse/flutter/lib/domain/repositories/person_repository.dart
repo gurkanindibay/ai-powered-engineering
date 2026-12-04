@@ -1,5 +1,6 @@
+import '../models/person_directory_models.dart';
 import '../models/person_ref.dart';
-import '../services/person_directory_api.dart';
+export '../models/person_directory_models.dart';
 
 /// Search result metadata needed to explain role eligibility in a person picker.
 class PersonSearchResult {
@@ -89,4 +90,50 @@ abstract interface class PersonRepository {
 
   PersonRef referenceFor(PersonSearchResult result) =>
       PersonRef.existing(result.person.personId);
+}
+
+/// Repository boundary for site-admin person directory, profile, import, and merge actions.
+abstract interface class PersonDirectoryGateway {
+  Future<DirectoryPage> directory({
+    String query = '',
+    String? role,
+    String? login,
+    int page = 1,
+    int pageSize = 25,
+  });
+
+  Future<PersonProfile> profile(int personId);
+
+  Future<List<int>> exportCsv({
+    String query = '',
+    String? role,
+    String? login,
+  });
+
+  Future<String?> resendActivation(String unitId, {bool tenant = false});
+
+  Future<String?> openLogin(int personId);
+
+  Future<String?> setNationalId(int personId, String nationalId);
+
+  Future<int?> mergePerson(
+    int sourcePersonId,
+    int targetPersonId, {
+    int? expectedTargetVersion,
+  });
+
+  Future<ContactPreferences> updatePreferences(
+    int personId,
+    ContactPreferences preferences,
+  );
+
+  Future<List<DuplicateCandidate>> findDuplicates({
+    String? fullName,
+    String? email,
+    String? phone,
+    String? nationalId,
+    int? excludePersonId,
+  });
+
+  Future<ImportReport> importCsv(String csv, {required bool dryRun});
 }

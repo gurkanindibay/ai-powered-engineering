@@ -1,8 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 
-import '../../domain/services/api_client.dart';
+import '../../domain/errors/app_exception.dart';
+import '../../domain/logging/app_logger.dart';
+import '../../domain/repositories/auth_security_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../design_system/sp_guidance_card.dart';
 import '../design_system/sp_tone.dart';
@@ -28,8 +29,15 @@ class AccountLinkScreen extends StatefulWidget {
 
   /// Returns to the sign-in page.
   final VoidCallback onDone;
+  final AuthSecurityRepository? repository;
 
-  const AccountLinkScreen({super.key, required this.kind, required this.token, required this.onDone});
+  const AccountLinkScreen({
+    super.key,
+    required this.kind,
+    required this.token,
+    required this.onDone,
+    this.repository,
+  });
 
   @override
   State<AccountLinkScreen> createState() => _AccountLinkScreenState();
@@ -72,17 +80,16 @@ class _AccountLinkScreenState extends State<AccountLinkScreen> {
       _stage = _Stage.working;
       _error = null;
     });
-    final path = widget.kind == AccountLinkKind.activate ? '/api/v1/auth/activate' : '/api/v1/auth/confirm-email';
-    final body = widget.kind == AccountLinkKind.activate
-        ? {'token': widget.token, 'new_password': _password.text}
-        : {'token': widget.token};
+    final repo = widget.repository ?? RepositoryRegistry.authSecurity();
     try {
-      final response = await ApiClient.post(
-        ApiClient.uri(path),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode(body),
-      ).timeout(const Duration(seconds: 15));
-      ApiClient.decode(response);
+      if (widget.kind == AccountLinkKind.activate) {
+        await repo.activateAccount(
+          token: widget.token,
+          newPassword: _password.text,
+        );
+      } else {
+        await repo.confirmEmail(token: widget.token);
+      }
       if (mounted) setState(() => _stage = _Stage.done);
     } on ApiException catch (e) {
       if (!mounted) return;

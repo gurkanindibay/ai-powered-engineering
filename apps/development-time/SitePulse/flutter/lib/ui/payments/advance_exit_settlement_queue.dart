@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/models/payments_phase3_models.dart';
-import '../../domain/services/payments_phase3_api.dart';
+import '../../domain/repositories/payments_phase3_repository.dart';
+import '../../domain/repositories/repository_registry.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../design_system/money_formatter.dart';
@@ -13,7 +14,9 @@ import '../theme/app_theme.dart';
 
 /// Four-eyes approval queue for advance payouts and debtor transfers.
 class AdvanceExitSettlementQueuePage extends StatefulWidget {
-  const AdvanceExitSettlementQueuePage({super.key});
+  final PaymentsPhase3Repository? repository;
+
+  const AdvanceExitSettlementQueuePage({super.key, this.repository});
 
   static Future<void> open(BuildContext context) =>
       AppFullscreenPage.push<void>(
@@ -31,14 +34,17 @@ class _AdvanceExitSettlementQueuePageState
   late Future<List<AdvanceExitSettlement>> _settlements;
   int? _workingId;
 
+  PaymentsPhase3Repository get _repo =>
+      widget.repository ?? RepositoryRegistry.paymentsPhase3();
+
   @override
   void initState() {
     super.initState();
-    _settlements = PaymentsPhase3Api.advanceExitSettlements();
+    _settlements = _repo.advanceExitSettlements();
   }
 
   void _reload() =>
-      setState(() => _settlements = PaymentsPhase3Api.advanceExitSettlements());
+      setState(() => _settlements = _repo.advanceExitSettlements());
 
   Future<void> _decide(
     AdvanceExitSettlement item, {
@@ -48,7 +54,7 @@ class _AdvanceExitSettlementQueuePageState
   }) async {
     setState(() => _workingId = item.id);
     try {
-      await PaymentsPhase3Api.decideAdvanceExitSettlement(
+      await _repo.decideAdvanceExitSettlement(
         item.id,
         approve: approve,
         paymentReference: paymentReference,
