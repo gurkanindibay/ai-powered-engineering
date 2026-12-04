@@ -1,12 +1,12 @@
 {
   "be-handler-db-import": 0,
   "be-handler-raw-sql": 0,
-  "be-module-cycles": 15,
+  "be-module-cycles": 14,
   "be-oversized-files": 23,
   "be-reverse-layer-import": 0,
   "be-service-raw-sql": 0,
   "fe-dashboard-controller-dependents": 44,
-  "fe-dashboard-controller-loc": 6663,
+  "fe-dashboard-controller-loc": 6571,
   "fe-oversized-files": 11,
   "fe-ui-direct-api-imports": 0
 }

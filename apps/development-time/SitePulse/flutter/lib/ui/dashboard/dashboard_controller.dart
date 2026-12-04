@@ -16,6 +16,7 @@ import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
+import 'package:sitepulse_data/data/mappers/site_manager_overview_mapper.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import '../../testing/test_id.dart';
@@ -1481,161 +1482,58 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchSiteManagerOverview({String? siteId, String? period}) async {
+  Future<void> fetchSiteManagerOverview({String? siteId, String? period, bool includeAncillaryData = true}) async {
     // SITE_MANAGE is the site manager's; an auditor or resident would only get 403.
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
+    final requestGeneration = ++_siteManagerOverviewRequestGeneration;
     try {
       final queryParams = <String, String>{};
-      if (siteId != null && siteId.isNotEmpty) {
-        queryParams['site_id'] = siteId;
-      }
-      if (period != null && period.isNotEmpty) {
-        queryParams['period'] = period;
-      }
+      if (siteId != null && siteId.isNotEmpty) queryParams['site_id'] = siteId;
+      if (period != null && period.isNotEmpty) queryParams['period'] = period;
 
       final uri = ApiClient.uri('/api/v1/site-admin/overview', queryParams);
       final response = await ApiClient.get(uri).timeout(const Duration(seconds: 2));
+      if (response.statusCode != 200 || requestGeneration != _siteManagerOverviewRequestGeneration) return;
 
-      if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-
-        final fetchedSiteId = data['site_id'] as String? ?? (_currentManagedSite?.id ?? '');
-        final fetchedSiteName = data['site_name'] as String? ?? (_currentManagedSite?.name ?? '');
-        final address = data['address'] as String? ?? '';
-        final managerName = data['manager_name'] as String? ?? '';
-        final managerEmail = data['manager_email'] as String? ?? '';
-        final city = data['city'] as String? ?? (_currentManagedSite?.city ?? '');
-
-        final summaryJson = data['summary'] as Map<String, dynamic>?;
-        final totalUnitsCount = (summaryJson?['total_units_count'] as num?)?.toInt() ?? _flatsList.length;
-
-        _currentManagedSite = TenantSiteItem(
-          id: fetchedSiteId,
-          name: fetchedSiteName,
-          city: city,
-          address: address,
-          status: 'ACTIVE',
-          planType: 'STANDARD',
-          totalUnits: totalUnitsCount,
-          monthlyCollectionVolume: readDecimal(summaryJson, 'total_expected'),
-          adminName: managerName,
-          adminEmail: managerEmail,
-          adminPhone: '',
-          actionCount: 0,
-        );
-
-        await fetchPendingRegistrations(siteId: fetchedSiteId);
-
-        final sitesJson = data['available_sites'] as List<dynamic>?;
-        if (sitesJson != null && sitesJson.isNotEmpty) {
-          _managedSitesList = sitesJson.map((s) {
-            final item = s as Map<String, dynamic>;
-            return TenantSiteItem(
-              id: item['id'] as String? ?? '',
-              name: item['name'] as String? ?? '',
-              city: item['city'] as String? ?? '',
-              address: item['address'] as String? ?? '',
-              status: 'ACTIVE',
-              planType: 'STANDARD',
-              totalUnits: (item['total_units'] as num?)?.toInt() ?? 0,
-              monthlyCollectionVolume: Decimal.zero,
-              adminName: '',
-              adminEmail: '',
-              adminPhone: '',
-              actionCount: 0,
-            );
-          }).toList();
-        }
-
-        final periodsJson = data['available_periods'] as List<dynamic>?;
-        _availableDuesMonths.clear();
-        if (periodsJson != null && periodsJson.isNotEmpty) {
-          for (final p in periodsJson) {
-            final periodStr = p.toString();
-            if (periodStr.isNotEmpty && !_availableDuesMonths.contains(periodStr)) {
-              _availableDuesMonths.add(periodStr);
-            }
-          }
-        }
-
-        final selPeriod = data['selected_period'] as String?;
-        if (selPeriod != null && selPeriod.isNotEmpty) {
-          _selectedDuesMonth = selPeriod;
-        } else if (_availableDuesMonths.isNotEmpty) {
-          _selectedDuesMonth = _availableDuesMonths.first;
-        } else {
-          _selectedDuesMonth = '';
-        }
-
-        Decimal totalAdvanceFromFlats = Decimal.zero;
-        final flatsJson = data['flats'] as List<dynamic>?;
-        if (flatsJson != null) {
-          final seenKeys = <String>{};
-          final list = <FlatPaymentStatus>[];
-          for (final f in flatsJson) {
-            final item = f as Map<String, dynamic>;
-            final b = (item['block'] as String? ?? '').toUpperCase().replaceAll('BLOK', '').replaceAll(RegExp(r'[^A-Z0-9]'), '').trim();
-            final u = (item['unit_no'] as num?)?.toInt() ?? 0;
-            final key = '$b-$u';
-            if (b.isNotEmpty && u > 0 && !seenKeys.add(key)) {
-              continue;
-            }
-            final adv = readDecimal(item, 'advance_balance');
-            totalAdvanceFromFlats += adv;
-            list.add(FlatPaymentStatus(
-              id: item['id'] as String? ?? '',
-              block: item['block'] as String? ?? '',
-              unitNo: u,
-              residentName: item['resident_name'] as String? ?? '',
-              amountDue: readDecimal(item, 'amount_due'),
-              advanceBalance: adv,
-              daysOverdue: (item['days_overdue'] as num?)?.toInt() ?? 0,
-              isPaid: item['is_paid'] as bool? ?? false,
-              paidDateStr: item['paid_date_str'] as String?,
-              houseType: item['house_type'] as String?,
-              registeredPayerNames:
-                  (item['registered_payer_names'] as List<dynamic>?)
-                      ?.map((name) => name.toString())
-                      .toList() ??
-                  const [],
-            ));
-          }
-          _flatsList = list;
-          _monthlyFlats[_selectedDuesMonth] = List.from(_flatsList);
-        }
-
-        if (summaryJson != null) {
-          final backendAdvance = readDecimal(summaryJson, 'total_advance_balance');
-          final effectiveAdvance = backendAdvance > Decimal.zero ? backendAdvance : totalAdvanceFromFlats;
-          _collectionSummary = ComplexCollectionSummary(
-            totalExpected: readDecimal(summaryJson, 'total_expected'),
-            totalCollected: readDecimal(summaryJson, 'total_collected'),
-            totalOverdueWithInterest: readDecimal(summaryJson, 'total_overdue_with_interest'),
-            totalAdvanceBalance: effectiveAdvance,
-            paidUnitsCount: (summaryJson['paid_units_count'] as num?)?.toInt() ?? 0,
-            overdueUnitsCount: (summaryJson['overdue_units_count'] as num?)?.toInt() ?? 0,
-            totalUnitsCount: totalUnitsCount,
-          );
-        }
-
-        if (fetchedSiteId.isNotEmpty) {
-          await fetchBankAccount(fetchedSiteId);
-          await fetchReconciliationQueue(fetchedSiteId);
-          await fetchHouseTypes(siteId: fetchedSiteId);
-          await fetchBlocks(siteId: fetchedSiteId);
-          await fetchHomeOwners(siteId: fetchedSiteId);
-        }
-
-        if (_userSession.role == UserRole.siteManager) {
-          _userSession = _userSession.copyWith(
-            siteName: fetchedSiteName,
-            fullName: managerName.isNotEmpty ? managerName : _userSession.fullName,
-            email: managerEmail.isNotEmpty ? managerEmail : _userSession.email,
-          );
-        }
-
-        notifyListeners();
+      final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final overview = parseSiteManagerOverview(
+        data,
+        currentSite: _currentManagedSite,
+        currentFlatCount: _flatsList.length,
+      );
+      if (includeAncillaryData && overview.siteId.isNotEmpty) {
+        await fetchPendingRegistrations(siteId: overview.siteId);
       }
+      if (requestGeneration != _siteManagerOverviewRequestGeneration) return;
+
+      _currentManagedSite = overview.managedSite;
+      if (overview.managedSites != null) _managedSitesList = overview.managedSites!;
+      _availableDuesMonths
+        ..clear()
+        ..addAll(overview.availablePeriods);
+      _selectedDuesMonth = overview.selectedPeriod;
+      if (overview.flats != null) {
+        _flatsList = overview.flats!;
+        _monthlyFlats[_selectedDuesMonth] = List.from(_flatsList);
+      }
+      if (overview.summary != null) _collectionSummary = overview.summary!;
+
+      if (includeAncillaryData && overview.siteId.isNotEmpty) {
+        await fetchBankAccount(overview.siteId);
+        await fetchReconciliationQueue(overview.siteId);
+        await fetchHouseTypes(siteId: overview.siteId);
+        await fetchBlocks(siteId: overview.siteId);
+        await fetchHomeOwners(siteId: overview.siteId);
+      }
+
+      if (_userSession.role == UserRole.siteManager && requestGeneration == _siteManagerOverviewRequestGeneration) {
+        _userSession = _userSession.copyWith(
+          siteName: overview.siteName,
+          fullName: overview.managerName.isNotEmpty ? overview.managerName : _userSession.fullName,
+          email: overview.managerEmail.isNotEmpty ? overview.managerEmail : _userSession.email,
+        );
+      }
+      if (requestGeneration == _siteManagerOverviewRequestGeneration) notifyListeners();
     } catch (e) {
       debugPrint('fetchSiteManagerOverview offline fallback: $e');
     }
@@ -1943,6 +1841,7 @@ class DashboardController extends ChangeNotifier {
   /// data (or end the loading state) of a request the user started later.
   /// Declared here because the payments methods live in an extension.
   int _paymentStreamRequestSeq = 0;
+  int _siteManagerOverviewRequestGeneration = 0;
 
   // ---------------------------------------------------------------------------
   // EPIC-10: Capital Expenditure & Fixtures (Demirbaş Yönetimi) State & Methods

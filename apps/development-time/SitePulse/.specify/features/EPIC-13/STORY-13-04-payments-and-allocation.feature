@@ -160,3 +160,11 @@ Feature: Paying, allocation and advance across periods
     When the manager records a manual payment of 500.00 for unit "A-1"
     Then unit "A-1" owes 0.00 and "Ayşe Kaya" holds an advance of 500.00 on "A-1"
     And a receipt exists that shows the amount as an advance
+
+  # Verified by the Flutter network test that refreshes the overview after manual payment.
+  @SC-13-04-17 @layer:api @core @role_manager @linked
+  Scenario: The site overview reflects a confirmed manual payment
+    Given unit A-2 owes 1800.00 in the selected dues period
+    When the site manager records a manual payment of 1800.00 for unit A-2
+    Then the dashboard overview marks unit A-2 as paid
+    And the paid unit total increases to 1
