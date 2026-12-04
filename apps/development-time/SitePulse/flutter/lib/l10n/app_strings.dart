@@ -40,18 +40,19 @@ class AppStrings {
 
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {
-    if (code == 'INVALID_SERVER_RESPONSE') {
-      return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
-    }
     final usableFallback = fallback?.trim().isNotEmpty == true
         ? fallback
         : null;
+    if (code == 'INVALID_SERVER_RESPONSE') {
+      return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
+    }
     if (code == 'EMAIL_ALREADY_EXISTS' || code == 'EMAIL_NOT_AVAILABLE') {
       return 'Bu e-posta adresi başka bir hesapta kullanılıyor.';
     }
     if (usableFallback != null) {
       final localized = localizeBackendMessage(usableFallback);
       if (localized != usableFallback) return localized;
+      return usableFallback;
     }
     if (code == null || code.isEmpty) {
       return usableFallback ?? 'Bir hata oluştu.';
@@ -80,8 +81,6 @@ class AppStrings {
       'HTTP_503' ||
       'SERVICE_UNAVAILABLE' ||
       'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
-      'INVALID_SERVER_RESPONSE' =>
-        'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.',
       'HTTP_500' || 'INTERNAL_SERVER_ERROR' || 'DATABASE_ERROR' =>
         'Sunucuda bir hata meydana geldi. Sistem yöneticisine bildirildi.',
       'NETWORK_ERROR' =>
@@ -93,9 +92,15 @@ class AppStrings {
 
   /// Converts an exception into a localized, non-empty message for UI display.
   static String userErrorMessage(Object? error) {
+    if (error is FormatException) {
+      return localizedErrorMessage(null, fallback: error.message?.toString());
+    }
     if (error is AppException) {
-      final code = error.code ??
-          (error is ApiException ? 'HTTP_${error.statusCode}' : null);
+      final code =
+          error.code ??
+          (error is ApiException && error.message.trim().isEmpty
+              ? 'HTTP_${error.statusCode}'
+              : null);
       return localizedErrorMessage(code, fallback: error.message);
     }
     return localizedErrorMessage(
@@ -107,6 +112,16 @@ class AppStrings {
   /// Localizes known English database and service messages before they reach the UI.
   static String localizeBackendMessage(String message) {
     final normalized = message.toLowerCase();
+    if (normalized.contains('server rejected login input')) {
+      return 'Girilen bilgiler geçersiz veya eksik.';
+    }
+    final existingUnits = RegExp(
+      r'^Units already exist in block (.+?) Blok: (.+)$',
+      caseSensitive: false,
+    ).firstMatch(message);
+    if (existingUnits != null) {
+      return 'Blok ${existingUnits.group(1)} içinde şu daireler zaten mevcut: ${existingUnits.group(2)}';
+    }
     if (normalized.contains(
           'an account with this email address already exists',
         ) ||
@@ -126,6 +141,11 @@ class AppStrings {
     }
     if (normalized.contains('uq_persons_site_national_id_hash')) {
       return 'Bu kimlik numarası başka bir kişi kaydında kullanılıyor.';
+    }
+    if (normalized.contains(
+      'the approver must be a different person from the requester',
+    )) {
+      return 'Talebi gönderen kişiden farklı bir yönetici onay vermelidir.';
     }
     return message;
   }

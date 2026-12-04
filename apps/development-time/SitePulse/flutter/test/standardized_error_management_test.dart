@@ -221,6 +221,30 @@ void main() {
       );
     });
 
+    test(
+      'user error messages preserve backend details and FormatException copy',
+      () {
+        const validationMessage =
+            'Geçerli bir T.C. kimlik numarası giriniz (11 hane).';
+        expect(
+          AppStrings.userErrorMessage(
+            const ApiException(
+              message: validationMessage,
+              statusCode: 400,
+              code: 'VALIDATION_FAILED',
+            ),
+          ),
+          validationMessage,
+        );
+        expect(
+          AppStrings.userErrorMessage(
+            const FormatException('Geçerli bir Excel (.xlsx) dosyası değil.'),
+          ),
+          'Geçerli bir Excel (.xlsx) dosyası değil.',
+        );
+      },
+    );
+
     testWidgets('direct error toast localizes empty HTTP fallback', (
       tester,
     ) async {
@@ -384,10 +408,7 @@ void main() {
       );
 
       expect(find.text('Bir Sorun Oluştu'), findsOneWidget);
-      expect(
-        find.textContaining('Sunucuda bir hata meydana geldi'),
-        findsOneWidget,
-      );
+      expect(find.text('İşlem gerçekleştirilemedi'), findsOneWidget);
       expect(find.text('Tekrar Dene'), findsOneWidget);
 
       await tester.tap(find.text('Tekrar Dene'));

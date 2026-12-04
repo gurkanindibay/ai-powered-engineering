@@ -658,7 +658,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('Bu işlem mevcut kayıtla veya durumla çakışıyor.'),
+          find.text('Blok A içinde şu daireler zaten mevcut: [1, 2]'),
           findsOneWidget,
         );
         expect(controller.homeOwners, isEmpty);

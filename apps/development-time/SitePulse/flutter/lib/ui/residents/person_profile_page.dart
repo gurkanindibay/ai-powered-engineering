@@ -1,5 +1,5 @@
-import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
