@@ -38,6 +38,7 @@ jobs:
   e2e-plan:
     name: Select browser lane
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       run_e2e: ${{ steps.plan.outputs.run_e2e }}
       pytest_addopts: ${{ steps.plan.outputs.pytest_addopts }}
@@ -75,6 +76,7 @@ jobs:
     needs: e2e-plan
     name: lint (Python gates)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -130,6 +132,7 @@ jobs:
     needs: e2e-plan
     name: rust (build, clippy, tests, schema, API system)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     # The database gates run the application as a non-superuser runtime role, exactly as
     # production does, so a query that forgets to bind a tenant fails here instead of
     # returning every tenant's rows. The owner identity (`DB_ADMIN_*`) only provisions:
@@ -164,12 +167,24 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install psql client
+        timeout-minutes: 8
         # `apt-get update` intermittently gets a 403 from the runner image's
         # packages.microsoft.com source and fails the whole shard before a test runs;
-        # the client itself comes from the Ubuntu archive, so retry instead.
+        # the client itself comes from the Ubuntu archive, so retry with bounded HTTP timeouts.
         run: |
+          if command -v psql >/dev/null 2>&1; then
+            echo "psql already installed: $(psql --version)"
+            exit 0
+          fi
           for attempt in 1 2 3; do
-            if sudo apt-get update && sudo apt-get install -y postgresql-client; then exit 0; fi
+            if sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get \
+              -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+              update && \
+              sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y \
+              -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+              postgresql-client; then
+              exit 0
+            fi
             echo "apt-get failed (attempt ${attempt}); retrying in 15s" >&2
             sleep 15
           done
@@ -250,6 +265,7 @@ jobs:
     needs: e2e-plan
     name: flutter (analyze, tests, money fixtures)
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -315,6 +331,7 @@ jobs:
     if: needs.e2e-plan.outputs.run_e2e == 'true'
     name: build-e2e (backend and web bundle)
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -360,6 +377,7 @@ jobs:
     if: always() && needs.e2e-plan.outputs.run_e2e == 'true' && needs.build-e2e.result == 'success'
     name: e2e (browser suite, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -402,12 +420,24 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install psql client
+        timeout-minutes: 8
         # `apt-get update` intermittently gets a 403 from the runner image's
         # packages.microsoft.com source and fails the whole shard before a test runs;
-        # the client itself comes from the Ubuntu archive, so retry instead.
+        # the client itself comes from the Ubuntu archive, so retry with bounded HTTP timeouts.
         run: |
+          if command -v psql >/dev/null 2>&1; then
+            echo "psql already installed: $(psql --version)"
+            exit 0
+          fi
           for attempt in 1 2 3; do
-            if sudo apt-get update && sudo apt-get install -y postgresql-client; then exit 0; fi
+            if sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get \
+              -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+              update && \
+              sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y \
+              -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+              postgresql-client; then
+              exit 0
+            fi
             echo "apt-get failed (attempt ${attempt}); retrying in 15s" >&2
             sleep 15
           done
@@ -452,6 +482,7 @@ jobs:
     if: ${{ !cancelled() }}
     needs: [test-report]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -506,6 +537,7 @@ jobs:
       evidence_artifact: ${{ steps.evidence_metadata.outputs.artifact_name }}
       evidence_path: ${{ steps.evidence_metadata.outputs.evidence_path }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -588,6 +620,7 @@ jobs:
       (github.event_name == 'push' && github.ref == 'refs/heads/master')
     needs: [test-report, serenity-report]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write
     outputs:
@@ -678,6 +711,7 @@ jobs:
     if: vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' && needs['build-pages'].outputs.current == 'true'
     needs: build-pages
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: write
@@ -721,6 +755,7 @@ jobs:
     if: always()
     needs: [lint, rust, flutter, e2e, e2e-plan]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Every gate group passed
         working-directory: .
@@ -769,6 +804,7 @@ jobs:
     if: github.event_name == 'push'
     needs: [verify, test-report]
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     # Same role split as the `rust` job: the gates run as a non-superuser, because a
     # superuser bypasses row-level security and the tenant isolation tests then fail.
     env:
@@ -805,12 +841,24 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install psql client
+        timeout-minutes: 8
         # `apt-get update` intermittently gets a 403 from the runner image's
         # packages.microsoft.com source and fails the whole shard before a test runs;
-        # the client itself comes from the Ubuntu archive, so retry instead.
+        # the client itself comes from the Ubuntu archive, so retry with bounded HTTP timeouts.
         run: |
+          if command -v psql >/dev/null 2>&1; then
+            echo "psql already installed: $(psql --version)"
+            exit 0
+          fi
           for attempt in 1 2 3; do
-            if sudo apt-get update && sudo apt-get install -y postgresql-client; then exit 0; fi
+            if sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get \
+              -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+              update && \
+              sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y \
+              -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
+              postgresql-client; then
+              exit 0
+            fi
             echo "apt-get failed (attempt ${attempt}); retrying in 15s" >&2
             sleep 15
           done

@@ -24,6 +24,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
       actions: read
@@ -119,6 +120,7 @@ jobs:
     if: vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' && needs.publish-harness.outputs.current == 'true' && needs.publish-harness.outputs.ready == 'true'
     needs: publish-harness
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       pages: write
