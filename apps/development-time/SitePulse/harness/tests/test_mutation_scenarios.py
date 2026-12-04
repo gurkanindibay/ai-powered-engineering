@@ -359,7 +359,7 @@ class SummaryTest(unittest.TestCase):
 class SelectionAndStrictTest(unittest.TestCase):
     def test_direct_only_selection_ignores_indirect_changes(self):
         catalogue = ms.load_catalogue()
-        changed_target = "backend/src/domain/dues_ledger.rs"
+        changed_target = "backend/src/services/dues/dues_ledger.rs"
         selected = ms.select(
             catalogue, [], [], [],
             changed_files={changed_target, "scripts/mutation_scenarios.py"},
