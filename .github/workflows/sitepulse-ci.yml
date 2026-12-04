@@ -133,7 +133,7 @@ jobs:
     needs: e2e-plan
     name: rust (build, clippy, tests, schema, API system)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     # The database gates run the application as a non-superuser runtime role, exactly as
     # production does, so a query that forgets to bind a tenant fails here instead of
     # returning every tenant's rows. The owner identity (`DB_ADMIN_*`) only provisions:
@@ -209,7 +209,6 @@ jobs:
           SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'sitepulse_runtime';
           SQL
       - name: Install cargo-llvm-cov
-        if: github.event_name == 'push'
         run: |
           curl -LsSf https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
             | tar xzf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
@@ -235,7 +234,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Collect Rust coverage
-        if: github.event_name == 'push'
         working-directory: apps/development-time/SitePulse/backend
         run: |
           mkdir -p "${{ runner.temp }}/sitepulse-suite-rust/coverage"

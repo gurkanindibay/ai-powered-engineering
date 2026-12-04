@@ -164,8 +164,8 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 | Lane | Trigger | Runs | Blocks merge | Target |
 | --- | --- | --- | --- | --- |
 | Local pre-push | Developer | `run_tests.py --changed --skip-gui`: lints, affected Rust, Flutter by tag | No | Under 3 min |
-| PR | Every push to a PR | All lints; Rust unit, integration and DB; Flutter; money fixtures; E2E `smoke or core` plus impact-map picks; changed-lines coverage; mutation in-diff (report-only first) | Yes, except mutation | Critical path 30% below today's measured baseline |
-| Merge to master | Push to master | Everything in PR plus the full E2E suite; records evidence and updates traceability | Reverts on red | As today |
+| PR | Every push to a PR | All lints; Rust unit, integration and DB; Flutter; money fixtures; E2E `smoke or core` plus impact-map picks; changed-lines coverage (Rust and Flutter); mutation in-diff (report-only first) | Yes, except mutation | Critical path 30% below today's measured baseline |
+| Merge to master | Push to master | Everything in PR plus the full E2E suite and Python harness/scripts coverage (`coverage.py`); records evidence and updates traceability | Reverts on red | As today |
 | Nightly | 03:30 UTC | Full mutation catalogue; E2E `edge`; mobile viewport; calendar matrix; volume and tenancy fuzz; flake report | Opens issues | Under 45 min |
 | Release candidate | Tag | Full suite on a clean environment, cross-browser smoke, accessibility smoke | Yes | n/a |
 
@@ -210,7 +210,7 @@ Four signals measure whether the tests are strong, not just numerous. Each has o
 | Signal | Tool (exists / new) | Lane | Threshold now → week 12 |
 | --- | --- | --- | --- |
 | **Verified scenarios**: every non-pending scenario has a named test that runs in a CI lane, asserts, and passed on the commit | `feature_traceability.py check` (exists), extended with gate-awareness and CI case results (new) | PR, lint group | Report only → blocking; 409/466 → all non-pending |
-| **Changed-lines coverage** | `cargo llvm-cov`, `flutter test --coverage`, coverage.py, combined with `diff-cover` (new) | PR | Published → ≥ 80% on `backend/src/{domain,services}` and `flutter/lib` |
+| **Changed-lines coverage** | `cargo llvm-cov`, `flutter test --coverage`, combined with `diff-cover` on PR; `coverage.py` (Python harness/scripts) on master pushes only | PR (Rust & Flutter); master (Python) | Published → ≥ 80% on `backend/src/{domain,services}` and `flutter/lib` |
 | **Mutation score** | `mutation_scenarios.py` with 66 curated mutants; PR runs use `run --changed BASE --direct-only --strict` | Tier 1 reports on PRs touching targeted files; tier 2 enforces strict verdicts nightly | 96.6% nightly → ≥ 95% on 66+ mutants, and no survivor on PR-changed files |
 | **Test quality** | `test_quality_lint.py` with `test_quality_baseline.json` | PR, lint group | Baseline: 132 shortcut counts, 84 backend `Utc::now()` reads and 14 existing over-limit claims; target 10 or fewer shortcut counts, with no new over-limit claims |
 
