@@ -101,7 +101,18 @@ When developing any feature:
 
 ---
 
-## 6. Registered SitePulse Tools
+## 6. Registered Tools
+
+### Workspace issue triage
+
+| Tool | Path | Use it for |
+| :--- | :--- | :--- |
+| `issue_grade.py` | `scripts/issue_grade.py` | Grade an issue with the explicit priority rubric; `--apply` updates the priority label and score marker; `--json` emits structured output |
+| `issue_select.py` | `scripts/issue_select.py` | List open, unclaimed, unblocked issues by priority and recorded score; `--only-graded` omits issues awaiting triage; `--json` emits structured output |
+
+The policy and selection procedure live in `.agents/rules/issue-priority.md` and are referenced from `AGENTS.md` rule 10.
+
+### SitePulse tools
 
 Use these before writing ad-hoc commands (details and examples in [skills.md](file:///skills.md)):
 

@@ -484,6 +484,18 @@ python3 scripts/issue_claim.py release 123 --harness claude --session <id> --pr 
 python3 -m unittest tests/issue_claim/test_issue_claim.py
 ```
 
+## Issue Priority and Selection (`issue_grade.py`, `issue_select.py`)
+
+- **Executable Scripts:** [scripts/issue_grade.py](file:///scripts/issue_grade.py), [scripts/issue_select.py](file:///scripts/issue_select.py); rubric and agent procedure: [.agents/rules/issue-priority.md](file:///.agents/rules/issue-priority.md).
+- **Purpose:** Grade issues consistently from explicit impact, urgency, readiness, and effort factors; apply one `priority:P1|P2|P3` label plus a hidden score marker when requested; list open, unclaimed, unblocked issues in queue order. Selection is advisory and never claims an issue. See the rule for thresholds, tie-breaking, user overrides, and blocked-work handling.
+
+```bash
+python3 scripts/issue_grade.py --impact 4 --urgency 3 --readiness 5 --effort 2
+python3 scripts/issue_grade.py --issue 123 --impact 4 --urgency 3 --readiness 5 --effort 2 --apply --json
+python3 scripts/issue_select.py --limit 10
+python3 scripts/issue_select.py --only-graded --json
+```
+
 ## 5c-3c. Handover Protocol (`handover.py`)
 
 - **Executable Script:** [scripts/handover.py](file:///scripts/handover.py); contract: [token-aware-harness-and-handover-analysis.md §4.3, §4.6](file:///apps/development-time/SitePulse/docs/engineering-process/token-aware-harness-and-handover-analysis.md)
