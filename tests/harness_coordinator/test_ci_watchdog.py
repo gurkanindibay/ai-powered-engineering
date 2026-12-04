@@ -328,3 +328,32 @@ class CiWatchdogTests(unittest.TestCase):
         report = self.check(3)
         self.assertEqual(report["actions"][0]["status"], "watching_cancellation")
         self.assertEqual(self.api.mutations, ["cancel"])
+
+    def test_partial_cancel_preserves_all_job_ids_for_rerun(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        self.api.jobs.append(second)
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        # First shard obeys cancel while second shard stays wedged at minute 1.
+        self.api.job.update(status="completed", conclusion="cancelled")
+        self.assertEqual(self.check(1)["actions"][0]["status"], "waiting_after_cancel")
+        # Both shards are now cancelled; rerun-failed-jobs must cover both ids.
+        self.api.workflow.update(status="completed", conclusion="cancelled")
+        second.update(status="completed", conclusion="cancelled")
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_requested")
+        self.assertEqual(report["actions"][0]["job_ids"], [JOB_ID, JOB_ID + 1])
+        self.assertEqual(self.api.mutations, ["cancel", "rerun-failed-jobs"])
