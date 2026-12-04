@@ -30,42 +30,68 @@ def _load_run_tests():
 run_tests = _load_run_tests()
 import ci_case_results
 
-DOMAIN_MODULE_DECLARATION = re.compile(r"(?:(?:pub(?:\([^)]*\))?)\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
-DOMAIN_PATH_ATTRIBUTE = re.compile(r'^#\s*\[\s*path\s*=\s*"([^"]+)"\s*\]\s*(.*)$')
+DOMAIN_MODULE_DECLARATION = re.compile(
+    r'(?:(?P<attribute>#\s*\[\s*path\s*=\s*"(?P<path>[^"]+)"\s*\])\s*)?'
+    r'(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*;',
+    re.DOTALL,
+)
+
+
+def _without_rust_comments(source):
+    """Remove Rust line and block comments without treating comment markers in strings as comments."""
+    cleaned = []
+    index = 0
+    in_string = False
+    escaped = False
+    while index < len(source):
+        char = source[index]
+        following = source[index + 1] if index + 1 < len(source) else ""
+        if in_string:
+            cleaned.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            index += 1
+        elif char == '"':
+            in_string = True
+            cleaned.append(char)
+            index += 1
+        elif char == "/" and following == "/":
+            while index < len(source) and source[index] != "\n":
+                index += 1
+        elif char == "/" and following == "*":
+            index += 2
+            depth = 1
+            while index < len(source) and depth:
+                pair = source[index:index + 2]
+                if pair == "/*":
+                    depth += 1
+                    index += 2
+                elif pair == "*/":
+                    depth -= 1
+                    index += 2
+                else:
+                    if source[index] == "\n":
+                        cleaned.append("\n")
+                    index += 1
+        else:
+            cleaned.append(char)
+            index += 1
+    return "".join(cleaned)
 
 
 def _declared_domain_module_sources(mod_file):
     """Resolve each external module declaration to the source path Rust loads."""
     module_root = mod_file.parent
+    source = _without_rust_comments(mod_file.read_text(encoding="utf-8"))
     declarations = []
-    pending_path = None
-
-    for raw_line in mod_file.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("//"):
-            continue
-
-        declaration = line
-        if line.startswith("#"):
-            path_attribute = DOMAIN_PATH_ATTRIBUTE.fullmatch(line)
-            if path_attribute:
-                pending_path = path_attribute.group(1)
-                declaration = path_attribute.group(2).strip()
-                if not declaration:
-                    continue
-            else:
-                if re.match(r"^#\s*\[\s*path\b", line):
-                    raise AssertionError(f"unsupported path attribute in {mod_file}: {line}")
-                continue
-
-        match = DOMAIN_MODULE_DECLARATION.fullmatch(declaration)
-        if not match:
-            pending_path = None
-            continue
-
-        module_name = match.group(1)
-        if pending_path is not None:
-            source_file = module_root / pending_path
+    for match in DOMAIN_MODULE_DECLARATION.finditer(source):
+        module_name = match.group("name")
+        if match.group("path") is not None:
+            source_file = module_root / match.group("path")
         else:
             candidates = [
                 candidate
@@ -87,7 +113,6 @@ def _declared_domain_module_sources(mod_file):
 
         source_path = Path("backend/crates/sitepulse-domain/src/domain") / relative_source
         declarations.append((module_name, source_path.as_posix()))
-        pending_path = None
 
     return declarations
 
@@ -180,7 +205,10 @@ class GateGroupTests(unittest.TestCase):
             domain_mod.write_text(
                 '''#[path = "apportionment.rs"] mod example_private;
 pub(crate) mod example2;
-pub(in crate::domain) mod restricted3;
+pub(in crate::domain)
+mod restricted3
+;
+pub mod new_finance; // finance mapping must be required
 ''',
                 encoding="utf-8",
             )
@@ -188,18 +216,19 @@ pub(in crate::domain) mod restricted3;
             (root / "example2").mkdir()
             (root / "example2" / "mod.rs").write_text("", encoding="utf-8")
             (root / "restricted3.rs").write_text("", encoding="utf-8")
+            (root / "new_finance.rs").write_text("", encoding="utf-8")
 
             declarations = _declared_domain_module_sources(domain_mod)
             self.assertEqual(
                 [module for module, _ in declarations],
-                ["example_private", "example2", "restricted3"],
+                ["example_private", "example2", "restricted3", "new_finance"],
             )
             self.assertTrue(declarations[1][1].endswith("/example2/mod.rs"))
             self.assertEqual(
                 self._unmapped_domain_modules(domain_mod),
-                ["example2", "restricted3"],
+                ["example2", "restricted3", "new_finance"],
             )
-            with self.assertRaisesRegex(AssertionError, "example2.*restricted3"):
+            with self.assertRaisesRegex(AssertionError, "example2.*restricted3.*new_finance"):
                 self._assert_domain_modules_mapped(domain_mod)
 
     def test_area_library_tests_run_across_workspace_crates(self):
