@@ -21,6 +21,31 @@ def _write(base: Path, rel: str, content: str) -> Path:
 
 
 class ArchitectureFitnessLintTest(unittest.TestCase):
+    def test_feature_controller_files_are_exempt_from_non_controller_api_import_rule(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            flutter_lib = Path(tmp) / "flutter/lib"
+            controller = "ui/features/payments/view_models/payments_controller.dart"
+            view = "ui/features/payments/views/payment_tracking_page.dart"
+            _write(
+                flutter_lib,
+                controller,
+                "import 'package:sitepulse/api_client.dart';\n"
+                "class PaymentsController {}\n",
+            )
+            _write(
+                flutter_lib,
+                view,
+                "import 'package:sitepulse/api_client.dart';\n"
+                "class PaymentTrackingPage {}\n",
+            )
+
+            findings, counts, details = afl.analyze_frontend(flutter_lib)
+
+        api_findings = [finding for finding in findings if finding.rule == "fe-ui-direct-api-imports"]
+        self.assertEqual(counts["fe-ui-direct-api-imports"], 1)
+        self.assertEqual(details["fe-ui-direct-api-imports"], [f"flutter/{view}"])
+        self.assertEqual([finding.file for finding in api_findings], [f"flutter/{view}"])
+
     def test_dashboard_controller_part_files_share_one_dependent_library(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             flutter_lib = Path(tmp) / "flutter/lib"

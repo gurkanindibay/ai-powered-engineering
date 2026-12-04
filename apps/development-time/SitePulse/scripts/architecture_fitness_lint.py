@@ -598,6 +598,7 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
             details["fe-oversized-files"].append(f"{rel_full} ({loc} LOC)")
 
         is_dc = rel.startswith("ui/dashboard/dashboard_controller")
+        is_controller = is_dc or abs_path.name.endswith("_controller.dart")
         if is_dc:
             dc_loc += loc
         elif rel.startswith("ui/") and re.search(r"\bDashboardController\b", code):
@@ -688,7 +689,7 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
                 )
 
             # Hard rule + 0 baseline: non-controller UI files importing API clients or data layer directly
-            if rel.startswith("ui/") and not is_dc and FE_UI_API_IMPORT_RE.search(imp):
+            if rel.startswith("ui/") and not is_controller and FE_UI_API_IMPORT_RE.search(imp):
                 has_direct_api_import = True
                 findings.append(
                     Finding(

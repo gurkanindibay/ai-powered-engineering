@@ -14,6 +14,7 @@ import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
+import '../features/payments/view_models/payments_controller.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/register_data_repositories.dart';
@@ -81,11 +82,26 @@ class DashboardController extends ChangeNotifier {
   final CalculateDuesUseCase _calculateDuesUseCase;
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
   CapitalProjectsController? _capitalProjectsController;
+  PaymentsController? _paymentsController;
   CapitalProjectsController get capitalProjectsController =>
       _capitalProjectsController ??= CapitalProjectsController(
         repository: capitalProjectsRepository,
         isTestMode: isTestMode,
         siteIdProvider: () => _currentManagedSite?.id,
+      )..addListener(notifyListeners);
+  PaymentsController get paymentsController => _paymentsController ??=
+      PaymentsController(
+        isTestModeProvider: () => isTestMode,
+        siteIdProvider: () => _currentManagedSite?.id,
+        unitIdProvider: () => _activeUnit.id.isEmpty ? null : _activeUnit.id,
+        selectedMonthProvider: () =>
+            _selectedDuesMonth.isNotEmpty ? _selectedDuesMonth : null,
+        refreshSiteManagerOverview: ({siteId, period, includeAncillaryData = true}) =>
+            fetchSiteManagerOverview(
+              siteId: siteId,
+              period: period,
+              includeAncillaryData: includeAncillaryData,
+            ),
       )..addListener(notifyListeners);
 
 
@@ -135,6 +151,7 @@ class DashboardController extends ChangeNotifier {
     _googleSignInSubscription?.cancel();
     _themeStore.dispose();
     _capitalProjectsController?.dispose();
+    _paymentsController?.dispose();
     super.dispose();
   }
 
@@ -1071,7 +1088,7 @@ class DashboardController extends ChangeNotifier {
     _reconciliationQueue = [];
     _accountTransactions = [];
     _collectionSummary = ComplexCollectionSummary.zero();
-    _matchingCriteria = null;
+    paymentsController.clear();
 
     if (isTestMode) {
       _houseTypes = [
@@ -1224,7 +1241,7 @@ class DashboardController extends ChangeNotifier {
 
   @visibleForTesting
   void setMatchingCriteriaForTesting(UnitMatchingCriteria criteria) {
-    _matchingCriteria = criteria;
+    paymentsController.matchingCriteria = criteria;
     notifyListeners();
   }
 
@@ -1287,8 +1304,7 @@ class DashboardController extends ChangeNotifier {
     capitalProjectsController.clear();
   }
 
-  UnitMatchingCriteria? _matchingCriteria;
-  UnitMatchingCriteria? get matchingCriteria => _matchingCriteria;
+  UnitMatchingCriteria? get matchingCriteria => paymentsController.matchingCriteria;
 
   Future<bool> resetAllDemoData() async {
     if (!isTestMode) {
@@ -1841,29 +1857,13 @@ class DashboardController extends ChangeNotifier {
   }
 
   // Payment Tracking & Unified Treasury Streams (STORY-09-01 .. STORY-09-07)
-  PaymentStreamResponseDto? _paymentStream;
-  PaymentStreamResponseDto? get paymentStream => _paymentStream;
-  Object? _paymentStreamError;
-  Object? get paymentStreamError => _paymentStreamError;
-
-  DebtAgingReportDto? _debtAgingReport;
-  DebtAgingReportDto? get debtAgingReport => _debtAgingReport;
-  Object? _debtAgingError;
-  Object? get debtAgingError => _debtAgingError;
-  bool _isDebtAgingLoading = false;
-  bool get isDebtAgingLoading => _isDebtAgingLoading;
-
-  PaymentReceiptDto? _selectedReceipt;
-  PaymentReceiptDto? get selectedReceipt => _selectedReceipt;
-
-  bool _isPaymentStreamLoading = false;
-  bool get isPaymentStreamLoading => _isPaymentStreamLoading;
-
-  /// Sequence of the latest payment-stream request. Only the newest request may
-  /// write the stream state, so a slow older response can never overwrite the
-  /// data (or end the loading state) of a request the user started later.
-  /// Declared here because the payments methods live in an extension.
-  int _paymentStreamRequestSeq = 0;
+  PaymentStreamResponseDto? get paymentStream => paymentsController.paymentStream;
+  Object? get paymentStreamError => paymentsController.paymentStreamError;
+  DebtAgingReportDto? get debtAgingReport => paymentsController.debtAgingReport;
+  Object? get debtAgingError => paymentsController.debtAgingError;
+  bool get isDebtAgingLoading => paymentsController.isDebtAgingLoading;
+  PaymentReceiptDto? get selectedReceipt => paymentsController.selectedReceipt;
+  bool get isPaymentStreamLoading => paymentsController.isPaymentStreamLoading;
   int _siteManagerOverviewRequestGeneration = 0;
 
   // ---------------------------------------------------------------------------

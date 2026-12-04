@@ -52,7 +52,7 @@ extension DashboardControllerAuth on DashboardController {
     _currentManagedSite = null;
     _managedSitesList = [];
     capitalProjectsController.clear();
-    _selectedReceipt = null;
+    paymentsController.clear();
     _userSession = _createSession(UserRole.homeOwner, AuthProvider.local);
   }
 
