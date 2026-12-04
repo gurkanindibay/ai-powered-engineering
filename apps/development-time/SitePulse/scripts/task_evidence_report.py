@@ -191,7 +191,8 @@ def render_html(report: dict[str, Any]) -> str:
     full_commit = report.get("commit", "")
     commit = (f'<a href="https://github.com/gurkanindibay/ai-powered-engineering/commit/{full_commit}">'
               f'<code>{html.escape(full_commit[:12])}</code></a>' if full_commit else "unavailable")
-    job = html.escape(report.get("job_status", "unknown"))
+    job_status = report.get("job_status", "unknown")
+    job = html.escape("Not recorded for this run" if job_status == "unknown" else job_status)
     table = ("<div class=scroll><table><thead><tr><th>Task</th><th>DAG status</th><th>Run result</th>"
              "<th>Evidence freshness</th><th>Requirement</th><th>RTM declared status</th><th>Attempts</th></tr></thead><tbody>"
              + "".join(rows) + "</tbody></table></div>") if rows else ""
