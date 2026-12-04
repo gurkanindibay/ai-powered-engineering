@@ -830,3 +830,73 @@ async fn when_unit_has_no_owner_then_home_owners_endpoint_returns_empty_owner_fu
 
     t.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn add_unit_member_returns_404_when_unit_does_not_exist() {
+    let t = TestDb::create("unit_member_404").await;
+    let site = t.site_id("begonya-sitesi").await;
+    let app = build_router(t.state().await);
+    let token = manager_token(&app, site).await;
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/v1/units/999999999/members",
+        &token,
+        Some(serde_json::json!({
+            "person": {
+                "kind": "existing",
+                "person_id": 1
+            },
+            "relationship": "SPOUSE"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+    t.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn describe_db_error_preserves_postgres_detail_through_repository_error() {
+    let t = TestDb::create("repo_err_detail").await;
+    let fixed_ts = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+    let bad_account = sitepulse_backend::models::SiteBankAccount {
+        id: String::new(),
+        site_id: "999999999".to_string(),
+        bank_code: "0046".to_string(),
+        bank_name: "Akbank".to_string(),
+        iban: "TR330006100519786457841326".to_string(),
+        account_holder: "Test Site".to_string(),
+        statement_format: sitepulse_backend::models::BankStatementFormat::Mt940,
+        is_active: true,
+        configured_by: None,
+        created_at: fixed_ts,
+        updated_at: fixed_ts,
+    };
+
+    let err = sitepulse_backend::db::save_site_bank_account(&t.pool, &bad_account)
+        .await
+        .expect_err("nonexistent site_id must fail foreign key check");
+    let described = sitepulse_backend::db::describe_db_error(&err);
+    assert!(
+        !described.contains("db error")
+            && described.contains("site_bank_accounts_site_id_fkey")
+            && described.contains("Key is not present in table \"sites\"."),
+        "expected PostgreSQL FK message and detail, got: {described}"
+    );
+
+    let occupancy_err = sitepulse_backend::db::occupancy_repository::OccupancyError::from(err);
+    assert!(
+        matches!(
+            occupancy_err,
+            sitepulse_backend::db::occupancy_repository::OccupancyError::Storage(ref msg)
+                if msg == &described
+        ),
+        "expected OccupancyError::Storage to preserve described detail, got: {occupancy_err:?}"
+    );
+
+    t.drop_db().await;
+}
