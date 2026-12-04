@@ -1,6 +1,7 @@
 //! Bank statements, reconciliation queue, sender IBANs, bank accounts and the signed bank webhook.
 
 use super::*;
+use crate::services::reconciliation_store::ReconciliationStore;
 
 // 8. Bank Statement Ingestion & Automated Reconciliation Handlers (STORY-07-02)
 pub async fn parse_bank_statement(
@@ -204,29 +205,15 @@ pub async fn parse_bank_statement(
 pub async fn get_reconciliation_queue(
     State(state): State<AppState>,
     Query(params): Query<std::collections::HashMap<String, String>>,
-) -> Json<Vec<ReconciliationMatch>> {
+) -> Result<Json<Vec<ReconciliationMatch>>, crate::error::AppError> {
     let site_id = params
         .get("site_id")
         .or_else(|| params.get("siteId"))
         .map(String::as_str);
-    if let Some(p) = state.db_pool() {
-        if let Ok(db_queue) = crate::services::ReconciliationService::fetch_queue(p, site_id).await
-        {
-            return Json(db_queue);
-        }
-    }
-    let inner = state.inner.read().await;
-    if let Some(target_site) = site_id {
-        let filtered: Vec<ReconciliationMatch> = inner
-            .reconciliation_queue
-            .iter()
-            .filter(|m| crate::auth::same_id(&m.site_id, target_site))
-            .cloned()
-            .collect();
-        Json(filtered)
-    } else {
-        Json(inner.reconciliation_queue.clone())
-    }
+    let queue = crate::services::reconciliation_store::reconciliation_store(&state)
+        .get_queue(site_id)
+        .await?;
+    Ok(Json(queue))
 }
 
 pub async fn confirm_reconciliation(

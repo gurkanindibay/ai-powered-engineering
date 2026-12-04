@@ -35,3 +35,9 @@ Feature: Zero-approval bank statement parser
     Given the manager adds a payer-name alias for unit "A Blok D:14"
     When the same statement is uploaded again
     Then the row is matched to unit "A Blok D:14" automatically
+
+  @SC-07-02-06 @layer:api @linked @role_manager
+  Scenario: A backend instance reads a reconciliation row written by another instance
+    Given two backend instances share the PostgreSQL database
+    When instance A writes a reconciliation row
+    Then instance B reads the row without reloading its process state

@@ -148,3 +148,6 @@ mod support;
 
 #[path = "it/money_rules_proptest.rs"]
 mod money_rules_proptest;
+
+#[path = "it/reconciliation_store_consistency_tests.rs"]
+mod reconciliation_store_consistency_tests;
