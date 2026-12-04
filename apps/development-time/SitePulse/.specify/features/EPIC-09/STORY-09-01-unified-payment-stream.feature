@@ -47,3 +47,11 @@ Feature: Unified payment inflow stream and multi-channel ledger
     Given an October overview has started loading ancillary site data
     When a newer overview for another site completes
     Then the older request does not start reconciliation or other ancillary requests
+
+  # Verified by the Flutter network test that releases an older bank-account response after a newer site loads.
+  @SC-09-01-07 @layer:api @edge @role_manager @linked
+  Scenario: A late ancillary response cannot replace newer site data
+    Given a site overview has started loading its bank account
+    When a newer overview for another site finishes loading
+    And the older bank-account response arrives
+    Then the newer site's bank account remains displayed

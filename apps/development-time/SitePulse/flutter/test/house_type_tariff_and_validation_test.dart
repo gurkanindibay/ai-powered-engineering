@@ -415,7 +415,7 @@ class _DelayedHouseTypesController extends DashboardController {
   _DelayedHouseTypesController() : super(isTestMode: true);
 
   @override
-  Future<bool> refreshHouseTypes({String? siteId}) async {
+  Future<bool> refreshHouseTypes({String? siteId, int? requestGeneration}) async {
     refreshCalls++;
     await _loadCompleter.future;
     setHouseTypesForTesting([
@@ -431,5 +431,5 @@ class _FailedHouseTypesController extends DashboardController {
   _FailedHouseTypesController() : super(isTestMode: true);
 
   @override
-  Future<bool> refreshHouseTypes({String? siteId}) async => false;
+  Future<bool> refreshHouseTypes({String? siteId, int? requestGeneration}) async => false;
 }

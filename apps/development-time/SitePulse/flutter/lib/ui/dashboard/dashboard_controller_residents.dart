@@ -403,17 +403,18 @@ extension DashboardControllerResidents on DashboardController {
     if (changed) notify();
   }
 
-  Future<void> fetchHomeOwners({String? siteId}) async {
+  Future<void> fetchHomeOwners({String? siteId, int? requestGeneration}) async {
     if (!isTestMode && !canReadSiteDirectory) return;
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    _isLoadingHomeOwners = true;
-    _homeOwnersError = null;
-    notify();
+    if (requestGeneration == null) _isLoadingHomeOwners = true;
+    if (requestGeneration == null) _homeOwnersError = null;
+    if (requestGeneration == null) notify();
 
     if (!isTestMode) {
       try {
         final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/home-owners?site_id=$effectiveSiteId');
         final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
+        if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
         if (response.statusCode == 200) {
           final List<dynamic> list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
           final seenKeys = <String>{};
@@ -433,11 +434,13 @@ extension DashboardControllerResidents on DashboardController {
           notify();
           return;
         }
+        if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
         _homeOwnersError = Exception('Daire dizini yüklenemedi. Lütfen tekrar deneyin.');
         _isLoadingHomeOwners = false;
         notify();
         return;
       } catch (e) {
+        if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
         AppLogger.warn('Resident directory request failed', tag: 'Residents', error: e);
         _homeOwnersError = e;
         _isLoadingHomeOwners = false;
@@ -1320,13 +1323,14 @@ extension DashboardControllerResidents on DashboardController {
   }
 
   /// Loads the manager's queue of submitted registrations from the server.
-  Future<void> fetchPendingRegistrations({String? siteId}) async {
+  Future<void> fetchPendingRegistrations({String? siteId, int? requestGeneration}) async {
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
     try {
       final params = <String, String>{};
       if (siteId != null && siteId.isNotEmpty) params['site_id'] = siteId;
       final response = await ApiClient.get(ApiClient.uri('/api/v1/registration/pending', params))
           .timeout(const Duration(seconds: 4));
+      if (requestGeneration != null && requestGeneration != _siteManagerOverviewRequestGeneration) return;
       if (response.statusCode != 200) {
         debugPrint('fetchPendingRegistrations remote error: ${response.statusCode}');
         return;

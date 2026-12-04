@@ -870,6 +870,67 @@ void main() {
       expect(networkController.currentManagedSite?.id, '2');
       expect(staleAncillaryRequestCount, 0);
     });
+
+    // covers: SC-09-01-07
+    test('late ancillary response cannot overwrite the newer site bank account', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      final oldBankAccountStarted = Completer<void>();
+      final releaseOldBankAccount = Completer<void>();
+      var delayOldBankAccount = false;
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          final siteId = request.url.queryParameters['site_id'] ?? '1';
+          return _siteManagerOverviewResponse(siteId: siteId);
+        }
+        if (request.url.path == '/api/v1/registration/pending') {
+          return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.url.path.startsWith('/api/v1/site-admin/bank-account/')) {
+          final siteId = request.url.path.split('/').last;
+          if (siteId == '1' && delayOldBankAccount) {
+            delayOldBankAccount = false;
+            oldBankAccountStarted.complete();
+            await releaseOldBankAccount.future;
+          }
+          return http.Response(
+            jsonEncode({
+              'id': 'bank-$siteId',
+              'site_id': siteId,
+              'bank_code': 'TEST',
+              'bank_name': 'Bank $siteId',
+              'iban': 'TR000000000000000000000001',
+              'account_holder': 'Site $siteId',
+              'statement_format': 'CSV',
+              'updated_at': '2026-12-04T00:00:00Z',
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = await _loggedInNetworkSiteManager();
+      addTearDown(networkController.dispose);
+      await pumpEventQueue();
+      delayOldBankAccount = true;
+
+      final oldOverview = networkController.fetchSiteManagerOverview(siteId: '1');
+      await oldBankAccountStarted.future;
+      await networkController.fetchSiteManagerOverview(siteId: '2');
+      releaseOldBankAccount.complete();
+      await oldOverview;
+
+      expect(networkController.currentManagedSite?.id, '2');
+      expect(networkController.siteBankAccount?.siteId, '2');
+      expect(networkController.siteBankAccount?.bankName, 'Bank 2');
+    });
   });
 }
 
