@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import agent_names  # noqa: E402
+import claim_guards  # noqa: E402
 import issue_claim as ic  # noqa: E402
 
 TITLE = "Show the held advance"
@@ -89,7 +90,11 @@ def run_cli(fake, *argv, model="claude-sonnet-5-5", state=None):
         if not hasattr(fake, "state_path"):  # not id(fake): ids are reused after GC
             fake.state_path = Path(STATE_DIR.name) / f"{next(STATE_NUMBERS)}.json"
         state = fake.state_path
-    env = {"AGENT_NAMES_STATE": str(state), **({"AGENT_MODEL": model} if model else {})}
+    env = {
+        "AGENT_NAMES_STATE": str(state),
+        claim_guards.SKIP_GIT_ENV: "1",
+        **({"AGENT_MODEL": model} if model else {}),
+    }
     out = io.StringIO()
     with redirect_stdout(out), redirect_stderr(io.StringIO()):
         code = ic.main([*argv, "--json"], run=fake, env=env)
@@ -491,6 +496,182 @@ class HandoverTransferTests(unittest.TestCase):
         code, _ = run_cli(fake, "release", "7", "--harness", "codex", "--session", "c9")
         self.assertEqual(code, 0)
         self.assertEqual(fake.labels, [])
+
+
+class ClaimWorktreeGuardsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        import shutil
+        import subprocess
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(self.origin)], check=True)
+        self.repo = self.tmp / "repo"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.repo)], check=True, capture_output=True)
+        self._git(self.repo, "checkout", "-q", "-B", "master")
+        self._git(self.repo, "commit", "-q", "--allow-empty", "-m", "base")
+        self._git(self.repo, "push", "-q", "-u", "origin", "master")
+        self.wt = self.tmp / "wt-101"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/issue-101", str(self.wt), "origin/master")
+        self.state = self.tmp / "local" / "agent-names.json"
+
+    def _git(self, cwd: Path, *args: str) -> str:
+        import subprocess
+        return subprocess.run(
+            ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+
+    def _run_guarded(self, fake, *argv, worktree: Path | None = None):
+        env = {"AGENT_NAMES_STATE": str(self.state), "AGENT_MODEL": "claude-sonnet-5-5"}
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            code = ic.main([*argv, "--json"], run=fake, env=env, cwd=worktree or self.wt)
+        return code, json.loads(out.getvalue())
+
+    def test_claim_records_worktree_binding_lease_and_blocks_multi_issue_session(self):
+        fake = FakeGh()
+        code, _ = self._run_guarded(fake, "claim", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(code, 0)
+        meta = claim_guards.read_claim(self.state, 101)
+        self.assertEqual(meta["worktree"], str(self.wt))
+        self.assertEqual(meta["branch"], "feat/issue-101")
+        self.assertTrue((self.state.parent / "sessions" / "claude-s1.json").is_file())
+
+        wt2 = self.tmp / "wt-102"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/issue-102", str(wt2), "origin/master")
+        code2, out2 = self._run_guarded(FakeGh(), "claim", "102", "--harness", "claude", "--session", "s1", worktree=wt2)
+        self.assertEqual(code2, 1)
+        self.assertIn("one task per session", out2["message"].lower())
+
+        code3, _ = self._run_guarded(
+            FakeGh(), "claim", "102", "--harness", "claude", "--session", "s1", "--allow-multi", worktree=wt2
+        )
+        self.assertEqual(code3, 0)
+
+    def test_claim_refuses_dirty_worktree_and_worktree_bound_to_other_issue(self):
+        self._run_guarded(FakeGh(), "claim", "101", "--harness", "claude", "--session", "s1")
+        code, out = self._run_guarded(FakeGh(), "claim", "105", "--harness", "codex", "--session", "c2")
+        self.assertEqual(code, 1)
+        self.assertIn("#101", out["message"])
+
+        wt_dirty = self.tmp / "wt-dirty"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/other", str(wt_dirty), "origin/master")
+        (wt_dirty / "wip.txt").write_text("partial", encoding="utf-8")
+        code2, out2 = self._run_guarded(FakeGh(), "claim", "106", "--harness", "codex", "--session", "c3", worktree=wt_dirty)
+        self.assertEqual(code2, 1)
+        self.assertIn("uncommitted", out2["message"])
+
+    def test_claim_from_main_checkout_succeeds_even_when_dirty_and_allows_concurrent_claims(self):
+        (self.repo / "local-scratch.txt").write_text("unrelated", encoding="utf-8")
+        c1, _ = self._run_guarded(FakeGh(), "claim", "103", "--harness", "claude", "--session", "s-main-1", worktree=self.repo)
+        c2, _ = self._run_guarded(FakeGh(), "claim", "104", "--harness", "codex", "--session", "s-main-2", worktree=self.repo)
+        self.assertEqual((c1, c2), (0, 0))
+        self.assertIsNone(claim_guards.read_claim(self.state, 103)["worktree"])
+        self.assertIsNone(claim_guards.read_claim(self.state, 104)["worktree"])
+
+        # Subsequent sync from main checkout never overwrites a linked worktree binding.
+        wt_link = self.tmp / "wt-103"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/issue-103", str(wt_link), "origin/master")
+        fake_repo = FakeRepo(i103=FakeGh(["in progress", "claim:claude/s-main-1"]), p90=FakeGh())
+        self.assertEqual(self._run_guarded(fake_repo, "claim", "103", "--harness", "claude", "--session", "s-main-1", worktree=wt_link)[0], 0)
+        self.assertEqual(claim_guards.read_claim(self.state, 103)["worktree"], str(wt_link))
+        self.assertEqual(self._run_guarded(fake_repo, "sync", "103", "--pr", "90", worktree=self.repo)[0], 0)
+        self.assertEqual(claim_guards.read_claim(self.state, 103)["worktree"], str(wt_link))
+
+    def test_release_after_squash_merge_with_pruned_upstream_succeeds(self):
+        class MergedFake(FakeGh):
+            def __call__(self, args):
+                if args[:2] == ["pr", "list"]:
+                    return json.dumps([{"number": 91, "state": "MERGED"}])
+                return super().__call__(args)
+
+        fake = MergedFake()
+        self.assertEqual(self._run_guarded(fake, "claim", "101", "--harness", "claude", "--session", "s1")[0], 0)
+        (self.wt / "feature.txt").write_text("done", encoding="utf-8")
+        self._git(self.wt, "add", "feature.txt")
+        self._git(self.wt, "commit", "-q", "-m", "feat 101")
+        self._git(self.wt, "push", "-q", "-u", "origin", "feat/issue-101")
+
+        # Simulate GitHub squash merge on origin/master + branch deletion + fetch --prune.
+        self._git(self.repo, "checkout", "-q", "master")
+        self._git(self.repo, "commit", "-q", "--allow-empty", "-m", "Squash merge (#91)")
+        self._git(self.repo, "push", "-q", "origin", "master")
+        self._git(self.repo, "push", "-q", "origin", "--delete", "feat/issue-101")
+        self._git(self.repo, "fetch", "-q", "--prune", "origin")
+
+        c_rel, out_rel = self._run_guarded(fake, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c_rel, 0, out_rel)
+        self.assertIsNone(claim_guards.read_claim(self.state, 101))
+
+    def test_branch_mentions_issue_ignores_unrelated_trailing_digits(self):
+        self.assertTrue(claim_guards._branch_mentions_issue("feat/issue-7", 7))
+        self.assertTrue(claim_guards._branch_mentions_issue("refactor/issue-7-data", 7))
+        self.assertTrue(claim_guards._branch_mentions_issue("fix/7-slug", 7))
+        self.assertFalse(claim_guards._branch_mentions_issue("feat/epic-08-step-7", 7))
+
+    def test_release_blocks_dirty_unpushed_and_unprd_branches_and_allows_discard_or_pr(self):
+        fake_gh_calls: list[list[str]] = []
+
+        class PrAwareFake(FakeGh):
+            def __init__(self, labels=(), has_pr=False):
+                super().__init__(labels)
+                self.has_pr = has_pr
+
+            def __call__(self, args):
+                fake_gh_calls.append(list(args))
+                if args[:2] == ["pr", "list"]:
+                    return json.dumps([{"number": 99, "state": "OPEN"}] if self.has_pr else [])
+                return super().__call__(args)
+
+        fake = PrAwareFake(has_pr=False)
+        self.assertEqual(self._run_guarded(fake, "claim", "101", "--harness", "claude", "--session", "s1")[0], 0)
+
+        # 1) Dirty file blocks release
+        (self.wt / "half.txt").write_text("wip", encoding="utf-8")
+        c1, o1 = self._run_guarded(fake, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c1, 1)
+        self.assertIn("uncommitted/untracked", o1["message"])
+        self.assertIn("claim:claude/s1", fake.labels)
+
+        # 2) Committed but unpushed blocks release
+        self._git(self.wt, "add", "half.txt")
+        self._git(self.wt, "commit", "-q", "-m", "wip commit")
+        c2, o2 = self._run_guarded(fake, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c2, 1)
+        self.assertIn("unpushed", o2["message"])
+
+        # 3) Pushed with no PR blocks release
+        self._git(self.wt, "push", "-q", "-u", "origin", "feat/issue-101")
+        c3, o3 = self._run_guarded(fake, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c3, 1)
+        self.assertIn("no GitHub PR", o3["message"])
+
+        # 4) Doctor flags nothing orphaned while claimed, OR flags orphaned dirty worktree after discard
+        wt_orphan = self.tmp / "wt-orphan"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/orphan", str(wt_orphan), "origin/master")
+        (wt_orphan / "stray.txt").write_text("orphan", encoding="utf-8")
+        cdoc, doc = self._run_guarded(fake, "doctor")
+        self.assertEqual(cdoc, 1)
+        self.assertEqual(len(doc["orphaned_dirty_worktrees"]), 1)
+
+        # 5) Once PR exists and branch is clean/pushed, release succeeds and clears local claim + lease
+        fake.has_pr = True
+        c4, _ = self._run_guarded(fake, "release", "101", "--harness", "claude", "--session", "s1")
+        self.assertEqual(c4, 0)
+        self.assertIsNone(claim_guards.read_claim(self.state, 101))
+        self.assertFalse((self.state.parent / "sessions" / "claude-s1.json").exists())
+
+        # 6) --discard-wip permits releasing an intentionally abandoned dirty worktree
+        fake2 = PrAwareFake(has_pr=False)
+        self.assertEqual(
+            self._run_guarded(fake2, "claim", "202", "--harness", "claude", "--session", "s2", "--allow-dirty", worktree=wt_orphan)[0],
+            0,
+        )
+        c5, _ = self._run_guarded(
+            fake2, "release", "202", "--harness", "claude", "--session", "s2", "--discard-wip", worktree=wt_orphan
+        )
+        self.assertEqual(c5, 0)
 
 
 if __name__ == "__main__":

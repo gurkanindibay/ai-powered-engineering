@@ -65,6 +65,7 @@ from pathlib import Path
 from typing import Callable
 
 import agent_names
+import claim_guards
 
 IN_PROGRESS = "in progress"
 CLAIM_PREFIX = "claim:"
@@ -259,10 +260,11 @@ def names_used_by_others(run: Runner, repo: str, own: str) -> set[str]:
 
 
 def assign_name(run: Runner, repo: str, number: int, harness: str, session: str, model: str,
-                state: Path) -> str:
+                state: Path, *, worktree: str | None = None, branch: str | None = None) -> str:
     """Reserve the agent's name, label the issue with it, return the session title."""
     entry = agent_names.reserve(state, harness, session, model, issue=number,
-                                taken_elsewhere=names_used_by_others(run, repo, claim_label(harness, session)))
+                                taken_elsewhere=names_used_by_others(run, repo, claim_label(harness, session)),
+                                worktree=worktree, branch=branch)
     wanted = agent_names.label_for(entry["name"])
     labels = read_labels(run, repo, number)
     for label in labels:
@@ -395,12 +397,17 @@ def release(run: Runner, repo: str, number: int, harness: str, session: str, for
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("action", choices=["claim", "status", "release", "sync", "transfer", "accept"])
-    parser.add_argument("number", type=int, help="issue or PR number")
+    parser.add_argument("action", choices=["claim", "status", "release", "sync", "transfer", "accept", "doctor"])
+    parser.add_argument("number", nargs="?", type=int, help="issue or PR number (omitted for doctor)")
     parser.add_argument("--harness", help=f"harness name, e.g. {', '.join(KNOWN_HARNESSES)}")
     parser.add_argument("--session", help="harness session id (default: env or generated)")
     parser.add_argument("--model", help="model id, e.g. claude-sonnet-5-5; picks the agent name (claim; default: $AGENT_MODEL)")
     parser.add_argument("--pr", type=int, help="PR delivering the issue: labeled like the issue (claim/sync) or cleared (release)")
+    parser.add_argument("--worktree", help="worktree path for claim/release/doctor git checks (default: cwd)")
+    parser.add_argument("--discard-wip", action="store_true", help="release even if the worktree has dirty/unpushed/non-PR WIP")
+    parser.add_argument("--handoff", action="store_true", help="release after handover capture without failing dirty/unpushed checks")
+    parser.add_argument("--allow-multi", action="store_true", help="allow claiming another active issue in the same session")
+    parser.add_argument("--allow-dirty", action="store_true", help="allow claiming when target worktree has uncommitted changes")
     parser.add_argument("--to-harness", help="transfer: harness of the incoming owner")
     parser.add_argument("--to-session", help="transfer: session id of the incoming owner")
     parser.add_argument("--to-model", help="transfer: model id of the incoming owner (picks its agent name)")
@@ -410,10 +417,43 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | None = None) -> int:
+def _format_doctor_text(report: dict) -> str:
+    if report["ok"]:
+        return "doctor: clean (no orphaned dirty worktrees, un-PR'd branches, or stale claims)"
+    lines = []
+    for item in report["orphaned_dirty_worktrees"]:
+        lines.append(
+            f"ORPHANED WIP: {item['worktree']} (branch={item['branch']}, "
+            f"dirty={item['dirty_count']}, unpushed={item['unpushed_commits']})"
+        )
+    for item in report["branches_without_pr"]:
+        lines.append(
+            f"UN-PR'D BRANCH: {item['worktree']} (branch={item['branch']}, "
+            f"ahead={item['ahead_commits']}, issue={item['claimed_issue']})"
+        )
+    for item in report["stale_claims"]:
+        lines.append(
+            f"STALE CLAIM: #{item['issue']} (worktree={item['worktree']}, "
+            f"missing_wt={item['worktree_missing']}, missing_res={item['missing_reservation']})"
+        )
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | None = None,
+         cwd: str | Path | None = None) -> int:
     args = build_parser().parse_args(argv)
     env = dict(os.environ) if env is None else env
+    target_cwd = Path(args.worktree or cwd or env.get("AGENT_WORKTREE") or os.getcwd())
+    skip_git = env.get(claim_guards.SKIP_GIT_ENV, "").lower() in {"1", "true", "yes"}
     try:
+        if args.action == "doctor":
+            state = agent_names.default_state_path(env)
+            reservations = [e for e in agent_names.read_state(state) if agent_names.alive(e, agent_names.now_utc())]
+            report = claim_guards.run_doctor(state, target_cwd, run, reservations)
+            print(json.dumps(report, ensure_ascii=False) if args.json else _format_doctor_text(report))
+            return 0 if report["ok"] else 1
+        if args.number is None:
+            raise ClaimError(f"issue/PR number is required for {args.action}")
         repo = args.repo or repo_slug(run)
         if args.action == "status":
             owner = parse_owner(read_labels(run, repo, args.number))
@@ -425,13 +465,34 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
             if args.pr is None:
                 raise ClaimError("--pr is required for sync")
             ok, message = sync_pr(run, repo, args.number, args.pr, args.force)
+            if ok:
+                state = agent_names.default_state_path(env)
+                linked = claim_guards.is_linked_task_worktree(target_cwd)
+                meta = claim_guards.read_claim(state, args.number) or {}
+                harness_id = str(meta.get("harness") or "")
+                session_id = str(meta.get("session") or "")
+                if harness_id and session_id:
+                    updated = claim_guards.record_claim(
+                        state, args.number, harness_id, session_id,
+                        worktree=linked[0] if linked else meta.get("worktree"),
+                        branch=linked[1] if linked else meta.get("branch"),
+                        pr=args.pr,
+                    )
+                    if updated.get("model"):
+                        claim_guards.sync_lease(
+                            claim_guards.sessions_dir_for(state, env),
+                            harness_id, session_id,
+                            model=str(updated["model"]), agent_name=None,
+                            issue=args.number, worktree=updated.get("worktree"),
+                            branch=updated.get("branch"), pr=args.pr,
+                        )
             print(json.dumps({"ok": ok, "message": message}) if args.json else message)
             return 0 if ok else 1
         if not args.harness:
             raise ClaimError("--harness is required for claim/release")
         harness = slug(args.harness)
         session = resolve_session(harness, args.session, env)
-        extra: dict[str, str] = {}
+        extra: dict[str, object] = {}
         if args.action == "accept":
             ok, message = accept(run, repo, args.number, harness, session, args.pr)
         elif args.action == "transfer":
@@ -449,21 +510,48 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
                                           args.force, args.pr)
             if ok:
                 agent_names.release(state, harness, session, issue=args.number)
-                title = assign_name(run, repo, args.number, to_harness, to_session, model, state)
+                linked = claim_guards.is_linked_task_worktree(target_cwd)
+                wt_root = linked[0] if linked else None
+                branch = linked[1] if linked else None
+                title = assign_name(run, repo, args.number, to_harness, to_session, model, state,
+                                    worktree=wt_root, branch=branch)
+                agent_name = title[1:title.index("]")]
+                claim_guards.record_claim(
+                    state, args.number, to_harness, to_session, model=model,
+                    worktree=wt_root, branch=branch, pr=args.pr,
+                )
+                claim_guards.sync_lease(
+                    claim_guards.sessions_dir_for(state, env),
+                    to_harness, to_session, model=model, agent_name=agent_name,
+                    issue=args.number, worktree=wt_root, branch=branch, pr=args.pr,
+                )
                 if args.pr is not None:
                     sync_pr(run, repo, args.number, args.pr, True)
-                extra = {"agent": title[1:title.index("]")], "session_title": title,
+                extra = {"agent": agent_name, "session_title": title,
                          "handover_count": count, "to_harness": to_harness, "to_session": to_session}
                 message = f"{message}; incoming agent {extra['agent']}"
             else:
                 extra = {"handover_count": count}
         elif args.action == "release":
-            owners = claims_in(read_labels(run, repo, args.number)) or [(harness, session)]
-            ok, message = release(run, repo, args.number, harness, session, args.force, args.pr)
+            state = agent_names.default_state_path(env)
+            ok, message = (True, "")
+            if not skip_git:
+                ok, message = claim_guards.check_release_preconditions(
+                    state, args.number, target_cwd, run,
+                    explicit_worktree=args.worktree,
+                    discard_wip=args.discard_wip,
+                    handoff=args.handoff,
+                )
             if ok:
-                state = agent_names.default_state_path(env)
-                for owner_harness, owner_session in owners:
-                    agent_names.release(state, owner_harness, owner_session, issue=args.number)
+                owners = claims_in(read_labels(run, repo, args.number)) or [(harness, session)]
+                ok, message = release(run, repo, args.number, harness, session, args.force, args.pr)
+                if ok:
+                    claim_guards.remove_claim(state, args.number)
+                    sessions_dir = claim_guards.sessions_dir_for(state, env)
+                    for owner_harness, owner_session in owners:
+                        agent_names.release(state, owner_harness, owner_session, issue=args.number)
+                        remaining = agent_names.active_issues_for_session(state, owner_harness, owner_session)
+                        claim_guards.clear_lease(sessions_dir, owner_harness, owner_session, remaining)
         else:
             model = args.model or env.get("AGENT_MODEL")
             if not model:
@@ -472,18 +560,44 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
             # Fail before touching GitHub on a broken state file or an unlisted model.
             agent_names.read_state(state)
             agent_names.require_family(agent_names.load_roster(), model)
-            previous = claims_in(read_labels(run, repo, args.number)) if args.force else []
-            ok, message = claim(run, repo, args.number, harness, session, args.force)
+            active_issues = agent_names.active_issues_for_session(state, harness, session)
+            ok, message = (True, "")
+            if not skip_git:
+                ok, message = claim_guards.check_claim_preconditions(
+                    state, args.number, harness, session, target_cwd,
+                    active_session_issues=active_issues,
+                    explicit_worktree=args.worktree,
+                    allow_multi=args.allow_multi,
+                    allow_dirty=args.allow_dirty,
+                    force=args.force,
+                )
             if ok:
-                for owner_harness, owner_session in previous:
-                    if (owner_harness, owner_session) != (harness, session):
-                        agent_names.release(state, owner_harness, owner_session, issue=args.number)
-                title = assign_name(run, repo, args.number, harness, session, model, state)
-                extra = {"agent": title[1:title.index("]")], "session_title": title}
-                message = f"{message} as {extra['agent']}"
-            if ok and args.pr is not None:
-                ok, pr_message = sync_pr(run, repo, args.number, args.pr, args.force)
-                message = f"{message}; {pr_message}"
+                previous = claims_in(read_labels(run, repo, args.number)) if args.force else []
+                ok, message = claim(run, repo, args.number, harness, session, args.force)
+                if ok:
+                    for owner_harness, owner_session in previous:
+                        if (owner_harness, owner_session) != (harness, session):
+                            agent_names.release(state, owner_harness, owner_session, issue=args.number)
+                    linked = claim_guards.is_linked_task_worktree(target_cwd)
+                    wt_root = linked[0] if linked else None
+                    branch = linked[1] if linked else None
+                    title = assign_name(run, repo, args.number, harness, session, model, state,
+                                        worktree=wt_root, branch=branch)
+                    agent_name = title[1:title.index("]")]
+                    claim_guards.record_claim(
+                        state, args.number, harness, session, model=model,
+                        worktree=wt_root, branch=branch, pr=args.pr,
+                    )
+                    claim_guards.sync_lease(
+                        claim_guards.sessions_dir_for(state, env),
+                        harness, session, model=model, agent_name=agent_name,
+                        issue=args.number, worktree=wt_root, branch=branch, pr=args.pr,
+                    )
+                    extra = {"agent": agent_name, "session_title": title}
+                    message = f"{message} as {extra['agent']}"
+                if ok and args.pr is not None:
+                    ok, pr_message = sync_pr(run, repo, args.number, args.pr, args.force)
+                    message = f"{message}; {pr_message}"
         payload = {"ok": ok, "message": message, "harness": harness, "session": session, **extra}
         text = f"{message} (session id: {session})"
         if "session_title" in extra:

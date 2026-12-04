@@ -152,5 +152,71 @@ class CheckpointGateTests(unittest.TestCase):
         self.assertTrue(denied(denied_call))
 
 
+class LifecycleGuardTests(unittest.TestCase):
+    """Tests for release protection, PreCompact/Stop hooks, and settings wiring."""
+
+    def setUp(self):
+        import shutil
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.origin = self.tmp / "origin.git"
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(self.origin)], check=True)
+        self.repo = self.tmp / "repo"
+        subprocess.run(["git", "clone", "-q", str(self.origin), str(self.repo)], check=True, capture_output=True)
+        self._git(self.repo, "checkout", "-q", "-B", "master")
+        self._git(self.repo, "commit", "-q", "--allow-empty", "-m", "base")
+        self._git(self.repo, "push", "-q", "-u", "origin", "master")
+        self.wt = self.tmp / "wt-feature"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/task-999", str(self.wt), "origin/master")
+
+    def _git(self, cwd: Path, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+
+    def test_release_command_is_denied_in_dirty_worktree_unless_discard_or_handoff(self):
+        (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
+        self.assertTrue(denied(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1"}, str(self.wt))))
+        self.assertEqual(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1 --discard-wip"}, str(self.wt)), {})
+        self.assertEqual(pre("Bash", {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1 --handoff"}, str(self.wt)), {})
+
+    def test_release_from_dirty_main_checkout_does_not_block_unrelated_clean_issue(self):
+        (self.repo / "main-wip.txt").write_text("unrelated", encoding="utf-8")
+        res = pre(
+            "Bash",
+            {"command": "python3 scripts/issue_claim.py release 999 --harness claude --session s1"},
+            str(self.repo),
+        )
+        self.assertEqual(res, {})
+
+    def test_precompact_and_stop_hooks_are_advisory_and_preserve_wip(self):
+        (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
+        state_path = self.tmp / "state" / "agent-names.json"
+        claim_guards_mod = token_guard.claim_guards
+        claim_guards_mod.record_claim(state_path, 999, "claude", "ses-mine", worktree=str(self.wt), branch="feat/task-999")
+        claim_guards_mod.record_claim(state_path, 888, "codex", "ses-other", worktree=str(self.repo), branch="master")
+        with mock.patch.dict(os.environ, {"AGENT_NAMES_STATE": str(state_path)}, clear=False):
+            pc = token_guard.evaluate({"hook_event_name": "PreCompact", "cwd": str(self.wt), "session_id": "ses-mine"})
+        self.assertIn("Saved compact-state.json", pc["systemMessage"])
+        compact = json.loads((self.tmp / "state" / "claims" / "compact-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(compact["active_issues"], [999])
+
+        stop_msg = token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": False})
+        self.assertNotIn("decision", stop_msg)
+        self.assertNotIn("push", stop_msg["systemMessage"].lower())
+        self.assertIn("feat/task-999", stop_msg["systemMessage"])
+
+        self.assertEqual(token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": True}), {})
+
+    def test_claude_settings_wires_edit_tools_precompact_and_stop(self):
+        settings = json.loads((Path(__file__).resolve().parents[2] / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        pre_matcher = settings["hooks"]["PreToolUse"][0]["matcher"]
+        for tool in ("Edit", "Write", "MultiEdit"):
+            self.assertIn(tool, pre_matcher)
+        self.assertIn("PreCompact", settings["hooks"])
+        self.assertIn("Stop", settings["hooks"])
+
+
 if __name__ == "__main__":
     unittest.main()

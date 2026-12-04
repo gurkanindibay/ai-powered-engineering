@@ -43,10 +43,12 @@ The user tells agents apart by name, not by session id. Each model family has it
    python3 scripts/issue_claim.py sync <issue> --pr <pr>
    ```
 
-4. When the PR is merged or you set the work aside, release both:
+4. When the PR is merged or you set the work aside, verify the worktree is clean and either merged/closed or captured into a Draft PR + `handover.py capture`, then release both:
 
    ```bash
    python3 scripts/issue_claim.py release <issue> --harness antigravity --session <id> --pr <pr>
    ```
 
-An exit code of 1 means someone else owns it: pick another issue. Never use `--force` unless the user says so.
+   `release` **refuses** (exit code 1) if the issue's worktree still has uncommitted/untracked files, unpushed commits, or commits ahead of `master` without a PR—never bypass this unless `--handoff` (after `handover.py capture`) or `--discard-wip` (when the user explicitly asks to discard WIP) applies. Always check `git status --porcelain` and `python3 scripts/issue_claim.py doctor` before answering a prompt about unclaiming or releasing work.
+
+5. `claim` likewise refuses dirty worktrees, worktrees already bound to another issue, or claiming a second active issue in the same `(harness, session)` (`one task per session`, `AGENTS.md` Rule 9). An exit code of 1 means someone else owns it or a safety check refused: resolve or pick another issue. Never use `--force` unless the user says so.
