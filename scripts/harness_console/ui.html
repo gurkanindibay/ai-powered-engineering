@@ -523,9 +523,10 @@
         ((r.dispatch || {}).detail ? ' · ' + esc(r.dispatch.detail) : '') + '</td></tr>').join('');
       const history = (review.history || []).map(r => {
         const pr = Number(r.pr);
-        const status = r.stuck ? 'STUCK — automatic recovery active' :
+        const status = r.needs_attention ? 'STUCK — needs attention' :
+          (r.stuck ? 'STUCK — automatic recovery active' :
           (r.status === 'dispatched' && r.worker_state !== 'running' ? 'Dispatched' :
-            (r.worker_state === 'running' ? 'Running' : (r.status || 'waiting')));
+            (r.worker_state === 'running' ? 'Running' : (r.status || 'waiting'))));
         const posted = r.posted_review || {};
         const threadLink = safeWebLink(r.thread_url);
         const reviewLink = safeWebLink(posted.html_url);

@@ -71,6 +71,7 @@ REVIEW_VERIFY_ATTEMPTS = 16
 REVIEW_VERIFY_INTERVAL_SECONDS = 1.0
 REVIEW_VERIFY_RETRY_DELAYS_SECONDS = (15, 30, 60, 120, 300)
 REVIEW_STUCK_AFTER_SECONDS = 300
+MAX_REVIEW_REDISPATCHES_PER_ROUND = 1
 
 
 def _parse_timestamp(value: Any) -> datetime | None:
@@ -416,6 +417,14 @@ def _dispatch_review_round_claimed(
 
     state_path = default_state_path(local_root)
     previous = load_dispatch_state(state_path).get(key)
+    redispatch_count = int(previous.get("redispatch_count") or 0) if isinstance(previous, dict) else 0
+    if isinstance(previous, dict) and previous.get("failure_stage") == "review_redispatch_limit":
+        return {
+            "pr": num, "head": head, "ci": ci, "status": "failed",
+            "failure_stage": "review_redispatch_limit", "stuck": True,
+            "needs_attention": True, "redispatch_count": redispatch_count,
+            "detail": previous.get("detail"),
+        }
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
         now = datetime.now(timezone.utc)
         if not _verification_is_due(previous, now):
@@ -453,13 +462,37 @@ def _dispatch_review_round_claimed(
             and previous.get("worker_state") == "exited"
             and previous.get("review_outcome") in {"unknown", "not_posted"}
         ):
+            if redispatch_count >= MAX_REVIEW_REDISPATCHES_PER_ROUND:
+                previous.update({
+                    "status": "failed",
+                    "failure_stage": "review_redispatch_limit",
+                    "review_outcome": "not_posted",
+                    "last_verified_at": now.isoformat(),
+                    "stuck": True,
+                    "needs_attention": True,
+                    "detail": (
+                        "No review was posted after "
+                        f"{redispatch_count} automatic redispatch(es); operator attention is required"
+                    ),
+                    "next_verification_at": None,
+                    "reconciliation": {"outcome": "no_review", "source": "coordinator_watchdog", "reconciled_at": now.isoformat()},
+                })
+                record_dispatch_state(state_path, key, previous)
+                return {
+                    "pr": num, "head": head, "ci": ci, "status": "failed",
+                    "failure_stage": "review_redispatch_limit", "stuck": True,
+                    "needs_attention": True, "redispatch_count": redispatch_count,
+                    "detail": previous["detail"],
+                }
+            redispatch_count += 1
             # A clean GitHub lookup plus an exited worker proves the prior attempt
-            # is over and posted no review. Clear the dedupe guard so this ready
-            # round can be retried; API errors and live/unknown workers stay held.
+            # is over and posted no review. Allow one bounded redispatch; API errors
+            # and live/unknown workers stay held.
             previous.update({
                 "status": "reconciled_no_review",
                 "review_outcome": "not_posted",
                 "last_verified_at": now.isoformat(),
+                "redispatch_count": redispatch_count,
                 "stuck": bool(previous.get("stuck")),
                 "reconciliation": {"outcome": "no_review", "source": "coordinator_watchdog", "reconciled_at": now.isoformat()},
             })
@@ -591,6 +624,7 @@ def _dispatch_review_round_claimed(
                 "dispatch_state": "accepted",
                 "worker_state": "unknown",
                 "review_outcome": "pending",
+                "redispatch_count": redispatch_count,
                 "transport": "t3_payload",
                 "provider": target.get("provider"),
                 "canonical_provider": canon,
@@ -626,6 +660,7 @@ def _dispatch_review_round_claimed(
                 "model": model, "detail": "Reviewer transport timed out; the subprocess was terminated and the coordinator will verify GitHub before retrying",
                 "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
                 "worker_state": "exited", "review_outcome": "unknown",
+                "redispatch_count": redispatch_count,
             }
             _schedule_review_verification(record, datetime.now(timezone.utc))
             record_dispatch_state(state_path, key, record)
@@ -652,6 +687,7 @@ def _dispatch_review_round_claimed(
                         "detail": "The reviewer process exited successfully, but its posted review is not yet visible; reconcile before retrying",
                         "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
                         "worker_state": "exited", "review_outcome": "unknown",
+                        "redispatch_count": redispatch_count,
                     }
                     _schedule_review_verification(record, datetime.now(timezone.utc))
                     record_dispatch_state(state_path, key, record)
@@ -664,6 +700,7 @@ def _dispatch_review_round_claimed(
                     "detail": f"Could not verify the posted review: {exc}"[:240],
                     "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
                     "worker_state": "exited", "review_outcome": "unknown",
+                    "redispatch_count": redispatch_count,
                 }
                 _schedule_review_verification(record, datetime.now(timezone.utc))
                 record_dispatch_state(state_path, key, record)
@@ -678,6 +715,7 @@ def _dispatch_review_round_claimed(
                 "dispatch_state": "accepted",
                 "worker_state": "exited",
                 "review_outcome": "posted" if review_verifier is not None else "unknown",
+                "redispatch_count": redispatch_count,
                 "posted_review": posted_review if review_verifier is not None else {"outcome": "unknown"},
                 "transport": "cli",
                 "provider": canon,
@@ -706,6 +744,7 @@ def _dispatch_review_round_claimed(
         "ci": ci,
         "status": "failed",
         "failure_stage": "review_dispatch",
+        "redispatch_count": redispatch_count,
         "attempts": attempts,
         "detail": "; ".join(item["model"] + ": " + item["detail"] for item in attempts)[:240],
         "last_verified_at": datetime.now(timezone.utc).isoformat(),

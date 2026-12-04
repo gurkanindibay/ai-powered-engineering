@@ -24,6 +24,7 @@ _DISPATCH_FIELDS = (
     "exhausted_providers", "detail", "failure_stage", "dispatch_state", "worker_state",
     "review_outcome", "posted_review", "last_verified_at", "payload_path", "reconciliation",
     "dispatched_at", "stuck", "stuck_since", "verification_attempts",
+    "redispatch_count", "needs_attention",
     "verification_pending_since", "last_verification_attempt_at", "next_verification_at",
 )
 
