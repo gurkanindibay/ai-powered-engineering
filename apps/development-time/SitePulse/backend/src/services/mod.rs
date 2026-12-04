@@ -26,6 +26,7 @@ pub mod resident_statement;
 pub mod saas_tenant_service;
 pub mod site_admin_service;
 pub mod site_bank_account_service;
+pub mod unit_store;
 
 // SPEC-009 (payments phase 3).
 pub mod accounting_service;

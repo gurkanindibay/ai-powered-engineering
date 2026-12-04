@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::unit_store::UnitStore;
 
 impl SiteAdminService {
     pub async fn add_unit_member(
@@ -664,77 +665,8 @@ impl SiteAdminService {
         site_id: &str,
         block_id: Option<&str>,
     ) -> Result<Vec<crate::models::UnitDto>, crate::error::AppError> {
-        let storage = crate::db::Storage::from_pool(self.state.db_pool());
-        if let crate::db::Storage::Postgres(ref pool) = storage {
-            match crate::db::get_units_for_site_from_db(pool, site_id, block_id).await {
-                Ok(db_units) => return Ok(db_units),
-                Err(e) => {
-                    tracing::error!(
-                        site_id = %site_id,
-                        error = %e,
-                        "Failed to load units from database"
-                    );
-                    return Err(crate::error::AppError::Internal(e.to_string()));
-                }
-            }
-        }
-
-        let site_numeric = match crate::db::require_id("entity", site_id) {
-            Ok(id) => id,
-            Err(_) => return Ok(Vec::new()),
-        };
-
-        // In-memory fallback
-        let inner = self.state.inner.read().await;
-        let mut list = Vec::new();
-        for u in &inner.units {
-            if u.site_id == site_id || crate::db::parse_id_to_i64(&u.site_id) == Some(site_numeric)
-            {
-                let blk_name = inner
-                    .blocks
-                    .iter()
-                    .find(|b| b.id == u.block_id)
-                    .map(|b| b.block_name.clone())
-                    .unwrap_or_else(|| "A".to_string());
-                let clean_block = blk_name
-                    .trim()
-                    .trim_end_matches(" Blok")
-                    .trim_end_matches(" blok")
-                    .trim_end_matches(" BLOK")
-                    .trim();
-                let label = format!("{}-{:02}", clean_block, u.unit_number);
-
-                let occ_status = if u.tenant_user_id.is_some() {
-                    "TENANT_OCCUPIED"
-                } else if u.owner_user_id.is_some() {
-                    "OWNER_OCCUPIED"
-                } else {
-                    "VACANT"
-                };
-
-                list.push(crate::models::UnitDto {
-                    id: u.id.clone(),
-                    site_id: site_id.to_string(),
-                    block_id: u.block_id.clone(),
-                    block_name: blk_name,
-                    unit_number: u.unit_number,
-                    floor: u.floor,
-                    label,
-                    owner_person_id: u.owner_user_id.clone(),
-                    tenant_person_id: u.tenant_user_id.clone(),
-                    virtual_iban: u.virtual_iban.clone(),
-                    occupancy_status: occ_status.to_string(),
-                });
-            }
-        }
-        list.sort_by(|a, b| {
-            a.block_name
-                .cmp(&b.block_name)
-                .then_with(|| a.unit_number.cmp(&b.unit_number))
-        });
-        if let Some(b_id) = block_id {
-            list.retain(|u| u.block_id == b_id);
-        }
-        Ok(list)
+        crate::services::unit_store::unit_store(&self.state)
+            .get_units_for_site(site_id, block_id)
+            .await
     }
 }

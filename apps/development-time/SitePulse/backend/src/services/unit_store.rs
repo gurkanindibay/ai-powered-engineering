@@ -1,0 +1,145 @@
+//! Typed unit persistence port with separate PostgreSQL and memory adapters.
+
+use deadpool_postgres::Pool;
+use std::future::Future;
+
+use crate::error::AppError;
+use crate::models::UnitDto;
+use crate::state::AppState;
+
+pub trait UnitStore {
+    fn get_units_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+        block_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<UnitDto>, AppError>> + Send + 'a;
+}
+
+pub enum UnitStoreBackend {
+    Postgres(PostgresUnitStore),
+    Memory(Box<MemoryUnitStore>),
+}
+
+pub struct PostgresUnitStore {
+    pool: Pool,
+}
+
+pub struct MemoryUnitStore {
+    state: AppState,
+}
+
+pub fn unit_store(state: &AppState) -> UnitStoreBackend {
+    match state.db_pool() {
+        Some(pool) => UnitStoreBackend::Postgres(PostgresUnitStore { pool: pool.clone() }),
+        None => UnitStoreBackend::Memory(Box::new(MemoryUnitStore {
+            state: state.clone(),
+        })),
+    }
+}
+
+impl UnitStore for UnitStoreBackend {
+    // Keep the future Send so handlers can use this adapter in Axum futures.
+    #[allow(clippy::manual_async_fn)]
+    fn get_units_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+        block_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<UnitDto>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.get_units_for_site(site_id, block_id).await,
+                Self::Memory(store) => store.get_units_for_site(site_id, block_id).await,
+            }
+        }
+    }
+}
+
+impl UnitStore for PostgresUnitStore {
+    // Keep the future Send so handlers can use this adapter in Axum futures.
+    #[allow(clippy::manual_async_fn)]
+    fn get_units_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+        block_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<UnitDto>, AppError>> + Send + 'a {
+        async move {
+            crate::db::get_units_for_site_from_db(&self.pool, site_id, block_id)
+                .await
+                .map_err(|e| {
+                tracing::error!(site_id = %site_id, error = %e, "Failed to load units from database");
+                AppError::Internal(e.to_string())
+            })
+        }
+    }
+}
+
+impl UnitStore for MemoryUnitStore {
+    // Keep the future Send so handlers can use this adapter in Axum futures.
+    #[allow(clippy::manual_async_fn)]
+    fn get_units_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+        block_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<UnitDto>, AppError>> + Send + 'a {
+        async move {
+            let site_numeric = match crate::db::require_id("entity", site_id) {
+                Ok(id) => id,
+                Err(_) => return Ok(Vec::new()),
+            };
+
+            // In-memory fallback
+            let inner = self.state.inner.read().await;
+            let mut list = Vec::new();
+            for u in &inner.units {
+                if u.site_id == site_id
+                    || crate::db::parse_id_to_i64(&u.site_id) == Some(site_numeric)
+                {
+                    let blk_name = inner
+                        .blocks
+                        .iter()
+                        .find(|b| b.id == u.block_id)
+                        .map(|b| b.block_name.clone())
+                        .unwrap_or_else(|| "A".to_string());
+                    let clean_block = blk_name
+                        .trim()
+                        .trim_end_matches(" Blok")
+                        .trim_end_matches(" blok")
+                        .trim_end_matches(" BLOK")
+                        .trim();
+                    let label = format!("{}-{:02}", clean_block, u.unit_number);
+
+                    let occ_status = if u.tenant_user_id.is_some() {
+                        "TENANT_OCCUPIED"
+                    } else if u.owner_user_id.is_some() {
+                        "OWNER_OCCUPIED"
+                    } else {
+                        "VACANT"
+                    };
+
+                    list.push(crate::models::UnitDto {
+                        id: u.id.clone(),
+                        site_id: site_id.to_string(),
+                        block_id: u.block_id.clone(),
+                        block_name: blk_name,
+                        unit_number: u.unit_number,
+                        floor: u.floor,
+                        label,
+                        owner_person_id: u.owner_user_id.clone(),
+                        tenant_person_id: u.tenant_user_id.clone(),
+                        virtual_iban: u.virtual_iban.clone(),
+                        occupancy_status: occ_status.to_string(),
+                    });
+                }
+            }
+            list.sort_by(|a, b| {
+                a.block_name
+                    .cmp(&b.block_name)
+                    .then_with(|| a.unit_number.cmp(&b.unit_number))
+            });
+            if let Some(b_id) = block_id {
+                list.retain(|u| u.block_id == b_id);
+            }
+            Ok(list)
+        }
+    }
+}
