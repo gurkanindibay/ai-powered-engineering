@@ -6,7 +6,7 @@ default-run = "sitepulse-backend"
 description = "SitePulse High-Performance Residential Management Platform - Rust & Axum Backend"
 
 [workspace]
-members = [".", "crates/sitepulse-domain"]
+members = [".", "crates/sitepulse-app", "crates/sitepulse-domain"]
 resolver = "2"
 
 [features]
@@ -46,6 +46,7 @@ printpdf = { version = "0.7.0", default-features = false, features = ["font_subs
 qrcode = { version = "0.15.0", default-features = false }
 utoipa = { version = "6.0.0", features = ["chrono", "decimal", "uuid"] }
 sitepulse-domain = { path = "crates/sitepulse-domain" }
+sitepulse-app = { path = "crates/sitepulse-app" }
 
 # Password hashing is deliberately expensive; keep it fast in debug/test builds.
 # Smaller dev/test build output (issue #384): many agents build in parallel worktrees, and full

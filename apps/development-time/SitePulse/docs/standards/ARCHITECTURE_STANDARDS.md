@@ -57,7 +57,8 @@ This specification defines the **non-negotiable structural boundaries** for Site
    - Offload CPU-heavy operations (Argon2, bulk PDF/XLSX) via `tokio::task::spawn_blocking`.
 7. **Target Compile-Time Topology (Cargo Workspace):**
    - `backend/Cargo.toml` is a workspace. Pure domain rules compile in `crates/sitepulse-domain`; the backend re-exports that public module for source compatibility.
-   - Continue extraction toward `sitepulse-domain` ← `sitepulse-app` ← `{sitepulse-db, sitepulse-http}` so reverse edges fail compilation. The remaining three layer crates are pending extraction from the legacy backend package.
+   - `sitepulse-app` depends on `sitepulse-domain` and currently owns the pure virtual-IBAN application service. Most application services still live in the compatibility backend crate; extracting them requires the reverse-import and persistence-port work tracked in #715 and #717.
+   - Continue extraction toward `sitepulse-domain` ← `sitepulse-app` ← `{sitepulse-db, sitepulse-http}` so reverse edges fail compilation. The `sitepulse-db` and `sitepulse-http` crates are pending extraction from the legacy backend package.
 
 ---
 

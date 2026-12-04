@@ -2623,6 +2623,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
+name = "sitepulse-app"
+version = "1.0.0"
+dependencies = [
+ "sitepulse-domain",
+]
+
+[[package]]
 name = "sitepulse-backend"
 version = "1.0.0"
 dependencies = [
@@ -2646,6 +2653,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "sitepulse-app",
  "sitepulse-domain",
  "thiserror",
  "tokio",

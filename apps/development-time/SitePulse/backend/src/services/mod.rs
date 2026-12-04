@@ -26,7 +26,6 @@ pub mod resident_statement;
 pub mod saas_tenant_service;
 pub mod site_admin_service;
 pub mod site_bank_account_service;
-pub mod virtual_iban_service;
 
 // SPEC-009 (payments phase 3).
 pub mod accounting_service;
@@ -79,6 +78,7 @@ pub use registration_approval_service::RegistrationApprovalService;
 pub use saas_tenant_service::{to_slug, SaasTenantService};
 pub use site_admin_service::{SiteAdminError, SiteAdminService};
 pub use site_bank_account_service::SiteBankAccountService;
-pub use virtual_iban_service::VirtualIbanService;
+pub use sitepulse_app::virtual_iban_service;
+pub use sitepulse_app::VirtualIbanService;
 
 pub mod responsible_contact_service;

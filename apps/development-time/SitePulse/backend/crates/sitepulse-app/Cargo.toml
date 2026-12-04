@@ -1,0 +1,8 @@
+[package]
+name = "sitepulse-app"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+sitepulse-domain = { path = "../sitepulse-domain" }
