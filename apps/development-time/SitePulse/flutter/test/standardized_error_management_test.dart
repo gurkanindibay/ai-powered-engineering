@@ -245,6 +245,32 @@ void main() {
       },
     );
 
+    // covers: SC-06-01-02
+    test('known English authorization reasons are localized', () {
+      const cases = <String, String>{
+        'Not your mandate': 'Bu ödeme talimatı size ait değil.',
+        'The link is invalid or has expired': 'Bağlantı geçersiz veya süresi dolmuş. Yeni bir bağlantı için site yöneticinizle iletişime geçin.',
+        'The person who recorded the invoice cannot approve it (four-eyes)': 'Faturayı kaydeden kişi onaylayamaz; farklı bir yönetici onayı gerekir.',
+        'You can only move your own (advance-17) advance':
+            'Yalnızca size ait avans kaydını (advance-17) taşıyabilirsiniz.',
+        'Email and password are required.': 'E-posta ve parola zorunludur.',
+      };
+
+      for (final entry in cases.entries) {
+        expect(
+          AppStrings.userErrorMessage(
+            ApiException(
+              message: entry.key,
+              statusCode: 403,
+              code: 'PERMISSION_DENIED',
+            ),
+          ),
+          entry.value,
+          reason: entry.key,
+        );
+      }
+    });
+
     test('fixed generic backend errors use Turkish code messages', () {
       expect(
         AppStrings.localizedErrorMessage(
