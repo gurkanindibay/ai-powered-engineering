@@ -1,0 +1,274 @@
+import '../../../../testing/test_id.dart';
+
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:flutter/material.dart';
+
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
+
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+
+typedef RecordCapitalDisbursementCallback =
+    Future<CapitalContractorDisbursementItem?> Function(
+      String projectId, {
+      required String milestoneName,
+      String? invoiceNumber,
+      required Decimal amount,
+      DateTime? disbursementDate,
+      required String recipientName,
+      required String recipientIban,
+      String? paymentReference,
+      String? disbursementMethod,
+      String? notes,
+    });
+
+class RecordDisbursementModal extends StatefulWidget {
+  final CapitalProjectItem? activeProject;
+  final RecordCapitalDisbursementCallback recordCapitalDisbursement;
+  final String projectId;
+
+  const RecordDisbursementModal({
+    super.key,
+    required this.activeProject,
+    required this.recordCapitalDisbursement,
+    required this.projectId,
+  });
+
+  @override
+  State<RecordDisbursementModal> createState() =>
+      _RecordDisbursementModalState();
+}
+
+class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
+  final _formKey = GlobalKey<FormState>();
+  final _milestoneController = TextEditingController();
+  final _amountController = TextEditingController();
+  final _recipientController = TextEditingController();
+  final _ibanController = TextEditingController();
+  final _invoiceController = TextEditingController();
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.activeProject;
+    if (p?.contractorName != null)
+      _recipientController.text = p!.contractorName!;
+    if (p?.contractorIban != null) _ibanController.text = p!.contractorIban!;
+  }
+
+  @override
+  void dispose() {
+    _milestoneController.dispose();
+    _amountController.dispose();
+    _recipientController.dispose();
+    _ibanController.dispose();
+    _invoiceController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final amt = MoneyInput.parse(_amountController.text).amount;
+    if (amt == null || amt <= Decimal.zero) {
+      SpToast.error(context, 'Geçerli bir tutar girin.');
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    final res = await widget.recordCapitalDisbursement(
+      widget.projectId,
+      milestoneName: _milestoneController.text.trim(),
+      amount: amt,
+      recipientName: _recipientController.text.trim(),
+      recipientIban: _ibanController.text.trim(),
+      invoiceNumber: _invoiceController.text.trim().isNotEmpty
+          ? _invoiceController.text.trim()
+          : null,
+    );
+
+    setState(() => _isSubmitting = false);
+
+    if (res != null && mounted) {
+      SpToast.success(
+        context,
+        '${formatTry(amt)} hakediş ödemesi başarıyla kaydedildi.',
+      );
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Müteahhit Hakediş / İlerleme Ödemesi',
+                      style: TextStyle(
+                        fontSize: Theme.of(context)
+                            .textTheme
+                            .bodyLarge!
+                            .fontSize,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary(context),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              testId(
+                'input_disbursement_milestone',
+                TextFormField(
+                  textInputAction: TextInputAction.next,
+                  key: const Key('input_disbursement_milestone'),
+                  controller: _milestoneController,
+                  decoration: InputDecoration(
+                    labelText: 'Aşama / Hakediş Tanımı *',
+                    hintText: 'Örn: 1. Hakediş - Malzeme Temini ve Montaj',
+                    filled: true,
+                    fillColor: AppColors.isDark(context)
+                        ? Colors.white.withValues(alpha: 0.04)
+                        : Colors.grey.shade100,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Aşama tanımı zorunludur'
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 10),
+              testId(
+                'input_disbursement_amount',
+                SpMoneyFormField(
+                  key: const Key('input_disbursement_amount'),
+                  controller: _amountController,
+                  requiredMessage: 'Geçerli tutar girin',
+                  invalidMessage: 'Geçerli tutar girin',
+                  decoration: InputDecoration(
+                    labelText: 'Ödeme Tutarı (₺) *',
+                    filled: true,
+                    fillColor: AppColors.isDark(context)
+                        ? Colors.white.withValues(alpha: 0.04)
+                        : Colors.grey.shade100,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppSpacing.sm + 2),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              testId(
+                'input_disbursement_recipient',
+                TextFormField(
+                  textInputAction: TextInputAction.next,
+                  key: const Key('input_disbursement_recipient'),
+                  controller: _recipientController,
+                  decoration: InputDecoration(
+                    labelText: 'Alıcı Firma / Kişi *',
+                    filled: true,
+                    fillColor: AppColors.isDark(context)
+                        ? Colors.white.withValues(alpha: 0.04)
+                        : Colors.grey.shade100,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Alıcı zorunludur'
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 10),
+              testId(
+                'input_disbursement_iban',
+                TextFormField(
+                  textInputAction: TextInputAction.next,
+                  key: const Key('input_disbursement_iban'),
+                  controller: _ibanController,
+                  decoration: InputDecoration(
+                    labelText: 'Alıcı IBAN *',
+                    hintText: 'TR..',
+                    filled: true,
+                    fillColor: AppColors.isDark(context)
+                        ? Colors.white.withValues(alpha: 0.04)
+                        : Colors.grey.shade100,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                  validator: (v) => validateTrIban(v),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                textInputAction: TextInputAction.done,
+                controller: _invoiceController,
+                decoration: InputDecoration(
+                  labelText: 'Fatura No (Opsiyonel)',
+                  filled: true,
+                  fillColor: AppColors.isDark(context)
+                      ? Colors.white.withValues(alpha: 0.04)
+                      : Colors.grey.shade100,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: testId(
+                  'btn_submit_disbursement',
+                  ElevatedButton(
+                    key: const Key('btn_submit_disbursement'),
+                    onPressed: _isSubmitting ? null : _submit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.warningFill,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.control),
+                      ),
+                    ),
+                    child: _isSubmitting
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text(
+                            'Hakediş Ödemesini Kaydet',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
