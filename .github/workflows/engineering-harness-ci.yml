@@ -99,6 +99,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: engineering-harness-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-24.04
