@@ -59,7 +59,7 @@ class RecordEvidenceJobTools(unittest.TestCase):
         self.assertLess(build, inventory)
         self.assertLess(inventory, validator)
         inventory_command = rust_job[inventory:validator]
-        for option in ("--locked", "--profile ci", "--features e2e", "--lib", "--message-format json"):
+        for option in ("--workspace", "--locked", "--profile ci", "--features e2e", "--lib", "--message-format json"):
             self.assertIn(option, inventory_command)
 
 

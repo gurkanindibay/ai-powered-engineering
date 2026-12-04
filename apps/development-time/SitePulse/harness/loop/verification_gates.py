@@ -158,13 +158,13 @@ def extract_diagnostics(output: str) -> List[str]:
 # ---------------------------------------------------------------------------
 
 GATES: Dict[str, List[CommandSpec]] = {
-    "rust-build": [CommandSpec(["cargo", "build", "--all-targets", "--locked"], "backend")],
-    "rust-clippy": [CommandSpec(["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")],
-    "rust-fmt": [CommandSpec(["cargo", "fmt", "--check"], "backend", 120)],
+    "rust-build": [CommandSpec(["cargo", "build", "--workspace", "--all-targets", "--locked"], "backend")],
+    "rust-clippy": [CommandSpec(["cargo", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"], "backend")],
+    "rust-fmt": [CommandSpec(["cargo", "fmt", "--all", "--check"], "backend", 120)],
     "rust-test": [
-        CommandSpec(["cargo", "nextest", "run", "--locked", "--profile", "ci", "--features", "e2e"], "backend"),
+        CommandSpec(["cargo", "nextest", "run", "--workspace", "--locked", "--profile", "ci", "--features", "e2e"], "backend"),
         # cargo-nextest intentionally does not run documentation tests.
-        CommandSpec(["cargo", "test", "--locked", "--doc", "--features", "e2e"], "backend"),
+        CommandSpec(["cargo", "test", "--workspace", "--locked", "--doc", "--features", "e2e"], "backend"),
     ],
     # Ignored persistence tests use one migrated template database and isolated clones.
     "rust-db-test": [CommandSpec(["cargo", "nextest", "run", "--locked", "--profile", "db", "--test", "it",
@@ -174,7 +174,7 @@ GATES: Dict[str, List[CommandSpec]] = {
     "flutter-test": [CommandSpec(["flutter", "test", "--reporter=json"], "flutter", 1200)],
     # One fixture file, run against the Rust services and the Dart use case.
     "money-fixtures": [
-        CommandSpec(["cargo", "nextest", "run", "--locked", "--profile", "ci", "--test", "it", "-E", "test(/financial_fixtures::/)"] , "backend"),
+        CommandSpec(["cargo", "nextest", "run", "--workspace", "--locked", "--profile", "ci", "--test", "it", "-E", "test(/financial_fixtures::/)"] , "backend"),
         CommandSpec(["flutter", "test", "--reporter=json", "test/financial_fixture_test.dart"], "flutter", 600),
     ],
     "harness-selftest": [CommandSpec(["python3", "scripts/unittest_json_runner.py", "-s", "harness/tests"], ".", 300)],

@@ -58,7 +58,7 @@ class RustStandardsLintTests(unittest.TestCase):
         self.assertEqual(_rules(report), ["person-insert-location"])
 
     def test_domain_must_not_depend_on_infrastructure(self):
-        report = _lint({"src/domain/x.rs": "use axum::Json;\nfn f() { let _ = std::env::var(\"A\"); crate::state::AppState::new(); }\n"})
+        report = _lint({"crates/sitepulse-domain/src/domain/x.rs": "use axum::Json;\nfn f() { let _ = std::env::var(\"A\"); crate::state::AppState::new(); }\n"})
         self.assertEqual(_rules(report), ["domain-purity", "domain-purity", "domain-purity"])
 
     def test_only_handlers_may_import_handlers(self):
@@ -77,7 +77,7 @@ class RustStandardsLintTests(unittest.TestCase):
         source = "fn f(s: &str) -> String { s.to_lowercase().replace('ı', \"i\").replace(['ş', 'Ş'], \"s\") }\n"
         # One finding per folded letter: ı, ş, Ş.
         self.assertEqual(_rules(_lint({"src/services/a.rs": source})), ["inline-turkish-fold"] * 3)
-        self.assertEqual(_rules(_lint({"src/domain/text.rs": source})), [])
+        self.assertEqual(_rules(_lint({"crates/sitepulse-domain/src/domain/text.rs": source})), [])
 
     def test_inline_iban_check_is_reported(self):
         report = _lint({"src/services/a.rs": "fn f(i: &str) -> bool { i.starts_with(\"TR\") && i.len() == 26 }\n"})
@@ -97,7 +97,7 @@ class RustStandardsLintTests(unittest.TestCase):
     def test_ad_hoc_hash_outside_fingerprint(self):
         source = "use sha2::Sha256;\n"
         self.assertEqual(_rules(_lint({"src/handlers/mod.rs": source})), ["ad-hoc-hash"])
-        self.assertEqual(_rules(_lint({"src/domain/fingerprint.rs": source})), [])
+        self.assertEqual(_rules(_lint({"crates/sitepulse-domain/src/domain/fingerprint.rs": source})), [])
 
     def test_non_english_identifier_is_reported_but_turkish_text_is_not(self):
         report = _lint({"src/a.rs": "fn f() { let tutarı = 1; let m = \"Tutarı ödendi\"; let c = 'ş'; } // açıklama\n"})

@@ -297,6 +297,8 @@ def inventory(repo: Path, sitepulse: Path | None = None) -> dict:
         rust_scan(p)
     for p in sorted((SP / "backend/src").rglob("*.rs")):
         rust_scan(p)
+    for p in sorted((SP / "backend/crates/sitepulse-domain/src").rglob("*.rs")):
+        rust_scan(p)
     for p in sorted((SP / "flutter/test").rglob("*_test.dart")):
         dart_scan(p)
     for p in sorted((SP / "harness/tests").glob("test_*.py")):

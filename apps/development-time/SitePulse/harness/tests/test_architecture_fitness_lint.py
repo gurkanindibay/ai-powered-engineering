@@ -24,7 +24,10 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
     def test_clean_repo_passes_all_hard_rules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root, "backend/src/domain/money.rs", "pub fn add(a: i64, b: i64) -> i64 { a + b }\n")
+            _write(root, "backend/src/lib.rs", "pub mod compatibility;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/lib.rs", "pub mod domain;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/domain/mod.rs", "pub mod money;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/domain/money.rs", "pub fn add(a: i64, b: i64) -> i64 { a + b }\n")
             _write(root, "backend/src/services/dues.rs", "use crate::domain::money;\npub fn run() {}\n")
             _write(root, "backend/src/handlers/dues.rs", "use crate::services::dues;\npub fn get() {}\n")
             _write(root, "flutter/lib/domain/models/due.dart", "class Due {}\n")
@@ -51,14 +54,11 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
     def test_unmounted_backend_domain_source_fails_package_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root, "backend/src/domain/mod.rs", "pub mod mounted;\n")
-            _write(root, "backend/src/domain/mounted.rs", "pub fn rule() {}\n")
-            _write(root, "backend/src/domain/unmounted.rs", "pub fn misplaced() {}\n")
-            _write(
-                root,
-                "backend/crates/sitepulse-domain/src/lib.rs",
-                '#[path = "../../../src/domain/mod.rs"]\npub mod domain;\n',
-            )
+            _write(root, "backend/src/lib.rs", "pub mod compatibility;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/lib.rs", "pub mod domain;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/domain/mod.rs", "pub mod mounted;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/domain/mounted.rs", "pub fn rule() {}\n")
+            _write(root, "backend/crates/sitepulse-domain/src/domain/unmounted.rs", "pub fn misplaced() {}\n")
 
             report = afl.run_fitness_check(root, None)
 
@@ -66,7 +66,24 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             finding for finding in report["hard_findings"]
             if finding["rule"] == "be-domain-package-source"
         ]
-        self.assertEqual([finding["file"] for finding in findings], ["backend/src/domain/unmounted.rs"])
+        self.assertEqual(
+            [finding["file"] for finding in findings],
+            ["backend/crates/sitepulse-domain/src/domain/unmounted.rs"],
+        )
+
+    def test_package_domain_sources_remain_pure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "backend/src/lib.rs", "pub mod compatibility;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/lib.rs", "pub mod domain;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/domain/mod.rs", "pub mod bad;\n")
+            _write(root, "backend/crates/sitepulse-domain/src/domain/bad.rs", "use crate::db::pool;\n")
+
+            report = afl.run_fitness_check(root, None)
+
+        findings = [finding for finding in report["hard_findings"] if finding["rule"] == "be-domain-purity"]
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0]["file"], "backend/crates/sitepulse-domain/src/domain/bad.rs")
 
     def test_workspace_domain_and_design_system_package_edges_fail(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

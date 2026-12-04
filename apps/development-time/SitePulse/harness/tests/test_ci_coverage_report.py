@@ -90,14 +90,17 @@ class CiCoverageReportTests(unittest.TestCase):
             dst_lcov = root / "out.lcov"
             src_lcov.write_text(
                 "SF:/runner/work/repo/apps/development-time/SitePulse/backend/src/lib.rs\n"
-                "SF:src/domain/dues.rs\n"
+                "SF:crates/sitepulse-domain/src/domain/dues.rs\n"
                 "end_of_record\n",
                 encoding="utf-8",
             )
             cov.normalize_lcov_file(src_lcov, dst_lcov, "apps/development-time/SitePulse/backend")
             lines = dst_lcov.read_text(encoding="utf-8").splitlines()
             self.assertEqual(lines[0], "SF:apps/development-time/SitePulse/backend/src/lib.rs")
-            self.assertEqual(lines[1], "SF:apps/development-time/SitePulse/backend/src/domain/dues.rs")
+            self.assertEqual(
+                lines[1],
+                "SF:apps/development-time/SitePulse/backend/crates/sitepulse-domain/src/domain/dues.rs",
+            )
 
             src_xml = root / "in.xml"
             dst_xml = root / "out.xml"

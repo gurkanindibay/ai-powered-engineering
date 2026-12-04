@@ -37,7 +37,7 @@ SitePulse-specific decisions.
    ```bash
    grep -rn "fn <likely_name>\|<distinctive literal>" apps/development-time/SitePulse/backend/src
    ```
-   Check `src/domain/` first (section 3 lists what is there).
+   Check `backend/crates/sitepulse-domain/src/domain/` first (section 3 lists what is there).
 3. Run the lint once to know the starting point:
    ```bash
    python3 scripts/rust_standards_lint.py
@@ -47,7 +47,7 @@ SitePulse-specific decisions.
 
 | You are writing... | Put it in | Notes |
 |:---|:---|:---|
-| A pure rule over values (calculation, validation, normalization, canonical form) | `src/domain/<topic>.rs` | No I/O, no `AppState`, no `std::env`, typed `thiserror` errors, unit tests in the same file |
+| A pure rule over values (calculation, validation, normalization, canonical form) | `backend/crates/sitepulse-domain/src/domain/<topic>.rs` | No I/O, no `AppState`, no `std::env`, typed `thiserror` errors, unit tests in the same file |
 | Residential policy or a use case (accrual, allocation order, reconciliation decisions) | `src/services/<feature>_service.rs` | Call `domain` for rules; filter state by site first |
 | SQL and transactions | `src/db/<entity>_repository.rs` | Normalize parameters (email!) before binding |
 | Axum extraction, status codes, response DTOs | `src/handlers/mod.rs` | Thin: map errors to HTTP and delegate |
@@ -77,18 +77,18 @@ call site is written, never after.
 
 ### 4.1 Add a domain primitive
 
-1. Create `src/domain/<topic>.rs` with a module doc comment that names the rule and its contract.
+1. Create `backend/crates/sitepulse-domain/src/domain/<topic>.rs` with a module doc comment that names the rule and its contract.
 2. Define a `#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]` error enum. Messages are
    user-presentable English sentences.
 3. Prefer a validated newtype (`TrIban`, `NormalizedEmail`) with `parse` over a `bool` validator
    ("parse, don't validate").
-4. Register it in `src/domain/mod.rs` (`pub mod` + `pub use`).
+4. Register it in `backend/crates/sitepulse-domain/src/domain/mod.rs` (`pub mod` + `pub use`).
 5. Unit tests in the same file: valid cases, every error variant, boundaries (empty, zero,
    negative, overflow, multi-byte input), and independent fixtures where a standard exists
    (published IBANs, not ones the module generated).
 6. Replace **every** inline copy of the rule with a call, and add a call-site regression test in
    `tests/` for the behavior that was wrong.
-7. `rustfmt --edition 2021 src/domain/<topic>.rs` (domain files must be formatted).
+7. From `backend/`, run `rustfmt --edition 2021 crates/sitepulse-domain/src/domain/<topic>.rs` (domain files must be formatted).
 
 ### 4.2 Change something stored, printed, or hashed (persisted contract)
 
@@ -154,7 +154,7 @@ call site is written, never after.
 Run from `apps/development-time/SitePulse/`:
 
 ```bash
-cd backend && cargo clippy --offline --all-targets -- -D warnings && cargo test --offline --no-fail-fast && cd ..
+cd backend && cargo clippy --workspace --offline --all-targets -- -D warnings && cargo test --workspace --offline --no-fail-fast && cd ..
 python3 scripts/rust_standards_lint.py          # hard rules + ratchet (uses cargo fmt --check)
 python3 scripts/memory_persistence_lint.py
 python3 scripts/tenant_isolation_lint.py       # TenantScope, object ownership, guessed tenants, tx binding, RLS coverage
@@ -173,7 +173,7 @@ Never use `--force` to raise a count so that a change passes.
 
 ## 7. Review Checklist
 
-- [ ] New pure rules live in `src/domain/`, with typed errors and unit tests.
+- [ ] New pure rules live in `backend/crates/sitepulse-domain/src/domain/`, with typed errors and unit tests.
 - [ ] No rule re-implemented inline (email, Turkish folding, IBAN, apportionment, hashing).
 - [ ] No `crate::handlers` import outside handlers/app/main.
 - [ ] Persisted contracts unchanged, or versioned with a migration note; golden tests green.

@@ -157,6 +157,8 @@ CI already went from about 27 minutes in one sequential job to 11.5 minutes (run
 
 The Rust/database CI job is skipped only when a pull request diff contains Flutter paths exclusively. The Flutter job remains unconditional because it also runs shared money fixtures; the Rust lane remains enabled for unknown diffs, shared paths, and all pushes to `master`. If base-diff selection fails or returns no paths, CI selects Rust. Lints and the required `verify` check always run.
 
+The backend Cargo build, Clippy, format, unit, integration and documentation gates run with `--workspace` (and `cargo fmt --all`). This includes tests and formatting under `backend/crates/sitepulse-domain`, where the pure domain modules and their unit tests live; invoking Cargo only for the compatibility backend package would build the crate as a dependency but skip its unit tests.
+
 The once-daily nightly run cannot reliably match the commit most recently published to Pages when master receives multiple updates in a day. The accessible issue-description name (`SC-01-04-04`) and tenant membership resource reads (`SC-10-01-03`) therefore also run in the main `core` lane, where each report carries the tested commit, workflow run and attempt. Their broader accessibility and tenant-authorization suites remain in the nightly matrix.
 
 Targeted PR lanes trade early cross-epic coverage for speed: a regression outside the selected epic tests may only be caught by the full E2E suite on master. When a master E2E run fails, the author of the merged change owns triage and a fix or revert; maintainers coordinate when several changes may be involved.

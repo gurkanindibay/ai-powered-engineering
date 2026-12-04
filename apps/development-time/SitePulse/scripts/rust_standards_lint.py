@@ -2,7 +2,7 @@
 """Lint: the SitePulse Rust backend follows docs/standards/RUST_STANDARDS.md (sections 10-16).
 
 Hard rules (any finding fails):
-* `domain-purity`          `src/domain/` has no Axum, PostgreSQL, AppState, service, handler,
+* `domain-purity`          domain sources have no Axum, PostgreSQL, AppState, service, handler,
                            environment or tracing-subscriber dependency.
 * `layering`               only `handlers`, `app.rs` and `main.rs` may import `crate::handlers`.
 * `inline-email`           email values are normalized only by `domain::email`
@@ -17,7 +17,7 @@ Hard rules (any finding fails):
 * `ad-hoc-hash`            SHA-256 / HMAC only in `domain::fingerprint` (and the allow-listed
                            token hash in `auth.rs` and migration checksums in `migrations.rs`).
 * `non-english-identifier` identifiers are ASCII English (Turkish text belongs in string literals).
-* `domain-unformatted`     every file under `src/domain/` is `rustfmt`-clean.
+* `domain-unformatted`     every file under the domain crate's `src/domain/` is `rustfmt`-clean.
 * `query-flatten`          a struct extracted with `Query<T>` has no `#[serde(flatten)]` field:
                            flattening makes `serde_urlencoded` buffer values as strings, so
                            numeric parameters such as `page=1` fail with "expected i64".
@@ -30,7 +30,7 @@ Ratchet rules (counts may only go down; `--update-baseline` records a lower coun
 * `expect`              `.expect(` outside test code.
 * `string-error`        `Result<_, String>` signatures in `src/services/` (target: typed errors).
 * `pool-branch`         `if let Some(pool)` / `state.pool` branches (target: repository ports).
-* `unformatted-file`    files that `cargo fmt --check` would change.
+* `unformatted-file`    files that `cargo fmt --all --check` would change.
 
 Only code is checked: comments, string literals and `#[cfg(test)]` modules are ignored by the
 pattern rules.
@@ -84,10 +84,19 @@ DATE_NAIVE_RE = re.compile(r"\bdate_naive\s*\(")
 SITE_ZONE_RE = re.compile(r"\bwith_timezone\s*\((?!\s*&?\s*(?:chrono\s*::\s*)?Utc\s*\))")
 POOL_BRANCH_RE = re.compile(r"if let Some\((?:ref )?pool\)|\bstate\.pool\b")
 
-HASH_ALLOWED = ("src/domain/fingerprint.rs", "src/auth.rs", "src/migrations.rs")
+DOMAIN_PATH_PREFIXES = ("src/domain/", "crates/sitepulse-domain/src/domain/")
+DOMAIN_EMAIL_PATHS = ("src/domain/email.rs", "crates/sitepulse-domain/src/domain/email.rs")
+DOMAIN_TEXT_PATHS = ("src/domain/text.rs", "crates/sitepulse-domain/src/domain/text.rs")
+DOMAIN_IBAN_PATHS = ("src/domain/iban.rs", "crates/sitepulse-domain/src/domain/iban.rs")
+HASH_ALLOWED = (
+    "src/domain/fingerprint.rs",
+    "crates/sitepulse-domain/src/domain/fingerprint.rs",
+    "src/auth.rs",
+    "src/migrations.rs",
+)
 FLOAT_ALLOWED = ("src/services/receipt_document.rs",)
 HANDLERS_ALLOWED_PREFIX = ("src/handlers/", "src/app.rs", "src/main.rs")
-DATE_NAIVE_ALLOWED = ("src/domain/clock.rs",)
+DATE_NAIVE_ALLOWED = ("src/domain/clock.rs", "crates/sitepulse-domain/src/domain/clock.rs")
 
 
 @dataclass
@@ -176,11 +185,11 @@ def line_of(source: str, offset: int) -> int:
 
 
 def unformatted_files(backend: Path) -> list[str] | None:
-    """Paths (relative to backend) that `cargo fmt --check` would change; None if unavailable."""
+    """Paths (relative to backend) that `cargo fmt --all --check` would change; None if unavailable."""
     if not shutil.which("cargo"):
         return None
     proc = subprocess.run(
-        ["cargo", "fmt", "--check", "--", "--color", "never"],
+        ["cargo", "fmt", "--all", "--check", "--", "--color", "never"],
         cwd=backend, capture_output=True, text=True, timeout=300,
     )
     if proc.returncode not in (0, 1):
@@ -200,7 +209,10 @@ def unformatted_files(backend: Path) -> list[str] | None:
 def lint(backend: Path, baseline_path: Path | None = None, check_fmt: bool = True) -> dict:
     findings: list[Finding] = []
     counts = {"unwrap": 0, "expect": 0, "string-error": 0, "pool-branch": 0}
-    files = sorted((backend / "src").rglob("*.rs"))
+    files = sorted([
+        *(backend / "src").rglob("*.rs"),
+        *(backend / "crates" / "sitepulse-domain" / "src").rglob("*.rs"),
+    ])
     query_types: set[str] = set()
     structs: list[tuple[str, str, str, str, int, int]] = []  # name, rel, source, code, start, end
 
@@ -214,7 +226,7 @@ def lint(backend: Path, baseline_path: Path | None = None, check_fmt: bool = Tru
             ln = line_of(source, offset)
             findings.append(Finding(rule, rel, ln, lines[ln - 1].strip()[:160]))
 
-        if rel.startswith("src/domain/"):
+        if rel.startswith(DOMAIN_PATH_PREFIXES):
             for m in DOMAIN_FORBIDDEN_RE.finditer(code):
                 add("domain-purity", m.start())
         if not rel.startswith(HANDLERS_ALLOWED_PREFIX):
@@ -223,10 +235,10 @@ def lint(backend: Path, baseline_path: Path | None = None, check_fmt: bool = Tru
         if rel != "src/db/person_repository.rs":
             for m in re.finditer(r"\bINSERT\s+INTO\s+persons\b", source, re.IGNORECASE):
                 add("person-insert-location", m.start())
-        if rel != "src/domain/email.rs":
+        if rel not in DOMAIN_EMAIL_PATHS:
             for m in INLINE_EMAIL_RE.finditer(code):
                 add("inline-email", m.start())
-        if rel != "src/domain/text.rs":
+        if rel not in DOMAIN_TEXT_PATHS:
             # A `.replace(` whose pattern is a Turkish letter char literal.
             for m in TURKISH_LETTER_CHAR_RE.finditer(source):
                 if code[m.start()] != "'":
@@ -234,7 +246,7 @@ def lint(backend: Path, baseline_path: Path | None = None, check_fmt: bool = Tru
                 line_start = code.rfind("\n", 0, m.start()) + 1
                 if ".replace(" in code[line_start:m.start()]:
                     add("inline-turkish-fold", m.start())
-        if rel != "src/domain/iban.rs":
+        if rel not in DOMAIN_IBAN_PATHS:
             for m in IBAN_CHECK_RE.finditer(source):
                 if code[m.start():m.start() + 11] == "starts_with":
                     add("inline-iban-check", m.start())
@@ -288,7 +300,7 @@ def lint(backend: Path, baseline_path: Path | None = None, check_fmt: bool = Tru
     if fmt_files is not None:
         counts["unformatted-file"] = len(fmt_files)
         for f in fmt_files:
-            if f.startswith("src/domain/"):
+            if f.startswith(DOMAIN_PATH_PREFIXES):
                 findings.append(Finding("domain-unformatted", f, 1, "run `cargo fmt` (domain files must stay formatted)"))
 
     baseline = {}
