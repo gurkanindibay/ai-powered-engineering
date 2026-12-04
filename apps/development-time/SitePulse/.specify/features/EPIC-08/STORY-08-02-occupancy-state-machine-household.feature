@@ -7,6 +7,13 @@ Feature: Unit occupancy state machine and household resident scoping
     Given the site already has a person with the same normalized phone or similar name
     When a manager adds a different household member without confirming the match
     Then the household change is rejected and the matching person candidates are returned
+
+  @SC-08-02-04 @layer:backend @linked @role_manager
+  Scenario: Legacy household writes report existing identity conflicts
+    Given adding a household member resolves to an identity already recorded in the site
+    When the legacy add-member operation maps the identity error
+    Then the manager receives a conflict instead of a storage-unavailable error
+
   @SC-08-02-01 @GUI-08-03 @layer:gui @linked @core @role_manager
   Scenario: Household members are bound to the active resident session
     Given Tenant "Zeynep Kaya" lives in "B Blok D:12" with household members "Ali Kaya (Son)" and "Can Kaya (Brother)"
