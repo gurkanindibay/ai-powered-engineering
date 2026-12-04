@@ -931,6 +931,84 @@ void main() {
       expect(networkController.siteBankAccount?.siteId, '2');
       expect(networkController.siteBankAccount?.bankName, 'Bank 2');
     });
+
+    // covers: SC-09-01-08
+    test('stale home-owner response cannot replace the current site directory', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      final oldDirectoryStarted = Completer<void>();
+      final releaseOldDirectory = Completer<void>();
+      final currentDirectoryStarted = Completer<void>();
+      final releaseCurrentDirectory = Completer<void>();
+      var delayOldDirectory = false;
+      var delayCurrentDirectory = false;
+
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          final siteId = request.url.queryParameters['site_id'] ?? '1';
+          return _siteManagerOverviewResponse(siteId: siteId);
+        }
+        if (request.url.path == '/api/v1/registration/pending') {
+          return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.url.path.startsWith('/api/v1/site-admin/bank-account/')) {
+          return http.Response('', 404);
+        }
+        if (request.url.path == '/api/v1/site-admin/home-owners') {
+          final siteId = request.url.queryParameters['site_id'] ?? '1';
+          if (siteId == '1' && delayOldDirectory) {
+            delayOldDirectory = false;
+            oldDirectoryStarted.complete();
+            await releaseOldDirectory.future;
+          } else if (siteId == '2' && delayCurrentDirectory) {
+            delayCurrentDirectory = false;
+            currentDirectoryStarted.complete();
+            await releaseCurrentDirectory.future;
+          }
+          return http.Response(
+            jsonEncode([
+              {
+                'unit_id': 'unit-$siteId',
+                'site_id': siteId,
+                'block': 'A',
+                'unit_no': 1,
+                'owner_full_name': 'Resident $siteId',
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = await _loggedInNetworkSiteManager();
+      addTearDown(networkController.dispose);
+      await pumpEventQueue();
+      delayOldDirectory = true;
+
+      final oldOverview = networkController.fetchSiteManagerOverview(siteId: '1');
+      await oldDirectoryStarted.future;
+      delayCurrentDirectory = true;
+      final currentOverview = networkController.fetchSiteManagerOverview(siteId: '2');
+      await currentDirectoryStarted.future;
+
+      expect(networkController.isLoadingHomeOwners, isTrue);
+      expect(networkController.homeOwners, isEmpty);
+      releaseCurrentDirectory.complete();
+      await currentOverview;
+      expect(networkController.homeOwners.single.ownerFullName, 'Resident 2');
+
+      releaseOldDirectory.complete();
+      await oldOverview;
+      expect(networkController.homeOwners.single.ownerFullName, 'Resident 2');
+      expect(networkController.isLoadingHomeOwners, isFalse);
+    });
   });
 }
 

@@ -55,3 +55,11 @@ Feature: Unified payment inflow stream and multi-channel ledger
     When a newer overview for another site finishes loading
     And the older bank-account response arrives
     Then the newer site's bank account remains displayed
+
+  # Verified by the Flutter network test that delays the old site's resident directory response.
+  @SC-09-01-08 @layer:api @edge @role_manager @linked
+  Scenario: A late resident-directory response cannot replace the current site directory
+    Given a site overview has started loading its resident directory
+    When a newer overview for another site begins loading its directory
+    Then the directory shows its loading state without old-site residents
+    And the newer site's residents remain displayed after the older response arrives
