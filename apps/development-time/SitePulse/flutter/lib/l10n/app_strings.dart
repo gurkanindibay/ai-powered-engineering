@@ -9,6 +9,11 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 class AppStrings {
   const AppStrings._();
 
+  static final RegExp _ownAdvanceMessagePattern = RegExp(
+    r'^you can only move your own \((.+)\) advance$',
+    caseSensitive: false,
+  );
+
   static const platformAdmin = 'Platform Yöneticisi';
   static const platformAdministration = 'Platform Yönetimi';
   static const enterPlatformPanel = 'Platform Paneline Gir';
@@ -127,10 +132,10 @@ class AppStrings {
       'resource not found' => 'İstenen kayıt veya kaynak bulunamadı.',
       'invalid identifier or request' => 'İstek veya kimlik bilgisi geçersiz.',
       'password change required' =>
-        'Devam etmek için parolanızı değiştirmeniz gerekiyor.',
+        'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
       'recent password verification required' ||
       'step-up authentication is required.' =>
-        'Güvenli işlem için parolanızı yeniden doğrulamanız gerekiyor.',
+        'Güvenli işlem için şifrenizi yeniden doğrulamanız gerekiyor.',
       'security dependency unavailable' =>
         'Güvenlik hizmetine şu anda ulaşılamıyor.',
       'request conflicts with current state' =>
@@ -144,10 +149,7 @@ class AppStrings {
     if (normalized.contains('server rejected login input')) {
       return 'Girilen bilgiler geçersiz veya eksik.';
     }
-    final ownAdvance = RegExp(
-      r'^you can only move your own \((.+)\) advance$',
-      caseSensitive: false,
-    ).firstMatch(message);
+    final ownAdvance = _ownAdvanceMessagePattern.firstMatch(message);
     if (ownAdvance != null) {
       return 'Yalnızca size ait avans kaydını (${ownAdvance.group(1)}) taşıyabilirsiniz.';
     }
