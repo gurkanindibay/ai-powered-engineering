@@ -215,6 +215,12 @@ class PullRequestLabelTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(sorted(repo.items[20].labels), ["claim:claude/abc", "in progress"])
 
+    def test_sync_copies_review_skip_label_to_the_pr(self):
+        repo = self.repo(["in progress", "claim:claude/abc", ic.REVIEW_SKIP_LABEL])
+        code, out = run_cli(repo, "sync", "10", "--pr", "20")
+        self.assertEqual(code, 0, out)
+        self.assertIn(ic.REVIEW_SKIP_LABEL, repo.items[20].labels)
+
     def test_sync_is_idempotent(self):
         repo = self.repo(["in progress", "claim:claude/abc"], ["in progress", "claim:claude/abc"])
         self.assertEqual(run_cli(repo, "sync", "10", "--pr", "20")[0], 0)

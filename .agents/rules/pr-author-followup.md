@@ -38,7 +38,7 @@ Then act on exactly one of these cases:
    - If you disagree with a note, do not silently skip it: reply with the reasoning, then send a round so the reviewer can decide.
    - If you delegate fixing review notes to a subagent, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly.
 3. **Approved with no notes**: go to Merge.
-4. **Approved with minor notes**: do **not** push new commits to the existing PR. Open a new GitHub issue (`gh issue create`) quoting each actionable minor note verbatim and linking the review and original issue so it is self-contained (purely trivial nits such as minor wording tweaks may be dropped with a brief reply on the review instead of opening an issue). Apply the `review:skip` label to this follow-up issue before claiming it. `issue_claim.py sync` copies that label to its PR, and the review queue skips PRs carrying it; this prevents a second review round for already-approved follow-up work. Then go to Merge to merge and close the existing PR. After closing the developed issue and completing cleanup (worktree, branches, claims), start developing the newly opened issue (claim it, create a fresh worktree from latest `origin/master`, and follow the standard issue-to-PR workflow).
+4. **Approved with minor notes**: do **not** push new commits to the existing PR. Open a new GitHub issue (`gh issue create`) quoting each actionable minor note verbatim and linking the review and original issue so it is self-contained (purely trivial nits such as minor wording tweaks may be dropped with a brief reply on the review instead of opening an issue). Apply the `review:skip` label to this follow-up issue before claiming it. `issue_claim.py sync` copies that label to its PR, and the review queue skips PRs carrying it; this prevents a second review round for already-approved follow-up work. Use this label only when the follow-up PR implements the already-approved minor notes and nothing beyond them. Link the parent PR in the follow-up PR description. The parent PR's current-head approval is the approval basis for merging the follow-up PR once its checks pass; explain that basis in the merge record. Then go to Merge to merge and close the existing PR. After closing the developed issue and completing cleanup (worktree, branches, claims), start developing the newly opened issue (claim it, create a fresh worktree from latest `origin/master`, and follow the standard issue-to-PR workflow).
 5. **Merge conflict or `master` moved in a way that breaks CI**: merge or rebase `origin/master` into your branch, rerun the suite, push, wait for CI, go back to watching.
 
 ## How to check approval (agents and subagents)
@@ -69,7 +69,7 @@ A `CHANGES_REQUESTED` review that is newer than the latest approval cancels the 
 
 ## Merge
 
-Merge only your own PR, and only when **all** hold: approved (above), every check passed (or none ran), no unresolved `CHANGES_REQUESTED`, `mergeable` is not `CONFLICTING`.
+Merge only your own PR, and only when **all** hold: approved (above), every check passed (or none ran), no unresolved `CHANGES_REQUESTED`, `mergeable` is not `CONFLICTING`. For a `review:skip` follow-up PR, the linked parent PR's current-head approval satisfies the approval condition only when the follow-up contains only those approved minor notes; record the parent PR approval link when merging. Merge this exception manually as the author; the PR Merge Coordinator requires approval on the follow-up PR itself.
 
 ```bash
 gh pr merge <pr> --squash --delete-branch

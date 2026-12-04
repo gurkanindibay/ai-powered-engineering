@@ -77,7 +77,8 @@ HANDOVER_PENDING = f"{HANDOVER_PREFIX}pending"
 HANDOVER_COUNT_PREFIX = f"{HANDOVER_PREFIX}count-"
 MAX_HANDOVERS = 3  # anti-thrash cap: a task handed over this often parks for the reviewer/human
 HANDOVER_COLOR = "d93f0b"
-LABEL_COLORS = {IN_PROGRESS: "fbca04", CLAIM_PREFIX: "5319e7"}
+REVIEW_SKIP_LABEL = "review:skip"
+LABEL_COLORS = {IN_PROGRESS: "fbca04", CLAIM_PREFIX: "5319e7", REVIEW_SKIP_LABEL: "d4c5f9"}
 MAX_LABEL = 50  # GitHub label name limit
 _SLUG = re.compile(r"[^a-z0-9._-]+")
 
@@ -159,6 +160,8 @@ def ensure_label(run: Runner, repo: str, name: str) -> None:
         color = AGENT_COLOR
     elif name.startswith(HANDOVER_PREFIX):
         color = HANDOVER_COLOR
+    elif name == REVIEW_SKIP_LABEL:
+        color = LABEL_COLORS[REVIEW_SKIP_LABEL]
     else:
         color = LABEL_COLORS[IN_PROGRESS if name == IN_PROGRESS else CLAIM_PREFIX]
     try:
@@ -291,7 +294,7 @@ def drop_unused_claim_label(run: Runner, repo: str, label: str) -> None:
 
 
 def sync_pr(run: Runner, repo: str, issue: int, pr: int, force: bool = False) -> tuple[bool, str]:
-    """Copy the issue's `in progress`, owner and agent-name labels to the PR that delivers it."""
+    """Copy claim, agent-name and review-skip labels from the issue to its PR."""
     issue_labels = read_labels(run, repo, issue)
     claims = [f"{CLAIM_PREFIX}{h}/{s}" for h, s in claims_in(issue_labels)]
     if not claims:
@@ -308,7 +311,8 @@ def sync_pr(run: Runner, repo: str, issue: int, pr: int, force: bool = False) ->
         for label in pr_labels:
             if label.startswith(AGENT_PREFIX) and label not in names:
                 remove_label(run, repo, pr, label)
-    missing = [l for l in (IN_PROGRESS, *claims, *names) if l not in pr_labels]
+    review_skip = [REVIEW_SKIP_LABEL] if REVIEW_SKIP_LABEL in issue_labels else []
+    missing = [l for l in (IN_PROGRESS, *claims, *names, *review_skip) if l not in pr_labels]
     if missing:
         add_labels(run, repo, pr, missing)
     return True, f"PR #{pr} labeled like #{issue} ({', '.join(claims)})"

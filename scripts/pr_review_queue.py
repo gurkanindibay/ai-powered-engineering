@@ -120,7 +120,7 @@ def classify(pr: dict[str, Any], last_review: dict[str, Any] | None, skip_author
         "reviewed_at": (last_review or {}).get("submitted_at"),
         "submitted_at": submitted_at,
     }
-    labels = {label.get("name") for label in pr.get("labels", []) if isinstance(label, dict)}
+    labels = {label.get("name", "") for label in pr.get("labels", []) if isinstance(label, dict)}
     if SKIP_REVIEW_LABEL in labels:
         return {**entry, "bucket": "skipped", "reason": "review_skipped_by_label"}
     if pr.get("isDraft"):
