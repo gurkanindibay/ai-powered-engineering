@@ -646,13 +646,22 @@ void main() {
       ApiClient.clearSession();
       final olderPendingStarted = Completer<void>();
       final olderPendingRegistrations = Completer<void>();
+      final olderOverviewStarted = Completer<void>();
+      final olderOverviewResponse = Completer<void>();
       var delayNextPendingRegistration = false;
+      var delayNextOverviewResponse = false;
       ApiClient.transport = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
         if (request.url.path == '/api/v1/site-admin/overview') {
-          return request.url.queryParameters['period'] == 'October 2026'
-              ? _siteManagerOverviewResponse(selectedPeriod: 'October 2026')
-              : _siteManagerOverviewResponse(isPaid: true, selectedPeriod: 'November 2026');
+          if (request.url.queryParameters['period'] == 'October 2026') {
+            if (delayNextOverviewResponse) {
+              delayNextOverviewResponse = false;
+              olderOverviewStarted.complete();
+              await olderOverviewResponse.future;
+            }
+            return _siteManagerOverviewResponse(selectedPeriod: 'October 2026');
+          }
+          return _siteManagerOverviewResponse(isPaid: true, selectedPeriod: 'November 2026');
         }
         if (request.url.path == '/api/v1/registration/pending' && delayNextPendingRegistration) {
           delayNextPendingRegistration = false;
@@ -679,6 +688,25 @@ void main() {
       await newerFetch;
       olderPendingRegistrations.complete();
       await olderFetch;
+
+      expect(networkController.selectedDuesMonth, 'November 2026');
+      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+      expect(networkController.currentMonthSummary.paidUnitsCount, 1);
+
+      delayNextOverviewResponse = true;
+      final olderOverviewFetch = networkController.fetchSiteManagerOverview(
+        siteId: '1',
+        period: 'October 2026',
+        includeAncillaryData: false,
+      );
+      await olderOverviewStarted.future;
+      await networkController.fetchSiteManagerOverview(
+        siteId: '1',
+        period: 'November 2026',
+        includeAncillaryData: false,
+      );
+      olderOverviewResponse.complete();
+      await olderOverviewFetch;
 
       expect(networkController.selectedDuesMonth, 'November 2026');
       expect(networkController.currentMonthFlats.single.isPaid, isTrue);

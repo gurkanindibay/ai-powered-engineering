@@ -1,5 +1,4 @@
 part of 'dashboard_controller.dart';
-typedef _PaymentMutationRefreshController = DashboardController;
 /// Matching criteria, treasury payment stream, debt aging analytics and receipts.
 extension DashboardControllerPayments on DashboardController {
   Future<void> fetchUnitMatchingCriteria([String? unitId]) async {
@@ -346,7 +345,13 @@ extension DashboardControllerPayments on DashboardController {
         if (response.statusCode == 201 || response.statusCode == 200) {
           final jsonMap = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
           final receipt = PaymentReceiptDto.fromJson(jsonMap);
-          await _refreshAfterPaymentMutation(effectiveSiteId);
+          await fetchPaymentStream(siteId: effectiveSiteId);
+          await fetchDebtAgingReport(siteId: effectiveSiteId);
+          await fetchSiteManagerOverview(
+            siteId: effectiveSiteId,
+            period: _selectedDuesMonth.isNotEmpty ? _selectedDuesMonth : null,
+            includeAncillaryData: false,
+          );
           return receipt;
         }
         AppLogger.warn(
@@ -406,7 +411,13 @@ extension DashboardControllerPayments on DashboardController {
 
         if (response.statusCode == 200) {
           final res = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          await _refreshAfterPaymentMutation(effectiveSiteId);
+          await fetchPaymentStream(siteId: effectiveSiteId);
+          await fetchDebtAgingReport(siteId: effectiveSiteId);
+          await fetchSiteManagerOverview(
+            siteId: effectiveSiteId,
+            period: _selectedDuesMonth.isNotEmpty ? _selectedDuesMonth : null,
+            includeAncillaryData: false,
+          );
           return res;
         }
         AppLogger.warn(
