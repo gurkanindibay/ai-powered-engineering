@@ -1482,7 +1482,7 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchSiteManagerOverview({String? siteId, String? period}) async {
+  Future<void> fetchSiteManagerOverview({String? siteId, String? period, bool includeAncillaryData = true}) async {
     // SITE_MANAGE is the site manager's; an auditor or resident would only get 403.
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
     final requestGeneration = _startSiteManagerOverviewRequest(this);
@@ -1511,6 +1511,8 @@ class DashboardController extends ChangeNotifier {
         final summaryJson = data['summary'] as Map<String, dynamic>?;
         final totalUnitsCount = (summaryJson?['total_units_count'] as num?)?.toInt() ?? _flatsList.length;
 
+        if (!await _prepareSiteManagerOverviewUpdate(this, requestGeneration, fetchedSiteId, includeAncillaryData)) return;
+
         _currentManagedSite = TenantSiteItem(
           id: fetchedSiteId,
           name: fetchedSiteName,
@@ -1525,8 +1527,6 @@ class DashboardController extends ChangeNotifier {
           adminPhone: '',
           actionCount: 0,
         );
-
-        await fetchPendingRegistrations(siteId: fetchedSiteId);
 
         final sitesJson = data['available_sites'] as List<dynamic>?;
         if (sitesJson != null && sitesJson.isNotEmpty) {
@@ -1620,7 +1620,7 @@ class DashboardController extends ChangeNotifier {
           );
         }
 
-        if (fetchedSiteId.isNotEmpty) {
+        if (includeAncillaryData && fetchedSiteId.isNotEmpty) {
           await fetchBankAccount(fetchedSiteId);
           await fetchReconciliationQueue(fetchedSiteId);
           await fetchHouseTypes(siteId: fetchedSiteId);
@@ -1628,7 +1628,7 @@ class DashboardController extends ChangeNotifier {
           await fetchHomeOwners(siteId: fetchedSiteId);
         }
 
-        if (_userSession.role == UserRole.siteManager) {
+        if (_userSession.role == UserRole.siteManager && _isCurrentSiteManagerOverviewRequest(this, requestGeneration)) {
           _userSession = _userSession.copyWith(
             siteName: fetchedSiteName,
             fullName: managerName.isNotEmpty ? managerName : _userSession.fullName,
@@ -1636,7 +1636,7 @@ class DashboardController extends ChangeNotifier {
           );
         }
 
-        notifyListeners();
+        if (_isCurrentSiteManagerOverviewRequest(this, requestGeneration)) notifyListeners();
       }
     } catch (e) {
       debugPrint('fetchSiteManagerOverview offline fallback: $e');

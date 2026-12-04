@@ -577,6 +577,15 @@ void main() {
       ApiClient.clearSession();
       var advanceBalance = '3500.00';
       var overviewRequestCount = 0;
+      var ancillaryRequestCount = 0;
+      const ancillaryPaths = {
+        '/api/v1/registration/pending',
+        '/api/v1/site-admin/bank-account/1',
+        '/api/v1/bank/statements/reconciliation-queue',
+        '/api/v1/site-admin/house-types',
+        '/api/v1/site-admin/blocks',
+        '/api/v1/site-admin/home-owners',
+      };
 
       ApiClient.transport = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
@@ -602,6 +611,7 @@ void main() {
         if (request.url.path == '/api/v1/payments/debt-aging') {
           return _emptyDebtAgingResponse();
         }
+        if (ancillaryPaths.contains(request.url.path)) ancillaryRequestCount++;
         return http.Response('[]', 200, headers: {'content-type': 'application/json'});
       });
 
@@ -610,6 +620,7 @@ void main() {
       await networkController.fetchSiteManagerOverview(siteId: '1');
       await pumpEventQueue();
       final overviewRequestsBeforeTransfer = overviewRequestCount;
+      final ancillaryRequestsBeforeTransfer = ancillaryRequestCount;
       expect(networkController.currentMonthFlats.single.advanceBalance, Decimal.parse('3500.00'));
 
       final result = await networkController.executeInterLedgerTransfer(
@@ -620,6 +631,7 @@ void main() {
 
       expect(result?['success'], isTrue);
       expect(overviewRequestCount, overviewRequestsBeforeTransfer + 1);
+      expect(ancillaryRequestCount, ancillaryRequestsBeforeTransfer);
       expect(networkController.currentMonthFlats.single.advanceBalance, Decimal.parse('1000.00'));
       expect(networkController.currentMonthSummary.totalAdvanceBalance, Decimal.parse('1000.00'));
     });
@@ -632,37 +644,40 @@ void main() {
         ApiClient.transport = originalTransport;
       });
       ApiClient.clearSession();
-      final olderResponse = Completer<http.Response>();
-      final newerResponse = Completer<http.Response>();
+      final olderPendingStarted = Completer<void>();
+      final olderPendingRegistrations = Completer<void>();
+      var delayNextPendingRegistration = false;
       ApiClient.transport = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
         if (request.url.path == '/api/v1/site-admin/overview') {
           return request.url.queryParameters['period'] == 'October 2026'
-              ? olderResponse.future
-              : newerResponse.future;
+              ? _siteManagerOverviewResponse(selectedPeriod: 'October 2026')
+              : _siteManagerOverviewResponse(isPaid: true, selectedPeriod: 'November 2026');
+        }
+        if (request.url.path == '/api/v1/registration/pending' && delayNextPendingRegistration) {
+          delayNextPendingRegistration = false;
+          olderPendingStarted.complete();
+          await olderPendingRegistrations.future;
         }
         return http.Response('[]', 200, headers: {'content-type': 'application/json'});
       });
 
       final networkController = await _loggedInNetworkSiteManager();
       addTearDown(networkController.dispose);
+      await pumpEventQueue();
+      delayNextPendingRegistration = true;
       final olderFetch = networkController.fetchSiteManagerOverview(
         siteId: '1',
         period: 'October 2026',
       );
+      await olderPendingStarted.future;
       final newerFetch = networkController.fetchSiteManagerOverview(
         siteId: '1',
         period: 'November 2026',
       );
 
-      newerResponse.complete(_siteManagerOverviewResponse(
-        isPaid: true,
-        selectedPeriod: 'November 2026',
-      ));
       await newerFetch;
-      olderResponse.complete(_siteManagerOverviewResponse(
-        selectedPeriod: 'October 2026',
-      ));
+      olderPendingRegistrations.complete();
       await olderFetch;
 
       expect(networkController.selectedDuesMonth, 'November 2026');

@@ -11,6 +11,18 @@ int _startSiteManagerOverviewRequest(Object controller) {
 bool _isCurrentSiteManagerOverviewRequest(Object controller, int generation) =>
     _siteManagerOverviewRequestGenerations[controller] == generation;
 
+Future<bool> _prepareSiteManagerOverviewUpdate(
+  _PaymentMutationRefreshController controller,
+  int generation,
+  String siteId,
+  bool includeAncillaryData,
+) async {
+  if (includeAncillaryData && siteId.isNotEmpty) {
+    await controller.fetchPendingRegistrations(siteId: siteId);
+  }
+  return _isCurrentSiteManagerOverviewRequest(controller, generation);
+}
+
 extension _DashboardControllerPaymentMutationRefresh on _PaymentMutationRefreshController {
   Future<void> _refreshAfterPaymentMutation(String siteId) async {
     await fetchPaymentStream(siteId: siteId);
@@ -18,6 +30,7 @@ extension _DashboardControllerPaymentMutationRefresh on _PaymentMutationRefreshC
     await fetchSiteManagerOverview(
       siteId: siteId,
       period: _selectedDuesMonth.isNotEmpty ? _selectedDuesMonth : null,
+      includeAncillaryData: false,
     );
   }
 }
