@@ -607,7 +607,7 @@ def execute_area_plan(plan: Dict[str, object], root: Path, is_json: bool = False
         module_names = sorted({module.removesuffix("::") for module in rust_lib})
         filter_expression = " | ".join(f"test(/{re.escape(module)}::/)" for module in module_names)
         cmd = [
-            "cargo", "nextest", "run", "--workspace", "--locked", "--profile", "ci", "--lib",
+            "cargo", "nextest", "run", "--workspace", "--locked", "--profile", "area-unit", "--lib",
             "-E", filter_expression,
         ]
         gate_name = f"rust-area-unit [{', '.join(rust_lib[:3])}{'...' if len(rust_lib) > 3 else ''}]"

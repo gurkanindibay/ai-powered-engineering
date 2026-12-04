@@ -8,6 +8,7 @@ import io
 import re
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -29,10 +30,66 @@ def _load_run_tests():
 run_tests = _load_run_tests()
 import ci_case_results
 
-DOMAIN_MODULE_DECLARATION = re.compile(
-    r"^\s*(?:(?:pub(?:\([^)]*\))?)\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;",
-    re.MULTILINE,
-)
+DOMAIN_MODULE_DECLARATION = re.compile(r"(?:(?:pub(?:\([^)]*\))?)\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
+DOMAIN_PATH_ATTRIBUTE = re.compile(r'^#\s*\[\s*path\s*=\s*"([^"]+)"\s*\]\s*(.*)$')
+
+
+def _declared_domain_module_sources(mod_file):
+    """Resolve each external module declaration to the source path Rust loads."""
+    module_root = mod_file.parent
+    declarations = []
+    pending_path = None
+
+    for raw_line in mod_file.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("//"):
+            continue
+
+        declaration = line
+        if line.startswith("#"):
+            path_attribute = DOMAIN_PATH_ATTRIBUTE.fullmatch(line)
+            if path_attribute:
+                pending_path = path_attribute.group(1)
+                declaration = path_attribute.group(2).strip()
+                if not declaration:
+                    continue
+            else:
+                if re.match(r"^#\s*\[\s*path\b", line):
+                    raise AssertionError(f"unsupported path attribute in {mod_file}: {line}")
+                continue
+
+        match = DOMAIN_MODULE_DECLARATION.fullmatch(declaration)
+        if not match:
+            pending_path = None
+            continue
+
+        module_name = match.group(1)
+        if pending_path is not None:
+            source_file = module_root / pending_path
+        else:
+            candidates = [
+                candidate
+                for candidate in (module_root / f"{module_name}.rs", module_root / module_name / "mod.rs")
+                if candidate.is_file()
+            ]
+            if len(candidates) != 1:
+                raise AssertionError(
+                    f"expected one file-backed source for module {module_name!r} in {mod_file}, found {candidates}"
+                )
+            source_file = candidates[0]
+
+        if not source_file.is_file():
+            raise AssertionError(f"module {module_name!r} source does not exist: {source_file}")
+        try:
+            relative_source = source_file.relative_to(module_root)
+        except ValueError as error:
+            raise AssertionError(f"module {module_name!r} source escapes the domain module tree") from error
+
+        source_path = Path("backend/crates/sitepulse-domain/src/domain") / relative_source
+        declarations.append((module_name, source_path.as_posix()))
+        pending_path = None
+
+    return declarations
 
 
 class GateGroupTests(unittest.TestCase):
@@ -92,15 +149,15 @@ class GateGroupTests(unittest.TestCase):
 
     def test_every_domain_module_has_a_targeted_area_or_core_only_mapping(self):
         domain_mod = PROJECT_ROOT / "backend" / "crates" / "sitepulse-domain" / "src" / "domain" / "mod.rs"
-        modules = DOMAIN_MODULE_DECLARATION.findall(domain_mod.read_text(encoding="utf-8"))
-        self.assertTrue(modules)
-        self.assertEqual(self._unmapped_domain_modules(modules), [])
+        self._assert_domain_modules_mapped(domain_mod)
 
     @staticmethod
-    def _unmapped_domain_modules(modules):
+    def _unmapped_domain_modules(domain_mod):
         unmapped = []
-        for module in modules:
-            path = f"backend/crates/sitepulse-domain/src/domain/{module}.rs"
+        declarations = _declared_domain_module_sources(domain_mod)
+        if not declarations:
+            raise AssertionError(f"no file-backed modules found in {domain_mod}")
+        for module, path in declarations:
             matches = {
                 name for name, area in run_tests.AREAS.items()
                 if any(re.search(pattern, path) for pattern in area.path_patterns)
@@ -112,26 +169,48 @@ class GateGroupTests(unittest.TestCase):
                 unmapped.append(module)
         return unmapped
 
+    def _assert_domain_modules_mapped(self, domain_mod):
+        unmapped = self._unmapped_domain_modules(domain_mod)
+        self.assertEqual(unmapped, [], f"domain modules have no targeted area: {unmapped}")
+
     def test_domain_module_guard_recognizes_visibility_and_digit_names(self):
-        declarations = """\
-mod example_private;
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            domain_mod = root / "mod.rs"
+            domain_mod.write_text(
+                '''#[path = "apportionment.rs"] mod example_private;
 pub(crate) mod example2;
 pub(in crate::domain) mod restricted3;
-"""
-        modules = DOMAIN_MODULE_DECLARATION.findall(declarations)
-        self.assertEqual(modules, ["example_private", "example2", "restricted3"])
-        self.assertEqual(
-            self._unmapped_domain_modules(modules),
-            ["example_private", "example2", "restricted3"],
-        )
+''',
+                encoding="utf-8",
+            )
+            (root / "apportionment.rs").write_text("", encoding="utf-8")
+            (root / "example2").mkdir()
+            (root / "example2" / "mod.rs").write_text("", encoding="utf-8")
+            (root / "restricted3.rs").write_text("", encoding="utf-8")
+
+            declarations = _declared_domain_module_sources(domain_mod)
+            self.assertEqual(
+                [module for module, _ in declarations],
+                ["example_private", "example2", "restricted3"],
+            )
+            self.assertTrue(declarations[1][1].endswith("/example2/mod.rs"))
+            self.assertEqual(
+                self._unmapped_domain_modules(domain_mod),
+                ["example2", "restricted3"],
+            )
+            with self.assertRaisesRegex(AssertionError, "example2.*restricted3"):
+                self._assert_domain_modules_mapped(domain_mod)
 
     def test_area_library_tests_run_across_workspace_crates(self):
-        captured = []
+        captured = {}
         plan = run_tests.build_area_execution_plan(["finance"])
 
         def capture_command(name, spec, root):
-            if name.startswith("rust-area-unit"):
-                captured.append(spec.argv)
+            if name.startswith("rust-area-integration"):
+                captured["integration"] = spec.argv
+            elif name.startswith("rust-area-unit"):
+                captured["unit"] = spec.argv
             return run_tests.GateResult(name, True)
 
         with mock.patch.object(run_tests, "run_gate", return_value=run_tests.GateResult("gate", True)), \
@@ -140,12 +219,22 @@ pub(in crate::domain) mod restricted3;
                 mock.patch.object(run_tests, "record"):
             run_tests.execute_area_plan(plan, PROJECT_ROOT)
 
-        self.assertEqual(len(captured), 1)
-        self.assertIn("--workspace", captured[0])
-        self.assertEqual(captured[0][1:3], ["nextest", "run"])
-        self.assertIn("-E", captured[0])
-        self.assertIn("test(/accrual_schedule::/)", captured[0][-1])
-        self.assertIn("test(/virtual_iban::/)", captured[0][-1])
+        self.assertEqual(set(captured), {"integration", "unit"})
+        for command in captured.values():
+            self.assertEqual(command[1:3], ["nextest", "run"])
+            self.assertIn("-E", command)
+        self.assertIn("test(/accrual_schedule::/)", captured["unit"][-1])
+        self.assertIn("test(/virtual_iban::/)", captured["unit"][-1])
+        self.assertIn("--workspace", captured["unit"])
+        self.assertEqual(captured["integration"][captured["integration"].index("--profile") + 1], "ci")
+        self.assertEqual(captured["unit"][captured["unit"].index("--profile") + 1], "area-unit")
+
+        nextest_config = PROJECT_ROOT / "backend" / ".config" / "nextest.toml"
+        profiles = tomllib.loads(nextest_config.read_text(encoding="utf-8"))["profile"]
+        self.assertNotEqual(
+            profiles["ci"]["junit"]["path"],
+            profiles["area-unit"]["junit"]["path"],
+        )
 
     def test_report_gate_manifest_tracks_ci_group_partition(self):
         expected = dict(run_tests.GATE_GROUPS)
