@@ -51,4 +51,6 @@ The user tells agents apart by name, not by session id. Each model family has it
 
    `release` **refuses** (exit code 1) if the issue's worktree still has uncommitted/untracked files, unpushed commits, or commits ahead of `master` without a PR—never bypass this unless `--handoff` (after `handover.py capture`) or `--discard-wip` (when the user explicitly asks to discard WIP) applies. Always check `git status --porcelain` and `python3 scripts/issue_claim.py doctor` before answering a prompt about unclaiming or releasing work.
 
+   For release safety checks, the script prefers the explicit worktree, the issue's recorded worktree, and linked worktrees whose branch names identify the issue. If none is found, it also checks the current linked worktree when its branch does not name another issue. This fallback protects a free-form task branch when the claim was recorded from the main checkout; invoking release from a different free-form worktree can therefore make that worktree a release candidate too.
+
 5. `claim` likewise refuses dirty worktrees, worktrees already bound to another issue, or claiming a second active issue in the same `(harness, session)` (`one task per session`, `AGENTS.md` Rule 9). An exit code of 1 means someone else owns it or a safety check refused: resolve or pick another issue. Never use `--force` unless the user says so.

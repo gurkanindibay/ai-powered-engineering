@@ -605,21 +605,24 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         self.assertIsNone(claim_guards.read_claim(self.state, 101))
 
     def test_branch_mentions_issue_ignores_unrelated_trailing_digits(self):
-        cases = {
-            "task-751": True,
-            "feat/task-751-x": True,
-            "issue_751": True,
-            "task-7510": False,
-            "issue-17510": False,
-            "feat/7510-x": False,
-            "feat/issue-7": False,
-            "refactor/issue-7-data": False,
-            "fix/7-slug": False,
-            "feat/epic-08-step-7": False,
-        }
-        for branch, expected in cases.items():
-            with self.subTest(branch=branch):
-                self.assertEqual(claim_guards._branch_mentions_issue(branch, 751), expected)
+        cases = [
+            ("task-751", 751, True),
+            ("feat/task-751-x", 751, True),
+            ("issue_751", 751, True),
+            ("fix/751-slug", 751, True),
+            ("task-7510", 751, False),
+            ("issue-17510", 751, False),
+            ("feat/7510-x", 751, False),
+            ("task-08", 8, False),
+            ("feat/task-08-followup", 8, False),
+            ("feat/issue-7", 751, False),
+            ("refactor/issue-7-data", 751, False),
+            ("fix/7-slug", 751, False),
+            ("feat/epic-08-step-7", 751, False),
+        ]
+        for branch, issue, expected in cases:
+            with self.subTest(branch=branch, issue=issue):
+                self.assertEqual(claim_guards._branch_mentions_issue(branch, issue), expected)
 
     def test_release_candidate_falls_back_to_linked_task_cwd_without_other_issue_number(self):
         self.assertEqual(
@@ -636,6 +639,13 @@ class ClaimWorktreeGuardsTests(unittest.TestCase):
         other_issue = self.tmp / "wt-other-issue"
         self._git(self.repo, "worktree", "add", "-q", "-b", "feat/task-106-followup", str(other_issue), "origin/master")
         self.assertEqual(claim_guards.candidate_worktrees_for_release(self.state, 105, other_issue, None), [])
+
+        issue_matched = self.tmp / "wt-issue-matched"
+        self._git(self.repo, "worktree", "add", "-q", "-b", "feat/issue-105-followup", str(issue_matched), "origin/master")
+        self.assertEqual(
+            claim_guards.candidate_worktrees_for_release(self.state, 105, freeform, None),
+            [(str(issue_matched), "feat/issue-105-followup")],
+        )
 
     def test_release_blocks_dirty_unpushed_and_unprd_branches_and_allows_discard_or_pr(self):
         fake_gh_calls: list[list[str]] = []
