@@ -373,8 +373,14 @@ jobs:
   # (scripts/e2e_shard.py, on the durations recorded in .specify/executions/runs).
   # Each shard has its own PostgreSQL, backend and web server; every test runs in exactly one shard.
   e2e:
-    needs: [build-e2e, e2e-plan]
-    if: always() && needs.e2e-plan.outputs.run_e2e == 'true' && needs.build-e2e.result == 'success'
+    needs: [build-e2e, e2e-plan, lint, rust, flutter]
+    if: >-
+      always() &&
+      needs.e2e-plan.outputs.run_e2e == 'true' &&
+      needs.build-e2e.result == 'success' &&
+      needs.lint.result == 'success' &&
+      needs.rust.result == 'success' &&
+      needs.flutter.result == 'success'
     name: e2e (browser suite, shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
