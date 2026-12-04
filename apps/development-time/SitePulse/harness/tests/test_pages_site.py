@@ -179,6 +179,36 @@ class PagesSiteTests(unittest.TestCase):
             ])
             self.assertEqual(result["latest"]["run_number"], 83)
 
+    def test_task_evidence_route_is_linked_and_shows_same_run_artifact(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            site = root / "site"
+            report = self._report(root)
+            task_artifact = root / "task-evidence"
+            spec = task_artifact / "tasks"
+            spec.mkdir(parents=True)
+            (spec / "task-dag.json").write_text(json.dumps({"tasks": [
+                {"id": "task-01", "name": "Sample task", "status": "COMPLETED", "attempts": 0}
+            ]}), encoding="utf-8")
+            (task_artifact / "evidence").mkdir()
+            (task_artifact / "evidence" / "task-01.json").write_text(json.dumps({
+                "task_id": "task-01", "passed": True, "commit": "b" * 40, "dirty": False,
+                "gates": [], "acceptance_tests": [], "diagnostics": ["PRIVATE_DIAGNOSTIC"],
+            }), encoding="utf-8")
+
+            pages.build(site, report, "23456", "1", 83, "b" * 40, "33445566",
+                        task_evidence_dir=task_artifact, record_evidence_status="success")
+            pages.verify_local(site, {"run_id": "23456", "run_number": 83, "run_attempt": 1,
+                                      "commit": "b" * 40, "action_run_id": "33445566"})
+            index = (site / "index.html").read_text(encoding="utf-8")
+            evidence_page = (site / "task-evidence.html").read_text(encoding="utf-8")
+
+            self.assertIn("task-evidence.html", index)
+            self.assertIn("Sample task", evidence_page)
+            self.assertIn("Passed</td><td>Current SHA", evidence_page)
+            self.assertIn("evidence job: success", evidence_page)
+            self.assertNotIn("PRIVATE_DIAGNOSTIC", evidence_page)
+
     def test_late_older_run_is_archived_but_cannot_replace_latest(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

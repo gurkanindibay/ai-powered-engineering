@@ -654,9 +654,11 @@ jobs:
   # gated until the repository Pages source and the public inventory contract are ready.
   build-pages:
     if: >-
+      always() &&
       vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' &&
-      (github.event_name == 'push' && github.ref == 'refs/heads/master')
-    needs: [test-report, serenity-report]
+      (github.event_name == 'push' && github.ref == 'refs/heads/master') &&
+      needs['test-report'].result == 'success' && needs['serenity-report'].result == 'success'
+    needs: [test-report, serenity-report, record-evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -679,6 +681,13 @@ jobs:
         with:
           name: serenity-site
           path: ${{ runner.temp }}/serenity-site
+      - name: Download task evidence artifact (optional)
+        if: always() && needs['record-evidence'].result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sitepulse-evidence
+          path: ${{ runner.temp }}/sitepulse-evidence
       - name: Check this run is still the current master revision
         id: head
         env:
@@ -705,13 +714,16 @@ jobs:
           REPORT_SITE: ${{ runner.temp }}/pages-state
           REPORT_DIR: ${{ runner.temp }}/e2e-test-report
           SERENITY_DIR: ${{ runner.temp }}/serenity-site
+          TASK_EVIDENCE_DIR: ${{ runner.temp }}/sitepulse-evidence
+          RECORD_EVIDENCE_STATUS: ${{ needs['record-evidence'].result }}
         run: |
           serenity_args=()
           if [ -f "$SERENITY_DIR/index.html" ]; then serenity_args=(--serenity "$SERENITY_DIR"); fi
           python3 scripts/pages_site.py build --site "$REPORT_SITE" --report "$REPORT_DIR" "${serenity_args[@]}" \
             --run-id "${{ github.run_id }}" --attempt "${{ github.run_attempt }}" \
             --run-number "${{ github.run_number }}" --commit "${{ github.sha }}" \
-            --action-run-id "${{ github.run_id }}" --require-public-report
+            --action-run-id "${{ github.run_id }}" --require-public-report \
+            --task-evidence-dir "$TASK_EVIDENCE_DIR" --record-evidence-status "$RECORD_EVIDENCE_STATUS"
       - name: Keep the public harness route explicit before first evidence
         if: steps.head.outputs.current == 'true'
         working-directory: .
@@ -746,7 +758,10 @@ jobs:
           path: ${{ runner.temp }}/sitepulse-pages-artifact
 
   deploy-pages:
-    if: vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' && needs['build-pages'].outputs.current == 'true'
+    if: >-
+      always() &&
+      vars.SITEPULSE_PAGES_ACTIONS_ENABLED == 'true' &&
+      needs['build-pages'].result == 'success' && needs['build-pages'].outputs.current == 'true'
     needs: build-pages
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -973,3 +988,7 @@ jobs:
           path: |
             apps/development-time/SitePulse/.specify/evidence/
             apps/development-time/SitePulse/.specify/tasks/task-dag.json
+          # `.specify` is hidden; include it explicitly so the Pages builder can consume this artifact.
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30

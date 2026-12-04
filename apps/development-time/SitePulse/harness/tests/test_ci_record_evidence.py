@@ -37,6 +37,15 @@ class RecordEvidenceJobTools(unittest.TestCase):
         pattern = r'python-version: "([^"]+)"'
         self.assertEqual(re.findall(pattern, _job("record-evidence")), re.findall(pattern, _job("lint")))
 
+    def test_pages_consumes_the_hidden_task_artifact_even_when_recording_fails(self):
+        evidence_job = _job("record-evidence")
+        pages_job = _job("build-pages")
+        self.assertIn("include-hidden-files: true", evidence_job)
+        self.assertRegex(pages_job, r"(?m)^    needs: .*record-evidence")
+        self.assertIn("always()", pages_job)
+        self.assertIn("name: sitepulse-evidence", pages_job)
+        self.assertIn("--task-evidence-dir", pages_job)
+
 
 class ScenarioAcceptanceTestsAreRecordableInCi(unittest.TestCase):
     def test_every_scenario_gate_can_get_a_ci_execution_record(self):

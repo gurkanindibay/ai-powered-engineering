@@ -25,6 +25,7 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import product_status as ps  # noqa: E402
+import task_evidence_report  # noqa: E402
 
 RUN_DIRECTORY = re.compile(r"^(\d+)-(\d+)$")
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -473,7 +474,8 @@ def _write_archive(site: Path, folder: str, raw_summary: object, product_snapsho
 
 def build(site: Path, report: Path, run_id: str, attempt: str, run_number: int,
           commit: str, action_run_id: str | None = None, require_public_report: bool = False,
-          serenity: Path | None = None) -> dict:
+          serenity: Path | None = None, task_evidence_dir: Path | None = None,
+          record_evidence_status: str = "unknown") -> dict:
     """Sanitize legacy state, add this report, and render a static Pages tree."""
     if not re.fullmatch(r"\d+", run_id) or not re.fullmatch(r"\d+", attempt):
         raise ValueError("run ID and attempt must be numeric")
@@ -587,6 +589,10 @@ def build(site: Path, report: Path, run_id: str, attempt: str, run_number: int,
     _render_serenity_redirect(site)
     _render_history(site)
     _render_dashboard(site, current if is_latest else None)
+    rtm_path = Path(__file__).resolve().parents[1] / "docs" / "engineering-process" / "cmmi-pipeline" / "traceability-matrix.md"
+    (site / "task-evidence.html").write_text(
+        task_evidence_report.render_page(task_evidence_dir, rtm_path, commit, action_run_id,
+                                         record_evidence_status), encoding="utf-8")
     return {"serenity": serenity_stats, "archive": current_key, "archives": len(list(report_root.glob("*/summary.json"))),
             "latest": json.loads(marker.read_text(encoding="utf-8")), "is_latest": is_latest,
             "site": str(site)}
@@ -635,7 +641,7 @@ def _render_dashboard(site: Path, current: dict | None) -> None:
 <title>SitePulse product status</title><style>body{{font:16px system-ui,sans-serif;max-width:900px;margin:3rem auto;padding:0 1rem;color:#172033}}a{{color:#1459a6}}.card{{padding:1rem;border:1px solid #d8dee8;border-radius:10px}}</style></head>
 <body><h1>SitePulse product status</h1><p>The safe historical coverage dashboard is being rebuilt from reviewed report data.</p>
 <section class="card"><h2>Latest CI run</h2><p>Run <a href="https://github.com/gurkanindibay/ai-powered-engineering/actions/runs/{run}">{run}</a></p>
-<p><a href="latest.html">Latest report</a> · <a href="history.html">All runs</a> · <a href="harness/">Engineering harness status</a></p></section></body></html>\n""", encoding="utf-8")
+<p><a href="latest.html">Latest report</a> · <a href="history.html">All runs</a> · <a href="task-evidence.html">Task evidence</a> · <a href="harness/">Engineering harness status</a></p></section></body></html>\n""", encoding="utf-8")
 
 
 def verify_local(site: Path, expected: dict) -> None:
@@ -648,7 +654,7 @@ def verify_local(site: Path, expected: dict) -> None:
             raise ValueError(f"published identity mismatch for {key}")
     report_folder = f"reports/{marker['run_id']}-{marker['run_attempt']}/"
     report_key = report_folder + "index.html"
-    for relative in ("index.html", "latest.html", "history.html", report_key):
+    for relative in ("index.html", "latest.html", "history.html", "task-evidence.html", report_key):
         if not (site / relative).is_file():
             raise ValueError(f"required Pages route is missing: {relative}")
     if (site / "reports" / f"{marker['run_id']}-{marker['run_attempt']}" / "serenity").exists() \
@@ -657,6 +663,7 @@ def verify_local(site: Path, expected: dict) -> None:
     if _latest_serenity(site) and not (site / "serenity" / "index.html").is_file():
         raise ValueError("required Pages route is missing: serenity/index.html")
     for relative, link in (("index.html", "latest.html"), ("index.html", "history.html"),
+                           ("index.html", "task-evidence.html"),
                            ("history.html", report_folder), ("latest.html", "history.html")):
         if link not in (site / relative).read_text(encoding="utf-8"):
             raise ValueError(f"required Pages link {link} is missing from {relative}")
@@ -664,7 +671,7 @@ def verify_local(site: Path, expected: dict) -> None:
 
 def verify_remote(base_url: str, expected: dict, attempts: int = 12, delay: float = 10) -> dict:
     base = base_url.rstrip("/") + "/"
-    paths = ("sitepulse-pages.json", "index.html", "latest.html", "history.html",
+    paths = ("sitepulse-pages.json", "index.html", "latest.html", "history.html", "task-evidence.html",
              f"reports/{expected['run_id']}-{expected['run_attempt']}/")
     last_error = ""
     for attempt in range(attempts):
@@ -680,7 +687,7 @@ def verify_remote(base_url: str, expected: dict, attempts: int = 12, delay: floa
             for key in ("run_id", "run_number", "run_attempt", "commit", "action_run_id"):
                 if str(marker.get(key)) != str(expected.get(key)):
                     raise ValueError(f"served revision does not match Actions run: {key} differs")
-            required_links = {"index.html": ("latest.html", "history.html"),
+            required_links = {"index.html": ("latest.html", "history.html", "task-evidence.html"),
                               "history.html": (f"reports/{expected['run_id']}-{expected['run_attempt']}/",),
                               "latest.html": ("history.html",)}
             for source, links in required_links.items():
@@ -708,6 +715,10 @@ def main() -> int:
     build_parser.add_argument("--action-run-id")
     build_parser.add_argument("--serenity", type=Path,
                               help="generated Serenity BDD site to publish under the run archive")
+    build_parser.add_argument("--task-evidence-dir", type=Path,
+                              help="downloaded sitepulse-evidence artifact directory (optional)")
+    build_parser.add_argument("--record-evidence-status", default="unknown",
+                              help="GitHub Actions result for the record-evidence job")
     build_parser.add_argument("--require-public-report", action="store_true",
                               help="fail closed when the reviewed inventory artifact is absent")
     sanitize_parser = subparsers.add_parser("sanitize-serenity", help="copy a Serenity site keeping safe assets only")
@@ -727,7 +738,8 @@ def main() -> int:
     try:
         if args.command == "build":
             result = build(args.site, args.report, args.run_id, args.attempt, args.run_number,
-                           args.commit, args.action_run_id, args.require_public_report, args.serenity)
+                           args.commit, args.action_run_id, args.require_public_report, args.serenity,
+                           args.task_evidence_dir, args.record_evidence_status)
         elif args.command == "sanitize-serenity":
             if args.out.exists():
                 shutil.rmtree(args.out)
