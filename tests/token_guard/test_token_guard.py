@@ -192,10 +192,15 @@ class LifecycleGuardTests(unittest.TestCase):
 
     def test_precompact_and_stop_hooks_are_advisory_and_preserve_wip(self):
         (self.wt / "wip.txt").write_text("unsaved", encoding="utf-8")
-        with mock.patch.dict(os.environ, {"AGENT_NAMES_STATE": str(self.tmp / "state" / "agent-names.json")}, clear=False):
-            pc = token_guard.evaluate({"hook_event_name": "PreCompact", "cwd": str(self.wt)})
-        self.assertIn("Preserving WIP", pc["systemMessage"])
-        self.assertTrue((self.tmp / "state" / "claims" / "compact-state.json").is_file())
+        state_path = self.tmp / "state" / "agent-names.json"
+        claim_guards_mod = token_guard.claim_guards
+        claim_guards_mod.record_claim(state_path, 999, "claude", "ses-mine", worktree=str(self.wt), branch="feat/task-999")
+        claim_guards_mod.record_claim(state_path, 888, "codex", "ses-other", worktree=str(self.repo), branch="master")
+        with mock.patch.dict(os.environ, {"AGENT_NAMES_STATE": str(state_path)}, clear=False):
+            pc = token_guard.evaluate({"hook_event_name": "PreCompact", "cwd": str(self.wt), "session_id": "ses-mine"})
+        self.assertIn("Saved compact-state.json", pc["systemMessage"])
+        compact = json.loads((self.tmp / "state" / "claims" / "compact-state.json").read_text(encoding="utf-8"))
+        self.assertEqual(compact["active_issues"], [999])
 
         stop_msg = token_guard.evaluate({"hook_event_name": "Stop", "cwd": str(self.wt), "stop_hook_active": False})
         self.assertNotIn("decision", stop_msg)

@@ -98,8 +98,6 @@ def _parse_release_command(sub_args: list[str]) -> tuple[int | None, str | None,
             issue_num = int(token)
             break
     return issue_num, explicit_wt, bypassed
-    candidate = Path(path).expanduser()
-    return candidate if candidate.is_absolute() else Path(cwd) / candidate
 
 
 def _file_size(path: Path) -> int:
@@ -370,7 +368,12 @@ def evaluate(event: dict, max_file_bytes: int = MAX_FILE_BYTES, max_output_chars
                 state_path = agent_names.default_state_path(os.environ)
             except agent_names.RosterError:
                 state_path = Path(wt_root) / ".agents" / "local" / "agent-names.json"
-            active_claims = claim_guards.all_claims(state_path)
+            session_id = str(event.get("session_id") or "").strip()
+            all_active = claim_guards.all_claims(state_path)
+            if session_id:
+                active_claims = [c for c in all_active if str(c.get("session") or "") == session_id]
+            else:
+                active_claims = [c for c in all_active if str(c.get("worktree") or "") == wt_root]
             if dirty or unpushed > 0 or active_claims:
                 claim_guards.record_compact_state(state_path, {
                     "worktree": wt_root,
@@ -380,7 +383,7 @@ def evaluate(event: dict, max_file_bytes: int = MAX_FILE_BYTES, max_output_chars
                     "active_issues": [c.get("issue") for c in active_claims],
                 })
                 return {"systemMessage": (
-                    f"[token_guard] Preserving WIP across compaction: worktree={wt_root}, "
+                    f"[token_guard] Saved compact-state.json for WIP: worktree={wt_root}, "
                     f"branch={branch or 'detached'}, dirty={len(dirty)}, unpushed={unpushed}. "
                     "Re-verify `git status --short` and `python3 scripts/issue_claim.py doctor` after compact."
                 )}

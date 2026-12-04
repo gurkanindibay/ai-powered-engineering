@@ -450,7 +450,13 @@ def check_release_preconditions(
 
         ahead = ahead_of_base_count(wt_path, branch)
         if ahead > 0:
-            if pr_states is not None and not pr_states:
+            if pr_states is None:
+                return False, (
+                    f"refusing to release #{issue}: branch '{branch}' in {wt_root} has {ahead} commit(s) ahead of "
+                    "master and GitHub PR state could not be verified (`gh pr list` failed or unavailable). "
+                    "Verify the PR is merged/open or pass --discard-wip."
+                )
+            if not pr_states:
                 return False, (
                     f"refusing to release #{issue}: branch '{branch}' has {ahead} commit(s) ahead of "
                     "master with no GitHub PR (Rule 12). Open a PR (`gh pr create --draft`) or pass --discard-wip."
