@@ -28,6 +28,8 @@ Grade each factor from 1 (low) to 5 (high). Use evidence in the issue body, link
 
 The score is `round((impact×40 + urgency×30 + readiness×20 + (6−effort)×10) / 5)`. Map scores 70–100 to P1, 45–69 to P2, and 0–44 to P3. `issue_grade.py` records the factor values and score in a hidden issue-body marker when `--apply` is used. Regrade when impact, urgency, readiness, or scope materially changes. A human may override the recommendation by changing the priority label; explain the override in the issue. The selector ignores a recorded score/readiness marker when its score maps to a different priority label. After an override, update the factor ratings and run `issue_grade.py --apply` if the rubric should reflect the new priority; if the override remains intentional, the marker stays out of within-priority ranking.
 
+`issue_grade.py --apply` uses a temporary, unique `priority-grade:*` label and GitHub's issue-event order to serialize simultaneous grades. The first update proceeds; a competing or stale update fails with a retry message. The tool adds the replacement priority before removing the previous one, rolls the label/body back if an API step fails, and removes its temporary lock label when it finishes. It only patches the issue body field and mutates priority labels individually, preserving claim labels.
+
 ## New issue intake
 
 Before implementation starts, grade new issues with the rubric and assign one priority label. Issues created without enough context remain ungraded and must be clarified or triaged before an agent claims them. Mark unresolved dependencies with `blocked`; remove that label when the dependency clears. The `blocked` label is provisioned in this repository. Keep labels synchronized with the issue's current state.

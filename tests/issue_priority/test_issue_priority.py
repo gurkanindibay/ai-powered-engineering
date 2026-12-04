@@ -3,12 +3,14 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 
@@ -34,29 +36,72 @@ def issue(number: int, priority_label: str | None, created: str, score: int | No
 
 
 class FakeRunner:
-    def __init__(self) -> None:
+    def __init__(self, *, lock_barrier: threading.Barrier | None = None,
+                 issue_labels: list[str] | None = None, body: str = "Original description",
+                 fail_priority_add: str | None = None) -> None:
         self.calls: list[tuple[list[str], str | None]] = []
-        self.issue_labels = ["priority:P2", "dart", "in progress", "claim:codex/session", "agent:Tester"]
+        self.issue_labels = list(issue_labels or ["priority:P2", "dart", "in progress", "claim:codex/session", "agent:Tester"])
+        self.repo_labels = {"priority:P1", "priority:P2", "priority:P3"}
+        self.body = body
+        self.events: list[tuple[int, str]] = []
+        self.next_event_id = 1
+        self.lock = threading.Lock()
+        self.lock_barrier = lock_barrier
+        self.fail_priority_add = fail_priority_add
 
     def __call__(self, args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         input_text = kwargs.get("input")
         self.calls.append((args, input_text if isinstance(input_text, str) else None))
         command = " ".join(args)
-        if command.endswith("repos/acme/project/labels/priority%3AP1"):
-            output = {"name": "priority:P1"}
-        elif command.endswith("repos/acme/project/issues/12") and "--method" not in args:
-            output = {"body": "Original description", "labels": labels(*self.issue_labels)}
-        elif "--method DELETE" in command:
-            self.issue_labels.remove("priority:P2")
-            output = labels(*self.issue_labels)
-        elif "issues/12/labels" in command and "--method POST" in command:
-            self.issue_labels.append("priority:P1")
-            output = labels(*self.issue_labels)
-        elif "issues/12" in command and "--method PATCH" in command:
-            output = {"updated": True}
-        else:
-            raise AssertionError(f"unexpected gh call: {args}")
-        return subprocess.CompletedProcess(args, 0, json.dumps(output), "")
+        should_wait = False
+        with self.lock:
+            if "/events" in command:
+                active = set(self.issue_labels)
+                event_lines = [f"{event_id} {label}" for event_id, label in self.events if label in active]
+                return subprocess.CompletedProcess(args, 0, "\n".join(event_lines), "")
+            if "/labels/" in command and "issues/12" not in command:
+                label = unquote(command.split("/labels/", 1)[1].split()[0])
+                if "--method DELETE" in command:
+                    self.repo_labels.discard(label)
+                    output: object = {"deleted": label}
+                elif label in self.repo_labels:
+                    output = {"name": label}
+                else:
+                    return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+                return subprocess.CompletedProcess(args, 0, json.dumps(output), "")
+            if "repos/acme/project/labels" in command and "--method POST" in command:
+                name = next(value.split("=", 1)[1] for value in args if value.startswith("name="))
+                self.repo_labels.add(name)
+                return subprocess.CompletedProcess(args, 0, json.dumps({"name": name}), "")
+            if command.endswith("repos/acme/project/issues/12") and "--method" not in args:
+                output = {"body": self.body, "labels": labels(*self.issue_labels)}
+            elif "issues/12/labels/" in command and "--method DELETE" in command:
+                label = unquote(command.split("/labels/", 1)[1].split()[0])
+                if label in self.issue_labels:
+                    self.issue_labels.remove(label)
+                output = labels(*self.issue_labels)
+            elif "issues/12/labels" in command and "--method POST" in command:
+                additions = json.loads(input_text if isinstance(input_text, str) else "{}")["labels"]
+                if self.fail_priority_add in additions:
+                    self.fail_priority_add = None
+                    return subprocess.CompletedProcess(args, 1, "", "gh: Service Unavailable (HTTP 503)")
+                for label in additions:
+                    if label not in self.issue_labels:
+                        self.issue_labels.append(label)
+                        self.events.append((self.next_event_id, label))
+                        self.next_event_id += 1
+                should_wait = self.lock_barrier is not None and any(label.startswith("priority-grade:") for label in additions)
+                output = labels(*self.issue_labels)
+            elif "issues/12" in command and "--method PATCH" in command:
+                self.body = json.loads(input_text if isinstance(input_text, str) else "{}")["body"]
+                output = {"updated": True}
+            else:
+                raise AssertionError(f"unexpected gh call: {args}")
+            result = subprocess.CompletedProcess(args, 0, json.dumps(output), "")
+        if should_wait:
+            assert self.lock_barrier is not None
+            self.lock_barrier.wait(timeout=5)
+        return result
 
 
 class IssuePriorityTests(unittest.TestCase):
@@ -92,6 +137,12 @@ class IssuePriorityTests(unittest.TestCase):
         self.assertEqual(updated.count("<!-- issue-priority:"), 1)
         self.assertEqual(priority.score_from_body(updated), 78)
         self.assertEqual(priority.readiness_from_body(updated), 5)
+
+    def test_score_marker_preserves_leading_and_trailing_body_whitespace(self) -> None:
+        body = "  ```md\n  indented content\n  ```\n"
+        updated = priority.set_marker(body, marker(80, 4))
+        self.assertTrue(updated.startswith(body))
+        self.assertIn("  ```md\n", updated)
 
     def test_selector_orders_priority_score_readiness_and_age(self) -> None:
         candidates = [
@@ -156,15 +207,50 @@ class IssuePriorityTests(unittest.TestCase):
         grade = priority.grade_issue(4, 3, 5, 2)
         priority.apply_grade("acme/project", 12, grade, run=runner)
         calls = [call[0][1:] for call in runner.calls]
-        self.assertEqual(calls[0], ["api", f"repos/acme/project/labels/{quote('priority:P1', safe='')}"])
-        self.assertEqual(calls[1], ["api", "repos/acme/project/issues/12"])
-        self.assertEqual(calls[2], ["api", f"repos/acme/project/issues/12/labels/{quote('priority:P2', safe='')}",
-                                   "--method", "DELETE"])
-        self.assertEqual(calls[3], ["api", "repos/acme/project/issues/12/labels", "--method", "POST", "--input", "-"])
-        self.assertEqual(json.loads(runner.calls[3][1] or "{}"), {"labels": ["priority:P1"]})
-        self.assertEqual(calls[4], ["api", "repos/acme/project/issues/12", "--method", "PATCH", "--input", "-"])
-        self.assertEqual(set(json.loads(runner.calls[4][1] or "{}")), {"body"})
+        target_add = next(index for index, (args, payload) in enumerate(runner.calls)
+                          if "issues/12/labels" in " ".join(args) and payload == '{"labels": ["priority:P1"]}')
+        old_delete = next(index for index, args in enumerate(calls)
+                          if args == ["api", f"repos/acme/project/issues/12/labels/{quote('priority:P2', safe='')}",
+                                      "--method", "DELETE"])
+        body_patch = next(index for index, args in enumerate(calls)
+                          if args == ["api", "repos/acme/project/issues/12", "--method", "PATCH", "--input", "-"])
+        self.assertEqual(json.loads(runner.calls[target_add][1] or "{}"), {"labels": ["priority:P1"]})
+        self.assertLess(target_add, old_delete)
+        self.assertEqual(set(json.loads(runner.calls[body_patch][1] or "{}")), {"body"})
         self.assertCountEqual(runner.issue_labels, ["priority:P1", "dart", "in progress", "claim:codex/session", "agent:Tester"])
+
+    def test_concurrent_grades_leave_one_matching_priority_and_marker(self) -> None:
+        runner = FakeRunner(lock_barrier=threading.Barrier(2), issue_labels=["dart", "claim:codex/session"])
+        grades = [priority.grade_issue(5, 5, 5, 1), priority.grade_issue(1, 1, 1, 5)]
+
+        def apply(grade: priority.Grade) -> tuple[priority.Grade | None, Exception | None]:
+            try:
+                priority.apply_grade("acme/project", 12, grade, run=runner, sleep=lambda _: None)
+                return grade, None
+            except Exception as exc:  # competing grade is an expected refusal
+                return None, exc
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(apply, grades))
+        successful = [grade for grade, error in results if error is None and grade is not None]
+        failed = [error for _, error in results if error is not None]
+        final_priorities = [label for label in runner.issue_labels if label in priority.PRIORITY_LABELS]
+        self.assertEqual(len(successful), 1)
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(final_priorities, [f"priority:{successful[0].priority}"])
+        self.assertEqual(priority.score_from_body(runner.body), successful[0].score)
+        self.assertIn("claim:codex/session", runner.issue_labels)
+        self.assertFalse(any(label.startswith(priority.GRADING_LOCK_PREFIX) for label in runner.issue_labels))
+
+    def test_failed_replacement_add_preserves_existing_grade(self) -> None:
+        old_body = marker(60, 3)
+        runner = FakeRunner(body=old_body, fail_priority_add="priority:P1")
+        with self.assertRaises(priority.IssuePriorityError):
+            priority.apply_grade("acme/project", 12, priority.grade_issue(5, 5, 5, 1), run=runner,
+                                 sleep=lambda _: None)
+        self.assertIn("priority:P2", runner.issue_labels)
+        self.assertNotIn("priority:P1", runner.issue_labels)
+        self.assertEqual(runner.body, old_body)
 
     def test_label_creation_only_follows_404(self) -> None:
         calls: list[list[str]] = []
