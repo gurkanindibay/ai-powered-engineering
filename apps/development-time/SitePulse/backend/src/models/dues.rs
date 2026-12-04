@@ -1,0 +1,616 @@
+use super::*;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesLiability {
+    pub id: String,
+    pub unit_id: String,
+    pub period: String,
+    /// Principal owed. Never reduced by payments (see `paid_principal`).
+    pub principal_amount: Decimal,
+    /// Delay penalty accrued. Never reduced by payments (see `paid_penalty`).
+    pub delay_penalty: Decimal,
+    /// Outstanding balance: principal + penalty - paid_principal - paid_penalty.
+    pub total_amount: Decimal,
+    pub due_date: NaiveDate,
+    pub status: DebtStatus,
+    #[serde(default)]
+    pub paid_principal: Decimal,
+    #[serde(default)]
+    pub paid_penalty: Decimal,
+    /// `OWNER` or `TENANT`: who is liable.
+    #[serde(default)]
+    pub debtor_type: DebtorType,
+    #[serde(default)]
+    pub expense_type: ExpenseType,
+    /// Date up to which `delay_penalty` has been accrued (KMK 20 segmented accrual).
+    /// `None` for liabilities that never accrued a segment (legacy rule applies).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub penalty_accrued_through: Option<NaiveDate>,
+    /// Days after `due_date` before a late fee applies, fixed when the liability was accrued
+    /// (STORY-07-10): a later change of the site's setting never touches it.
+    #[serde(default)]
+    pub grace_days: u32,
+    /// The date the late fee, grace period and aging count from: the later of the period
+    /// `due_date` and the date the charge was created (an approved correction counts as created
+    /// on its approval date). `None` means the same as `due_date`. FIFO allocation keeps using
+    /// `due_date`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_due_date: Option<NaiveDate>,
+    /// The person liable for this charge (persons.id in PostgreSQL).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub liable_person_id: Option<i64>,
+}
+
+impl DuesLiability {
+    /// The date late fees, grace and aging are counted from.
+    pub fn fee_due_date(&self) -> NaiveDate {
+        self.effective_due_date
+            .map_or(self.due_date, |e| e.max(self.due_date))
+    }
+
+    /// The effective due date of a charge with period due date `due_date` created on `created_on`.
+    pub fn effective_due_date_for(due_date: NaiveDate, created_on: NaiveDate) -> NaiveDate {
+        due_date.max(created_on)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccrueDuesPeriodRequest {
+    #[serde(default)]
+    pub site_id: String,
+    pub period: String,
+    /// A typed amount for every unit. Omitted or null: each unit is charged
+    /// its share of the operating budget in force, else its house-type tariff.
+    /// If provided, it must be positive (> 0); non-positive amounts are rejected.
+    #[serde(default)]
+    pub amount: Option<Decimal>,
+    pub due_date: NaiveDate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccrueDuesPeriodResponse {
+    pub site_id: String,
+    /// The Turkish label derived from the period key, for display.
+    pub period: String,
+    /// The canonical period key `YYYY-MM`.
+    #[serde(default)]
+    pub period_key: String,
+    pub total_units_accrued: usize,
+    pub newly_accrued_units_count: usize,
+    pub auto_settled_units_count: usize,
+    pub total_amount_accrued: Decimal,
+    pub total_amount_offset_from_advance: Decimal,
+    pub already_accrued: bool,
+    pub message: String,
+    /// The operating budget the amounts came from (their legal basis), if any.
+    #[serde(default)]
+    pub operating_budget_id: Option<String>,
+    /// Set when dues were accrued without an operating budget in force (KMK 37).
+    #[serde(default)]
+    pub legal_basis_warning: Option<String>,
+    /// Units that were not accrued, with the reason.
+    #[serde(default)]
+    pub skipped_units: Vec<String>,
+    /// Units that were not accrued because no owner is on record.
+    #[serde(default)]
+    pub units_without_owner: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesPeriod {
+    pub id: String,
+    pub site_id: String,
+    pub period_name: String,
+    pub due_date: NaiveDate,
+    pub status: DuesPeriodStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Immutable financial figures captured when a billing period is closed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesPeriodSnapshot {
+    pub site_id: String,
+    pub period_id: String,
+    pub period_key: String,
+    pub accrued: Decimal,
+    pub collected: Decimal,
+    pub outstanding: Decimal,
+    pub corrections: Decimal,
+    pub per_unit: Vec<DuesPeriodUnitSnapshot>,
+    pub trial_balance: TrialBalance,
+    pub account_report: DuesPeriodSummary,
+    pub journal_entries: Vec<JournalEntryView>,
+    pub snapshot_version: i32,
+    pub closed_by: String,
+    pub closed_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesPeriodUnitSnapshot {
+    pub unit_id: String,
+    pub accrued: Decimal,
+    pub collected: Decimal,
+    pub outstanding: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesPeriodSummary {
+    pub period_id: String,
+    pub period_key: String,
+    pub status: DuesPeriodStatus,
+    pub accrued: Decimal,
+    pub collected: Decimal,
+    pub outstanding: Decimal,
+    pub corrections: Decimal,
+    pub per_unit: Vec<DuesPeriodUnitSnapshot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RequestPeriodReopen {
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecidePeriodReopen {
+    pub approve: bool,
+    #[serde(default)]
+    pub decision_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesPeriodReopenRequest {
+    pub id: String,
+    pub site_id: String,
+    pub period_id: String,
+    pub reason: String,
+    pub requested_by: String,
+    pub requested_at: chrono::DateTime<chrono::Utc>,
+    pub status: String,
+    #[serde(default)]
+    pub decided_by: Option<String>,
+    #[serde(default)]
+    pub decided_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default)]
+    pub decision_note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateDuesPeriodRequest {
+    #[serde(default)]
+    pub site_id: String,
+    pub period_name: String,
+    pub due_date: NaiveDate,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IndependentUnit {
+    pub id: String,
+    pub site_id: String,
+    pub block_id: String,
+    pub unit_number: i32,
+    pub floor: i32,
+    pub land_share: i32,
+    pub owner_user_id: Option<String>,
+    pub tenant_user_id: Option<String>,
+    #[serde(default)]
+    pub virtual_iban: Option<String>,
+    #[serde(default)]
+    pub house_type: Option<String>,
+    /// Monthly dues the manager typed for this unit. It wins over the
+    /// house-type tariff; `None` means the house-type tariff applies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monthly_tariff_override: Option<Decimal>,
+    /// Calendar date the unit was created, used to exclude pre-existing periods.
+    #[serde(default)]
+    pub created_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Person {
+    pub id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub national_id: Option<String>,
+    pub full_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct User {
+    pub id: String,
+    pub site_id: String,
+    pub full_name: String,
+    pub email: String,
+    pub phone: String,
+    pub password_hash: Option<String>,
+    pub role: Role,
+    pub must_change_password: bool,
+    pub auth_provider: AuthProvider,
+    pub google_sub: Option<String>,
+    pub avatar_url: Option<String>,
+    pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Site {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub slug: String,
+    pub status: SiteStatus,
+    pub plan_type: PlanType,
+    pub license_end_date: NaiveDate,
+    /// IANA time zone used for accrual dates (e.g. `Europe/Istanbul`).
+    #[serde(default = "default_site_timezone")]
+    pub timezone: String,
+    /// Whether monthly operational dues are split by occupancy days. Defaults
+    /// off to preserve existing full-month accrual until a manager opts in.
+    #[serde(default)]
+    pub proration_enabled: bool,
+    /// Vergi Kimlik No (10 digits) or the manager's T.C. Kimlik No (11), printed on receipts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_office: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProrationPolicyRequest {
+    pub proration_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProrationPolicyResponse {
+    pub site_id: String,
+    pub proration_enabled: bool,
+}
+
+pub fn default_site_timezone() -> String {
+    "Europe/Istanbul".to_string()
+}
+
+// DTOs
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccountTransactionDto {
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub amount: Decimal,
+    pub date: String,
+    pub is_credit: bool,
+    /// The receipt issued for this payment (TAH-...), when one exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_number: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ResidentDashboardDto {
+    pub unit_id: String,
+    pub site_title: String,
+    pub total_debt: Decimal,
+    pub is_overdue: bool,
+    pub dues: Vec<DuesSummaryDto>,
+    pub announcement_title: String,
+    pub announcement_content: String,
+    #[serde(default)]
+    pub virtual_iban: Option<String>,
+    #[serde(default)]
+    pub advance_payment: Decimal,
+    #[serde(default)]
+    pub transactions: Vec<AccountTransactionDto>,
+    #[serde(default)]
+    pub capital_dues: Vec<CapitalDuesSummaryDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapitalDuesSummaryDto {
+    pub project_id: String,
+    pub project_title: String,
+    pub outstanding_balance: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesSummaryDto {
+    pub id: String,
+    pub period: String,
+    pub principal_amount: Decimal,
+    pub delay_penalty: Decimal,
+    pub total_amount: Decimal,
+    pub due_date: String,
+    /// Uses the same calculation date as the returned delay penalty.
+    #[serde(default)]
+    pub days_overdue: i32,
+    pub status: String,
+}
+
+// Auth DTOs
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PasswordLoginRequest {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoogleLoginRequest {
+    pub id_token: String,
+    pub unit_invite_token: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegisterUserRequest {
+    pub full_name: String,
+    pub email: String,
+    pub password: String,
+    pub phone: Option<String>,
+    pub unit_invite_token: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangePasswordRequest {
+    pub email: String,
+    pub current_password: String,
+    pub new_password: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthResponse {
+    pub refresh_token: String,
+    pub access_token: String,
+    pub token_type: String,
+    pub expires_in: i64,
+    pub user: UserSummary,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserSummary {
+    pub id: String,
+    pub full_name: String,
+    pub email: String,
+    pub phone: String,
+    pub role: Role,
+    pub site_id: String,
+    pub unit_id: String,
+    pub avatar_url: Option<String>,
+    pub auth_provider: AuthProvider,
+    pub must_change_password: bool,
+    pub permissions: Vec<Permission>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserProfileResponse {
+    pub id: String,
+    pub full_name: String,
+    pub email: String,
+    pub phone: String,
+    pub role: Role,
+    pub site_id: String,
+    pub unit_id: String,
+    pub avatar_url: Option<String>,
+    pub auth_provider: AuthProvider,
+    pub must_change_password: bool,
+    pub permissions: Vec<Permission>,
+    pub permission_descriptions: Vec<String>,
+}
+
+// SaaS DTOs
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegisterSiteRequest {
+    pub site_name: String,
+    pub address: String,
+    pub site_admin_full_name: String,
+    pub site_admin_email: String,
+    pub site_admin_phone: String,
+    pub plan_type: Option<String>,
+    #[serde(default)]
+    pub blocks: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct UpdateSiteRequest {
+    pub site_name: Option<String>,
+    pub address: Option<String>,
+    pub status: Option<String>,
+    pub plan_type: Option<String>,
+    pub site_admin_full_name: Option<String>,
+    pub site_admin_email: Option<String>,
+    pub site_admin_phone: Option<String>,
+    #[serde(default)]
+    pub blocks: Option<Vec<String>>,
+    /// Issuer tax id printed on receipts (10 or 11 digits); an empty string clears it.
+    #[serde(default)]
+    pub tax_id: Option<String>,
+    #[serde(default)]
+    pub tax_office: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiteRegistrationResponse {
+    pub site_id: String,
+    pub site_name: String,
+    pub slug: String,
+    pub status: SiteStatus,
+    pub plan_type: PlanType,
+    pub admin_user_id: String,
+    pub admin_full_name: String,
+    pub admin_email: String,
+    pub temporary_password: String,
+    pub must_change_password: bool,
+    pub created_at: DateTime<Utc>,
+    #[serde(default)]
+    pub blocks: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SiteAdminPasswordResetResponse {
+    pub site_id: String,
+    pub site_name: String,
+    pub admin_user_id: String,
+    pub admin_full_name: String,
+    pub admin_email: String,
+    pub temporary_password: String,
+    pub must_change_password: bool,
+    pub renewed_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SaasSiteSummaryDto {
+    pub site_id: String,
+    pub site_name: String,
+    pub slug: String,
+    pub address: String,
+    pub status: SiteStatus,
+    pub plan_type: PlanType,
+    pub license_end_date: NaiveDate,
+    pub total_units: i32,
+    pub monthly_dues_volume: Decimal,
+    pub primary_manager_name: String,
+    pub primary_manager_email: String,
+    pub primary_manager_phone: String,
+    #[serde(default)]
+    pub blocks: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BlockDto {
+    pub id: String,
+    pub site_id: String,
+    pub block_name: String,
+    pub total_floors: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateBlockRequest {
+    pub block_name: String,
+    #[serde(default)]
+    pub total_floors: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateUnitsRequest {
+    pub block_name: String,
+    #[serde(default)]
+    pub unit_number: Option<i32>,
+    #[serde(default)]
+    pub start_unit: Option<i32>,
+    #[serde(default)]
+    pub end_unit: Option<i32>,
+    #[serde(default)]
+    pub unit_numbers: Option<Vec<i32>>,
+    #[serde(default)]
+    pub floor: Option<i32>,
+    #[serde(default)]
+    pub land_share: Option<i32>,
+    #[serde(default)]
+    pub house_type: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnitDto {
+    pub id: String,
+    pub site_id: String,
+    pub block_id: String,
+    pub block_name: String,
+    pub unit_number: i32,
+    pub floor: i32,
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_person_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tenant_person_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub virtual_iban: Option<String>,
+    pub occupancy_status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SaasGlobalStatsDto {
+    pub total_sites: usize,
+    pub active_sites: usize,
+    pub total_units: usize,
+    pub monthly_collection_volume: Decimal,
+}
+
+// Site Admin DTOs
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HouseTypeTariff {
+    pub id: String,
+    pub site_id: String,
+    pub type_name: String,
+    pub dues_amount: Decimal,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateHouseTypeRequest {
+    pub type_name: String,
+    pub dues_amount: Decimal,
+    #[serde(default)]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegisterHomeOwnerRequest {
+    pub block: String,
+    pub unit_no: i32,
+    pub floor: i32,
+    /// Preferred: the owner as an existing card or a new one. Needs an email and
+    /// phone on the card; replaces the `owner_full_name`, `email` and `phone` fields.
+    #[serde(default)]
+    pub owner: Option<PersonRef>,
+    /// Preferred: the tenant as an existing card or a new one.
+    #[serde(default)]
+    pub tenant: Option<PersonRef>,
+    /// Household members joining the registered unit's occupancy.
+    #[serde(default)]
+    pub members: Vec<RegisterMemberRef>,
+    #[serde(default)]
+    pub owner_full_name: String,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub phone: String,
+    #[serde(default)]
+    pub tenant_full_name: Option<String>,
+    #[serde(default)]
+    pub tenant_email: Option<String>,
+    #[serde(default)]
+    pub tenant_phone: Option<String>,
+    pub land_share: Option<String>,
+    pub monthly_dues: Option<Decimal>,
+    #[serde(default)]
+    pub house_type: Option<String>,
+    pub is_resident: bool,
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
+/// A household member given by person reference when a unit is registered.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RegisterMemberRef {
+    pub person: PersonRef,
+    #[serde(default)]
+    pub relationship: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateHomeOwnerRequest {
+    pub owner_full_name: Option<String>,
+    pub email: Option<String>,
+    pub phone: Option<String>,
+    pub tenant_full_name: Option<String>,
+    pub tenant_email: Option<String>,
+    pub tenant_phone: Option<String>,
+    pub remove_tenant: Option<bool>,
+    pub house_type: Option<String>,
+    pub monthly_dues: Option<Decimal>,
+    pub land_share: Option<String>,
+    pub is_resident: Option<bool>,
+}
