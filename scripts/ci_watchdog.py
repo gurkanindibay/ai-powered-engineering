@@ -222,7 +222,7 @@ def _inspect(
                     }
                 rerun_endpoint = f"{path}/rerun-failed-jobs"
             status = _action(run, rerun_endpoint, record, "rerun", now, save, apply)
-            # `job_ids` lists all recovered jobs; `job_id` is kept for single-job callers.
+            # Keep the singular field for compatibility; multi-job results use the lowest sorted ID.
             return {
                 **result,
                 "job_id": cancelled_jobs[0]["id"],
