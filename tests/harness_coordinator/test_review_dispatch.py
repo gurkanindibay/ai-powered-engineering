@@ -384,8 +384,9 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(logged["head"], "630ddac753b3")
 
     def test_no_review_diagnostic_redacts_secrets_and_contact_details(self) -> None:
+        sample_token = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
         diagnostic = rd._review_run_diagnostic(
-            "REVIEW_NOT_POSTED: step=post reason=token ghp_abcdefghijklmnopqrstuvwxyz0123456789\n"
+            f"REVIEW_NOT_POSTED: step=post reason=token {sample_token}\n"
             "contact reviewer@example.com at +1 (555) 123-4567",
             "",
             0,
