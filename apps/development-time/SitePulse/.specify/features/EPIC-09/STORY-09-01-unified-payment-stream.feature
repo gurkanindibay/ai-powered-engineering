@@ -23,3 +23,11 @@ Feature: Unified payment inflow stream and multi-channel ledger
     When the site manager opens the payment tracking module
     Then exactly one payment stream request is sent
     And the stream shows the data of that request, not a superseded response
+
+  # Verified by the Flutter test that rejects a superseded site overview response.
+  @SC-09-01-04 @layer:api @edge @role_manager @linked
+  Scenario: A superseded site overview response cannot replace the latest period
+    Given the site manager has overview requests for October 2026 and November 2026 in flight
+    When the November 2026 response arrives before the October 2026 response
+    Then November 2026 remains selected in the dashboard overview
+    And the older October response does not replace its paid status or totals

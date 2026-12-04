@@ -15,3 +15,11 @@ Feature: Inter-ledger virman from the advance balance
     Then the advance balance of unit 14 decreases to 1000.00
     And the capital dues liability is fully paid
     And an inter-ledger audit record is stored in collection_transactions
+
+  # Verified by the Flutter network test that refreshes the overview after virman.
+  @SC-10-04-03 @layer:api @core @role_manager @linked
+  Scenario: The site overview reflects the remaining advance after virman
+    Given unit A-2 has an advance balance of 3500.00 and a capital due of 2500.00
+    When the site manager completes the virman transfer
+    Then the dashboard overview shows an advance balance of 1000.00 for unit A-2
+    And the overview total advance balance is 1000.00

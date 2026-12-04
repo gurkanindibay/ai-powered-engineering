@@ -1,6 +1,17 @@
 part of 'dashboard_controller.dart';
 
-extension DashboardControllerPaymentMutationRefresh on _PaymentMutationRefreshController {
+final Expando<int> _siteManagerOverviewRequestGenerations = Expando<int>();
+
+int _startSiteManagerOverviewRequest(Object controller) {
+  final generation = (_siteManagerOverviewRequestGenerations[controller] ?? 0) + 1;
+  _siteManagerOverviewRequestGenerations[controller] = generation;
+  return generation;
+}
+
+bool _isCurrentSiteManagerOverviewRequest(Object controller, int generation) =>
+    _siteManagerOverviewRequestGenerations[controller] == generation;
+
+extension _DashboardControllerPaymentMutationRefresh on _PaymentMutationRefreshController {
   Future<void> _refreshAfterPaymentMutation(String siteId) async {
     await fetchPaymentStream(siteId: siteId);
     await fetchDebtAgingReport(siteId: siteId);

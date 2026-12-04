@@ -1485,6 +1485,7 @@ class DashboardController extends ChangeNotifier {
   Future<void> fetchSiteManagerOverview({String? siteId, String? period}) async {
     // SITE_MANAGE is the site manager's; an auditor or resident would only get 403.
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
+    final requestGeneration = _startSiteManagerOverviewRequest(this);
     try {
       final queryParams = <String, String>{};
       if (siteId != null && siteId.isNotEmpty) {
@@ -1497,7 +1498,7 @@ class DashboardController extends ChangeNotifier {
       final uri = ApiClient.uri('/api/v1/site-admin/overview', queryParams);
       final response = await ApiClient.get(uri).timeout(const Duration(seconds: 2));
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 && _isCurrentSiteManagerOverviewRequest(this, requestGeneration)) {
         final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
 
         final fetchedSiteId = data['site_id'] as String? ?? (_currentManagedSite?.id ?? '');

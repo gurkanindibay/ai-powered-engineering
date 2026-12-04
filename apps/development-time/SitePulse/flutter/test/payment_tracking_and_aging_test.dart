@@ -434,6 +434,7 @@ void main() {
       expect(networkController.isPaymentStreamLoading, isFalse);
     });
 
+    // covers: SC-13-04-17
     test('recordManualPayment refreshes site overview so unit shows as paid', () async {
       final originalTransport = ApiClient.transport;
       addTearDown(() {
@@ -565,8 +566,190 @@ void main() {
       expect(networkController.currentMonthFlats.single.isPaid, isTrue);
       expect(networkController.currentMonthSummary.paidUnitsCount, 1);
     });
+
+    // covers: SC-10-04-03
+    test('executeInterLedgerTransfer refreshes the overview advance balance', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      var advanceBalance = '3500.00';
+      var overviewRequestCount = 0;
+
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          overviewRequestCount++;
+          return _siteManagerOverviewResponse(advanceBalance: advanceBalance);
+        }
+        if (request.url.path == '/api/v1/payments/inter-ledger-transfer') {
+          advanceBalance = '1000.00';
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'receipt_number': 'TAH-2026-000103',
+              'remaining_advance_balance': advanceBalance,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/payments/stream') {
+          return _paymentStreamResponse(totalCount: 1);
+        }
+        if (request.url.path == '/api/v1/payments/debt-aging') {
+          return _emptyDebtAgingResponse();
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = await _loggedInNetworkSiteManager();
+      addTearDown(networkController.dispose);
+      await networkController.fetchSiteManagerOverview(siteId: '1');
+      await pumpEventQueue();
+      final overviewRequestsBeforeTransfer = overviewRequestCount;
+      expect(networkController.currentMonthFlats.single.advanceBalance, Decimal.parse('3500.00'));
+
+      final result = await networkController.executeInterLedgerTransfer(
+        unitId: '2',
+        amount: Decimal.parse('2500.00'),
+        siteId: '1',
+      );
+
+      expect(result?['success'], isTrue);
+      expect(overviewRequestCount, overviewRequestsBeforeTransfer + 1);
+      expect(networkController.currentMonthFlats.single.advanceBalance, Decimal.parse('1000.00'));
+      expect(networkController.currentMonthSummary.totalAdvanceBalance, Decimal.parse('1000.00'));
+    });
+
+    // covers: SC-09-01-04
+    test('a superseded site overview response cannot overwrite the latest response', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      final olderResponse = Completer<http.Response>();
+      final newerResponse = Completer<http.Response>();
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          return request.url.queryParameters['period'] == 'October 2026'
+              ? olderResponse.future
+              : newerResponse.future;
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = await _loggedInNetworkSiteManager();
+      addTearDown(networkController.dispose);
+      final olderFetch = networkController.fetchSiteManagerOverview(
+        siteId: '1',
+        period: 'October 2026',
+      );
+      final newerFetch = networkController.fetchSiteManagerOverview(
+        siteId: '1',
+        period: 'November 2026',
+      );
+
+      newerResponse.complete(_siteManagerOverviewResponse(
+        isPaid: true,
+        selectedPeriod: 'November 2026',
+      ));
+      await newerFetch;
+      olderResponse.complete(_siteManagerOverviewResponse(
+        selectedPeriod: 'October 2026',
+      ));
+      await olderFetch;
+
+      expect(networkController.selectedDuesMonth, 'November 2026');
+      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+      expect(networkController.currentMonthSummary.paidUnitsCount, 1);
+    });
   });
 }
+
+Future<DashboardController> _loggedInNetworkSiteManager() async {
+  final controller = DashboardController(isTestMode: false);
+  await pumpEventQueue();
+  expect(await controller.loginWithPassword('manager@sitepulse.test', 'Pass1!'), isTrue);
+  return controller;
+}
+
+http.Response _siteManagerLoginResponse() => http.Response(
+      jsonEncode({
+        'access_token': 'access',
+        'refresh_token': 'refresh',
+        'token_type': 'Bearer',
+        'expires_in': 900,
+        'user': {
+          'id': '7',
+          'full_name': 'Site Manager',
+          'email': 'manager@sitepulse.test',
+          'phone': '',
+          'role': 'SITE_MANAGER',
+          'site_id': '1',
+          'unit_id': '',
+          'auth_provider': 'LOCAL',
+          'must_change_password': false,
+          'permissions': const <String>[],
+        },
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+http.Response _siteManagerOverviewResponse({
+  bool isPaid = false,
+  String advanceBalance = '0.00',
+  String selectedPeriod = 'Aralık 2026',
+}) => http.Response(
+      jsonEncode({
+        'site_id': '1',
+        'site_name': 'Test Site',
+        'available_periods': [selectedPeriod],
+        'selected_period': selectedPeriod,
+        'flats': [
+          {
+            'id': '2',
+            'block': 'A',
+            'unit_no': 2,
+            'resident_name': 'Ali Avaz',
+            'amount_due': '1800.00',
+            'advance_balance': advanceBalance,
+            'days_overdue': 0,
+            'is_paid': isPaid,
+            'paid_date_str': isPaid ? 'Ödendi' : null,
+          },
+        ],
+        'summary': {
+          'total_expected': '1800.00',
+          'total_collected': isPaid ? '1800.00' : '0.00',
+          'total_overdue_with_interest': isPaid ? '0.00' : '1800.00',
+          'total_advance_balance': advanceBalance,
+          'paid_units_count': isPaid ? 1 : 0,
+          'overdue_units_count': isPaid ? 0 : 1,
+          'total_units_count': 1,
+        },
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+http.Response _emptyDebtAgingResponse() => http.Response(
+      jsonEncode({
+        'as_of_date': '2026-12-02',
+        'total_units': 1,
+        'grand_total': '0.00',
+        'total_penalty': '0.00',
+        'brackets': <Object>[],
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
 
 http.Response _paymentStreamResponse({required int totalCount}) => http.Response(
       jsonEncode({
