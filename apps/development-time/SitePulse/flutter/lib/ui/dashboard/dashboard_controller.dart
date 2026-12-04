@@ -1508,6 +1508,7 @@ class DashboardController extends ChangeNotifier {
       }
       if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
       if (_currentManagedSite?.id != overview.siteId) _homeOwners = []; // Clear old rows before switching sites.
+      if (_currentManagedSite?.id != overview.siteId) _homeOwnersError = null;
       _currentManagedSite = overview.managedSite;
       if (overview.managedSites != null) _managedSitesList = overview.managedSites!;
       _availableDuesMonths

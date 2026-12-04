@@ -4,19 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../design_system/sp_error_state.dart';
 import '../../design_system/sp_filter_chip.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+
 import '../../residents/block_units_create_page.dart';
 import '../../residents/owners_residents_module_page.dart';
 import '../../residents/resident_directory.dart';
 import '../../residents/unit_directory_row.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../dashboard_controller.dart';
 
 /// Search and filter choices of the unit directory. The shell owns them so they
@@ -56,10 +62,10 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
     final homeOwners = widget.controller.homeOwners;
     final isLoading = widget.controller.isLoadingHomeOwners;
 
-    if (isLoading) {
+    if (isLoading && homeOwners.isEmpty) {
       return testId('unit_directory_loading', const SpSkeletonList());
     }
-    if (widget.controller.homeOwnersError != null) {
+    if (widget.controller.homeOwnersError != null && homeOwners.isEmpty) {
       return testId(
         'unit_directory_error',
         SpErrorState(
@@ -196,6 +202,34 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
             ),
           ],
         ),
+        if (isLoading)
+          testId(
+            'unit_directory_refreshing',
+            const LinearProgressIndicator(
+              key: Key('unit_directory_refreshing'),
+              minHeight: 2,
+            ),
+          ),
+        if (widget.controller.homeOwnersError != null && homeOwners.isNotEmpty)
+          SpGuidanceCard(
+            icon: Icons.cloud_off_outlined,
+            title: 'Dizin yenilenemedi',
+            message:
+                'Mevcut kayıtlar gösteriliyor. Daha sonra yeniden deneyin.',
+            tone: SpTone.warning,
+            tonedBorder: true,
+            action: testId(
+              'unit_directory_retry_btn',
+              TextButton.icon(
+                key: const Key('unit_directory_retry_btn'),
+                onPressed: () => widget.controller.fetchHomeOwners(
+                  siteId: widget.controller.currentManagedSite?.id,
+                ),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Tekrar Dene'),
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.lg),
 
         // Live KPI Metrics Bar
@@ -296,9 +330,7 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
         const SizedBox(height: 8),
 
         // List of residents
-        if (isLoading)
-          const SpSkeletonList()
-        else if (filtered.isEmpty)
+        if (filtered.isEmpty)
           homeOwners.isEmpty
               ? testId(
                   'units_empty_state',
@@ -308,18 +340,34 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
                     title: 'Henüz daire veya sakin bulunmuyor',
                     message: 'Site dizinini başlatmak için ilk sakin veya daireyi ekleyin.',
                     prominent: true,
-                    action: testId(
-                      'empty_state_add_resident_btn',
-                      ElevatedButton.icon(
-                        key: const Key('empty_state_add_resident_btn'),
-                        onPressed: widget.onAddResident,
-                        icon: const Icon(SpIcons.personAdd, size: 16),
-                        label: const Text('Yeni Sakin Ekle'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryFill,
-                          foregroundColor: Colors.white,
+                    action: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        testId(
+                          'empty_state_add_resident_btn',
+                          ElevatedButton.icon(
+                            key: const Key('empty_state_add_resident_btn'),
+                            onPressed: widget.onAddResident,
+                            icon: const Icon(SpIcons.personAdd, size: 16),
+                            label: const Text('Yeni Sakin Ekle'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primaryFill,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
                         ),
-                      ),
+                        testId(
+                          'empty_state_retry_directory_btn',
+                          TextButton.icon(
+                            key: const Key('empty_state_retry_directory_btn'),
+                            onPressed: () => widget.controller.fetchHomeOwners(
+                              siteId: widget.controller.currentManagedSite?.id,
+                            ),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Dizini Yeniden Yükle'),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   label: 'Henüz daire veya sakin bulunmuyor',

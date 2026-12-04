@@ -932,6 +932,44 @@ void main() {
       expect(networkController.siteBankAccount?.bankName, 'Bank 2');
     });
 
+    // covers: SC-09-01-11
+    test('site change clears the previous resident-directory error', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          final siteId = request.url.queryParameters['site_id'] ?? '1';
+          return _siteManagerOverviewResponse(siteId: siteId);
+        }
+        if (request.url.path == '/api/v1/registration/pending') {
+          return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.url.path.startsWith('/api/v1/site-admin/bank-account/')) return http.Response('', 404);
+        if (request.url.path == '/api/v1/site-admin/home-owners') {
+          final siteId = request.url.queryParameters['site_id'] ?? '1';
+          return siteId == '1' ? http.Response('directory unavailable', 503) : http.Response('[]', 200);
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
+
+      final networkController = await _loggedInNetworkSiteManager();
+      addTearDown(networkController.dispose);
+      await networkController.fetchSiteManagerOverview(siteId: '1');
+      expect(networkController.homeOwnersError, isNotNull);
+
+      await networkController.fetchSiteManagerOverview(
+        siteId: '2',
+        includeAncillaryData: false,
+      );
+      expect(networkController.currentManagedSite?.id, '2');
+      expect(networkController.homeOwnersError, isNull);
+    });
+
     // covers: SC-09-01-08
     test('stale home-owner response cannot replace the current site directory', () async {
       final originalTransport = ApiClient.transport;

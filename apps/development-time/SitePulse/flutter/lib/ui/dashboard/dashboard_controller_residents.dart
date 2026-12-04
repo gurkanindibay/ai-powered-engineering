@@ -408,7 +408,6 @@ extension DashboardControllerResidents on DashboardController {
     if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
     _isLoadingHomeOwners = true;
-    _homeOwnersError = null;
     notify();
 
     if (!isTestMode) {
@@ -423,6 +422,7 @@ extension DashboardControllerResidents on DashboardController {
             final b = ho.block.toUpperCase().replaceAll('BLOK', '').replaceAll(RegExp(r'[^A-Z0-9]'), '').trim();
             return seenKeys.add('$b-${ho.unitNo}');
           }).toList();
+          _homeOwnersError = null;
         } else {
           _homeOwnersError = Exception('Daire dizini yüklenemedi. Lütfen tekrar deneyin.');
         }
@@ -435,7 +435,6 @@ extension DashboardControllerResidents on DashboardController {
         return;
       }
     }
-
     // In-memory or fallback sync from _flatsList
     if (isTestMode && _homeOwners.isEmpty && _flatsList.isNotEmpty) {
       final seenKeys = <String>{};

@@ -63,3 +63,22 @@ Feature: Unified payment inflow stream and multi-channel ledger
     When a newer overview for another site begins loading its directory
     Then the directory shows its loading state without old-site residents
     And the newer site's residents remain displayed after the older response arrives
+
+  @SC-09-01-09 @layer:ui @role_manager @linked
+  Scenario: Refreshing a populated directory keeps its rows and filter state visible
+    Given the owner directory has loaded and a search filter is active
+    When the same site's directory refresh is in progress
+    Then the filtered rows remain visible
+    And the directory shows a refresh indicator
+
+  @SC-09-01-10 @layer:ui @role_manager @linked
+  Scenario: An empty directory provides a retry after a superseded first load
+    Given a first owner-directory request was superseded before returning rows
+    When the directory is idle and empty
+    Then the empty state offers an action to retry loading the directory
+
+  @SC-09-01-11 @layer:api @role_manager @linked
+  Scenario: Switching managed sites clears the previous directory error
+    Given the current site's owner-directory request failed
+    When the manager switches to another site without ancillary refreshes
+    Then the previous site's directory error is cleared
