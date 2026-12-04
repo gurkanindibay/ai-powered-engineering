@@ -6,6 +6,7 @@ trigger: always_on
 # Issue and PR Claim Labels (All Agents, including Antigravity)
 
 Operationalizes AGENTS.md rule 10. Applies the moment you pick an issue, before any other work.
+Use [.agents/rules/issue-priority.md](issue-priority.md) and `scripts/issue_select.py` to choose eligible work. Grade unprioritized issues before claiming them; do not claim an issue merely because it is easy to find.
 
 ## Your agent name
 
