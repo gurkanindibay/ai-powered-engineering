@@ -182,34 +182,7 @@ jobs:
           python-version: "3.12"
       - name: Install psql client
         timeout-minutes: 8
-        # `ubuntu-24.04` already preinstalls `postgresql-client-16` under
-        # `/usr/lib/postgresql/*/bin`; expose it on PATH to skip `apt-get` entirely.
-        # Fall back to `apt-get` with bounded HTTP timeouts only if missing.
-        run: |
-          if command -v psql >/dev/null 2>&1; then
-            echo "psql already installed: $(psql --version)"
-            exit 0
-          fi
-          for pg_bin in /usr/lib/postgresql/*/bin; do
-            if [ -x "$pg_bin/psql" ]; then
-              echo "$pg_bin" >> "$GITHUB_PATH"
-              echo "Found preinstalled psql: $("$pg_bin/psql" --version)"
-              exit 0
-            fi
-          done
-          for attempt in 1 2 3; do
-            if sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get \
-              -o Acquire::Languages=none -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
-              update && \
-              sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y --no-install-recommends \
-              -o Acquire::Languages=none -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
-              postgresql-client; then
-              exit 0
-            fi
-            echo "apt-get failed (attempt ${attempt}); retrying in 15s" >&2
-            sleep 15
-          done
-          exit 1
+        uses: ./.github/actions/install-psql
       - name: Provision the runtime role
         env:
           PGPASSWORD: ${{ env.DB_ADMIN_PASS }}
@@ -455,34 +428,7 @@ jobs:
           python-version: "3.12"
       - name: Install psql client
         timeout-minutes: 8
-        # `ubuntu-24.04` already preinstalls `postgresql-client-16` under
-        # `/usr/lib/postgresql/*/bin`; expose it on PATH to skip `apt-get` entirely.
-        # Fall back to `apt-get` with bounded HTTP timeouts only if missing.
-        run: |
-          if command -v psql >/dev/null 2>&1; then
-            echo "psql already installed: $(psql --version)"
-            exit 0
-          fi
-          for pg_bin in /usr/lib/postgresql/*/bin; do
-            if [ -x "$pg_bin/psql" ]; then
-              echo "$pg_bin" >> "$GITHUB_PATH"
-              echo "Found preinstalled psql: $("$pg_bin/psql" --version)"
-              exit 0
-            fi
-          done
-          for attempt in 1 2 3; do
-            if sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get \
-              -o Acquire::Languages=none -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
-              update && \
-              sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y --no-install-recommends \
-              -o Acquire::Languages=none -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
-              postgresql-client; then
-              exit 0
-            fi
-            echo "apt-get failed (attempt ${attempt}); retrying in 15s" >&2
-            sleep 15
-          done
-          exit 1
+        uses: ./.github/actions/install-psql
       - name: Browser end-to-end suite
         env:
           SITEPULSE_E2E_PREBUILT_DIR: ${{ runner.temp }}/sitepulse-e2e
@@ -907,34 +853,7 @@ jobs:
           python-version: "3.12"
       - name: Install psql client
         timeout-minutes: 8
-        # `ubuntu-24.04` already preinstalls `postgresql-client-16` under
-        # `/usr/lib/postgresql/*/bin`; expose it on PATH to skip `apt-get` entirely.
-        # Fall back to `apt-get` with bounded HTTP timeouts only if missing.
-        run: |
-          if command -v psql >/dev/null 2>&1; then
-            echo "psql already installed: $(psql --version)"
-            exit 0
-          fi
-          for pg_bin in /usr/lib/postgresql/*/bin; do
-            if [ -x "$pg_bin/psql" ]; then
-              echo "$pg_bin" >> "$GITHUB_PATH"
-              echo "Found preinstalled psql: $("$pg_bin/psql" --version)"
-              exit 0
-            fi
-          done
-          for attempt in 1 2 3; do
-            if sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get \
-              -o Acquire::Languages=none -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
-              update && \
-              sudo DEBIAN_FRONTEND=noninteractive timeout 120 apt-get install -y --no-install-recommends \
-              -o Acquire::Languages=none -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 \
-              postgresql-client; then
-              exit 0
-            fi
-            echo "apt-get failed (attempt ${attempt}); retrying in 15s" >&2
-            sleep 15
-          done
-          exit 1
+        uses: ./.github/actions/install-psql
       - name: Provision the runtime role
         env:
           PGPASSWORD: ${{ env.DB_ADMIN_PASS }}
