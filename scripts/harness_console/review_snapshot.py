@@ -19,7 +19,14 @@ LOGGER = logging.getLogger(__name__)
 
 # Skipped queue entries that still wait for something the author has to do.
 WAITING_SKIP_REASONS = frozenset({"draft", "not_submitted"})
-_DISPATCH_FIELDS = ("status", "transport", "provider", "canonical_provider", "model", "resume_after", "exhausted_providers", "detail", "failure_stage", "dispatch_state", "worker_state", "review_outcome", "posted_review", "last_verified_at", "payload_path", "reconciliation", "dispatched_at")
+_DISPATCH_FIELDS = (
+    "status", "transport", "provider", "canonical_provider", "model", "resume_after",
+    "exhausted_providers", "detail", "failure_stage", "dispatch_state", "worker_state",
+    "review_outcome", "posted_review", "last_verified_at", "payload_path", "reconciliation",
+    "dispatched_at", "stuck", "stuck_since", "verification_attempts",
+    "redispatch_count", "needs_attention",
+    "verification_pending_since", "last_verification_attempt_at", "next_verification_at",
+)
 
 
 def snapshot_path(local_root: Path) -> Path:

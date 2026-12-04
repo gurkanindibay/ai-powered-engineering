@@ -21,7 +21,7 @@ listener inside the harness coordinator:
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -69,6 +69,50 @@ Spawner = Callable[[list[str], str], tuple[int, str, str]]
 ReviewVerifier = Callable[[int, str], bool | dict[str, Any]]
 REVIEW_VERIFY_ATTEMPTS = 16
 REVIEW_VERIFY_INTERVAL_SECONDS = 1.0
+REVIEW_VERIFY_RETRY_DELAYS_SECONDS = (15, 30, 60, 120, 300)
+REVIEW_STUCK_AFTER_SECONDS = 300
+MAX_REVIEW_REDISPATCHES_PER_ROUND = 1
+
+
+def _parse_timestamp(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _update_review_stuck_state(record: dict[str, Any], now: datetime) -> bool:
+    """Mark an unresolved dispatch stuck after five minutes without a posted review."""
+    started = _parse_timestamp(record.get("verification_pending_since") or record.get("dispatched_at"))
+    stuck = started is not None and (now - started).total_seconds() >= REVIEW_STUCK_AFTER_SECONDS
+    record["stuck"] = stuck
+    if stuck:
+        record.setdefault("stuck_since", (started + timedelta(seconds=REVIEW_STUCK_AFTER_SECONDS)).isoformat())
+    else:
+        record.pop("stuck_since", None)
+    return stuck
+
+
+def _schedule_review_verification(record: dict[str, Any], now: datetime) -> None:
+    """Persist bounded retry backoff so the periodic coordinator can recover without API hammering."""
+    attempts = int(record.get("verification_attempts") or 0) + 1
+    delay = REVIEW_VERIFY_RETRY_DELAYS_SECONDS[min(attempts - 1, len(REVIEW_VERIFY_RETRY_DELAYS_SECONDS) - 1)]
+    now_iso = now.isoformat()
+    record.setdefault("verification_pending_since", record.get("dispatched_at") or now_iso)
+    record.update({
+        "verification_attempts": attempts,
+        "last_verification_attempt_at": now_iso,
+        "next_verification_at": (now + timedelta(seconds=delay)).isoformat(),
+    })
+    _update_review_stuck_state(record, now)
+
+
+def _verification_is_due(record: dict[str, Any], now: datetime) -> bool:
+    next_attempt = _parse_timestamp(record.get("next_verification_at"))
+    return next_attempt is None or now >= next_attempt
 
 
 def round_key(entry: dict[str, Any]) -> str:
@@ -373,34 +417,107 @@ def _dispatch_review_round_claimed(
 
     state_path = default_state_path(local_root)
     previous = load_dispatch_state(state_path).get(key)
+    redispatch_count = int(previous.get("redispatch_count") or 0) if isinstance(previous, dict) else 0
+    if isinstance(previous, dict) and previous.get("failure_stage") == "review_redispatch_limit":
+        return {
+            "pr": num, "head": head, "ci": ci, "status": "failed",
+            "failure_stage": "review_redispatch_limit", "stuck": True,
+            "needs_attention": True, "redispatch_count": redispatch_count,
+            "detail": previous.get("detail"),
+        }
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
+        now = datetime.now(timezone.utc)
+        if not _verification_is_due(previous, now):
+            stuck = _update_review_stuck_state(previous, now)
+            record_dispatch_state(state_path, key, previous)
+            return {
+                "pr": num, "head": head, "ci": ci,
+                "status": previous["status"],
+                "review_outcome": previous.get("review_outcome"),
+                "stuck": stuck,
+                "verification_attempts": previous.get("verification_attempts", 0),
+                "next_verification_at": previous.get("next_verification_at"),
+                "detail": previous.get("detail"),
+            }
+        verified_review: dict[str, Any] | bool | None = None
+        verification_succeeded = False
         if review_verifier is not None:
             try:
                 # Keep the round claim while checking GitHub so a concurrent caller cannot relaunch it.
                 verified_review = review_verifier(num, head)
+                verification_succeeded = True
                 if verified_review:
-                    previous.update({"status": "dispatched", "review_outcome": "posted", "last_verified_at": datetime.now(timezone.utc).isoformat()})
+                    previous.update({"status": "dispatched", "review_outcome": "posted", "last_verified_at": now.isoformat(), "stuck": False})
+                    previous.pop("next_verification_at", None)
                     if isinstance(verified_review, dict):
                         previous["posted_review"] = verified_review
                     record_dispatch_state(state_path, key, previous)
                     return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "posted"}
             except Exception as exc:
                 previous["detail"] = f"Could not verify the existing reviewer launch: {exc}"[:240]
-        if (previous.get("transport") == "t3_payload"
-                and previous.get("dispatch_state") == "accepted"
-                and previous.get("worker_state") in {None, "unknown", "running"}
-                and previous.get("review_outcome") == "pending"):
+        if (
+            verification_succeeded
+            and not verified_review
+            and previous.get("status") == "verification_pending"
+            and previous.get("worker_state") == "exited"
+            and previous.get("review_outcome") in {"unknown", "not_posted"}
+        ):
+            if redispatch_count >= MAX_REVIEW_REDISPATCHES_PER_ROUND:
+                previous.update({
+                    "status": "failed",
+                    "failure_stage": "review_redispatch_limit",
+                    "review_outcome": "not_posted",
+                    "last_verified_at": now.isoformat(),
+                    "stuck": True,
+                    "needs_attention": True,
+                    "detail": (
+                        "No review was posted after "
+                        f"{redispatch_count} automatic redispatch(es); operator attention is required"
+                    ),
+                    "next_verification_at": None,
+                    "reconciliation": {"outcome": "no_review", "source": "coordinator_watchdog", "reconciled_at": now.isoformat()},
+                })
+                record_dispatch_state(state_path, key, previous)
+                return {
+                    "pr": num, "head": head, "ci": ci, "status": "failed",
+                    "failure_stage": "review_redispatch_limit", "stuck": True,
+                    "needs_attention": True, "redispatch_count": redispatch_count,
+                    "detail": previous["detail"],
+                }
+            redispatch_count += 1
+            # A clean GitHub lookup plus an exited worker proves the prior attempt
+            # is over and posted no review. Allow one bounded redispatch; API errors
+            # and live/unknown workers stay held.
             previous.update({
-                "status": "dispatched",
-                "detail": "T3 accepted this reviewer payload; the worker may still be running. Reconciliation stays unavailable until worker completion or a posted review is visible.",
-                "last_verified_at": datetime.now(timezone.utc).isoformat(),
+                "status": "reconciled_no_review",
+                "review_outcome": "not_posted",
+                "last_verified_at": now.isoformat(),
+                "redispatch_count": redispatch_count,
+                "stuck": bool(previous.get("stuck")),
+                "reconciliation": {"outcome": "no_review", "source": "coordinator_watchdog", "reconciled_at": now.isoformat()},
             })
             record_dispatch_state(state_path, key, previous)
-            return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "pending", "detail": previous["detail"]}
-        previous.update({"status": "verification_pending", "failure_stage": "review_verification", "last_verified_at": datetime.now(timezone.utc).isoformat()})
-        previous.setdefault("detail", "A prior dispatch has no verified posted review; reconcile its outcome before retrying")
-        record_dispatch_state(state_path, key, previous)
-        return {"pr": num, "head": head, "ci": ci, "status": "verification_pending", "failure_stage": previous["failure_stage"], "detail": previous["detail"], "evidence": {"transport": previous.get("transport"), "provider": previous.get("provider"), "model": previous.get("model"), "dispatched_at": previous.get("dispatched_at"), "payload_path": previous.get("payload_path")}}
+        else:
+            if (previous.get("transport") == "t3_payload"
+                    and previous.get("dispatch_state") == "accepted"
+                    and previous.get("worker_state") in {None, "unknown", "running"}
+                    and previous.get("review_outcome") == "pending"):
+                previous.update({
+                    "status": "dispatched",
+                    "detail": "T3 accepted this reviewer payload; the worker may still be running. Reconciliation stays unavailable until worker completion or a posted review is visible.",
+                    "last_verified_at": now.isoformat(),
+                })
+                _schedule_review_verification(previous, now)
+                record_dispatch_state(state_path, key, previous)
+                return {"pr": num, "head": head, "ci": ci, "status": "dispatched", "review_outcome": "pending", "stuck": previous["stuck"], "verification_attempts": previous["verification_attempts"], "next_verification_at": previous["next_verification_at"], "detail": previous["detail"]}
+            previous.update({"status": "verification_pending", "failure_stage": "review_verification", "last_verified_at": now.isoformat()})
+            if verification_succeeded:
+                previous["detail"] = "No review is visible yet; the coordinator will verify again automatically"
+            else:
+                previous.setdefault("detail", "A prior dispatch has no verified posted review; the coordinator will keep checking and retry only after the worker exits")
+            _schedule_review_verification(previous, now)
+            record_dispatch_state(state_path, key, previous)
+            return {"pr": num, "head": head, "ci": ci, "status": "verification_pending", "failure_stage": previous["failure_stage"], "stuck": previous["stuck"], "verification_attempts": previous["verification_attempts"], "next_verification_at": previous["next_verification_at"], "detail": previous["detail"], "evidence": {"transport": previous.get("transport"), "provider": previous.get("provider"), "model": previous.get("model"), "dispatched_at": previous.get("dispatched_at"), "payload_path": previous.get("payload_path")}}
 
     probe_cache = local_root / "probe_cache.json"
     activity_path = default_activity_path(local_root)
@@ -460,7 +577,8 @@ def _dispatch_review_round_claimed(
         canon = routing.canonical_provider(target)
         model = str(target["model"])
         prompt = build_review_prompt(entry, repo, model)
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
         configured_launchers = launchers.get("launchers") or launchers
         launcher_provider = str(target.get("provider") or canon)
         if launcher_provider not in configured_launchers:
@@ -506,6 +624,7 @@ def _dispatch_review_round_claimed(
                 "dispatch_state": "accepted",
                 "worker_state": "unknown",
                 "review_outcome": "pending",
+                "redispatch_count": redispatch_count,
                 "transport": "t3_payload",
                 "provider": target.get("provider"),
                 "canonical_provider": canon,
@@ -513,6 +632,7 @@ def _dispatch_review_round_claimed(
                 "payload_path": str(payload_path),
                 "dispatched_at": now_iso,
             }
+            _schedule_review_verification(record, now)
             record_dispatch_state(state_path, key, record)
             return record
 
@@ -537,10 +657,12 @@ def _dispatch_review_round_claimed(
             record = {
                 "pr": num, "head": head, "ci": ci, "status": "verification_pending",
                 "failure_stage": "transport_timeout", "transport": "cli", "provider": canon,
-                "model": model, "detail": "Reviewer transport timed out; inspect the process evidence and reconcile its outcome before retrying",
+                "model": model, "detail": "Reviewer transport timed out; the subprocess was terminated and the coordinator will verify GitHub before retrying",
                 "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
-                "worker_state": "unknown", "review_outcome": "unknown",
+                "worker_state": "exited", "review_outcome": "unknown",
+                "redispatch_count": redispatch_count,
             }
+            _schedule_review_verification(record, datetime.now(timezone.utc))
             record_dispatch_state(state_path, key, record)
             return record
         except OSError as exc:
@@ -565,7 +687,9 @@ def _dispatch_review_round_claimed(
                         "detail": "The reviewer process exited successfully, but its posted review is not yet visible; reconcile before retrying",
                         "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
                         "worker_state": "exited", "review_outcome": "unknown",
+                        "redispatch_count": redispatch_count,
                     }
+                    _schedule_review_verification(record, datetime.now(timezone.utc))
                     record_dispatch_state(state_path, key, record)
                     return record
             except Exception as exc:
@@ -575,8 +699,10 @@ def _dispatch_review_round_claimed(
                     "model": model, "returncode": rc,
                     "detail": f"Could not verify the posted review: {exc}"[:240],
                     "dispatched_at": now_iso, "last_verified_at": datetime.now(timezone.utc).isoformat(),
-                    "worker_state": "unknown", "review_outcome": "unknown",
+                    "worker_state": "exited", "review_outcome": "unknown",
+                    "redispatch_count": redispatch_count,
                 }
+                _schedule_review_verification(record, datetime.now(timezone.utc))
                 record_dispatch_state(state_path, key, record)
                 return record
 
@@ -589,6 +715,7 @@ def _dispatch_review_round_claimed(
                 "dispatch_state": "accepted",
                 "worker_state": "exited",
                 "review_outcome": "posted" if review_verifier is not None else "unknown",
+                "redispatch_count": redispatch_count,
                 "posted_review": posted_review if review_verifier is not None else {"outcome": "unknown"},
                 "transport": "cli",
                 "provider": canon,
@@ -617,6 +744,7 @@ def _dispatch_review_round_claimed(
         "ci": ci,
         "status": "failed",
         "failure_stage": "review_dispatch",
+        "redispatch_count": redispatch_count,
         "attempts": attempts,
         "detail": "; ".join(item["model"] + ": " + item["detail"] for item in attempts)[:240],
         "last_verified_at": datetime.now(timezone.utc).isoformat(),
@@ -662,6 +790,9 @@ def dispatch_review_round(entry: dict[str, Any], **kwargs: Any) -> dict[str, Any
                 result = {**existing, **result}
                 if result.get("review_outcome") == "posted":
                     result["status"] = "dispatched"
+                    result["stuck"] = False
+                    result.pop("stuck_since", None)
+                    result.pop("next_verification_at", None)
             record_dispatch_state(state_path, key, result)
         return result
 
@@ -910,6 +1041,7 @@ def process_review_events(
         "dispatched": dispatched,
         "parked": parked,
         "failed": failed,
+        "stuck": sum(bool(item.get("stuck")) for item in dispatched),
         "dormant": False,
     }
 

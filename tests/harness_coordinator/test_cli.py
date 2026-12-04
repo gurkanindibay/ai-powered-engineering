@@ -168,13 +168,34 @@ class CliTests(unittest.TestCase):
         transferred.assert_not_called()
 
     def test_serve_escalates_a_pending_label_without_a_local_envelope(self):
-        with mock.patch.object(cli, "pending_label_issues", return_value=[999]):
+        from scripts import ci_watchdog
+
+        with mock.patch.object(cli, "pending_label_issues", return_value=[999]), \
+                mock.patch.object(ci_watchdog, "recheck", return_value={"ok": True, "status": "idle"}):
             code, out, _ = call(["serve", "--once", "--no-transfer", "--state-root", str(self.state),
                                  "--json"])
         self.assertEqual(code, 1)
         payload = json.loads(out)
         self.assertEqual(payload["handled"][0]["status"], "invalid_checkpoint")
         self.assertTrue((self.state / "coordinator" / "escalations" / "issue-999.json").is_file())
+
+    def test_serve_runs_token_free_ci_watchdog_and_respects_dry_run(self):
+        from scripts import ci_watchdog
+
+        result = {"ok": True, "status": "scanned", "actions": [], "waiting": 0, "stuck": 0, "rerun": 0}
+        with mock.patch.object(cli, "pending_label_issues", return_value=[]), \
+                mock.patch.object(ci_watchdog, "recheck", return_value=result) as recheck:
+            code, out, _ = call(["serve", "--once", "--no-recover", "--no-transfer",
+                                 "--state-root", str(self.state), "--json"])
+            self.assertEqual(code, 0, out)
+            self.assertEqual(json.loads(out)["recover"]["ci_watchdog"], result)
+            self.assertTrue(recheck.call_args.kwargs["apply"])
+
+            recheck.reset_mock()
+            code, out, _ = call(["serve", "--once", "--dry-run", "--no-recover", "--no-transfer",
+                                 "--state-root", str(self.state), "--json"])
+            self.assertEqual(code, 0, out)
+            self.assertFalse(recheck.call_args.kwargs["apply"])
 
     def test_serve_survives_a_failed_transfer_and_reuses_its_worktree(self):
         from scripts import handover
@@ -241,7 +262,10 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         payload = json.loads(out)
         self.assertEqual(payload["handled"], [])
-        with mock.patch.object(cli, "pending_label_issues", return_value=[549]):
+        from scripts import ci_watchdog
+
+        with mock.patch.object(cli, "pending_label_issues", return_value=[549]), \
+                mock.patch.object(ci_watchdog, "recheck", return_value={"ok": True, "status": "idle"}):
             code, out, _ = call(["serve", "--once", "--no-transfer",
                                  "--state-root", str(self.state), "--json"])
         self.assertEqual(code, 0)

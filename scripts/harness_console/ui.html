@@ -512,7 +512,8 @@
       const managed = review.service || {};
       const waits = {green_ci: 'green CI', ready_event: 'a ready event', qualified_provider: 'a qualified provider',
         transport_pickup: 'transport pickup', posted_review: 'a posted review', review_verification: 'review verification',
-        dispatch_retry: 'a dispatch retry', review_dispatcher: 'the review listener'};
+        dispatch_retry: 'a dispatch retry', review_dispatcher: 'the review listener',
+        automatic_review_recovery: 'automatic review recovery'};
       const rows = (review.rounds || []).map(r =>
         '<tr id="review-pr-' + esc(r.pr) + '"><td>' +
         (r.github_url ? '<a href="' + esc(r.github_url) + '" rel="noopener noreferrer" target="_blank">#' + esc(r.pr) + '</a>' : '#' + esc(r.pr)) +
@@ -522,8 +523,10 @@
         ((r.dispatch || {}).detail ? ' · ' + esc(r.dispatch.detail) : '') + '</td></tr>').join('');
       const history = (review.history || []).map(r => {
         const pr = Number(r.pr);
-        const status = r.status === 'dispatched' && r.worker_state !== 'running' ? 'Dispatched' :
-          (r.worker_state === 'running' ? 'Running' : (r.status || 'waiting'));
+        const status = r.needs_attention ? 'STUCK — needs attention' :
+          (r.stuck ? 'STUCK — automatic recovery active' :
+          (r.status === 'dispatched' && r.worker_state !== 'running' ? 'Dispatched' :
+            (r.worker_state === 'running' ? 'Running' : (r.status || 'waiting'))));
         const posted = r.posted_review || {};
         const threadLink = safeWebLink(r.thread_url);
         const reviewLink = safeWebLink(posted.html_url);
@@ -534,6 +537,7 @@
         return '<article class="review-round"><h3>' + (prLink ? '<a href="' + esc(prLink) + '" target="_blank" rel="noreferrer">PR #' + esc(pr) + '</a>' : 'PR #' + esc(pr || '?')) + ' · ' + esc(status) + ' · ' + esc(r.head || '') + '</h3>' +
           '<p>Round: ' + esc(r.reason || 'unknown') + ' · CI: ' + esc(r.ci || 'unknown') + ' · Provider/model: ' + esc(r.provider || r.canonical_provider || 'unknown') + ' / ' + esc(r.model || 'unknown') + ' · Transport: ' + esc(r.transport || 'unknown') + '</p>' +
           '<p>Last verified activity: ' + esc(r.last_verified_at || r.dispatched_at || 'not recorded') + ' · Review outcome: ' + esc(r.review_outcome || 'not recorded') + (posted.state ? ' (' + esc(posted.state) + ')' : '') + (posted.submitted_at ? ' at ' + esc(posted.submitted_at) : '') + (r.failure_stage ? ' · Failure stage: ' + esc(r.failure_stage) : '') + '</p>' +
+          (r.next_verification_at ? '<p>Automatic verification retry ' + esc(r.verification_attempts || 0) + ' is scheduled for ' + esc(r.next_verification_at) + '.</p>' : '') +
           (r.detail ? '<p>' + esc(r.detail) + '</p>' : '') + (r.resume_after ? '<p>Estimated retry: ' + esc(r.resume_after) + '</p>' : '') +
           (evidenceLink ? '<p><a href="' + esc(evidenceLink) + '" target="_blank" rel="noreferrer">' + esc(evidenceLabel) + '</a></p>' : (evidenceLabel ? '<p>' + evidenceLabel + '</p>' : '')) +
           (r.status === 'verification_pending' && Number.isInteger(pr) && r.round_id ? ' <button type="button" data-round="' + esc(r.round_id) + '" onclick="reconcileReview(' + pr + ', this.dataset.round)">Confirm no review was posted after checking worker</button>' : '') + '</article>';

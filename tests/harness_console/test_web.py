@@ -163,6 +163,33 @@ class ConsoleWebTests(unittest.TestCase):
         masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
         sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + masked)
 
+    def _ws_recv_exactly(self, sock: socket.socket, size: int) -> bytes:
+        data = bytearray()
+        while len(data) < size:
+            chunk = sock.recv(size - len(data))
+            if not chunk:
+                break
+            data.extend(chunk)
+        return bytes(data)
+
+    def _ws_recv_frame(self, sock: socket.socket) -> tuple[int, bytes]:
+        header = self._ws_recv_exactly(sock, 2)
+        self.assertEqual(len(header), 2)
+        length = header[1] & 0x7F
+        if length == 126:
+            length = int.from_bytes(self._ws_recv_exactly(sock, 2), "big")
+        elif length == 127:
+            length = int.from_bytes(self._ws_recv_exactly(sock, 8), "big")
+        payload = self._ws_recv_exactly(sock, length)
+        self.assertEqual(len(payload), length)
+        return header[0] & 0x0F, payload
+
+    def _ws_recv_opcode(self, sock: socket.socket, opcode: int) -> bytes:
+        while True:
+            frame_opcode, payload = self._ws_recv_frame(sock)
+            if frame_opcode == opcode:
+                return payload
+
     def _ws_drain_first_push(self, sock: socket.socket, head: bytes) -> None:
         rest = head.split(b"\r\n\r\n", 1)[1]
         while len(rest) < 2 or len(rest) < 2 + rest[1]:
@@ -173,9 +200,9 @@ class ConsoleWebTests(unittest.TestCase):
         try:
             self._ws_drain_first_push(sock, head)
             self._ws_send(sock, ws.OP_PING, b"hi")
-            self.assertEqual(sock.recv(16), bytes([0x80 | ws.OP_PONG, 2]) + b"hi")
+            self.assertEqual(self._ws_recv_opcode(sock, ws.OP_PONG), b"hi")
             self._ws_send(sock, ws.OP_CLOSE)
-            self.assertEqual(sock.recv(16)[0], 0x80 | ws.OP_CLOSE)
+            self._ws_recv_opcode(sock, ws.OP_CLOSE)
         finally:
             sock.close()
 

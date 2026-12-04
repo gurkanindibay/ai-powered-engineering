@@ -699,12 +699,22 @@ def cmd_serve(args: argparse.Namespace) -> int:
         if not args.no_recover:
             report = coordinator.recover(local, dry_run=args.dry_run, t3_db=args.t3_db,
                                          sessions_root=args.sessions_dir or local / "sessions")
+        ci_watchdog_report: dict[str, Any] = {"status": "offline" if args.offline else "not_run"}
+        if not args.offline:
+            try:
+                from scripts import ci_watchdog
+
+                ci_watchdog_report = ci_watchdog.recheck(repo, local, apply=not args.dry_run)
+            except Exception as exc:
+                # CI observation is independent of issue handovers; an API error
+                # must be visible without taking down the persistent coordinator.
+                ci_watchdog_report = {"ok": False, "status": "error", "detail": str(exc)[:240]}
         escalated += int(report["counts"].get("escalate", 0))
         quota_actions = capture_exhausted_workers(
             local, health, sessions_root=Path(args.sessions_dir or local / "sessions"),
             dry_run=args.dry_run)
         escalated += sum(1 for a in quota_actions if a["action"] == "escalate")
-        report = {**report, "provider_quota": quota_actions}
+        report = {**report, "provider_quota": quota_actions, "ci_watchdog": ci_watchdog_report}
         handled: list[dict] = []
         local_pending = coordinator.pending_handovers(local / "handovers", local)
         local_issues = coordinator.known_handover_issues(local / "handovers")
@@ -755,7 +765,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
             print(json.dumps({"schema_version": 1, "pass": completed, "recover": report,
                               "handled": handled}, indent=2, sort_keys=True))
         else:
-            print(f"pass {completed}: watchdog {report['counts']}, handled {len(handled)} handover(s)")
+            print(
+                f"pass {completed}: watchdog {report['counts']}, "
+                f"CI {ci_watchdog_report.get('status', 'unknown')} "
+                f"({ci_watchdog_report.get('stuck', 0)} stuck, {ci_watchdog_report.get('rerun', 0)} rerun), "
+                f"handled {len(handled)} handover(s)"
+            )
         if passes and completed >= passes:
             break
         import time
@@ -975,11 +990,17 @@ def cmd_review_serve(args: argparse.Namespace) -> int:
                         current.update({"last_status": status, "last_event_at": utc_now_iso(), "last_event": payload})
                     elif payload.get("dispatched") or payload.get("local_events_consumed"):
                         rounds = [
-                            {key: item.get(key) for key in ("pr", "head", "ci", "status")}
+                            {key: item.get(key) for key in (
+                                "pr", "head", "ci", "status", "stuck",
+                                "verification_attempts", "next_verification_at",
+                            )}
                             for item in payload.get("dispatched", [])
                             if isinstance(item, dict)
                         ]
-                        summary = {key: payload.get(key) for key in ("pass", "source", "ready_count", "parked", "failed", "local_events_consumed")}
+                        summary = {key: payload.get(key) for key in (
+                            "pass", "source", "ready_count", "parked", "failed",
+                            "stuck", "local_events_consumed",
+                        )}
                         summary["rounds"] = rounds
                         current.update({"last_processed_event_at": utc_now_iso(), "last_processed_event": summary})
                     _write_json(service_state_path, current)

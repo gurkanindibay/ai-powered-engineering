@@ -318,6 +318,22 @@ class ConsoleServiceTests(unittest.TestCase):
         self.assertEqual(review["listener"]["reason"], "stopped_inactive")
         self.assertIn("idle timeout", review["listener"]["explanation"])
 
+    def test_overview_surfaces_stuck_review_recovery_state(self) -> None:
+        (self.env.local_root / "review_dispatch_state.json").write_text(
+            json.dumps({"dispatches": {"pr-42": {
+                "pr": 42, "head": "abc123", "status": "verification_pending",
+                "stuck": True, "verification_attempts": 4,
+                "next_verification_at": "2026-12-04T00:05:00+00:00",
+            }}}),
+            encoding="utf-8",
+        )
+        review = self.service.cockpit_overview()["sections"]["review_dispatch"]
+        self.assertTrue(review["history"][0]["stuck"])
+        self.assertEqual(review["history"][0]["verification_attempts"], 4)
+        self.assertEqual(review["history"][0]["next_verification_at"], "2026-12-04T00:05:00+00:00")
+        attention = self.service.cockpit_overview()["sections"]["needs_attention"]["items"]
+        self.assertTrue(any(item["kind"] == "stuck_review" for item in attention))
+
     def test_overview_marks_expired_cached_probe_evidence_stale(self) -> None:
         (self.env.local_root / "probe_cache.json").write_text(
             json.dumps({"providers": {"claude": {"status": "HEALTHY", "observed_at": "2000-01-01T00:00:00Z"}}}),
