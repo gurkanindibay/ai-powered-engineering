@@ -614,20 +614,18 @@ class DashboardController extends ChangeNotifier {
     _houseTypes = List.from(types);
     notifyListeners();
   }
-
-  Future<void> fetchHouseTypes({String? siteId}) async {
-    await refreshHouseTypes(siteId: siteId);
+  Future<void> fetchHouseTypes({String? siteId, int? requestGeneration}) async {
+    await refreshHouseTypes(siteId: siteId, requestGeneration: requestGeneration);
   }
-
   /// Loads the site's house types and reports whether the server answered, so a
   /// caller that must not guess a tariff can refuse instead.
-  Future<bool> refreshHouseTypes({String? siteId}) async {
+  Future<bool> refreshHouseTypes({String? siteId, int? requestGeneration}) async {
     if (isTestMode) return true;
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? '1';
     try {
       final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/house-types?site_id=$effectiveSiteId');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 6));
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
         final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
         _houseTypes = list.map((item) => HouseTypeTariff.fromJson(item as Map<String, dynamic>)).toList();
         notifyListeners();
@@ -638,7 +636,6 @@ class DashboardController extends ChangeNotifier {
     }
     return false;
   }
-
   Future<bool> saveHouseType({
     required String typeName,
     required Decimal duesAmount,
@@ -692,7 +689,6 @@ class DashboardController extends ChangeNotifier {
     notifyListeners();
     return true;
   }
-
   Future<bool> deleteHouseType(String id, {String? siteId}) async {
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? '1';
     if (!isTestMode) {
@@ -707,7 +703,6 @@ class DashboardController extends ChangeNotifier {
     notifyListeners();
     return true;
   }
-
   // Site Blocks
   List<String> _blocks = [];
   List<String> get blocks {
@@ -721,7 +716,6 @@ class DashboardController extends ChangeNotifier {
     }
     return unique.isNotEmpty ? unique : const ['A Blok', 'B Blok'];
   }
-
   @visibleForTesting
   void setBlocksForTesting(List<String> b) {
     final seen = <String>{};
@@ -735,14 +729,13 @@ class DashboardController extends ChangeNotifier {
     _blocks = unique;
     notifyListeners();
   }
-
-  Future<void> fetchBlocks({String? siteId}) async {
+  Future<void> fetchBlocks({String? siteId, int? requestGeneration}) async {
     final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? '1';
     if (!isTestMode) {
       try {
         final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/blocks?site_id=$effectiveSiteId');
         final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200) {
+        if (response.statusCode == 200 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
           final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
           final seen = <String>{};
           final parsed = <String>[];
@@ -762,7 +755,7 @@ class DashboardController extends ChangeNotifier {
         debugPrint('fetchBlocks error: $e');
       }
     }
-    if (_blocks.isEmpty) {
+    if (_blocks.isEmpty && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
       _blocks = ['A Blok', 'B Blok'];
       notifyListeners();
     }
@@ -1428,7 +1421,7 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchReconciliationQueue([String? siteId]) async {
+  Future<void> fetchReconciliationQueue([String? siteId, int? requestGeneration]) async {
     String? effectiveSiteId = siteId ?? (_currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : (_saasSites.isNotEmpty ? _saasSites.first.id : null)));
     if (effectiveSiteId == null || effectiveSiteId.isEmpty) {
       if (!isTestMode) {
@@ -1438,12 +1431,12 @@ class DashboardController extends ChangeNotifier {
     }
     if (effectiveSiteId == null || effectiveSiteId.isEmpty) return;
     if (!isTestMode && _siteBankAccount == null) {
-      unawaited(fetchBankAccount(effectiveSiteId));
+      unawaited(fetchBankAccount(effectiveSiteId, requestGeneration));
     }
     try {
       final url = Uri.parse('${ApiClient.baseUrl}/api/v1/bank/statements/reconciliation-queue?site_id=$effectiveSiteId');
       final response = await ApiClient.get(url).timeout(const Duration(seconds: 5));
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 && (requestGeneration == null || requestGeneration == _siteManagerOverviewRequestGeneration)) {
         final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>?;
         if (list != null) {
           final liveItems = list.map((item) => ReconciliationQueueItem.fromJson(item as Map<String, dynamic>)).toList();
@@ -1500,7 +1493,7 @@ class DashboardController extends ChangeNotifier {
         currentFlatCount: _flatsList.length,
       );
       if (includeAncillaryData && overview.siteId.isNotEmpty) {
-        await fetchPendingRegistrations(siteId: overview.siteId);
+        await fetchPendingRegistrations(siteId: overview.siteId, requestGeneration: requestGeneration);
       }
       if (requestGeneration != _siteManagerOverviewRequestGeneration) return;
 
@@ -1517,8 +1510,11 @@ class DashboardController extends ChangeNotifier {
       if (overview.summary != null) _collectionSummary = overview.summary!;
       if (includeAncillaryData && overview.siteId.isNotEmpty) {
         final ancillaryFetches = [
-          () => fetchBankAccount(overview.siteId), () => fetchReconciliationQueue(overview.siteId),
-          () => fetchHouseTypes(siteId: overview.siteId), () => fetchBlocks(siteId: overview.siteId), () => fetchHomeOwners(siteId: overview.siteId),
+          () => fetchBankAccount(overview.siteId, requestGeneration),
+          () => fetchReconciliationQueue(overview.siteId, requestGeneration),
+          () => fetchHouseTypes(siteId: overview.siteId, requestGeneration: requestGeneration),
+          () => fetchBlocks(siteId: overview.siteId, requestGeneration: requestGeneration),
+          () => fetchHomeOwners(siteId: overview.siteId, requestGeneration: requestGeneration),
         ];
         for (final fetch in ancillaryFetches) {
           if (requestGeneration != _siteManagerOverviewRequestGeneration) return;
