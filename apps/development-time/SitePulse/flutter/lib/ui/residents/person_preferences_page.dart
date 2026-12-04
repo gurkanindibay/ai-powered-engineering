@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
@@ -60,7 +61,7 @@ class _PersonPreferencesPageState extends State<PersonPreferencesPage> {
       );
       navigator.pop(saved);
     } on ApiException catch (e) {
-      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
     } catch (_) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Tercihler kaydedilemedi.')));
     } finally {

@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -78,7 +79,7 @@ class _PersonImportPageState extends State<PersonImportPage> {
       try {
         text = PersonImportXlsx.toCsv(file.bytes);
       } on FormatException catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
         return;
       }
     } else {
@@ -115,7 +116,7 @@ class _PersonImportPageState extends State<PersonImportPage> {
         if (report.committed && complete) navigator.pop(true);
       }
     } on ApiException catch (e) {
-      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(e.message)));
+      messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
     } catch (_) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: const Text('Dosya gönderilemedi. Tekrar deneyin.')));
     } finally {

@@ -4,6 +4,8 @@
 /// locale can be added by moving this class to ARB files
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+
 class AppStrings {
   const AppStrings._();
 
@@ -38,6 +40,9 @@ class AppStrings {
 
   /// Returns a user-friendly Turkish message for standard backend error codes.
   static String localizedErrorMessage(String? code, {String? fallback}) {
+    if (code == 'INVALID_SERVER_RESPONSE') {
+      return 'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.';
+    }
     final usableFallback = fallback?.trim().isNotEmpty == true
         ? fallback
         : null;
@@ -71,7 +76,10 @@ class AppStrings {
         'Devam etmek için şifrenizi değiştirmeniz gerekiyor.',
       'HTTP_429' || 'RATE_LIMITED' =>
         'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.',
-      'HTTP_503' || 'SERVICE_UNAVAILABLE' || 'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
+      'HTTP_502' ||
+      'HTTP_503' ||
+      'SERVICE_UNAVAILABLE' ||
+      'SECURITY_UNAVAILABLE' => 'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
       'INVALID_SERVER_RESPONSE' =>
         'Sunucudan beklenmeyen bir yanıt alındı. Lütfen tekrar deneyin.',
       'HTTP_500' || 'INTERNAL_SERVER_ERROR' || 'DATABASE_ERROR' =>
@@ -81,6 +89,19 @@ class AppStrings {
       'TIMEOUT' => 'İşlem zaman aşımına uğradı. Lütfen tekrar deneyin.',
       _ => usableFallback ?? 'İşlem gerçekleştirilemedi ($code).',
     };
+  }
+
+  /// Converts an exception into a localized, non-empty message for UI display.
+  static String userErrorMessage(Object? error) {
+    if (error is AppException) {
+      final code = error.code ??
+          (error is ApiException ? 'HTTP_${error.statusCode}' : null);
+      return localizedErrorMessage(code, fallback: error.message);
+    }
+    return localizedErrorMessage(
+      null,
+      fallback: error?.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''),
+    );
   }
 
   /// Localizes known English database and service messages before they reach the UI.

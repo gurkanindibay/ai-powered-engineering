@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -80,7 +81,7 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
       _reload();
     } catch (error) {
       // The API message names the four-eyes rule when the requester approves their own request.
-      if (mounted) SpToast.error(context, error.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));
     } finally {
       if (mounted) setState(() => _workingId = null);
     }
@@ -102,7 +103,7 @@ class _SellerPaysOverrideQueuePageState extends State<SellerPaysOverrideQueuePag
               return SpGuidanceCard(
                 icon: Icons.error_outline,
                 title: 'Talepler yüklenemedi',
-                message: snapshot.error.toString(),
+                message: AppStrings.userErrorMessage(snapshot.error),
                 tone: SpTone.danger,
               );
             }

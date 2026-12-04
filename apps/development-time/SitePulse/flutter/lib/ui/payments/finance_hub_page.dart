@@ -1,3 +1,4 @@
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -78,7 +79,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       SpToast.success(context, success);
       _refresh();
     } catch (e) {
-      if (mounted) SpToast.error(context, e.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     }
   }
 
@@ -197,7 +198,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
       if (!mounted) return;
       saved ? SpToast.success(context, '$filename indirildi.') : SpToast.warning(context, 'PDF indirme bu platformda desteklenmiyor.');
     } catch (e) {
-      if (mounted) SpToast.error(context, e.toString());
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     }
   }
 
@@ -218,7 +219,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
               if (!mounted) return;
               SpToast.info(this.context, '${r['sent']} gönderildi, ${r['blocked']} engellendi (KVKK), ${r['paused']} beklemede.');
             } catch (e) {
-              if (mounted) SpToast.error(this.context, e.toString());
+              if (mounted) SpToast.error(this.context, AppStrings.userErrorMessage(e));
             }
           },
         )),
@@ -456,7 +457,7 @@ class _LoaderState<T> extends State<_Loader<T>> {
             return testId('finance_section_error', SpGuidanceCard(
               icon: Icons.error_outline,
               title: 'Veri alınamadı',
-              message: snap.error.toString(),
+              message: AppStrings.userErrorMessage(snap.error),
               tone: SpTone.danger,
             ));
           }

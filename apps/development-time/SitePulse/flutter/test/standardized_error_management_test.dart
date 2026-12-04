@@ -13,6 +13,7 @@ import 'package:sitepulse_data/data/datasources/payments_phase3_remote_datasourc
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/services/payments_phase2_api.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
@@ -217,6 +218,40 @@ void main() {
       expect(
         AppStrings.localizedErrorMessage(null, fallback: ''),
         'Bir hata oluştu.',
+      );
+    });
+
+    testWidgets('direct error toast localizes empty HTTP fallback', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => SpToast.exception(
+                  context,
+                  const ApiException(
+                    message: '',
+                    statusCode: 503,
+                    code: 'HTTP_503',
+                  ),
+                ),
+                child: const Text('Show error'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Show error'));
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Hizmet geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
+        ),
+        findsOneWidget,
       );
     });
 
