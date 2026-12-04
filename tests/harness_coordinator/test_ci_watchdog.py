@@ -96,6 +96,15 @@ class CiWatchdogTests(unittest.TestCase):
         self.assertEqual(self.check(100)["actions"], [])
         self.assertEqual(self.api.mutations, ["cancel", "rerun"])
 
+    def test_later_workflow_attempts_are_left_for_manual_recovery(self) -> None:
+        self.mark_stale()
+        self.api.workflow.update(run_attempt=2)
+
+        report = self.check(100)
+
+        self.assertEqual(report["actions"], [])
+        self.assertEqual(self.api.mutations, [])
+
     def test_known_step_start_detects_stall_but_dry_run_only_reports(self) -> None:
         self.mark_stale()
         report = self.check(apply=False)

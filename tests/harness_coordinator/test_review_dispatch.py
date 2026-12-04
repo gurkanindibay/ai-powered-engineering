@@ -622,6 +622,88 @@ class ReviewDispatcherTests(unittest.TestCase):
         self.assertEqual(recovered["status"], "dispatched")
         self.assertEqual(len(launches), 1)
 
+    def test_dispatch_not_due_does_not_rewrite_unchanged_state(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        key = rd.round_key(entry)
+        state_path = rd.default_state_path(self.local)
+        rd.record_dispatch_state(state_path, key, {
+            "pr": 560, "head": entry["head"], "ci": "passed", "reason": "new",
+            "repo": "owner/repo", "pr_url": "https://github.com/owner/repo/pull/560",
+            "status": "dispatched", "transport": "cli", "worker_state": "running",
+            "review_outcome": "pending", "stuck": False,
+            "dispatched_at": "2999-01-01T00:00:00+00:00",
+            "next_verification_at": "2999-01-01T00:00:00+00:00",
+        })
+
+        with unittest.mock.patch.object(rd, "record_dispatch_state") as save:
+            result = rd.dispatch_review_round(
+                entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+                launchers=self.launchers, live_probe=False,
+                review_verifier=lambda _number, _head: self.fail("verification is not due"),
+            )
+
+        self.assertEqual(result["status"], "dispatched")
+        save.assert_not_called()
+
+    def test_default_cli_timeout_terminates_the_process_group(self) -> None:
+        class Process:
+            pid = 1234
+            returncode = -15
+
+            def __init__(self) -> None:
+                self.calls = 0
+
+            def communicate(self, timeout: int):
+                self.calls += 1
+                if self.calls == 1:
+                    raise subprocess.TimeoutExpired("review-agent", timeout)
+                return "", "terminated"
+
+        process = Process()
+        signals: list[int] = []
+
+        def kill_group(_pid: int, sig: int) -> None:
+            if sig == 0:
+                raise ProcessLookupError
+            signals.append(sig)
+
+        with unittest.mock.patch.object(rd.subprocess, "Popen", return_value=process), \
+                unittest.mock.patch.object(rd.os, "killpg", side_effect=kill_group):
+            with self.assertRaises(rd.ReviewerProcessTimeout) as raised:
+                rd._default_spawner(["review-agent"], "review")
+
+        self.assertEqual(signals, [rd.signal.SIGTERM])
+        self.assertEqual(raised.exception.worker_state, "exited")
+
+    def test_unconfirmed_cli_timeout_keeps_worker_unknown_and_blocks_redispatch(self) -> None:
+        entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
+        key = rd.round_key(entry)
+        launches = 0
+
+        def spawner(_argv, _prompt):
+            nonlocal launches
+            launches += 1
+            raise subprocess.TimeoutExpired("review-agent", 600)
+
+        first = rd.dispatch_review_round(
+            entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+            launchers=self.launchers, live_probe=False, spawner=spawner,
+            review_verifier=lambda _number, _head: None,
+        )
+        self.assertEqual(first["status"], "verification_pending")
+        self.assertEqual(rd.load_dispatch_state(rd.default_state_path(self.local))[key]["worker_state"], "unknown")
+
+        stored = rd.load_dispatch_state(rd.default_state_path(self.local))[key]
+        stored["next_verification_at"] = "2026-01-01T00:00:00+00:00"
+        rd.record_dispatch_state(rd.default_state_path(self.local), key, stored)
+        held = rd.dispatch_review_round(
+            entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+            launchers=self.launchers, live_probe=False, spawner=spawner,
+            review_verifier=lambda _number, _head: None,
+        )
+        self.assertEqual(held["status"], "verification_pending")
+        self.assertEqual(launches, 1)
+
     def test_timed_out_cli_worker_is_reverified_and_retried(self) -> None:
         entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}
         key = rd.round_key(entry)
@@ -631,7 +713,9 @@ class ReviewDispatcherTests(unittest.TestCase):
             nonlocal launches
             launches += 1
             if launches == 1:
-                raise subprocess.TimeoutExpired("review-agent", 600)
+                raise rd.ReviewerProcessTimeout(
+                    "review-agent", 600, output=None, stderr=None, worker_state="exited",
+                )
             return 0, "Review posted", ""
 
         timed_out = rd.dispatch_review_round(
