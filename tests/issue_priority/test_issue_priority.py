@@ -39,7 +39,7 @@ class FakeRunner:
     def __init__(self, *, lock_barrier: threading.Barrier | None = None,
                  issue_labels: list[str] | None = None, body: str = "Original description",
                  fail_priority_add: str | None = None, fail_body_patch_after_write: bool = False,
-                 fail_repo_label_delete: bool = False) -> None:
+                 fail_repo_label_delete: bool = False, edit_body_on_priority_add: bool = False) -> None:
         self.calls: list[tuple[list[str], str | None]] = []
         self.issue_labels = list(issue_labels or ["priority:P2", "dart", "in progress", "claim:codex/session", "agent:Tester"])
         self.repo_labels = {"priority:P1", "priority:P2", "priority:P3"}
@@ -51,6 +51,7 @@ class FakeRunner:
         self.fail_priority_add = fail_priority_add
         self.fail_body_patch_after_write = fail_body_patch_after_write
         self.fail_repo_label_delete = fail_repo_label_delete
+        self.edit_body_on_priority_add = edit_body_on_priority_add
 
     def __call__(self, args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         input_text = kwargs.get("input")
@@ -97,6 +98,9 @@ class FakeRunner:
                         self.issue_labels.append(label)
                         self.events.append((self.next_event_id, label))
                         self.next_event_id += 1
+                if self.edit_body_on_priority_add and any(label in priority.PRIORITY_LABELS for label in additions):
+                    self.edit_body_on_priority_add = False
+                    self.body += "\nAuthor edit during successful label POST"
                 should_wait = self.lock_barrier is not None and any(label.startswith("priority-grade:") for label in additions)
                 output = labels(*self.issue_labels)
             elif "issues/12" in command and "--method PATCH" in command:
@@ -263,6 +267,14 @@ class IssuePriorityTests(unittest.TestCase):
         self.assertNotIn("priority:P1", runner.issue_labels)
         self.assertEqual(runner.body, f"{old_body}\nAuthor edit")
         self.assertFalse(any("--method PATCH" in " ".join(args) for args, _ in runner.calls))
+
+    def test_successful_regrade_preserves_body_edit_during_priority_add(self) -> None:
+        runner = FakeRunner(edit_body_on_priority_add=True)
+        grade = priority.grade_issue(5, 5, 5, 1)
+        priority.apply_grade("acme/project", 12, grade, run=runner, sleep=lambda _: None)
+        self.assertIn("Author edit during successful label POST", runner.body)
+        self.assertIn("priority:P1", runner.issue_labels)
+        self.assertEqual(priority.score_from_body(runner.body), grade.score)
 
     def test_marker_rollback_preserves_author_body_edit(self) -> None:
         old_body = "Original description"

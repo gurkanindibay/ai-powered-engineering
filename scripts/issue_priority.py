@@ -244,14 +244,17 @@ def apply_grade(repo: str, number: int, grade: Grade, *, run: Runner = subproces
         current_priority = issue_priority_labels(current)
         if set(current_priority) != set(previous_priority) or str(current.get("body") or "") != previous_body:
             raise IssuePriorityError("issue priority or body changed while grading; refresh and retry")
-        updated_body = set_marker(previous_body, score_marker(grade))
         expected_marker = score_marker(grade)
         target_added = priority_label not in previous_priority
         body_update_attempted = False
+        marker_base_body = previous_body
         try:
             if target_added:
                 add_issue_labels(encoded_repo, number, [priority_label], run=run)
-            if updated_body != previous_body:
+            marker_snapshot = read_issue(encoded_repo, number, run=run)
+            marker_base_body = str(marker_snapshot.get("body") or "")
+            updated_body = set_marker(marker_base_body, expected_marker)
+            if updated_body != marker_base_body:
                 body_update_attempted = True
                 set_issue_body(encoded_repo, number, updated_body, run=run)
             for old_label in previous_priority:
@@ -263,7 +266,7 @@ def apply_grade(repo: str, number: int, grade: Grade, *, run: Runner = subproces
                 raise IssuePriorityError("priority grade did not reconcile to one matching label; refresh and retry")
         except IssuePriorityError as exc:
             try:
-                restore_grade_state(encoded_repo, number, previous_priority, previous_body, expected_marker,
+                restore_grade_state(encoded_repo, number, previous_priority, marker_base_body, expected_marker,
                                     restore_body_marker=body_update_attempted, run=run)
             except IssuePriorityError as rollback_error:
                 raise IssuePriorityError(f"grade update failed ({exc}); restoring the previous grade also failed ({rollback_error})") from exc
