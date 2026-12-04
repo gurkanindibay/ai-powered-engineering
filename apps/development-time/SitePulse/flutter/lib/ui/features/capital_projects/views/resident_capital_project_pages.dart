@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../dashboard/dashboard_controller.dart';
+import '../view_models/capital_projects_controller.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';

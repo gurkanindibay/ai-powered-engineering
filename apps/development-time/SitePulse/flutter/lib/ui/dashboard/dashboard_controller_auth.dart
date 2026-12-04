@@ -51,11 +51,7 @@ extension DashboardControllerAuth on DashboardController {
     _siteBankAccount = null;
     _currentManagedSite = null;
     _managedSitesList = [];
-    _capitalProjects = [];
-    _activeCapitalProject = null;
-    _capitalInstallments = [];
-    _capitalDisbursements = [];
-    _unitCapitalShares = [];
+    capitalProjectsController.clear();
     _selectedReceipt = null;
     _userSession = _createSession(UserRole.homeOwner, AuthProvider.local);
   }

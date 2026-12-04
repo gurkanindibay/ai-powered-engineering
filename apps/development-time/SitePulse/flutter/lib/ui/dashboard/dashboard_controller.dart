@@ -12,8 +12,8 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
-import 'package:sitepulse_domain/domain/models/capital_project_commands.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
+import '../features/capital_projects/view_models/capital_projects_controller.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/register_data_repositories.dart';
@@ -29,6 +29,8 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_sign_in/google_sign_in.dart';
+export '../features/capital_projects/view_models/capital_projects_controller.dart'
+    show ResidentCapitalProjectDetails;
 part 'dashboard_controller_auth.dart';
 part 'dashboard_controller_residents.dart';
 part 'dashboard_controller_reconciliation.dart';
@@ -78,6 +80,13 @@ class DashboardController extends ChangeNotifier {
 
   final CalculateDuesUseCase _calculateDuesUseCase;
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
+  CapitalProjectsController? _capitalProjectsController;
+  CapitalProjectsController get capitalProjectsController =>
+      _capitalProjectsController ??= CapitalProjectsController(
+        repository: capitalProjectsRepository,
+        isTestMode: isTestMode,
+        siteIdProvider: () => _currentManagedSite?.id,
+      )..addListener(notifyListeners);
 
 
   DashboardController({
@@ -125,6 +134,7 @@ class DashboardController extends ChangeNotifier {
     _passwordChangeSubscription?.cancel();
     _googleSignInSubscription?.cancel();
     _themeStore.dispose();
+    _capitalProjectsController?.dispose();
     super.dispose();
   }
 
@@ -314,8 +324,8 @@ class DashboardController extends ChangeNotifier {
   List<DuesLiability> _managerDuesList = [];
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
-  List<CapitalProjectItem> _residentCapitalProjects = [];
-  List<CapitalProjectItem> get residentCapitalProjects => List.unmodifiable(_residentCapitalProjects);
+  List<CapitalProjectItem> get residentCapitalProjects =>
+      capitalProjectsController.residentCapitalProjects;
   List<DuesLiability> get duesList {
     if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
       return _managerDuesList;
@@ -1268,22 +1278,13 @@ class DashboardController extends ChangeNotifier {
     _managerResidents = [];
     _collectionSummary = ComplexCollectionSummary();
     _userSession = _createSession(_userSession.role, _userSession.authProvider);
-    _capitalProjects = [];
-    _activeCapitalProject = null;
-    _capitalInstallments = [];
-    _capitalDisbursements = [];
-    _unitCapitalShares = [];
+    capitalProjectsController.clear();
     notifyListeners();
   }
 
   @visibleForTesting
   void clearCapitalProjectsForTesting() {
-    _capitalProjects = [];
-    _activeCapitalProject = null;
-    _capitalInstallments = [];
-    _capitalDisbursements = [];
-    _unitCapitalShares = [];
-    notifyListeners();
+    capitalProjectsController.clear();
   }
 
   UnitMatchingCriteria? _matchingCriteria;
@@ -1868,34 +1869,17 @@ class DashboardController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   // EPIC-10: Capital Expenditure & Fixtures (Demirbaş Yönetimi) State & Methods
   // ---------------------------------------------------------------------------
-  List<CapitalProjectItem> _capitalProjects = [];
-  List<CapitalProjectItem> get capitalProjects => _capitalProjects;
-
-  CapitalProjectItem? _activeCapitalProject;
-  CapitalProjectItem? get activeCapitalProject => _activeCapitalProject;
-
-  List<CapitalProjectInstallmentItem> _capitalInstallments = [];
-  List<CapitalProjectInstallmentItem> get capitalInstallments => _capitalInstallments;
-
-  List<CapitalContractorDisbursementItem> _capitalDisbursements = [];
-  List<CapitalContractorDisbursementItem> get capitalDisbursements => _capitalDisbursements;
-
-  List<UnitCapitalShareItem> _unitCapitalShares = [];
-  List<UnitCapitalShareItem> get unitCapitalShares => _unitCapitalShares;
-
-  bool _isLoadingCapitalProjects = false;
-  bool get isLoadingCapitalProjects => _isLoadingCapitalProjects;
-
-  String? _capitalProjectError;
-  String? get capitalProjectError => _capitalProjectError;
+  List<CapitalProjectItem> get capitalProjects => capitalProjectsController.capitalProjects;
+  CapitalProjectItem? get activeCapitalProject => capitalProjectsController.activeCapitalProject;
+  List<CapitalProjectInstallmentItem> get capitalInstallments => capitalProjectsController.capitalInstallments;
+  List<CapitalContractorDisbursementItem> get capitalDisbursements => capitalProjectsController.capitalDisbursements;
+  List<UnitCapitalShareItem> get unitCapitalShares => capitalProjectsController.unitCapitalShares;
+  bool get isLoadingCapitalProjects => capitalProjectsController.isLoadingCapitalProjects;
+  String? get capitalProjectError => capitalProjectsController.capitalProjectError;
 
   @visibleForTesting
   void setCapitalProjectsForTesting(List<CapitalProjectItem> projects) {
-    _capitalProjects = List.from(projects);
-    if (_capitalProjects.isNotEmpty) {
-      _activeCapitalProject = _capitalProjects.first;
-    }
-    notifyListeners();
+    capitalProjectsController.setCapitalProjectsForTesting(projects);
   }
 
 }
