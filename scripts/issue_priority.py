@@ -186,8 +186,18 @@ def priority_grade_lock_won(repo: str, number: int, own: str, *, run: Runner = s
     raise IssuePriorityError("could not confirm priority grading order from GitHub events; retry the grade")
 
 
+def restore_marker(current_body: str, previous_body: str, expected_marker: str) -> str:
+    current_match = SCORE_MARKER.search(current_body)
+    if current_match is None or current_match.group(0) != expected_marker:
+        return current_body
+    previous_match = SCORE_MARKER.search(previous_body)
+    replacement = previous_match.group(0) if previous_match else ""
+    return SCORE_MARKER.sub(replacement, current_body, count=1)
+
+
 def restore_grade_state(repo: str, number: int, previous_priority_labels: list[str], previous_body: str,
-                        *, run: Runner = subprocess.run) -> None:
+                        expected_marker: str, *, restore_body_marker: bool,
+                        run: Runner = subprocess.run) -> None:
     current = read_issue(repo, number, run=run)
     current_priorities = issue_priority_labels(current)
     wanted = set(previous_priority_labels)
@@ -197,15 +207,19 @@ def restore_grade_state(repo: str, number: int, previous_priority_labels: list[s
     missing = [label for label in previous_priority_labels if label not in current_priorities]
     if missing:
         add_issue_labels(repo, number, missing, run=run)
-    if str(current.get("body") or "") != previous_body:
-        set_issue_body(repo, number, previous_body, run=run)
+    if restore_body_marker:
+        latest = read_issue(repo, number, run=run)
+        current_body = str(latest.get("body") or "")
+        restored_body = restore_marker(current_body, previous_body, expected_marker)
+        if restored_body != current_body:
+            set_issue_body(repo, number, restored_body, run=run)
 
 
 def cleanup_grading_lock(repo: str, number: int, lock_label: str, *, run: Runner = subprocess.run) -> None:
     remove_issue_label(repo, number, lock_label, run=run)
     lock_path = urllib.parse.quote(lock_label, safe="")
     try:
-        gh_json(["api", f"repos/{repo}/labels/{lock_path}", "--method", "DELETE"], run=run)
+        gh_text(["api", f"repos/{repo}/labels/{lock_path}", "--method", "DELETE"], run=run)
     except IssuePriorityError as exc:
         if exc.status_code != 404:
             raise
@@ -221,6 +235,7 @@ def apply_grade(repo: str, number: int, grade: Grade, *, run: Runner = subproces
     previous_priority = issue_priority_labels(previous)
     lock_label = f"{GRADING_LOCK_PREFIX}{uuid.uuid4().hex}"
     ensure_repo_label(encoded_repo, lock_label, "5319e7", "Temporary issue priority grading lock", run=run)
+    operation_error: Exception | None = None
     try:
         add_issue_labels(encoded_repo, number, [lock_label], run=run)
         if not priority_grade_lock_won(encoded_repo, number, lock_label, run=run, sleep=sleep):
@@ -230,11 +245,14 @@ def apply_grade(repo: str, number: int, grade: Grade, *, run: Runner = subproces
         if set(current_priority) != set(previous_priority) or str(current.get("body") or "") != previous_body:
             raise IssuePriorityError("issue priority or body changed while grading; refresh and retry")
         updated_body = set_marker(previous_body, score_marker(grade))
+        expected_marker = score_marker(grade)
         target_added = priority_label not in previous_priority
+        body_update_attempted = False
         try:
             if target_added:
                 add_issue_labels(encoded_repo, number, [priority_label], run=run)
             if updated_body != previous_body:
+                body_update_attempted = True
                 set_issue_body(encoded_repo, number, updated_body, run=run)
             for old_label in previous_priority:
                 if old_label != priority_label:
@@ -245,12 +263,21 @@ def apply_grade(repo: str, number: int, grade: Grade, *, run: Runner = subproces
                 raise IssuePriorityError("priority grade did not reconcile to one matching label; refresh and retry")
         except IssuePriorityError as exc:
             try:
-                restore_grade_state(encoded_repo, number, previous_priority, previous_body, run=run)
+                restore_grade_state(encoded_repo, number, previous_priority, previous_body, expected_marker,
+                                    restore_body_marker=body_update_attempted, run=run)
             except IssuePriorityError as rollback_error:
                 raise IssuePriorityError(f"grade update failed ({exc}); restoring the previous grade also failed ({rollback_error})") from exc
             raise
+    except Exception as exc:
+        operation_error = exc
+        raise
     finally:
-        cleanup_grading_lock(encoded_repo, number, lock_label, run=run)
+        try:
+            cleanup_grading_lock(encoded_repo, number, lock_label, run=run)
+        except Exception as cleanup_error:
+            if operation_error is None:
+                raise
+            operation_error.args = (f"{operation_error}; temporary lock cleanup also failed: {cleanup_error}",)
 
 
 def ensure_priority_label(encoded_repo: str, label: str, *, run: Runner = subprocess.run) -> None:

@@ -38,7 +38,8 @@ def issue(number: int, priority_label: str | None, created: str, score: int | No
 class FakeRunner:
     def __init__(self, *, lock_barrier: threading.Barrier | None = None,
                  issue_labels: list[str] | None = None, body: str = "Original description",
-                 fail_priority_add: str | None = None) -> None:
+                 fail_priority_add: str | None = None, fail_body_patch_after_write: bool = False,
+                 fail_repo_label_delete: bool = False) -> None:
         self.calls: list[tuple[list[str], str | None]] = []
         self.issue_labels = list(issue_labels or ["priority:P2", "dart", "in progress", "claim:codex/session", "agent:Tester"])
         self.repo_labels = {"priority:P1", "priority:P2", "priority:P3"}
@@ -48,6 +49,8 @@ class FakeRunner:
         self.lock = threading.Lock()
         self.lock_barrier = lock_barrier
         self.fail_priority_add = fail_priority_add
+        self.fail_body_patch_after_write = fail_body_patch_after_write
+        self.fail_repo_label_delete = fail_repo_label_delete
 
     def __call__(self, args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         input_text = kwargs.get("input")
@@ -62,8 +65,11 @@ class FakeRunner:
             if "/labels/" in command and "issues/12" not in command:
                 label = unquote(command.split("/labels/", 1)[1].split()[0])
                 if "--method DELETE" in command:
+                    if self.fail_repo_label_delete:
+                        self.fail_repo_label_delete = False
+                        return subprocess.CompletedProcess(args, 1, "", "gh: Service Unavailable (HTTP 503)")
                     self.repo_labels.discard(label)
-                    output: object = {"deleted": label}
+                    return subprocess.CompletedProcess(args, 0, "", "")
                 elif label in self.repo_labels:
                     output = {"name": label}
                 else:
@@ -84,6 +90,7 @@ class FakeRunner:
                 additions = json.loads(input_text if isinstance(input_text, str) else "{}")["labels"]
                 if self.fail_priority_add in additions:
                     self.fail_priority_add = None
+                    self.body += "\nAuthor edit"
                     return subprocess.CompletedProcess(args, 1, "", "gh: Service Unavailable (HTTP 503)")
                 for label in additions:
                     if label not in self.issue_labels:
@@ -94,6 +101,10 @@ class FakeRunner:
                 output = labels(*self.issue_labels)
             elif "issues/12" in command and "--method PATCH" in command:
                 self.body = json.loads(input_text if isinstance(input_text, str) else "{}")["body"]
+                if self.fail_body_patch_after_write:
+                    self.fail_body_patch_after_write = False
+                    self.body += "\nAuthor body edit"
+                    return subprocess.CompletedProcess(args, 1, "", "gh: Service Unavailable (HTTP 503)")
                 output = {"updated": True}
             else:
                 raise AssertionError(f"unexpected gh call: {args}")
@@ -250,7 +261,28 @@ class IssuePriorityTests(unittest.TestCase):
                                  sleep=lambda _: None)
         self.assertIn("priority:P2", runner.issue_labels)
         self.assertNotIn("priority:P1", runner.issue_labels)
-        self.assertEqual(runner.body, old_body)
+        self.assertEqual(runner.body, f"{old_body}\nAuthor edit")
+        self.assertFalse(any("--method PATCH" in " ".join(args) for args, _ in runner.calls))
+
+    def test_marker_rollback_preserves_author_body_edit(self) -> None:
+        old_body = "Original description"
+        runner = FakeRunner(body=old_body, fail_body_patch_after_write=True)
+        with self.assertRaises(priority.IssuePriorityError):
+            priority.apply_grade("acme/project", 12, priority.grade_issue(5, 5, 5, 1), run=runner,
+                                 sleep=lambda _: None)
+        self.assertIn("priority:P2", runner.issue_labels)
+        self.assertNotIn("priority:P1", runner.issue_labels)
+        self.assertIn("Original description", runner.body)
+        self.assertIn("Author body edit", runner.body)
+        self.assertIsNone(priority.score_from_body(runner.body))
+
+    def test_cleanup_failure_does_not_mask_grading_failure(self) -> None:
+        runner = FakeRunner(fail_priority_add="priority:P1", fail_repo_label_delete=True)
+        with self.assertRaises(priority.IssuePriorityError) as context:
+            priority.apply_grade("acme/project", 12, priority.grade_issue(5, 5, 5, 1), run=runner,
+                                 sleep=lambda _: None)
+        self.assertIn("HTTP 503", str(context.exception))
+        self.assertIn("cleanup also failed", str(context.exception))
 
     def test_label_creation_only_follows_404(self) -> None:
         calls: list[list[str]] = []
