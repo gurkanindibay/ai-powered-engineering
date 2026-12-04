@@ -2,4 +2,4 @@
 
 pub mod virtual_iban_service;
 
-pub use virtual_iban_service::VirtualIbanService;
+pub use virtual_iban_service::{VirtualIbanService, MAX_UNIT_NUMBER};

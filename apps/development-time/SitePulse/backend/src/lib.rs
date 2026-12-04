@@ -13,9 +13,9 @@ pub mod db;
 pub mod domain {
     pub use sitepulse_domain::domain::*;
 
-    #[path = "../domain/dues_calculation.rs"]
+    #[path = "../services/dues/dues_calculation.rs"]
     pub mod dues_calculation;
-    #[path = "../domain/dues_ledger.rs"]
+    #[path = "../services/dues/dues_ledger.rs"]
     pub mod dues_ledger;
 
     pub use dues_calculation::DuesCalculationService;

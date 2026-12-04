@@ -1,3 +1,5 @@
+//! TODO(#715, #717): extract this backend-model adapter into the owning application crate.
+
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use rust_decimal::RoundingStrategy;

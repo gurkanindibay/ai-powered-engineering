@@ -1,3 +1,5 @@
+//! TODO(#715, #717): extract this backend-model adapter into the owning application crate.
+//!
 //! Dues ledger arithmetic shared by every payment path.
 //!
 //! A liability keeps what was *owed* (`principal_amount`, `delay_penalty`) separate

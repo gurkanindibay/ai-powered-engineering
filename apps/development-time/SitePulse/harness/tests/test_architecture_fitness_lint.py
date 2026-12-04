@@ -48,6 +48,26 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
             self.assertIn("be-domain-purity", rules)
             self.assertIn("be-service-no-transport", rules)
 
+    def test_unmounted_backend_domain_source_fails_package_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "backend/src/domain/mod.rs", "pub mod mounted;\n")
+            _write(root, "backend/src/domain/mounted.rs", "pub fn rule() {}\n")
+            _write(root, "backend/src/domain/unmounted.rs", "pub fn misplaced() {}\n")
+            _write(
+                root,
+                "backend/crates/sitepulse-domain/src/lib.rs",
+                '#[path = "../../../src/domain/mod.rs"]\npub mod domain;\n',
+            )
+
+            report = afl.run_fitness_check(root, None)
+
+        findings = [
+            finding for finding in report["hard_findings"]
+            if finding["rule"] == "be-domain-package-source"
+        ]
+        self.assertEqual([finding["file"] for finding in findings], ["backend/src/domain/unmounted.rs"])
+
     def test_workspace_domain_and_design_system_package_edges_fail(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
