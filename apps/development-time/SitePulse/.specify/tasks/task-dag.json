@@ -105,7 +105,7 @@
         "money-fixtures"
       ],
       "acceptance_tests": [
-        "rust:lib::services::dues_ledger::tests::payment_records_paid_amounts_and_never_reduces_the_debt",
+        "rust:lib::domain::dues_ledger::tests::payment_records_paid_amounts_and_never_reduces_the_debt",
         "rust:financial_fixtures::waterfall_properties_hold_for_random_inputs"
       ],
       "attempts": 0
