@@ -146,9 +146,11 @@ class RustAcceptanceIdValidation(unittest.TestCase):
                 exit_code = main(["--test-list", str(test_list), "--dag", str(dag)])
 
         self.assertEqual(exit_code, 1)
-        self.assertIn("missing in compiled Rust library tests", stdout.getvalue())
         failure_line = stdout.getvalue().splitlines()[0]
-        self.assertTrue(failure_line.endswith("in compiled Rust library tests"))
+        self.assertEqual(
+            failure_line,
+            "[FAIL] task-01 rust:lib::domain::tests::missing: missing in compiled Rust library tests",
+        )
 
     def test_bin_only_inventory_cli_exits_as_input_error(self):
         with tempfile.TemporaryDirectory() as temp_dir:
