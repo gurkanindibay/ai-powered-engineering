@@ -289,6 +289,34 @@ void main() {
       );
     });
 
+    test('password verification and reset wording is consistent', () {
+      const passwordChangeCode = 'PASSWORD_CHANGE_REQUIRED';
+      const stepUpCode = 'STEP_UP_REQUIRED';
+      final passwordChange = AppStrings.localizedErrorMessage(
+        passwordChangeCode,
+      );
+      final passwordChangeFromBackend = AppStrings.userErrorMessage(
+        const ApiException(
+          message: 'Password change required',
+          statusCode: 403,
+          code: passwordChangeCode,
+        ),
+      );
+      final stepUp = AppStrings.localizedErrorMessage(stepUpCode);
+      final stepUpFromBackend = AppStrings.userErrorMessage(
+        const ApiException(
+          message: 'Recent password verification required',
+          statusCode: 403,
+          code: stepUpCode,
+        ),
+      );
+
+      expect(passwordChangeFromBackend, passwordChange);
+      expect(stepUpFromBackend, stepUp);
+      expect(passwordChange, contains('şifrenizi'));
+      expect(stepUp, contains('şifrenizi'));
+    });
+
     testWidgets('direct error toast localizes empty HTTP fallback', (
       tester,
     ) async {
