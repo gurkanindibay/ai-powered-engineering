@@ -97,6 +97,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Collect Python coverage (harness and scripts)
+        if: github.event_name == 'push'
         run: |
           python3 -m pip install --quiet coverage
           mkdir -p "${{ runner.temp }}/sitepulse-suite-lint/coverage"
@@ -201,6 +202,7 @@ jobs:
           SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'sitepulse_runtime';
           SQL
       - name: Install cargo-llvm-cov
+        if: github.event_name == 'push'
         run: |
           curl -LsSf https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
             | tar xzf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
@@ -226,6 +228,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Collect Rust coverage
+        if: github.event_name == 'push'
         working-directory: apps/development-time/SitePulse/backend
         run: |
           mkdir -p "${{ runner.temp }}/sitepulse-suite-rust/coverage"
