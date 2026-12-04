@@ -93,6 +93,8 @@ def waiting_on(row: dict[str, Any]) -> str:
         return "ready_event"
     dispatch = row.get("dispatch") or {}
     status = dispatch.get("status")
+    if dispatch.get("stuck"):
+        return "automatic_review_recovery"
     if status == "parked_awaiting_quota":
         return "qualified_provider"
     if status == "waiting_green_ci":
@@ -207,6 +209,14 @@ class CockpitOverviewMixin:
                 "escalation", f"Escalation for issue #{number}" if number else "Escalation without an issue",
                 "Resolve the escalation", f"issue-{number}" if number else "board-body",
             ))
+        for dispatch in review.get("history", []):
+            if dispatch.get("stuck"):
+                items.append(_attention(
+                    "stuck_review",
+                    f"Review for PR #{dispatch.get('pr')} is stuck",
+                    "The review coordinator is checking for a posted review and will retry safely after the worker exits",
+                    "review-dispatch",
+                ))
         partial = [f"{label} unavailable: {section['error']}" for label, section in
                    (("quota", quota), ("review dispatch", review)) if section.get("error")]
         return {"source": "local harness state", "observed_at": observed,
