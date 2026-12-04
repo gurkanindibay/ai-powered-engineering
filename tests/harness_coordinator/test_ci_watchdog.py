@@ -219,7 +219,7 @@ class CiWatchdogTests(unittest.TestCase):
         self.assertEqual(self.check(0)["actions"][0]["status"], "stalled_with_other_unfinished_jobs")
         self.assertEqual(self.api.mutations, [])
 
-    def test_cancellation_already_tracked_for_different_job_with_multi_job_ids(self) -> None:
+    def test_new_stalled_job_after_multi_job_cancel_is_not_recancelled(self) -> None:
         self.mark_stale()
         second = {
             "id": JOB_ID + 1,
@@ -253,3 +253,43 @@ class CiWatchdogTests(unittest.TestCase):
             }
         ]
         self.assertEqual(self.check(1)["actions"][0]["status"], "cancellation_already_tracked")
+
+    def test_multi_job_rerun_skips_when_unrelated_job_failed(self) -> None:
+        self.mark_stale()
+        second = {
+            "id": JOB_ID + 1,
+            "name": "e2e (shard 6/8)",
+            "status": "in_progress",
+            "conclusion": None,
+            "steps": [
+                {
+                    "number": 7,
+                    "name": "Install psql client",
+                    "status": "in_progress",
+                    "started_at": (NOW - timedelta(minutes=13)).isoformat(),
+                }
+            ],
+        }
+        failed_shard = {
+            "id": JOB_ID + 2,
+            "name": "e2e (shard 3/8)",
+            "status": "completed",
+            "conclusion": "failure",
+            "steps": [],
+        }
+        self.api.jobs.extend([second, failed_shard])
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.cancel_finished()
+        second.update(status="completed", conclusion="cancelled")
+        report = self.check(2)
+        self.assertEqual(report["actions"][0]["status"], "rerun_would_include_unrelated_failures")
+        self.assertEqual(self.api.mutations, ["cancel"])
+
+    def test_does_not_force_cancel_when_recovery_job_already_completed(self) -> None:
+        self.mark_stale()
+        self.assertEqual(self.check(0)["actions"][0]["status"], "cancel_requested")
+        self.api.job.update(status="completed", conclusion="cancelled")
+        self.api.jobs.append({"id": JOB_ID + 1, "name": "test-report", "status": "in_progress", "steps": []})
+        report = self.check(3)
+        self.assertEqual(report["actions"][0]["status"], "watching_cancellation")
+        self.assertEqual(self.api.mutations, ["cancel"])

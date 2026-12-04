@@ -148,15 +148,19 @@ def _action(
 
 
 def _maybe_force_cancel(
-    run: Runner, path: str, record: dict[str, Any], now: datetime,
-    save: Callable[[], None], apply: bool,
+    run: Runner, path: str, record: dict[str, Any], unfinished: list[dict[str, Any]],
+    recovery_job_ids: list[Any], now: datetime, save: Callable[[], None], apply: bool,
 ) -> str | None:
-    """Escalate a stalled run to force-cancel when normal cancel leaves it in_progress.
+    """Escalate a stalled run to force-cancel when a recovery job is still wedged.
 
     The initial cancel already validated the PR head and run attempt; force-cancel
-    only unblocks a wedged runner that failed to acknowledge cancellation.
+    only unblocks a wedged runner whose recovery job has not completed, avoiding
+    killing healthy `always()` jobs (such as `test-report` or `verify`).
     """
     if not record.get("cancel_requests") or record.get("force_cancel_accepted") or record.get("rerun_requests"):
+        return None
+    unfinished_ids = {job.get("id") for job in unfinished}
+    if not any(jid in unfinished_ids for jid in recovery_job_ids):
         return None
     cancel_at = _timestamp(record.get("cancel_requested_at"))
     if not cancel_at or now - cancel_at < FORCE_CANCEL_AFTER:
@@ -192,8 +196,20 @@ def _inspect(
             if len(cancelled_jobs) == 1:
                 rerun_endpoint = f"{base}/jobs/{cancelled_jobs[0]['id']}/rerun"
             else:
+                unrelated_failures = [
+                    job for job in jobs
+                    if job["id"] not in recovery_job_ids and job.get("conclusion") in {"failure", "timed_out"}
+                ]
+                if unrelated_failures:
+                    return {
+                        **result,
+                        "job_id": cancelled_jobs[0]["id"],
+                        "job_ids": [j["id"] for j in cancelled_jobs],
+                        "status": "rerun_would_include_unrelated_failures",
+                    }
                 rerun_endpoint = f"{path}/rerun-failed-jobs"
             status = _action(run, rerun_endpoint, record, "rerun", now, save, apply)
+            # `job_ids` lists all recovered jobs; `job_id` is kept for single-job callers.
             return {
                 **result,
                 "job_id": cancelled_jobs[0]["id"],
@@ -205,7 +221,7 @@ def _inspect(
     unfinished = [job for job in jobs if job.get("status") != "completed"]
     stale = _stale_jobs(unfinished, record, now)
     if not stale:
-        escalated = _maybe_force_cancel(run, path, record, now, save, apply)
+        escalated = _maybe_force_cancel(run, path, record, unfinished, recovery_job_ids, now, save, apply)
         if escalated:
             return {**result, "status": escalated}
         return {**result, "status": "watching_cancellation"} if record.get("cancel_requests") else None
@@ -220,10 +236,10 @@ def _inspect(
         return {**result, "status": "stalled_with_other_unfinished_jobs"}
     stale_job_ids = [item[0]["id"] for item in stale]
     if record.get("cancel_requests"):
-        escalated = _maybe_force_cancel(run, path, record, now, save, apply)
+        escalated = _maybe_force_cancel(run, path, record, unfinished, recovery_job_ids, now, save, apply)
         if escalated:
             return {**result, "status": escalated}
-        if recovery_job_id != job["id"] and job["id"] not in recovery_job_ids:
+        if job["id"] not in recovery_job_ids:
             return {**result, "status": "cancellation_already_tracked"}
 
     # Cancellation affects the workflow. Revalidate its attempt, PR head and stalled unfinished jobs.
