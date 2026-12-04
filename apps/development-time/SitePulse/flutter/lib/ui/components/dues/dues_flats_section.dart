@@ -3,19 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+
 import '../../design_system/sp_filter_chip.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+
 import '../../residents/owners_residents_module_page.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../app_fullscreen_page.dart';
-import '../payment_tracking_page.dart';
+import '../../features/payments/views/payment_tracking_page.dart';
 import 'dues_accrual_dialog.dart';
 
 /// Per-unit dues status for the selected month, with search and status filter.
@@ -96,7 +103,12 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       spacing: AppSpacing.sm,
       runSpacing: AppSpacing.sm,
       children: [
-        _buildFilterChip('Tümü ($totalCount)', 'ALL', currentFilter, SpTone.info),
+        _buildFilterChip(
+          'Tümü ($totalCount)',
+          'ALL',
+          currentFilter,
+          SpTone.info,
+        ),
         _buildFilterChip(
           'Ödeyen ($paidCount)',
           'PAID',
@@ -123,10 +135,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
         textInputAction: TextInputAction.search,
         controller: widget.searchController,
         onChanged: (val) => widget.onQueryChanged(val),
-        style: TextStyle(
-          color: AppColors.textPrimary(context),
-          fontSize: 13,
-        ),
+        style: TextStyle(color: AppColors.textPrimary(context), fontSize: 13),
         decoration: InputDecoration(
           labelText: 'Aidat kaydı ara',
           floatingLabelBehavior: FloatingLabelBehavior.always,
@@ -325,9 +334,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               : 'Ödeme Bekliyor');
     final icon = flat.isPaid
         ? Icons.check_circle_outline
-        : (flat.daysOverdue > 0
-              ? Icons.warning_amber_rounded
-              : Icons.schedule);
+        : (flat.daysOverdue > 0 ? Icons.warning_amber_rounded : Icons.schedule);
 
     return testId(
       'dues_status_badge_${flat.id}',
@@ -347,7 +354,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       label: 'Tahsilat Gir',
       onPressed: () {
-        PaymentTrackingPage.openRecordManualPayment(
+        PaymentTrackingActions.openRecordManualPayment(
           context,
           controller: widget.controller,
           initialUnitId: flat.id,
@@ -565,9 +572,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       decoration: BoxDecoration(
         color: AppColors.surface(context),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: tone.accent(context).withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: tone.accent(context).withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

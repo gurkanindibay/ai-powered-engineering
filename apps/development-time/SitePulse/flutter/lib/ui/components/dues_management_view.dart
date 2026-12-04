@@ -12,7 +12,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 
 import '../features/capital_projects/views/capital_projects_view.dart';
-import 'payment_tracking_page.dart';
+import '../features/payments/views/payment_tracking_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
@@ -209,13 +209,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 icon: const Icon(Icons.more_vert, size: 20),
                 onSelected: (val) {
                   if (val == 'manual_cash') {
-                    PaymentTrackingPage.openRecordManualPayment(
+                    PaymentTrackingActions.openRecordManualPayment(
                       context,
                       controller: widget.controller,
                       onSaved: () => setState(() {}),
                     );
                   } else if (val == 'virman') {
-                    PaymentTrackingPage.openInterLedgerTransfer(
+                    PaymentTrackingActions.openInterLedgerTransfer(
                       context,
                       controller: widget.controller,
                       onCompleted: () => setState(() {}),

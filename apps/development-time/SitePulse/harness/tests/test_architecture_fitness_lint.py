@@ -21,6 +21,32 @@ def _write(base: Path, rel: str, content: str) -> Path:
 
 
 class ArchitectureFitnessLintTest(unittest.TestCase):
+    def test_dashboard_controller_part_files_share_one_dependent_library(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            flutter_lib = Path(tmp) / "flutter/lib"
+            library = "ui/features/payments/views/payment_tracking_page.dart"
+            part = "ui/features/payments/views/payment_tracking_page_state.dart"
+            _write(
+                flutter_lib,
+                library,
+                "part 'payment_tracking_page_state.dart';\n"
+                "class PaymentTrackingPage { DashboardController? controller; }\n",
+            )
+            _write(
+                flutter_lib,
+                part,
+                "part of 'payment_tracking_page.dart';\n"
+                "class PaymentTrackingPageState { DashboardController? controller; }\n",
+            )
+
+            _, counts, details = afl.analyze_frontend(flutter_lib)
+
+            self.assertEqual(counts["fe-dashboard-controller-dependents"], 1)
+            self.assertEqual(
+                details["fe-dashboard-controller-dependents"],
+                [f"flutter/{library}"],
+            )
+
     def test_clean_repo_passes_all_hard_rules(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

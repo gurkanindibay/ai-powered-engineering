@@ -583,6 +583,7 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
 
     dc_loc = 0
     dc_dependents: list[str] = []
+    dc_dependent_libraries: set[Path] = set()
     ui_direct_api: list[str] = []
     oversized_files = 0
 
@@ -600,7 +601,20 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
         if is_dc:
             dc_loc += loc
         elif rel.startswith("ui/") and re.search(r"\bDashboardController\b", code):
-            dc_dependents.append(rel_full)
+            part_of = re.search(
+                r"^\s*part\s+of\s+['\"]([^'\"]+)['\"]\s*;",
+                raw,
+                re.MULTILINE,
+            )
+            library_path = (
+                (abs_path.parent / part_of.group(1)).resolve()
+                if part_of
+                else abs_path
+            )
+            if library_path not in dc_dependent_libraries:
+                dc_dependent_libraries.add(library_path)
+                library_rel = dart_files.get(library_path, rel)
+                dc_dependents.append(f"flutter/{library_rel}")
 
         # Build import graph and inspect import rules
         has_direct_api_import = False
