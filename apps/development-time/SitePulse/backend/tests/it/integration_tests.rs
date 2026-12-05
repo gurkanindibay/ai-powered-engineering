@@ -4765,7 +4765,10 @@ fn when_webhook_payload_contains_unknown_fields_then_deserialization_rejects_it(
         "unexpected": "unrecognized input"
     });
 
-    assert!(serde_json::from_value::<BankIncomingWebhookRequest>(payload).is_err());
+    match serde_json::from_value::<BankIncomingWebhookRequest>(payload) {
+        Err(error) => assert_eq!(error.classify(), serde_json::error::Category::Data),
+        Ok(_) => panic!("unknown webhook fields must be rejected"),
+    }
 }
 
 #[tokio::test]
