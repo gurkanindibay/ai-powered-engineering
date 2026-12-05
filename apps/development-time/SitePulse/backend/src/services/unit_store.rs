@@ -4,10 +4,15 @@ use deadpool_postgres::Pool;
 use std::future::Future;
 
 use crate::error::AppError;
-use crate::models::UnitDto;
+use crate::models::{BlockDto, UnitDto};
 use crate::state::AppState;
 
 pub trait UnitStore {
+    fn get_blocks_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<BlockDto>, AppError>> + Send + 'a;
+
     fn get_units_for_site<'a>(
         &'a self,
         site_id: &'a str,
@@ -38,6 +43,19 @@ pub fn unit_store(state: &AppState) -> UnitStoreBackend {
 }
 
 impl UnitStore for UnitStoreBackend {
+    #[allow(clippy::manual_async_fn)]
+    fn get_blocks_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<BlockDto>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.get_blocks_for_site(site_id).await,
+                Self::Memory(store) => store.get_blocks_for_site(site_id).await,
+            }
+        }
+    }
+
     // Keep the future Send so handlers can use this adapter in Axum futures.
     #[allow(clippy::manual_async_fn)]
     fn get_units_for_site<'a>(
@@ -55,6 +73,18 @@ impl UnitStore for UnitStoreBackend {
 }
 
 impl UnitStore for PostgresUnitStore {
+    #[allow(clippy::manual_async_fn)]
+    fn get_blocks_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<BlockDto>, AppError>> + Send + 'a {
+        async move {
+            crate::db::get_blocks_for_site_from_db(&self.pool, site_id)
+                .await
+                .map_err(|error| AppError::Unavailable(format!("block listing: {error}")))
+        }
+    }
+
     // Keep the future Send so handlers can use this adapter in Axum futures.
     #[allow(clippy::manual_async_fn)]
     fn get_units_for_site<'a>(
@@ -74,6 +104,57 @@ impl UnitStore for PostgresUnitStore {
 }
 
 impl UnitStore for MemoryUnitStore {
+    #[allow(clippy::manual_async_fn)]
+    fn get_blocks_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<BlockDto>, AppError>> + Send + 'a {
+        async move {
+            let site_numeric = crate::db::parse_id_to_i64(site_id);
+            let inner = self.state.inner.read().await;
+            let mut blocks: Vec<BlockDto> = inner
+                .blocks
+                .iter()
+                .filter(|block| {
+                    block.site_id == site_id
+                        || (site_numeric.is_some()
+                            && crate::db::parse_id_to_i64(&block.site_id) == site_numeric)
+                })
+                .cloned()
+                .collect();
+            let site_exists = inner.sites.iter().any(|site| {
+                site.id == site_id
+                    || (site_numeric.is_some()
+                        && crate::db::parse_id_to_i64(&site.id) == site_numeric)
+            });
+            if !site_exists && blocks.is_empty() {
+                blocks = vec![
+                    BlockDto {
+                        id: "b-1".to_string(),
+                        site_id: site_id.to_string(),
+                        block_name: "A Blok".to_string(),
+                        total_floors: 10,
+                    },
+                    BlockDto {
+                        id: "b-2".to_string(),
+                        site_id: site_id.to_string(),
+                        block_name: "B Blok".to_string(),
+                        total_floors: 10,
+                    },
+                ];
+            }
+            let mut unique = Vec::new();
+            for block in blocks {
+                if !unique.iter().any(|existing: &BlockDto| {
+                    existing.block_name.eq_ignore_ascii_case(&block.block_name)
+                }) {
+                    unique.push(block);
+                }
+            }
+            Ok(unique)
+        }
+    }
+
     // Keep the future Send so handlers can use this adapter in Axum futures.
     #[allow(clippy::manual_async_fn)]
     fn get_units_for_site<'a>(

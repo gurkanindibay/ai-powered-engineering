@@ -317,58 +317,13 @@ impl SiteAdminService {
         Ok(())
     }
 
-    pub async fn get_blocks_for_site(&self, site_id: &str) -> Vec<crate::models::BlockDto> {
-        if let Some(ref pool) = self.state.pool {
-            if let Ok(db_blocks) = crate::db::get_blocks_for_site_from_db(pool, site_id).await {
-                return db_blocks;
-            }
-        }
-        let site_numeric = crate::db::parse_id_to_i64(site_id);
-        let inner = self.state.inner.read().await;
-        let mut list: Vec<crate::models::BlockDto> = inner
-            .blocks
-            .iter()
-            .filter(|b| {
-                b.site_id == site_id
-                    || (site_numeric.is_some()
-                        && crate::db::parse_id_to_i64(&b.site_id) == site_numeric)
-            })
-            .cloned()
-            .collect();
-
-        let site_exists = inner.sites.iter().any(|s| {
-            s.id == site_id
-                || (site_numeric.is_some() && crate::db::parse_id_to_i64(&s.id) == site_numeric)
-        });
-
-        if !site_exists && list.is_empty() {
-            list = vec![
-                crate::models::BlockDto {
-                    id: "b-1".to_string(),
-                    site_id: site_id.to_string(),
-                    block_name: "A Blok".to_string(),
-                    total_floors: 10,
-                },
-                crate::models::BlockDto {
-                    id: "b-2".to_string(),
-                    site_id: site_id.to_string(),
-                    block_name: "B Blok".to_string(),
-                    total_floors: 10,
-                },
-            ];
-        }
-
-        // Strictly deduplicate by block_name
-        let mut unique_list: Vec<crate::models::BlockDto> = Vec::new();
-        for b in list {
-            if !unique_list
-                .iter()
-                .any(|u| u.block_name.eq_ignore_ascii_case(&b.block_name))
-            {
-                unique_list.push(b);
-            }
-        }
-        unique_list
+    pub async fn get_blocks_for_site(
+        &self,
+        site_id: &str,
+    ) -> Result<Vec<crate::models::BlockDto>, crate::error::AppError> {
+        crate::services::unit_store::unit_store(&self.state)
+            .get_blocks_for_site(site_id)
+            .await
     }
 
     pub async fn create_or_update_block(

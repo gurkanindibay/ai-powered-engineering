@@ -3088,7 +3088,7 @@ async fn when_managing_blocks_then_can_list_and_create() {
     let service = SiteAdminService::new(state.clone());
 
     // List default blocks for site-1
-    let initial_blocks = service.get_blocks_for_site("site-1").await;
+    let initial_blocks = service.get_blocks_for_site("site-1").await.unwrap();
     assert!(!initial_blocks.is_empty());
     assert!(initial_blocks.iter().any(|b| b.block_name == "A Blok"));
 
@@ -3108,7 +3108,7 @@ async fn when_managing_blocks_then_can_list_and_create() {
     assert_eq!(new_block.total_floors, 12);
 
     // Verify it is listed
-    let after_create = service.get_blocks_for_site("site-1").await;
+    let after_create = service.get_blocks_for_site("site-1").await.unwrap();
     assert!(after_create.iter().any(|b| b.block_name == "C Blok"));
 }
 
@@ -3139,7 +3139,10 @@ async fn when_registering_site_with_blocks_then_blocks_are_stored() {
     assert_eq!(res.blocks, vec!["1. Blok", "2. Blok", "3. Blok"]);
 
     // Check blocks available for that site
-    let site_blocks = admin_service.get_blocks_for_site(&res.site_id).await;
+    let site_blocks = admin_service
+        .get_blocks_for_site(&res.site_id)
+        .await
+        .unwrap();
     assert_eq!(site_blocks.len(), 3);
     assert!(site_blocks.iter().any(|b| b.block_name == "1. Blok"));
     assert!(site_blocks.iter().any(|b| b.block_name == "2. Blok"));
