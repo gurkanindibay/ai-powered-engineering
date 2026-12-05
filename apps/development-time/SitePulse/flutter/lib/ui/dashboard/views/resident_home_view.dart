@@ -7,7 +7,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../components/hero_balance_card.dart';
-import '../../components/resident_actions_row.dart';
+import '../../features/residents/widgets/resident_actions_row.dart';
 import '../../features/capital_projects/views/resident_capital_project_pages.dart';
 import '../../components/unit_matching_criteria_card.dart';
 import '../../design_system/sp_feedback.dart';
