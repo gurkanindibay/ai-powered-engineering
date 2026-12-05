@@ -37,13 +37,26 @@ def concurrency_block(name: str, job: str | None = None) -> dict[str, str] | Non
     return dict(line.split(": ", 1) for line in values)
 
 
+def job_section(name: str, job: str) -> str:
+    """Return a top-level job's text, excluding the next job."""
+    lines = (WORKFLOWS / name).read_text(encoding="utf-8").splitlines()
+    start = next((index for index, line in enumerate(lines) if line == f"  {job}:"), -1)
+    if start < 0:
+        raise AssertionError(f"{name} has no {job} job")
+    end = next(
+        (index for index in range(start + 1, len(lines))
+         if lines[index].startswith("  ") and not lines[index].startswith("    ")
+         and lines[index].rstrip().endswith(":")),
+        len(lines),
+    )
+    return "\n".join(lines[start:end])
+
+
 class PagesConcurrencyTests(unittest.TestCase):
-    def test_archive_and_deployment_jobs_share_a_non_cancelling_lock(self):
+    def test_archive_publish_and_deploy_stay_under_one_non_cancelling_lock(self):
         jobs = [
             ("sitepulse-ci.yml", "build-pages"),
-            ("sitepulse-ci.yml", "deploy-pages"),
             ("engineering-harness-pages.yml", "publish-harness"),
-            ("engineering-harness-pages.yml", "deploy-pages"),
         ]
         for workflow, job in jobs:
             with self.subTest(workflow=workflow, job=job):
@@ -51,16 +64,14 @@ class PagesConcurrencyTests(unittest.TestCase):
                 self.assertEqual(block["group"], "pages-archive-writer")
                 self.assertEqual(block["cancel-in-progress"], "false")
                 self.assertEqual(block["queue"], "max")
+                section = job_section(workflow, job)
+                self.assertIn("pages_archive.py publish", section)
+                self.assertIn("actions/deploy-pages@", section)
+                self.assertIn("verify-remote", section)
+                self.assertNotIn("\n  deploy-pages:", (WORKFLOWS / workflow).read_text(encoding="utf-8"))
 
     def test_pages_workflow_has_no_global_lock_that_blocks_test_jobs(self):
         self.assertIsNone(concurrency_block("engineering-harness-pages.yml"))
-
-    def test_deploy_skips_an_artifact_when_the_archive_has_advanced(self):
-        for workflow in ("sitepulse-ci.yml", "engineering-harness-pages.yml"):
-            with self.subTest(workflow=workflow):
-                text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
-                self.assertIn("archive_commit: ${{ steps.archive_commit.outputs.commit }}", text)
-                self.assertIn('[ "$ARCHIVE_SHA" = "$EXPECTED_ARCHIVE_SHA" ]', text)
 
     def test_sitepulse_ci_keeps_only_latest_pending_run(self):
         ci = concurrency_block("sitepulse-ci.yml")
