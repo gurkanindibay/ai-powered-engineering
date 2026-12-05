@@ -26,6 +26,10 @@ Hard rules (any violation fails immediately):
                             must not import `package:http/http.dart`.
 * `fe-ui-direct-api-imports` Non-controller UI files must not import `*_api.dart`,
                             `api_client.dart`, or `lib/data/` directly.
+* `be-cargo-workspace-boundaries` Cargo workspace crates must exist and follow the
+                                  domain → application → adapter dependency direction.
+* `fe-pub-workspace-boundaries` Dart workspace packages must exist and follow the
+                                domain/data/design-system dependency direction.
 
 Ratchet rules (counts may only stay equal or decrease; `--update-baseline` records
 improvements after refactoring, and any missing key in an existing baseline file
@@ -803,14 +807,14 @@ def analyze_workspace_boundaries(sitepulse_root: Path) -> list[Finding]:
             forbidden = sorted((deps & required) - permitted)
             if forbidden:
                 findings.append(Finding("be-cargo-workspace-boundaries", str(manifest.relative_to(sitepulse_root)), 1,
-                                        f"{package} has inward dependency edges: {', '.join(forbidden)}"))
+                                        f"{package} has forbidden dependency edges: {', '.join(forbidden)}"))
 
     flutter = sitepulse_root / "flutter"
     root_pubspec = flutter / "pubspec.yaml"
     if root_pubspec.exists():
         root_text = root_pubspec.read_text(encoding="utf-8")
         expected = {"packages/sitepulse_domain", "packages/sitepulse_data", "packages/sitepulse_design_system"}
-        workspace_lines = set(re.findall(r"^\s*-\s*([^#\s]+)", root_text.split("dependencies:", 1)[0], re.M))
+        workspace_lines = _pub_workspace_members(root_text)
         for missing in sorted(expected - workspace_lines):
             findings.append(Finding("fe-pub-workspace-boundaries", "flutter/pubspec.yaml", 1,
                                     f"Pub workspace is missing {missing}"))
@@ -835,6 +839,28 @@ def analyze_workspace_boundaries(sitepulse_root: Path) -> list[Finding]:
                 findings.append(Finding("fe-pub-workspace-boundaries", str(manifest.relative_to(sitepulse_root)), 1,
                                         f"{name} has forbidden dependencies: {', '.join(bad)}"))
     return findings
+
+
+def _pub_workspace_members(pubspec: str) -> set[str]:
+    """Read only list entries inside the root pubspec's top-level workspace block."""
+    lines = pubspec.splitlines()
+    workspace_index = next(
+        (index for index, line in enumerate(lines) if re.fullmatch(r"workspace:\s*(?:#.*)?", line)),
+        None,
+    )
+    if workspace_index is None:
+        return set()
+
+    members: set[str] = set()
+    for line in lines[workspace_index + 1 :]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            break
+        match = re.match(r"^\s+-\s+(['\"]?)([^#'\"\s]+)\1\s*(?:#.*)?$", line)
+        if match:
+            members.add(match.group(2))
+    return members
 
 
 def run_fitness_check(

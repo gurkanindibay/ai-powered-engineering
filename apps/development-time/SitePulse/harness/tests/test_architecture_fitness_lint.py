@@ -21,6 +21,44 @@ def _write(base: Path, rel: str, content: str) -> Path:
 
 
 class ArchitectureFitnessLintTest(unittest.TestCase):
+    def _write_workspace_fixture(self, root: Path) -> None:
+        _write(
+            root,
+            "backend/Cargo.toml",
+            '[package]\nname = "sitepulse-backend"\n'
+            '[workspace]\nmembers = [".", "crates/sitepulse-domain", "crates/sitepulse-app", '
+            '"crates/sitepulse-db", "crates/sitepulse-http"]\n',
+        )
+        manifests = {
+            "sitepulse-domain": '[package]\nname = "sitepulse-domain"\n',
+            "sitepulse-app": '[package]\nname = "sitepulse-app"\n[dependencies]\nsitepulse-domain = "*"\n',
+            "sitepulse-db": '[package]\nname = "sitepulse-db"\n[dependencies]\nsitepulse-app = "*"\n',
+            "sitepulse-http": '[package]\nname = "sitepulse-http"\n[dependencies]\nsitepulse-app = "*"\nsitepulse-domain = "*"\n',
+        }
+        for name, content in manifests.items():
+            _write(root, f"backend/crates/{name}/Cargo.toml", content)
+
+        _write(
+            root,
+            "flutter/pubspec.yaml",
+            "name: sitepulse\nworkspace:\n"
+            "  - packages/sitepulse_domain\n"
+            "  - packages/sitepulse_data\n"
+            "  - packages/sitepulse_design_system\n"
+            "description: SitePulse\ndependencies:\n  flutter:\n    sdk: flutter\n",
+        )
+        package_specs = {
+            "sitepulse_domain": "dependencies:\n  decimal: ^3.0.0\n",
+            "sitepulse_data": "dependencies:\n  http: ^1.0.0\n  sitepulse_domain:\n    path: ../sitepulse_domain\n",
+            "sitepulse_design_system": "dependencies:\n  flutter:\n    sdk: flutter\n  sitepulse_domain:\n    path: ../sitepulse_domain\n",
+        }
+        for name, dependencies in package_specs.items():
+            _write(
+                root,
+                f"flutter/packages/{name}/pubspec.yaml",
+                f"name: {name}\nresolution: workspace\n{dependencies}",
+            )
+
     def test_workspace_dependency_reversal_fails_architecture_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -32,7 +70,50 @@ class ArchitectureFitnessLintTest(unittest.TestCase):
 
             findings = afl.analyze_workspace_boundaries(root)
 
-        self.assertTrue(any("sitepulse-domain has inward dependency edges" in item.message for item in findings))
+        self.assertTrue(any("sitepulse-domain has forbidden dependency edges" in item.message for item in findings))
+
+    def test_missing_cargo_workspace_member_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_workspace_fixture(root)
+            cargo = root / "backend/Cargo.toml"
+            cargo.write_text(cargo.read_text().replace(', "crates/sitepulse-db"', ""), encoding="utf-8")
+
+            findings = afl.analyze_workspace_boundaries(root)
+
+        self.assertTrue(any("Cargo workspace is missing member crates/sitepulse-db" in item.message for item in findings))
+
+    def test_missing_required_cargo_manifest_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_workspace_fixture(root)
+            (root / "backend/crates/sitepulse-db/Cargo.toml").unlink()
+
+            findings = afl.analyze_workspace_boundaries(root)
+
+        self.assertTrue(any(item.file == "backend/crates/sitepulse-db/Cargo.toml" for item in findings))
+
+    def test_forbidden_pub_dependency_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_workspace_fixture(root)
+            path = root / "flutter/packages/sitepulse_domain/pubspec.yaml"
+            path.write_text(path.read_text() + "  http: ^1.0.0\n", encoding="utf-8")
+
+            findings = afl.analyze_workspace_boundaries(root)
+
+        self.assertTrue(any("sitepulse_domain has forbidden dependencies: http" in item.message for item in findings))
+
+    def test_missing_pub_workspace_resolution_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_workspace_fixture(root)
+            path = root / "flutter/packages/sitepulse_domain/pubspec.yaml"
+            path.write_text(path.read_text().replace("resolution: workspace\n", ""), encoding="utf-8")
+
+            findings = afl.analyze_workspace_boundaries(root)
+
+        self.assertTrue(any("resolution: workspace" in item.message for item in findings))
 
     def test_feature_controller_files_are_checked_by_direct_api_import_rule(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
