@@ -136,6 +136,7 @@ class DashboardController extends ChangeNotifier {
         isManagerMyFlatOwnerProvider: () =>
             _userSession.role == UserRole.siteManager &&
             _siteAdminPath == SiteAdminActivePath.myFlatOwner,
+        isSiteManagerProvider: () => _userSession.role == UserRole.siteManager,
         siteIdProvider: () => _currentManagedSite?.id,
         activeUnitIdProvider: () =>
             _activeUnit.id.isEmpty ? null : _activeUnit.id,
@@ -645,8 +646,12 @@ class DashboardController extends ChangeNotifier {
 
   int get unmatchedBankCount => unmatchedBankTransactions.length;
 
-  List<RegistrationRequestItem> _pendingRegistrations = [];
-  List<RegistrationRequestItem> get pendingRegistrations => _pendingRegistrations;
+  List<RegistrationRequestItem> get _pendingRegistrations =>
+      residentsController.pendingRegistrations;
+  set _pendingRegistrations(List<RegistrationRequestItem> value) =>
+      residentsController.pendingRegistrations = value;
+  List<RegistrationRequestItem> get pendingRegistrations =>
+      residentsController.pendingRegistrations;
 
   ApprovalSuccessInfo? _approvalSuccessInfo;
   ApprovalSuccessInfo? get approvalSuccessInfo => _approvalSuccessInfo;

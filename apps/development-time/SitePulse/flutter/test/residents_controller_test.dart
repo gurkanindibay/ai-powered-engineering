@@ -12,6 +12,8 @@ class _FakeResidentsRepository implements ResidentsRepository {
   String? requestedSiteId;
   List<UnitResidentMember> household = [];
   String? requestedUnitId;
+  List<RegistrationRequestItem> registrationQueue = [];
+  String? requestedRegistrationSiteId;
   HomeOwnerDeleteResult deleteResult = const HomeOwnerDeleteResult(
     deleted: true,
   );
@@ -22,6 +24,14 @@ class _FakeResidentsRepository implements ResidentsRepository {
   Future<List<HomeOwnerItem>> homeOwners(String siteId) async {
     requestedSiteId = siteId;
     return directory;
+  }
+
+  @override
+  Future<List<RegistrationRequestItem>> pendingRegistrations(
+    String? siteId,
+  ) async {
+    requestedRegistrationSiteId = siteId;
+    return registrationQueue;
   }
 
   @override
@@ -158,6 +168,7 @@ void main() {
       isTestModeProvider: () => false,
       canReadDirectoryProvider: () => true,
       isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
       siteIdProvider: () => 'site-current',
       activeUnitIdProvider: () => null,
       fallbackUnitNumberProvider: () => null,
@@ -183,6 +194,7 @@ void main() {
         isTestModeProvider: () => true,
         canReadDirectoryProvider: () => true,
         isManagerMyFlatOwnerProvider: () => false,
+        isSiteManagerProvider: () => true,
         siteIdProvider: () => null,
         activeUnitIdProvider: () => null,
         fallbackUnitNumberProvider: () => null,
@@ -220,6 +232,7 @@ void main() {
       isTestModeProvider: () => false,
       canReadDirectoryProvider: () => false,
       isManagerMyFlatOwnerProvider: () => true,
+      isSiteManagerProvider: () => true,
       siteIdProvider: () => null,
       activeUnitIdProvider: () => 'unit-7',
       fallbackUnitNumberProvider: () => null,
@@ -248,6 +261,7 @@ void main() {
             isTestModeProvider: () => true,
             canReadDirectoryProvider: () => false,
             isManagerMyFlatOwnerProvider: () => true,
+            isSiteManagerProvider: () => true,
             siteIdProvider: () => null,
             activeUnitIdProvider: () => 'unit-7',
             fallbackUnitNumberProvider: () => null,
@@ -302,6 +316,7 @@ void main() {
       isTestModeProvider: () => true,
       canReadDirectoryProvider: () => false,
       isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
       siteIdProvider: () => null,
       activeUnitIdProvider: () => null,
       fallbackUnitNumberProvider: () => null,
@@ -340,6 +355,7 @@ void main() {
       isTestModeProvider: () => false,
       canReadDirectoryProvider: () => false,
       isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
       siteIdProvider: () => null,
       activeUnitIdProvider: () => null,
       fallbackUnitNumberProvider: () => null,
@@ -354,5 +370,44 @@ void main() {
     expect(repository.deleteSiteId, 'site-1');
     expect(controller.homeOwners.single.unitId, 'A-1');
     expect(controller.lastDeleteHomeOwnerError, 'Unit has financial history');
+  });
+
+  test('loads pending registrations through the resident repository', () async {
+    final registration = RegistrationRequestItem(
+      id: 'request-1',
+      block: 'A',
+      unitNo: 7,
+      floor: 2,
+      fullName: 'Katherine Johnson',
+      email: 'katherine@example.com',
+      phone: '555-0100',
+      isResident: true,
+      duesAmount: Decimal.zero,
+      timeAgoStr: 'just now',
+    );
+    final repository = _FakeResidentsRepository()
+      ..registrationQueue = [registration];
+    final controller = ResidentsController(
+      repository: repository,
+      isTestModeProvider: () => false,
+      canReadDirectoryProvider: () => false,
+      isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
+      siteIdProvider: () => 'site-7',
+      activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
+      fallbackSiteIdProvider: () => null,
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.fetchPendingRegistrations(
+      siteId: 'site-7',
+      requestGeneration: 3,
+    );
+
+    expect(repository.requestedRegistrationSiteId, 'site-7');
+    expect(controller.pendingRegistrations.single.id, 'request-1');
   });
 }

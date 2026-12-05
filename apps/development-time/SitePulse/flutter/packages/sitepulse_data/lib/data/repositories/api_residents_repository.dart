@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
@@ -37,6 +38,47 @@ class ApiResidentsRepository implements ResidentsRepository {
               .trim();
           return seenKeys.add('$block-${item.unitNo}');
         })
+        .toList();
+  }
+
+  @override
+  Future<List<RegistrationRequestItem>> pendingRegistrations(
+    String? siteId,
+  ) async {
+    final response = await _client
+        .get(
+          _client.uri('/api/v1/registration/pending', {
+            if (siteId != null && siteId.isNotEmpty) 'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      throw StateError(
+        'Pending registration request returned ${response.statusCode}',
+      );
+    }
+    final data = jsonDecode(response.body) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .where(
+          (item) =>
+              (item['status'] as String? ?? 'PENDING').toUpperCase() ==
+              'PENDING',
+        )
+        .map(
+          (item) => RegistrationRequestItem(
+            id: item['request_id'] as String? ?? '',
+            block: item['block'] as String? ?? '',
+            unitNo: (item['unit_no'] as num?)?.toInt() ?? 0,
+            floor: (item['floor'] as num?)?.toInt() ?? 0,
+            fullName: item['full_name'] as String? ?? '',
+            email: item['email'] as String? ?? '',
+            phone: item['phone'] as String? ?? '',
+            isResident: item['is_resident'] as bool? ?? false,
+            duesAmount: Decimal.zero,
+            timeAgoStr: item['submitted_at'] as String? ?? '',
+          ),
+        )
         .toList();
   }
 

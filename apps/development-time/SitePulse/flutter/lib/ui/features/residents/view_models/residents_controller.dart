@@ -14,6 +14,7 @@ class ResidentsController extends ChangeNotifier {
     required this.isTestModeProvider,
     required this.canReadDirectoryProvider,
     required this.isManagerMyFlatOwnerProvider,
+    required this.isSiteManagerProvider,
     required this.siteIdProvider,
     required this.activeUnitIdProvider,
     required this.fallbackUnitNumberProvider,
@@ -26,6 +27,7 @@ class ResidentsController extends ChangeNotifier {
   final bool Function() isTestModeProvider;
   final bool Function() canReadDirectoryProvider;
   final bool Function() isManagerMyFlatOwnerProvider;
+  final bool Function() isSiteManagerProvider;
   final String? Function() siteIdProvider;
   final String? Function() activeUnitIdProvider;
   final String? Function() fallbackUnitNumberProvider;
@@ -38,6 +40,7 @@ class ResidentsController extends ChangeNotifier {
   List<UnitResidentMember> managerResidents = [];
   bool isLoadingHomeOwners = false;
   Object? homeOwnersError;
+  List<RegistrationRequestItem> pendingRegistrations = [];
   String? lastDeleteHomeOwnerError;
   final Map<String, List<OccupancyHistoryItem>> localOccupancyHistory = {};
 
@@ -386,6 +389,27 @@ class ResidentsController extends ChangeNotifier {
     } catch (error) {
       AppLogger.warn(
         'Fetch household members failed',
+        tag: 'ResidentsController',
+        error: error,
+      );
+    }
+  }
+
+  Future<void> fetchPendingRegistrations({
+    String? siteId,
+    int? requestGeneration,
+  }) async {
+    if (isTestModeProvider() || !isSiteManagerProvider()) return;
+    if (!requestIsCurrent(requestGeneration)) return;
+    try {
+      final requests = await _repository.pendingRegistrations(siteId);
+      if (!requestIsCurrent(requestGeneration)) return;
+      pendingRegistrations = requests;
+      notifyListeners();
+    } catch (error) {
+      if (!requestIsCurrent(requestGeneration)) return;
+      AppLogger.warn(
+        'Pending registration fetch failed',
         tag: 'ResidentsController',
         error: error,
       );

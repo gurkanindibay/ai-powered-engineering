@@ -30,6 +30,8 @@ class HomeOwnerDeleteResult {
 abstract interface class ResidentsRepository {
   Future<List<HomeOwnerItem>> homeOwners(String siteId);
 
+  Future<List<RegistrationRequestItem>> pendingRegistrations(String? siteId);
+
   Future<List<UnitResidentMember>> householdMembers(String unitId);
 
   Future<bool> addHouseholdMember({
