@@ -1007,6 +1007,10 @@ impl AppState {
         };
         let mut fresh = AppStateInner::blank();
         fresh.clear_all_data();
+        // Database-backed states use PostgreSQL as the sole source of tariffs.
+        // `clear_all_data` reseeds development lookups, so remove those defaults
+        // before replacing the state from the database snapshot.
+        fresh.house_types.clear();
         crate::services::state_sync::load_all_from_db(pool, &mut fresh)
             .await
             .map_err(|e| format!("Reloading state from PostgreSQL failed: {}", e))?;
