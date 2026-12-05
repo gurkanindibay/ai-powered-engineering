@@ -8,11 +8,19 @@ import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 class _FakeResidentsRepository implements ResidentsRepository {
   List<HomeOwnerItem> directory = [];
   String? requestedSiteId;
+  List<UnitResidentMember> household = [];
+  String? requestedUnitId;
 
   @override
   Future<List<HomeOwnerItem>> homeOwners(String siteId) async {
     requestedSiteId = siteId;
     return directory;
+  }
+
+  @override
+  Future<List<UnitResidentMember>> householdMembers(String unitId) async {
+    requestedUnitId = unitId;
+    return household;
   }
 
   @override
@@ -46,7 +54,9 @@ void main() {
       repository: repository,
       isTestModeProvider: () => false,
       canReadDirectoryProvider: () => true,
+      isManagerMyFlatOwnerProvider: () => false,
       siteIdProvider: () => 'site-current',
+      activeUnitIdProvider: () => null,
       fallbackSiteIdProvider: () => null,
       fallbackFlatsProvider: () => const [],
       requestIsCurrent: (_) => true,
@@ -68,7 +78,9 @@ void main() {
         repository: _FakeResidentsRepository()..directory = [_homeOwner()],
         isTestModeProvider: () => true,
         canReadDirectoryProvider: () => true,
+        isManagerMyFlatOwnerProvider: () => false,
         siteIdProvider: () => null,
+        activeUnitIdProvider: () => null,
         fallbackSiteIdProvider: () => 'site-1',
         fallbackFlatsProvider: () => const [],
         requestIsCurrent: (_) => true,
@@ -88,4 +100,33 @@ void main() {
       ]);
     },
   );
+
+  test('fetches household members into the active unit state', () async {
+    final repository = _FakeResidentsRepository()
+      ..household = const [
+        UnitResidentMember(
+          id: 'member-1',
+          fullName: 'Grace Hopper',
+          relationship: 'RELATIVE',
+        ),
+      ];
+    final controller = ResidentsController(
+      repository: repository,
+      isTestModeProvider: () => false,
+      canReadDirectoryProvider: () => false,
+      isManagerMyFlatOwnerProvider: () => true,
+      siteIdProvider: () => null,
+      activeUnitIdProvider: () => 'unit-7',
+      fallbackSiteIdProvider: () => 'site-1',
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.fetchHouseholdMembers();
+
+    expect(repository.requestedUnitId, 'unit-7');
+    expect(controller.unitResidents.single.fullName, 'Grace Hopper');
+    expect(controller.managerResidents, controller.unitResidents);
+  });
 }

@@ -635,29 +635,8 @@ extension DashboardControllerResidents on DashboardController {
     return true;
   }
 
-  Future<void> fetchHouseholdMembers([String? unitId]) async {
-    final effectiveUnitId = unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
-    if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
-
-    if (!isTestMode) {
-      try {
-        final url = ApiClient.uri('/api/v1/home-residents/members/$effectiveUnitId');
-        final response = await ApiClient.get(url).timeout(const Duration(seconds: 3));
-        if (response.statusCode == 200) {
-          final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
-          final members = list.map((m) => UnitResidentMember.fromJson(m as Map<String, dynamic>)).toList();
-          _unitResidents = members;
-          if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
-            _managerResidents = members;
-          }
-          notify();
-          return;
-        }
-      } catch (e) {
-        debugPrint('fetchHouseholdMembers error: $e');
-      }
-    }
-  }
+  Future<void> fetchHouseholdMembers([String? unitId]) =>
+      residentsController.fetchHouseholdMembers(unitId);
 
   Future<bool> deleteHouseholdMember({
     String? unitId,

@@ -10,7 +10,9 @@ class ResidentsController extends ChangeNotifier {
     required ResidentsRepository repository,
     required this.isTestModeProvider,
     required this.canReadDirectoryProvider,
+    required this.isManagerMyFlatOwnerProvider,
     required this.siteIdProvider,
+    required this.activeUnitIdProvider,
     required this.fallbackSiteIdProvider,
     required this.fallbackFlatsProvider,
     required this.requestIsCurrent,
@@ -19,14 +21,37 @@ class ResidentsController extends ChangeNotifier {
   final ResidentsRepository _repository;
   final bool Function() isTestModeProvider;
   final bool Function() canReadDirectoryProvider;
+  final bool Function() isManagerMyFlatOwnerProvider;
   final String? Function() siteIdProvider;
+  final String? Function() activeUnitIdProvider;
   final String? Function() fallbackSiteIdProvider;
   final List<FlatPaymentStatus> Function() fallbackFlatsProvider;
   final bool Function(int?) requestIsCurrent;
 
   List<HomeOwnerItem> homeOwners = [];
+  List<UnitResidentMember> unitResidents = [];
+  List<UnitResidentMember> managerResidents = [];
   bool isLoadingHomeOwners = false;
   Object? homeOwnersError;
+
+  Future<void> fetchHouseholdMembers([String? unitId]) async {
+    final effectiveUnitId = unitId ?? activeUnitIdProvider();
+    if (effectiveUnitId == null || effectiveUnitId.isEmpty || isTestModeProvider()) {
+      return;
+    }
+    try {
+      final members = await _repository.householdMembers(effectiveUnitId);
+      unitResidents = members;
+      if (isManagerMyFlatOwnerProvider()) managerResidents = members;
+      notifyListeners();
+    } catch (error) {
+      AppLogger.warn(
+        'Fetch household members failed',
+        tag: 'ResidentsController',
+        error: error,
+      );
+    }
+  }
 
   Future<List<DuplicateCandidate>> findPossibleDuplicates({
     required String fullName,

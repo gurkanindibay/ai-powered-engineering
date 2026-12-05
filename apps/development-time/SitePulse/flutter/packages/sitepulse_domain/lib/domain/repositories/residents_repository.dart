@@ -5,6 +5,8 @@ import '../models/person_directory_models.dart';
 abstract interface class ResidentsRepository {
   Future<List<HomeOwnerItem>> homeOwners(String siteId);
 
+  Future<List<UnitResidentMember>> householdMembers(String unitId);
+
   Future<List<DuplicateCandidate>> findPossibleDuplicates({
     required String fullName,
     required String email,

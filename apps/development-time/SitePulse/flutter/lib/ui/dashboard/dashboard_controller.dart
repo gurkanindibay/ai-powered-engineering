@@ -132,7 +132,12 @@ class DashboardController extends ChangeNotifier {
         repository: _resolveResidentsRepository(),
         isTestModeProvider: () => isTestMode,
         canReadDirectoryProvider: () => canReadSiteDirectory,
+        isManagerMyFlatOwnerProvider: () =>
+            _userSession.role == UserRole.siteManager &&
+            _siteAdminPath == SiteAdminActivePath.myFlatOwner,
         siteIdProvider: () => _currentManagedSite?.id,
+        activeUnitIdProvider: () =>
+            _activeUnit.id.isEmpty ? null : _activeUnit.id,
         fallbackSiteIdProvider: () =>
             _activeUnit.siteId.isEmpty ? null : _activeUnit.siteId,
         fallbackFlatsProvider: () => _flatsList,
@@ -431,13 +436,15 @@ class DashboardController extends ChangeNotifier {
   List<AccountTransactionItem> _accountTransactions = [];
   List<AccountTransactionItem> get accountTransactions => _accountTransactions;
 
-  List<UnitResidentMember> _unitResidents = [];
-  List<UnitResidentMember> _managerResidents = [];
+  List<UnitResidentMember> get _unitResidents => residentsController.unitResidents;
+  set _unitResidents(List<UnitResidentMember> value) => residentsController.unitResidents = value;
+  List<UnitResidentMember> get _managerResidents => residentsController.managerResidents;
+  set _managerResidents(List<UnitResidentMember> value) => residentsController.managerResidents = value;
   List<UnitResidentMember> get unitResidents {
     if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
-      return _managerResidents;
+      return residentsController.managerResidents;
     }
-    return _unitResidents;
+    return residentsController.unitResidents;
   }
 
   UnitInviteInfo? _unitInviteInfo;

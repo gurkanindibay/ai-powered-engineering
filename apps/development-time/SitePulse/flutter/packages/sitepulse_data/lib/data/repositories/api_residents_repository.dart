@@ -1,5 +1,4 @@
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
@@ -34,6 +33,18 @@ class ApiResidentsRepository implements ResidentsRepository {
               .trim();
           return seenKeys.add('$block-${item.unitNo}');
         })
+        .toList();
+  }
+
+  @override
+  Future<List<UnitResidentMember>> householdMembers(String unitId) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/home-residents/members/$unitId'))
+        .timeout(const Duration(seconds: 3));
+    final data = _client.decode(response) as List<dynamic>;
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(UnitResidentMember.fromJson)
         .toList();
   }
 
