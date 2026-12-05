@@ -32,6 +32,8 @@ abstract interface class ResidentsRepository {
 
   Future<List<RegistrationRequestItem>> pendingRegistrations(String? siteId);
 
+  Future<bool> rejectRegistration(String requestId);
+
   Future<List<UnitResidentMember>> householdMembers(String unitId);
 
   Future<bool> addHouseholdMember({

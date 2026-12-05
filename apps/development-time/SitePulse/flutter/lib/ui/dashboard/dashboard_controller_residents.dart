@@ -766,23 +766,8 @@ extension DashboardControllerResidents on DashboardController {
     }
   }
 
-  Future<void> rejectRegistration(String requestId) async {
-    if (!isTestMode) {
-      try {
-        final response = await ApiClient.post(ApiClient.uri('/api/v1/registration/reject/$requestId'))
-            .timeout(const Duration(seconds: 4));
-        if (response.statusCode != 200) {
-          debugPrint('rejectRegistration remote error: ${response.statusCode}');
-          return;
-        }
-      } catch (e) {
-        debugPrint('rejectRegistration network error: $e');
-        return;
-      }
-    }
-    _pendingRegistrations = _pendingRegistrations.where((r) => r.id != requestId).toList();
-    notify();
-  }
+  Future<void> rejectRegistration(String requestId) =>
+      residentsController.rejectRegistration(requestId);
 
   void clearApprovalSuccess() {
     _approvalSuccessInfo = null;

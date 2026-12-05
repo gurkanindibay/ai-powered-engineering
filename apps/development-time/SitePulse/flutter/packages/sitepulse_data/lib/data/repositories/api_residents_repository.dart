@@ -83,6 +83,14 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<bool> rejectRegistration(String requestId) async {
+    final response = await _client
+        .post(_client.uri('/api/v1/registration/reject/$requestId'))
+        .timeout(const Duration(seconds: 4));
+    return response.statusCode == 200;
+  }
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     final response = await _client
         .get(_client.uri('/api/v1/home-residents/members/$unitId'))

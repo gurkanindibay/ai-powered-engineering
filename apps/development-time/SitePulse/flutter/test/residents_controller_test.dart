@@ -14,6 +14,8 @@ class _FakeResidentsRepository implements ResidentsRepository {
   String? requestedUnitId;
   List<RegistrationRequestItem> registrationQueue = [];
   String? requestedRegistrationSiteId;
+  bool rejectResult = true;
+  String? rejectedRequestId;
   HomeOwnerDeleteResult deleteResult = const HomeOwnerDeleteResult(
     deleted: true,
   );
@@ -32,6 +34,12 @@ class _FakeResidentsRepository implements ResidentsRepository {
   ) async {
     requestedRegistrationSiteId = siteId;
     return registrationQueue;
+  }
+
+  @override
+  Future<bool> rejectRegistration(String requestId) async {
+    rejectedRequestId = requestId;
+    return rejectResult;
   }
 
   @override
@@ -410,4 +418,46 @@ void main() {
     expect(repository.requestedRegistrationSiteId, 'site-7');
     expect(controller.pendingRegistrations.single.id, 'request-1');
   });
+
+  test(
+    'removes a rejected registration only after repository success',
+    () async {
+      final registration = RegistrationRequestItem(
+        id: 'request-2',
+        block: 'B',
+        unitNo: 3,
+        floor: 1,
+        fullName: 'Dorothy Vaughan',
+        email: 'dorothy@example.com',
+        phone: '555-0200',
+        isResident: true,
+        duesAmount: Decimal.zero,
+        timeAgoStr: 'just now',
+      );
+      final repository = _FakeResidentsRepository()..rejectResult = false;
+      final controller = ResidentsController(
+        repository: repository,
+        isTestModeProvider: () => false,
+        canReadDirectoryProvider: () => false,
+        isManagerMyFlatOwnerProvider: () => false,
+        isSiteManagerProvider: () => true,
+        siteIdProvider: () => null,
+        activeUnitIdProvider: () => null,
+        fallbackUnitNumberProvider: () => null,
+        fallbackSiteIdProvider: () => null,
+        fallbackFlatsProvider: () => const [],
+        requestIsCurrent: (_) => true,
+      )..pendingRegistrations = [registration];
+      addTearDown(controller.dispose);
+
+      await controller.rejectRegistration(registration.id);
+
+      expect(repository.rejectedRequestId, registration.id);
+      expect(controller.pendingRegistrations.single.id, registration.id);
+
+      repository.rejectResult = true;
+      await controller.rejectRegistration(registration.id);
+      expect(controller.pendingRegistrations, isEmpty);
+    },
+  );
 }
