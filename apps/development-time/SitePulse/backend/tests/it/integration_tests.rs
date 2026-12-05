@@ -3046,7 +3046,7 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
     let service = SiteAdminService::new(state);
 
     // List default house types
-    let initial_types = service.get_house_types_for_site("site-1").await;
+    let initial_types = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(!initial_types.is_empty());
     assert!(initial_types.iter().any(|h| h.type_name == "3+1"));
 
@@ -3070,7 +3070,7 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
     );
 
     // Verify it is listed
-    let after_create = service.get_house_types_for_site("site-1").await;
+    let after_create = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(after_create.iter().any(|h| h.type_name == "5+1 Villa"));
 
     // Delete it
@@ -3078,7 +3078,7 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
         .delete_house_type("site-1", &new_type.id)
         .await
         .expect("Delete should succeed");
-    let after_delete = service.get_house_types_for_site("site-1").await;
+    let after_delete = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(!after_delete.iter().any(|h| h.id == new_type.id));
 }
 

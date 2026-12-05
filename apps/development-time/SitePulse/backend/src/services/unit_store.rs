@@ -4,10 +4,16 @@ use deadpool_postgres::Pool;
 use std::future::Future;
 
 use crate::error::AppError;
-use crate::models::{BlockDto, UnitDto};
+use crate::models::{BlockDto, HouseTypeTariff, UnitDto};
 use crate::state::AppState;
+use rust_decimal::Decimal;
 
 pub trait UnitStore {
+    fn get_house_types_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<HouseTypeTariff>, AppError>> + Send + 'a;
+
     fn get_blocks_for_site<'a>(
         &'a self,
         site_id: &'a str,
@@ -44,6 +50,19 @@ pub fn unit_store(state: &AppState) -> UnitStoreBackend {
 
 impl UnitStore for UnitStoreBackend {
     #[allow(clippy::manual_async_fn)]
+    fn get_house_types_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<HouseTypeTariff>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.get_house_types_for_site(site_id).await,
+                Self::Memory(store) => store.get_house_types_for_site(site_id).await,
+            }
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
     fn get_blocks_for_site<'a>(
         &'a self,
         site_id: &'a str,
@@ -73,6 +92,20 @@ impl UnitStore for UnitStoreBackend {
 }
 
 impl UnitStore for PostgresUnitStore {
+    #[allow(clippy::manual_async_fn)]
+    fn get_house_types_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<HouseTypeTariff>, AppError>> + Send + 'a {
+        async move {
+            let site_id = crate::db::require_id("entity", site_id)
+                .map_err(|error| AppError::Validation(error.to_string(), None))?;
+            crate::db::site_admin_repository::list_house_types_in_db(&self.pool, site_id)
+                .await
+                .map_err(|error| AppError::Unavailable(format!("house type listing: {error}")))
+        }
+    }
+
     #[allow(clippy::manual_async_fn)]
     fn get_blocks_for_site<'a>(
         &'a self,
@@ -104,6 +137,31 @@ impl UnitStore for PostgresUnitStore {
 }
 
 impl UnitStore for MemoryUnitStore {
+    #[allow(clippy::manual_async_fn)]
+    fn get_house_types_for_site<'a>(
+        &'a self,
+        site_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<HouseTypeTariff>, AppError>> + Send + 'a {
+        async move {
+            let site_numeric = crate::db::parse_id_to_i64(site_id);
+            let inner = self.state.inner.read().await;
+            let list: Vec<_> = inner
+                .house_types
+                .iter()
+                .filter(|house_type| {
+                    house_type.site_id == site_id
+                        || (site_numeric.is_some()
+                            && crate::db::parse_id_to_i64(&house_type.site_id) == site_numeric)
+                })
+                .cloned()
+                .collect();
+            if !list.is_empty() {
+                return Ok(list);
+            }
+            Ok(default_house_types(site_id))
+        }
+    }
+
     #[allow(clippy::manual_async_fn)]
     fn get_blocks_for_site<'a>(
         &'a self,
@@ -223,4 +281,25 @@ impl UnitStore for MemoryUnitStore {
             Ok(list)
         }
     }
+}
+
+fn default_house_types(site_id: &str) -> Vec<HouseTypeTariff> {
+    [
+        ("1", "1+1", 1000, "1 Oda 1 Salon"),
+        ("2", "2+1", 1400, "2 Oda 1 Salon"),
+        ("3", "3+1", 1800, "3 Oda 1 Salon"),
+        ("4", "4+1", 2200, "4 Oda 1 Salon"),
+        ("5", "Dublex", 2500, "Çatı Dubleks / Bahçe Katı"),
+    ]
+    .into_iter()
+    .map(
+        |(id, type_name, dues_amount, description)| HouseTypeTariff {
+            id: id.to_string(),
+            site_id: site_id.to_string(),
+            type_name: type_name.to_string(),
+            dues_amount: Decimal::from(dues_amount),
+            description: Some(description.to_string()),
+        },
+    )
+    .collect()
 }

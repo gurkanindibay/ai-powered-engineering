@@ -409,10 +409,10 @@ pub async fn get_house_types(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Query(q): Query<SiteIdParam>,
-) -> Result<Json<Vec<HouseTypeTariff>>, crate::tenancy::TenantDenied> {
+) -> Result<Json<Vec<HouseTypeTariff>>, AppError> {
     let site_id = scope.pinned(q.site_id)?;
     let service = SiteAdminService::new(state);
-    Ok(Json(service.get_house_types_for_site(&site_id).await))
+    Ok(Json(service.get_house_types_for_site(&site_id).await?))
 }
 
 pub async fn create_house_type(

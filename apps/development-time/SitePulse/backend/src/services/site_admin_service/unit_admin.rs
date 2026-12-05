@@ -176,70 +176,10 @@ impl SiteAdminService {
     pub async fn get_house_types_for_site(
         &self,
         site_id: &str,
-    ) -> Vec<crate::models::HouseTypeTariff> {
-        let site_numeric = crate::db::parse_id_to_i64(site_id).unwrap_or(0);
-
-        // 1. Try DB first if pool available
-        if let Some(ref pool) = self.state.pool {
-            if let Some(rows) =
-                crate::db::site_admin_repository::list_house_types_in_db(pool, site_numeric).await
-            {
-                return rows;
-            }
-        }
-
-        // 2. Read from in-memory state
-        let inner = self.state.inner.read().await;
-        let list: Vec<_> = inner
-            .house_types
-            .iter()
-            .filter(|h| {
-                h.site_id == site_id || crate::db::parse_id_to_i64(&h.site_id) == Some(site_numeric)
-            })
-            .cloned()
-            .collect();
-        if !list.is_empty() {
-            return list;
-        }
-
-        // 3. Defaults fallback
-        vec![
-            crate::models::HouseTypeTariff {
-                id: "1".to_string(),
-                site_id: site_id.to_string(),
-                type_name: "1+1".to_string(),
-                dues_amount: Decimal::from(1000),
-                description: Some("1 Oda 1 Salon".to_string()),
-            },
-            crate::models::HouseTypeTariff {
-                id: "2".to_string(),
-                site_id: site_id.to_string(),
-                type_name: "2+1".to_string(),
-                dues_amount: Decimal::from(1400),
-                description: Some("2 Oda 1 Salon".to_string()),
-            },
-            crate::models::HouseTypeTariff {
-                id: "3".to_string(),
-                site_id: site_id.to_string(),
-                type_name: "3+1".to_string(),
-                dues_amount: Decimal::from(1800),
-                description: Some("3 Oda 1 Salon".to_string()),
-            },
-            crate::models::HouseTypeTariff {
-                id: "4".to_string(),
-                site_id: site_id.to_string(),
-                type_name: "4+1".to_string(),
-                dues_amount: Decimal::from(2200),
-                description: Some("4 Oda 1 Salon".to_string()),
-            },
-            crate::models::HouseTypeTariff {
-                id: "5".to_string(),
-                site_id: site_id.to_string(),
-                type_name: "Dublex".to_string(),
-                dues_amount: Decimal::from(2500),
-                description: Some("Çatı Dubleks / Bahçe Katı".to_string()),
-            },
-        ]
+    ) -> Result<Vec<crate::models::HouseTypeTariff>, crate::error::AppError> {
+        crate::services::unit_store::unit_store(&self.state)
+            .get_house_types_for_site(site_id)
+            .await
     }
 
     pub async fn create_or_update_house_type(
