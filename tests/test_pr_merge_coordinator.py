@@ -16,6 +16,7 @@ class MergeEligibilityTests(unittest.TestCase):
         self.addCleanup(approver_env.stop)
         self.pr = {
             "state": "OPEN", "isDraft": False, "headRefOid": "abc123",
+            "author": {"login": "author"},
             "labels": [{"name": "claim:codex/session"}], "mergeable": "MERGEABLE",
             "reviewDecision": "APPROVED",
             "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}],
@@ -51,6 +52,115 @@ class MergeEligibilityTests(unittest.TestCase):
         self.assertEqual(coordinator.eligible(self.pr, self.reviews), (False, "no approval for current head"))
         with patch.dict("os.environ", {"PR_MERGE_COORDINATOR_APPROVER_LOGINS": "untrusted-collaborator"}):
             self.assertEqual(coordinator.eligible(self.pr, self.reviews), (True, "ready"))
+
+    def test_minor_notes_none_is_not_actionable(self):
+        review = {**self.reviews[0], "body": "Minor notes:\n- None"}
+        self.assertFalse(coordinator.has_actionable_minor_notes([review], "abc123"))
+
+    def test_minor_notes_bullet_is_actionable(self):
+        review = {**self.reviews[0], "body": "Minor notes:\n- Rename this helper"}
+        self.assertTrue(coordinator.has_actionable_minor_notes([review], "abc123"))
+
+    def test_minor_notes_heading_variants_and_numbered_items_are_actionable(self):
+        review = {
+            **self.reviews[0],
+            "body": "### **Minor notes (non-blocking):**\n1. Rename this helper",
+        }
+        self.assertTrue(coordinator.has_actionable_minor_notes([review], "abc123"))
+
+    def test_minor_notes_on_older_head_do_not_gate_current_head(self):
+        review = {
+            **self.reviews[0], "commit_id": "old-head",
+            "body": "Minor notes:\n- Rename this helper",
+        }
+        self.assertFalse(coordinator.has_actionable_minor_notes([review], "abc123"))
+
+    def test_newer_non_approval_supersedes_minor_note_approval(self):
+        approval = {
+            **self.reviews[0], "body": "Minor notes:\n- Rename this helper",
+        }
+        later = {
+            **self.reviews[0], "state": "CHANGES_REQUESTED",
+            "submitted_at": "2026-01-02T00:00:00Z", "body": "Blocking issue",
+        }
+        self.assertFalse(coordinator.has_actionable_minor_notes([approval, later], "abc123"))
+
+    def test_minor_notes_follow_up_requires_author_and_review_skip_label(self):
+        comments = [
+            {"user": {"login": "reviewer"}, "body": "Minor notes follow-up: #10"},
+            {"user": {"login": "author"}, "body": "Minor notes follow-up: #10"},
+        ]
+        labels = {10: set()}
+        self.assertFalse(coordinator.minor_notes_followed_up(comments[:1], "author", lambda n: labels[n]))
+        self.assertFalse(coordinator.minor_notes_followed_up(comments, "author", lambda n: labels[n]))
+        labels[10] = {"review:skip"}
+        self.assertTrue(coordinator.minor_notes_followed_up(comments, "author", lambda n: labels[n]))
+
+    def test_process_pr_skips_actionable_notes_without_follow_up(self):
+        import json
+
+        review = {**self.reviews[0], "body": "Minor notes:\n- Rename this helper"}
+
+        def runner(args):
+            if args[:2] == ["pr", "view"]:
+                return json.dumps(self.pr)
+            if args[0] == "api" and "/pulls/" in args[2]:
+                return json.dumps(review)
+            if args[0] == "api":
+                return ""
+            return ""
+
+        result = coordinator.process_pr(7, runner, apply=False)
+        self.assertEqual(result["status"], "skipped")
+        self.assertIn("follow-up issue", result["reason"])
+
+    def test_process_pr_merges_when_actionable_notes_have_labeled_follow_up(self):
+        import json
+
+        review = {**self.reviews[0], "body": "Minor notes:\n- Rename this helper"}
+        comments = [{"user": {"login": "author"}, "body": "Minor notes follow-up: #42"}]
+        calls = []
+
+        def runner(args):
+            calls.append(args)
+            if args[:2] == ["pr", "view"]:
+                return json.dumps(self.pr)
+            if args[0] == "api" and "/pulls/" in args[2]:
+                return json.dumps(review)
+            if args[0] == "api":
+                return json.dumps(comments[0])
+            if args[:2] == ["issue", "view"]:
+                return json.dumps({"labels": [{"name": "review:skip"}]})
+            return ""
+
+        with patch.dict("os.environ", {
+            "PR_MERGE_COORDINATOR_CONFIRM": "I_UNDERSTAND_MERGE",
+            "PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS": "7",
+        }):
+            result = coordinator.process_pr(7, runner, apply=True)
+        self.assertEqual(result["status"], "merge_requested")
+        self.assertTrue(any(call[:2] == ["pr", "merge"] for call in calls))
+
+    def test_process_pr_reports_unverifiable_follow_up_issue_as_skipped(self):
+        import json
+
+        review = {**self.reviews[0], "body": "Minor notes:\n- Rename this helper"}
+        comments = [{"user": {"login": "author"}, "body": "Minor notes follow-up: #42"}]
+
+        def runner(args):
+            if args[:2] == ["pr", "view"]:
+                return json.dumps(self.pr)
+            if args[0] == "api" and "/pulls/" in args[2]:
+                return json.dumps(review)
+            if args[0] == "api":
+                return json.dumps(comments[0])
+            if args[:2] == ["issue", "view"]:
+                raise coordinator.MergeCoordinatorError("issue not found")
+            return ""
+
+        result = coordinator.process_pr(7, runner, apply=False)
+        self.assertEqual(result["status"], "skipped")
+        self.assertIn("follow-up issue #42 could not be verified", result["reason"])
 
     def test_apply_requires_runtime_confirmation_and_per_pr_allowlist(self):
         import json

@@ -20,6 +20,10 @@ Runner = Callable[[list[str]], str]
 DEFAULT_APPROVER_LOGINS = {"local-reviewer-agent[bot]"}
 REVIEW_SKIP_LABEL = "review:skip"
 FOLLOW_UP_COMMENT = re.compile(r"(?im)^[ \t]*Minor notes follow-up:[ \t]*#(\d+)[ \t]*$")
+MINOR_NOTES_HEADING = re.compile(
+    r"(?i)^\s*(?:#{1,6}\s*)?(?:\*\*)?Minor notes(?:\s*\([^)]*\))?:?(?:\*\*)?:?\s*$"
+)
+MINOR_NOTE_ITEM = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$")
 
 
 class MergeCoordinatorError(RuntimeError):
@@ -49,11 +53,7 @@ def ci_passed(rollup: list[dict[str, Any]] | None) -> bool:
 
 
 def has_current_approval(reviews: list[dict[str, Any]], head: str) -> bool:
-    configured = os.environ.get("PR_MERGE_COORDINATOR_APPROVER_LOGINS")
-    allowed_logins = (
-        {item.strip().lower() for item in configured.split(",") if item.strip()}
-        if configured is not None else DEFAULT_APPROVER_LOGINS
-    )
+    allowed_logins = allowed_approver_logins()
     latest: dict[str, dict[str, Any]] = {}
     for review in reviews:
         login = str((review.get("user") or {}).get("login") or "").lower()
@@ -68,13 +68,18 @@ def has_current_approval(reviews: list[dict[str, Any]], head: str) -> bool:
     )
 
 
-def has_actionable_minor_notes(reviews: list[dict[str, Any]], head: str) -> bool:
-    """Find actionable notes in a current-head approval's standardized section."""
+def allowed_approver_logins() -> set[str]:
+    """Return the configured reviewer allowlist, normalized once for all checks."""
     configured = os.environ.get("PR_MERGE_COORDINATOR_APPROVER_LOGINS")
-    allowed = (
+    return (
         {item.strip().lower() for item in configured.split(",") if item.strip()}
         if configured is not None else DEFAULT_APPROVER_LOGINS
     )
+
+
+def has_actionable_minor_notes(reviews: list[dict[str, Any]], head: str) -> bool:
+    """Find actionable notes in a current-head approval's standardized section."""
+    allowed = allowed_approver_logins()
     latest: dict[str, dict[str, Any]] = {}
     for review in reviews:
         login = str((review.get("user") or {}).get("login") or "").lower()
@@ -87,12 +92,16 @@ def has_actionable_minor_notes(reviews: list[dict[str, Any]], head: str) -> bool
         if review.get("state") != "APPROVED":
             continue
         body = str(review.get("body") or "")
-        match = re.search(r"(?ims)^Minor notes:[ \t]*$(.*?)(?=^#{1,6}\s|\Z)", body)
-        if match and any(
-            line.strip().startswith(("-", "*")) and line.strip()[1:].strip().lower() not in {"none", "n/a"}
-            for line in match.group(1).splitlines()
-        ):
-            return True
+        lines = body.splitlines()
+        for index, line in enumerate(lines):
+            if not MINOR_NOTES_HEADING.match(line):
+                continue
+            for note_line in lines[index + 1:]:
+                if re.match(r"^\s*#{1,6}\s+", note_line):
+                    break
+                item = MINOR_NOTE_ITEM.match(note_line)
+                if item and not re.match(r"(?i)^(?:none|n/a)\b", item.group(1).strip()):
+                    return True
     return False
 
 
@@ -107,6 +116,20 @@ def minor_notes_followed_up(
         if match and REVIEW_SKIP_LABEL in issue_labels(int(match.group(1))):
             return True
     return False
+
+
+def follow_up_issue_numbers(comments: list[dict[str, Any]], author: str) -> list[int]:
+    """Return follow-up issue references posted by the PR author, in comment order."""
+    numbers: list[int] = []
+    for comment in comments:
+        if str((comment.get("user") or {}).get("login") or "").lower() != author.lower():
+            continue
+        match = FOLLOW_UP_COMMENT.search(str(comment.get("body") or ""))
+        if match:
+            number = int(match.group(1))
+            if number not in numbers:
+                numbers.append(number)
+    return numbers
 
 
 def eligible(pr: dict[str, Any], reviews: list[dict[str, Any]]) -> tuple[bool, str]:
@@ -136,6 +159,9 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
         "api", "--paginate", f"repos/{{owner}}/{{repo}}/pulls/{number}/reviews",
         "--jq", ".[] | {user,state,commit_id,submitted_at,body}",
     ]).splitlines() if line.strip()]
+    ok, reason = eligible(pr, reviews)
+    if not ok:
+        return {"number": number, "status": "skipped", "reason": reason}
     head = str(pr.get("headRefOid") or "")
     if has_actionable_minor_notes(reviews, head):
         comments = [json.loads(line) for line in run([
@@ -143,16 +169,20 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
             "--jq", ".[] | {user,body}",
         ]).splitlines() if line.strip()]
 
-        def issue_labels(issue_number: int) -> set[str]:
-            issue = json.loads(run(["issue", "view", str(issue_number), "--json", "labels"]))
-            return {str(label.get("name") or "") for label in issue.get("labels", [])}
-
         author = str((pr.get("author") or {}).get("login") or "")
-        if not author or not minor_notes_followed_up(comments, author, issue_labels):
-            return {"number": number, "status": "skipped", "reason": "approved minor notes need an author comment `Minor notes follow-up: #<issue>` linking an issue labeled review:skip"}
-    ok, reason = eligible(pr, reviews)
-    if not ok:
-        return {"number": number, "status": "skipped", "reason": reason}
+        issue_numbers = follow_up_issue_numbers(comments, author) if author else []
+        valid_follow_up = False
+        for issue_number in issue_numbers:
+            try:
+                issue = json.loads(run(["issue", "view", str(issue_number), "--json", "labels"]))
+            except (MergeCoordinatorError, json.JSONDecodeError, ValueError) as exc:
+                return {"number": number, "status": "skipped", "reason": f"follow-up issue #{issue_number} could not be verified: {exc}"[:400]}
+            labels = {str(label.get("name") or "") for label in issue.get("labels", [])}
+            if REVIEW_SKIP_LABEL in labels:
+                valid_follow_up = True
+                break
+        if not valid_follow_up:
+            return {"number": number, "status": "skipped", "reason": "approved minor notes need a follow-up issue: add an author comment `Minor notes follow-up: #<issue>` linking an issue labeled review:skip"}
     if not apply:
         return {"number": number, "status": "would_merge", "head": pr["headRefOid"]}
     if os.environ.get("PR_MERGE_COORDINATOR_CONFIRM") != "I_UNDERSTAND_MERGE":

@@ -76,6 +76,14 @@ class ReviewDispatcherTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def test_review_prompt_requires_standard_minor_notes_section(self) -> None:
+        prompt = rd.build_review_prompt(
+            {"number": 878, "head": "head-sha", "reason": "new", "ci": "passed", "title": "Review"},
+            "owner/repo", "model-name",
+        )
+        self.assertIn("include a `Minor notes:` section", prompt)
+        self.assertIn("use exactly `- None`", prompt)
+
     def test_bot_review_verification_retries_github_visibility_race(self) -> None:
         review = {
             "login": "local-reviewer-agent[bot]",
