@@ -13,35 +13,30 @@ use crate::models::{
 pub async fn list_house_types_in_db(
     pool: &Pool,
     site_numeric: i64,
-) -> Option<Vec<HouseTypeTariff>> {
-    let mut conn = pool.get().await.ok()?;
-    let client = crate::db::begin_tenant_read(&mut conn, site_numeric)
-        .await
-        .ok()?;
-    let rows = crate::db::logged(
-        client
-            .query(
-                "SELECT id, site_id, type_name, dues_amount, description FROM house_types WHERE site_id = $1 ORDER BY dues_amount ASC",
-                &[&site_numeric],
-            )
-            .await,
-        "site_admin_service",
-    )?;
-    Some(
-        rows.into_iter()
-            .map(|row| {
-                let id: i64 = row.get(0);
-                let s_id: i64 = row.get(1);
-                HouseTypeTariff {
-                    id: id.to_string(),
-                    site_id: s_id.to_string(),
-                    type_name: row.get(2),
-                    dues_amount: row.get(3),
-                    description: row.get(4),
-                }
-            })
-            .collect(),
-    )
+) -> Result<Vec<HouseTypeTariff>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut conn = pool.get().await?;
+    let client = crate::db::begin_tenant_read(&mut conn, site_numeric).await?;
+    let rows = client
+        .query(
+            "SELECT id, site_id, type_name, dues_amount, description FROM house_types WHERE site_id = $1 ORDER BY dues_amount ASC",
+            &[&site_numeric],
+        )
+        .await?;
+    client.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let id: i64 = row.get(0);
+            let s_id: i64 = row.get(1);
+            HouseTypeTariff {
+                id: id.to_string(),
+                site_id: s_id.to_string(),
+                type_name: row.get(2),
+                dues_amount: row.get(3),
+                description: row.get(4),
+            }
+        })
+        .collect())
 }
 
 pub async fn upsert_house_type_in_db(
@@ -82,21 +77,23 @@ pub async fn delete_house_type_in_db(
     site_numeric: i64,
     id: &str,
 ) -> Result<(), String> {
-    let Ok(mut conn) = pool.get().await else {
-        return Ok(());
-    };
-    let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_numeric).await else {
-        return Ok(());
-    };
-    if let Ok(numeric_id) = id.parse::<i64>() {
-        client
-            .execute(
-                "DELETE FROM house_types WHERE id = $1 AND site_id = $2",
-                &[&numeric_id, &site_numeric],
-            )
-            .await
-            .map_err(|e| e.to_string())?;
-    }
+    let numeric_id = id
+        .parse::<i64>()
+        .map_err(|_| "house type id must be numeric".to_string())?;
+    let mut conn = pool
+        .get()
+        .await
+        .map_err(|e| format!("DB connection error: {e}"))?;
+    let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
+        .await
+        .map_err(|e| e.to_string())?;
+    client
+        .execute(
+            "DELETE FROM house_types WHERE id = $1 AND site_id = $2",
+            &[&numeric_id, &site_numeric],
+        )
+        .await
+        .map_err(|e| e.to_string())?;
     client.commit().await.map_err(|e| e.to_string())?;
     Ok(())
 }

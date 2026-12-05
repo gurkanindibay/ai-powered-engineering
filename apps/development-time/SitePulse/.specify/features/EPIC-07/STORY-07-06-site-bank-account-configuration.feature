@@ -37,3 +37,10 @@ Feature: Site bank account configuration and statement format enforcement
     Then no Excel sample is shown for any CSV or MT940 bank
     And no sample is shown for a bank absent from the supported-bank catalogue
     And the sample section is hidden when the catalogue has no Excel banks
+
+  @SC-07-06-05 @layer:api @linked @edge
+  Scenario: PostgreSQL-backed bank account reads do not depend on a boot-time state mirror
+    Given a PostgreSQL-backed application state has reloaded its database snapshot
+    When the active bank account is requested for a configured site
+    Then the account is read from PostgreSQL
+    And the application state retains no bank account copy

@@ -31,6 +31,10 @@ impl FinanceStore {
         }
     }
 
+    pub fn state(&self) -> &AppState {
+        &self.state
+    }
+
     fn pool(&self) -> Option<&Pool> {
         self.state.db_pool()
     }

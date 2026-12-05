@@ -10,3 +10,15 @@ Feature: New site onboarding and tenant provisioning workflow
     Then a new site record is created with active status and unique slug "palmiye-evleri-sitesi"
     And a new user is created with role "SITE_MANAGER" bound to this site_id
     And the new site card appears in the SaaS admin portfolio list
+
+  @SC-03-03-02 @layer:backend @linked @edge
+  Scenario: House-type tariff reads stay current across backend instances
+    Given two backend instances share the PostgreSQL database
+    When instance A creates a house-type tariff
+    Then instance B reads the committed tariff without reloading its process state
+
+  @SC-03-03-03 @layer:api @linked @edge
+  Scenario: Database-backed finance readers calculate with house-type tariffs
+    Given a PostgreSQL-backed application state has no house-type tariff cache
+    When it creates a budget using HOUSE_TYPE allocation and calculates collection analytics
+    Then the budget shares and forecast use the site's persisted house-type tariffs

@@ -23,6 +23,7 @@ use crate::models::{
 use crate::services::finance_common::{conflict, FinanceResult};
 use crate::services::finance_store::FinanceStore;
 use crate::services::operating_budget_service as budgets;
+use crate::services::unit_store::UnitStore;
 use crate::state::{AppState, AppStateInner};
 
 /// A supplementary charge decided but not yet stored.
@@ -52,6 +53,26 @@ pub fn plan_supplementary_charges(
     debtor_type: DebtorType,
     start_date: NaiveDate,
     today: NaiveDate,
+) -> FinanceResult<Vec<PlannedCharge>> {
+    plan_supplementary_charges_using_house_types(
+        inner,
+        site_id,
+        unit_id,
+        debtor_type,
+        start_date,
+        today,
+        None,
+    )
+}
+
+fn plan_supplementary_charges_using_house_types(
+    inner: &AppStateInner,
+    site_id: &str,
+    unit_id: &str,
+    debtor_type: DebtorType,
+    start_date: NaiveDate,
+    today: NaiveDate,
+    house_types: Option<&[crate::models::HouseTypeTariff]>,
 ) -> FinanceResult<Vec<PlannedCharge>> {
     let Some(site) = inner
         .sites
@@ -98,7 +119,13 @@ pub fn plan_supplementary_charges(
         if already_billed {
             continue;
         }
-        let Ok(basis) = budgets::operational_dues_basis(inner, unit, row.due_date) else {
+        let basis = match house_types {
+            Some(rows) => {
+                budgets::operational_dues_basis_with_house_types(inner, unit, row.due_date, rows)
+            }
+            None => budgets::operational_dues_basis(inner, unit, row.due_date),
+        };
+        let Ok(basis) = basis else {
             continue;
         };
         let Ok(Some(amount)) =
@@ -198,6 +225,45 @@ impl SupplementaryChargeService {
         Self { state }
     }
 
+    async fn plan_for_transition(
+        &self,
+        site_id: &str,
+        unit_id: &str,
+        debtor_type: DebtorType,
+        start_date: NaiveDate,
+        today: NaiveDate,
+    ) -> FinanceResult<Vec<PlannedCharge>> {
+        let house_types = if self.state.pool.is_some() {
+            Some(
+                crate::services::unit_store::unit_store(&self.state)
+                    .get_house_types_for_site(site_id)
+                    .await
+                    .map_err(|error| {
+                        crate::services::finance_common::FinanceError::Unavailable(
+                            error.to_string(),
+                        )
+                    })?,
+            )
+        } else {
+            None
+        };
+        let inner = self.state.inner.read().await;
+        match house_types.as_deref() {
+            Some(rows) => plan_supplementary_charges_using_house_types(
+                &inner,
+                site_id,
+                unit_id,
+                debtor_type,
+                start_date,
+                today,
+                Some(rows),
+            ),
+            None => {
+                plan_supplementary_charges(&inner, site_id, unit_id, debtor_type, start_date, today)
+            }
+        }
+    }
+
     /// Refuses, before an occupancy transition commits, a start date whose charges could not be
     /// posted (no open period to post them in). Nothing is changed.
     pub async fn check_postable(
@@ -207,16 +273,9 @@ impl SupplementaryChargeService {
         start_date: NaiveDate,
         today: NaiveDate,
     ) -> FinanceResult<()> {
-        let inner = self.state.inner.read().await;
-        plan_supplementary_charges(
-            &inner,
-            site_id,
-            unit_id,
-            DebtorType::Owner,
-            start_date,
-            today,
-        )
-        .map(|_| ())
+        self.plan_for_transition(site_id, unit_id, DebtorType::Owner, start_date, today)
+            .await
+            .map(|_| ())
     }
 
     /// Posts the supplementary charges for the session a transition just opened.
@@ -230,10 +289,9 @@ impl SupplementaryChargeService {
             return Ok(Vec::new());
         };
         let unit_id = opened.unit_id.to_string();
-        let planned = {
-            let inner = self.state.inner.read().await;
-            plan_supplementary_charges(&inner, site_id, &unit_id, opened.role, start_date, today)?
-        };
+        let planned = self
+            .plan_for_transition(site_id, &unit_id, opened.role, start_date, today)
+            .await?;
         if planned.is_empty() {
             return Ok(Vec::new());
         }

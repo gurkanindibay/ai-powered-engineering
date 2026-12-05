@@ -30,3 +30,31 @@ Feature: Real-time bank webhook and payment notification listener
     Given a transfer is held UNMATCHED for several open debtors
     When the bank webhook sends the same transaction id again
     Then the delivery is reported as a duplicate and the queue still holds one item
+
+  @SC-07-03-05 @layer:backend @linked @edge
+  Scenario: An oversized bank webhook is rejected before deserialization
+    Given a bank webhook request body larger than 64 KiB
+    When the webhook handler receives the request
+    Then it responds with payload too large before verifying or deserializing the body
+
+  @SC-07-03-06 @layer:backend @linked @edge
+  Scenario: A bank webhook with fields outside the request schema is rejected
+    Given a valid bank webhook body with an unrecognized field
+    When the webhook handler deserializes the request
+    Then the request is rejected as invalid
+
+  @SC-07-03-07 @layer:api @linked @edge
+  Scenario: Remembered sender IBAN matching reads PostgreSQL without a state mirror
+    Given a sender IBAN is remembered for a unit in PostgreSQL
+    And a PostgreSQL-backed application state has reloaded its snapshot
+    When the webhook matcher looks up that sender IBAN
+    Then it resolves the unit from PostgreSQL
+    And the application state retains no remembered sender IBAN copy
+
+  @SC-07-03-08 @layer:api @linked @edge
+  Scenario: An unmatched transfer to a configured account is queued from PostgreSQL
+    Given the receiving site's active bank account is configured in PostgreSQL
+    And the PostgreSQL-backed application state has no bank-account cache
+    When a bank webhook delivers a transfer that matches no unit
+    Then the transfer is queued as unmatched for the account's site
+    And the receiving bank account scopes the persisted transaction

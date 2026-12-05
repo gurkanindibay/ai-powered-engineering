@@ -20,7 +20,6 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.users = snap.users;
     state.units = snap.units;
     state.unit_payer_names = snap.unit_payer_names;
-    state.house_types = snap.house_types;
     state.blocks = snap.blocks;
     state.dues = snap.dues;
     state.dues_source_period = snap.dues_source_period;
@@ -28,7 +27,6 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.dues_periods = snap.dues_periods;
     state.dues_period_snapshots = snap.dues_period_snapshots;
     state.dues_period_reopen_requests = snap.dues_period_reopen_requests;
-    state.site_bank_accounts = snap.site_bank_accounts;
     state.payment_entries = snap.payment_entries;
     state.homeowner_payments = snap.homeowner_payments;
     state.payment_receipts = snap.payment_receipts;
@@ -49,8 +47,8 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
 
     state.pending_exit_advance_reservations = snap.pending_exit_advance_reservations;
     state.payment_idempotency = snap.payment_idempotency;
-    state.remembered_sender_ibans = snap.remembered_sender_ibans;
-    state.sender_iban_metadata = snap.sender_iban_metadata;
+    state.remembered_sender_ibans.clear();
+    state.sender_iban_metadata.clear();
     state.reconciliation_queue = snap.reconciliation_queue;
 
     // SPEC-007: operating budgets, revaluation rates, liabilities' legal basis, card payment intents.

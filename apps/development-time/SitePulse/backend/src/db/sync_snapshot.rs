@@ -7,9 +7,9 @@ use rust_decimal::Decimal;
 use crate::domain::accrual_schedule::AccrualSchedule;
 use crate::models::{
     BlockDto, DuesLiability, DuesPeriod, DuesPeriodReopenRequest, DuesPeriodSnapshot,
-    HomeownerPaymentRecord, HouseTypeTariff, IndependentUnit, JointLiabilityOwner,
-    OccupancyHistoryItem, PaymentEntry, PaymentReceipt, PendingRegistrationResponse,
-    ReconciliationMatch, Site, SiteBankAccount, UnitInviteLinkResponse, UnitMemberDto, User,
+    HomeownerPaymentRecord, IndependentUnit, JointLiabilityOwner, OccupancyHistoryItem,
+    PaymentEntry, PaymentReceipt, PendingRegistrationResponse, ReconciliationMatch, Site,
+    UnitInviteLinkResponse, UnitMemberDto, User,
 };
 
 #[derive(Default)]
@@ -19,7 +19,6 @@ pub struct DbLoadedSnapshot {
     pub users: Vec<User>,
     pub units: Vec<IndependentUnit>,
     pub unit_payer_names: HashMap<String, Vec<String>>,
-    pub house_types: Vec<HouseTypeTariff>,
     pub blocks: Vec<BlockDto>,
     pub dues: Vec<DuesLiability>,
     pub dues_source_period: HashMap<String, String>,
@@ -27,7 +26,6 @@ pub struct DbLoadedSnapshot {
     pub dues_periods: Vec<DuesPeriod>,
     pub dues_period_snapshots: Vec<DuesPeriodSnapshot>,
     pub dues_period_reopen_requests: Vec<DuesPeriodReopenRequest>,
-    pub site_bank_accounts: Vec<SiteBankAccount>,
     pub payment_entries: Vec<PaymentEntry>,
     pub homeowner_payments: Vec<HomeownerPaymentRecord>,
     pub payment_receipts: Vec<PaymentReceipt>,
@@ -39,8 +37,6 @@ pub struct DbLoadedSnapshot {
     pub held_advances: Vec<(String, String, String, Decimal)>,
     pub pending_exit_advance_reservations: HashMap<(String, String), Decimal>,
     pub payment_idempotency: HashMap<(String, String), i64>,
-    pub remembered_sender_ibans: HashMap<String, String>,
-    pub sender_iban_metadata: HashMap<String, (Option<String>, Option<String>)>,
     pub reconciliation_queue: Vec<ReconciliationMatch>,
 }
 

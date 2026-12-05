@@ -1,0 +1,594 @@
+use super::*;
+use crate::services::unit_store::UnitStore;
+
+impl SiteAdminService {
+    pub async fn register_home_owner(
+        &self,
+        site_id: &str,
+        request: RegisterHomeOwnerRequest,
+    ) -> SiteAdminResult<HomeOwnerResponse> {
+        if site_id.trim().is_empty() {
+            return Err(SiteAdminError::Invalid(
+                "Site ID cannot be empty".to_string(),
+            ));
+        }
+        let mut request = request;
+        prefill_person_refs(&self.state, site_id, &mut request)
+            .await
+            .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
+        if request.owner_full_name.trim().is_empty() {
+            return Err(SiteAdminError::Invalid(
+                "Home owner name cannot be empty".to_string(),
+            ));
+        }
+        if request.block.trim().is_empty() {
+            return Err(SiteAdminError::Invalid(
+                "Block name cannot be empty".to_string(),
+            ));
+        }
+
+        // Validate email & phone
+        validate_email(&request.email)?;
+        validate_phone(&request.phone)?;
+        if let Some(email) = request
+            .tenant_email
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            validate_email(email)?;
+        }
+        if let Some(phone) = request
+            .tenant_phone
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            validate_phone(phone)?;
+        }
+
+        let email_norm = crate::domain::email::NormalizedEmail::normalize(&request.email);
+
+        // PostgreSQL owns active identity availability; cached people can outlive archival.
+        if self.state.pool.is_none() {
+            let inner = self.state.inner.read().await;
+            if inner
+                .users
+                .iter()
+                .any(|u| crate::domain::email::same_email(&u.email, &email_norm))
+            {
+                return Err(SiteAdminError::Conflict(EMAIL_NOT_AVAILABLE.to_string()));
+            }
+        }
+
+        let effective_clean_block = block_code(&request.block);
+        let formatted_block_name = format!("{} Blok", effective_clean_block);
+
+        let effective_floor = if request.floor > 0 {
+            request.floor
+        } else {
+            ((request.unit_no - 1) / 4) + 1
+        };
+
+        let effective_house_type = request
+            .house_type
+            .clone()
+            .or_else(|| Some("2+1".to_string()));
+        let mut resolved_dues = request.monthly_dues;
+        let mut house_type_tariff_amount: Option<rust_decimal::Decimal> = None;
+
+        // Resolve monthly dues from house_type tariff
+        if let Some(ref ht_name) = effective_house_type {
+            let house_types = crate::services::unit_store::unit_store(&self.state)
+                .get_house_types_for_site(site_id)
+                .await
+                .map_err(|error| match error {
+                    crate::error::AppError::Validation(message, _) => {
+                        SiteAdminError::Invalid(message)
+                    }
+                    crate::error::AppError::Unavailable(message) => {
+                        SiteAdminError::Unavailable(message)
+                    }
+                    other => SiteAdminError::Internal(other.to_string()),
+                })?;
+            if let Some(tariff) = house_types
+                .iter()
+                .find(|tariff| tariff.type_name.eq_ignore_ascii_case(ht_name))
+            {
+                house_type_tariff_amount = Some(tariff.dues_amount);
+                if resolved_dues.is_none() {
+                    resolved_dues = Some(tariff.dues_amount);
+                }
+            }
+        }
+
+        // A custom tariff override is an explicit amount differing from the house-type
+        // tariff (or specified when no house type tariff exists). If the request merely passed the
+        // current house-type tariff amount, do not freeze it as a unit override so subsequent
+        // house-type tariff updates apply live to the unit.
+        let custom_tariff_override = request
+            .monthly_dues
+            .filter(|d| *d > rust_decimal::Decimal::ZERO)
+            .filter(|d| house_type_tariff_amount != Some(*d));
+        // F4: a fallback amount is never applied silently; the response says so.
+        let mut warnings: Vec<String> = Vec::new();
+        let monthly_dues = resolved_dues.unwrap_or_else(|| {
+            warnings.push(WARNING_DUES_DEFAULTED.to_string());
+            DEFAULT_MONTHLY_DUES
+        });
+        // F3: the unit's land share weights capital costs, so it is stored as given.
+        let requested_land_share = parse_land_share(request.land_share.as_deref())
+            .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
+        let mut effective_land_share = requested_land_share.unwrap_or(1);
+
+        // Parse numeric IDs
+        let site_numeric_id =
+            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
+        let viban = VirtualIbanService::generate_virtual_iban(
+            VirtualIbanService::KUVEYT_TURK_BANK_CODE,
+            &site_numeric_id.to_string(),
+            &format!("blok-{}", effective_clean_block),
+            request.unit_no,
+        )
+        .map_err(|e| SiteAdminError::Invalid(e.to_string()))?;
+
+        let mut user_numeric_id = 0i64;
+        #[allow(unused_assignments)]
+        let mut person_numeric_id = 0i64;
+        let mut block_numeric_id = 1i64;
+        let mut unit_numeric_id = 0i64;
+        let req_role = request.role.as_deref().unwrap_or("OWNER").to_uppercase();
+        let is_tenant = req_role == "TENANT";
+        let is_resident_only = req_role == "RESIDENT";
+        let has_explicit_tenant = request
+            .tenant_full_name
+            .as_ref()
+            .map(|s| !s.trim().is_empty())
+            .unwrap_or(false);
+        let mut explicit_tenant_pid: Option<i64> = None;
+        // Activation tokens issued inside the transaction, delivered after commit:
+        // (user id, display name, email).
+        let mut pending_activations: Vec<(i64, String, String, IssuedToken)> = Vec::new();
+        // Whether PostgreSQL holds the data (and its tokens); otherwise memory is the store.
+        let mut persisted = false;
+
+        let registration_today = {
+            let inner = self.state.inner.read().await;
+            crate::services::finance_common::site_today(&inner, site_id)
+        };
+        // 2. Persist to PostgreSQL if pool is available
+        if let Some(ref pool) = self.state.pool {
+            persisted = true;
+            let outcome = crate::db::site_admin_unit_repository::register_home_owner_in_db(
+                pool,
+                site_numeric_id,
+                &request,
+                &email_norm,
+                &formatted_block_name,
+                &effective_clean_block,
+                effective_floor,
+                effective_house_type.as_deref(),
+                custom_tariff_override,
+                &viban,
+                requested_land_share,
+                is_tenant,
+                is_resident_only,
+                has_explicit_tenant,
+                registration_today,
+                make_token_material,
+            )
+            .await?;
+            user_numeric_id = outcome.user_numeric_id;
+            person_numeric_id = outcome.person_numeric_id;
+            block_numeric_id = outcome.block_numeric_id;
+            unit_numeric_id = outcome.unit_numeric_id;
+            effective_land_share = outcome.effective_land_share;
+            explicit_tenant_pid = outcome.explicit_tenant_pid;
+            for rec in outcome.pending_activations {
+                pending_activations.push((
+                    rec.user_id,
+                    rec.name,
+                    rec.email,
+                    IssuedToken {
+                        token: rec.token,
+                        expires_at: rec.expires_at,
+                    },
+                ));
+            }
+        }
+
+        // 3. Update in-memory state
+        let mut inner = self.state.inner.write().await;
+        let site_today = crate::services::finance_common::site_today(&inner, site_id);
+
+        let user_id = if user_numeric_id > 0 {
+            user_numeric_id.to_string()
+        } else {
+            let max_u = inner
+                .users
+                .iter()
+                .filter_map(|u| crate::db::parse_id_to_i64(&u.id))
+                .max()
+                .unwrap_or(0);
+            (max_u + 1).to_string()
+        };
+
+        let resident_user = User {
+            id: user_id.clone(),
+            site_id: site_id.to_string(),
+            full_name: request.owner_full_name.clone(),
+            email: email_norm.clone(),
+            phone: request.phone.clone(),
+            password_hash: None,
+            role: if is_tenant || is_resident_only {
+                Role::HomeResident
+            } else {
+                Role::HomeOwner
+            },
+            must_change_password: true,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: Utc::now(),
+            person_id: if person_numeric_id > 0 {
+                Some(person_numeric_id)
+            } else {
+                None
+            },
+        };
+        let mut memory_activations: Vec<(String, String, String, IssuedToken)> = Vec::new();
+        if !persisted {
+            let issued = activation::issue_in_memory(
+                &mut inner,
+                &user_id,
+                ActivationPurpose::Activate,
+                None,
+            );
+            memory_activations.push((
+                user_id.clone(),
+                request.owner_full_name.clone(),
+                email_norm.clone(),
+                issued,
+            ));
+        }
+        inner.users.push(resident_user.clone());
+
+        let existing_unit_pos = inner.units.iter().position(|u| {
+            (u.site_id == site_id || crate::auth::same_id(&u.site_id, site_id))
+                && u.unit_number == request.unit_no
+        });
+        let unit_id = if let Some(pos) = existing_unit_pos {
+            inner.units[pos].id.clone()
+        } else if unit_numeric_id > 0 {
+            unit_numeric_id.to_string()
+        } else {
+            format!("unit-{}", request.unit_no)
+        };
+
+        let block_id_str = if block_numeric_id > 0 {
+            block_numeric_id.to_string()
+        } else {
+            format!("blok-{}", effective_clean_block)
+        };
+
+        if is_resident_only {
+            let member_dto = crate::models::UnitMemberDto {
+                resident_id: user_id.clone(),
+                full_name: request.owner_full_name.clone(),
+                relationship: "OTHER".to_string(),
+                phone: request.phone.clone(),
+                email: email_norm.clone(),
+                is_owner: false,
+                occupancy_id: None,
+                person_id: None,
+                resident_user_id: None,
+            };
+            inner
+                .unit_members
+                .entry(unit_id.clone())
+                .or_default()
+                .push(member_dto.clone());
+            if unit_numeric_id > 0 {
+                inner
+                    .unit_members
+                    .entry(unit_numeric_id.to_string())
+                    .or_default()
+                    .push(member_dto.clone());
+            }
+            let legacy_id = format!("d-{}", request.unit_no);
+            if legacy_id != unit_id {
+                inner
+                    .unit_members
+                    .entry(legacy_id)
+                    .or_default()
+                    .push(member_dto.clone());
+            }
+            let unit_prefix_id = format!("unit-{}", request.unit_no);
+            if unit_prefix_id != unit_id {
+                inner
+                    .unit_members
+                    .entry(unit_prefix_id)
+                    .or_default()
+                    .push(member_dto);
+            }
+        } else {
+            let existing_owner_id =
+                existing_unit_pos.and_then(|p| inner.units[p].owner_user_id.clone());
+            let existing_tenant_id =
+                existing_unit_pos.and_then(|p| inner.units[p].tenant_user_id.clone());
+            // Registering a party must not move the unit's creation date: occupancy-aware
+            // proration starts its chargeable window there (STORY-07-09). Only a unit the
+            // site creates here starts today.
+            let created_on = existing_unit_pos
+                .and_then(|p| inner.units[p].created_on)
+                .or(Some(site_today));
+
+            let mut explicit_tenant_user_id_in_mem: Option<String> = None;
+            if has_explicit_tenant {
+                let max_u = inner
+                    .users
+                    .iter()
+                    .filter_map(|u| crate::db::parse_id_to_i64(&u.id))
+                    .max()
+                    .unwrap_or(0);
+                let tenant_email_norm = crate::domain::email::NormalizedEmail::normalize(
+                    request.tenant_email.as_deref().unwrap_or(""),
+                );
+                let tid = pending_activations
+                    .iter()
+                    .find(|(_, _, email, _)| !email.is_empty() && *email == tenant_email_norm)
+                    .map(|(id, _, _, _)| id.to_string())
+                    .unwrap_or_else(|| (max_u + 1).to_string());
+                let tenant_user = User {
+                    id: tid.clone(),
+                    site_id: site_id.to_string(),
+                    full_name: request.tenant_full_name.clone().unwrap_or_default(),
+                    email: request
+                        .tenant_email
+                        .clone()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_lowercase(),
+                    phone: request.tenant_phone.clone().unwrap_or_default(),
+                    password_hash: None,
+                    role: Role::HomeResident,
+                    must_change_password: true,
+                    auth_provider: AuthProvider::Local,
+                    google_sub: None,
+                    avatar_url: None,
+                    created_at: Utc::now(),
+                    person_id: explicit_tenant_pid,
+                };
+                if !persisted && !tenant_user.email.is_empty() {
+                    let issued = activation::issue_in_memory(
+                        &mut inner,
+                        &tid,
+                        ActivationPurpose::Activate,
+                        None,
+                    );
+                    memory_activations.push((
+                        tid.clone(),
+                        tenant_user.full_name.clone(),
+                        tenant_user.email.clone(),
+                        issued,
+                    ));
+                }
+                inner.users.push(tenant_user);
+                explicit_tenant_user_id_in_mem = Some(tid);
+            }
+
+            let unit = IndependentUnit {
+                id: unit_id.clone(),
+                site_id: site_id.to_string(),
+                block_id: block_id_str,
+                unit_number: request.unit_no,
+                floor: effective_floor,
+                land_share: effective_land_share,
+                owner_user_id: if is_tenant && !has_explicit_tenant {
+                    existing_owner_id
+                } else {
+                    Some(user_id.clone())
+                },
+                tenant_user_id: if has_explicit_tenant {
+                    explicit_tenant_user_id_in_mem
+                } else if is_tenant {
+                    Some(user_id.clone())
+                } else if request.is_resident {
+                    None
+                } else {
+                    existing_tenant_id
+                },
+                virtual_iban: Some(viban),
+                house_type: effective_house_type.clone(),
+                monthly_tariff_override: custom_tariff_override,
+                created_on,
+            };
+
+            // Insert or update in-memory unit
+            if let Some(pos) = existing_unit_pos {
+                inner.units[pos] = unit.clone();
+            } else {
+                inner.units.push(unit.clone());
+            }
+
+            // Add legacy alias for unit
+            let legacy_unit_id = format!("d-{}", request.unit_no);
+            if !inner.units.iter().any(|u| u.id == legacy_unit_id) {
+                let mut leg = unit.clone();
+                leg.id = legacy_unit_id.clone();
+                inner.units.push(leg);
+            }
+
+            // Register unit payer names
+            inner
+                .unit_payer_names
+                .entry(unit.id.clone())
+                .or_default()
+                .push(request.owner_full_name.clone());
+            inner
+                .unit_payer_names
+                .entry(legacy_unit_id.clone())
+                .or_default()
+                .push(request.owner_full_name.clone());
+
+            if let Some(ref t_name) = request.tenant_full_name {
+                inner
+                    .unit_payer_names
+                    .entry(unit.id.clone())
+                    .or_default()
+                    .push(t_name.clone());
+                inner
+                    .unit_payer_names
+                    .entry(legacy_unit_id)
+                    .or_default()
+                    .push(t_name.clone());
+            }
+        }
+
+        if !is_resident_only {
+            let occ_type = if has_explicit_tenant || is_tenant {
+                "TENANT"
+            } else {
+                "OWNER"
+            };
+            let history_key = unit_id.clone();
+            let history_list = inner.unit_occupancies.entry(history_key).or_default();
+            for item in history_list.iter_mut() {
+                if item.is_active {
+                    item.is_active = false;
+                    item.end_date = Some(site_today.to_string());
+                    item.notes = Some(format!(
+                        "{} • Ayrıldı (Yeni sakin devri)",
+                        item.notes.as_deref().unwrap_or("")
+                    ));
+                }
+            }
+            if has_explicit_tenant {
+                history_list.push(crate::models::OccupancyHistoryItem {
+                    id: (history_list.len() + 1) as i64,
+                    unit_id: unit_numeric_id,
+                    person_id: 202,
+                    person_name: request.tenant_full_name.clone().unwrap_or_default(),
+                    person_phone: request.tenant_phone.clone(),
+                    person_email: request.tenant_email.clone(),
+                    role: DebtorType::Tenant,
+                    start_date: site_today.to_string(),
+                    end_date: None,
+                    is_active: true,
+                    exit_balance: Decimal::ZERO,
+                    notes: Some("Yeni kiracı kaydı".to_string()),
+                    created_at: Utc::now(),
+                });
+            } else if is_tenant || request.is_resident {
+                history_list.push(crate::models::OccupancyHistoryItem {
+                    id: (history_list.len() + 1) as i64,
+                    unit_id: unit_numeric_id,
+                    person_id: person_numeric_id,
+                    person_name: request.owner_full_name.clone(),
+                    person_phone: Some(request.phone.clone()),
+                    person_email: Some(email_norm.clone()),
+                    role: DebtorType::from_str_loose(occ_type),
+                    start_date: site_today.to_string(),
+                    end_date: None,
+                    is_active: true,
+                    exit_balance: Decimal::ZERO,
+                    notes: Some(format!(
+                        "Yeni {} kaydı",
+                        if is_tenant { "kiracı" } else { "malik" }
+                    )),
+                    created_at: Utc::now(),
+                });
+            }
+            let cloned = history_list.clone();
+            inner
+                .unit_occupancies
+                .insert(request.unit_no.to_string(), cloned.clone());
+            inner
+                .unit_occupancies
+                .insert(format!("unit-{}", request.unit_no), cloned.clone());
+            inner
+                .unit_occupancies
+                .insert(format!("d-{}", request.unit_no), cloned);
+        }
+
+        let household = if is_resident_only {
+            vec![crate::models::UnitMemberDto {
+                resident_id: user_id.clone(),
+                full_name: request.owner_full_name.clone(),
+                relationship: "OTHER".to_string(),
+                phone: request.phone.clone(),
+                email: email_norm.clone(),
+                is_owner: false,
+                occupancy_id: None,
+                person_id: None,
+                resident_user_id: None,
+            }]
+        } else {
+            Vec::new()
+        };
+
+        drop(inner);
+        // Deliver after the data is committed, so a link never points at a rolled-back account.
+        let activations = AccountActivationService::new(self.state.clone());
+        let mut deliveries: Vec<(String, String, String, IssuedToken)> = pending_activations
+            .into_iter()
+            .map(|(id, name, email, issued)| (id.to_string(), name, email, issued))
+            .collect();
+        deliveries.extend(memory_activations);
+        let mut owner_activation = None;
+        let mut tenant_activation = None;
+        for (id, name, email, issued) in &deliveries {
+            let delivery = activations.deliver(
+                &format!("user-{}", id),
+                name,
+                email,
+                ActivationPurpose::Activate,
+                issued,
+            );
+            if crate::auth::same_id(id, &user_id) {
+                owner_activation = Some(delivery);
+            } else {
+                tenant_activation = Some(delivery);
+            }
+        }
+
+        Ok(HomeOwnerResponse {
+            primary_responsible: None,
+            unit_id,
+            site_id: site_id.to_string(),
+            block: request.block,
+            unit_no: request.unit_no,
+            floor: effective_floor,
+            owner_full_name: request.owner_full_name,
+            email: email_norm,
+            phone: request.phone,
+            land_share: format!("{}/24", effective_land_share),
+            monthly_dues,
+            house_type: effective_house_type,
+            is_resident: request.is_resident,
+            activation: owner_activation,
+            tenant_activation,
+            pending_email_changes: Vec::new(),
+            warnings: {
+                if requested_land_share.is_none() {
+                    warnings.push(WARNING_LAND_SHARE_DEFAULTED.to_string());
+                }
+                warnings
+            },
+            must_change_password: true,
+            created_at: Utc::now(),
+            occupancy_status: Some(if request.is_resident {
+                OccupancyStatus::OwnerOccupied
+            } else {
+                OccupancyStatus::Vacant
+            }),
+            tenant_full_name: None,
+            tenant_email: None,
+            tenant_phone: None,
+            operational_dues_balance: Some(Decimal::ZERO),
+            capital_dues_balance: Some(Decimal::ZERO),
+            advance_balance: None,
+            household_residents: household,
+            owner_person_id: None,
+            tenant_person_id: None,
+        })
+    }
+}

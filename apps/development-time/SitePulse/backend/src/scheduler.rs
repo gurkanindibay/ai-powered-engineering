@@ -1,10 +1,12 @@
 use chrono::{Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::domain::billing_period::BillingPeriod;
 use crate::models::{DebtStatus, DebtorType, DuesLiability, ExpenseType};
 use crate::services::advance_offset_service::{settle_advances, OffsetScope};
+use crate::services::unit_store::UnitStore;
 use crate::state::AppState;
 
 /// Formats a naive date into standard Turkish month and year, e.g. "Ekim 2026".
@@ -49,6 +51,7 @@ pub fn site_local_date(timezone: &str, now: chrono::DateTime<Utc>) -> NaiveDate 
 }
 
 /// Monthly dues for a unit: the tariff of its house type in its own site.
+#[cfg(test)]
 pub fn tariff_for(
     inner: &crate::state::AppStateInner,
     unit: &crate::models::IndependentUnit,
@@ -62,6 +65,24 @@ pub fn tariff_for(
     let house_type = unit.house_type.as_deref()?;
     inner
         .house_types
+        .iter()
+        .find(|h| {
+            crate::auth::same_id(&h.site_id, &unit.site_id)
+                && h.type_name.eq_ignore_ascii_case(house_type)
+        })
+        .map(|h| h.dues_amount)
+}
+
+/// Resolves the unit's configured or house-type tariff from caller-loaded rows.
+pub fn tariff_for_with_house_types(
+    unit: &crate::models::IndependentUnit,
+    house_types: &[crate::models::HouseTypeTariff],
+) -> Option<Decimal> {
+    if let Some(override_amount) = unit.monthly_tariff_override {
+        return Some(override_amount);
+    }
+    let house_type = unit.house_type.as_deref()?;
+    house_types
         .iter()
         .find(|h| {
             crate::auth::same_id(&h.site_id, &unit.site_id)
@@ -156,6 +177,34 @@ pub async fn run_accrual_with_report(
         },
         None => (None, None),
     };
+    let house_types_by_site = {
+        let site_ids: Vec<String> = state
+            .inner
+            .read()
+            .await
+            .sites
+            .iter()
+            .map(|site| site.id.clone())
+            .collect();
+        let store = crate::services::unit_store::unit_store(state);
+        let mut tariffs = HashMap::new();
+        for site_id in site_ids {
+            match store.get_house_types_for_site(&site_id).await {
+                Ok(rows) => {
+                    tariffs.insert(site_id, rows);
+                }
+                Err(error) => {
+                    tracing::error!(
+                        %error,
+                        site_id,
+                        "[Scheduler] House-type tariffs could not be read; accrual skipped"
+                    );
+                    return report;
+                }
+            }
+        }
+        tariffs
+    };
     // 1. Inspect state with a READ lock and plan one batch per site and period.
     let batches: Vec<SiteBatch> = {
         let inner = state.inner.read().await;
@@ -240,26 +289,29 @@ pub async fn run_accrual_with_report(
                         ));
                         continue;
                     }
-                    let basis =
-                        match crate::services::operating_budget_service::operational_dues_basis(
-                            &inner, unit, due_date,
-                        ) {
-                            Ok(b) => b,
-                            Err(reason) => {
-                                tracing::warn!(
-                                    "[Scheduler] Unit {} in site {}: dues not accrued: {}",
-                                    unit.id,
-                                    site_id,
-                                    reason
-                                );
-                                batch.skipped.push(format!(
-                                    "{}: {}",
-                                    inner.unit_label(&unit.block_id, unit.unit_number),
-                                    reason
-                                ));
-                                continue;
-                            }
-                        };
+                    let basis_result = crate::services::operating_budget_service::operational_dues_basis_with_house_types(
+                        &inner,
+                        unit,
+                        due_date,
+                        house_types_by_site.get(&site_id).map(Vec::as_slice).unwrap_or_default(),
+                    );
+                    let basis = match basis_result {
+                        Ok(b) => b,
+                        Err(reason) => {
+                            tracing::warn!(
+                                "[Scheduler] Unit {} in site {}: dues not accrued: {}",
+                                unit.id,
+                                site_id,
+                                reason
+                            );
+                            batch.skipped.push(format!(
+                                "{}: {}",
+                                inner.unit_label(&unit.block_id, unit.unit_number),
+                                reason
+                            ));
+                            continue;
+                        }
+                    };
                     let amount = basis.amount;
                     let let_to_tenant = tenanted
                         .as_ref()

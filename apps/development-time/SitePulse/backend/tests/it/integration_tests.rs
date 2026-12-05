@@ -1149,6 +1149,7 @@ async fn when_site_manager_configures_bank_account_then_format_is_automatically_
     let active = service
         .get_active_account("site-1")
         .await
+        .expect("Account lookup should succeed")
         .expect("Account not found");
     assert_eq!(active.id, res.id);
     assert_eq!(active.statement_format, BankStatementFormat::Excel);
@@ -1161,7 +1162,11 @@ async fn when_site_manager_changes_bank_account_then_previous_account_deactivate
     let service = SiteBankAccountService::new(state.clone());
 
     // Initially site-1 has Kuveyt Turk (EXCEL)
-    let initial = service.get_active_account("site-1").await.unwrap();
+    let initial = service
+        .get_active_account("site-1")
+        .await
+        .expect("Account lookup should succeed")
+        .expect("An active bank account is seeded");
     assert_eq!(initial.statement_format, BankStatementFormat::Excel);
 
     // Site manager switches bank to Türkiye İş Bankası (CSV)
@@ -3046,7 +3051,7 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
     let service = SiteAdminService::new(state);
 
     // List default house types
-    let initial_types = service.get_house_types_for_site("site-1").await;
+    let initial_types = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(!initial_types.is_empty());
     assert!(initial_types.iter().any(|h| h.type_name == "3+1"));
 
@@ -3070,7 +3075,7 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
     );
 
     // Verify it is listed
-    let after_create = service.get_house_types_for_site("site-1").await;
+    let after_create = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(after_create.iter().any(|h| h.type_name == "5+1 Villa"));
 
     // Delete it
@@ -3078,7 +3083,7 @@ async fn when_managing_house_types_then_can_list_create_and_delete() {
         .delete_house_type("site-1", &new_type.id)
         .await
         .expect("Delete should succeed");
-    let after_delete = service.get_house_types_for_site("site-1").await;
+    let after_delete = service.get_house_types_for_site("site-1").await.unwrap();
     assert!(!after_delete.iter().any(|h| h.id == new_type.id));
 }
 
@@ -3088,7 +3093,7 @@ async fn when_managing_blocks_then_can_list_and_create() {
     let service = SiteAdminService::new(state.clone());
 
     // List default blocks for site-1
-    let initial_blocks = service.get_blocks_for_site("site-1").await;
+    let initial_blocks = service.get_blocks_for_site("site-1").await.unwrap();
     assert!(!initial_blocks.is_empty());
     assert!(initial_blocks.iter().any(|b| b.block_name == "A Blok"));
 
@@ -3108,7 +3113,7 @@ async fn when_managing_blocks_then_can_list_and_create() {
     assert_eq!(new_block.total_floors, 12);
 
     // Verify it is listed
-    let after_create = service.get_blocks_for_site("site-1").await;
+    let after_create = service.get_blocks_for_site("site-1").await.unwrap();
     assert!(after_create.iter().any(|b| b.block_name == "C Blok"));
 }
 
@@ -3139,7 +3144,10 @@ async fn when_registering_site_with_blocks_then_blocks_are_stored() {
     assert_eq!(res.blocks, vec!["1. Blok", "2. Blok", "3. Blok"]);
 
     // Check blocks available for that site
-    let site_blocks = admin_service.get_blocks_for_site(&res.site_id).await;
+    let site_blocks = admin_service
+        .get_blocks_for_site(&res.site_id)
+        .await
+        .unwrap();
     assert_eq!(site_blocks.len(), 3);
     assert!(site_blocks.iter().any(|b| b.block_name == "1. Blok"));
     assert!(site_blocks.iter().any(|b| b.block_name == "2. Blok"));
@@ -4734,6 +4742,41 @@ async fn when_webhook_is_unsigned_or_forged_then_it_is_rejected() {
     .await;
     assert_eq!(forged.unwrap_err().0, axum::http::StatusCode::UNAUTHORIZED);
     assert!(state.inner.read().await.reconciliation_queue.is_empty());
+}
+
+// covers: SC-07-03-05
+#[tokio::test]
+async fn when_webhook_body_exceeds_limit_then_it_is_rejected_before_deserialization() {
+    let state = AppState::new();
+    let oversized_body = vec![b' '; 64 * 1024 + 1];
+
+    let result = sitepulse_backend::handlers::handle_bank_incoming_webhook(
+        axum::extract::State(state),
+        axum::http::HeaderMap::new(),
+        axum::body::Bytes::from(oversized_body),
+    )
+    .await;
+
+    assert_eq!(
+        result.unwrap_err().0,
+        axum::http::StatusCode::PAYLOAD_TOO_LARGE
+    );
+}
+
+// covers: SC-07-03-06
+#[test]
+fn when_webhook_payload_contains_unknown_fields_then_deserialization_rejects_it() {
+    let payload = serde_json::json!({
+        "transaction_id": "TXN-UNKNOWN-FIELD",
+        "virtual_iban": "TR000000000000000000000000",
+        "amount": "100.00",
+        "unexpected": "unrecognized input"
+    });
+
+    match serde_json::from_value::<BankIncomingWebhookRequest>(payload) {
+        Err(error) => assert_eq!(error.classify(), serde_json::error::Category::Data),
+        Ok(_) => panic!("unknown webhook fields must be rejected"),
+    }
 }
 
 #[tokio::test]

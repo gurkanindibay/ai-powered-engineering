@@ -1,0 +1,268 @@
+//! Typed reconciliation persistence port with PostgreSQL and memory adapters.
+
+use std::future::Future;
+
+use deadpool_postgres::Pool;
+
+use crate::error::AppError;
+use crate::models::{ReconciliationMatch, RegisteredSenderIbanDto};
+use crate::state::AppState;
+
+pub trait ReconciliationStore {
+    fn get_queue<'a>(
+        &'a self,
+        site_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<ReconciliationMatch>, AppError>> + Send + 'a;
+
+    fn get_sender_iban_mapping<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a;
+
+    fn list_sender_ibans<'a>(
+        &'a self,
+        site_id: &'a str,
+        unit_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<RegisteredSenderIbanDto>, AppError>> + Send + 'a;
+
+    fn get_active_bank_account_site<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a;
+}
+
+pub enum ReconciliationStoreBackend {
+    Postgres(PostgresReconciliationStore),
+    Memory(Box<MemoryReconciliationStore>),
+}
+
+pub struct PostgresReconciliationStore {
+    pool: Pool,
+}
+
+pub struct MemoryReconciliationStore {
+    state: AppState,
+}
+
+pub fn reconciliation_store(state: &AppState) -> ReconciliationStoreBackend {
+    match state.db_pool() {
+        Some(pool) => {
+            ReconciliationStoreBackend::Postgres(PostgresReconciliationStore { pool: pool.clone() })
+        }
+        None => ReconciliationStoreBackend::Memory(Box::new(MemoryReconciliationStore {
+            state: state.clone(),
+        })),
+    }
+}
+
+impl ReconciliationStore for ReconciliationStoreBackend {
+    #[allow(clippy::manual_async_fn)]
+    fn get_queue<'a>(
+        &'a self,
+        site_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<ReconciliationMatch>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.get_queue(site_id).await,
+                Self::Memory(store) => store.get_queue(site_id).await,
+            }
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn get_sender_iban_mapping<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.get_sender_iban_mapping(iban).await,
+                Self::Memory(store) => store.get_sender_iban_mapping(iban).await,
+            }
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn list_sender_ibans<'a>(
+        &'a self,
+        site_id: &'a str,
+        unit_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<RegisteredSenderIbanDto>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.list_sender_ibans(site_id, unit_id).await,
+                Self::Memory(store) => store.list_sender_ibans(site_id, unit_id).await,
+            }
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn get_active_bank_account_site<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.get_active_bank_account_site(iban).await,
+                Self::Memory(store) => store.get_active_bank_account_site(iban).await,
+            }
+        }
+    }
+}
+
+impl ReconciliationStore for PostgresReconciliationStore {
+    #[allow(clippy::manual_async_fn)]
+    fn get_queue<'a>(
+        &'a self,
+        site_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<ReconciliationMatch>, AppError>> + Send + 'a {
+        async move {
+            crate::db::fetch_reconciliation_queue_from_db(&self.pool, site_id)
+                .await
+                .map_err(|error| AppError::Unavailable(error.to_string()))
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn get_sender_iban_mapping<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
+        async move {
+            crate::db::find_unit_for_remembered_sender_iban(&self.pool, iban)
+                .await
+                .map_err(|error| AppError::Unavailable(error.to_string()))
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn list_sender_ibans<'a>(
+        &'a self,
+        site_id: &'a str,
+        unit_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<RegisteredSenderIbanDto>, AppError>> + Send + 'a {
+        async move {
+            let rows =
+                crate::db::list_remembered_sender_ibans_for_unit(&self.pool, site_id, unit_id)
+                    .await
+                    .map_err(|error| AppError::Unavailable(error.to_string()))?;
+            Ok(rows
+                .into_iter()
+                .map(|(sender_iban, label, bank_name)| RegisteredSenderIbanDto {
+                    formatted_iban: crate::services::VirtualIbanService::format_for_display(
+                        &sender_iban,
+                    ),
+                    sender_iban,
+                    label,
+                    bank_name,
+                })
+                .collect())
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn get_active_bank_account_site<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
+        async move {
+            crate::db::find_site_for_active_iban(&self.pool, iban)
+                .await
+                .map_err(|error| AppError::Unavailable(error.to_string()))
+        }
+    }
+}
+
+impl ReconciliationStore for MemoryReconciliationStore {
+    #[allow(clippy::manual_async_fn)]
+    fn get_queue<'a>(
+        &'a self,
+        site_id: Option<&'a str>,
+    ) -> impl Future<Output = Result<Vec<ReconciliationMatch>, AppError>> + Send + 'a {
+        async move {
+            let inner = self.state.inner.read().await;
+            Ok(match site_id {
+                Some(target_site) => inner
+                    .reconciliation_queue
+                    .iter()
+                    .filter(|entry| crate::auth::same_id(&entry.site_id, target_site))
+                    .cloned()
+                    .collect(),
+                None => inner.reconciliation_queue.clone(),
+            })
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn get_sender_iban_mapping<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
+        async move {
+            let inner = self.state.inner.read().await;
+            let mapping = inner.remembered_sender_ibans.get(iban).and_then(|unit_id| {
+                inner
+                    .units
+                    .iter()
+                    .find(|unit| unit.id == *unit_id)
+                    .map(|unit| (unit.id.clone(), unit.site_id.clone()))
+            });
+            Ok(mapping)
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn list_sender_ibans<'a>(
+        &'a self,
+        site_id: &'a str,
+        unit_id: &'a str,
+    ) -> impl Future<Output = Result<Vec<RegisteredSenderIbanDto>, AppError>> + Send + 'a {
+        async move {
+            let inner = self.state.inner.read().await;
+            let mut accounts = Vec::new();
+            for (iban, mapped_unit_id) in &inner.remembered_sender_ibans {
+                if mapped_unit_id == unit_id
+                    && inner
+                        .units
+                        .iter()
+                        .any(|unit| unit.id == *unit_id && unit.site_id == site_id)
+                {
+                    let (label, bank_name) = inner
+                        .sender_iban_metadata
+                        .get(iban)
+                        .cloned()
+                        .unwrap_or((None, None));
+                    accounts.push(RegisteredSenderIbanDto {
+                        sender_iban: iban.clone(),
+                        formatted_iban: crate::services::VirtualIbanService::format_for_display(
+                            iban,
+                        ),
+                        label,
+                        bank_name,
+                    });
+                }
+            }
+            accounts.sort_by(|left, right| left.sender_iban.cmp(&right.sender_iban));
+            Ok(accounts)
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn get_active_bank_account_site<'a>(
+        &'a self,
+        iban: &'a str,
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
+        async move {
+            let inner = self.state.inner.read().await;
+            Ok(inner
+                .site_bank_accounts
+                .iter()
+                .find(|account| {
+                    account.is_active
+                        && account.iban.replace(' ', "").to_uppercase()
+                            == iban.replace(' ', "").to_uppercase()
+                })
+                .map(|account| (account.site_id.clone(), account.id.clone())))
+        }
+    }
+}

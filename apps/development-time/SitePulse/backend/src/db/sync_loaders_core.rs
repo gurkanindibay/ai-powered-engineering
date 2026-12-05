@@ -244,54 +244,7 @@ pub(crate) async fn load_core_tables(
         info!("Loaded {} units from PostgreSQL", out.units.len());
     }
 
-    // 3b. Load House Types (Tariffs)
-    {
-        let rows = client
-            .query(
-                "SELECT id, site_id, type_name, dues_amount, description FROM house_types",
-                &[],
-            )
-            .await?;
-        for row in rows {
-            let id: i64 = row.get(0);
-            let site_id: i64 = row.get(1);
-            let type_name: String = row.get(2);
-            let dues_amount: Decimal = row.get(3);
-            let description: Option<String> = row.get(4);
-
-            let ht = crate::models::HouseTypeTariff {
-                id: id.to_string(),
-                site_id: site_id.to_string(),
-                type_name,
-                dues_amount,
-                description,
-            };
-
-            let legacy_site_id = format!("site-{}", site_id);
-            if let Some(pos) = out.house_types.iter().position(|h| {
-                h.id == ht.id || (h.site_id == ht.site_id && h.type_name == ht.type_name)
-            }) {
-                out.house_types[pos] = ht.clone();
-            } else {
-                out.house_types.push(ht.clone());
-            }
-            if !out
-                .house_types
-                .iter()
-                .any(|h| h.site_id == legacy_site_id && h.type_name == ht.type_name)
-            {
-                let mut legacy_ht = ht;
-                legacy_ht.site_id = legacy_site_id;
-                out.house_types.push(legacy_ht);
-            }
-        }
-        info!(
-            "Loaded {} house type tariffs from PostgreSQL",
-            out.house_types.len()
-        );
-    }
-
-    // 3c. Load Blocks
+    // 3b. Load Blocks
     {
         let rows = client
             .query(

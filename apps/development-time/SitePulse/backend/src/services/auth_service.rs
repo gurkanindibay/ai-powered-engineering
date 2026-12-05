@@ -10,6 +10,7 @@ use crate::models::{
     AuthProvider, AuthResponse, ChangePasswordRequest, GoogleLoginRequest, PasswordLoginRequest,
     Permission, RegisterUserRequest, Role, User, UserProfileResponse, UserSummary,
 };
+use crate::services::auth_store::AuthStore;
 use crate::state::AppState;
 
 const INVALID_CREDENTIALS: &str = "Invalid email or password (kullanıcı adı veya şifre hatalı).";
@@ -52,19 +53,10 @@ impl AuthService {
     }
 
     async fn find_user_by_email(&self, email_norm: &str) -> IdentityResult<Option<User>> {
-        if let Some(ref pool) = self.state.pool {
-            return crate::db::get_user_by_email(pool, email_norm)
-                .await
-                .map_err(|_| {
-                    IdentityError::Unavailable("Identity storage unavailable".to_string())
-                });
-        }
-        let inner = self.state.inner.read().await;
-        Ok(inner
-            .users
-            .iter()
-            .find(|u| crate::domain::email::same_email(&u.email, email_norm))
-            .cloned())
+        crate::services::auth_store::auth_store(&self.state)
+            .find_user_by_email(email_norm)
+            .await
+            .map_err(|_| IdentityError::Unavailable("Identity storage unavailable".to_string()))
     }
 
     /// Resolve a current unit from authoritative relationships.

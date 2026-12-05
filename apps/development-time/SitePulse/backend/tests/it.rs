@@ -18,6 +18,15 @@ mod architecture_flaws_regression_tests;
 #[path = "it/bank_multi_debtor_tests.rs"]
 mod bank_multi_debtor_tests;
 
+#[path = "it/bank_account_store_pg_tests.rs"]
+mod bank_account_store_pg_tests;
+
+#[path = "it/finance_tariff_readers_pg_tests.rs"]
+mod finance_tariff_readers_pg_tests;
+
+#[path = "it/remembered_sender_store_pg_tests.rs"]
+mod remembered_sender_store_pg_tests;
+
 #[path = "it/billing_period_lifecycle_tests.rs"]
 mod billing_period_lifecycle_tests;
 
@@ -79,6 +88,9 @@ mod error_management_tests;
 
 #[path = "it/finance_store_pg_tests.rs"]
 mod finance_store_pg_tests;
+
+#[path = "it/unit_store_pg_tests.rs"]
+mod unit_store_pg_tests;
 
 #[path = "it/financial_fixtures.rs"]
 mod financial_fixtures;
@@ -148,3 +160,6 @@ mod support;
 
 #[path = "it/money_rules_proptest.rs"]
 mod money_rules_proptest;
+
+#[path = "it/reconciliation_store_consistency_tests.rs"]
+mod reconciliation_store_consistency_tests;
