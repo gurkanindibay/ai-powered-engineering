@@ -593,14 +593,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _openAddResident() {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (_) => OwnersResidentsModulePage(controller: widget.controller, openAddResident: true),
     );
   }
 
   void _openProfileSheet(BuildContext context) {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => ProfileRoleSheet(controller: widget.controller),
     );

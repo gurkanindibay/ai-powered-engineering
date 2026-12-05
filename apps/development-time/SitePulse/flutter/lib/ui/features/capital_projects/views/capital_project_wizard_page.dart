@@ -1,0 +1,474 @@
+import '../../../../testing/test_id.dart';
+
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:flutter/material.dart';
+
+import 'package:sitepulse_domain/domain/validation/person_validators.dart';
+
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
+import '../../../components/app_fullscreen_page.dart';
+
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
+
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
+
+typedef CreateCapitalProjectCallback = Future<CapitalProjectItem?> Function({
+  String? siteId,
+  required String title,
+  String? category,
+  String? description,
+  required Decimal totalBudget,
+  String? allocationBasis,
+  DateTime? targetStartDate,
+  DateTime? targetCompletionDate,
+  String? contractorName,
+  String? contractorTaxNo,
+  String? contractorIban,
+  Decimal? contractAmount,
+  List<Map<String, dynamic>>? installments,
+});
+
+class CapitalProjectWizardPage extends StatefulWidget {
+  final CreateCapitalProjectCallback createCapitalProject;
+
+  const CapitalProjectWizardPage({
+    super.key,
+    required this.createCapitalProject,
+  });
+
+  @override
+  State<CapitalProjectWizardPage> createState() =>
+      _CapitalProjectWizardPageState();
+}
+
+class _CapitalProjectWizardPageState extends State<CapitalProjectWizardPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  final _descController = TextEditingController();
+  final _budgetController = TextEditingController();
+  final _contractorNameController = TextEditingController();
+  final _contractorTaxController = TextEditingController();
+  final _contractorIbanController = TextEditingController();
+
+  String _selectedCategory = 'ELEVATOR';
+  String _allocationBasis = 'BY_LAND_SHARE';
+  int _installmentsCount = 4;
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descController.dispose();
+    _budgetController.dispose();
+    _contractorNameController.dispose();
+    _contractorTaxController.dispose();
+    _contractorIbanController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final budgetVal = MoneyInput.parse(_budgetController.text).amount;
+    if (budgetVal == null || budgetVal <= Decimal.zero) {
+      SpToast.error(context, 'Lütfen geçerli bir bütçe tutarı giriniz.');
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    // Calculate installment items
+    final installmentList = <Map<String, dynamic>>[];
+    final perInstBudget = (budgetVal / Decimal.fromInt(_installmentsCount))
+        .toDecimal(scaleOnInfinitePrecision: 2);
+    final pct = (Decimal.fromInt(100) / Decimal.fromInt(_installmentsCount))
+        .toDecimal(scaleOnInfinitePrecision: 2);
+
+    Decimal accumulatedBudget = Decimal.zero;
+    Decimal accumulatedPct = Decimal.zero;
+
+    for (int i = 1; i <= _installmentsCount; i++) {
+      final dueDate = DateTime.now().add(Duration(days: 30 * (i - 1)));
+      final isLast = (i == _installmentsCount);
+      final currentBudget = isLast
+          ? (budgetVal - accumulatedBudget)
+          : perInstBudget;
+      final currentPct = isLast ? (Decimal.fromInt(100) - accumulatedPct) : pct;
+
+      accumulatedBudget += currentBudget;
+      accumulatedPct += currentPct;
+
+      installmentList.add({
+        'installment_number': i,
+        'total_installments': _installmentsCount,
+        'due_date': dueDate.toIso8601String().substring(0, 10),
+        'installment_budget': currentBudget.toString(),
+        'percentage': currentPct.toString(),
+      });
+    }
+
+    final created = await widget.createCapitalProject(
+      title: _titleController.text.trim(),
+      category: _selectedCategory,
+      description: _descController.text.trim().isNotEmpty
+          ? _descController.text.trim()
+          : null,
+      totalBudget: budgetVal,
+      allocationBasis: _allocationBasis,
+      contractorName: _contractorNameController.text.trim().isNotEmpty
+          ? _contractorNameController.text.trim()
+          : null,
+      contractorTaxNo: _contractorTaxController.text.trim().isNotEmpty
+          ? _contractorTaxController.text.trim()
+          : null,
+      contractorIban: _contractorIbanController.text.trim().isNotEmpty
+          ? _contractorIbanController.text.trim()
+          : null,
+      contractAmount: budgetVal,
+      installments: installmentList,
+    );
+
+    setState(() => _isSubmitting = false);
+
+    if (created != null && mounted) {
+      SpToast.success(
+        context,
+        '${created.title} projesi başarıyla oluşturuldu.',
+      );
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppFullscreenPage(
+      title: 'Yeni Demirbaş Projesi',
+      subtitle: 'KMK 20/b Uyumlu Demirbaş ve Yatırım Planı Tanımlayın',
+      icon: Container(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: AppColors.accentCyan.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(
+          Icons.handyman_rounded,
+          color: AppColors.accentCyan,
+          size: 20,
+        ),
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Proje Başlığı
+            testId(
+              'input_capital_project_title',
+              TextFormField(
+                textInputAction: TextInputAction.next,
+                key: const Key('input_capital_project_title'),
+                controller: _titleController,
+                decoration: InputDecoration(
+                  labelText: 'Proje Başlığı *',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  hintText: 'Örn: Asansör Revizyonu ve Yeşil Etiketleme',
+                  filled: true,
+                  fillColor: AppColors.isDark(context)
+                      ? Colors.white.withValues(alpha: 0.04)
+                      : Colors.grey.shade100,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Başlık zorunludur'
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Kategori
+            Text(
+              'Demirbaş Kategorisi',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            testId(
+              'dropdown_capital_project_category',
+              DropdownButtonFormField<String>(
+                key: const Key('dropdown_capital_project_category'),
+                value: _selectedCategory,
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.isDark(context)
+                      ? Colors.white.withValues(alpha: 0.04)
+                      : Colors.grey.shade100,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'ELEVATOR',
+                    child: Text('Asansör & Revizyon'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'ROOF_FACADE',
+                    child: Text('Çatı & Dış Cephe Yalıtımı'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'BOILER_HEATING',
+                    child: Text('Merkezi Kazan & Isıtma'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'SECURITY_SYSTEM',
+                    child: Text('Kamera & Güvenlik'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'LANDSCAPING',
+                    child: Text('Çevre Düzeni & Peyzaj'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'GENERATOR',
+                    child: Text('Jeneratör & Enerji'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'OTHER',
+                    child: Text('Diğer Demirbaş'),
+                  ),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedCategory = val);
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Toplam Bütçe
+            testId(
+              'input_capital_project_budget',
+              SpMoneyFormField(
+                key: const Key('input_capital_project_budget'),
+                controller: _budgetController,
+                requiredMessage: 'Bütçe zorunludur',
+                invalidMessage: 'Geçerli bir tutar girin',
+                decoration: InputDecoration(
+                  labelText: 'Toplam Proje Bütçesi (₺) *',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  hintText: 'Örn: 120.000,00',
+                  filled: true,
+                  fillColor: AppColors.isDark(context)
+                      ? Colors.white.withValues(alpha: 0.04)
+                      : Colors.grey.shade100,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.sm + 2),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Paylaşım Esası
+            Text(
+              'Paylaşım Esası (KMK Standartları)',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            testId(
+              'radio_allocation_by_land_share',
+              RadioListTile<String>(
+                title: const Text(
+                  'Arsa Payı Oranında (KMK Madde 20/b - Yasal Standart)',
+                ),
+                subtitle: const Text(
+                  'Her bağımsız bölüm tapudaki arsa payı nispetinde borçlandırılır.',
+                ),
+                value: 'BY_LAND_SHARE',
+                groupValue: _allocationBasis,
+                activeColor: AppColors.accentCyan,
+                onChanged: (v) => setState(() => _allocationBasis = v!),
+              ),
+            ),
+            testId(
+              'radio_allocation_equal',
+              RadioListTile<String>(
+                title: const Text('Bağımsız Bölüm Başına Eşit'),
+                subtitle: const Text(
+                  'Bütçe tüm dairelere eşit olarak bölünür.',
+                ),
+                value: 'EQUAL_PER_UNIT',
+                groupValue: _allocationBasis,
+                activeColor: AppColors.accentCyan,
+                onChanged: (v) => setState(() => _allocationBasis = v!),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Taksit Sayısı
+            Text(
+              'Taksit Sayısı',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [1, 2, 3, 4, 6, 12].map((cnt) {
+                  final isSelected = _installmentsCount == cnt;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: testId(
+                      'chip_installments_$cnt',
+                      InkWell(
+                        onTap: () => setState(() => _installmentsCount = cnt),
+                        borderRadius: BorderRadius.circular(AppRadius.chip),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: AppSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppColors.accentCyan
+                                : Colors.grey.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(AppRadius.chip),
+                          ),
+                          child: Text(
+                            '$cnt Taksit',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textPrimary(context),
+                              fontSize: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall!
+                                  .fontSize,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Müteahhit Bilgileri
+            Text(
+              'Yüklenici / Müteahhit Bilgileri (Opsiyonel)',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              textInputAction: TextInputAction.next,
+              controller: _contractorNameController,
+              decoration: InputDecoration(
+                labelText: 'Müteahhit Firma Unvanı',
+                filled: true,
+                fillColor: AppColors.isDark(context)
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : Colors.grey.shade100,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              textInputAction: TextInputAction.next,
+              controller: _contractorIbanController,
+              decoration: InputDecoration(
+                labelText: 'Müteahhit IBAN',
+                filled: true,
+                fillColor: AppColors.isDark(context)
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : Colors.grey.shade100,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              validator: (value) => validateTrIban(value, required: false),
+            ),
+            const SizedBox(height: 16),
+
+            // Açıklama
+            TextFormField(
+              textInputAction: TextInputAction.newline,
+              controller: _descController,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: 'Açıklama / Karar Defteri Maddesi',
+                floatingLabelBehavior: FloatingLabelBehavior.always,
+                hintText: 'Örn: 2026/04 sayılı Olağanüstü Genel Kurul Kararı gereğince başlatılmıştır.',
+                filled: true,
+                fillColor: AppColors.isDark(context)
+                    ? Colors.white.withValues(alpha: 0.04)
+                    : Colors.grey.shade100,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Submit Button
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: testId(
+                'btn_submit_capital_project',
+                ElevatedButton(
+                  key: const Key('btn_submit_capital_project'),
+                  onPressed: _isSubmitting ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryFill,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: _isSubmitting
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text(
+                          'Demirbaş Projesini ve Taksit Planını Başlat',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Record Contractor Disbursement Modal
+// ---------------------------------------------------------------------------

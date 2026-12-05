@@ -73,7 +73,7 @@ Map<String, dynamic> _statementSectionsFixture() {
     'held_advance_balance': '425.75',
     'open_items': [formerItem],
     'jointly_liable_total': '0.00',
-    'jointly_liable_open_items': [],
+    'jointly_liable_open_items': <Object?>[],
   };
   final currentTenant = {
     'debtor_type': 'TENANT',
@@ -87,7 +87,7 @@ Map<String, dynamic> _statementSectionsFixture() {
     'advance_balance': '0.00',
     'open_items': [sharedItem],
     'jointly_liable_total': '0.00',
-    'jointly_liable_open_items': [],
+    'jointly_liable_open_items': <Object?>[],
   };
   final samePersonOwner = {
     'debtor_type': 'OWNER',
@@ -98,7 +98,7 @@ Map<String, dynamic> _statementSectionsFixture() {
     'penalty_outstanding': '0.00',
     'total_outstanding': '0.00',
     'advance_balance': '0.00',
-    'open_items': [],
+    'open_items': <Object?>[],
     'jointly_liable_total': '150.00',
     'jointly_liable_open_items': [sharedItem],
   };
@@ -107,7 +107,7 @@ Map<String, dynamic> _statementSectionsFixture() {
     'unit_label': 'A Blok D:14',
     'as_of': '2026-11-08',
     'debtors': [formerHolder, currentTenant, samePersonOwner],
-    'receipts': [],
+    'receipts': <Object?>[],
   };
 }
 
@@ -310,7 +310,7 @@ void main() {
           ],
         },
       ],
-      'receipts': [],
+      'receipts': <Object?>[],
     });
     await tester.pumpWidget(_app(StatementSelfService(unitId: '14', statement: statement, onChanged: () {})));
     final pay = find.byKey(const Key('designate_pay'));
@@ -353,12 +353,12 @@ void main() {
           'overdue_61_90_days': '0', 'overdue_90_plus_days': '0',
           'principal_outstanding': '0', 'penalty_outstanding': '0',
           'total_outstanding': '0', 'advance_balance': '0',
-          'open_items': [],
+          'open_items': <Object?>[],
           'jointly_liable_total': '150.00',
           'jointly_liable_open_items': [item],
         },
       ],
-      'receipts': [],
+      'receipts': <Object?>[],
     });
     await tester.pumpWidget(_app(StatementSelfService(unitId: '14', statement: statement, onChanged: () {})));
     expect(find.byKey(const Key('designate_9')), findsOneWidget);

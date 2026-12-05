@@ -1,0 +1,196 @@
+import 'dart:convert';
+
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+
+import '../datasources/sitepulse_api_client.dart';
+
+/// API-backed implementation for the payment stream and matching workflows.
+class ApiPaymentsRepository implements PaymentsRepository {
+  ApiPaymentsRepository({
+    SitePulseApiClient? client,
+    required PaymentsPhase3Repository paymentsPhase3Repository,
+  }) : _client = client ?? SitePulseApiClient.shared,
+       _paymentsPhase3Repository = paymentsPhase3Repository;
+
+  final SitePulseApiClient _client;
+  final PaymentsPhase3Repository _paymentsPhase3Repository;
+
+  @override
+  Future<UnitMatchingCriteria?> matchingCriteria(String unitId) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/residents/$unitId/matching-criteria'))
+        .timeout(const Duration(seconds: 2));
+    if (response.statusCode != 200) return null;
+    return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<UnitMatchingCriteria?> addSenderIban({
+    required String unitId,
+    required String iban,
+    String? label,
+    String? bankName,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/residents/$unitId/matching-criteria/ibans'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'sender_iban': iban,
+            'label': label,
+            'bank_name': bankName,
+          }),
+        )
+        .timeout(const Duration(seconds: 3));
+    if (response.statusCode != 200) return null;
+    return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<UnitMatchingCriteria?> deleteSenderIban({
+    required String unitId,
+    required String iban,
+  }) async {
+    final response = await _client
+        .delete(
+          _client.uri(
+            '/api/v1/residents/$unitId/matching-criteria/ibans/$iban',
+          ),
+        )
+        .timeout(const Duration(seconds: 3));
+    if (response.statusCode != 200) return null;
+    return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<UnitMatchingCriteria?> updatePayerNames({
+    required String unitId,
+    required List<String> names,
+  }) async {
+    final response = await _client
+        .put(
+          _client.uri(
+            '/api/v1/residents/$unitId/matching-criteria/payer-names',
+          ),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({'payer_names': names}),
+        )
+        .timeout(const Duration(seconds: 3));
+    if (response.statusCode != 200) return null;
+    return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<PaymentStreamResponseDto?> paymentStream({
+    required Map<String, String> query,
+  }) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/payments/stream', query))
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) return null;
+    return PaymentStreamResponseDto.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<DebtAgingReportDto?> debtAgingReport(String siteId) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/payments/debt-aging', {'site_id': siteId}))
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) return null;
+    return DebtAgingReportDto.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<PaymentReceiptDto?> recordManualPayment({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    required String payerName,
+    required String payerRole,
+    required String paymentChannel,
+    String? description,
+    required bool settlesOwnerCapitalDues,
+  }) async {
+    final response = await _client.postIdempotent(
+      _client.uri('/api/v1/payments/record-manual'),
+      body: jsonEncode({
+        'site_id': siteId,
+        'unit_id': unitId,
+        'amount': amount.toStringAsFixed(2),
+        'payer_name': payerName,
+        'payer_role': payerRole,
+        'payment_channel': paymentChannel,
+        'description': description,
+        'settles_owner_capital_dues': settlesOwnerCapitalDues,
+      }),
+    );
+    if (response.statusCode != 200 && response.statusCode != 201) return null;
+    return PaymentReceiptDto.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<Map<String, dynamic>?> executeInterLedgerTransfer({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    String? note,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/payments/inter-ledger-transfer'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'site_id': siteId,
+            'unit_id': unitId,
+            'amount': amount.toStringAsFixed(2),
+            'note': note,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) return null;
+    return _client.decodeMap(response);
+  }
+
+  @override
+  Future<PaymentReceiptDto?> receipt({
+    required String identifier,
+    required String siteId,
+  }) async {
+    final response = await _client
+        .get(
+          _client.uri('/api/v1/payments/receipts/$identifier', {
+            'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) return null;
+    return PaymentReceiptDto.fromJson(_client.decodeMap(response));
+  }
+
+  @override
+  Future<AdvanceExitSettlement> createAdvanceExitSettlement(
+    String unitId, {
+    required String kind,
+    required String beneficiaryName,
+    required String sourceDebtor,
+    required String requestKey,
+    required Decimal amount,
+    String? beneficiaryPersonId,
+    String? targetDebtor,
+    String? note,
+  }) => _paymentsPhase3Repository.createAdvanceExitSettlement(
+    unitId,
+    kind: kind,
+    beneficiaryName: beneficiaryName,
+    sourceDebtor: sourceDebtor,
+    requestKey: requestKey,
+    amount: amount,
+    beneficiaryPersonId: beneficiaryPersonId,
+    targetDebtor: targetDebtor,
+    note: note,
+  );
+}

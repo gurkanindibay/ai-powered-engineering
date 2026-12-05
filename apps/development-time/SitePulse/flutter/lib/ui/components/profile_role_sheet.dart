@@ -596,7 +596,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
   }
 
   void _showChangePasswordDialog(BuildContext context) {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Şifre Değiştir',

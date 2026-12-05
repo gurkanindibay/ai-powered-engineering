@@ -12,7 +12,18 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
+import '../features/capital_projects/view_models/capital_projects_controller.dart';
+import '../features/payments/view_models/payments_controller.dart';
+import '../features/auth/view_models/auth_session_store.dart';
+import '../features/reconciliation/view_models/reconciliation_controller.dart';
+import '../features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
@@ -20,11 +31,12 @@ import 'package:sitepulse_data/data/mappers/site_manager_overview_mapper.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import '../../testing/test_id.dart';
-import 'package:sitepulse_domain/domain/usecases/calculate_dues_usecase.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
 import 'package:google_sign_in/google_sign_in.dart';
+export '../features/capital_projects/view_models/capital_projects_controller.dart'
+    show ResidentCapitalProjectDetails;
 part 'dashboard_controller_auth.dart';
 part 'dashboard_controller_residents.dart';
 part 'dashboard_controller_reconciliation.dart';
@@ -38,8 +50,9 @@ class DashboardController extends ChangeNotifier {
   static const String _googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
   static Future<void>? _googleSignInInitialization;
 
-  /// Server's reason for the last refused [deleteHomeOwner] call, if any.
-  String? lastDeleteHomeOwnerError;
+  /// Server's reason for the last refused homeowner deletion, if any.
+  String? get lastDeleteHomeOwnerError =>
+      residentsController.lastDeleteHomeOwnerError;
 
   /// Modular extension helper to dispatch state change notifications.
   void notify() => notifyListeners();
@@ -72,15 +85,84 @@ class DashboardController extends ChangeNotifier {
     return fallback ?? 'İşlem başarısız oldu (HTTP ${response.statusCode})';
   }
 
-  final CalculateDuesUseCase _calculateDuesUseCase;
-
+  final AuthSessionStore authSessionStore = AuthSessionStore();
+  final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
+  final ReconciliationRepository? _reconciliationRepositoryOverride;
+  final ResidentsRepository? _residentsRepositoryOverride;
+  CapitalProjectsController? _capitalProjectsController;
+  PaymentsController? _paymentsController;
+  ReconciliationController? _reconciliationController;
+  ResidentsController? _residentsController;
+  CapitalProjectsController get capitalProjectsController =>
+      _capitalProjectsController ??= CapitalProjectsController(
+        repository: capitalProjectsRepository,
+        isTestMode: isTestMode,
+        siteIdProvider: () => _currentManagedSite?.id,
+      )..addListener(notifyListeners);
+  ReconciliationController get reconciliationController =>
+      _reconciliationController ??= ReconciliationController(
+        repository: _resolveReconciliationRepository(),
+        isTestModeProvider: () => isTestMode,
+        siteIdProvider: () => _currentManagedSite?.id,
+        activeUnitSiteIdProvider: () =>
+            _activeUnit.siteId.isEmpty ? null : _activeUnit.siteId,
+        userIdProvider: () => _userSession.id,
+        requestIsCurrent: (generation) =>
+            _isCurrentOverviewRequest(
+              generation,
+              _siteManagerOverviewRequestGeneration,
+            ),
+      )..addListener(notifyListeners);
+  PaymentsController get paymentsController => _paymentsController ??=
+      PaymentsController(
+        repository: _paymentRepository(),
+        isTestModeProvider: () => isTestMode,
+        siteIdProvider: () => _currentManagedSite?.id,
+        unitIdProvider: () => _activeUnit.id.isEmpty ? null : _activeUnit.id,
+        selectedMonthProvider: () =>
+            _selectedDuesMonth.isNotEmpty ? _selectedDuesMonth : null,
+        refreshSiteManagerOverview: ({siteId, period, includeAncillaryData = true}) =>
+            fetchSiteManagerOverview(
+              siteId: siteId,
+              period: period,
+              includeAncillaryData: includeAncillaryData,
+            ),
+      )..addListener(notifyListeners);
+  ResidentsController get residentsController => _residentsController ??=
+      ResidentsController(
+        repository: _resolveResidentsRepository(),
+        isTestModeProvider: () => isTestMode,
+        canReadDirectoryProvider: () => canReadSiteDirectory,
+        isManagerMyFlatOwnerProvider: () =>
+            _userSession.role == UserRole.siteManager &&
+            _siteAdminPath == SiteAdminActivePath.myFlatOwner,
+        isSiteManagerProvider: () => _userSession.role == UserRole.siteManager,
+        siteIdProvider: () => _currentManagedSite?.id,
+        activeUnitIdProvider: () =>
+            _activeUnit.id.isEmpty ? null : _activeUnit.id,
+        fallbackUnitNumberProvider: () => _activeUnit.unitNumber.isEmpty
+            ? null
+            : _activeUnit.unitNumber,
+        fallbackSiteIdProvider: () =>
+            _activeUnit.siteId.isEmpty ? null : _activeUnit.siteId,
+        fallbackFlatsProvider: () => _flatsList,
+        requestIsCurrent: (generation) =>
+            _isCurrentOverviewRequest(
+              generation,
+              _siteManagerOverviewRequestGeneration,
+            ),
+      )..addListener(notifyListeners);
 
   DashboardController({
-    CalculateDuesUseCase? calculateDuesUseCase,
+    CapitalProjectsRepository? capitalProjectsRepository,
+    ReconciliationRepository? reconciliationRepository,
+    ResidentsRepository? residentsRepository,
     bool startAuthenticated = false,
     this.isTestMode = false,
-  })  : _calculateDuesUseCase = calculateDuesUseCase ?? CalculateDuesUseCase(),
-        _isAuthenticated = startAuthenticated {
+  })  : _capitalProjectsRepositoryOverride = capitalProjectsRepository,
+        _reconciliationRepositoryOverride = reconciliationRepository,
+        _residentsRepositoryOverride = residentsRepository {
+    _isAuthenticated = startAuthenticated;
     _isOffline = isPlatformOffline();
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
     _sessionSubscription = ApiClient.sessionExpired.listen((_) {
@@ -99,6 +181,32 @@ class DashboardController extends ChangeNotifier {
     _initData();
   }
 
+  CapitalProjectsRepository get capitalProjectsRepository {
+    final override = _capitalProjectsRepositoryOverride;
+    if (override != null) return override;
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.capitalProjects();
+  }
+
+  ReconciliationRepository _resolveReconciliationRepository() {
+    final override = _reconciliationRepositoryOverride;
+    if (override != null) return override;
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.reconciliation();
+  }
+
+  ResidentsRepository _resolveResidentsRepository() {
+    final override = _residentsRepositoryOverride;
+    if (override != null) return override;
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.residents();
+  }
+
+  PaymentsRepository _paymentRepository() {
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.payments();
+  }
+
   StreamSubscription<bool>? _offlineSubscription;
   StreamSubscription<void>? _sessionSubscription;
   StreamSubscription<void>? _passwordChangeSubscription;
@@ -111,6 +219,11 @@ class DashboardController extends ChangeNotifier {
     _passwordChangeSubscription?.cancel();
     _googleSignInSubscription?.cancel();
     _themeStore.dispose();
+    _capitalProjectsController?.dispose();
+    _paymentsController?.dispose();
+    _reconciliationController?.dispose();
+    _residentsController?.dispose();
+    authSessionStore.dispose();
     super.dispose();
   }
 
@@ -230,7 +343,8 @@ class DashboardController extends ChangeNotifier {
   }
 
   // Session & Auth
-  bool _isAuthenticated;
+  bool get _isAuthenticated => authSessionStore.isAuthenticated;
+  set _isAuthenticated(bool value) => authSessionStore.isAuthenticated = value;
   bool get isAuthenticated => _isAuthenticated;
 
   /// Signed in with a temporary password: every role must set a new password
@@ -250,15 +364,19 @@ class DashboardController extends ChangeNotifier {
   SiteAdminActivePath _siteAdminPath = SiteAdminActivePath.managerCockpit;
   SiteAdminActivePath get siteAdminPath => _siteAdminPath;
 
-  late UserSession _userSession;
+  UserSession get _userSession => authSessionStore.userSession;
+  set _userSession(UserSession value) => authSessionStore.userSession = value;
   UserSession get userSession => _userSession;
   UserRole get userRole => _userSession.role;
   bool get isHomeResident => _userSession.role == UserRole.homeResident;
 
-  String? _authMessage;
-  String? get authMessage => _authMessage;
-  String? _lastSiteRegistrationError;
-  String? get lastSiteRegistrationError => _lastSiteRegistrationError;
+  set _authMessage(String? value) => authSessionStore.authMessage = value;
+  String? get authMessage => authSessionStore.authMessage;
+  String? get _lastSiteRegistrationError =>
+      authSessionStore.lastSiteRegistrationError;
+  String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;
+  set _lastSiteRegistrationError(String? value) =>
+      authSessionStore.lastSiteRegistrationError = value;
 
   static const _e2eSessionKey = 'e2e_session';
   // Theme state lives in an isolated ThemeStore so theme changes never notify
@@ -300,8 +418,8 @@ class DashboardController extends ChangeNotifier {
   List<DuesLiability> _managerDuesList = [];
   List<CapitalDuesSummary> _capitalDues = [];
   List<CapitalDuesSummary> get capitalDues => List.unmodifiable(_capitalDues);
-  List<CapitalProjectItem> _residentCapitalProjects = [];
-  List<CapitalProjectItem> get residentCapitalProjects => List.unmodifiable(_residentCapitalProjects);
+  List<CapitalProjectItem> get residentCapitalProjects =>
+      capitalProjectsController.residentCapitalProjects;
   List<DuesLiability> get duesList {
     if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
       return _managerDuesList;
@@ -325,17 +443,14 @@ class DashboardController extends ChangeNotifier {
   List<AccountTransactionItem> _accountTransactions = [];
   List<AccountTransactionItem> get accountTransactions => _accountTransactions;
 
-  List<UnitResidentMember> _unitResidents = [];
-  List<UnitResidentMember> _managerResidents = [];
   List<UnitResidentMember> get unitResidents {
     if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
-      return _managerResidents;
+      return residentsController.managerResidents;
     }
-    return _unitResidents;
+    return residentsController.unitResidents;
   }
 
-  UnitInviteInfo? _unitInviteInfo;
-  UnitInviteInfo? get unitInviteInfo => _unitInviteInfo;
+  UnitInviteInfo? get unitInviteInfo => residentsController.unitInviteInfo;
 
   String _announcementTitle = 'Henüz site duyurusu yok';
   String _announcementContent = 'Yönetim bir duyuru paylaştığında burada görüntülenecek.';
@@ -528,14 +643,22 @@ class DashboardController extends ChangeNotifier {
 
   int get unmatchedBankCount => unmatchedBankTransactions.length;
 
-  List<RegistrationRequestItem> _pendingRegistrations = [];
-  List<RegistrationRequestItem> get pendingRegistrations => _pendingRegistrations;
+  List<RegistrationRequestItem> get _pendingRegistrations =>
+      residentsController.pendingRegistrations;
+  set _pendingRegistrations(List<RegistrationRequestItem> value) =>
+      residentsController.pendingRegistrations = value;
+  List<RegistrationRequestItem> get pendingRegistrations =>
+      residentsController.pendingRegistrations;
 
   ApprovalSuccessInfo? _approvalSuccessInfo;
   ApprovalSuccessInfo? get approvalSuccessInfo => _approvalSuccessInfo;
 
-  ProvisionedHomeOwnerCredentials? _provisionedHomeOwner;
-  ProvisionedHomeOwnerCredentials? get provisionedHomeOwner => _provisionedHomeOwner;
+  ProvisionedHomeOwnerCredentials? get _provisionedHomeOwner =>
+      authSessionStore.provisionedHomeOwner;
+  set _provisionedHomeOwner(ProvisionedHomeOwnerCredentials? value) =>
+      authSessionStore.provisionedHomeOwner = value;
+  ProvisionedHomeOwnerCredentials? get provisionedHomeOwner =>
+      authSessionStore.provisionedHomeOwner;
 
   bool _isRegisteringHomeOwner = false;
   /// True while a home owner registration is waiting for the server.
@@ -550,16 +673,15 @@ class DashboardController extends ChangeNotifier {
   /// Login emails from the last edit that wait for confirmation from the new address.
   List<String> get pendingEmailChanges => _pendingEmailChanges;
 
-  List<HomeOwnerItem> _homeOwners = [];
-  List<HomeOwnerItem> get homeOwners => _homeOwners;
+  List<HomeOwnerItem> get _homeOwners => residentsController.homeOwners;
+  set _homeOwners(List<HomeOwnerItem> value) => residentsController.homeOwners = value;
+  List<HomeOwnerItem> get homeOwners => residentsController.homeOwners;
 
-  final Map<String, List<OccupancyHistoryItem>> _localOccupancyHistory = {};
-  Map<String, List<OccupancyHistoryItem>> get localOccupancyHistory => _localOccupancyHistory;
+  Map<String, List<OccupancyHistoryItem>> get _localOccupancyHistory => residentsController.localOccupancyHistory;
+  Map<String, List<OccupancyHistoryItem>> get localOccupancyHistory => residentsController.localOccupancyHistory;
 
-  bool _isLoadingHomeOwners = false;
-  bool get isLoadingHomeOwners => _isLoadingHomeOwners;
-  Object? _homeOwnersError;
-  Object? get homeOwnersError => _homeOwnersError;
+  bool get isLoadingHomeOwners => residentsController.isLoadingHomeOwners;
+  Object? get homeOwnersError => residentsController.homeOwnersError;
 
   // SaaS Admin & Managed Site state
   List<TenantSiteItem> _saasSites = [];
@@ -576,8 +698,12 @@ class DashboardController extends ChangeNotifier {
   List<TenantSiteItem> _managedSitesList = [];
   List<TenantSiteItem> get managedSitesList => _managedSitesList;
 
-  ProvisionedSiteCredentials? _provisionedCredentials;
-  ProvisionedSiteCredentials? get provisionedCredentials => _provisionedCredentials;
+  ProvisionedSiteCredentials? get _provisionedCredentials =>
+      authSessionStore.provisionedCredentials;
+  set _provisionedCredentials(ProvisionedSiteCredentials? value) =>
+      authSessionStore.provisionedCredentials = value;
+  ProvisionedSiteCredentials? get provisionedCredentials =>
+      authSessionStore.provisionedCredentials;
 
   // Bank Statement Ingestion & Automated Reconciliation State (STORY-07-02)
   List<ReconciliationQueueItem> _reconciliationQueue = [];
@@ -593,11 +719,12 @@ class DashboardController extends ChangeNotifier {
   List<ReconciliationHostMessage> get sentHostMessages => List.unmodifiable(_sentHostMessages);
 
   // Site Bank Account Configuration State (STORY-08-01)
-  SiteBankAccount? _siteBankAccount;
-  SiteBankAccount? get siteBankAccount => _siteBankAccount;
+  SiteBankAccount? get _siteBankAccount => reconciliationController.siteBankAccount;
+  set _siteBankAccount(SiteBankAccount? value) =>
+      reconciliationController.siteBankAccount = value;
+  SiteBankAccount? get siteBankAccount => reconciliationController.siteBankAccount;
 
-  List<BankCatalogEntry>? _bankCatalog;
-  List<BankCatalogEntry> get bankCatalog => _bankCatalog ?? const [];
+  List<BankCatalogEntry> get bankCatalog => reconciliationController.bankCatalog;
 
   // House Types & Dues Tariffs
   List<HouseTypeTariff> _houseTypes = [];
@@ -921,7 +1048,7 @@ class DashboardController extends ChangeNotifier {
           headers: headers,
           body: json.encode({
             'type_name': trimmedHouseType,
-            'dues_amount': monthlyDues!.toString(),
+            'dues_amount': monthlyDues.toString(),
             'description': 'Blok oluşturulurken tanımlandı',
           }),
         ).timeout(const Duration(seconds: 10));
@@ -1020,14 +1147,13 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  String? _bankStatementError;
-  String? get bankStatementError => _bankStatementError;
+  String? get bankStatementError => reconciliationController.bankStatementError;
   void clearBankStatementError() {
-    _bankStatementError = null;
+    reconciliationController.bankStatementError = null;
     notifyListeners();
   }
   void setBankStatementError(String error) {
-    _bankStatementError = error;
+    reconciliationController.bankStatementError = error;
     notifyListeners();
   }
 
@@ -1042,12 +1168,12 @@ class DashboardController extends ChangeNotifier {
     _saasSites = [];
     _managedSitesList = [];
     _currentManagedSite = null;
-    _unitResidents = [];
+    residentsController.unitResidents = [];
     _monthlyFlats.clear();
     _reconciliationQueue = [];
     _accountTransactions = [];
     _collectionSummary = ComplexCollectionSummary.zero();
-    _matchingCriteria = null;
+    paymentsController.clear();
 
     if (isTestMode) {
       _houseTypes = [
@@ -1200,7 +1326,7 @@ class DashboardController extends ChangeNotifier {
 
   @visibleForTesting
   void setMatchingCriteriaForTesting(UnitMatchingCriteria criteria) {
-    _matchingCriteria = criteria;
+    paymentsController.matchingCriteria = criteria;
     notifyListeners();
   }
 
@@ -1212,7 +1338,7 @@ class DashboardController extends ChangeNotifier {
 
   @visibleForTesting
   void setUnitResidentsForTesting(List<UnitResidentMember> members) {
-    _unitResidents = List.from(members);
+    residentsController.unitResidents = List.from(members);
     notifyListeners();
   }
 
@@ -1224,7 +1350,7 @@ class DashboardController extends ChangeNotifier {
 
   @visibleForTesting
   void setManagerResidentsForTesting(List<UnitResidentMember> members) {
-    _managerResidents = List.from(members);
+    residentsController.managerResidents = List.from(members);
     notifyListeners();
   }
 
@@ -1250,30 +1376,20 @@ class DashboardController extends ChangeNotifier {
     _accountTransactions = [];
     _activeUnit = ApartmentUnit.empty;
     _managerUnit = ApartmentUnit.empty;
-    _unitResidents = [];
-    _managerResidents = [];
+    residentsController.unitResidents = [];
+    residentsController.managerResidents = [];
     _collectionSummary = ComplexCollectionSummary();
     _userSession = _createSession(_userSession.role, _userSession.authProvider);
-    _capitalProjects = [];
-    _activeCapitalProject = null;
-    _capitalInstallments = [];
-    _capitalDisbursements = [];
-    _unitCapitalShares = [];
+    capitalProjectsController.clear();
     notifyListeners();
   }
 
   @visibleForTesting
   void clearCapitalProjectsForTesting() {
-    _capitalProjects = [];
-    _activeCapitalProject = null;
-    _capitalInstallments = [];
-    _capitalDisbursements = [];
-    _unitCapitalShares = [];
-    notifyListeners();
+    capitalProjectsController.clear();
   }
 
-  UnitMatchingCriteria? _matchingCriteria;
-  UnitMatchingCriteria? get matchingCriteria => _matchingCriteria;
+  UnitMatchingCriteria? get matchingCriteria => paymentsController.matchingCriteria;
 
   Future<bool> resetAllDemoData() async {
     if (!isTestMode) {
@@ -1360,7 +1476,6 @@ class DashboardController extends ChangeNotifier {
 
         final viban = data['virtual_iban'] as String?;
         final advance = readDecimal(data, 'advance_payment');
-        final totalDebt = readDecimal(data, 'total_debt');
         _announcementTitle = data['announcement_title'] as String? ?? _announcementTitle;
         _announcementContent = data['announcement_content'] as String? ?? _announcementContent;
 
@@ -1488,7 +1603,7 @@ class DashboardController extends ChangeNotifier {
     // SITE_MANAGE is the site manager's; an auditor or resident would only get 403.
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
     final requestGeneration = ++_siteManagerOverviewRequestGeneration;
-    _isLoadingHomeOwners = false;
+    residentsController.isLoadingHomeOwners = false;
     notifyListeners();
     try {
       final queryParams = <String, String>{};
@@ -1508,7 +1623,9 @@ class DashboardController extends ChangeNotifier {
       }
       if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
       if (_currentManagedSite?.id != overview.siteId) _homeOwners = []; // Clear old rows before switching sites.
-      if (_currentManagedSite?.id != overview.siteId) _homeOwnersError = null;
+      if (_currentManagedSite?.id != overview.siteId) {
+        residentsController.homeOwnersError = null;
+      }
       _currentManagedSite = overview.managedSite;
       if (overview.managedSites != null) _managedSitesList = overview.managedSites!;
       _availableDuesMonths
@@ -1826,62 +1943,29 @@ class DashboardController extends ChangeNotifier {
   }
 
   // Payment Tracking & Unified Treasury Streams (STORY-09-01 .. STORY-09-07)
-  PaymentStreamResponseDto? _paymentStream;
-  PaymentStreamResponseDto? get paymentStream => _paymentStream;
-  Object? _paymentStreamError;
-  Object? get paymentStreamError => _paymentStreamError;
-
-  DebtAgingReportDto? _debtAgingReport;
-  DebtAgingReportDto? get debtAgingReport => _debtAgingReport;
-  Object? _debtAgingError;
-  Object? get debtAgingError => _debtAgingError;
-  bool _isDebtAgingLoading = false;
-  bool get isDebtAgingLoading => _isDebtAgingLoading;
-
-  PaymentReceiptDto? _selectedReceipt;
-  PaymentReceiptDto? get selectedReceipt => _selectedReceipt;
-
-  bool _isPaymentStreamLoading = false;
-  bool get isPaymentStreamLoading => _isPaymentStreamLoading;
-
-  /// Sequence of the latest payment-stream request. Only the newest request may
-  /// write the stream state, so a slow older response can never overwrite the
-  /// data (or end the loading state) of a request the user started later.
-  /// Declared here because the payments methods live in an extension.
-  int _paymentStreamRequestSeq = 0;
+  PaymentStreamResponseDto? get paymentStream => paymentsController.paymentStream;
+  Object? get paymentStreamError => paymentsController.paymentStreamError;
+  DebtAgingReportDto? get debtAgingReport => paymentsController.debtAgingReport;
+  Object? get debtAgingError => paymentsController.debtAgingError;
+  bool get isDebtAgingLoading => paymentsController.isDebtAgingLoading;
+  PaymentReceiptDto? get selectedReceipt => paymentsController.selectedReceipt;
+  bool get isPaymentStreamLoading => paymentsController.isPaymentStreamLoading;
   int _siteManagerOverviewRequestGeneration = 0;
 
   // ---------------------------------------------------------------------------
   // EPIC-10: Capital Expenditure & Fixtures (Demirbaş Yönetimi) State & Methods
   // ---------------------------------------------------------------------------
-  List<CapitalProjectItem> _capitalProjects = [];
-  List<CapitalProjectItem> get capitalProjects => _capitalProjects;
-
-  CapitalProjectItem? _activeCapitalProject;
-  CapitalProjectItem? get activeCapitalProject => _activeCapitalProject;
-
-  List<CapitalProjectInstallmentItem> _capitalInstallments = [];
-  List<CapitalProjectInstallmentItem> get capitalInstallments => _capitalInstallments;
-
-  List<CapitalContractorDisbursementItem> _capitalDisbursements = [];
-  List<CapitalContractorDisbursementItem> get capitalDisbursements => _capitalDisbursements;
-
-  List<UnitCapitalShareItem> _unitCapitalShares = [];
-  List<UnitCapitalShareItem> get unitCapitalShares => _unitCapitalShares;
-
-  bool _isLoadingCapitalProjects = false;
-  bool get isLoadingCapitalProjects => _isLoadingCapitalProjects;
-
-  String? _capitalProjectError;
-  String? get capitalProjectError => _capitalProjectError;
+  List<CapitalProjectItem> get capitalProjects => capitalProjectsController.capitalProjects;
+  CapitalProjectItem? get activeCapitalProject => capitalProjectsController.activeCapitalProject;
+  List<CapitalProjectInstallmentItem> get capitalInstallments => capitalProjectsController.capitalInstallments;
+  List<CapitalContractorDisbursementItem> get capitalDisbursements => capitalProjectsController.capitalDisbursements;
+  List<UnitCapitalShareItem> get unitCapitalShares => capitalProjectsController.unitCapitalShares;
+  bool get isLoadingCapitalProjects => capitalProjectsController.isLoadingCapitalProjects;
+  String? get capitalProjectError => capitalProjectsController.capitalProjectError;
 
   @visibleForTesting
   void setCapitalProjectsForTesting(List<CapitalProjectItem> projects) {
-    _capitalProjects = List.from(projects);
-    if (_capitalProjects.isNotEmpty) {
-      _activeCapitalProject = _capitalProjects.first;
-    }
-    notifyListeners();
+    capitalProjectsController.setCapitalProjectsForTesting(projects);
   }
 
 }

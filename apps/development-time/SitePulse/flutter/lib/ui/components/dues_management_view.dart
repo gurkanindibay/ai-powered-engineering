@@ -1,18 +1,24 @@
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+
 import '../../testing/test_id.dart';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_strings.dart';
 import '../dashboard/dashboard_controller.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
-import 'capital_projects_view.dart';
-import 'payment_tracking_page.dart';
+
+import '../features/capital_projects/views/capital_projects_view.dart';
+import '../features/payments/views/payment_tracking_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+
 import 'dues/dues_accrual_dialog.dart';
 import 'dues/dues_flats_section.dart';
 import 'dues/dues_period_matrix.dart';
@@ -97,8 +103,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
     }
   }
 
-
-
   @override
   Widget build(BuildContext context) {
     final isDark = AppColors.isDark(context);
@@ -126,31 +130,52 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             testId(
               'btn_open_accrual_dialog',
               ElevatedButton.icon(
-                onPressed: widget.controller.flatsList.isEmpty ||
+                onPressed:
+                    widget.controller.flatsList.isEmpty ||
                         !widget.controller.canAccrueSelectedDuesPeriod
                     ? null
                     : () => showAccrueDuesDialog(context, widget.controller),
                 icon: const Icon(Icons.event_repeat, size: 14),
-                label: const Text('Toplu Aidat Tahakkuku', style: TextStyle(fontSize: 12)),
+                label: const Text(
+                  'Toplu Aidat Tahakkuku',
+                  style: TextStyle(fontSize: 12),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.successFill,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
             ),
             testId(
               'btn_open_bank_import',
               ElevatedButton.icon(
-                onPressed: () => showStatementImportOptions(context, widget.controller, _showUnmatched),
+                onPressed: () => showStatementImportOptions(
+                  context,
+                  widget.controller,
+                  _showUnmatched,
+                ),
                 icon: const Icon(Icons.upload_file, size: 14),
-                label: const Text('Excel / Ekstre Yükle', style: TextStyle(fontSize: 12)),
+                label: const Text(
+                  'Excel / Ekstre Yükle',
+                  style: TextStyle(fontSize: 12),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryFill,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
             ),
@@ -160,12 +185,20 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 key: const Key('action_payment_tracking'),
                 onPressed: () => _selectSegment(1),
                 icon: const Icon(Icons.account_balance_wallet, size: 14),
-                label: const Text('Tahsilat & Kasa Takibi', style: TextStyle(fontSize: 12)),
+                label: const Text(
+                  'Tahsilat & Kasa Takibi',
+                  style: TextStyle(fontSize: 12),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.indigo,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
             ),
@@ -176,13 +209,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 icon: const Icon(Icons.more_vert, size: 20),
                 onSelected: (val) {
                   if (val == 'manual_cash') {
-                    PaymentTrackingPage.openRecordManualPayment(
+                    PaymentTrackingActions.openRecordManualPayment(
                       context,
                       controller: widget.controller,
                       onSaved: () => setState(() {}),
                     );
                   } else if (val == 'virman') {
-                    PaymentTrackingPage.openInterLedgerTransfer(
+                    PaymentTrackingActions.openInterLedgerTransfer(
                       context,
                       controller: widget.controller,
                       onCompleted: () => setState(() {}),
@@ -194,11 +227,18 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     value: 'manual_cash',
                     child: Row(
                       children: [
-                        const Icon(Icons.payments_outlined, size: 16, color: AppColors.accentGreen),
+                        const Icon(
+                          Icons.payments_outlined,
+                          size: 16,
+                          color: AppColors.accentGreen,
+                        ),
                         const SizedBox(width: 8),
                         testId(
                           'menu_item_manual_cash',
-                          const Text('Nakit / Manuel Tahsilat', style: TextStyle(fontSize: 12)),
+                          const Text(
+                            'Nakit / Manuel Tahsilat',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                       ],
                     ),
@@ -209,9 +249,16 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                       'menu_item_virman',
                       const Row(
                         children: [
-                          Icon(Icons.swap_horiz, size: 16, color: Colors.indigo),
+                          Icon(
+                            Icons.swap_horiz,
+                            size: 16,
+                            color: Colors.indigo,
+                          ),
                           SizedBox(width: 8),
-                          Text('Virman (Aidat ⇄ Demirbaş)', style: TextStyle(fontSize: 12)),
+                          Text(
+                            'Virman (Aidat ⇄ Demirbaş)',
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ],
                       ),
                     ),
@@ -226,23 +273,33 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           DuesPeriodMatrix(controller: widget.controller),
           const SizedBox(height: 12),
         ],
-        if (widget.controller.userSession.siteName.isEmpty && widget.controller.currentManagedSite == null) ...[
+        if (widget.controller.userSession.siteName.isEmpty &&
+            widget.controller.currentManagedSite == null) ...[
           Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppColors.accentOrange.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.35)),
+              border: Border.all(
+                color: AppColors.accentOrange.withValues(alpha: 0.35),
+              ),
             ),
             child: Row(
               children: [
-                const Icon(SpIcons.info, color: AppColors.accentOrange, size: 20),
+                const Icon(
+                  SpIcons.info,
+                  color: AppColors.accentOrange,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Tanımlı veya seçili bir site bulunamadı. Lütfen yeni bir site tanımlayınız.',
-                    style: TextStyle(color: AppColors.textPrimary(context), fontSize: 12),
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -259,20 +316,40 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final columns = constraints.maxWidth >= AppBreakpoints.medium ? 5 : 2;
-              final tabWidth = (constraints.maxWidth - AppSpacing.xs * (columns - 1)) / columns;
+              final columns = constraints.maxWidth >= AppBreakpoints.medium
+                  ? 5
+                  : 2;
+              final tabWidth =
+                  (constraints.maxWidth - AppSpacing.xs * (columns - 1)) /
+                  columns;
               return Wrap(
                 spacing: AppSpacing.xs,
                 runSpacing: AppSpacing.xs,
                 children: [
-                  SizedBox(width: tabWidth, child: _buildSegmentTab(0, 'Daire Aidat Durumları')),
-                  SizedBox(width: tabWidth, child: _buildSegmentTab(1, 'Canlı Kasa')),
-                  SizedBox(width: tabWidth, child: _buildSegmentTab(2, 'Yaşlandırma')),
                   SizedBox(
                     width: tabWidth,
-                    child: _buildSegmentTab(3, 'Eşleşmeyenler', count: unmatchedItems.length),
+                    child: _buildSegmentTab(0, 'Daire Aidat Durumları'),
                   ),
-                  SizedBox(width: tabWidth, child: _buildSegmentTab(4, 'Demirbaş & Yatırım')),
+                  SizedBox(
+                    width: tabWidth,
+                    child: _buildSegmentTab(1, 'Canlı Kasa'),
+                  ),
+                  SizedBox(
+                    width: tabWidth,
+                    child: _buildSegmentTab(2, 'Yaşlandırma'),
+                  ),
+                  SizedBox(
+                    width: tabWidth,
+                    child: _buildSegmentTab(
+                      3,
+                      'Eşleşmeyenler',
+                      count: unmatchedItems.length,
+                    ),
+                  ),
+                  SizedBox(
+                    width: tabWidth,
+                    child: _buildSegmentTab(4, 'Demirbaş & Yatırım'),
+                  ),
                 ],
               );
             },
@@ -303,50 +380,72 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                     icon: const Icon(Icons.chevron_left, size: 20),
                     onPressed: _prevMonth,
                   ),
-                  Expanded(child: PopupMenuButton<String>(
-                    initialValue: selectedMonth.isNotEmpty ? selectedMonth : null,
-                    onSelected: (m) {
-                      if (m.isNotEmpty) {
-                        widget.controller.setSelectedDuesMonth(m);
-                      }
-                    },
-                    itemBuilder: (ctx) {
-                      if (widget.controller.availableDuesMonths.isEmpty) {
-                        return [
-                          const PopupMenuItem<String>(
-                            value: '',
-                            enabled: false,
-                            child: Text('Henüz aidat dönemi yok'),
-                          ),
-                        ];
-                      }
-                      return widget.controller.availableDuesMonths.map((m) {
-                        return PopupMenuItem<String>(
-                          value: m,
-                          child: Text(m, style: TextStyle(fontWeight: m == selectedMonth ? FontWeight.bold : FontWeight.normal)),
-                        );
-                      }).toList();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.calendar_month_outlined, size: 16, color: AppColors.accentCyan),
-                          const SizedBox(width: 6),
-                          Flexible(child: Text(
-                            selectedMonth.isNotEmpty ? selectedMonth : 'Henüz Aidat Dönemi Yok',
-                            style: TextStyle(
-                              color: AppColors.textPrimary(context),
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: PopupMenuButton<String>(
+                      initialValue: selectedMonth.isNotEmpty
+                          ? selectedMonth
+                          : null,
+                      onSelected: (m) {
+                        if (m.isNotEmpty) {
+                          widget.controller.setSelectedDuesMonth(m);
+                        }
+                      },
+                      itemBuilder: (ctx) {
+                        if (widget.controller.availableDuesMonths.isEmpty) {
+                          return [
+                            const PopupMenuItem<String>(
+                              value: '',
+                              enabled: false,
+                              child: Text('Henüz aidat dönemi yok'),
                             ),
-                          )),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.arrow_drop_down, size: 18),
-                        ],
+                          ];
+                        }
+                        return widget.controller.availableDuesMonths.map((m) {
+                          return PopupMenuItem<String>(
+                            value: m,
+                            child: Text(
+                              m,
+                              style: TextStyle(
+                                fontWeight: m == selectedMonth
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                            ),
+                          );
+                        }).toList();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.calendar_month_outlined,
+                              size: 16,
+                              color: AppColors.accentCyan,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                selectedMonth.isNotEmpty
+                                    ? selectedMonth
+                                    : 'Henüz Aidat Dönemi Yok',
+                                style: TextStyle(
+                                  color: AppColors.textPrimary(context),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.arrow_drop_down, size: 18),
+                          ],
+                        ),
                       ),
                     ),
-                  )),
+                  ),
                   IconButton(
                     tooltip: 'Sonraki ay',
                     icon: const Icon(Icons.chevron_right, size: 20),
@@ -355,7 +454,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 ],
               ),
             ),
-
           ],
         ),
 
@@ -389,10 +487,17 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 children: [
                   Text(
                     '$selectedMonth Tahsilat Performansı',
-                    style: TextStyle(color: AppColors.textSecondary(context), fontSize: 13, fontWeight: FontWeight.w500),
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.accentGreen.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
@@ -401,7 +506,11 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                       summary.totalExpected == Decimal.zero
                           ? '₺0 Borç — Güncel'
                           : '%${summary.collectionPercentage} Tahsil Edildi',
-                      style: TextStyle(color: AppColors.successText(context), fontSize: 12, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: AppColors.successText(context),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -414,12 +523,19 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 children: [
                   Text(
                     formatTry(summary.totalCollected),
-                    style: TextStyle(color: AppColors.textPrimary(context), fontSize: 26, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     '/ ${formatTry(summary.totalExpected)} Toplam',
-                    style: TextStyle(color: AppColors.textSecondary(context), fontSize: 14),
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 14,
+                    ),
                   ),
                 ],
               ),
@@ -427,9 +543,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: LinearProgressIndicator(
-                  value: summary.totalExpected == Decimal.zero ? 0.0 : summary.collectionPercentage / 100.0,
+                  value: summary.totalExpected == Decimal.zero
+                      ? 0.0
+                      : summary.collectionPercentage / 100.0,
                   backgroundColor: AppColors.card(context),
-                  valueColor: const AlwaysStoppedAnimation<Color>(AppColors.accentGreen),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.accentGreen,
+                  ),
                   minHeight: 6,
                 ),
               ),
@@ -439,10 +559,25 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 spacing: AppSpacing.xl,
                 runSpacing: AppSpacing.md,
                 children: [
-                  SpMetricValue(label: AppStrings.totalUnits, value: '${summary.totalUnitsCount}'),
-                  SpMetricValue(label: 'Ödeyen Kişi', value: '${summary.paidUnitsCount} Daire', tone: SpTone.success),
-                  SpMetricValue(label: 'Ödemeyen / Geciken', value: '${summary.overdueUnitsCount} Daire', tone: SpTone.danger),
-                  SpMetricValue(label: AppStrings.remainingDebt, value: formatTry(summary.totalOverdueAmount), tone: SpTone.warning),
+                  SpMetricValue(
+                    label: AppStrings.totalUnits,
+                    value: '${summary.totalUnitsCount}',
+                  ),
+                  SpMetricValue(
+                    label: 'Ödeyen Kişi',
+                    value: '${summary.paidUnitsCount} Daire',
+                    tone: SpTone.success,
+                  ),
+                  SpMetricValue(
+                    label: 'Ödemeyen / Geciken',
+                    value: '${summary.overdueUnitsCount} Daire',
+                    tone: SpTone.danger,
+                  ),
+                  SpMetricValue(
+                    label: AppStrings.remainingDebt,
+                    value: formatTry(summary.totalOverdueAmount),
+                    tone: SpTone.warning,
+                  ),
                 ],
               ),
             ],
@@ -453,36 +588,51 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
         // 4. Alert Banner if not in Segment 3 and Unmatched Items Exist
         if (_activeSegment != 3 && unmatchedItems.isNotEmpty) ...[
-          buttonSemantics(child: InkWell(
-            onTap: () => setState(() => _activeSegment = 3),
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.accentOrange.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.accentOrange.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.warning_amber_rounded, color: AppColors.accentOrange, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Banka hesabında henüz daireyle eşleşmemiş ${unmatchedItems.length} adet transfer bulunuyor. Daireleri belirlemek için tıklayın.',
-                      style: TextStyle(
-                        // warningText drops to 4.3:1 on this tinted banner.
-                        color: AppColors.textPrimary(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+          buttonSemantics(
+            child: InkWell(
+              onTap: () => setState(() => _activeSegment = 3),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.accentOrange.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.accentOrange.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      color: AppColors.accentOrange,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Banka hesabında henüz daireyle eşleşmemiş ${unmatchedItems.length} adet transfer bulunuyor. Daireleri belirlemek için tıklayın.',
+                        style: TextStyle(
+                          // warningText drops to 4.3:1 on this tinted banner.
+                          color: AppColors.textPrimary(context),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  const Icon(Icons.arrow_forward_ios, size: 12, color: AppColors.accentOrange),
-                ],
+                    const Icon(
+                      Icons.arrow_forward_ios,
+                      size: 12,
+                      color: AppColors.accentOrange,
+                    ),
+                  ],
+                ),
               ),
             ),
-          )),
+          ),
           const SizedBox(height: 14),
         ],
 
@@ -501,7 +651,10 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         else if (_activeSegment == 2)
           DebtAgingWidget(controller: widget.controller, isEmbedded: true)
         else if (_activeSegment == 3)
-          DuesUnmatchedSection(controller: widget.controller, unmatchedItems: unmatchedItems)
+          DuesUnmatchedSection(
+            controller: widget.controller,
+            unmatchedItems: unmatchedItems,
+          )
         else
           CapitalProjectsView(controller: widget.controller),
       ],
@@ -510,53 +663,67 @@ class _DuesManagementViewState extends State<DuesManagementView> {
 
   Widget _buildSegmentTab(int index, String label, {int count = 0}) {
     final isSelected = _activeSegment == index;
-    return testId('segment_tab_$index', selectableSemantics(selected: isSelected, child: InkWell(
-      key: Key('segment_tab_$index'),
-      onTap: () => _selectSegment(index),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryFill : Colors.transparent,
+    return testId(
+      'segment_tab_$index',
+      selectableSemantics(
+        selected: isSelected,
+        child: InkWell(
+          key: Key('segment_tab_$index'),
+          onTap: () => _selectSegment(index),
           borderRadius: BorderRadius.circular(10),
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                style: TextStyle(
-                  color: isSelected ? Colors.white : AppColors.textSecondary(context),
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                ),
-              ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            decoration: BoxDecoration(
+              color: isSelected ? AppColors.primaryFill : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
             ),
-            if (count > 0) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: isSelected ? Colors.white : AppColors.warningFill,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$count',
-                  style: TextStyle(
-                    color: isSelected ? AppColors.primaryFill : Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: isSelected
+                          ? Colors.white
+                          : AppColors.textSecondary(context),
+                      fontSize: 12,
+                      fontWeight: isSelected
+                          ? FontWeight.bold
+                          : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ],
+                if (count > 0) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected ? Colors.white : AppColors.warningFill,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: TextStyle(
+                        color: isSelected
+                            ? AppColors.primaryFill
+                            : Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
-    )));
+    );
   }
-
 }

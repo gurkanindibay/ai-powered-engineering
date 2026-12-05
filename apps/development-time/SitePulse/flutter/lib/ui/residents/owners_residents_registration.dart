@@ -57,7 +57,7 @@ extension _Registration on _OwnersResidentsModulePageState {
         'OWNER_OCCUPIED'; // 'OWNER_OCCUPIED', 'TENANT_OCCUPIED', 'VACANT'
     String? formError;
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {

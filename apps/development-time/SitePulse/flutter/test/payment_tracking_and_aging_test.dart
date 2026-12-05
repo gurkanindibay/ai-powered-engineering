@@ -1,5 +1,6 @@
 @Tags(['finance'])
 library;
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -14,8 +15,9 @@ import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/bank_statement_reconciliation_page.dart';
 import 'package:sitepulse/ui/components/dues_management_view.dart';
 import 'package:sitepulse/ui/components/manager_cockpit_view.dart';
-import 'package:sitepulse/ui/components/payment_tracking_page.dart';
+import 'package:sitepulse/ui/features/payments/views/payment_tracking_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+
 import 'test_fixtures.dart';
 
 void main() {
@@ -42,35 +44,53 @@ void main() {
       expect(first.amount.toDouble(), greaterThan(0));
     });
 
-    test('payment stream query includes selected filters and search term', () async {
-      final originalTransport = ApiClient.transport;
-      addTearDown(() => ApiClient.transport = originalTransport);
-      final requests = <http.Request>[];
-      ApiClient.transport = MockClient((request) async {
-        requests.add(request);
-        if (request.url.path == '/api/v1/payments/stream') {
-          return http.Response(jsonEncode({
-            'entries': [], 'total_volume': '0.00', 'settled_volume': '0.00',
-            'unmatched_volume': '0.00', 'total_count': 0,
-          }), 200, headers: {'content-type': 'application/json'});
-        }
-        return http.Response('[]', 200);
-      });
+    test(
+      'payment stream query includes selected filters and search term',
+      () async {
+        final originalTransport = ApiClient.transport;
+        addTearDown(() => ApiClient.transport = originalTransport);
+        final requests = <http.Request>[];
+        ApiClient.transport = MockClient((request) async {
+          requests.add(request);
+          if (request.url.path == '/api/v1/payments/stream') {
+            return http.Response(
+              jsonEncode({
+                'entries': <Object?>[],
+                'total_volume': '0.00',
+                'settled_volume': '0.00',
+                'unmatched_volume': '0.00',
+                'total_count': 0,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('[]', 200);
+        });
 
-      final networkController = DashboardController(isTestMode: false);
-      addTearDown(networkController.dispose);
-      await networkController.fetchPaymentStream(
-        siteId: 'site-1', channel: 'MANUAL_CASH', payerRole: 'TENANT',
-        settlementStatus: 'UNMATCHED', search: 'TAH-2026-000099',
-      );
+        final networkController = DashboardController(isTestMode: false);
+        addTearDown(networkController.dispose);
+        await networkController.fetchPaymentStream(
+          siteId: 'site-1',
+          channel: 'MANUAL_CASH',
+          payerRole: 'TENANT',
+          settlementStatus: 'UNMATCHED',
+          search: 'TAH-2026-000099',
+        );
 
-      final streamRequests = requests.where((request) => request.url.path == '/api/v1/payments/stream').toList();
-      expect(streamRequests, hasLength(1));
-      expect(streamRequests.single.url.queryParameters, {
-        'site_id': 'site-1', 'channel': 'MANUAL_CASH', 'payer_role': 'TENANT',
-        'settlement_status': 'UNMATCHED', 'search': 'TAH-2026-000099',
-      });
-    });
+        final streamRequests = requests
+            .where((request) => request.url.path == '/api/v1/payments/stream')
+            .toList();
+        expect(streamRequests, hasLength(1));
+        expect(streamRequests.single.url.queryParameters, {
+          'site_id': 'site-1',
+          'channel': 'MANUAL_CASH',
+          'payer_role': 'TENANT',
+          'settlement_status': 'UNMATCHED',
+          'search': 'TAH-2026-000099',
+        });
+      },
+    );
 
     // covers: SC-09-01-02
     test('when fetching debt aging report then returns brackets with 0-30, 31-60, and 60+ days', () async {
@@ -85,7 +105,8 @@ void main() {
       expect(firstBracket.unitLabel.isNotEmpty, isTrue);
       expect(firstBracket.residentName.isNotEmpty, isTrue);
       expect(firstBracket.totalOutstanding.toDouble(), greaterThan(0));
-      final sumOfBuckets = firstBracket.currentDue +
+      final sumOfBuckets =
+          firstBracket.currentDue +
           firstBracket.overdue1to30Days +
           firstBracket.overdue31to60Days +
           firstBracket.overdue60PlusDays +
@@ -138,217 +159,339 @@ void main() {
       expect(res['new_owner_name'], 'Ahmet YeniMalik');
     });
 
-    testWidgets('PaymentTrackingPage renders stream items, aging tabs, and search bar', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'PaymentTrackingPage renders stream items, aging tabs, and search bar',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      await controller.fetchPaymentStream();
-      await controller.fetchDebtAgingReport();
+        await controller.fetchPaymentStream();
+        await controller.fetchDebtAgingReport();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PaymentTrackingPage(controller: controller),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: PaymentTrackingPage(controller: controller)),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Check header title and KPI summary
-      expect(find.text('Tahsilat & Ödeme Takibi'), findsOneWidget);
-      expect(find.textContaining('Çok Kanallı Kasa & Yaşlandırma'), findsOneWidget);
-      expect(find.text('TOPLAM TAHSİLAT HACMİ'), findsOneWidget);
-      expect(find.textContaining('İşlem'), findsWidgets);
+        // Check header title and KPI summary
+        expect(find.text('Tahsilat & Ödeme Takibi'), findsOneWidget);
+        expect(
+          find.textContaining('Çok Kanallı Kasa & Yaşlandırma'),
+          findsOneWidget,
+        );
+        expect(find.text('TOPLAM TAHSİLAT HACMİ'), findsOneWidget);
+        expect(find.textContaining('İşlem'), findsWidgets);
 
-      // Check Tabs
-      expect(find.text('Tahsilat Akışı (Stream)'), findsOneWidget);
-      expect(find.text('Borç Yaşlandırma (Aging)'), findsOneWidget);
+        // Check Tabs
+        expect(find.text('Tahsilat Akışı (Stream)'), findsOneWidget);
+        expect(find.text('Borç Yaşlandırma (Aging)'), findsOneWidget);
 
-      // Check Unified Bank Reconciliation action buttons
-      expect(find.byKey(const Key('action_open_bank_reconciliation')), findsOneWidget);
-      expect(find.byKey(const Key('btn_stream_upload_bank_statement')), findsOneWidget);
+        // Check Unified Bank Reconciliation action buttons
+        expect(
+          find.byKey(const Key('action_open_bank_reconciliation')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('btn_stream_upload_bank_statement')),
+          findsOneWidget,
+        );
 
-      // Switch to Borç Yaşlandırma Tab
-      await tester.ensureVisible(find.text('Borç Yaşlandırma (Aging)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Borç Yaşlandırma (Aging)'));
-      await tester.pumpAndSettle();
+        // Switch to Borç Yaşlandırma Tab
+        await tester.ensureVisible(find.text('Borç Yaşlandırma (Aging)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Borç Yaşlandırma (Aging)'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Daire Bazlı Borç Yaşlandırma'), findsOneWidget);
-      expect(find.text('KMK %5 Gecikme Zammı'), findsOneWidget);
-      expect(find.text('Vadesi Gelmemiş'), findsOneWidget);
-    });
+        expect(find.text('Daire Bazlı Borç Yaşlandırma'), findsOneWidget);
+        expect(find.text('KMK %5 Gecikme Zammı'), findsOneWidget);
+        expect(find.text('Vadesi Gelmemiş'), findsOneWidget);
+      },
+    );
 
-    testWidgets('PaymentTrackingPage renders unmatched bank transactions banner and opens reconciliation', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'PaymentTrackingPage renders unmatched bank transactions banner and opens reconciliation',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      controller.setReconciliationQueueForTesting([
-        ReconciliationQueueItem(
-          matchId: 'recon-unmatched-1',
-          transaction: BankStatementParsedItem(
-            transactionId: 'TXN-UNMATCHED-1',
-            date: DateTime.now(),
-            senderName: 'Bilinmeyen Gönderen',
-            amount: Decimal.parse('850.00'),
-            currency: 'TRY',
-            description: 'Açıklamasız Havale',
-          ),
-          status: 'ESLESTIRILEMEDI',
-          confidenceScore: 20,
-          amountMatchesBalance: false,
-        ),
-      ]);
-
-      await controller.fetchPaymentStream();
-      await controller.fetchDebtAgingReport();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PaymentTrackingPage(controller: controller),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Check warning banner is rendered
-      expect(find.byKey(const Key('banner_unmatched_bank_transactions')), findsOneWidget);
-      expect(find.textContaining('Banka Ekstresinde Eşleşme Bekleyen 1 İşlem Var'), findsOneWidget);
-      expect(find.byKey(const Key('btn_resolve_unmatched_bank')), findsOneWidget);
-
-      // Tap to open Bank Statement Reconciliation Page
-      await tester.tap(find.byKey(const Key('btn_resolve_unmatched_bank')));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(BankStatementReconciliationPage), findsOneWidget);
-    });
-
-    testWidgets('manual cash collection validates the amount and issues a receipt', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-      await controller.fetchPaymentStream();
-      await controller.fetchDebtAgingReport();
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: PaymentTrackingPage(controller: controller))));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byTooltip('Manuel Tahsilat Girişi'));
-      await tester.pumpAndSettle();
-      expect(find.text('Manuel Tahsilat Girişi'), findsOneWidget);
-      await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
-      await tester.pumpAndSettle();
-      expect(find.text('Tutar zorunludur'), findsOneWidget);
-
-      await tester.enterText(find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.hintText == '1400,00'), '1600,75');
-      await tester.enterText(find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.hintText == 'Örn: Kerem Yılmaz'), 'Kerem Yılmaz');
-      await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
-      await tester.pumpAndSettle();
-      expect(find.text('Dijital Tahsilat Makbuzu'), findsOneWidget);
-      expect(find.text('TAH-2026-000099'), findsOneWidget);
-    });
-
-    testWidgets('payment stream filters and search can be changed and cleared', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-      await controller.fetchPaymentStream();
-      await controller.fetchDebtAgingReport();
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: PaymentTrackingPage(controller: controller))));
-      await tester.pumpAndSettle();
-
-      final channelFilter = find.text('Kanal: Tüm Kanallar');
-      await tester.ensureVisible(channelFilter);
-      await tester.tap(channelFilter);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('filter_channel_option_MANUAL_CASH')));
-      await tester.pumpAndSettle();
-      expect(find.text('Kanal: Elden Nakit'), findsOneWidget);
-
-      final roleFilter = find.text('Rol: Tüm Roller');
-      await tester.ensureVisible(roleFilter);
-      await tester.tap(roleFilter);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('filter_role_option_TENANT')));
-      await tester.pumpAndSettle();
-      expect(find.text('Rol: Kiracı'), findsOneWidget);
-
-      final settlementFilter = find.text('Durum: Tüm Durumlar');
-      await tester.ensureVisible(settlementFilter);
-      await tester.tap(settlementFilter);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('filter_settlement_option_UNMATCHED')));
-      await tester.pumpAndSettle();
-      expect(find.text('Durum: Havuzda Bekleyen'), findsOneWidget);
-
-      final search = find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.hintText == 'Sakin adı, daire no, makbuz no veya açıklama ara...');
-      await tester.enterText(search, 'TAH-2026-000002');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Aramayı temizle'), findsOneWidget);
-      await tester.tap(find.text('Temizle'));
-      await tester.pumpAndSettle();
-      expect(find.text('Kanal: Tüm Kanallar'), findsOneWidget);
-      expect(find.text('Rol: Tüm Roller'), findsOneWidget);
-      expect(find.text('Durum: Tüm Durumlar'), findsOneWidget);
-      await tester.tap(find.byTooltip('Aramayı temizle'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Aramayı temizle'), findsNothing);
-    });
-
-    testWidgets('DuesManagementView contains Tahsilat & Kasa Takibi action button', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: DuesManagementView(controller: controller),
+        controller.setReconciliationQueueForTesting([
+          ReconciliationQueueItem(
+            matchId: 'recon-unmatched-1',
+            transaction: BankStatementParsedItem(
+              transactionId: 'TXN-UNMATCHED-1',
+              date: DateTime.now(),
+              senderName: 'Bilinmeyen Gönderen',
+              amount: Decimal.parse('850.00'),
+              currency: 'TRY',
+              description: 'Açıklamasız Havale',
             ),
+            status: 'ESLESTIRILEMEDI',
+            confidenceScore: 20,
+            amountMatchesBalance: false,
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        ]);
 
-      expect(find.byKey(const Key('action_payment_tracking')), findsOneWidget);
-    });
+        await controller.fetchPaymentStream();
+        await controller.fetchDebtAgingReport();
 
-    testWidgets('ManagerCockpitView provides navigation to unified dues and cash management', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: PaymentTrackingPage(controller: controller)),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      bool navigatedToDues = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: ManagerCockpitView(
-                controller: controller,
-                onAddResidentTap: () {},
-                onNavigateToDuesTab: () => navigatedToDues = true,
+        // Check warning banner is rendered
+        expect(
+          find.byKey(const Key('banner_unmatched_bank_transactions')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Banka Ekstresinde Eşleşme Bekleyen 1 İşlem Var'),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('btn_resolve_unmatched_bank')),
+          findsOneWidget,
+        );
+
+        // Tap to open Bank Statement Reconciliation Page
+        await tester.tap(find.byKey(const Key('btn_resolve_unmatched_bank')));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(BankStatementReconciliationPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'manual cash collection validates the amount and issues a receipt',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+        await controller.fetchPaymentStream();
+        await controller.fetchDebtAgingReport();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: PaymentTrackingPage(controller: controller)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Manuel Tahsilat Girişi'));
+        await tester.pumpAndSettle();
+        expect(find.text('Manuel Tahsilat Girişi'), findsOneWidget);
+        await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
+        await tester.pumpAndSettle();
+        expect(find.text('Tutar zorunludur'), findsOneWidget);
+
+        await tester.enterText(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is TextField && widget.decoration?.hintText == '1400,00',
+          ),
+          '1600,75',
+        );
+        await tester.enterText(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is TextField &&
+                widget.decoration?.hintText == 'Örn: Kerem Yılmaz',
+          ),
+          'Kerem Yılmaz',
+        );
+        await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
+        await tester.pumpAndSettle();
+        expect(find.text('Dijital Tahsilat Makbuzu'), findsOneWidget);
+        expect(find.text('TAH-2026-000099'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'payment stream filters and search can be changed and cleared',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+        await controller.fetchPaymentStream();
+        await controller.fetchDebtAgingReport();
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: PaymentTrackingPage(controller: controller)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final channelFilter = find.text('Kanal: Tüm Kanallar');
+        await tester.ensureVisible(channelFilter);
+        await tester.tap(channelFilter);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('filter_channel_option_MANUAL_CASH')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Kanal: Elden Nakit'), findsOneWidget);
+
+        final roleFilter = find.text('Rol: Tüm Roller');
+        await tester.ensureVisible(roleFilter);
+        await tester.tap(roleFilter);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('filter_role_option_TENANT')));
+        await tester.pumpAndSettle();
+        expect(find.text('Rol: Kiracı'), findsOneWidget);
+
+        final settlementFilter = find.text('Durum: Tüm Durumlar');
+        await tester.ensureVisible(settlementFilter);
+        await tester.tap(settlementFilter);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('filter_settlement_option_UNMATCHED')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Durum: Havuzda Bekleyen'), findsOneWidget);
+
+        final search = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.hintText ==
+                  'Sakin adı, daire no, makbuz no veya açıklama ara...',
+        );
+        await tester.enterText(search, 'TAH-2026-000002');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Aramayı temizle'), findsOneWidget);
+        await tester.tap(find.text('Temizle'));
+        await tester.pumpAndSettle();
+        expect(find.text('Kanal: Tüm Kanallar'), findsOneWidget);
+        expect(find.text('Rol: Tüm Roller'), findsOneWidget);
+        expect(find.text('Durum: Tüm Durumlar'), findsOneWidget);
+        await tester.tap(find.byTooltip('Aramayı temizle'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Aramayı temizle'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'DuesManagementView contains Tahsilat & Kasa Takibi action button',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: DuesManagementView(controller: controller),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final duesNavBtn = find.byKey(const Key('btn_open_unified_dues_center'));
-      expect(duesNavBtn, findsOneWidget);
-      await tester.ensureVisible(duesNavBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(duesNavBtn);
-      await tester.pumpAndSettle();
-      expect(navigatedToDues, isTrue);
-    });
+        expect(
+          find.byKey(const Key('action_payment_tracking')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'ManagerCockpitView provides navigation to unified dues and cash management',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        bool navigatedToDues = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ManagerCockpitView(
+                  controller: controller,
+                  onAddResidentTap: () {},
+                  onNavigateToDuesTab: () => navigatedToDues = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final duesNavBtn = find.byKey(
+          const Key('btn_open_unified_dues_center'),
+        );
+        expect(duesNavBtn, findsOneWidget);
+        await tester.ensureVisible(duesNavBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(duesNavBtn);
+        await tester.pumpAndSettle();
+        expect(navigatedToDues, isTrue);
+      },
+    );
 
     // covers: SC-09-01-03
-    testWidgets('opening payment tracking from the dues view sends one stream request', (tester) async {
+    testWidgets(
+      'opening payment tracking from the dues view sends one stream request',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        final streamRequests = _countPaymentStreamRequests(controller);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: DuesManagementView(controller: controller),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          streamRequests,
+          isEmpty,
+          reason: 'the dues view must not load the stream before it is opened',
+        );
+
+        await tester.tap(find.byKey(const Key('action_payment_tracking')));
+        await tester.pumpAndSettle();
+        expect(
+          streamRequests,
+          hasLength(1),
+          reason:
+              'the action button and the segment it mounts must not both fetch',
+        );
+
+        // Re-selecting the active segment is the refresh gesture: one request,
+        // not a second copy from a remount.
+        await tester.tap(find.byKey(const Key('action_payment_tracking')));
+        await tester.pumpAndSettle();
+        expect(streamRequests, hasLength(2));
+
+        // Leaving and re-entering the segment is one user action per entry, and
+        // each entry fetches once.
+        await tester.tap(find.byKey(const Key('segment_tab_2')));
+        await tester.pumpAndSettle();
+        expect(streamRequests, hasLength(2));
+
+        await tester.tap(find.byKey(const Key('segment_tab_1')));
+        await tester.pumpAndSettle();
+        expect(streamRequests, hasLength(3));
+      },
+    );
+
+    // covers: SC-09-01-03
+    testWidgets('opening the payment tracking page sends one stream request', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1280, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
@@ -357,386 +500,395 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: DuesManagementView(controller: controller),
-            ),
-          ),
+          home: Scaffold(body: PaymentTrackingPage(controller: controller)),
         ),
       );
       await tester.pumpAndSettle();
-      expect(streamRequests, isEmpty,
-          reason: 'the dues view must not load the stream before it is opened');
 
-      await tester.tap(find.byKey(const Key('action_payment_tracking')));
-      await tester.pumpAndSettle();
-      expect(streamRequests, hasLength(1),
-          reason: 'the action button and the segment it mounts must not both fetch');
-
-      // Re-selecting the active segment is the refresh gesture: one request,
-      // not a second copy from a remount.
-      await tester.tap(find.byKey(const Key('action_payment_tracking')));
-      await tester.pumpAndSettle();
-      expect(streamRequests, hasLength(2));
-
-      // Leaving and re-entering the segment is one user action per entry, and
-      // each entry fetches once.
-      await tester.tap(find.byKey(const Key('segment_tab_2')));
-      await tester.pumpAndSettle();
-      expect(streamRequests, hasLength(2));
-
-      await tester.tap(find.byKey(const Key('segment_tab_1')));
-      await tester.pumpAndSettle();
-      expect(streamRequests, hasLength(3));
-    });
-
-    // covers: SC-09-01-03
-    testWidgets('opening the payment tracking page sends one stream request', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
-
-      final streamRequests = _countPaymentStreamRequests(controller);
-
-      await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: PaymentTrackingPage(controller: controller))),
+      expect(
+        streamRequests,
+        hasLength(1),
+        reason: 'the page and the stream widget it mounts must not both fetch',
       );
-      await tester.pumpAndSettle();
-
-      expect(streamRequests, hasLength(1),
-          reason: 'the page and the stream widget it mounts must not both fetch');
     });
 
-    test('a superseded payment stream response does not overwrite the newer one', () async {
-      final originalTransport = ApiClient.transport;
-      addTearDown(() => ApiClient.transport = originalTransport);
-      final slowResponse = Completer<void>();
-      ApiClient.transport = MockClient((request) async {
-        if (request.url.queryParameters['search'] == 'slow') {
-          await slowResponse.future;
-          return _paymentStreamResponse(totalCount: 1);
-        }
-        return _paymentStreamResponse(totalCount: 2);
-      });
-      final networkController = DashboardController(isTestMode: false);
-      addTearDown(networkController.dispose);
+    test(
+      'a superseded payment stream response does not overwrite the newer one',
+      () async {
+        final originalTransport = ApiClient.transport;
+        addTearDown(() => ApiClient.transport = originalTransport);
+        final slowResponse = Completer<void>();
+        ApiClient.transport = MockClient((request) async {
+          if (request.url.queryParameters['search'] == 'slow') {
+            await slowResponse.future;
+            return _paymentStreamResponse(totalCount: 1);
+          }
+          return _paymentStreamResponse(totalCount: 2);
+        });
+        final networkController = DashboardController(isTestMode: false);
+        addTearDown(networkController.dispose);
 
-      final slow = networkController.fetchPaymentStream(search: 'slow');
-      final fast = networkController.fetchPaymentStream(search: 'fast');
-      await fast;
-      slowResponse.complete();
-      await slow;
+        final slow = networkController.fetchPaymentStream(search: 'slow');
+        final fast = networkController.fetchPaymentStream(search: 'fast');
+        await fast;
+        slowResponse.complete();
+        await slow;
 
-      expect(networkController.paymentStream, isNotNull);
-      expect(networkController.paymentStream!.totalCount, 2,
-          reason: 'the response of the superseded request must be ignored');
-      expect(networkController.paymentStreamError, isNull);
-      expect(networkController.isPaymentStreamLoading, isFalse);
-    });
+        expect(networkController.paymentStream, isNotNull);
+        expect(
+          networkController.paymentStream!.totalCount,
+          2,
+          reason: 'the response of the superseded request must be ignored',
+        );
+        expect(networkController.paymentStreamError, isNull);
+        expect(networkController.isPaymentStreamLoading, isFalse);
+      },
+    );
 
     // covers: SC-13-04-17
-    test('recordManualPayment refreshes site overview so unit shows as paid', () async {
-      final originalTransport = ApiClient.transport;
-      addTearDown(() {
+    test(
+      'recordManualPayment refreshes site overview so unit shows as paid',
+      () async {
+        final originalTransport = ApiClient.transport;
+        addTearDown(() {
+          ApiClient.clearSession();
+          ApiClient.transport = originalTransport;
+        });
         ApiClient.clearSession();
-        ApiClient.transport = originalTransport;
-      });
-      ApiClient.clearSession();
-      var unitPaid = false;
+        var unitPaid = false;
 
-      ApiClient.transport = MockClient((request) async {
-        if (request.url.path == '/api/v1/auth/login') {
-          return http.Response(
-            jsonEncode({
-              'access_token': 'access',
-              'refresh_token': 'refresh',
-              'token_type': 'Bearer',
-              'expires_in': 900,
-              'user': {
-                'id': '7',
-                'full_name': 'Site Manager',
-                'email': 'manager@sitepulse.test',
-                'phone': '',
-                'role': 'SITE_MANAGER',
-                'site_id': '1',
-                'unit_id': '',
-                'auth_provider': 'LOCAL',
-                'must_change_password': false,
-                'permissions': const <String>[],
-              },
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/api/v1/site-admin/overview') {
-          return http.Response(
-            jsonEncode({
-              'site_id': '1',
-              'site_name': 'Test Site',
-              'available_periods': ['Aralık 2026'],
-              'selected_period': 'Aralık 2026',
-              'flats': [
-                {
-                  'id': '2',
-                  'block': 'A',
-                  'unit_no': 2,
-                  'resident_name': 'Ali Avaz',
-                  'amount_due': '1800.00',
-                  'advance_balance': '0.00',
-                  'days_overdue': 0,
-                  'is_paid': unitPaid,
-                  'paid_date_str': unitPaid ? 'Ödendi' : null,
+        ApiClient.transport = MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/login') {
+            return http.Response(
+              jsonEncode({
+                'access_token': 'access',
+                'refresh_token': 'refresh',
+                'token_type': 'Bearer',
+                'expires_in': 900,
+                'user': {
+                  'id': '7',
+                  'full_name': 'Site Manager',
+                  'email': 'manager@sitepulse.test',
+                  'phone': '',
+                  'role': 'SITE_MANAGER',
+                  'site_id': '1',
+                  'unit_id': '',
+                  'auth_provider': 'LOCAL',
+                  'must_change_password': false,
+                  'permissions': const <String>[],
                 },
-              ],
-              'summary': {
-                'total_expected': '1800.00',
-                'total_collected': unitPaid ? '1800.00' : '0.00',
-                'total_overdue_with_interest': unitPaid ? '0.00' : '1800.00',
-                'total_advance_balance': '0.00',
-                'paid_units_count': unitPaid ? 1 : 0,
-                'overdue_units_count': unitPaid ? 0 : 1,
-                'total_units_count': 1,
-              },
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/api/v1/payments/record-manual') {
-          unitPaid = true;
-          return http.Response(
-            jsonEncode({
-              'id': 2,
-              'site_id': '1',
-              'unit_id': '2',
-              'receipt_number': 'TAH-2026-000002',
-              'sequence_number': 2,
-              'payer_name': 'Ali Avaz',
-              'payer_role': 'OWNER',
-              'total_amount': '1800.00',
-              'payment_channel': 'MANUAL_CASH',
-              'allocated_principal': '1800.00',
-              'allocated_penalty': '0.00',
-              'allocated_advance': '0.00',
-              'is_rent_offset_eligible': false,
-              'verification_hash': 'abc',
-              'issued_at': DateTime.now().toIso8601String(),
-            }),
-            201,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/api/v1/payments/stream') {
-          return _paymentStreamResponse(totalCount: 1);
-        }
-        if (request.url.path == '/api/v1/payments/debt-aging') {
-          return http.Response(
-            jsonEncode({
-              'as_of_date': '2026-12-02',
-              'total_units': 1,
-              'grand_total': '0.00',
-              'total_penalty': '0.00',
-              'brackets': <Object>[],
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
-      });
-
-      final networkController = DashboardController(isTestMode: false);
-      addTearDown(networkController.dispose);
-      await pumpEventQueue();
-      expect(await networkController.loginWithPassword('manager@sitepulse.test', 'Pass1!'), isTrue);
-      await networkController.fetchSiteManagerOverview(siteId: '1');
-
-      expect(networkController.currentMonthFlats.single.isPaid, isFalse);
-
-      final receipt = await networkController.recordManualPayment(
-        unitId: '2',
-        amount: Decimal.parse('1800.00'),
-        payerName: 'Ali Avaz',
-        payerRole: 'OWNER',
-        paymentChannel: 'MANUAL_CASH',
-      );
-
-      expect(receipt, isNotNull);
-      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
-      expect(networkController.currentMonthSummary.paidUnitsCount, 1);
-    });
-
-    // covers: SC-09-01-05
-    test('payment refresh preserves a period switch that is still loading', () async {
-      final originalTransport = ApiClient.transport;
-      addTearDown(() {
-        ApiClient.clearSession();
-        ApiClient.transport = originalTransport;
-      });
-      ApiClient.clearSession();
-      final paymentStarted = Completer<void>();
-      final releasePayment = Completer<void>();
-      final periodOverviewStarted = Completer<void>();
-      final releasePeriodOverview = Completer<void>();
-      var delayNextNovemberOverview = false;
-      var novemberOverviewCount = 0;
-
-      ApiClient.transport = MockClient((request) async {
-        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
-        if (request.url.path == '/api/v1/site-admin/overview') {
-          final requestedPeriod = request.url.queryParameters['period'];
-          if (requestedPeriod == 'November 2026') {
-            novemberOverviewCount++;
-            if (delayNextNovemberOverview) {
-              delayNextNovemberOverview = false;
-              periodOverviewStarted.complete();
-              await releasePeriodOverview.future;
-              return _siteManagerOverviewResponse(selectedPeriod: 'November 2026');
-            }
-            return _siteManagerOverviewResponse(
-              isPaid: true,
-              selectedPeriod: 'November 2026',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
             );
           }
-          return _siteManagerOverviewResponse(selectedPeriod: 'October 2026');
-        }
-        if (request.url.path == '/api/v1/payments/record-manual') {
-          paymentStarted.complete();
-          await releasePayment.future;
+          if (request.url.path == '/api/v1/site-admin/overview') {
+            return http.Response(
+              jsonEncode({
+                'site_id': '1',
+                'site_name': 'Test Site',
+                'available_periods': ['Aralık 2026'],
+                'selected_period': 'Aralık 2026',
+                'flats': [
+                  {
+                    'id': '2',
+                    'block': 'A',
+                    'unit_no': 2,
+                    'resident_name': 'Ali Avaz',
+                    'amount_due': '1800.00',
+                    'advance_balance': '0.00',
+                    'days_overdue': 0,
+                    'is_paid': unitPaid,
+                    'paid_date_str': unitPaid ? 'Ödendi' : null,
+                  },
+                ],
+                'summary': {
+                  'total_expected': '1800.00',
+                  'total_collected': unitPaid ? '1800.00' : '0.00',
+                  'total_overdue_with_interest': unitPaid ? '0.00' : '1800.00',
+                  'total_advance_balance': '0.00',
+                  'paid_units_count': unitPaid ? 1 : 0,
+                  'overdue_units_count': unitPaid ? 0 : 1,
+                  'total_units_count': 1,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/payments/record-manual') {
+            unitPaid = true;
+            return http.Response(
+              jsonEncode({
+                'id': 2,
+                'site_id': '1',
+                'unit_id': '2',
+                'receipt_number': 'TAH-2026-000002',
+                'sequence_number': 2,
+                'payer_name': 'Ali Avaz',
+                'payer_role': 'OWNER',
+                'total_amount': '1800.00',
+                'payment_channel': 'MANUAL_CASH',
+                'allocated_principal': '1800.00',
+                'allocated_penalty': '0.00',
+                'allocated_advance': '0.00',
+                'is_rent_offset_eligible': false,
+                'verification_hash': 'abc',
+                'issued_at': DateTime.now().toIso8601String(),
+              }),
+              201,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/payments/stream') {
+            return _paymentStreamResponse(totalCount: 1);
+          }
+          if (request.url.path == '/api/v1/payments/debt-aging') {
+            return http.Response(
+              jsonEncode({
+                'as_of_date': '2026-12-02',
+                'total_units': 1,
+                'grand_total': '0.00',
+                'total_penalty': '0.00',
+                'brackets': <Object>[],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
           return http.Response(
-            jsonEncode({
-              'id': 2,
-              'site_id': '1',
-              'unit_id': '2',
-              'receipt_number': 'TAH-2026-000002',
-              'sequence_number': 2,
-              'payer_name': 'Ali Avaz',
-              'payer_role': 'OWNER',
-              'total_amount': '1800.00',
-              'payment_channel': 'MANUAL_CASH',
-              'allocated_principal': '1800.00',
-              'allocated_penalty': '0.00',
-              'allocated_advance': '0.00',
-              'is_rent_offset_eligible': false,
-              'verification_hash': 'abc',
-              'issued_at': DateTime.now().toIso8601String(),
-            }),
-            201,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/api/v1/payments/stream') {
-          return _paymentStreamResponse(totalCount: 1);
-        }
-        if (request.url.path == '/api/v1/payments/debt-aging') {
-          return _emptyDebtAgingResponse();
-        }
-        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
-      });
-
-      final networkController = await _loggedInNetworkSiteManager();
-      addTearDown(networkController.dispose);
-      await networkController.fetchSiteManagerOverview(
-        siteId: '1',
-        period: 'October 2026',
-        includeAncillaryData: false,
-      );
-
-      final payment = networkController.recordManualPayment(
-        unitId: '2',
-        amount: Decimal.parse('1800.00'),
-        payerName: 'Ali Avaz',
-        payerRole: 'OWNER',
-        paymentChannel: 'MANUAL_CASH',
-        siteId: '1',
-      );
-      await paymentStarted.future;
-
-      delayNextNovemberOverview = true;
-      networkController.setSelectedDuesMonth('November 2026');
-      await periodOverviewStarted.future;
-
-      releasePayment.complete();
-      expect(await payment, isNotNull);
-      expect(novemberOverviewCount, 2);
-      expect(networkController.selectedDuesMonth, 'November 2026');
-      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
-
-      releasePeriodOverview.complete();
-      await pumpEventQueue();
-      expect(networkController.selectedDuesMonth, 'November 2026');
-      expect(networkController.currentMonthFlats.single.isPaid, isTrue);
-    });
-
-    // covers: SC-10-04-03
-    test('executeInterLedgerTransfer refreshes the overview advance balance', () async {
-      final originalTransport = ApiClient.transport;
-      addTearDown(() {
-        ApiClient.clearSession();
-        ApiClient.transport = originalTransport;
-      });
-      ApiClient.clearSession();
-      var advanceBalance = '3500.00';
-      var overviewRequestCount = 0;
-      var ancillaryRequestCount = 0;
-      const ancillaryPaths = {
-        '/api/v1/registration/pending',
-        '/api/v1/site-admin/bank-account/1',
-        '/api/v1/bank/statements/reconciliation-queue',
-        '/api/v1/site-admin/house-types',
-        '/api/v1/site-admin/blocks',
-        '/api/v1/site-admin/home-owners',
-      };
-
-      ApiClient.transport = MockClient((request) async {
-        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
-        if (request.url.path == '/api/v1/site-admin/overview') {
-          overviewRequestCount++;
-          return _siteManagerOverviewResponse(advanceBalance: advanceBalance);
-        }
-        if (request.url.path == '/api/v1/payments/inter-ledger-transfer') {
-          advanceBalance = '1000.00';
-          return http.Response(
-            jsonEncode({
-              'success': true,
-              'receipt_number': 'TAH-2026-000103',
-              'remaining_advance_balance': advanceBalance,
-            }),
+            '[]',
             200,
             headers: {'content-type': 'application/json'},
           );
-        }
-        if (request.url.path == '/api/v1/payments/stream') {
-          return _paymentStreamResponse(totalCount: 1);
-        }
-        if (request.url.path == '/api/v1/payments/debt-aging') {
-          return _emptyDebtAgingResponse();
-        }
-        if (ancillaryPaths.contains(request.url.path)) ancillaryRequestCount++;
-        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
-      });
+        });
 
-      final networkController = await _loggedInNetworkSiteManager();
-      addTearDown(networkController.dispose);
-      await networkController.fetchSiteManagerOverview(siteId: '1');
-      await pumpEventQueue();
-      final overviewRequestsBeforeTransfer = overviewRequestCount;
-      final ancillaryRequestsBeforeTransfer = ancillaryRequestCount;
-      expect(networkController.currentMonthFlats.single.advanceBalance, Decimal.parse('3500.00'));
+        final networkController = DashboardController(isTestMode: false);
+        addTearDown(networkController.dispose);
+        await pumpEventQueue();
+        expect(
+          await networkController.loginWithPassword(
+            'manager@sitepulse.test',
+            'Pass1!',
+          ),
+          isTrue,
+        );
+        await networkController.fetchSiteManagerOverview(siteId: '1');
 
-      final result = await networkController.executeInterLedgerTransfer(
-        unitId: '2',
-        amount: Decimal.parse('2500.00'),
-        siteId: '1',
-      );
+        expect(networkController.currentMonthFlats.single.isPaid, isFalse);
 
-      expect(result?['success'], isTrue);
-      expect(overviewRequestCount, overviewRequestsBeforeTransfer + 1);
-      expect(ancillaryRequestCount, ancillaryRequestsBeforeTransfer);
-      expect(networkController.currentMonthFlats.single.advanceBalance, Decimal.parse('1000.00'));
-      expect(networkController.currentMonthSummary.totalAdvanceBalance, Decimal.parse('1000.00'));
-    });
+        final receipt = await networkController.recordManualPayment(
+          unitId: '2',
+          amount: Decimal.parse('1800.00'),
+          payerName: 'Ali Avaz',
+          payerRole: 'OWNER',
+          paymentChannel: 'MANUAL_CASH',
+        );
+
+        expect(receipt, isNotNull);
+        expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+        expect(networkController.currentMonthSummary.paidUnitsCount, 1);
+      },
+    );
+
+    // covers: SC-09-01-05
+    test(
+      'payment refresh preserves a period switch that is still loading',
+      () async {
+        final originalTransport = ApiClient.transport;
+        addTearDown(() {
+          ApiClient.clearSession();
+          ApiClient.transport = originalTransport;
+        });
+        ApiClient.clearSession();
+        final paymentStarted = Completer<void>();
+        final releasePayment = Completer<void>();
+        final periodOverviewStarted = Completer<void>();
+        final releasePeriodOverview = Completer<void>();
+        var delayNextNovemberOverview = false;
+        var novemberOverviewCount = 0;
+
+        ApiClient.transport = MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/login')
+            return _siteManagerLoginResponse();
+          if (request.url.path == '/api/v1/site-admin/overview') {
+            final requestedPeriod = request.url.queryParameters['period'];
+            if (requestedPeriod == 'November 2026') {
+              novemberOverviewCount++;
+              if (delayNextNovemberOverview) {
+                delayNextNovemberOverview = false;
+                periodOverviewStarted.complete();
+                await releasePeriodOverview.future;
+                return _siteManagerOverviewResponse(
+                  selectedPeriod: 'November 2026',
+                );
+              }
+              return _siteManagerOverviewResponse(
+                isPaid: true,
+                selectedPeriod: 'November 2026',
+              );
+            }
+            return _siteManagerOverviewResponse(selectedPeriod: 'October 2026');
+          }
+          if (request.url.path == '/api/v1/payments/record-manual') {
+            paymentStarted.complete();
+            await releasePayment.future;
+            return http.Response(
+              jsonEncode({
+                'id': 2,
+                'site_id': '1',
+                'unit_id': '2',
+                'receipt_number': 'TAH-2026-000002',
+                'sequence_number': 2,
+                'payer_name': 'Ali Avaz',
+                'payer_role': 'OWNER',
+                'total_amount': '1800.00',
+                'payment_channel': 'MANUAL_CASH',
+                'allocated_principal': '1800.00',
+                'allocated_penalty': '0.00',
+                'allocated_advance': '0.00',
+                'is_rent_offset_eligible': false,
+                'verification_hash': 'abc',
+                'issued_at': DateTime.now().toIso8601String(),
+              }),
+              201,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/payments/stream') {
+            return _paymentStreamResponse(totalCount: 1);
+          }
+          if (request.url.path == '/api/v1/payments/debt-aging') {
+            return _emptyDebtAgingResponse();
+          }
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final networkController = await _loggedInNetworkSiteManager();
+        addTearDown(networkController.dispose);
+        await networkController.fetchSiteManagerOverview(
+          siteId: '1',
+          period: 'October 2026',
+          includeAncillaryData: false,
+        );
+
+        final payment = networkController.recordManualPayment(
+          unitId: '2',
+          amount: Decimal.parse('1800.00'),
+          payerName: 'Ali Avaz',
+          payerRole: 'OWNER',
+          paymentChannel: 'MANUAL_CASH',
+          siteId: '1',
+        );
+        await paymentStarted.future;
+
+        delayNextNovemberOverview = true;
+        networkController.setSelectedDuesMonth('November 2026');
+        await periodOverviewStarted.future;
+
+        releasePayment.complete();
+        expect(await payment, isNotNull);
+        expect(novemberOverviewCount, 2);
+        expect(networkController.selectedDuesMonth, 'November 2026');
+        expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+
+        releasePeriodOverview.complete();
+        await pumpEventQueue();
+        expect(networkController.selectedDuesMonth, 'November 2026');
+        expect(networkController.currentMonthFlats.single.isPaid, isTrue);
+      },
+    );
+
+    // covers: SC-10-04-03
+    test(
+      'executeInterLedgerTransfer refreshes the overview advance balance',
+      () async {
+        final originalTransport = ApiClient.transport;
+        addTearDown(() {
+          ApiClient.clearSession();
+          ApiClient.transport = originalTransport;
+        });
+        ApiClient.clearSession();
+        var advanceBalance = '3500.00';
+        var overviewRequestCount = 0;
+        var ancillaryRequestCount = 0;
+        const ancillaryPaths = {
+          '/api/v1/registration/pending',
+          '/api/v1/site-admin/bank-account/1',
+          '/api/v1/bank/statements/reconciliation-queue',
+          '/api/v1/site-admin/house-types',
+          '/api/v1/site-admin/blocks',
+          '/api/v1/site-admin/home-owners',
+        };
+
+        ApiClient.transport = MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/login')
+            return _siteManagerLoginResponse();
+          if (request.url.path == '/api/v1/site-admin/overview') {
+            overviewRequestCount++;
+            return _siteManagerOverviewResponse(advanceBalance: advanceBalance);
+          }
+          if (request.url.path == '/api/v1/payments/inter-ledger-transfer') {
+            advanceBalance = '1000.00';
+            return http.Response(
+              jsonEncode({
+                'success': true,
+                'receipt_number': 'TAH-2026-000103',
+                'remaining_advance_balance': advanceBalance,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/payments/stream') {
+            return _paymentStreamResponse(totalCount: 1);
+          }
+          if (request.url.path == '/api/v1/payments/debt-aging') {
+            return _emptyDebtAgingResponse();
+          }
+          if (ancillaryPaths.contains(request.url.path))
+            ancillaryRequestCount++;
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final networkController = await _loggedInNetworkSiteManager();
+        addTearDown(networkController.dispose);
+        await networkController.fetchSiteManagerOverview(siteId: '1');
+        await pumpEventQueue();
+        final overviewRequestsBeforeTransfer = overviewRequestCount;
+        final ancillaryRequestsBeforeTransfer = ancillaryRequestCount;
+        expect(
+          networkController.currentMonthFlats.single.advanceBalance,
+          Decimal.parse('3500.00'),
+        );
+
+        final result = await networkController.executeInterLedgerTransfer(
+          unitId: '2',
+          amount: Decimal.parse('2500.00'),
+          siteId: '1',
+        );
+
+        expect(result?['success'], isTrue);
+        expect(overviewRequestCount, overviewRequestsBeforeTransfer + 1);
+        expect(ancillaryRequestCount, ancillaryRequestsBeforeTransfer);
+        expect(
+          networkController.currentMonthFlats.single.advanceBalance,
+          Decimal.parse('1000.00'),
+        );
+        expect(
+          networkController.currentMonthSummary.totalAdvanceBalance,
+          Decimal.parse('1000.00'),
+        );
+      },
+    );
 
     // covers: SC-09-01-04
     test('a superseded site overview response cannot overwrite the latest response', () async {
@@ -753,7 +905,8 @@ void main() {
       var delayNextPendingRegistration = false;
       var delayNextOverviewResponse = false;
       ApiClient.transport = MockClient((request) async {
-        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
+        if (request.url.path == '/api/v1/auth/login')
+          return _siteManagerLoginResponse();
         if (request.url.path == '/api/v1/site-admin/overview') {
           if (request.url.queryParameters['period'] == 'October 2026') {
             if (delayNextOverviewResponse) {
@@ -763,14 +916,22 @@ void main() {
             }
             return _siteManagerOverviewResponse(selectedPeriod: 'October 2026');
           }
-          return _siteManagerOverviewResponse(isPaid: true, selectedPeriod: 'November 2026');
+          return _siteManagerOverviewResponse(
+            isPaid: true,
+            selectedPeriod: 'November 2026',
+          );
         }
-        if (request.url.path == '/api/v1/registration/pending' && delayNextPendingRegistration) {
+        if (request.url.path == '/api/v1/registration/pending' &&
+            delayNextPendingRegistration) {
           delayNextPendingRegistration = false;
           olderPendingStarted.complete();
           await olderPendingRegistrations.future;
         }
-        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+        return http.Response(
+          '[]',
+          200,
+          headers: {'content-type': 'application/json'},
+        );
       });
 
       final networkController = await _loggedInNetworkSiteManager();
@@ -816,56 +977,71 @@ void main() {
     });
 
     // covers: SC-09-01-06
-    test('stale overview stops before requesting more ancillary site data', () async {
-      final originalTransport = ApiClient.transport;
-      addTearDown(() {
+    test(
+      'stale overview stops before requesting more ancillary site data',
+      () async {
+        final originalTransport = ApiClient.transport;
+        addTearDown(() {
+          ApiClient.clearSession();
+          ApiClient.transport = originalTransport;
+        });
         ApiClient.clearSession();
-        ApiClient.transport = originalTransport;
-      });
-      ApiClient.clearSession();
-      final bankAccountStarted = Completer<void>();
-      final releaseBankAccount = Completer<void>();
-      var delayBankAccount = false;
-      var staleAncillaryRequestCount = 0;
-      const laterAncillaryPaths = {
-        '/api/v1/bank/statements/reconciliation-queue',
-        '/api/v1/site-admin/house-types',
-        '/api/v1/site-admin/blocks',
-        '/api/v1/site-admin/home-owners',
-      };
-      ApiClient.transport = MockClient((request) async {
-        if (request.url.path == '/api/v1/auth/login') return _siteManagerLoginResponse();
-        if (request.url.path == '/api/v1/site-admin/overview') {
-          final siteId = request.url.queryParameters['site_id'] ?? '1';
-          return _siteManagerOverviewResponse(siteId: siteId);
-        }
-        if (request.url.path == '/api/v1/registration/pending') {
-          return http.Response('[]', 200, headers: {'content-type': 'application/json'});
-        }
-        if (request.url.path == '/api/v1/site-admin/bank-account/1' && delayBankAccount) {
-          delayBankAccount = false;
-          bankAccountStarted.complete();
-          await releaseBankAccount.future;
-          return http.Response('', 404);
-        }
-        if (laterAncillaryPaths.contains(request.url.path)) staleAncillaryRequestCount++;
-        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
-      });
+        final bankAccountStarted = Completer<void>();
+        final releaseBankAccount = Completer<void>();
+        var delayBankAccount = false;
+        var staleAncillaryRequestCount = 0;
+        const laterAncillaryPaths = {
+          '/api/v1/bank/statements/reconciliation-queue',
+          '/api/v1/site-admin/house-types',
+          '/api/v1/site-admin/blocks',
+          '/api/v1/site-admin/home-owners',
+        };
+        ApiClient.transport = MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/login')
+            return _siteManagerLoginResponse();
+          if (request.url.path == '/api/v1/site-admin/overview') {
+            final siteId = request.url.queryParameters['site_id'] ?? '1';
+            return _siteManagerOverviewResponse(siteId: siteId);
+          }
+          if (request.url.path == '/api/v1/registration/pending') {
+            return http.Response(
+              '[]',
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/site-admin/bank-account/1' &&
+              delayBankAccount) {
+            delayBankAccount = false;
+            bankAccountStarted.complete();
+            await releaseBankAccount.future;
+            return http.Response('', 404);
+          }
+          if (laterAncillaryPaths.contains(request.url.path))
+            staleAncillaryRequestCount++;
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
 
-      final networkController = await _loggedInNetworkSiteManager();
-      addTearDown(networkController.dispose);
-      await pumpEventQueue();
-      staleAncillaryRequestCount = 0;
-      delayBankAccount = true;
+        final networkController = await _loggedInNetworkSiteManager();
+        addTearDown(networkController.dispose);
+        await pumpEventQueue();
+        staleAncillaryRequestCount = 0;
+        delayBankAccount = true;
 
-      final staleOverview = networkController.fetchSiteManagerOverview(siteId: '1');
-      await bankAccountStarted.future;
-      await networkController.fetchSiteManagerOverview(
-        siteId: '2',
-        includeAncillaryData: false,
-      );
-      releaseBankAccount.complete();
-      await staleOverview;
+        final staleOverview = networkController.fetchSiteManagerOverview(
+          siteId: '1',
+        );
+        await bankAccountStarted.future;
+        await networkController.fetchSiteManagerOverview(
+          siteId: '2',
+          includeAncillaryData: false,
+        );
+        releaseBankAccount.complete();
+        await staleOverview;
 
       expect(networkController.currentManagedSite?.id, '2');
       expect(staleAncillaryRequestCount, 0);
@@ -1072,32 +1248,35 @@ void main() {
 Future<DashboardController> _loggedInNetworkSiteManager() async {
   final controller = DashboardController(isTestMode: false);
   await pumpEventQueue();
-  expect(await controller.loginWithPassword('manager@sitepulse.test', 'Pass1!'), isTrue);
+  expect(
+    await controller.loginWithPassword('manager@sitepulse.test', 'Pass1!'),
+    isTrue,
+  );
   return controller;
 }
 
 http.Response _siteManagerLoginResponse() => http.Response(
-      jsonEncode({
-        'access_token': 'access',
-        'refresh_token': 'refresh',
-        'token_type': 'Bearer',
-        'expires_in': 900,
-        'user': {
-          'id': '7',
-          'full_name': 'Site Manager',
-          'email': 'manager@sitepulse.test',
-          'phone': '',
-          'role': 'SITE_MANAGER',
-          'site_id': '1',
-          'unit_id': '',
-          'auth_provider': 'LOCAL',
-          'must_change_password': false,
-          'permissions': const <String>[],
-        },
-      }),
-      200,
-      headers: {'content-type': 'application/json'},
-    );
+  jsonEncode({
+    'access_token': 'access',
+    'refresh_token': 'refresh',
+    'token_type': 'Bearer',
+    'expires_in': 900,
+    'user': {
+      'id': '7',
+      'full_name': 'Site Manager',
+      'email': 'manager@sitepulse.test',
+      'phone': '',
+      'role': 'SITE_MANAGER',
+      'site_id': '1',
+      'unit_id': '',
+      'auth_provider': 'LOCAL',
+      'must_change_password': false,
+      'permissions': const <String>[],
+    },
+  }),
+  200,
+  headers: {'content-type': 'application/json'},
+);
 
 http.Response _siteManagerOverviewResponse({
   bool isPaid = false,
@@ -1105,51 +1284,52 @@ http.Response _siteManagerOverviewResponse({
   String selectedPeriod = 'Aralık 2026',
   String siteId = '1',
 }) => http.Response(
-      jsonEncode({
-        'site_id': siteId,
-        'site_name': 'Test Site',
-        'available_periods': [selectedPeriod],
-        'selected_period': selectedPeriod,
-        'flats': [
-          {
-            'id': '2',
-            'block': 'A',
-            'unit_no': 2,
-            'resident_name': 'Ali Avaz',
-            'amount_due': '1800.00',
-            'advance_balance': advanceBalance,
-            'days_overdue': 0,
-            'is_paid': isPaid,
-            'paid_date_str': isPaid ? 'Ödendi' : null,
-          },
-        ],
-        'summary': {
-          'total_expected': '1800.00',
-          'total_collected': isPaid ? '1800.00' : '0.00',
-          'total_overdue_with_interest': isPaid ? '0.00' : '1800.00',
-          'total_advance_balance': advanceBalance,
-          'paid_units_count': isPaid ? 1 : 0,
-          'overdue_units_count': isPaid ? 0 : 1,
-          'total_units_count': 1,
-        },
-      }),
-      200,
-      headers: {'content-type': 'application/json'},
-    );
+  jsonEncode({
+    'site_id': siteId,
+    'site_name': 'Test Site',
+    'available_periods': [selectedPeriod],
+    'selected_period': selectedPeriod,
+    'flats': [
+      {
+        'id': '2',
+        'block': 'A',
+        'unit_no': 2,
+        'resident_name': 'Ali Avaz',
+        'amount_due': '1800.00',
+        'advance_balance': advanceBalance,
+        'days_overdue': 0,
+        'is_paid': isPaid,
+        'paid_date_str': isPaid ? 'Ödendi' : null,
+      },
+    ],
+    'summary': {
+      'total_expected': '1800.00',
+      'total_collected': isPaid ? '1800.00' : '0.00',
+      'total_overdue_with_interest': isPaid ? '0.00' : '1800.00',
+      'total_advance_balance': advanceBalance,
+      'paid_units_count': isPaid ? 1 : 0,
+      'overdue_units_count': isPaid ? 0 : 1,
+      'total_units_count': 1,
+    },
+  }),
+  200,
+  headers: {'content-type': 'application/json'},
+);
 
 http.Response _emptyDebtAgingResponse() => http.Response(
-      jsonEncode({
-        'as_of_date': '2026-12-02',
-        'total_units': 1,
-        'grand_total': '0.00',
-        'total_penalty': '0.00',
-        'brackets': <Object>[],
-      }),
-      200,
-      headers: {'content-type': 'application/json'},
-    );
+  jsonEncode({
+    'as_of_date': '2026-12-02',
+    'total_units': 1,
+    'grand_total': '0.00',
+    'total_penalty': '0.00',
+    'brackets': <Object>[],
+  }),
+  200,
+  headers: {'content-type': 'application/json'},
+);
 
-http.Response _paymentStreamResponse({required int totalCount}) => http.Response(
+http.Response _paymentStreamResponse({required int totalCount}) =>
+    http.Response(
       jsonEncode({
         'entries': <Object>[],
         'total_volume': '0.00',
@@ -1172,7 +1352,11 @@ List<http.Request> _countPaymentStreamRequests(DashboardController controller) {
       requests.add(request);
       return _paymentStreamResponse(totalCount: 0);
     }
-    return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+    return http.Response(
+      '[]',
+      200,
+      headers: {'content-type': 'application/json'},
+    );
   });
   // Test mode answers the stream locally, so the network path is required to
   // observe the requests.

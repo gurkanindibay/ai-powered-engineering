@@ -8,7 +8,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
     // Identity lives on the person card; resolve the active owner/tenant ids for the card links.
     final identityLoaded = widget.controller.fetchOccupancyHistory(ho.unitId);
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
@@ -346,7 +346,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
     );
     bool setAsPrimary = false;
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
@@ -513,7 +513,7 @@ extension _OwnerEdits on _OwnersResidentsModulePageState {
       text: HouseholdRelationship.fromValue(member.relationship).code,
     );
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Hane Sakinini Düzenle',

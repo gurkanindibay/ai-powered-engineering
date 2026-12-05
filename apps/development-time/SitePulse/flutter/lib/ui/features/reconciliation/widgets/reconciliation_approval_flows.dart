@@ -2,13 +2,13 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import '../../../l10n/app_strings.dart';
-import '../../dashboard/dashboard_controller.dart';
+import '../../../../l10n/app_strings.dart';
+import '../../../dashboard/dashboard_controller.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import '../../design_system/sp_feedback.dart';
+import '../../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import '../manual_unit_assignment_page.dart';
-import '../sp_dialog_pages.dart';
+import '../../../components/manual_unit_assignment_page.dart';
+import '../../../components/sp_dialog_pages.dart';
 
 /// Confirming matches into the ledger: one at a time, in a batch, or after
 /// assigning the unit by hand. [update] is the owning page's `setState`.

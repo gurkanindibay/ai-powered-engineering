@@ -1,9 +1,13 @@
 import 'package:meta/meta.dart';
 
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 /// Composition hooks connecting abstract domain repository interfaces to concrete
 /// `lib/data/` implementations at application startup without adding `data/`
@@ -15,20 +19,32 @@ class RepositoryRegistry {
   static PersonDirectoryGateway Function()? _personDirectory;
   static PaymentsPhase2Repository Function()? _paymentsPhase2;
   static PaymentsPhase3Repository Function()? _paymentsPhase3;
+  static PaymentsRepository Function()? _payments;
   static AuthSecurityRepository Function()? _authSecurity;
+  static CapitalProjectsRepository Function()? _capitalProjects;
+  static ReconciliationRepository Function()? _reconciliation;
+  static ResidentsRepository Function()? _residents;
 
   static void register({
     required PersonRepository Function() person,
     required PersonDirectoryGateway Function() personDirectory,
     required PaymentsPhase2Repository Function() paymentsPhase2,
     required PaymentsPhase3Repository Function() paymentsPhase3,
+    required PaymentsRepository Function() payments,
     required AuthSecurityRepository Function() authSecurity,
+    required CapitalProjectsRepository Function() capitalProjects,
+    ReconciliationRepository Function()? reconciliation,
+    ResidentsRepository Function()? residents,
   }) {
     _person = person;
     _personDirectory = personDirectory;
     _paymentsPhase2 = paymentsPhase2;
     _paymentsPhase3 = paymentsPhase3;
+    _payments = payments;
     _authSecurity = authSecurity;
+    _capitalProjects = capitalProjects;
+    _reconciliation = reconciliation;
+    _residents = residents;
   }
 
   @visibleForTesting
@@ -37,7 +53,11 @@ class RepositoryRegistry {
     _personDirectory = null;
     _paymentsPhase2 = null;
     _paymentsPhase3 = null;
+    _payments = null;
     _authSecurity = null;
+    _capitalProjects = null;
+    _reconciliation = null;
+    _residents = null;
   }
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
@@ -51,8 +71,20 @@ class RepositoryRegistry {
   static PaymentsPhase3Repository paymentsPhase3() =>
       _require(_paymentsPhase3, 'PaymentsPhase3Repository')();
 
+  static PaymentsRepository payments() =>
+      _require(_payments, 'PaymentsRepository')();
+
   static AuthSecurityRepository authSecurity() =>
       _require(_authSecurity, 'AuthSecurityRepository')();
+
+  static CapitalProjectsRepository capitalProjects() =>
+      _require(_capitalProjects, 'CapitalProjectsRepository')();
+
+  static ReconciliationRepository reconciliation() =>
+      _require(_reconciliation, 'ReconciliationRepository')();
+
+  static ResidentsRepository residents() =>
+      _require(_residents, 'ResidentsRepository')();
 
   static T _require<T>(T? value, String name) {
     if (value == null) {

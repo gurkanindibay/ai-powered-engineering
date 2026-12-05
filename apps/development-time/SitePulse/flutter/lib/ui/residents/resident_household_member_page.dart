@@ -30,7 +30,7 @@ void showResidentHouseholdMemberPage(BuildContext hostContext, DashboardControll
   String? nameError;
   String? generalError;
 
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: hostContext,
     builder: (ctx) => StatefulBuilder(
       builder: (context, setDialogState) {

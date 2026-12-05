@@ -19,7 +19,7 @@ void showPaymentDialog(
   DuesLiability dues, {
   CheckoutPaymentMethod initialMethod = CheckoutPaymentMethod.card,
 }) {
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => PaymentCheckoutDialog(
       dues: dues,
@@ -62,7 +62,7 @@ void showDuesDetailDialog(
   final duesList = controller.duesList;
 
   if (!hasDebt) {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Hesap & Bakiye Özeti',
@@ -369,7 +369,7 @@ void showDuesDetailDialog(
       ),
     );
   } else {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Aidat Borç Detayı',

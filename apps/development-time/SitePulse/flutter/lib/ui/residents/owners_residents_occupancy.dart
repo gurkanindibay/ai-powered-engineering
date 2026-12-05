@@ -26,7 +26,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     Decimal? settlementAmount;
     var isSubmitting = false;
     var moveOutCompleted = false;
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setMoveOutState) => AppFullscreenPage(
         title: 'Sakin Ayrılışı (Move-Out / Tahliye)',
@@ -193,7 +193,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
       _ => 'Kat maliki ${ho.ownerFullName} olarak kalır; kiracı yalnızca daireye taşınır.',
     };
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {
@@ -272,7 +272,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     bool isSaving = false;
     final takesBack = command == OccupancyCommand.ownerTakesBack;
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => FutureBuilder<UnitOccupancyState?>(
         future: stateFuture,
@@ -375,7 +375,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
   void _openUnitHistory(HomeOwnerItem ho) {
     final historyFuture = widget.controller.fetchOccupancyHistory(ho.unitId);
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => FutureBuilder<List<OccupancyHistoryItem>>(
         future: historyFuture,
@@ -435,7 +435,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
   }
 
   void _openIbanDetails(HomeOwnerItem ho) {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Sanal IBAN & Banka Eşleşme',
@@ -494,7 +494,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
     var transferCompleted = false;
     var transferMessage = '';
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) {

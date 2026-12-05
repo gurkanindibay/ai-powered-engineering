@@ -108,7 +108,7 @@ void showAddSiteDialog(BuildContext context, DashboardController controller) {
     }
   }
 
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppFullscreenPage(

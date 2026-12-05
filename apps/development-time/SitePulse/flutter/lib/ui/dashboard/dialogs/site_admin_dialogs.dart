@@ -60,7 +60,7 @@ void showEditSiteDialog(
     );
   }
 
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AppFullscreenPage(
@@ -415,7 +415,7 @@ void confirmDeleteSite(
   TenantSiteItem site,
 ) {
   if (site.hasActions) {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Site Silinemez',

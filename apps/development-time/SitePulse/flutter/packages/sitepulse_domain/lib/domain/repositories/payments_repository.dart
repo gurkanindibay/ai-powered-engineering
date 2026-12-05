@@ -1,0 +1,67 @@
+import 'package:decimal/decimal.dart';
+
+import '../models/dues_models.dart';
+import '../models/payments_phase3_models.dart';
+
+/// Repository boundary for the payment stream and matching workflows.
+abstract interface class PaymentsRepository {
+  Future<UnitMatchingCriteria?> matchingCriteria(String unitId);
+
+  Future<UnitMatchingCriteria?> addSenderIban({
+    required String unitId,
+    required String iban,
+    String? label,
+    String? bankName,
+  });
+
+  Future<UnitMatchingCriteria?> deleteSenderIban({
+    required String unitId,
+    required String iban,
+  });
+
+  Future<UnitMatchingCriteria?> updatePayerNames({
+    required String unitId,
+    required List<String> names,
+  });
+
+  Future<PaymentStreamResponseDto?> paymentStream({
+    required Map<String, String> query,
+  });
+
+  Future<DebtAgingReportDto?> debtAgingReport(String siteId);
+
+  Future<PaymentReceiptDto?> recordManualPayment({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    required String payerName,
+    required String payerRole,
+    required String paymentChannel,
+    String? description,
+    required bool settlesOwnerCapitalDues,
+  });
+
+  Future<Map<String, dynamic>?> executeInterLedgerTransfer({
+    required String siteId,
+    required String unitId,
+    required Decimal amount,
+    String? note,
+  });
+
+  Future<PaymentReceiptDto?> receipt({
+    required String identifier,
+    required String siteId,
+  });
+
+  Future<AdvanceExitSettlement> createAdvanceExitSettlement(
+    String unitId, {
+    required String kind,
+    required String beneficiaryName,
+    required String sourceDebtor,
+    required String requestKey,
+    required Decimal amount,
+    String? beneficiaryPersonId,
+    String? targetDebtor,
+    String? note,
+  });
+}

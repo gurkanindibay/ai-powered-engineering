@@ -1,0 +1,64 @@
+import 'dart:convert';
+
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
+
+/// HTTP implementation for bank catalogue and site bank-account settings.
+class ApiReconciliationRepository implements ReconciliationRepository {
+  ApiReconciliationRepository({SitePulseApiClient? client})
+    : _client = client ?? SitePulseApiClient.shared;
+
+  final SitePulseApiClient _client;
+
+  @override
+  Future<List<BankCatalogEntry>> banks() async {
+    final response = await _client.get(_client.uri('/api/v1/site-admin/banks'));
+    if (response.statusCode != 200) return const [];
+    final payload = json.decode(utf8.decode(response.bodyBytes));
+    if (payload is! List) return const [];
+    return payload
+        .whereType<Map<String, dynamic>>()
+        .map(BankCatalogEntry.fromJson)
+        .where((bank) => bank.code.isNotEmpty && bank.displayName.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  @override
+  Future<SiteBankAccount?> bankAccount(String siteId) async {
+    final response = await _client.get(
+      _client.uri('/api/v1/site-admin/bank-account/$siteId'),
+    );
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) {
+      throw StateError('Bank account request failed (${response.statusCode}).');
+    }
+    return SiteBankAccount.fromJson(
+      json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    );
+  }
+
+  @override
+  Future<SiteBankAccount?> saveBankAccount({
+    required String siteId,
+    required String bankCode,
+    required String iban,
+    required String accountHolder,
+    required String configuredBy,
+  }) async {
+    final response = await _client.post(
+      _client.uri('/api/v1/site-admin/bank-account/$siteId'),
+      headers: const {'Content-Type': 'application/json'},
+      body: json.encode({
+        'bank_code': bankCode,
+        'iban': iban,
+        'account_holder': accountHolder,
+        'configured_by': configuredBy,
+      }),
+    );
+    if (response.statusCode != 200 && response.statusCode != 201) return null;
+    final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    if (data['id'] == null) return null;
+    return SiteBankAccount.fromJson(data);
+  }
+}

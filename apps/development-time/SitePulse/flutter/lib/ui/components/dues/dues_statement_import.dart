@@ -11,7 +11,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../app_fullscreen_page.dart';
-import '../bank_statement_reconciliation_page.dart';
+import '../../features/reconciliation/views/bank_statement_reconciliation_page.dart';
 import '../sp_dialog_pages.dart';
 
 /// Uploading a bank statement from the dues screen, from file choice to the
@@ -71,7 +71,7 @@ Future<void> showStatementImportOptions(
   await controller.fetchBankCatalog();
   if (!context.mounted) return;
   final isDark = AppColors.isDark(context);
-  showSpSheetPage(
+  showSpSheetPage<Object?>(
     context: context,
     backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
     builder: (ctx) {
@@ -234,7 +234,7 @@ void _showImportSummaryModal(
 
   final isDark = AppColors.isDark(context);
 
-  showSpPage(
+  showSpPage<Object?>(
     context: context,
     builder: (ctx) {
       return SpDialogPage(
@@ -500,7 +500,7 @@ void _showImportSummaryModal(
                     child: TextButton(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        AppFullscreenPage.push(
+                        AppFullscreenPage.push<Object?>(
                           context: context,
                           builder: (_) => BankStatementReconciliationPage(
                             controller: controller,
