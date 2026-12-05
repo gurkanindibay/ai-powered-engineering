@@ -30,6 +30,14 @@ class MergeCoordinatorError(RuntimeError):
     """GitHub query or merge operation failed."""
 
 
+class FollowUpIssueLookupError(MergeCoordinatorError):
+    """A referenced follow-up issue could not be checked for its label."""
+
+    def __init__(self, issue_number: int, detail: str) -> None:
+        self.issue_number = issue_number
+        super().__init__(f"follow-up issue #{issue_number} could not be verified: {detail}")
+
+
 def gh(args: list[str]) -> str:
     try:
         result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False, timeout=30)
@@ -97,10 +105,12 @@ def has_actionable_minor_notes(reviews: list[dict[str, Any]], head: str) -> bool
             if not MINOR_NOTES_HEADING.match(line):
                 continue
             for note_line in lines[index + 1:]:
-                if re.match(r"^\s*#{1,6}\s+", note_line):
-                    break
+                if not note_line.strip():
+                    continue
                 item = MINOR_NOTE_ITEM.match(note_line)
-                if item and not re.match(r"(?i)^(?:none|n/a)\b", item.group(1).strip()):
+                if not item:
+                    break
+                if not re.match(r"(?i)^(?:none|n/a)\b", item.group(1).strip()):
                     return True
     return False
 
@@ -116,20 +126,6 @@ def minor_notes_followed_up(
         if match and REVIEW_SKIP_LABEL in issue_labels(int(match.group(1))):
             return True
     return False
-
-
-def follow_up_issue_numbers(comments: list[dict[str, Any]], author: str) -> list[int]:
-    """Return follow-up issue references posted by the PR author, in comment order."""
-    numbers: list[int] = []
-    for comment in comments:
-        if str((comment.get("user") or {}).get("login") or "").lower() != author.lower():
-            continue
-        match = FOLLOW_UP_COMMENT.search(str(comment.get("body") or ""))
-        if match:
-            number = int(match.group(1))
-            if number not in numbers:
-                numbers.append(number)
-    return numbers
 
 
 def eligible(pr: dict[str, Any], reviews: list[dict[str, Any]]) -> tuple[bool, str]:
@@ -170,17 +166,18 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
         ]).splitlines() if line.strip()]
 
         author = str((pr.get("author") or {}).get("login") or "")
-        issue_numbers = follow_up_issue_numbers(comments, author) if author else []
-        valid_follow_up = False
-        for issue_number in issue_numbers:
+
+        def issue_labels(issue_number: int) -> set[str]:
             try:
                 issue = json.loads(run(["issue", "view", str(issue_number), "--json", "labels"]))
             except (MergeCoordinatorError, json.JSONDecodeError, ValueError) as exc:
-                return {"number": number, "status": "skipped", "reason": f"follow-up issue #{issue_number} could not be verified: {exc}"[:400]}
-            labels = {str(label.get("name") or "") for label in issue.get("labels", [])}
-            if REVIEW_SKIP_LABEL in labels:
-                valid_follow_up = True
-                break
+                raise FollowUpIssueLookupError(issue_number, str(exc)) from exc
+            return {str(label.get("name") or "") for label in issue.get("labels", [])}
+
+        try:
+            valid_follow_up = bool(author) and minor_notes_followed_up(comments, author, issue_labels)
+        except FollowUpIssueLookupError as exc:
+            return {"number": number, "status": "skipped", "reason": str(exc)[:400]}
         if not valid_follow_up:
             return {"number": number, "status": "skipped", "reason": "approved minor notes need a follow-up issue: add an author comment `Minor notes follow-up: #<issue>` linking an issue labeled review:skip"}
     if not apply:
