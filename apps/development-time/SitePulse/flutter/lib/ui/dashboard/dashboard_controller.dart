@@ -15,6 +15,7 @@ import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
 import '../features/payments/view_models/payments_controller.dart';
+import '../features/auth/view_models/auth_session_store.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/register_data_repositories.dart';
@@ -80,6 +81,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   final CalculateDuesUseCase _calculateDuesUseCase;
+  final AuthSessionStore authSessionStore = AuthSessionStore();
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
   CapitalProjectsController? _capitalProjectsController;
   PaymentsController? _paymentsController;
@@ -111,8 +113,8 @@ class DashboardController extends ChangeNotifier {
     bool startAuthenticated = false,
     this.isTestMode = false,
   })  : _calculateDuesUseCase = calculateDuesUseCase ?? CalculateDuesUseCase(),
-        _capitalProjectsRepositoryOverride = capitalProjectsRepository,
-        _isAuthenticated = startAuthenticated {
+        _capitalProjectsRepositoryOverride = capitalProjectsRepository {
+    _isAuthenticated = startAuthenticated;
     _isOffline = isPlatformOffline();
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
     _sessionSubscription = ApiClient.sessionExpired.listen((_) {
@@ -152,6 +154,7 @@ class DashboardController extends ChangeNotifier {
     _themeStore.dispose();
     _capitalProjectsController?.dispose();
     _paymentsController?.dispose();
+    authSessionStore.dispose();
     super.dispose();
   }
 
@@ -271,7 +274,8 @@ class DashboardController extends ChangeNotifier {
   }
 
   // Session & Auth
-  bool _isAuthenticated;
+  bool get _isAuthenticated => authSessionStore.isAuthenticated;
+  set _isAuthenticated(bool value) => authSessionStore.isAuthenticated = value;
   bool get isAuthenticated => _isAuthenticated;
 
   /// Signed in with a temporary password: every role must set a new password
@@ -291,15 +295,19 @@ class DashboardController extends ChangeNotifier {
   SiteAdminActivePath _siteAdminPath = SiteAdminActivePath.managerCockpit;
   SiteAdminActivePath get siteAdminPath => _siteAdminPath;
 
-  late UserSession _userSession;
+  UserSession get _userSession => authSessionStore.userSession;
+  set _userSession(UserSession value) => authSessionStore.userSession = value;
   UserSession get userSession => _userSession;
   UserRole get userRole => _userSession.role;
   bool get isHomeResident => _userSession.role == UserRole.homeResident;
 
-  String? _authMessage;
-  String? get authMessage => _authMessage;
-  String? _lastSiteRegistrationError;
-  String? get lastSiteRegistrationError => _lastSiteRegistrationError;
+  set _authMessage(String? value) => authSessionStore.authMessage = value;
+  String? get authMessage => authSessionStore.authMessage;
+  String? get _lastSiteRegistrationError =>
+      authSessionStore.lastSiteRegistrationError;
+  String? get lastSiteRegistrationError => authSessionStore.lastSiteRegistrationError;
+  set _lastSiteRegistrationError(String? value) =>
+      authSessionStore.lastSiteRegistrationError = value;
 
   static const _e2eSessionKey = 'e2e_session';
   // Theme state lives in an isolated ThemeStore so theme changes never notify
@@ -575,8 +583,12 @@ class DashboardController extends ChangeNotifier {
   ApprovalSuccessInfo? _approvalSuccessInfo;
   ApprovalSuccessInfo? get approvalSuccessInfo => _approvalSuccessInfo;
 
-  ProvisionedHomeOwnerCredentials? _provisionedHomeOwner;
-  ProvisionedHomeOwnerCredentials? get provisionedHomeOwner => _provisionedHomeOwner;
+  ProvisionedHomeOwnerCredentials? get _provisionedHomeOwner =>
+      authSessionStore.provisionedHomeOwner;
+  set _provisionedHomeOwner(ProvisionedHomeOwnerCredentials? value) =>
+      authSessionStore.provisionedHomeOwner = value;
+  ProvisionedHomeOwnerCredentials? get provisionedHomeOwner =>
+      authSessionStore.provisionedHomeOwner;
 
   bool _isRegisteringHomeOwner = false;
   /// True while a home owner registration is waiting for the server.
@@ -617,8 +629,12 @@ class DashboardController extends ChangeNotifier {
   List<TenantSiteItem> _managedSitesList = [];
   List<TenantSiteItem> get managedSitesList => _managedSitesList;
 
-  ProvisionedSiteCredentials? _provisionedCredentials;
-  ProvisionedSiteCredentials? get provisionedCredentials => _provisionedCredentials;
+  ProvisionedSiteCredentials? get _provisionedCredentials =>
+      authSessionStore.provisionedCredentials;
+  set _provisionedCredentials(ProvisionedSiteCredentials? value) =>
+      authSessionStore.provisionedCredentials = value;
+  ProvisionedSiteCredentials? get provisionedCredentials =>
+      authSessionStore.provisionedCredentials;
 
   // Bank Statement Ingestion & Automated Reconciliation State (STORY-07-02)
   List<ReconciliationQueueItem> _reconciliationQueue = [];
