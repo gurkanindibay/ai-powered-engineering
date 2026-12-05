@@ -72,6 +72,7 @@ def test_offline_state_shows_a_banner_and_keeps_the_balance(login_as, page, cont
     before = home.balance()
 
     context.set_offline(True)
+    page.reload()
     by_id(page, "offline_banner").wait_for(timeout=10_000)
 
     assert home.balance() == before
