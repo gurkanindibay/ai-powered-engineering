@@ -10,6 +10,7 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 
 part 'residents_controller_occupancy.dart';
+part 'residents_controller_registration.dart';
 
 class ApprovedRegistrationRequest {
   const ApprovedRegistrationRequest({

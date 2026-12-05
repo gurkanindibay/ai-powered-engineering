@@ -1,3 +1,5 @@
+import 'package:decimal/decimal.dart';
+
 import '../models/dues_models.dart';
 import '../models/person_directory_models.dart';
 import '../models/person_ref.dart';
@@ -76,6 +78,26 @@ abstract interface class ResidentsRepository {
     required bool newOwnerMovesIn,
     int? newOwnerPersonId,
     String? sellerPaysOverrideReason,
+  });
+
+  Future<HomeOwnerItem> registerHomeOwner({
+    required String siteId,
+    required String block,
+    required int unitNo,
+    required String houseType,
+    required bool isResident,
+    required String role,
+    PersonRef? owner,
+    PersonRef? tenant,
+    List<RegistrationMember> members,
+    String? ownerName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    int? landShare,
+    Decimal? monthlyDues,
   });
 
   Future<List<UnitResidentMember>> householdMembers(String unitId);

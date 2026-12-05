@@ -19,6 +19,9 @@ class _FakeResidentsRepository implements ResidentsRepository {
   String? transferUnitId;
   String? transferSiteId;
   int? transferPersonId;
+  String? registeredSiteId;
+  String? registeredBlock;
+  Decimal? registeredDues;
   HomeOwnerDeleteResult deleteResult = const HomeOwnerDeleteResult(
     deleted: true,
   );
@@ -88,6 +91,32 @@ class _FakeResidentsRepository implements ResidentsRepository {
     transferSiteId = siteId;
     transferPersonId = newOwnerPersonId;
     return {'success': true, 'new_owner_name': newOwnerName};
+  }
+
+  @override
+  Future<HomeOwnerItem> registerHomeOwner({
+    required String siteId,
+    required String block,
+    required int unitNo,
+    required String houseType,
+    required bool isResident,
+    required String role,
+    PersonRef? owner,
+    PersonRef? tenant,
+    List<RegistrationMember> members = const [],
+    String? ownerName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    int? landShare,
+    Decimal? monthlyDues,
+  }) async {
+    registeredSiteId = siteId;
+    registeredBlock = block;
+    registeredDues = monthlyDues;
+    return _homeOwner(block: block, unitNo: unitNo);
   }
 
   @override
@@ -575,5 +604,39 @@ void main() {
     expect(repository.transferUnitId, 'A-1');
     expect(repository.transferSiteId, 'site-4');
     expect(repository.transferPersonId, 42);
+  });
+
+  test('registers a homeowner through the resident repository', () async {
+    final repository = _FakeResidentsRepository();
+    final controller = ResidentsController(
+      repository: repository,
+      isTestModeProvider: () => false,
+      canReadDirectoryProvider: () => false,
+      isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
+      siteIdProvider: () => 'site-1',
+      activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
+      fallbackSiteIdProvider: () => null,
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    );
+    addTearDown(controller.dispose);
+
+    final result = await controller.registerHomeOwner(
+      siteId: 'site-1',
+      block: 'A',
+      unitNo: 8,
+      houseType: '2+1',
+      isResident: true,
+      role: 'OWNER',
+      ownerName: 'Grace Hopper',
+      monthlyDues: Decimal.parse('1200.00'),
+    );
+
+    expect(result.unitNo, 8);
+    expect(repository.registeredSiteId, 'site-1');
+    expect(repository.registeredBlock, 'A');
+    expect(repository.registeredDues, Decimal.parse('1200.00'));
   });
 }

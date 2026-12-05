@@ -44,45 +44,34 @@ extension DashboardControllerResidents on DashboardController {
     final cleanBlock = block.replaceAll('Blok', '').trim();
     final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
     if (!isTestMode) {
-      // U1/S4: the server is the only source of truth. A failed or unreachable request
-      // changes nothing locally and is reported, so a save never looks done when it is not.
+      // The server remains the source of truth for a live registration.
       _isRegisteringHomeOwner = true;
       _authMessage = null;
       notify();
       try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/home-owners?site_id=$effectiveSiteId');
-        final response = await ApiClient.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode({
-            'block': block,
-            'unit_no': unitNo,
-            'floor': ((unitNo - 1) ~/ 4) + 1,
-            if (ownerRef != null) 'owner': ownerRef.toJson(),
-            if (tenantRef != null) 'tenant': tenantRef.toJson(),
-            if (members.isNotEmpty)
-              'members': [
-                for (final m in members)
-                  {'person': m.person.toJson(), 'relationship': m.relationship},
-              ],
-            if (ownerRef == null) 'owner_full_name': ownerName,
-            if (ownerRef == null) 'email': email,
-            if (ownerRef == null) 'phone': phone,
-            if (tenantRef == null) 'tenant_full_name': tenantFullName,
-            if (tenantRef == null) 'tenant_email': tenantEmail,
-            if (tenantRef == null) 'tenant_phone': tenantPhone,
-            // F3: the entered share; without one the server uses the site's usual share and says so.
-            if (landShare != null) 'land_share': '$landShare',
-            // F4: only a known tariff is sent; otherwise the server applies and reports its default.
-            if (duesAmount != null) 'monthly_dues': duesAmount.toString(),
-            'house_type': effectiveHouseType,
-            'is_resident': isResident,
-            'role': role,
-          }),
-        ).timeout(const Duration(seconds: 15));
-        final data = ApiClient.decode(response) as Map<String, dynamic>;
-        final created = HomeOwnerItem.fromJson(data);
-        await fetchSiteManagerOverview(siteId: effectiveSiteId, period: _selectedDuesMonth);
+        final created = await residentsController.registerHomeOwner(
+          siteId: effectiveSiteId,
+          block: block,
+          unitNo: unitNo,
+          houseType: effectiveHouseType,
+          isResident: isResident,
+          role: role,
+          owner: ownerRef,
+          tenant: tenantRef,
+          members: members,
+          ownerName: ownerName,
+          email: email,
+          phone: phone,
+          tenantFullName: tenantFullName,
+          tenantEmail: tenantEmail,
+          tenantPhone: tenantPhone,
+          landShare: landShare,
+          monthlyDues: duesAmount,
+        );
+        await fetchSiteManagerOverview(
+          siteId: effectiveSiteId,
+          period: _selectedDuesMonth,
+        );
         await fetchHomeOwners(siteId: effectiveSiteId);
         _provisionedHomeOwner = ProvisionedHomeOwnerCredentials(
           block: block,
@@ -97,14 +86,18 @@ extension DashboardControllerResidents on DashboardController {
           houseType: effectiveHouseType,
         );
         _lastHomeOwnerError = null;
-      } on ApiException catch (e) {
-        _lastHomeOwnerError = e.statusCode >= 500
-            ? 'Sakin kaydedilemedi. Lütfen tekrar deneyin. (Referans: ${e.traceId ?? '-'})'
-            : AppStrings.localizedErrorMessage(e.code, fallback: e.message);
+      } on ApiException catch (error) {
+        _lastHomeOwnerError = error.statusCode >= 500
+            ? 'Sakin kaydedilemedi. Lütfen tekrar deneyin. (Referans: ${error.traceId ?? '-'})'
+            : AppStrings.localizedErrorMessage(error.code, fallback: error.message);
         _authMessage = _lastHomeOwnerError;
-      } catch (e) {
-        AppLogger.warn('Home owner registration did not reach the server', tag: 'Residents');
-        _lastHomeOwnerError = 'Sunucuya ulaşılamadı. Kayıt yapılmadı; bağlantınızı kontrol edip tekrar deneyin.';
+      } catch (error) {
+        AppLogger.warn(
+          'Home owner registration did not reach the server',
+          tag: 'Residents',
+        );
+        _lastHomeOwnerError =
+            'Sunucuya ulaşılamadı. Kayıt yapılmadı; bağlantınızı kontrol edip tekrar deneyin.';
         _authMessage = _lastHomeOwnerError;
       } finally {
         _isRegisteringHomeOwner = false;

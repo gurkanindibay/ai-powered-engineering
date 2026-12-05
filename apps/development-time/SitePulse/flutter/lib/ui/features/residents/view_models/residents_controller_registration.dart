@@ -1,0 +1,41 @@
+part of 'residents_controller.dart';
+
+extension ResidentsRegistrationController on ResidentsController {
+  Future<HomeOwnerItem> registerHomeOwner({
+    required String siteId,
+    required String block,
+    required int unitNo,
+    required String houseType,
+    required bool isResident,
+    required String role,
+    PersonRef? owner,
+    PersonRef? tenant,
+    List<RegistrationMember> members = const [],
+    String? ownerName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    int? landShare,
+    Decimal? monthlyDues,
+  }) => _repository.registerHomeOwner(
+    siteId: siteId,
+    block: block,
+    unitNo: unitNo,
+    houseType: houseType,
+    isResident: isResident,
+    role: role,
+    owner: owner,
+    tenant: tenant,
+    members: members,
+    ownerName: ownerName,
+    email: email,
+    phone: phone,
+    tenantFullName: tenantFullName,
+    tenantEmail: tenantEmail,
+    tenantPhone: tenantPhone,
+    landShare: landShare,
+    monthlyDues: monthlyDues,
+  );
+}

@@ -200,6 +200,62 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<HomeOwnerItem> registerHomeOwner({
+    required String siteId,
+    required String block,
+    required int unitNo,
+    required String houseType,
+    required bool isResident,
+    required String role,
+    PersonRef? owner,
+    PersonRef? tenant,
+    List<RegistrationMember> members = const [],
+    String? ownerName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    int? landShare,
+    Decimal? monthlyDues,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/site-admin/home-owners', {'site_id': siteId}),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'block': block,
+            'unit_no': unitNo,
+            'floor': ((unitNo - 1) ~/ 4) + 1,
+            if (owner != null) 'owner': owner.toJson(),
+            if (tenant != null) 'tenant': tenant.toJson(),
+            if (members.isNotEmpty)
+              'members': [
+                for (final member in members)
+                  {
+                    'person': member.person.toJson(),
+                    'relationship': member.relationship,
+                  },
+              ],
+            if (owner == null) 'owner_full_name': ownerName,
+            if (owner == null) 'email': email,
+            if (owner == null) 'phone': phone,
+            if (tenant == null) 'tenant_full_name': tenantFullName,
+            if (tenant == null) 'tenant_email': tenantEmail,
+            if (tenant == null) 'tenant_phone': tenantPhone,
+            if (landShare != null) 'land_share': '$landShare',
+            if (monthlyDues != null) 'monthly_dues': monthlyDues.toString(),
+            'house_type': houseType,
+            'is_resident': isResident,
+            'role': role,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    final data = _client.decodeMap(response);
+    return HomeOwnerItem.fromJson(data);
+  }
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     final response = await _client
         .get(_client.uri('/api/v1/home-residents/members/$unitId'))
