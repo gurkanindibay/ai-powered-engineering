@@ -83,8 +83,8 @@ If a wake-up turns out to need nothing (the PR changed again meanwhile), restart
    | Result | Event |
    |---|---|
    | Blocking problems (wrong behaviour, failing or missing tests, rule violations) | `REQUEST_CHANGES`, list each blocking note |
-   | Fine, with small non-blocking notes (naming, comment wording, nits) | `APPROVE`, list the notes under "Minor notes". The author opens a new issue for the minor notes, merges and closes the PR, closes the developed issue, and then develops the new issue |
-   | Fine | `APPROVE` with a short "Approved" body naming what was verified |
+   | Fine, with small non-blocking notes (naming, comment wording, nits) | `APPROVE`, list each note under the exact heading `Minor notes:` as a separate bullet. The author opens a `review:skip` issue covering the notes, links it in an author PR comment, then merges and closes the PR, closes the developed issue, and develops the new issue |
+   | Fine | `APPROVE` with a short verification summary and `Minor notes:` followed by `- None` |
 
    Reviewer dispatch follows the ordered model chain in `scripts/review_dispatcher.py`: GPT-6.2 Sol at medium reasoning effort, Gemini 4 Neon, OpenCode Gemini 4 Neon, then OpenCode DeepSeek 4.1 Flash. The live quota probe skips exhausted providers and advances through this chain; if all candidates are exhausted, the round parks awaiting quota. When a subagent is delegated to fix a review finding, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly.
 

@@ -44,10 +44,10 @@ Send only when the round is complete, and do not send again while the reviewer h
    | Event | Use when | Author's next step |
    |---|---|---|
    | `REQUEST_CHANGES` | There are blocking notes | Draft, fix, send again |
-   | `APPROVE` | The changes are OK (minor notes allowed) | Merge; if minor notes exist, open a new issue for them, merge & close PR, close developed issue, then develop the new issue |
+   | `APPROVE` | The changes are OK (minor notes allowed) | If minor notes exist, open a `review:skip` issue covering them and link it in an author PR comment; then merge & close PR, close developed issue, and develop the new issue |
    | `COMMENT` | No verdict yet: you need an answer from the author | Answer, send again |
 
-3. All three events end the round. Put line notes in that one review, not in separate comments before it.
+3. All three events end the round. Put line notes in that one review, not in separate comments before it. An approval must include the exact `Minor notes:` heading and one bullet per note, or `- None`. The merge coordinator uses this section to enforce issue creation.
 4. **While CI is red, post nothing**: a `COMMENT` would end the round, and a green rerun would no longer wake you. Restart the watcher with `--seen N@SHA:failed`. The author who has to push a fix converts to draft and sends again.
 5. Restart the watcher and stay idle. Do not read comments or pushes between rounds.
 
