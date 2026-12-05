@@ -42,3 +42,11 @@ Feature: Real-time bank webhook and payment notification listener
     Given a valid bank webhook body with an unrecognized field
     When the webhook handler deserializes the request
     Then the request is rejected as invalid
+
+  @SC-07-03-07 @layer:api @linked @edge
+  Scenario: Remembered sender IBAN matching reads PostgreSQL without a state mirror
+    Given a sender IBAN is remembered for a unit in PostgreSQL
+    And a PostgreSQL-backed application state has reloaded its snapshot
+    When the webhook matcher looks up that sender IBAN
+    Then it resolves the unit from PostgreSQL
+    And the application state retains no remembered sender IBAN copy

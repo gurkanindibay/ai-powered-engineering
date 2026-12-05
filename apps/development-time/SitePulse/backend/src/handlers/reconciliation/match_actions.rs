@@ -268,10 +268,12 @@ pub async fn confirm_reconciliation(
             }
         }
     }
-    for (unit_id, iban) in &remembered {
-        inner
-            .remembered_sender_ibans
-            .insert(iban.clone(), unit_id.clone());
+    if state.db_pool().is_none() {
+        for (unit_id, iban) in &remembered {
+            inner
+                .remembered_sender_ibans
+                .insert(iban.clone(), unit_id.clone());
+        }
     }
     let confirmed_count = confirmed_matches.len();
     // The queue is updated in memory; release the global lock before the

@@ -37,8 +37,6 @@ pub struct DbLoadedSnapshot {
     pub held_advances: Vec<(String, String, String, Decimal)>,
     pub pending_exit_advance_reservations: HashMap<(String, String), Decimal>,
     pub payment_idempotency: HashMap<(String, String), i64>,
-    pub remembered_sender_ibans: HashMap<String, String>,
-    pub sender_iban_metadata: HashMap<String, (Option<String>, Option<String>)>,
     pub reconciliation_queue: Vec<ReconciliationMatch>,
 }
 

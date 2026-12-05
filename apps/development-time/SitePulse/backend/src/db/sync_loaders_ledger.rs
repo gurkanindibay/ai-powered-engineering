@@ -390,31 +390,6 @@ pub(crate) async fn load_ledger_tables(
         }
     }
 
-    // 11. Load Unit Sender IBANs
-    {
-        let rows = client
-            .query(
-                "SELECT sender_iban, unit_id, label, bank_name FROM unit_sender_ibans",
-                &[],
-            )
-            .await?;
-        for row in rows {
-            let sender_iban: String = row.get(0);
-            let unit_id: i64 = row.get(1);
-            let label: Option<String> = row.get(2);
-            let bank_name: Option<String> = row.get(3);
-
-            out.remembered_sender_ibans
-                .insert(sender_iban.clone(), unit_id.to_string());
-            out.sender_iban_metadata
-                .insert(sender_iban, (label, bank_name));
-        }
-        info!(
-            "Loaded {} remembered sender IBANs from PostgreSQL",
-            out.remembered_sender_ibans.len()
-        );
-    }
-
     // 12. Load Unit Payer Names
     {
         let rows = client

@@ -47,31 +47,6 @@ impl SiteBankAccountService {
             .map(Self::to_response))
     }
 
-    /// Finds the site that owns an active bank account with this IBAN.
-    pub async fn find_site_for_active_iban(
-        &self,
-        iban: &str,
-    ) -> Result<Option<String>, BankAccountError> {
-        let normalized_iban = iban.replace(' ', "").to_uppercase();
-        if let Some(ref pool) = self.state.pool {
-            return crate::db::bank_account_repository::find_site_for_active_iban(
-                pool,
-                &normalized_iban,
-            )
-            .await
-            .map_err(|error| BankAccountError::Unavailable(error.to_string()));
-        }
-
-        let inner = self.state.inner.read().await;
-        Ok(inner
-            .site_bank_accounts
-            .iter()
-            .find(|account| {
-                account.is_active && account.iban.replace(' ', "").to_uppercase() == normalized_iban
-            })
-            .map(|account| account.site_id.clone()))
-    }
-
     /// Configures (or replaces) the active bank account for the site.
     ///
     /// Rules:

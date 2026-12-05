@@ -393,6 +393,48 @@ pub async fn save_remembered_sender_iban(
     Ok(())
 }
 
+pub async fn find_unit_for_remembered_sender_iban(
+    pool: &Pool,
+    iban: &str,
+) -> Result<Option<(String, String)>, RepositoryError> {
+    let mut connection = pool.get().await?;
+    let tx = super::tenant_guard::begin_platform_read(&mut connection).await?;
+    let row = tx
+        .query_opt(
+            "SELECT sib.unit_id, u.site_id FROM unit_sender_ibans sib JOIN units u ON u.id = sib.unit_id WHERE sib.sender_iban = $1",
+            &[&iban],
+        )
+        .await?;
+    tx.commit().await?;
+    Ok(row.map(|row| {
+        let unit_id: i64 = row.get(0);
+        let site_id: i64 = row.get(1);
+        (unit_id.to_string(), site_id.to_string())
+    }))
+}
+
+pub async fn list_remembered_sender_ibans_for_unit(
+    pool: &Pool,
+    site_id: &str,
+    unit_id: &str,
+) -> Result<Vec<(String, Option<String>, Option<String>)>, RepositoryError> {
+    let site_id = require_id("entity", site_id).map_err(RepositoryError::InvalidInput)?;
+    let unit_id = require_id("entity", unit_id).map_err(RepositoryError::InvalidInput)?;
+    let mut connection = pool.get().await?;
+    let tx = super::tenant_guard::begin_tenant_read(&mut connection, site_id).await?;
+    let rows = tx
+        .query(
+            "SELECT sender_iban, label, bank_name FROM unit_sender_ibans WHERE unit_id = $1 ORDER BY sender_iban",
+            &[&unit_id],
+        )
+        .await?;
+    tx.commit().await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.get(0), row.get(1), row.get(2)))
+        .collect())
+}
+
 pub async fn delete_remembered_sender_iban(
     pool: &Pool,
     iban: &str,

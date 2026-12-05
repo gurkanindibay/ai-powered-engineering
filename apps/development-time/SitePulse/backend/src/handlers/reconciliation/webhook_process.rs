@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::reconciliation_store::ReconciliationStore;
 
 pub async fn process_bank_incoming_webhook(
     state: AppState,
@@ -16,8 +17,9 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
     account_scope: Option<i64>,
 ) -> Result<(StatusCode, Json<BankIncomingWebhookResponse>), (StatusCode, String)> {
     let clean_viban = payload.virtual_iban.replace(' ', "").to_uppercase();
-    let configured_bank_site = crate::services::SiteBankAccountService::new(state.clone())
-        .find_site_for_active_iban(&clean_viban)
+    let store = crate::services::reconciliation_store::reconciliation_store(&state);
+    let configured_bank_site = store
+        .get_active_bank_account_site(&clean_viban)
         .await
         .map_err(|error| {
             (
@@ -25,6 +27,20 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 crate::error::sanitized("Receiving bank account could not be read", &error),
             )
         })?;
+    let remembered_sender_mapping = if let Some(sender_iban) = payload.sender_iban.as_deref() {
+        let clean_sender = sender_iban.replace(' ', "").to_uppercase();
+        store
+            .get_sender_iban_mapping(&clean_sender)
+            .await
+            .map_err(|error| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Remembered sender IBAN could not be read", &error),
+                )
+            })?
+    } else {
+        None
+    };
     let inner = state.inner.read().await;
 
     // Any earlier delivery of this transaction id (matched or not) to the same
@@ -79,9 +95,12 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         match_mechanism = "Virtual IBAN";
     } else {
         // Priority 1: Check if sender_iban was previously remembered/authorized by site manager for a unit
-        if let Some(ref sender_iban) = payload.sender_iban {
-            let clean_sender = sender_iban.replace(' ', "").to_uppercase();
-            if let Some(saved_unit_id) = inner.remembered_sender_ibans.get(&clean_sender) {
+        if let Some((saved_unit_id, mapped_site_id)) = remembered_sender_mapping.as_ref() {
+            let belongs_to_destination = destination_site
+                .as_deref()
+                .map(|site_id| crate::auth::same_id(site_id, mapped_site_id))
+                .unwrap_or(true);
+            if belongs_to_destination {
                 unit_index = inner.units.iter().position(|u| u.id == *saved_unit_id);
                 if unit_index.is_some() {
                     match_mechanism = "Remembered Sender IBAN (Yönetici Tarafından Eşleştirilmiş Gönderici IBAN'ı)";

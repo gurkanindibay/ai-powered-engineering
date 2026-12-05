@@ -207,7 +207,7 @@ pub async fn recreate_db(State(state): State<AppState>) -> impl IntoResponse {
             );
         }
     }
-    if state.pool.is_some() {
+    if state.db_pool().is_some() {
         if let Err(e) = state.reload_from_db().await {
             return system_error(e);
         }
@@ -252,7 +252,7 @@ pub async fn reset_to_initial_state(State(state): State<AppState>) -> impl IntoR
             );
         }
     }
-    if state.pool.is_some() {
+    if state.db_pool().is_some() {
         if let Err(e) = state.reload_from_db().await {
             return system_error(e);
         }
@@ -330,7 +330,7 @@ pub async fn wipe_all_data(State(state): State<AppState>) -> impl IntoResponse {
             }
         }
     }
-    if state.pool.is_some() {
+    if state.db_pool().is_some() {
         if let Err(e) = state.reload_from_db().await {
             return system_error(e);
         }
@@ -910,6 +910,12 @@ pub async fn provision_site_units(
         &touched_sender_ibans,
         &dues_period,
     );
+    if state.db_pool().is_some() {
+        for iban in &touched_sender_ibans {
+            inner.remembered_sender_ibans.remove(iban);
+            inner.sender_iban_metadata.remove(iban);
+        }
+    }
     drop(inner);
     if let Some(ref pool) = state.pool {
         if let Err(e) =

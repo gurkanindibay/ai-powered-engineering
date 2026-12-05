@@ -47,8 +47,8 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
 
     state.pending_exit_advance_reservations = snap.pending_exit_advance_reservations;
     state.payment_idempotency = snap.payment_idempotency;
-    state.remembered_sender_ibans = snap.remembered_sender_ibans;
-    state.sender_iban_metadata = snap.sender_iban_metadata;
+    state.remembered_sender_ibans.clear();
+    state.sender_iban_metadata.clear();
     state.reconciliation_queue = snap.reconciliation_queue;
 
     // SPEC-007: operating budgets, revaluation rates, liabilities' legal basis, card payment intents.

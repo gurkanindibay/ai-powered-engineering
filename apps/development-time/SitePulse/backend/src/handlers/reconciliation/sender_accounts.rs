@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::reconciliation_store::{reconciliation_store, ReconciliationStore};
 
 pub async fn remember_sender_iban(
     State(state): State<AppState>,
@@ -44,7 +45,7 @@ pub async fn remember_sender_iban(
             )
         })?;
     }
-    {
+    if state.db_pool().is_none() {
         let mut inner = state.inner.write().await;
         inner
             .remembered_sender_ibans
@@ -70,50 +71,48 @@ pub async fn get_unit_matching_criteria(
     Path(unit_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<UnitMatchingCriteriaDto>, (StatusCode, String)> {
-    let inner = state.inner.read().await;
-    let unit = inner
-        .units
-        .iter()
-        .find(|u| u.id == unit_id)
-        .ok_or_else(|| {
+    let (unit, site_id, owner_name, registered_payer_names, recommended_desc) = {
+        let inner = state.inner.read().await;
+        let unit = inner
+            .units
+            .iter()
+            .find(|unit| unit.id == unit_id)
+            .cloned()
+            .ok_or_else(|| {
+                (
+                    StatusCode::NOT_FOUND,
+                    format!("Unit '{}' not found", unit_id),
+                )
+            })?;
+        let owner_name = unit
+            .owner_user_id
+            .as_ref()
+            .and_then(|uid| inner.users.iter().find(|user| &user.id == uid))
+            .map(|user| user.full_name.clone())
+            .unwrap_or_default();
+        let payer_names = inner
+            .unit_payer_names
+            .get(&unit_id)
+            .cloned()
+            .unwrap_or_else(|| vec![owner_name.clone()]);
+        let recommended_desc = inner.unit_label(&unit.block_id, unit.unit_number);
+        (
+            unit.clone(),
+            unit.site_id,
+            owner_name,
+            payer_names,
+            recommended_desc,
+        )
+    };
+    let remembered = reconciliation_store(&state)
+        .list_sender_ibans(&site_id, &unit_id)
+        .await
+        .map_err(|error| {
             (
-                StatusCode::NOT_FOUND,
-                format!("Unit '{}' not found", unit_id),
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Remembered sender IBANs could not be read", &error),
             )
         })?;
-
-    let owner_name = unit
-        .owner_user_id
-        .as_ref()
-        .and_then(|uid| inner.users.iter().find(|u| &u.id == uid))
-        .map(|u| u.full_name.clone())
-        .unwrap_or_default();
-
-    let mut remembered = Vec::new();
-    for (iban, u_id) in &inner.remembered_sender_ibans {
-        if u_id == &unit_id {
-            let (label, bank_name) = inner
-                .sender_iban_metadata
-                .get(iban)
-                .cloned()
-                .unwrap_or((None, None));
-            remembered.push(RegisteredSenderIbanDto {
-                sender_iban: iban.clone(),
-                formatted_iban: VirtualIbanService::format_for_display(iban),
-                label,
-                bank_name,
-            });
-        }
-    }
-    remembered.sort_by(|a, b| a.sender_iban.cmp(&b.sender_iban));
-
-    let registered_payer_names = inner
-        .unit_payer_names
-        .get(&unit_id)
-        .cloned()
-        .unwrap_or_else(|| vec![owner_name.clone()]);
-
-    let recommended_desc = inner.unit_label(&unit.block_id, unit.unit_number);
 
     Ok(Json(UnitMatchingCriteriaDto {
         unit_id: unit.id.clone(),
@@ -172,7 +171,7 @@ pub async fn add_unit_sender_iban(
             )
         })?;
     }
-    {
+    if state.db_pool().is_none() {
         let mut inner = state.inner.write().await;
         inner
             .remembered_sender_ibans
@@ -191,16 +190,6 @@ pub async fn delete_unit_sender_iban(
     State(state): State<AppState>,
 ) -> Result<Json<UnitMatchingCriteriaDto>, (StatusCode, String)> {
     let clean = sender_iban.replace(' ', "").to_uppercase();
-    {
-        let mut inner = state.inner.write().await;
-        if let Some(mapped_unit) = inner.remembered_sender_ibans.get(&clean) {
-            if mapped_unit == &unit_id {
-                inner.remembered_sender_ibans.remove(&clean);
-                inner.sender_iban_metadata.remove(&clean);
-            }
-        }
-    }
-
     if let Some(ref pool) = state.pool {
         crate::services::ReconciliationService::delete_remembered_sender_iban(pool, &clean)
             .await
@@ -210,6 +199,16 @@ pub async fn delete_unit_sender_iban(
                     crate::error::sanitized("Database write failed", &e),
                 )
             })?;
+    }
+
+    if state.db_pool().is_none() {
+        let mut inner = state.inner.write().await;
+        if let Some(mapped_unit) = inner.remembered_sender_ibans.get(&clean) {
+            if mapped_unit == &unit_id {
+                inner.remembered_sender_ibans.remove(&clean);
+                inner.sender_iban_metadata.remove(&clean);
+            }
+        }
     }
 
     get_unit_matching_criteria(Path(unit_id), State(state)).await
