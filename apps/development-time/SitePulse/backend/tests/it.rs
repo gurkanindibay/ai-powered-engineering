@@ -21,6 +21,9 @@ mod bank_multi_debtor_tests;
 #[path = "it/bank_account_store_pg_tests.rs"]
 mod bank_account_store_pg_tests;
 
+#[path = "it/finance_tariff_readers_pg_tests.rs"]
+mod finance_tariff_readers_pg_tests;
+
 #[path = "it/remembered_sender_store_pg_tests.rs"]
 mod remembered_sender_store_pg_tests;
 

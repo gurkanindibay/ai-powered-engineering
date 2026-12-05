@@ -14,6 +14,7 @@ use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::unit_store::UnitStore;
 use crate::state::{AppState, AppStateInner};
 
 /// Channels settled without a person matching the payment.
@@ -79,6 +80,16 @@ pub fn collection_analytics(
     site_id: &str,
     months: u32,
     as_of: NaiveDate,
+) -> CollectionAnalytics {
+    collection_analytics_with_house_types(inner, site_id, months, as_of, &inner.house_types)
+}
+
+pub fn collection_analytics_with_house_types(
+    inner: &AppStateInner,
+    site_id: &str,
+    months: u32,
+    as_of: NaiveDate,
+    house_types: &[crate::models::HouseTypeTariff],
 ) -> CollectionAnalytics {
     let dues: Vec<&DuesLiability> = site_dues(inner, site_id).collect();
     let lines = settlements(inner, site_id);
@@ -170,7 +181,7 @@ pub fn collection_analytics(
     let monthly_dues: Decimal = match budget {
         Some(b) => b.unit_shares.iter().map(|s| s.monthly_amount).sum(),
         None => site_units(inner, site_id)
-            .filter_map(|u| crate::scheduler::tariff_for(inner, u))
+            .filter_map(|u| crate::scheduler::tariff_for_with_house_types(u, house_types))
             .sum(),
     };
     let monthly_cost = budget
@@ -235,7 +246,7 @@ pub fn collection_analytics(
                 .unwrap_or(0);
             let monthly = budget
                 .and_then(|b| b.share_of(&u.id).map(|s| s.monthly_amount))
-                .or_else(|| crate::scheduler::tariff_for(inner, u))
+                .or_else(|| crate::scheduler::tariff_for_with_house_types(u, house_types))
                 .unwrap_or(Decimal::ZERO);
             let input = RiskInput {
                 overdue_amount,
@@ -312,13 +323,18 @@ impl AnalyticsService {
         site_id: &str,
         months: Option<u32>,
         as_of: Option<NaiveDate>,
-    ) -> CollectionAnalytics {
+    ) -> Result<CollectionAnalytics, FinanceError> {
         let months = months.unwrap_or(12).clamp(1, 36);
-        self.store
+        let house_types = crate::services::unit_store::unit_store(self.store.state())
+            .get_house_types_for_site(site_id)
+            .await
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+        Ok(self
+            .store
             .read(|inner| {
                 let as_of = as_of.unwrap_or_else(|| site_today(inner, site_id));
-                collection_analytics(inner, site_id, months, as_of)
+                collection_analytics_with_house_types(inner, site_id, months, as_of, &house_types)
             })
-            .await
+            .await)
     }
 }

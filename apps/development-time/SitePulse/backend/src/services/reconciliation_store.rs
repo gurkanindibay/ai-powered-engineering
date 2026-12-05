@@ -28,7 +28,7 @@ pub trait ReconciliationStore {
     fn get_active_bank_account_site<'a>(
         &'a self,
         iban: &'a str,
-    ) -> impl Future<Output = Result<Option<String>, AppError>> + Send + 'a;
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a;
 }
 
 pub enum ReconciliationStoreBackend {
@@ -100,7 +100,7 @@ impl ReconciliationStore for ReconciliationStoreBackend {
     fn get_active_bank_account_site<'a>(
         &'a self,
         iban: &'a str,
-    ) -> impl Future<Output = Result<Option<String>, AppError>> + Send + 'a {
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
         async move {
             match self {
                 Self::Postgres(store) => store.get_active_bank_account_site(iban).await,
@@ -164,7 +164,7 @@ impl ReconciliationStore for PostgresReconciliationStore {
     fn get_active_bank_account_site<'a>(
         &'a self,
         iban: &'a str,
-    ) -> impl Future<Output = Result<Option<String>, AppError>> + Send + 'a {
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
         async move {
             crate::db::find_site_for_active_iban(&self.pool, iban)
                 .await
@@ -251,7 +251,7 @@ impl ReconciliationStore for MemoryReconciliationStore {
     fn get_active_bank_account_site<'a>(
         &'a self,
         iban: &'a str,
-    ) -> impl Future<Output = Result<Option<String>, AppError>> + Send + 'a {
+    ) -> impl Future<Output = Result<Option<(String, String)>, AppError>> + Send + 'a {
         async move {
             let inner = self.state.inner.read().await;
             Ok(inner
@@ -262,7 +262,7 @@ impl ReconciliationStore for MemoryReconciliationStore {
                         && account.iban.replace(' ', "").to_uppercase()
                             == iban.replace(' ', "").to_uppercase()
                 })
-                .map(|account| account.site_id.clone()))
+                .map(|account| (account.site_id.clone(), account.id.clone())))
         }
     }
 }

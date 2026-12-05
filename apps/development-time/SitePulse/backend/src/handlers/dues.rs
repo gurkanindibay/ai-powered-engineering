@@ -153,7 +153,7 @@ pub async fn accrue_monthly_dues(
     }
     let period_key = billing_period.key();
     let period_label = billing_period.label();
-    let house_types = if payload.amount.is_none() && state.pool.is_some() {
+    let house_types = if payload.amount.is_none() {
         crate::services::unit_store::unit_store(&state)
             .get_house_types_for_site(&payload.site_id)
             .await
@@ -244,16 +244,12 @@ pub async fn accrue_monthly_dues(
             } else {
                 // Budget share, else house-type tariff. A unit with neither is
                 // skipped and reported, never charged an invented amount.
-                if state.pool.is_some() {
-                    budgets::operational_dues_basis_with_house_types(
-                        &inner,
-                        unit,
-                        payload.due_date,
-                        &house_types,
-                    )
-                } else {
-                    budgets::operational_dues_basis(&inner, unit, payload.due_date)
-                }
+                budgets::operational_dues_basis_with_house_types(
+                    &inner,
+                    unit,
+                    payload.due_date,
+                    &house_types,
+                )
             };
             match basis {
                 Ok(b) if b.amount > Decimal::ZERO => {

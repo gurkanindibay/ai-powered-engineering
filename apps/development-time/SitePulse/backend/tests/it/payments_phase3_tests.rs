@@ -2482,7 +2482,8 @@ async fn when_analytics_are_computed_then_rates_channels_forecast_and_risky_unit
         .unwrap();
     let a = AnalyticsService::new(&state)
         .collections(SITE, Some(6), None)
-        .await;
+        .await
+        .expect("compute in-memory collection analytics");
     let this_month = a.months.last().unwrap();
     assert_eq!(this_month.on_time_rate, Some(d("100.00")));
     assert_eq!(a.zero_touch_share_percent, Some(d("100.00")));

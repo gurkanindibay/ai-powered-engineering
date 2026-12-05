@@ -103,6 +103,7 @@ impl SiteAdminService {
                     matching_unit.and_then(|u| {
                         let ht = u.house_type.as_deref()?;
                         inner
+                            // This cache is only the memory-adapter fallback; PostgreSQL callers load tariffs through UnitStore.
                             .house_types
                             .iter()
                             .find(|h| {

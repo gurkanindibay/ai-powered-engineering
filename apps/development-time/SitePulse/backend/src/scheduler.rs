@@ -51,6 +51,7 @@ pub fn site_local_date(timezone: &str, now: chrono::DateTime<Utc>) -> NaiveDate 
 }
 
 /// Monthly dues for a unit: the tariff of its house type in its own site.
+#[cfg(test)]
 pub fn tariff_for(
     inner: &crate::state::AppStateInner,
     unit: &crate::models::IndependentUnit,
@@ -64,6 +65,24 @@ pub fn tariff_for(
     let house_type = unit.house_type.as_deref()?;
     inner
         .house_types
+        .iter()
+        .find(|h| {
+            crate::auth::same_id(&h.site_id, &unit.site_id)
+                && h.type_name.eq_ignore_ascii_case(house_type)
+        })
+        .map(|h| h.dues_amount)
+}
+
+/// Resolves the unit's configured or house-type tariff from caller-loaded rows.
+pub fn tariff_for_with_house_types(
+    unit: &crate::models::IndependentUnit,
+    house_types: &[crate::models::HouseTypeTariff],
+) -> Option<Decimal> {
+    if let Some(override_amount) = unit.monthly_tariff_override {
+        return Some(override_amount);
+    }
+    let house_type = unit.house_type.as_deref()?;
+    house_types
         .iter()
         .find(|h| {
             crate::auth::same_id(&h.site_id, &unit.site_id)
@@ -158,7 +177,7 @@ pub async fn run_accrual_with_report(
         },
         None => (None, None),
     };
-    let house_types_by_site = if state.pool.is_some() {
+    let house_types_by_site = {
         let site_ids: Vec<String> = state
             .inner
             .read()
@@ -185,8 +204,6 @@ pub async fn run_accrual_with_report(
             }
         }
         tariffs
-    } else {
-        HashMap::new()
     };
     // 1. Inspect state with a READ lock and plan one batch per site and period.
     let batches: Vec<SiteBatch> = {
@@ -272,16 +289,12 @@ pub async fn run_accrual_with_report(
                         ));
                         continue;
                     }
-                    let basis_result = match house_types_by_site.get(&site_id) {
-                        Some(house_types) => {
-                            crate::services::operating_budget_service::operational_dues_basis_with_house_types(
-                                &inner, unit, due_date, house_types,
-                            )
-                        }
-                        None => crate::services::operating_budget_service::operational_dues_basis(
-                            &inner, unit, due_date,
-                        ),
-                    };
+                    let basis_result = crate::services::operating_budget_service::operational_dues_basis_with_house_types(
+                        &inner,
+                        unit,
+                        due_date,
+                        house_types_by_site.get(&site_id).map(Vec::as_slice).unwrap_or_default(),
+                    );
                     let basis = match basis_result {
                         Ok(b) => b,
                         Err(reason) => {

@@ -18,7 +18,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
 ) -> Result<(StatusCode, Json<BankIncomingWebhookResponse>), (StatusCode, String)> {
     let clean_viban = payload.virtual_iban.replace(' ', "").to_uppercase();
     let store = crate::services::reconciliation_store::reconciliation_store(&state);
-    let configured_bank_site = store
+    let configured_bank_account = store
         .get_active_bank_account_site(&clean_viban)
         .await
         .map_err(|error| {
@@ -55,7 +55,11 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 .unwrap_or(false)
         })
         .map(|u| u.site_id.clone())
-        .or(configured_bank_site);
+        .or_else(|| {
+            configured_bank_account
+                .as_ref()
+                .map(|(site_id, _)| site_id.clone())
+        });
     let same_delivery = |m: &ReconciliationMatch| {
         m.transaction.transaction_id == payload.transaction_id
             && destination_site
@@ -177,11 +181,9 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         None => {
             // The unmatched transfer belongs to the site whose account received it;
             // an IBAN that is no site's account is rejected (never filed under site 1).
-            let (bank_site_id, bank_account_id) = inner
-                .site_bank_accounts
-                .iter()
-                .find(|ba| ba.iban.replace(' ', "").to_uppercase() == clean_viban)
-                .map(|ba| (ba.site_id.clone(), crate::domain::parse_id_to_i64(&ba.id)))
+            let (bank_site_id, bank_account_id) = configured_bank_account
+                .clone()
+                .map(|(site_id, account_id)| (site_id, crate::domain::parse_id_to_i64(&account_id)))
                 .ok_or_else(|| {
                     (
                         StatusCode::UNPROCESSABLE_ENTITY,

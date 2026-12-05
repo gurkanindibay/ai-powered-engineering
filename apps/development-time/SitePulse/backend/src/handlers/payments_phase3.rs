@@ -1572,10 +1572,11 @@ pub async fn collection_analytics(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Query(q): Query<RangeQuery>,
-) -> Json<CollectionAnalytics> {
-    Json(
+) -> ApiResult<CollectionAnalytics> {
+    Ok(Json(
         AnalyticsService::new(&state)
             .collections(&ctx.claims.site_id, q.months, q.as_of)
-            .await,
-    )
+            .await
+            .map_err(fail)?,
+    ))
 }

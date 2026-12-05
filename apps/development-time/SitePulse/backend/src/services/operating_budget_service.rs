@@ -19,6 +19,7 @@ use crate::models::{
     RevaluationRate, ALLOCATION_KEYS, BUDGET_APPROVED, BUDGET_CATEGORIES, BUDGET_DRAFT,
     BUDGET_FINAL, BUDGET_INTERIM, BUDGET_REJECTED, BUDGET_SUPERSEDED, SERVICE_METHODS,
 };
+use crate::services::unit_store::UnitStore;
 use crate::state::{AppState, AppStateInner};
 
 /// Days after service in which an owner may object (KMK 37/3).
@@ -62,7 +63,7 @@ pub fn operational_dues_basis(
         inner,
         unit,
         due_date,
-        crate::scheduler::tariff_for(inner, unit),
+        crate::scheduler::tariff_for_with_house_types(unit, &inner.house_types),
     )
 }
 
@@ -74,16 +75,7 @@ pub fn operational_dues_basis_with_house_types(
     due_date: NaiveDate,
     house_types: &[crate::models::HouseTypeTariff],
 ) -> BudgetResult<DuesBasis> {
-    let tariff = unit.monthly_tariff_override.or_else(|| {
-        let house_type = unit.house_type.as_deref()?;
-        house_types
-            .iter()
-            .find(|tariff| {
-                crate::auth::same_id(&tariff.site_id, &unit.site_id)
-                    && tariff.type_name.eq_ignore_ascii_case(house_type)
-            })
-            .map(|tariff| tariff.dues_amount)
-    });
+    let tariff = crate::scheduler::tariff_for_with_house_types(unit, house_types);
     operational_dues_basis_for_tariff(inner, unit, due_date, tariff)
 }
 
@@ -205,14 +197,24 @@ pub fn compute_unit_shares(
     units: &[IndependentUnit],
     lines: &[OperatingBudgetLine],
 ) -> Vec<OperatingBudgetUnitShare> {
+    compute_unit_shares_with_house_types(inner, units, lines, &inner.house_types)
+}
+
+pub fn compute_unit_shares_with_house_types(
+    inner: &AppStateInner,
+    units: &[IndependentUnit],
+    lines: &[OperatingBudgetLine],
+    house_types: &[crate::models::HouseTypeTariff],
+) -> Vec<OperatingBudgetUnitShare> {
     let mut annual = vec![Decimal::ZERO; units.len()];
     for line in lines {
-        let weights: Vec<i64> = line_weights(inner, units, line).unwrap_or_else(|_| {
-            units
-                .iter()
-                .map(|u| i64::from(u.land_share.max(1)))
-                .collect()
-        });
+        let weights: Vec<i64> = line_weights_with_house_types(inner, units, line, house_types)
+            .unwrap_or_else(|_| {
+                units
+                    .iter()
+                    .map(|u| i64::from(u.land_share.max(1)))
+                    .collect()
+            });
         for (i, part) in allocate_by_weight(line.annual_amount, &weights)
             .into_iter()
             .enumerate()
@@ -310,6 +312,10 @@ impl OperatingBudgetService {
         // With PostgreSQL the in-memory unit list can hold rows that are not this
         // site's units in the database; share the budget only across the canonical
         // tenant-scoped inventory so every share has a unit that can be served.
+        let house_types = crate::services::unit_store::unit_store(&self.state)
+            .get_house_types_for_site(site_id)
+            .await
+            .map_err(|error| BudgetError::Storage(error.to_string()))?;
         let canonical_units =
             crate::db::unit_repository::canonical_unit_ids(self.state.db_pool(), site_id)
                 .await
@@ -357,7 +363,7 @@ impl OperatingBudgetService {
                     .then(a.unit_number.cmp(&b.unit_number))
             });
             for l in &lines {
-                line_weights(&inner, &units, l)?;
+                line_weights_with_house_types(&inner, &units, l, &house_types)?;
             }
             let previous = inner
                 .operating_budgets
@@ -374,7 +380,9 @@ impl OperatingBudgetService {
                 None => {
                     units
                         .iter()
-                        .filter_map(|u| crate::scheduler::tariff_for(&inner, u))
+                        .filter_map(|u| {
+                            crate::scheduler::tariff_for_with_house_types(u, &house_types)
+                        })
                         .sum::<Decimal>()
                         * Decimal::from(12)
                 }
@@ -399,7 +407,12 @@ impl OperatingBudgetService {
                 notes: req.notes.clone().filter(|n| !n.trim().is_empty()),
                 created_by: actor.to_string(),
                 created_at: Utc::now(),
-                unit_shares: compute_unit_shares(&inner, &units, &lines),
+                unit_shares: compute_unit_shares_with_house_types(
+                    &inner,
+                    &units,
+                    &lines,
+                    &house_types,
+                ),
                 lines,
                 service_records: Vec::new(),
                 objections: Vec::new(),
@@ -1060,12 +1073,21 @@ pub fn line_weights(
     units: &[IndependentUnit],
     line: &OperatingBudgetLine,
 ) -> BudgetResult<Vec<i64>> {
+    line_weights_with_house_types(inner, units, line, &inner.house_types)
+}
+
+pub fn line_weights_with_house_types(
+    _inner: &AppStateInner,
+    units: &[IndependentUnit],
+    line: &OperatingBudgetLine,
+    house_types: &[crate::models::HouseTypeTariff],
+) -> BudgetResult<Vec<i64>> {
     let weights: Vec<i64> = match line.allocation_key.as_str() {
         "EQUAL" => vec![1; units.len()],
         "HOUSE_TYPE" => units
             .iter()
             .map(|u| {
-                crate::scheduler::tariff_for(inner, u)
+                crate::scheduler::tariff_for_with_house_types(u, house_types)
                     .map(|t| (t * Decimal::ONE_HUNDRED).trunc())
                     .and_then(|c| c.to_string().parse::<i64>().ok())
                     .ok_or_else(|| {
