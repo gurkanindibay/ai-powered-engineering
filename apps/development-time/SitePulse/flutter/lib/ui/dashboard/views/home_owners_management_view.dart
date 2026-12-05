@@ -70,8 +70,8 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
         'unit_directory_error',
         SpErrorState(
           error: widget.controller.homeOwnersError,
-          title: 'Daire dizini yüklenemedi',
-          message: 'Daire bilgileri alınamadı. Site verileriniz değişmedi.',
+          title: AppStrings.directoryLoadFailed,
+          message: AppStrings.directoryDetailsUnavailable,
           onRetry: () => widget.controller.fetchHomeOwners(),
         ),
       );
@@ -210,12 +210,13 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
               minHeight: 2,
             ),
           ),
-        if (widget.controller.homeOwnersError != null && homeOwners.isNotEmpty)
+        if (!isLoading &&
+            widget.controller.homeOwnersError != null &&
+            homeOwners.isNotEmpty)
           SpGuidanceCard(
             icon: Icons.cloud_off_outlined,
-            title: 'Dizin yenilenemedi',
-            message:
-                'Mevcut kayıtlar gösteriliyor. Daha sonra yeniden deneyin.',
+            title: AppStrings.directoryRefreshFailed,
+            message: AppStrings.directoryRefreshFallback,
             tone: SpTone.warning,
             tonedBorder: true,
             action: testId(
@@ -226,7 +227,7 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
                   siteId: widget.controller.currentManagedSite?.id,
                 ),
                 icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Tekrar Dene'),
+                label: const Text(AppStrings.retry),
               ),
             ),
           ),
@@ -364,7 +365,7 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
                               siteId: widget.controller.currentManagedSite?.id,
                             ),
                             icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('Dizini Yeniden Yükle'),
+                            label: const Text(AppStrings.reloadDirectory),
                           ),
                         ),
                       ],

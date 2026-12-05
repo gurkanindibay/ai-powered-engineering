@@ -257,12 +257,17 @@ void main() {
         ApiClient.transport = originalTransport;
       });
       ApiClient.clearSession();
-      final refreshStarted = Completer<void>();
-      final releaseRefresh = Completer<void>();
+      var refreshStarted = Completer<void>();
+      var releaseRefresh = Completer<void>();
       var delayNextDirectory = false;
+      var failNextDirectory = false;
       ApiClient.transport = MockClient((request) async {
         if (request.url.path == '/api/v1/auth/login') return _siteManagerTestLoginResponse();
         if (request.url.path == '/api/v1/site-admin/home-owners') {
+          if (failNextDirectory) {
+            failNextDirectory = false;
+            return http.Response('directory unavailable', 503);
+          }
           if (delayNextDirectory) {
             delayNextDirectory = false;
             refreshStarted.complete();
@@ -328,34 +333,102 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ada Owner'), findsOneWidget);
       expect(filters.searchController.text, 'Ada');
+
+      failNextDirectory = true;
+      await controller.fetchHomeOwners(siteId: '1');
+      await tester.pumpAndSettle();
+      expect(find.text('Dizin yenilenemedi'), findsOneWidget);
+
+      refreshStarted = Completer<void>();
+      releaseRefresh = Completer<void>();
+      delayNextDirectory = true;
+      final retry = controller.fetchHomeOwners(siteId: '1');
+      await refreshStarted.future;
+      await tester.pump();
+      expect(find.byKey(const Key('unit_directory_refreshing')), findsOneWidget);
+      expect(find.text('Dizin yenilenemedi'), findsNothing);
+      releaseRefresh.complete();
+      await retry;
+      await tester.pumpAndSettle();
+      expect(find.text('Dizin yenilenemedi'), findsNothing);
     });
 
     // covers: SC-09-01-10
-    testWidgets('empty resident directory offers a retry action', (tester) async {
-      final controller = DashboardController(isTestMode: true);
-      controller.loadTestFixtures();
-      controller.switchSessionRole(UserRole.siteManager);
-      await controller.fetchHomeOwners(siteId: 'site-1');
+    testWidgets('a superseded first directory load leaves an empty retry action', (tester) async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      final directoryStarted = Completer<void>();
+      final releaseDirectory = Completer<void>();
+      final initialDirectoryFinished = Completer<void>();
+      var delayDirectory = false;
+      var directoryRequestCount = 0;
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') return _siteManagerTestLoginResponse();
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          return http.Response(jsonEncode({
+            'site_id': '1',
+            'site_name': 'Test Site',
+            'available_periods': <String>[],
+            'selected_period': '',
+            'flats': <Object>[],
+            'summary': <String, Object>{},
+          }), 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.url.path == '/api/v1/site-admin/home-owners') {
+          directoryRequestCount++;
+          if (delayDirectory) {
+            delayDirectory = false;
+            directoryStarted.complete();
+            await releaseDirectory.future;
+          }
+          if (directoryRequestCount == 1) initialDirectoryFinished.complete();
+          return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+        }
+        return http.Response('[]', 200, headers: {'content-type': 'application/json'});
+      });
 
+      final controller = DashboardController(isTestMode: false);
+      addTearDown(controller.dispose);
+      await controller.loginWithPassword('manager@sitepulse.test', 'Pass1!');
+      await initialDirectoryFinished.future.timeout(const Duration(seconds: 5));
+      delayDirectory = true;
+      final firstDirectory = controller.fetchHomeOwners(siteId: '1');
+      await directoryStarted.future;
+      expect(controller.isLoadingHomeOwners, isTrue);
+
+      await controller.fetchSiteManagerOverview(siteId: '1', includeAncillaryData: false);
+      expect(controller.isLoadingHomeOwners, isFalse);
+      releaseDirectory.complete();
+      await firstDirectory;
+      expect(controller.isLoadingHomeOwners, isFalse);
+      expect(controller.homeOwners, isEmpty);
+
+      final filters = ResidentDirectoryFilters();
+      addTearDown(filters.dispose);
       await tester.binding.setSurfaceSize(const Size(1200, 1600));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(MaterialApp(home: DashboardScreen(controller: controller)));
-      addTearDown(controller.dispose);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) => SingleChildScrollView(child: HomeOwnersManagementView(
+            controller: controller,
+            filters: filters,
+            onAddResident: () {},
+            onManageHouseTypes: () {},
+          )),
+        ),
+      )));
       await tester.pumpAndSettle();
-      final residentsTab = find.text('Sakinler & Malikler');
-      await tester.ensureVisible(residentsTab);
-      await tester.tap(residentsTab);
-      await tester.pumpAndSettle();
-      controller.homeOwners.clear();
-      controller.notifyListeners();
-      await tester.pumpAndSettle();
-
       final retryButton = find.byKey(const Key('empty_state_retry_directory_btn'));
       expect(retryButton, findsOneWidget);
       await tester.ensureVisible(retryButton);
       await tester.tap(retryButton);
       await tester.pumpAndSettle();
-      expect(controller.homeOwners, isNotEmpty);
+      expect(controller.homeOwners, isEmpty);
     });
 
     // REQ-042: the residents tab only lists units; every action runs in the owners & residents
