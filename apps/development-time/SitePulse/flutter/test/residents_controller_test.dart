@@ -16,6 +16,9 @@ class _FakeResidentsRepository implements ResidentsRepository {
   String? requestedRegistrationSiteId;
   bool rejectResult = true;
   String? rejectedRequestId;
+  String? transferUnitId;
+  String? transferSiteId;
+  int? transferPersonId;
   HomeOwnerDeleteResult deleteResult = const HomeOwnerDeleteResult(
     deleted: true,
   );
@@ -68,6 +71,24 @@ class _FakeResidentsRepository implements ResidentsRepository {
         scopeName: 'Site A',
         securityNotice: 'Register for Site A',
       );
+
+  @override
+  Future<Map<String, dynamic>> transferUnitOwnership({
+    required String unitId,
+    required String siteId,
+    required String newOwnerName,
+    String? newOwnerPhone,
+    String? newOwnerEmail,
+    String? notes,
+    required bool newOwnerMovesIn,
+    int? newOwnerPersonId,
+    String? sellerPaysOverrideReason,
+  }) async {
+    transferUnitId = unitId;
+    transferSiteId = siteId;
+    transferPersonId = newOwnerPersonId;
+    return {'success': true, 'new_owner_name': newOwnerName};
+  }
 
   @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
@@ -524,4 +545,35 @@ void main() {
       expect(controller.unitInviteInfo?.title, 'Site Sakinlerini Davet Et');
     },
   );
+
+  test('transfers ownership through the resident repository', () async {
+    final repository = _FakeResidentsRepository();
+    final controller = ResidentsController(
+      repository: repository,
+      isTestModeProvider: () => false,
+      canReadDirectoryProvider: () => false,
+      isManagerMyFlatOwnerProvider: () => false,
+      isSiteManagerProvider: () => true,
+      siteIdProvider: () => null,
+      activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
+      fallbackSiteIdProvider: () => null,
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    );
+    addTearDown(controller.dispose);
+
+    final result = await controller.transferUnitOwnership(
+      unitId: 'A-1',
+      siteId: 'site-4',
+      newOwnerName: 'Ada Lovelace',
+      newOwnerMovesIn: true,
+      newOwner: const PersonRef.existing(42),
+    );
+
+    expect(result['success'], isTrue);
+    expect(repository.transferUnitId, 'A-1');
+    expect(repository.transferSiteId, 'site-4');
+    expect(repository.transferPersonId, 42);
+  });
 }

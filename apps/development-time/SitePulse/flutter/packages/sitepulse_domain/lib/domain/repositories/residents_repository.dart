@@ -66,6 +66,18 @@ abstract interface class ResidentsRepository {
 
   Future<ResidentInviteLink> siteInviteLink(String siteId);
 
+  Future<Map<String, dynamic>> transferUnitOwnership({
+    required String unitId,
+    required String siteId,
+    required String newOwnerName,
+    String? newOwnerPhone,
+    String? newOwnerEmail,
+    String? notes,
+    required bool newOwnerMovesIn,
+    int? newOwnerPersonId,
+    String? sellerPaysOverrideReason,
+  });
+
   Future<List<UnitResidentMember>> householdMembers(String unitId);
 
   Future<bool> addHouseholdMember({

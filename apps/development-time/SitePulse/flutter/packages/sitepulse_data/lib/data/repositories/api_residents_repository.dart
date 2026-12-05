@@ -156,6 +156,50 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<Map<String, dynamic>> transferUnitOwnership({
+    required String unitId,
+    required String siteId,
+    required String newOwnerName,
+    String? newOwnerPhone,
+    String? newOwnerEmail,
+    String? notes,
+    required bool newOwnerMovesIn,
+    int? newOwnerPersonId,
+    String? sellerPaysOverrideReason,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/site-admin/units/$unitId/transfer-ownership'),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            if (sellerPaysOverrideReason != null &&
+                sellerPaysOverrideReason.isNotEmpty)
+              'seller_pays_override_reason': sellerPaysOverrideReason,
+            'new_owner_moves_in': newOwnerMovesIn,
+            if (newOwnerPersonId != null)
+              'new_owner_person_id': newOwnerPersonId,
+            'site_id': siteId,
+            'unit_id': unitId,
+            'new_owner_name': newOwnerName,
+            'new_owner_phone': newOwnerPhone,
+            'new_owner_email': newOwnerEmail,
+            'notes': notes,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    final body = response.body;
+    return {
+      'success': false,
+      'needs_step_up':
+          response.statusCode == 403 && body.contains('STEP_UP_REQUIRED'),
+      'message': body,
+    };
+  }
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     final response = await _client
         .get(_client.uri('/api/v1/home-residents/members/$unitId'))

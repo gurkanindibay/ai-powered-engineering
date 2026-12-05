@@ -257,6 +257,53 @@ class ResidentsController extends ChangeNotifier {
     return true;
   }
 
+  Future<Map<String, dynamic>> transferUnitOwnership({
+    required String unitId,
+    required String newOwnerName,
+    String? newOwnerPhone,
+    String? newOwnerEmail,
+    String? notes,
+    String? siteId,
+    bool newOwnerMovesIn = false,
+    PersonRef? newOwner,
+    String? sellerPaysOverrideReason,
+  }) async {
+    if (isTestModeProvider()) {
+      return {
+        'success': true,
+        'message':
+            'Mülk tapu devri başarıyla tamamlandı. Yeni malik ($newOwnerName) kaydedildi.',
+        'new_owner_name': newOwnerName,
+        'old_owner_exit_balance': '0.00',
+      };
+    }
+    final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
+    try {
+      final result = await _repository.transferUnitOwnership(
+        unitId: unitId,
+        siteId: effectiveSiteId,
+        newOwnerName: newOwnerName,
+        newOwnerPhone: newOwnerPhone,
+        newOwnerEmail: newOwnerEmail,
+        notes: notes,
+        newOwnerMovesIn: newOwnerMovesIn,
+        newOwnerPersonId: newOwner?.personId,
+        sellerPaysOverrideReason: sellerPaysOverrideReason,
+      );
+      if (result['success'] == true) {
+        await fetchHomeOwners(siteId: effectiveSiteId);
+      }
+      return result;
+    } catch (error) {
+      AppLogger.warn(
+        'Unit ownership transfer failed',
+        tag: 'ResidentsController',
+        error: error,
+      );
+      return {'success': false, 'message': error.toString()};
+    }
+  }
+
   Future<void> fetchHouseholdMembers([String? unitId]) async {
     final effectiveUnitId = unitId ?? activeUnitIdProvider();
     if (effectiveUnitId == null ||

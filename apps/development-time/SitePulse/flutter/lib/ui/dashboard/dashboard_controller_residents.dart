@@ -782,58 +782,16 @@ extension DashboardControllerResidents on DashboardController {
     bool newOwnerMovesIn = false,
     PersonRef? newOwner,
     String? sellerPaysOverrideReason,
-  }) async {
-    final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? '';
-    final payload = {
-      // STORY-08-05: the seller pays the later installments once a second manager approves.
-      if (sellerPaysOverrideReason != null && sellerPaysOverrideReason.isNotEmpty)
-        'seller_pays_override_reason': sellerPaysOverrideReason,
-      // STORY-08-09: an owner-occupied unit becomes vacant unless the new owner moves in.
-      'new_owner_moves_in': newOwnerMovesIn,
-      if (newOwner?.personId != null) 'new_owner_person_id': newOwner!.personId,
-      'site_id': effectiveSiteId,
-      'unit_id': unitId,
-      'new_owner_name': newOwnerName,
-      'new_owner_phone': newOwnerPhone,
-      'new_owner_email': newOwnerEmail,
-      'notes': notes,
-    };
-
-    if (!isTestMode) {
-      try {
-        final uri = ApiClient.uri('/api/v1/site-admin/units/$unitId/transfer-ownership');
-        final response = await ApiClient.post(
-          uri,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode(payload),
-        ).timeout(const Duration(seconds: 4));
-
-        if (response.statusCode == 200) {
-          final res = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          return res;
-        } else {
-          final body = utf8.decode(response.bodyBytes);
-          // The server asks for a recent password check before moving ownership.
-          return {
-            'success': false,
-            'needs_step_up': response.statusCode == 403 && body.contains('STEP_UP_REQUIRED'),
-            'message': body,
-          };
-        }
-      } catch (e) {
-        debugPrint('transferUnitOwnership error: $e');
-        return {'success': false, 'message': e.toString()};
-      }
-    }
-
-    return {
-      'success': true,
-      'message': 'Mülk tapu devri başarıyla tamamlandı. Yeni malik ($newOwnerName) kaydedildi.',
-      'new_owner_name': newOwnerName,
-      'old_owner_exit_balance': '0.00',
-    };
-  }
-
+  }) => residentsController.transferUnitOwnership(
+    unitId: unitId,
+    newOwnerName: newOwnerName,
+    newOwnerPhone: newOwnerPhone,
+    newOwnerEmail: newOwnerEmail,
+    notes: notes,
+    siteId: siteId,
+    newOwnerMovesIn: newOwnerMovesIn,
+    newOwner: newOwner,
+    sellerPaysOverrideReason: sellerPaysOverrideReason,
+  );
 
 }
