@@ -1460,8 +1460,9 @@ class DashboardController extends ChangeNotifier {
         unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
     fetchUnitMatchingCriteria(effectiveUnitId);
-    if (isTestMode || canManageHousehold)
+    if (isTestMode || canManageHousehold) {
       fetchHouseholdMembers(effectiveUnitId);
+    }
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
       final response = await ApiClient.get(url)
@@ -1483,26 +1484,33 @@ class DashboardController extends ChangeNotifier {
             data: data,
           );
         }
+      } else if (response.statusCode >= 500 &&
+          _activeUnit.id == effectiveUnitId) {
+        _restoreResidentDashboardCache(effectiveUnitId);
       }
       if (_currentManagedSite?.id.isNotEmpty == true) {
         fetchReconciliationQueue(_currentManagedSite!.id);
       }
     } catch (e) {
       debugPrint('Dashboard live sync offline fallback: $e');
-      final cached = _activeUnit.id == effectiveUnitId
-          ? ResidentDashboardCache.read(
-              email: _userSession.email,
-              residentId: _userSession.id,
-              role: _userSession.role.name,
-              siteId: _activeUnit.siteId,
-              unitId: effectiveUnitId,
-            )
-          : null;
-      if (cached != null) {
-        _applyResidentDashboardSnapshot(
-          ResidentDashboardSnapshot.fromJson(cached, effectiveUnitId),
-        );
+      if (_activeUnit.id == effectiveUnitId) {
+        _restoreResidentDashboardCache(effectiveUnitId);
       }
+    }
+  }
+
+  void _restoreResidentDashboardCache(String unitId) {
+    final cached = ResidentDashboardCache.read(
+      email: _userSession.email,
+      residentId: _userSession.id,
+      role: _userSession.role.name,
+      siteId: _activeUnit.siteId,
+      unitId: unitId,
+    );
+    if (cached != null) {
+      _applyResidentDashboardSnapshot(
+        ResidentDashboardSnapshot.fromJson(cached, unitId),
+      );
     }
   }
 

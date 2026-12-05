@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/platform_env.dart';
+import 'package:sitepulse_data/data/services/resident_dashboard_cache.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -539,10 +540,17 @@ void main() {
 void mainResidentDashboardCacheTests() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('Resident dashboard offline cache', () {
-    const cacheKey = 'resident_dashboard_cache_v1';
+    late http.Client originalTransport;
+    setUp(() {
+      originalTransport = ApiClient.transport;
+      ResidentDashboardCache.clear();
+    });
+    tearDown(() {
+      ResidentDashboardCache.clear();
+      ApiClient.transport = originalTransport;
+    });
 
     test('restores the last synced dues after a new controller starts offline', () async {
-      writePreference(cacheKey, null);
       const unit = ApartmentUnit(
         id: 'unit-a', siteId: 'site-a', siteName: 'Site A', block: 'A',
         unitNo: 1, floor: 1, landShare: 1, ownerName: 'Resident A', tenantName: '',
@@ -572,14 +580,14 @@ void mainResidentDashboardCacheTests() {
       await reopened.fetchResidentDashboard('unit-a');
       expect(reopened.primaryDues.totalAmount.toString(), '1423.33');
       reopened.dispose();
-      writePreference(cacheKey, null);
     });
 
     test('does not restore a cached statement for a different resident session', () async {
-      writePreference(cacheKey, jsonEncode({
-        'scope': {'email': 'resident-a@example.com', 'resident_id': 'resident-a@example.com', 'role': 'homeOwner', 'site_id': 'site-a', 'unit_id': 'unit-a'},
-        'data': {'dues': [{'id': 'due-a', 'period': '2026-11', 'principal_amount': '1400.00', 'delay_penalty': '0.00', 'total_amount': '1400.00', 'due_date': '2026-11-01', 'days_overdue': 0, 'status': 'PENDING'}]},
-      }));
+      ResidentDashboardCache.save(
+        email: 'resident-a@example.com', residentId: 'resident-a@example.com',
+        role: 'homeOwner', siteId: 'site-a', unitId: 'unit-a',
+        data: {'dues': [{'id': 'due-a', 'period': '2026-11', 'principal_amount': '1400.00', 'delay_penalty': '0.00', 'total_amount': '1400.00', 'due_date': '2026-11-01', 'days_overdue': 0, 'status': 'PENDING'}]},
+      );
       const unit = ApartmentUnit(
         id: 'unit-a', siteId: 'site-a', siteName: 'Site A', block: 'A',
         unitNo: 1, floor: 1, landShare: 1, ownerName: 'Resident A', tenantName: '',
@@ -591,7 +599,42 @@ void mainResidentDashboardCacheTests() {
       await controller.fetchResidentDashboard('unit-a');
       expect(controller.duesList, isEmpty);
       controller.dispose();
-      writePreference(cacheKey, null);
+    });
+
+    // covers: SC-01-06-02
+    test('restores the cached statement when the server returns an error', () async {
+      const unit = ApartmentUnit(
+        id: 'unit-a', siteId: 'site-a', siteName: 'Site A', block: 'A',
+        unitNo: 1, floor: 1, landShare: 1, ownerName: 'Resident A', tenantName: '',
+      );
+      ResidentDashboardCache.save(
+        email: 'resident-a@example.com', residentId: 'resident-a@example.com',
+        role: 'homeOwner', siteId: 'site-a', unitId: 'unit-a',
+        data: {'dues': [{'id': 'due-a', 'period': '2026-11', 'principal_amount': '1400.00', 'delay_penalty': '0.00', 'total_amount': '1400.00', 'due_date': '2026-11-01', 'days_overdue': 0, 'status': 'PENDING'}]},
+      );
+      final controller = DashboardController(isTestMode: true)..setActiveUnitForTesting(unit);
+      controller.authSessionStore.userSession = _cacheTestSession('resident-a@example.com');
+      ApiClient.transport = MockClient((request) async => http.Response('{}', 503, request: request));
+
+      await controller.fetchResidentDashboard('unit-a');
+
+      expect(controller.primaryDues.totalAmount.toString(), '1400');
+      controller.dispose();
+    });
+
+    // covers: SC-01-06-03
+    test('clears the cached statement on logout', () {
+      ResidentDashboardCache.save(
+        email: 'resident-a@example.com', residentId: 'resident-a@example.com',
+        role: 'homeOwner', siteId: 'site-a', unitId: 'unit-a', data: {},
+      );
+      final controller = DashboardController(isTestMode: true);
+      ApiClient.transport = MockClient((request) async => http.Response('{}', 200, request: request));
+
+      controller.logout();
+
+      expect(readPreference('resident_dashboard_cache_v1'), isNull);
+      controller.dispose();
     });
   });
 }
