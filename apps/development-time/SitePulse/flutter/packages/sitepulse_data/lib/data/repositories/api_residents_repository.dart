@@ -266,4 +266,38 @@ class ApiResidentsRepository implements ResidentsRepository {
               .toList()
         : const [];
   }
+
+  @override
+  Future<PrimaryResponsibleContact?> setPrimaryResponsibleResident({
+    required String unitId,
+    required String siteId,
+    required String residentName,
+    required String role,
+    String? memberId,
+    int? personId,
+  }) async {
+    final response = await _client
+        .put(
+          _client.uri('/api/v1/site-admin/units/$unitId/responsible-contact', {
+            'site_id': siteId,
+          }),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            if (personId != null) 'person_id': personId,
+            'role': role,
+            'resident_name': residentName,
+            if (memberId != null) 'member_id': memberId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) return null;
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return PrimaryResponsibleContact(
+      name: data['primary_responsible_name']?.toString() ?? residentName,
+      role: data['primary_responsible_role']?.toString() ?? role,
+      phone: data['primary_responsible_phone']?.toString(),
+      email: data['primary_responsible_email']?.toString(),
+      memberId: data['primary_responsible_member_id']?.toString(),
+    );
+  }
 }

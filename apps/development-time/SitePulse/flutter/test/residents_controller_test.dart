@@ -103,6 +103,20 @@ class _FakeResidentsRepository implements ResidentsRepository {
     required String unitId,
     required String siteId,
   }) async => const [];
+
+  @override
+  Future<PrimaryResponsibleContact?> setPrimaryResponsibleResident({
+    required String unitId,
+    required String siteId,
+    required String residentName,
+    required String role,
+    String? memberId,
+    int? personId,
+  }) async => PrimaryResponsibleContact(
+    name: residentName,
+    role: role,
+    memberId: memberId,
+  );
 }
 
 HomeOwnerItem _homeOwner({String block = 'A', int unitNo = 1}) => HomeOwnerItem(
@@ -264,5 +278,38 @@ void main() {
     );
     expect(controller.unitResidents.single.fullName, 'Ada Lovelace');
     expect(controller.managerResidents, controller.unitResidents);
+  });
+
+  test('sets the primary contact without changing the occupant', () async {
+    final unit = _homeOwner().copyWith(tenantFullName: 'Tenant Contact');
+    final controller = ResidentsController(
+      repository: _FakeResidentsRepository(),
+      isTestModeProvider: () => true,
+      canReadDirectoryProvider: () => false,
+      isManagerMyFlatOwnerProvider: () => false,
+      siteIdProvider: () => null,
+      activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
+      fallbackSiteIdProvider: () => 'site-1',
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    )..homeOwners = [unit];
+    addTearDown(controller.dispose);
+
+    expect(
+      await controller.setPrimaryResponsibleResident(
+        unitId: unit.unitId,
+        residentName: unit.ownerFullName,
+        role: 'OWNER',
+        phone: unit.phone,
+        email: unit.email,
+      ),
+      isTrue,
+    );
+    expect(
+      controller.homeOwners.single.activeResponsibleResidentName,
+      unit.ownerFullName,
+    );
+    expect(controller.homeOwners.single.tenantFullName, 'Tenant Contact');
   });
 }

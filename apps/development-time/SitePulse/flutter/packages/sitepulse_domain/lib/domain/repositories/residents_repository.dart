@@ -3,6 +3,22 @@ import '../models/person_directory_models.dart';
 import '../models/person_ref.dart';
 import '../models/unit_state.dart';
 
+class PrimaryResponsibleContact {
+  const PrimaryResponsibleContact({
+    required this.name,
+    required this.role,
+    this.phone,
+    this.email,
+    this.memberId,
+  });
+
+  final String name;
+  final String role;
+  final String? phone;
+  final String? email;
+  final String? memberId;
+}
+
 /// Persistence boundary for the site resident directory.
 abstract interface class ResidentsRepository {
   Future<List<HomeOwnerItem>> homeOwners(String siteId);
@@ -77,5 +93,14 @@ abstract interface class ResidentsRepository {
   Future<List<OccupancyHistoryItem>> occupancyHistory({
     required String unitId,
     required String siteId,
+  });
+
+  Future<PrimaryResponsibleContact?> setPrimaryResponsibleResident({
+    required String unitId,
+    required String siteId,
+    required String residentName,
+    required String role,
+    String? memberId,
+    int? personId,
   });
 }

@@ -285,6 +285,63 @@ class ResidentsController extends ChangeNotifier {
     return localOccupancyHistory[unitId] ?? [];
   }
 
+  Future<bool> setPrimaryResponsibleResident({
+    required String unitId,
+    required String residentName,
+    required String role,
+    String? phone,
+    String? email,
+    String? siteId,
+    String? memberId,
+    int? personId,
+  }) async {
+    final index = homeOwners.indexWhere((owner) => owner.unitId == unitId);
+    if (index < 0) return false;
+    var contact = PrimaryResponsibleContact(
+      name: residentName,
+      role: role,
+      phone: phone,
+      email: email,
+      memberId: memberId,
+    );
+    if (!isTestModeProvider()) {
+      try {
+        final saved = await _repository.setPrimaryResponsibleResident(
+          unitId: unitId,
+          siteId: _resolveSiteId(siteId ?? homeOwners[index].siteId),
+          residentName: residentName,
+          role: role,
+          memberId: memberId,
+          personId: personId,
+        );
+        if (saved == null) return false;
+        contact = saved;
+      } catch (error) {
+        AppLogger.warn(
+          'Responsible contact save failed',
+          tag: 'ResidentsController',
+          error: error,
+        );
+        return false;
+      }
+    }
+    final currentIndex = homeOwners.indexWhere(
+      (owner) => owner.unitId == unitId,
+    );
+    if (currentIndex < 0) return false;
+    homeOwners[currentIndex] = homeOwners[currentIndex]
+        .copyWith(clearPrimaryResponsible: true)
+        .copyWith(
+          primaryResponsibleName: contact.name,
+          primaryResponsibleRole: contact.role,
+          primaryResponsiblePhone: contact.phone,
+          primaryResponsibleEmail: contact.email,
+          primaryResponsibleMemberId: contact.memberId,
+        );
+    notifyListeners();
+    return true;
+  }
+
   Future<void> fetchHouseholdMembers([String? unitId]) async {
     final effectiveUnitId = unitId ?? activeUnitIdProvider();
     if (effectiveUnitId == null ||
