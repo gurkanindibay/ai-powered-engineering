@@ -101,6 +101,7 @@ class PaymentReceiptDto {
   final String? legalStatutoryNote;
   final String verificationHash;
   final DateTime issuedAt;
+  final String? issuerTaxId;
 
   const PaymentReceiptDto({
     required this.id,
@@ -123,6 +124,7 @@ class PaymentReceiptDto {
     this.legalStatutoryNote,
     required this.verificationHash,
     required this.issuedAt,
+    this.issuerTaxId,
   });
 
   DebtorType get payerType => DebtorType.fromCode(payerRole);
@@ -165,6 +167,7 @@ class PaymentReceiptDto {
       issuedAt: json['issued_at'] != null
           ? DateTime.tryParse(json['issued_at'].toString()) ?? DateTime.now()
           : DateTime.now(),
+      issuerTaxId: json['issuer_tax_id']?.toString(),
     );
   }
 }
