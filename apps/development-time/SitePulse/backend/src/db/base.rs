@@ -1,6 +1,5 @@
-use deadpool_postgres::{
-    Config, ManagerConfig, Pool, PoolConfig, RecyclingMethod, Runtime, Timeouts,
-};
+use deadpool_postgres::{Config, ManagerConfig, PoolConfig, RecyclingMethod, Runtime, Timeouts};
+pub use sitepulse_db::{DbResult, PgPool as Pool, RepositoryError};
 use tokio_postgres::NoTls;
 use tracing::{info, warn};
 
@@ -24,20 +23,6 @@ pub fn describe_db_error(e: &(dyn std::error::Error + Send + Sync + 'static)) ->
     e.to_string()
 }
 
-/// Typed error returned by PostgreSQL repository and tenant-guard helpers.
-#[derive(Debug, thiserror::Error)]
-pub enum RepositoryError {
-    #[error("database pool error: {0}")]
-    Pool(#[from] deadpool_postgres::PoolError),
-    #[error("database query error: {0}")]
-    Postgres(#[from] tokio_postgres::Error),
-    #[error("{0}")]
-    InvalidInput(String),
-    #[error("tenant RLS config error: {0}")]
-    RlsConfig(String),
-}
-
-pub type DbResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 /// Builds the PostgreSQL pool from the environment.
 ///
 /// * `DB_PASS` has no default: credentials never live in source code. Without

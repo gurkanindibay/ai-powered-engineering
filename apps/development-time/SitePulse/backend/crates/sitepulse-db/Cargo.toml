@@ -1,0 +1,11 @@
+[package]
+name = "sitepulse-db"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+deadpool-postgres = "0.14"
+sitepulse-app = { path = "../sitepulse-app" }
+thiserror = "2"
+tokio-postgres = { version = "0.7", features = ["with-chrono-0_4", "with-serde_json-1"] }

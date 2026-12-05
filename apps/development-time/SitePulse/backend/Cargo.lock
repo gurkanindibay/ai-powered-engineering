@@ -2654,7 +2654,9 @@ dependencies = [
  "serde_json",
  "sha2",
  "sitepulse-app",
+ "sitepulse-db",
  "sitepulse-domain",
+ "sitepulse-http",
  "thiserror",
  "tokio",
  "tokio-postgres",
@@ -2666,6 +2668,16 @@ dependencies = [
  "utoipa",
  "uuid",
  "webpki-roots",
+]
+
+[[package]]
+name = "sitepulse-db"
+version = "1.0.0"
+dependencies = [
+ "deadpool-postgres",
+ "sitepulse-app",
+ "thiserror",
+ "tokio-postgres",
 ]
 
 [[package]]
@@ -2681,6 +2693,17 @@ dependencies = [
  "serde",
  "sha2",
  "thiserror",
+]
+
+[[package]]
+name = "sitepulse-http"
+version = "1.0.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "sitepulse-app",
+ "sitepulse-domain",
 ]
 
 [[package]]

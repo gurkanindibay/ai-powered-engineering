@@ -4,24 +4,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use serde::{Deserialize, Serialize};
-
-/// Standardized JSON wire envelope for all API errors.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ErrorEnvelope {
-    pub error: ErrorBody,
-}
-
-/// Structured diagnostic payload conforming to SitePulse API error standards.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ErrorBody {
-    pub code: String,
-    pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub details: Option<serde_json::Value>,
-    pub trace_id: String,
-    pub timestamp: chrono::DateTime<chrono::Utc>,
-}
+pub use sitepulse_http::{ErrorBody, ErrorEnvelope};
 
 /// Unified application error taxonomy.
 #[derive(Debug, thiserror::Error)]

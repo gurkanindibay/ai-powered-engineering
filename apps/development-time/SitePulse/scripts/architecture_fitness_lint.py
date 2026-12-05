@@ -54,6 +54,7 @@ import argparse
 import json
 import re
 import sys
+import tomllib
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -757,6 +758,85 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
     return findings, counts, dict(details)
 
 
+def analyze_workspace_boundaries(sitepulse_root: Path) -> list[Finding]:
+    """Validate declared Rust and Dart package membership and dependency direction."""
+    findings: list[Finding] = []
+    backend = sitepulse_root / "backend"
+    cargo = backend / "Cargo.toml"
+    if cargo.exists():
+        workspace_members = set(tomllib.loads(cargo.read_text(encoding="utf-8")).get("workspace", {}).get("members", []))
+        for member in ("crates/sitepulse-domain", "crates/sitepulse-app", "crates/sitepulse-db", "crates/sitepulse-http"):
+            if member not in workspace_members:
+                findings.append(Finding("be-cargo-workspace-boundaries", "backend/Cargo.toml", 1,
+                                        f"Cargo workspace is missing member {member}"))
+        manifests = [cargo, *(backend / f"crates/{name}/Cargo.toml" for name in (
+            "sitepulse-domain", "sitepulse-app", "sitepulse-db", "sitepulse-http"
+        ))]
+        packages: dict[str, tuple[Path, set[str]]] = {}
+        for manifest in manifests:
+            if not manifest.exists():
+                findings.append(Finding("be-cargo-workspace-boundaries", str(manifest.relative_to(sitepulse_root)), 1,
+                                        "Required Cargo workspace package manifest is missing"))
+                continue
+            data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+            package = data.get("package", {}).get("name")
+            if not package:
+                continue
+            deps: set[str] = set()
+            for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+                deps.update(data.get(section, {}).keys())
+            packages[package] = (manifest, deps)
+        required = {"sitepulse-backend", "sitepulse-domain", "sitepulse-app", "sitepulse-db", "sitepulse-http"}
+        for missing in sorted(required - packages.keys()):
+            findings.append(Finding("be-cargo-workspace-boundaries", "backend/Cargo.toml", 1,
+                                    f"Required workspace package {missing} is missing"))
+        allowed = {
+            "sitepulse-domain": set(),
+            "sitepulse-app": {"sitepulse-domain"},
+            "sitepulse-db": {"sitepulse-app", "sitepulse-domain"},
+            "sitepulse-http": {"sitepulse-app", "sitepulse-domain"},
+        }
+        for package, permitted in allowed.items():
+            if package not in packages:
+                continue
+            manifest, deps = packages[package]
+            forbidden = sorted((deps & required) - permitted)
+            if forbidden:
+                findings.append(Finding("be-cargo-workspace-boundaries", str(manifest.relative_to(sitepulse_root)), 1,
+                                        f"{package} has inward dependency edges: {', '.join(forbidden)}"))
+
+    flutter = sitepulse_root / "flutter"
+    root_pubspec = flutter / "pubspec.yaml"
+    if root_pubspec.exists():
+        root_text = root_pubspec.read_text(encoding="utf-8")
+        expected = {"packages/sitepulse_domain", "packages/sitepulse_data", "packages/sitepulse_design_system"}
+        workspace_lines = set(re.findall(r"^\s*-\s*([^#\s]+)", root_text.split("dependencies:", 1)[0], re.M))
+        for missing in sorted(expected - workspace_lines):
+            findings.append(Finding("fe-pub-workspace-boundaries", "flutter/pubspec.yaml", 1,
+                                    f"Pub workspace is missing {missing}"))
+        for name, forbidden in {
+            "sitepulse_domain": {"flutter", "http", "sitepulse_data", "sitepulse_design_system"},
+            "sitepulse_design_system": {"http", "sitepulse_data"},
+            "sitepulse_data": {"sitepulse_design_system"},
+        }.items():
+            manifest = flutter / "packages" / name / "pubspec.yaml"
+            if not manifest.exists():
+                findings.append(Finding("fe-pub-workspace-boundaries", str(manifest.relative_to(sitepulse_root)), 1,
+                                        "Required Pub workspace package manifest is missing"))
+                continue
+            text = manifest.read_text(encoding="utf-8")
+            if not re.search(r"^resolution:\s*workspace\s*$", text, re.M):
+                findings.append(Finding("fe-pub-workspace-boundaries", str(manifest.relative_to(sitepulse_root)), 1,
+                                        "Workspace package must declare resolution: workspace"))
+            sections = re.findall(r"^(?:dependencies|dev_dependencies):\s*\n((?:^[ \t]+.*\n|^\n)*)", text, re.M)
+            deps = {match.group(1) for section in sections for match in re.finditer(r"^  ([A-Za-z0-9_]+):", section, re.M)}
+            bad = sorted(deps & forbidden)
+            if bad:
+                findings.append(Finding("fe-pub-workspace-boundaries", str(manifest.relative_to(sitepulse_root)), 1,
+                                        f"{name} has forbidden dependencies: {', '.join(bad)}"))
+    return findings
+
+
 def run_fitness_check(
     sitepulse_root: Path,
     baseline_path: Path | None,
@@ -765,7 +845,8 @@ def run_fitness_check(
     be_findings, be_counts, be_details = analyze_backend(sitepulse_root / "backend" / "src")
     fe_findings, fe_counts, fe_details = analyze_frontend(sitepulse_root / "flutter" / "lib")
 
-    findings = be_findings + fe_findings
+    workspace_findings = analyze_workspace_boundaries(sitepulse_root)
+    findings = be_findings + fe_findings + workspace_findings
     counts = {**be_counts, **fe_counts}
     details = {**be_details, **fe_details}
 
