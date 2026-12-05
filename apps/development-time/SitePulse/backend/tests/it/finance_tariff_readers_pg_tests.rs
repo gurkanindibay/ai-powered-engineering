@@ -36,7 +36,7 @@ async fn when_unmatched_webhook_targets_postgres_account_then_it_queues_without_
         "Begonya Sitesi Yönetimi",
         "EXCEL",
         None,
-        chrono::Utc::now(),
+        chrono::DateTime::from_timestamp(1_767_000_000, 0).expect("valid fixed fixture timestamp"),
     )
     .await
     .expect("configure a receiving account distinct from the seeded unit IBAN");
