@@ -729,20 +729,16 @@ pub async fn provision_site_units(
         let email = format!("daire{}@{}.com", i, site_slug);
         let phone = format!("+90 532 555 {:04}", i + 100);
 
-        let virtual_iban = match VirtualIbanService::generate_virtual_iban(
-            VirtualIbanService::KUVEYT_TURK_BANK_CODE,
-            &site_id,
-            &block_name,
-            unit_number,
-        ) {
-            Ok(iban) => iban,
-            Err(e) => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(serde_json::json!({ "status": "ERROR", "message": e.to_string() })),
-                )
-            }
-        };
+        let virtual_iban =
+            match sitepulse_http::virtual_iban_for_route(&site_id, &block_name, unit_number) {
+                Ok(iban) => iban,
+                Err(e) => {
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(serde_json::json!({ "status": "ERROR", "message": e.to_string() })),
+                    )
+                }
+            };
 
         // Add or update resident user
         let user_id =

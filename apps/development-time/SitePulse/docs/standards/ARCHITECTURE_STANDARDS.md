@@ -58,7 +58,7 @@ This specification defines the **non-negotiable structural boundaries** for Site
 7. **Target Compile-Time Topology (Cargo Workspace):**
    - `backend/Cargo.toml` is a workspace. Pure domain rules compile in `crates/sitepulse-domain`; the backend re-exports that public module for source compatibility.
    - `sitepulse-app` depends on `sitepulse-domain` and currently owns the pure virtual-IBAN application service. Most application services still live in the compatibility backend crate; extracting them requires the reverse-import and persistence-port work tracked in #715 and #717.
-   - Continue extraction toward `sitepulse-domain` ← `sitepulse-app` ← `{sitepulse-db, sitepulse-http}` so reverse edges fail compilation. The `sitepulse-db` and `sitepulse-http` crates are pending extraction from the legacy backend package.
+   - The Cargo workspace enforces `sitepulse-domain` ← `sitepulse-app` ← `sitepulse-db` and `sitepulse-domain` ← `sitepulse-app` ← `sitepulse-http`; `sitepulse-http` also depends directly on domain types. `sitepulse-backend` remains the compatibility/composition package and currently depends on all four crates. Shared repository error/pool contracts and HTTP error/route contracts are exposed by their adapter crates. The architecture fitness lint checks workspace membership and dependency direction so reverse edges fail CI.
 
 ---
 

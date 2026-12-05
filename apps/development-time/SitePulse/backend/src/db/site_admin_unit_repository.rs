@@ -76,6 +76,8 @@ pub async fn register_home_owner_in_db<F>(
 where
     F: FnMut() -> IssuedTokenMaterial,
 {
+    sitepulse_db::validate_virtual_iban_for_storage(viban)
+        .map_err(|error| SiteAdminDbError::Invalid(error.to_string()))?;
     let mut connection = pool
         .get()
         .await

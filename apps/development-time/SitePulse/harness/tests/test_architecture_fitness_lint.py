@@ -21,6 +21,19 @@ def _write(base: Path, rel: str, content: str) -> Path:
 
 
 class ArchitectureFitnessLintTest(unittest.TestCase):
+    def test_workspace_dependency_reversal_fails_architecture_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root, "backend/Cargo.toml", '[package]\nname = "sitepulse-backend"\n')
+            _write(root, "backend/crates/sitepulse-domain/Cargo.toml", '[package]\nname = "sitepulse-domain"\n[dependencies]\nsitepulse-http = { path = "../sitepulse-http" }\n')
+            _write(root, "backend/crates/sitepulse-app/Cargo.toml", '[package]\nname = "sitepulse-app"\n[dependencies]\nsitepulse-domain = { path = "../sitepulse-domain" }\n')
+            _write(root, "backend/crates/sitepulse-db/Cargo.toml", '[package]\nname = "sitepulse-db"\n[dependencies]\nsitepulse-app = { path = "../sitepulse-app" }\n')
+            _write(root, "backend/crates/sitepulse-http/Cargo.toml", '[package]\nname = "sitepulse-http"\n[dependencies]\nsitepulse-app = { path = "../sitepulse-app" }\n')
+
+            findings = afl.analyze_workspace_boundaries(root)
+
+        self.assertTrue(any("sitepulse-domain has inward dependency edges" in item.message for item in findings))
+
     def test_feature_controller_files_are_checked_by_direct_api_import_rule(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             flutter_lib = Path(tmp) / "flutter/lib"
