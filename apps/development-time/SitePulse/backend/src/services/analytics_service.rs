@@ -75,7 +75,9 @@ fn settlements(inner: &AppStateInner, site_id: &str) -> Vec<(String, Settlement)
     out
 }
 
-pub fn collection_analytics(
+/// Computes collection analytics using tariffs from the in-memory house-type mirror.
+/// PostgreSQL-backed callers must use [`collection_analytics_with_house_types`].
+pub fn collection_analytics_memory_fallback(
     inner: &AppStateInner,
     site_id: &str,
     months: u32,
