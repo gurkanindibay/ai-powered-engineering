@@ -256,6 +256,53 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<List<String>> updateHomeOwner({
+    required String unitId,
+    required String siteId,
+    String? fullName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    bool? removeTenant,
+    String? houseType,
+    Decimal? monthlyDues,
+    String? landShare,
+    bool? isResident,
+  }) async {
+    final response = await _client
+        .put(
+          _client.uri('/api/v1/site-admin/home-owners/$unitId', {
+            'site_id': siteId,
+          }),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            if (fullName != null) 'owner_full_name': fullName,
+            if (email != null) 'email': email,
+            if (phone != null) 'phone': phone,
+            if (tenantFullName != null) 'tenant_full_name': tenantFullName,
+            if (tenantEmail != null) 'tenant_email': tenantEmail,
+            if (tenantPhone != null) 'tenant_phone': tenantPhone,
+            if (removeTenant != null) 'remove_tenant': removeTenant,
+            if (houseType != null) 'house_type': houseType,
+            if (monthlyDues != null) 'monthly_dues': monthlyDues.toString(),
+            if (landShare != null) 'land_share': landShare,
+            if (isResident != null) 'is_resident': isResident,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    final data = _client.decodeMap(response);
+    final pending = data['pending_email_changes'];
+    if (pending is! List) return const [];
+    return pending
+        .whereType<Map<String, dynamic>>()
+        .map((change) => change['new_email']?.toString() ?? '')
+        .where((value) => value.isNotEmpty)
+        .toList();
+  }
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     final response = await _client
         .get(_client.uri('/api/v1/home-residents/members/$unitId'))

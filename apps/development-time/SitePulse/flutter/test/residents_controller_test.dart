@@ -120,6 +120,23 @@ class _FakeResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<List<String>> updateHomeOwner({
+    required String unitId,
+    required String siteId,
+    String? fullName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    bool? removeTenant,
+    String? houseType,
+    Decimal? monthlyDues,
+    String? landShare,
+    bool? isResident,
+  }) async => const [];
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     requestedUnitId = unitId;
     return household;

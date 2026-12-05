@@ -340,37 +340,25 @@ extension DashboardControllerResidents on DashboardController {
 
     if (!isTestMode) {
       try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/home-owners/$unitId?site_id=$effectiveSiteId');
-        final response = await ApiClient.put(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode({
-            if (fullName != null) 'owner_full_name': fullName,
-            if (email != null) 'email': email,
-            if (phone != null) 'phone': phone,
-            if (tenantFullName != null) 'tenant_full_name': tenantFullName,
-            if (tenantEmail != null) 'tenant_email': tenantEmail,
-            if (tenantPhone != null) 'tenant_phone': tenantPhone,
-            if (removeTenant != null) 'remove_tenant': removeTenant,
-            if (houseType != null) 'house_type': houseType,
-            if (effectiveDues != null) 'monthly_dues': effectiveDues.toString(),
-            if (landShare != null) 'land_share': landShare,
-            if (isResident != null) 'is_resident': isResident,
-          }),
-        ).timeout(const Duration(seconds: 4));
-
         _homeOwnerUpdateNeedsStepUp = false;
         _pendingEmailChanges = const [];
         _lastHomeOwnerError = null;
         try {
-          final data = ApiClient.decode(response);
-          final pending = (data is Map<String, dynamic> && data['pending_email_changes'] is List)
-              ? (data['pending_email_changes'] as List)
-                  .whereType<Map<String, dynamic>>()
-                  .map((c) => c['new_email']?.toString() ?? '')
-                  .where((e) => e.isNotEmpty)
-                  .toList()
-              : const <String>[];
+          final pending = await residentsController.updateHomeOwner(
+            unitId: unitId,
+            siteId: effectiveSiteId,
+            fullName: fullName,
+            email: email,
+            phone: phone,
+            tenantFullName: tenantFullName,
+            tenantEmail: tenantEmail,
+            tenantPhone: tenantPhone,
+            removeTenant: removeTenant,
+            houseType: houseType,
+            monthlyDues: effectiveDues,
+            landShare: landShare,
+            isResident: isResident,
+          );
           _pendingEmailChanges = pending;
           // S5: a login email stays as it is until the new address confirms the change.
           _applyLocalHomeOwnerUpdate(

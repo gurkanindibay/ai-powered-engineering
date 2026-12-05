@@ -100,6 +100,22 @@ abstract interface class ResidentsRepository {
     Decimal? monthlyDues,
   });
 
+  Future<List<String>> updateHomeOwner({
+    required String unitId,
+    required String siteId,
+    String? fullName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    bool? removeTenant,
+    String? houseType,
+    Decimal? monthlyDues,
+    String? landShare,
+    bool? isResident,
+  });
+
   Future<List<UnitResidentMember>> householdMembers(String unitId);
 
   Future<bool> addHouseholdMember({

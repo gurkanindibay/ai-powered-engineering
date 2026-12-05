@@ -1,6 +1,36 @@
 part of 'residents_controller.dart';
 
 extension ResidentsRegistrationController on ResidentsController {
+  Future<List<String>> updateHomeOwner({
+    required String unitId,
+    required String siteId,
+    String? fullName,
+    String? email,
+    String? phone,
+    String? tenantFullName,
+    String? tenantEmail,
+    String? tenantPhone,
+    bool? removeTenant,
+    String? houseType,
+    Decimal? monthlyDues,
+    String? landShare,
+    bool? isResident,
+  }) => _repository.updateHomeOwner(
+    unitId: unitId,
+    siteId: siteId,
+    fullName: fullName,
+    email: email,
+    phone: phone,
+    tenantFullName: tenantFullName,
+    tenantEmail: tenantEmail,
+    tenantPhone: tenantPhone,
+    removeTenant: removeTenant,
+    houseType: houseType,
+    monthlyDues: monthlyDues,
+    landShare: landShare,
+    isResident: isResident,
+  );
+
   Future<HomeOwnerItem> registerHomeOwner({
     required String siteId,
     required String block,
