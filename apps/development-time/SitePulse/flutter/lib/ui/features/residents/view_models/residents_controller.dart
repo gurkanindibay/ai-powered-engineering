@@ -9,6 +9,16 @@ import 'package:sitepulse_data/logging/app_logger.dart';
 
 part 'residents_controller_occupancy.dart';
 
+class ApprovedRegistrationRequest {
+  const ApprovedRegistrationRequest({
+    required this.request,
+    required this.temporaryPassword,
+  });
+
+  final RegistrationRequestItem request;
+  final String temporaryPassword;
+}
+
 /// Owns resident directory state and its repository-backed lookups.
 class ResidentsController extends ChangeNotifier {
   ResidentsController({
@@ -194,6 +204,43 @@ class ResidentsController extends ChangeNotifier {
         .where((request) => request.id != requestId)
         .toList();
     notifyListeners();
+  }
+
+  Future<ApprovedRegistrationRequest?> approveRegistration(
+    String requestId,
+  ) async {
+    final index = pendingRegistrations.indexWhere(
+      (request) => request.id == requestId,
+    );
+    if (index < 0) return null;
+    final request = pendingRegistrations[index];
+    var temporaryPassword = isTestModeProvider()
+        ? 'SP-SAKIN-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}'
+        : '';
+    if (!isTestModeProvider()) {
+      try {
+        final result = await _repository.approveRegistration(requestId);
+        if (!result.approved) return null;
+        if (result.temporaryPassword?.isNotEmpty ?? false) {
+          temporaryPassword = result.temporaryPassword!;
+        }
+      } catch (error) {
+        AppLogger.warn(
+          'Registration approval failed',
+          tag: 'ResidentsController',
+          error: error,
+        );
+        return null;
+      }
+    }
+    pendingRegistrations = pendingRegistrations
+        .where((item) => item.id != requestId)
+        .toList();
+    notifyListeners();
+    return ApprovedRegistrationRequest(
+      request: request,
+      temporaryPassword: temporaryPassword,
+    );
   }
 
   String _resolveUnitId(String? unitId) =>

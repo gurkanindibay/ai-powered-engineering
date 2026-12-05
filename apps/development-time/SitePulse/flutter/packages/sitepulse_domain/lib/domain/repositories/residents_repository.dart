@@ -26,6 +26,16 @@ class HomeOwnerDeleteResult {
   final String? error;
 }
 
+class RegistrationApprovalResult {
+  const RegistrationApprovalResult({
+    required this.approved,
+    this.temporaryPassword,
+  });
+
+  final bool approved;
+  final String? temporaryPassword;
+}
+
 /// Persistence boundary for the site resident directory.
 abstract interface class ResidentsRepository {
   Future<List<HomeOwnerItem>> homeOwners(String siteId);
@@ -33,6 +43,8 @@ abstract interface class ResidentsRepository {
   Future<List<RegistrationRequestItem>> pendingRegistrations(String? siteId);
 
   Future<bool> rejectRegistration(String requestId);
+
+  Future<RegistrationApprovalResult> approveRegistration(String requestId);
 
   Future<List<UnitResidentMember>> householdMembers(String unitId);
 

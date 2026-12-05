@@ -91,6 +91,26 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<RegistrationApprovalResult> approveRegistration(
+    String requestId,
+  ) async {
+    final response = await _client
+        .post(_client.uri('/api/v1/registration/approve/$requestId'))
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) {
+      return const RegistrationApprovalResult(approved: false);
+    }
+    final data = jsonDecode(response.body);
+    final temporaryPassword = data is Map<String, dynamic>
+        ? data['temporary_password']?.toString()
+        : null;
+    return RegistrationApprovalResult(
+      approved: true,
+      temporaryPassword: temporaryPassword,
+    );
+  }
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     final response = await _client
         .get(_client.uri('/api/v1/home-residents/members/$unitId'))

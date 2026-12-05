@@ -644,35 +644,16 @@ extension DashboardControllerResidents on DashboardController {
       residentsController.fetchOccupancyHistory(unitId);
 
   Future<void> approveRegistration(String requestId) async {
-    final index = _pendingRegistrations.indexWhere((r) => r.id == requestId);
-    if (index == -1) return;
-
-    final target = _pendingRegistrations[index];
-    // A placeholder exists only in the offline test mode; a live approval shows what the server sent.
-    String tempPassword =
-        isTestMode ? 'SP-SAKIN-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}' : '';
-
+    final approved = await residentsController.approveRegistration(requestId);
+    if (approved == null) return;
+    final target = approved.request;
+    final tempPassword = approved.temporaryPassword;
     if (!isTestMode) {
-      try {
-        final url = ApiClient.uri('/api/v1/registration/approve/$requestId');
-        final response = await ApiClient.post(url).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200) {
-          final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          if (data['temporary_password'] != null && data['temporary_password'].toString().isNotEmpty) {
-            tempPassword = data['temporary_password'].toString();
-          }
-          await fetchSiteManagerOverview(siteId: _currentManagedSite?.id, period: _selectedDuesMonth);
-        } else {
-          debugPrint('approveRegistration remote error: ${response.statusCode}');
-          return;
-        }
-      } catch (e) {
-        debugPrint('approveRegistration network error: $e');
-        return;
-      }
+      await fetchSiteManagerOverview(
+        siteId: _currentManagedSite?.id,
+        period: _selectedDuesMonth,
+      );
     }
-
-    _pendingRegistrations = _pendingRegistrations.where((r) => r.id != requestId).toList();
 
     final cleanBlock = target.block.replaceAll('Blok', '').trim();
     final existingIdx = _flatsList.indexWhere((f) => f.unitNo == target.unitNo && f.block == cleanBlock);

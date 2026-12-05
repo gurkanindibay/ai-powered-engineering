@@ -133,12 +133,12 @@ void main() {
       expect(creds!.activationStatus, 'SENT');
     });
 
-    test('when approve registration request, then removes from pending queue and generates credentials', () {
+    test('when approve registration request, then removes from pending queue and generates credentials', () async {
       final pending = controller.pendingRegistrations;
       expect(pending.isNotEmpty, isTrue);
       final targetReq = pending.first;
 
-      controller.approveRegistration(targetReq.id);
+      await controller.approveRegistration(targetReq.id);
 
       expect(controller.pendingRegistrations.any((r) => r.id == targetReq.id), isFalse);
       final success = controller.approvalSuccessInfo;

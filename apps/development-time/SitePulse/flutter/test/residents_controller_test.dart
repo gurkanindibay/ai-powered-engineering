@@ -43,6 +43,14 @@ class _FakeResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<RegistrationApprovalResult> approveRegistration(
+    String requestId,
+  ) async => const RegistrationApprovalResult(
+    approved: true,
+    temporaryPassword: 'temporary-password',
+  );
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     requestedUnitId = unitId;
     return household;
@@ -417,6 +425,9 @@ void main() {
 
     expect(repository.requestedRegistrationSiteId, 'site-7');
     expect(controller.pendingRegistrations.single.id, 'request-1');
+    final approved = await controller.approveRegistration('request-1');
+    expect(approved?.temporaryPassword, 'temporary-password');
+    expect(controller.pendingRegistrations, isEmpty);
   });
 
   test(
