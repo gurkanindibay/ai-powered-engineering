@@ -58,6 +58,41 @@ pub fn operational_dues_basis(
     unit: &IndependentUnit,
     due_date: NaiveDate,
 ) -> BudgetResult<DuesBasis> {
+    operational_dues_basis_for_tariff(
+        inner,
+        unit,
+        due_date,
+        crate::scheduler::tariff_for(inner, unit),
+    )
+}
+
+/// Computes operational dues using tariffs loaded from the caller's persistence store.
+/// PostgreSQL-backed callers use this to avoid relying on an in-memory tariff mirror.
+pub fn operational_dues_basis_with_house_types(
+    inner: &AppStateInner,
+    unit: &IndependentUnit,
+    due_date: NaiveDate,
+    house_types: &[crate::models::HouseTypeTariff],
+) -> BudgetResult<DuesBasis> {
+    let tariff = unit.monthly_tariff_override.or_else(|| {
+        let house_type = unit.house_type.as_deref()?;
+        house_types
+            .iter()
+            .find(|tariff| {
+                crate::auth::same_id(&tariff.site_id, &unit.site_id)
+                    && tariff.type_name.eq_ignore_ascii_case(house_type)
+            })
+            .map(|tariff| tariff.dues_amount)
+    });
+    operational_dues_basis_for_tariff(inner, unit, due_date, tariff)
+}
+
+fn operational_dues_basis_for_tariff(
+    inner: &AppStateInner,
+    unit: &IndependentUnit,
+    due_date: NaiveDate,
+    tariff: Option<Decimal>,
+) -> BudgetResult<DuesBasis> {
     if let Some(budget) = budget_in_force(inner, &unit.site_id, due_date) {
         return match budget.share_of(&unit.id) {
             Some(share) => Ok(DuesBasis {
@@ -78,7 +113,7 @@ pub fn operational_dues_basis(
             due_date
         )));
     }
-    crate::scheduler::tariff_for(inner, unit)
+    tariff
         .map(|amount| DuesBasis {
             amount,
             operating_budget_id: None,

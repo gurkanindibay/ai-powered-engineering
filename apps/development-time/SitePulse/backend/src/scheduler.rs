@@ -1,10 +1,12 @@
 use chrono::{Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::domain::billing_period::BillingPeriod;
 use crate::models::{DebtStatus, DebtorType, DuesLiability, ExpenseType};
 use crate::services::advance_offset_service::{settle_advances, OffsetScope};
+use crate::services::unit_store::UnitStore;
 use crate::state::AppState;
 
 /// Formats a naive date into standard Turkish month and year, e.g. "Ekim 2026".
@@ -156,6 +158,36 @@ pub async fn run_accrual_with_report(
         },
         None => (None, None),
     };
+    let house_types_by_site = if state.pool.is_some() {
+        let site_ids: Vec<String> = state
+            .inner
+            .read()
+            .await
+            .sites
+            .iter()
+            .map(|site| site.id.clone())
+            .collect();
+        let store = crate::services::unit_store::unit_store(state);
+        let mut tariffs = HashMap::new();
+        for site_id in site_ids {
+            match store.get_house_types_for_site(&site_id).await {
+                Ok(rows) => {
+                    tariffs.insert(site_id, rows);
+                }
+                Err(error) => {
+                    tracing::error!(
+                        %error,
+                        site_id,
+                        "[Scheduler] House-type tariffs could not be read; accrual skipped"
+                    );
+                    return report;
+                }
+            }
+        }
+        tariffs
+    } else {
+        HashMap::new()
+    };
     // 1. Inspect state with a READ lock and plan one batch per site and period.
     let batches: Vec<SiteBatch> = {
         let inner = state.inner.read().await;
@@ -240,26 +272,33 @@ pub async fn run_accrual_with_report(
                         ));
                         continue;
                     }
-                    let basis =
-                        match crate::services::operating_budget_service::operational_dues_basis(
+                    let basis_result = match house_types_by_site.get(&site_id) {
+                        Some(house_types) => {
+                            crate::services::operating_budget_service::operational_dues_basis_with_house_types(
+                                &inner, unit, due_date, house_types,
+                            )
+                        }
+                        None => crate::services::operating_budget_service::operational_dues_basis(
                             &inner, unit, due_date,
-                        ) {
-                            Ok(b) => b,
-                            Err(reason) => {
-                                tracing::warn!(
-                                    "[Scheduler] Unit {} in site {}: dues not accrued: {}",
-                                    unit.id,
-                                    site_id,
-                                    reason
-                                );
-                                batch.skipped.push(format!(
-                                    "{}: {}",
-                                    inner.unit_label(&unit.block_id, unit.unit_number),
-                                    reason
-                                ));
-                                continue;
-                            }
-                        };
+                        ),
+                    };
+                    let basis = match basis_result {
+                        Ok(b) => b,
+                        Err(reason) => {
+                            tracing::warn!(
+                                "[Scheduler] Unit {} in site {}: dues not accrued: {}",
+                                unit.id,
+                                site_id,
+                                reason
+                            );
+                            batch.skipped.push(format!(
+                                "{}: {}",
+                                inner.unit_label(&unit.block_id, unit.unit_number),
+                                reason
+                            ));
+                            continue;
+                        }
+                    };
                     let amount = basis.amount;
                     let let_to_tenant = tenanted
                         .as_ref()
