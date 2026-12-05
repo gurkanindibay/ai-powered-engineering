@@ -4,8 +4,10 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 
 part 'residents_controller_occupancy.dart';
 
@@ -53,12 +55,122 @@ class ResidentsController extends ChangeNotifier {
   bool isLoadingHomeOwners = false;
   Object? homeOwnersError;
   List<RegistrationRequestItem> pendingRegistrations = [];
+  UnitInviteInfo? unitInviteInfo;
+  String? inviteErrorMessage;
   String? lastDeleteHomeOwnerError;
   final Map<String, List<OccupancyHistoryItem>> localOccupancyHistory = {};
 
   String resolveSiteId([String? siteId]) => _resolveSiteId(siteId);
 
   void publishChanges() => notifyListeners();
+
+  Future<bool> generateUnitInviteLink({
+    required String unitId,
+    required String unitLabel,
+  }) async {
+    inviteErrorMessage = null;
+    if (isTestModeProvider()) {
+      const token = 'SP-HANE-test-token';
+      unitInviteInfo = UnitInviteInfo(
+        inviteUrl:
+            'https://sitepulse.app/join/begonya-sitesi/units/$unitId?token=$token',
+        token: token,
+        unitLabel: unitLabel,
+        expiresAtStr: '7 gün geçerli',
+        securityNotice:
+            'Bu link sadece $unitLabel bağımsız bölümüne erişim yetkisi verir. Diğer daire veya yönetim yetkileri kapalıdır.',
+      );
+      notifyListeners();
+      return true;
+    }
+    if (unitId.isEmpty) {
+      inviteErrorMessage =
+          'Davet bağlantısı oluşturulamadı. Lütfen tekrar deneyin.';
+      notifyListeners();
+      return false;
+    }
+    try {
+      final invite = await _repository.unitInviteLink(unitId);
+      final expiresAt = invite.expiresAt;
+      unitInviteInfo = UnitInviteInfo(
+        inviteUrl: invite.url,
+        token: invite.token,
+        unitLabel: invite.scopeName,
+        expiresAtStr: expiresAt == null
+            ? ''
+            : 'Geçerlilik: ${expiresAt.day}.${expiresAt.month}.${expiresAt.year}',
+        securityNotice: invite.securityNotice,
+      );
+      notifyListeners();
+      return true;
+    } catch (error) {
+      AppLogger.warn(
+        'Could not generate unit invitation',
+        tag: 'ResidentsController',
+        error: error,
+      );
+      inviteErrorMessage =
+          'Davet bağlantısı oluşturulamadı. Lütfen tekrar deneyin.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> generateSiteInviteLink({String? siteId}) async {
+    inviteErrorMessage = null;
+    if (isTestModeProvider()) {
+      const siteName = 'Begonya Sitesi';
+      const token = 'SP-INV-E2ETEST';
+      unitInviteInfo = const UnitInviteInfo(
+        inviteUrl: 'https://sitepulse.app/join/begonya-sitesi?token=$token',
+        token: token,
+        unitLabel: siteName,
+        expiresAtStr: '7 gün geçerli',
+        securityNotice: 'Bu bağlantı siteye kayıt başvurusu oluşturur ve 7 gün içinde geçerliliğini yitirir.',
+        title: 'Site Sakinlerini Davet Et',
+      );
+      notifyListeners();
+      return true;
+    }
+    final effectiveSiteId = siteId ?? siteIdProvider();
+    if (effectiveSiteId == null || effectiveSiteId.isEmpty) {
+      inviteErrorMessage =
+          'Davet bağlantısı oluşturmak için yönetilen bir site seçin.';
+      return false;
+    }
+    try {
+      final invite = await _repository.siteInviteLink(effectiveSiteId);
+      unitInviteInfo = UnitInviteInfo(
+        inviteUrl: invite.url,
+        token: invite.token,
+        unitLabel: invite.scopeName,
+        expiresAtStr: '7 gün geçerli',
+        securityNotice: invite.securityNotice,
+        title: 'Site Sakinlerini Davet Et',
+      );
+      notifyListeners();
+      return true;
+    } catch (error) {
+      AppLogger.warn(
+        'Could not generate site invitation',
+        tag: 'ResidentsController',
+        error: error,
+      );
+      inviteErrorMessage = error is ApiException
+          ? AppStrings.localizedErrorMessage(
+              error.code,
+              fallback: error.message,
+            )
+          : 'Davet bağlantısı alınamadı. Bağlantınızı kontrol edip tekrar deneyin.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void clearInviteInfo() {
+    unitInviteInfo = null;
+    notifyListeners();
+  }
 
   Future<bool> setPrimaryResponsibleResident({
     required String unitId,

@@ -111,6 +111,51 @@ class ApiResidentsRepository implements ResidentsRepository {
   }
 
   @override
+  Future<ResidentInviteLink> unitInviteLink(String unitId) async {
+    final response = await _client
+        .get(_client.uri('/api/v1/home-residents/invite-link/$unitId'))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode != 200) {
+      throw StateError('Unit invite endpoint returned ${response.statusCode}');
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    return ResidentInviteLink(
+      url: data['invite_url'] as String,
+      token: data['token'] as String,
+      scopeName: '${data['building']} D:${data['unit_number']}',
+      expiresAt: DateTime.parse(data['expires_at'] as String).toLocal(),
+      securityNotice: data['security_notice'] as String,
+    );
+  }
+
+  @override
+  Future<ResidentInviteLink> siteInviteLink(String siteId) async {
+    final response = await _client
+        .get(
+          _client.uri('/api/v1/registration/invite-link', {'site_id': siteId}),
+        )
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) {
+      _client.decode(response);
+      throw StateError('Site invite endpoint returned ${response.statusCode}');
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final url = data['join_url']?.toString() ?? '';
+    final token = data['token']?.toString() ?? '';
+    final siteName = data['site_name']?.toString() ?? '';
+    if (url.isEmpty || token.isEmpty || siteName.isEmpty) {
+      throw const FormatException('The invitation response is incomplete.');
+    }
+    return ResidentInviteLink(
+      url: url,
+      token: token,
+      scopeName: siteName,
+      securityNotice:
+          'Bu bağlantı $siteName için kayıt başvurusu oluşturur ve 7 gün içinde geçerliliğini yitirir.',
+    );
+  }
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     final response = await _client
         .get(_client.uri('/api/v1/home-residents/members/$unitId'))

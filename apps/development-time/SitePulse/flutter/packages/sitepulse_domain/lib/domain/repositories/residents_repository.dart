@@ -36,6 +36,22 @@ class RegistrationApprovalResult {
   final String? temporaryPassword;
 }
 
+class ResidentInviteLink {
+  const ResidentInviteLink({
+    required this.url,
+    required this.token,
+    required this.scopeName,
+    required this.securityNotice,
+    this.expiresAt,
+  });
+
+  final String url;
+  final String token;
+  final String scopeName;
+  final String securityNotice;
+  final DateTime? expiresAt;
+}
+
 /// Persistence boundary for the site resident directory.
 abstract interface class ResidentsRepository {
   Future<List<HomeOwnerItem>> homeOwners(String siteId);
@@ -45,6 +61,10 @@ abstract interface class ResidentsRepository {
   Future<bool> rejectRegistration(String requestId);
 
   Future<RegistrationApprovalResult> approveRegistration(String requestId);
+
+  Future<ResidentInviteLink> unitInviteLink(String unitId);
+
+  Future<ResidentInviteLink> siteInviteLink(String siteId);
 
   Future<List<UnitResidentMember>> householdMembers(String unitId);
 

@@ -452,8 +452,10 @@ class DashboardController extends ChangeNotifier {
     return residentsController.unitResidents;
   }
 
-  UnitInviteInfo? _unitInviteInfo;
-  UnitInviteInfo? get unitInviteInfo => _unitInviteInfo;
+  UnitInviteInfo? get _unitInviteInfo => residentsController.unitInviteInfo;
+  set _unitInviteInfo(UnitInviteInfo? value) =>
+      residentsController.unitInviteInfo = value;
+  UnitInviteInfo? get unitInviteInfo => residentsController.unitInviteInfo;
 
   String _announcementTitle = 'Henüz site duyurusu yok';
   String _announcementContent = 'Yönetim bir duyuru paylaştığında burada görüntülenecek.';

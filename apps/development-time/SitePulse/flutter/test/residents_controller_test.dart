@@ -51,6 +51,25 @@ class _FakeResidentsRepository implements ResidentsRepository {
   );
 
   @override
+  Future<ResidentInviteLink> unitInviteLink(String unitId) async =>
+      ResidentInviteLink(
+        url: 'https://example.com/unit',
+        token: 'unit-token',
+        scopeName: 'A D:1',
+        securityNotice: 'Unit access only',
+        expiresAt: DateTime(2026, 12, 31),
+      );
+
+  @override
+  Future<ResidentInviteLink> siteInviteLink(String siteId) async =>
+      const ResidentInviteLink(
+        url: 'https://example.com/site',
+        token: 'site-token',
+        scopeName: 'Site A',
+        securityNotice: 'Register for Site A',
+      );
+
+  @override
   Future<List<UnitResidentMember>> householdMembers(String unitId) async {
     requestedUnitId = unitId;
     return household;
@@ -469,6 +488,40 @@ void main() {
       repository.rejectResult = true;
       await controller.rejectRegistration(registration.id);
       expect(controller.pendingRegistrations, isEmpty);
+    },
+  );
+
+  test(
+    'stores unit and site invite links returned by the repository',
+    () async {
+      final controller = ResidentsController(
+        repository: _FakeResidentsRepository(),
+        isTestModeProvider: () => false,
+        canReadDirectoryProvider: () => false,
+        isManagerMyFlatOwnerProvider: () => false,
+        isSiteManagerProvider: () => true,
+        siteIdProvider: () => 'site-1',
+        activeUnitIdProvider: () => 'unit-1',
+        fallbackUnitNumberProvider: () => null,
+        fallbackSiteIdProvider: () => null,
+        fallbackFlatsProvider: () => const [],
+        requestIsCurrent: (_) => true,
+      );
+      addTearDown(controller.dispose);
+
+      expect(
+        await controller.generateUnitInviteLink(
+          unitId: 'unit-1',
+          unitLabel: 'A D:1',
+        ),
+        isTrue,
+      );
+      expect(controller.unitInviteInfo?.unitLabel, 'A D:1');
+      expect(controller.unitInviteInfo?.token, 'unit-token');
+
+      expect(await controller.generateSiteInviteLink(), isTrue);
+      expect(controller.unitInviteInfo?.unitLabel, 'Site A');
+      expect(controller.unitInviteInfo?.title, 'Site Sakinlerini Davet Et');
     },
   );
 }

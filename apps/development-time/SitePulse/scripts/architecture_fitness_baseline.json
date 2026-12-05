@@ -6,7 +6,7 @@
   "be-reverse-layer-import": 0,
   "be-service-raw-sql": 0,
   "fe-dashboard-controller-dependents": 43,
-  "fe-dashboard-controller-loc": 4988,
+  "fe-dashboard-controller-loc": 4910,
   "fe-oversized-files": 7,
   "fe-ui-direct-api-imports": 0
 }
