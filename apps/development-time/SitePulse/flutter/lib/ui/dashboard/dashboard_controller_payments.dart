@@ -2,6 +2,28 @@ part of 'dashboard_controller.dart';
 
 /// Compatibility forwarding API while payment views migrate to PaymentsController.
 extension DashboardControllerPayments on DashboardController {
+  Future<String?> requestAdvanceExitSettlement({
+    required String unitId,
+    required String kind,
+    required String sourceDebtor,
+    required String requestKey,
+    required Decimal amount,
+    required String beneficiaryName,
+    int? beneficiaryPersonId,
+    String? targetDebtor,
+    String? note,
+  }) => paymentsController.requestAdvanceExitSettlement(
+    unitId: unitId,
+    kind: kind,
+    sourceDebtor: sourceDebtor,
+    requestKey: requestKey,
+    amount: amount,
+    beneficiaryName: beneficiaryName,
+    beneficiaryPersonId: beneficiaryPersonId,
+    targetDebtor: targetDebtor,
+    note: note,
+  );
+
   Future<void> fetchUnitMatchingCriteria([String? unitId]) =>
       paymentsController.fetchUnitMatchingCriteria(unitId);
 

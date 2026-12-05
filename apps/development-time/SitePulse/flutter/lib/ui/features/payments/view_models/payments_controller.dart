@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 
 /// Treasury payment stream, debt aging, receipts, and payer matching state.
 class PaymentsController extends ChangeNotifier {
@@ -51,6 +54,41 @@ class PaymentsController extends ChangeNotifier {
     _isPaymentStreamLoading = false;
     _paymentStreamRequestSeq++;
     notifyListeners();
+  }
+
+  Future<String?> requestAdvanceExitSettlement({
+    required String unitId,
+    required String kind,
+    required String sourceDebtor,
+    required String requestKey,
+    required Decimal amount,
+    required String beneficiaryName,
+    int? beneficiaryPersonId,
+    String? targetDebtor,
+    String? note,
+  }) async {
+    if (isTestMode) return null;
+    try {
+      await PaymentsPhase3Api.createAdvanceExitSettlement(
+        unitId,
+        kind: kind,
+        sourceDebtor: sourceDebtor,
+        requestKey: requestKey,
+        amount: amount,
+        beneficiaryName: beneficiaryName,
+        beneficiaryPersonId: beneficiaryPersonId?.toString(),
+        targetDebtor: targetDebtor,
+        note: note,
+      );
+      return null;
+    } catch (error) {
+      AppLogger.warn(
+        'Advance exit settlement request failed',
+        tag: 'PaymentsController',
+        error: error,
+      );
+      return AppStrings.localizeBackendMessage(error.toString());
+    }
   }
 
   Future<void> fetchUnitMatchingCriteria([String? unitId]) async {
