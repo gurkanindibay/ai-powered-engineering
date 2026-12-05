@@ -1,0 +1,239 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import '../../../dashboard/dashboard_controller.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import '../../../components/app_fullscreen_page.dart';
+
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import '../widgets/reconciliation_account_section.dart';
+import '../widgets/reconciliation_approval_flows.dart';
+import '../widgets/reconciliation_queue_item_card.dart';
+import '../widgets/reconciliation_report_section.dart';
+import '../widgets/statement_upload_section.dart';
+
+class BankStatementReconciliationPage extends StatefulWidget {
+  final DashboardController controller;
+
+  const BankStatementReconciliationPage({
+    super.key,
+    required this.controller,
+  });
+
+  static Future<void> open(
+    BuildContext context, {
+    required DashboardController controller,
+  }) {
+    return AppFullscreenPage.push(
+      context: context,
+      builder: (_) => BankStatementReconciliationPage(controller: controller),
+    );
+  }
+
+  @override
+  State<BankStatementReconciliationPage> createState() => _BankStatementReconciliationPageState();
+}
+
+class _BankStatementReconciliationPageState extends State<BankStatementReconciliationPage> {
+  final TextEditingController _textController = TextEditingController();
+  final Set<String> _selectedMatchIds = {};
+  String _filterStatus = 'ALL'; // 'ALL', 'MATCHED', 'UNMATCHED', 'GIDER'
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await widget.controller.fetchReconciliationQueue();
+      await widget.controller.fetchBankAccount();
+      if (mounted) {
+        setState(() {
+          _selectAllPending();
+        });
+      }
+    });
+  }
+
+  void _selectAllPending() {
+    _selectedMatchIds.clear();
+    for (final item in widget.controller.reconciliationQueue) {
+      if (item.isPendingApproval) {
+        _selectedMatchIds.add(item.matchId);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+
+
+  @override
+  Widget build(BuildContext context) {
+    final queue = widget.controller.reconciliationQueue;
+
+    final selectedTotal = queue
+        .where((q) => _selectedMatchIds.contains(q.matchId) && q.isPendingApproval)
+        .fold<Decimal>(Decimal.zero, (sum, item) => sum + item.transaction.amount);
+
+    final unmatchedItems = queue.where((q) => q.status == 'ESLESTIRILEMEDI').toList();
+    final expenseItems = queue.where((q) => q.status == 'GIDER').toList();
+    final alreadyUploadedItems = queue.where((q) => q.isAlreadyUploaded).toList();
+
+    List<ReconciliationQueueItem> displayedQueue = queue;
+    if (_filterStatus == 'MATCHED') {
+      displayedQueue = queue.where((q) => q.status == 'ONAY_BEKLIYOR' || q.status == 'ONAYLANDI').toList();
+    } else if (_filterStatus == 'ALREADY_UPLOADED') {
+      displayedQueue = alreadyUploadedItems;
+    } else if (_filterStatus == 'UNMATCHED') {
+      displayedQueue = unmatchedItems;
+    } else if (_filterStatus == 'GIDER') {
+      displayedQueue = expenseItems;
+    }
+
+    return AppFullscreenPage(
+      title: 'Banka Ekstresi & Eşleştirme',
+      subtitle: 'Excel, CSV veya SWIFT MT940 formatında yükleyin',
+      icon: Container(
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: AppColors.accentCyan.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Icon(Icons.account_balance, color: AppColors.accentCyan, size: 20),
+      ),
+      bottomBar: AppFullscreenPage.buildBottomBar(
+        context: context,
+        children: [
+          ElevatedButton.icon(
+            onPressed: _selectedMatchIds.isEmpty
+                ? null
+                : () => showBatchConfirmationDialog(context, widget.controller, _selectedMatchIds, setState),
+            icon: const Icon(Icons.check_circle_outline, size: 18),
+            label: Text(
+              _selectedMatchIds.isEmpty
+                  ? 'Seçili İşlem Yok'
+                  : 'Seçilenleri Onayla & Aidatları Düş (${formatTry(selectedTotal)})',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.successFill,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ReconciliationAccountSection(controller: widget.controller),
+          StatementUploadSection(
+            controller: widget.controller,
+            textController: _textController,
+            selectedMatchIds: _selectedMatchIds,
+            update: setState,
+            onSelectAllPending: _selectAllPending,
+          ),
+          ReconciliationReportSection(
+            queue: queue,
+            filterStatus: _filterStatus,
+            onFilterChanged: (filter) => setState(() => _filterStatus = filter),
+          ),
+
+          // 5. Reconciliation Queue Header
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
+                  Text(
+                    _filterStatus == 'MATCHED'
+                        ? 'Eşleşen İşlemler'
+                        : (_filterStatus == 'ALREADY_UPLOADED'
+                            ? 'Daha Önce Yüklenen / Ödenen İşlemler'
+                            : (_filterStatus == 'UNMATCHED'
+                                ? 'Eşleşmeyen İşlemler'
+                                : (_filterStatus == 'GIDER' ? 'Gider / Masraf İşlemleri' : 'Tüm Hareketler'))),
+                    style: TextStyle(
+                      color: AppColors.textPrimary(context),
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: displayedQueue.isNotEmpty ? AppColors.accentCyan : AppColors.border(context),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '${displayedQueue.length}',
+                      style: TextStyle(color: Colors.white, fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ])),
+              if (displayedQueue.isNotEmpty)
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      final pendingIds = displayedQueue.where((q) => q.isPendingApproval).map((q) => q.matchId).toSet();
+                      if (_selectedMatchIds.containsAll(pendingIds) && pendingIds.isNotEmpty) {
+                        _selectedMatchIds.removeAll(pendingIds);
+                      } else {
+                        _selectedMatchIds.addAll(pendingIds);
+                      }
+                    });
+                  },
+                  child: Text(
+                    _selectedMatchIds.isNotEmpty ? 'Seçimi Düzenle' : 'Tümünü Seç',
+                    style: TextStyle(fontSize: Theme.of(context).textTheme.bodySmall!.fontSize, color: AppColors.primaryText(context)),
+                  ),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+
+          // 6. Results List
+          if (displayedQueue.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              decoration: BoxDecoration(
+                color: AppColors.surface(context),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.border(context)),
+              ),
+              child: Center(
+                child: Text(
+                  queue.isEmpty
+                      ? 'Henüz bekleyen veya işlenmiş banka hareketi bulunmuyor. Ekstre metnini alana yapıştırabilir veya dosya yükleyebilirsiniz.'
+                      : 'Seçili filtreye uygun işlem bulunmuyor.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textSecondary(context), fontSize: 13),
+                ),
+              ),
+            )
+          else
+            ...displayedQueue.map(
+              (item) => ReconciliationQueueItemCard(
+                controller: widget.controller,
+                item: item,
+                selectedMatchIds: _selectedMatchIds,
+                update: setState,
+              ),
+            ),
+
+          const SizedBox(height: 40),
+        ],
+      ),
+    );
+  }
+
+
+
+}

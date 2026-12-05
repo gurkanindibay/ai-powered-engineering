@@ -14,7 +14,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
 import 'package:sitepulse/ui/design_system/sp_error_state.dart';
 
 import '../../../components/app_fullscreen_page.dart';
-import '../../../components/bank_statement_reconciliation_page.dart';
+import '../../reconciliation/views/bank_statement_reconciliation_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
