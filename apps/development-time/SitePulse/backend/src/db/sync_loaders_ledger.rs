@@ -103,35 +103,15 @@ pub(crate) async fn load_ledger_tables(
             let status: DuesPeriodStatus = row.get(4);
             let created_at: Option<DateTime<Utc>> = row.get(5);
 
-            let site_id_str = site_id.to_string();
             let period_item = crate::models::DuesPeriod {
                 id: id.to_string(),
-                site_id: site_id_str.clone(),
+                site_id: site_id.to_string(),
                 period_name: period_name.clone(),
                 due_date,
                 status,
                 created_at,
             };
-
-            let legacy_site_id = format!("site-{}", site_id);
-            if let Some(pos) = out.dues_periods.iter().position(|p| {
-                (p.site_id == site_id_str || p.site_id == legacy_site_id)
-                    && p.period_name == period_name
-            }) {
-                out.dues_periods[pos] = period_item.clone();
-            } else {
-                out.dues_periods.push(period_item.clone());
-            }
-
-            if !out
-                .dues_periods
-                .iter()
-                .any(|p| p.site_id == legacy_site_id && p.period_name == period_name)
-            {
-                let mut leg_p = period_item;
-                leg_p.site_id = legacy_site_id;
-                out.dues_periods.push(leg_p);
-            }
+            out.dues_periods.push(period_item);
         }
         info!(
             "Loaded {} dues periods from PostgreSQL",
