@@ -21,6 +21,9 @@ pub async fn list_dues_periods(
     let site_id = query
         .site_id
         .ok_or((StatusCode::BAD_REQUEST, "site_id is required".to_string()))?;
+    // The state loader also keeps a legacy `site-N` copy of every period, and both
+    // spellings match this site. List each id once.
+    let mut seen_ids = std::collections::HashSet::new();
     let periods: Vec<DuesPeriod> = inner
         .dues_periods
         .iter()
@@ -29,6 +32,7 @@ pub async fn list_dues_periods(
                 || crate::domain::parse_id_to_i64(&p.site_id)
                     == crate::domain::parse_id_to_i64(&site_id)
         })
+        .filter(|p| seen_ids.insert(p.id.clone()))
         .cloned()
         .collect();
     Ok(Json(periods))

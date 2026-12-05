@@ -3210,6 +3210,39 @@ async fn when_managing_dues_periods_then_can_list_and_create_period_in_separate_
 }
 
 #[tokio::test]
+async fn when_period_is_loaded_with_legacy_site_copy_then_list_returns_it_once() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        for site_id in ["7", "site-7"] {
+            inner
+                .dues_periods
+                .push(sitepulse_backend::models::DuesPeriod {
+                    id: "9001".to_string(),
+                    site_id: site_id.to_string(),
+                    period_name: "Aralık 2026".to_string(),
+                    due_date: chrono::NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+                    status: DuesPeriodStatus::Active,
+                    created_at: None,
+                });
+        }
+    }
+
+    let axum::Json(periods) = sitepulse_backend::handlers::list_dues_periods(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::extract::Query(sitepulse_backend::handlers::DuesPeriodsQuery {
+            site_id: Some("7".to_string()),
+        }),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(periods.len(), 1);
+    assert_eq!(periods[0].period_name, "Aralık 2026");
+}
+
+#[tokio::test]
 async fn when_managing_home_owners_then_can_delete_home_owner() {
     let state = AppState::new();
     let service = SiteAdminService::new(state.clone());
