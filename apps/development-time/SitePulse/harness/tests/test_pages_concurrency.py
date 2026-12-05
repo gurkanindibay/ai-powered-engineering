@@ -18,18 +18,17 @@ def concurrency_block(name: str) -> dict[str, str]:
 class PagesConcurrencyTests(unittest.TestCase):
     def test_harness_publisher_queues_instead_of_replacing_pending_runs(self):
         block = concurrency_block("engineering-harness-pages.yml")
-        self.assertEqual(block["group"], "sitepulse-ci-refs/heads/master")
+        self.assertEqual(block["group"], "engineering-harness-pages-refs/heads/master")
         self.assertEqual(block["cancel-in-progress"], "false")
         self.assertEqual(block["queue"], "max")
 
-    def test_sitepulse_ci_queues_on_master_and_still_supersedes_pull_requests(self):
-        block = concurrency_block("sitepulse-ci.yml")
-        # On master this resolves to the group the harness publisher uses.
-        self.assertEqual(block["group"], "sitepulse-ci-${{ github.ref }}")
-        # `queue: max` with `cancel-in-progress: true` is a workflow validation error,
-        # so both expressions must switch on the same condition.
-        self.assertEqual(block["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
-        self.assertEqual(block["queue"], "${{ github.event_name == 'pull_request' && 'single' || 'max' }}")
+    def test_sitepulse_ci_keeps_only_latest_pending_run(self):
+        ci = concurrency_block("sitepulse-ci.yml")
+        pages = concurrency_block("engineering-harness-pages.yml")
+        self.assertEqual(ci["group"], "sitepulse-ci-${{ github.ref }}")
+        self.assertEqual(ci["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}")
+        self.assertEqual(ci["queue"], "single")
+        self.assertNotEqual(ci["group"].replace("${{ github.ref }}", "refs/heads/master"), pages["group"])
 
 
 if __name__ == "__main__":

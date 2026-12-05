@@ -18,14 +18,13 @@ defaults:
   run:
     working-directory: apps/development-time/SitePulse
 
-# A newer push to the same PR supersedes the running check; master pushes always finish.
-# The master group is shared with engineering-harness-pages.yml to serialize Pages archive writes.
-# `queue: max` keeps GitHub from cancelling an already pending master run or harness publish
-# when another run is queued; it is not allowed together with cancel-in-progress.
+# A newer push to the same PR supersedes the running check. On master, keep one pending run so
+# the newest revision is tested without making CI wait behind checks for obsolete commits.
+# Pages archive writers use their own concurrency group in engineering-harness-pages.yml.
 concurrency:
   group: sitepulse-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
+  queue: single
 
 env:
   DB_HOST: 127.0.0.1

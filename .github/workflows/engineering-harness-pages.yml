@@ -10,10 +10,11 @@ permissions:
   contents: read
   actions: read
 
-# Shared with SitePulse CI on master so that only one run writes the Pages archive at a time.
-# `queue: max` lets every publish wait its turn instead of being replaced while pending.
+# Serialize Pages archive writers independently. SitePulse CI does not write the archive, so
+# sharing its master concurrency group would let a backlog of historical publishes block CI.
+# `queue: max` keeps every publish waiting its turn instead of replacing pending archive runs.
 concurrency:
-  group: sitepulse-ci-refs/heads/master
+  group: engineering-harness-pages-refs/heads/master
   cancel-in-progress: false
   queue: max
 
