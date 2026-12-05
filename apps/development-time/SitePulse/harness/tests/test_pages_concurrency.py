@@ -55,6 +55,13 @@ class PagesConcurrencyTests(unittest.TestCase):
     def test_pages_workflow_has_no_global_lock_that_blocks_test_jobs(self):
         self.assertIsNone(concurrency_block("engineering-harness-pages.yml"))
 
+    def test_deploy_skips_an_artifact_when_the_archive_has_advanced(self):
+        for workflow in ("sitepulse-ci.yml", "engineering-harness-pages.yml"):
+            with self.subTest(workflow=workflow):
+                text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+                self.assertIn("archive_commit: ${{ steps.archive_commit.outputs.commit }}", text)
+                self.assertIn('[ "$ARCHIVE_SHA" = "$EXPECTED_ARCHIVE_SHA" ]', text)
+
     def test_sitepulse_ci_keeps_only_latest_pending_run(self):
         ci = concurrency_block("sitepulse-ci.yml")
         self.assertEqual(ci["group"], "sitepulse-ci-${{ github.ref }}")

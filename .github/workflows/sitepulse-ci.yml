@@ -626,6 +626,7 @@ jobs:
     outputs:
       current: ${{ steps.head.outputs.current }}
       attempt: ${{ steps.head.outputs.attempt }}
+      archive_commit: ${{ steps.archive_commit.outputs.commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -710,6 +711,14 @@ jobs:
         env:
           REPORT_SITE: ${{ runner.temp }}/pages-state
         run: python3 scripts/pages_archive.py publish --site "$REPORT_SITE" --message "Publish SitePulse report ${{ github.run_id }}"
+      - name: Record published archive revision
+        if: steps.head.outputs.current == 'true'
+        id: archive_commit
+        env:
+          REPORT_SITE: ${{ runner.temp }}/pages-state
+        run: |
+          ARCHIVE_SHA="$(git -C "$REPORT_SITE" rev-parse HEAD)"
+          echo "commit=$ARCHIVE_SHA" >> "$GITHUB_OUTPUT"
       - name: Upload GitHub Pages artifact
         if: steps.head.outputs.current == 'true'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
@@ -741,12 +750,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Recheck the candidate against master before deployment
         id: head
+        env:
+          EXPECTED_ARCHIVE_SHA: ${{ needs['build-pages'].outputs.archive_commit }}
         run: |
           git fetch origin master
-          if [ "$(git rev-parse origin/master)" = "$GITHUB_SHA" ]; then
+          MASTER_SHA="$(git rev-parse origin/master)"
+          git fetch origin refs/heads/gh-pages-archive
+          ARCHIVE_SHA="$(git rev-parse FETCH_HEAD)"
+          if [ "$MASTER_SHA" = "$GITHUB_SHA" ] && [ "$ARCHIVE_SHA" = "$EXPECTED_ARCHIVE_SHA" ]; then
             echo 'current=true' >> "$GITHUB_OUTPUT"
           else
-            echo 'Skipping superseded Pages deployment.'
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            echo 'Skipping Pages deployment because master or the archive advanced.'
           fi
       - name: Deploy Pages artifact
         if: steps.head.outputs.current == 'true'
