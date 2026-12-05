@@ -98,7 +98,7 @@ As a test author, I need named site fixtures, reusable ledger invariant checks, 
 - Failures retain redacted site and network evidence; stale-run reclamation only removes confirmed inactive attempts.
 - File 07 scenarios automate the backend boundaries and leave no rows belonging to completed attempts.
 
-### STORY-13-01: Back-dated start residing date and late fees
+### STORY-13-27: Back-dated start residing date and late fees
 
 As a manager, I need the supplementary charge created for a back-dated start residing date to count its late fee from the day it was created, so a resident owes no fee for days before the charge existed.
 

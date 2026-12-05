@@ -93,6 +93,8 @@ REQUIRE_RUN_ENV = "SITEPULSE_REQUIRE_RECORDED_RUN"
 EPIC_FILE = re.compile(r"^(EPIC-\d{2})-")
 EPIC_TITLE = re.compile(r"^#\s+(?:Epic:\s*)?(.+?)\s*$")
 STORY_HEADING = re.compile(r"^###\s+(STORY-\d{2}-\d{2}):\s*(.+?)\s*$")
+# Read-time aliases preserve append-only execution records after scenario IDs move between stories.
+LEGACY_SCENARIO_IDS = {"SC-13-01-14": "SC-13-27-01"}
 SCENARIO_ID = re.compile(r"SC-(\d{2})-(\d{2})-\d{2}")
 SCENARIO_LINE = re.compile(r"^(Scenario Outline|Scenario Template|Scenario|Example):\s*(.*)$")
 STEP_LINE = re.compile(r"^(Given|When|Then|And|But|\*)\s+(.*)$")
@@ -222,6 +224,18 @@ def load_stories(requirements: Path = REQUIREMENTS) -> tuple[dict[str, str], dic
     return epics, stories
 
 
+def duplicate_story_headings(requirements: Path = REQUIREMENTS) -> list[str]:
+    """Find duplicate story IDs and identify every heading's source line."""
+    locations: dict[str, list[str]] = defaultdict(list)
+    for path in sorted(requirements.glob("EPIC-*.md")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            story = STORY_HEADING.match(line)
+            if story:
+                locations[story.group(1)].append(f"{path.name}:{number}")
+    return [f"{story}: duplicate story headings at {', '.join(sources)}"
+            for story, sources in sorted(locations.items()) if len(sources) > 1]
+
+
 def cover_declarations(path: Path, text: str) -> list[tuple[int, str]]:
     """Read markers from comments and pytest calls, including multiline markers."""
     if "covers" not in text:
@@ -340,6 +354,7 @@ def load_catalogue(root: Path = ROOT) -> Catalogue:
         for scenario in found:
             if scenario.id and parents_of(scenario.id) != (epic_tags[0], story_tags[0]):
                 problems.append(f"{rel}:{scenario.line}: {scenario.id} does not belong to {story_tags[0]}")
+    problems.extend(duplicate_story_headings(root / ".specify" / "requirements"))
     return Catalogue(epics, stories, scenarios, load_links(root), problems, root)
 
 
@@ -529,7 +544,15 @@ def load_history(store, limit: int = 200) -> list[dict]:
     """All execution records of the newest `limit` runs, oldest first."""
     records: list[dict] = []
     for text in store.read_runs(limit):
-        records += [json.loads(line) for line in text.splitlines() if line.strip()]
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            legacy_scenario = record.get("scenario")
+            if legacy_scenario in LEGACY_SCENARIO_IDS:
+                record["scenario"] = LEGACY_SCENARIO_IDS[legacy_scenario]
+                record["story"] = parents_of(record["scenario"])[1]
+            records.append(record)
     return sorted(records, key=lambda r: (r.get("started_at", ""), r.get("run_id", "")))
 
 

@@ -172,7 +172,7 @@ async fn when_the_month_is_closed_then_the_charge_refers_to_it_but_is_posted_in_
     assert!(inner.dues.iter().all(|due| due.period != "Ekim 2026"));
 }
 
-// covers: SC-13-01-14, SC-13-12-03, SC-13-01-15
+// covers: SC-13-27-01, SC-13-12-03, SC-13-01-15
 #[tokio::test]
 async fn when_the_charge_is_created_late_then_its_late_fee_counts_from_the_creation_date() {
     let state = state_with(
