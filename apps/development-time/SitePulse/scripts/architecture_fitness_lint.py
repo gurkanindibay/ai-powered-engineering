@@ -598,7 +598,7 @@ def analyze_frontend(flutter_lib: Path) -> tuple[list[Finding], dict[str, int], 
             details["fe-oversized-files"].append(f"{rel_full} ({loc} LOC)")
 
         is_dc = rel.startswith("ui/dashboard/dashboard_controller")
-        is_controller = is_dc or abs_path.name.endswith("_controller.dart")
+        is_controller = is_dc
         if is_dc:
             dc_loc += loc
         elif rel.startswith("ui/") and re.search(r"\bDashboardController\b", code):

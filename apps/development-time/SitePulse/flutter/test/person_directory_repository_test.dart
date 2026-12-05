@@ -80,7 +80,7 @@ void main() {
     ApiClient.transport = MockClient((request) async {
       sent = request.url;
       return http.Response(
-        jsonEncode({'items': [], 'total': 0, 'page': 1, 'page_size': 50}),
+        jsonEncode({'items': <Object?>[], 'total': 0, 'page': 1, 'page_size': 50}),
         200,
         headers: {'content-type': 'application/json'},
       );

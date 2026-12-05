@@ -13,7 +13,7 @@ void showReceiptsDialog(BuildContext context, DashboardController controller) {
       .where((t) => t.isCredit)
       .toList();
 
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Ödeme Makbuzları & Dekontlar',
@@ -187,7 +187,7 @@ void showSingleReceiptDetailDialog(
   DashboardController controller,
   AccountTransactionItem tx,
 ) {
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Ödeme Dekontu Detayı',

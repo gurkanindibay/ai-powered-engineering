@@ -389,7 +389,7 @@ class ManagerCockpitView extends StatelessWidget {
         // İşletme projesi (KMK 37 as amended by Law 7579), SPEC-007 R5.
         const SizedBox(height: 14),
         testId('cockpit_operating_budget', InkWell(
-          onTap: () => AppFullscreenPage.push(
+          onTap: () => AppFullscreenPage.push<Object?>(
             context: context,
             builder: (ctx) => OperatingBudgetPage(
               siteId: controller.currentManagedSite?.id,
@@ -428,7 +428,7 @@ class ManagerCockpitView extends StatelessWidget {
         // SPEC-009: expenses, ledger, collections, requests, decisions, analytics, KVKK.
         const SizedBox(height: 14),
         testId('cockpit_finance_hub', InkWell(
-          onTap: () => AppFullscreenPage.push(
+          onTap: () => AppFullscreenPage.push<Object?>(
             context: context,
             builder: (ctx) => FinanceHubPage(siteName: controller.currentManagedSite?.name ?? ''),
           ),

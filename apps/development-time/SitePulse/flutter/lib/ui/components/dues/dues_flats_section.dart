@@ -171,7 +171,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ? 'Sakinler Modülü'
           : 'Kat Malikleri & Sakinler Yönetim Modülü',
       onPressed: () {
-        AppFullscreenPage.push(
+        AppFullscreenPage.push<Object?>(
           context: context,
           builder: (_) =>
               OwnersResidentsModulePage(controller: widget.controller),
@@ -370,7 +370,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     required bool compact,
   }) {
     void openModule() {
-      AppFullscreenPage.push(
+      AppFullscreenPage.push<Object?>(
         context: context,
         builder: (_) => OwnersResidentsModulePage(
           controller: widget.controller,

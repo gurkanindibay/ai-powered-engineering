@@ -55,7 +55,7 @@ void main() {
           if (request.url.path == '/api/v1/payments/stream') {
             return http.Response(
               jsonEncode({
-                'entries': [],
+                'entries': <Object?>[],
                 'total_volume': '0.00',
                 'settled_volume': '0.00',
                 'unmatched_volume': '0.00',

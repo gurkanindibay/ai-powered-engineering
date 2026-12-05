@@ -236,7 +236,7 @@ void main() {
                   'total_outstanding': '110.00',
                 },
               ],
-              'receipts': [],
+              'receipts': <Object?>[],
             }),
             200,
             headers: {'content-type': 'application/json'},

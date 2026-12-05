@@ -2,11 +2,9 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 
 import '../../../../testing/test_id.dart';
-import 'capital_projects_widgets.dart';
 
 class CapitalProjectsSubTabContent extends StatelessWidget {
   const CapitalProjectsSubTabContent({

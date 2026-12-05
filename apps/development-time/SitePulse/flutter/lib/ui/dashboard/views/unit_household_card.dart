@@ -273,7 +273,7 @@ class UnitHouseholdCard extends StatelessWidget {
   }
 
   void _confirmDelete(BuildContext context, UnitResidentMember member) {
-    showSpPage(
+    showSpPage<Object?>(
       context: context,
       builder: (ctx) => SpAlertPage(
         backgroundColor: AppColors.surface(context),

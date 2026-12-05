@@ -376,8 +376,8 @@ extension DashboardControllerResidents on DashboardController {
             isResident: isResident,
           );
           notify();
-          fetchHomeOwners(siteId: effectiveSiteId).catchError((e) => debugPrint('bg fetchHomeOwners error: $e'));
-          fetchSiteManagerOverview(siteId: effectiveSiteId, period: _selectedDuesMonth).catchError((e) => debugPrint('bg fetchSiteManagerOverview error: $e'));
+          fetchHomeOwners(siteId: effectiveSiteId).catchError((Object error) => debugPrint('bg fetchHomeOwners error: $error'));
+          fetchSiteManagerOverview(siteId: effectiveSiteId, period: _selectedDuesMonth).catchError((Object error) => debugPrint('bg fetchSiteManagerOverview error: $error'));
           return true;
         } on ApiException catch (e) {
           _homeOwnerUpdateNeedsStepUp = e.code == 'STEP_UP_REQUIRED';

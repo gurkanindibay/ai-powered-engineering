@@ -174,7 +174,7 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
               OutlinedButton.icon(
                 key: const Key('open_owners_residents_module'),
                 onPressed: () {
-                  AppFullscreenPage.push(
+                  AppFullscreenPage.push<Object?>(
                     context: context,
                     builder: (_) => OwnersResidentsModulePage(
                       controller: widget.controller,
@@ -414,7 +414,7 @@ class _HomeOwnersManagementViewState extends State<HomeOwnersManagementView> {
   /// Unit actions run in the owners & residents module, whose pages choose or create a
   /// person card with `SpPersonField` (REQ-042); this tab only lists the units.
   void _openUnitInModule(HomeOwnerItem unit, UnitWorkspaceMode mode) {
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (_) => OwnersResidentsModulePage(
         controller: widget.controller,

@@ -6,21 +6,14 @@ import '../../../../testing/test_id.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../l10n/app_strings.dart';
-
-import 'package:sitepulse_domain/domain/models/dues_models.dart';
-
 import '../../../dashboard/dashboard_controller.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
-import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
-import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 import '../../../components/sp_dialog_pages.dart';
 
-import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'capital_project_wizard_page.dart';
 import 'record_disbursement_page.dart';
@@ -55,7 +48,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
 
   void _openProjectWizard() {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<Object?>(
         builder: (_) => CapitalProjectWizardPage(
           createCapitalProject: widget.controller.createCapitalProject,
         ),
@@ -64,7 +57,7 @@ class _CapitalProjectsViewState extends State<CapitalProjectsView> {
   }
 
   void _openDisbursementModal(String projectId) {
-    showSpSheetPage(
+    showSpSheetPage<Object?>(
       context: context,
       backgroundColor: AppColors.card(context),
       builder: (_) => RecordDisbursementModal(

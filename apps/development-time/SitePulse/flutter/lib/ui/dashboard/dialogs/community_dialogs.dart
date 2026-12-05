@@ -15,7 +15,7 @@ void showIssueReportDialog(BuildContext context) {
   String selectedCategory = 'Asansör';
   final descCtrl = TextEditingController();
 
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDlgState) => AppFullscreenPage(
@@ -195,7 +195,7 @@ void showAnnouncementsDialog(
   BuildContext context,
   DashboardController controller,
 ) {
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Site Duyuruları',
@@ -255,7 +255,7 @@ void showCreateAnnouncementPage(
   BuildContext context,
   DashboardController controller,
 ) {
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) =>
         AnnouncementComposerPage(onSubmit: controller.createAnnouncement),
@@ -343,7 +343,7 @@ Widget _buildAnnouncementItem(
 }
 
 void showInviteDialog(BuildContext context, UnitInviteInfo invite) {
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: invite.title,

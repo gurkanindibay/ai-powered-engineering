@@ -1,30 +1,35 @@
-import 'dart:convert';
-
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
-import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
-import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 
 /// Treasury payment stream, debt aging, receipts, and payer matching state.
 class PaymentsController extends ChangeNotifier {
   PaymentsController({
+    required PaymentsRepository repository,
     required this.isTestModeProvider,
     required this.siteIdProvider,
     required this.unitIdProvider,
     required this.selectedMonthProvider,
     required this.refreshSiteManagerOverview,
-  });
+  }) : _repository = repository;
+
+  final PaymentsRepository _repository;
 
   final bool Function() isTestModeProvider;
   bool get isTestMode => isTestModeProvider();
   final String? Function() siteIdProvider;
   final String? Function() unitIdProvider;
   final String? Function() selectedMonthProvider;
-  final Future<void> Function({String? siteId, String? period, bool includeAncillaryData}) refreshSiteManagerOverview;
+  final Future<void> Function({
+    String? siteId,
+    String? period,
+    bool includeAncillaryData,
+  })
+  refreshSiteManagerOverview;
 
   UnitMatchingCriteria? matchingCriteria;
 
@@ -69,7 +74,7 @@ class PaymentsController extends ChangeNotifier {
   }) async {
     if (isTestMode) return null;
     try {
-      await PaymentsPhase3Api.createAdvanceExitSettlement(
+      await _repository.createAdvanceExitSettlement(
         unitId,
         kind: kind,
         sourceDebtor: sourceDebtor,
@@ -95,15 +100,17 @@ class PaymentsController extends ChangeNotifier {
     final effectiveUnitId = unitId ?? (unitIdProvider());
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
     try {
-      final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/matching-criteria');
-      final response = await ApiClient.get(url).timeout(const Duration(seconds: 2));
-      if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        matchingCriteria = UnitMatchingCriteria.fromJson(data);
+      final result = await _repository.matchingCriteria(effectiveUnitId);
+      if (result != null) {
+        matchingCriteria = result;
         notifyListeners();
       }
     } catch (e) {
-      AppLogger.warn('Matching criteria fetch error', tag: 'PaymentsController', error: e);
+      AppLogger.warn(
+        'Matching criteria fetch error',
+        tag: 'PaymentsController',
+        error: e,
+      );
     }
   }
 
@@ -117,36 +124,38 @@ class PaymentsController extends ChangeNotifier {
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
     final clean = iban.replaceAll(' ', '').toUpperCase();
     try {
-      final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/matching-criteria/ibans');
-      final response = await ApiClient.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'sender_iban': iban,
-          'label': label,
-          'bank_name': bankName,
-        }),
-      ).timeout(const Duration(seconds: 3));
-
-      if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        matchingCriteria = UnitMatchingCriteria.fromJson(data);
+      final result = await _repository.addSenderIban(
+        unitId: effectiveUnitId,
+        iban: iban,
+        label: label,
+        bankName: bankName,
+      );
+      if (result != null) {
+        matchingCriteria = result;
         notifyListeners();
         return;
       }
     } catch (e) {
-      AppLogger.warn('addSenderIbanToUnit remote error', tag: 'PaymentsController', error: e);
+      AppLogger.warn(
+        'addSenderIbanToUnit remote error',
+        tag: 'PaymentsController',
+        error: e,
+      );
     }
 
     // Local fallback
-    final currentList = List<RegisteredSenderIban>.from(matchingCriteria?.rememberedIbans ?? []);
+    final currentList = List<RegisteredSenderIban>.from(
+      matchingCriteria?.rememberedIbans ?? [],
+    );
     currentList.removeWhere((i) => i.senderIban == clean);
-    currentList.add(RegisteredSenderIban(
-      senderIban: clean,
-      formattedIban: iban,
-      label: label,
-      bankName: bankName,
-    ));
+    currentList.add(
+      RegisteredSenderIban(
+        senderIban: clean,
+        formattedIban: iban,
+        label: label,
+        bankName: bankName,
+      ),
+    );
     matchingCriteria = matchingCriteria?.copyWith(rememberedIbans: currentList);
     notifyListeners();
   }
@@ -159,21 +168,27 @@ class PaymentsController extends ChangeNotifier {
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
     final clean = iban.replaceAll(' ', '').toUpperCase();
     try {
-      final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/matching-criteria/ibans/$clean');
-      final response = await ApiClient.delete(url).timeout(const Duration(seconds: 3));
-
-      if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        matchingCriteria = UnitMatchingCriteria.fromJson(data);
+      final result = await _repository.deleteSenderIban(
+        unitId: effectiveUnitId,
+        iban: clean,
+      );
+      if (result != null) {
+        matchingCriteria = result;
         notifyListeners();
         return;
       }
     } catch (e) {
-      AppLogger.warn('deleteSenderIbanFromUnit remote error', tag: 'PaymentsController', error: e);
+      AppLogger.warn(
+        'deleteSenderIbanFromUnit remote error',
+        tag: 'PaymentsController',
+        error: e,
+      );
     }
 
     // Local fallback
-    final currentList = List<RegisteredSenderIban>.from(matchingCriteria?.rememberedIbans ?? []);
+    final currentList = List<RegisteredSenderIban>.from(
+      matchingCriteria?.rememberedIbans ?? [],
+    );
     currentList.removeWhere((i) => i.senderIban == clean);
     matchingCriteria = matchingCriteria?.copyWith(rememberedIbans: currentList);
     notifyListeners();
@@ -186,28 +201,27 @@ class PaymentsController extends ChangeNotifier {
     final effectiveUnitId = unitId ?? (unitIdProvider());
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
     try {
-      final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/matching-criteria/payer-names');
-      final response = await ApiClient.put(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({'payer_names': names}),
-      ).timeout(const Duration(seconds: 3));
-
-      if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-        matchingCriteria = UnitMatchingCriteria.fromJson(data);
+      final result = await _repository.updatePayerNames(
+        unitId: effectiveUnitId,
+        names: names,
+      );
+      if (result != null) {
+        matchingCriteria = result;
         notifyListeners();
         return;
       }
     } catch (e) {
-      AppLogger.warn('updateUnitPayerNames remote error', tag: 'PaymentsController', error: e);
+      AppLogger.warn(
+        'updateUnitPayerNames remote error',
+        tag: 'PaymentsController',
+        error: e,
+      );
     }
 
     // Local fallback
     matchingCriteria = matchingCriteria?.copyWith(registeredPayerNames: names);
     notifyListeners();
   }
-
 
   /// True when [requestSeq] is not the newest payment-stream request, so its
   /// response must not write the stream state (loading, error or data).
@@ -238,37 +252,47 @@ class PaymentsController extends ChangeNotifier {
     notifyListeners();
 
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
-    final queryParams = <String, String>{
-      'site_id': effectiveSiteId,
-    };
-    if (channel != null && channel.isNotEmpty && channel != 'ALL') queryParams['channel'] = channel;
-    if (payerRole != null && payerRole.isNotEmpty && payerRole != 'ALL') queryParams['payer_role'] = payerRole;
-    if (settlementStatus != null && settlementStatus.isNotEmpty && settlementStatus != 'ALL') queryParams['settlement_status'] = settlementStatus;
+    final queryParams = <String, String>{'site_id': effectiveSiteId};
+    if (channel != null && channel.isNotEmpty && channel != 'ALL')
+      queryParams['channel'] = channel;
+    if (payerRole != null && payerRole.isNotEmpty && payerRole != 'ALL')
+      queryParams['payer_role'] = payerRole;
+    if (settlementStatus != null &&
+        settlementStatus.isNotEmpty &&
+        settlementStatus != 'ALL')
+      queryParams['settlement_status'] = settlementStatus;
     if (unitId != null && unitId.isNotEmpty) queryParams['unit_id'] = unitId;
     if (search != null && search.isNotEmpty) queryParams['search'] = search;
 
     if (!isTestMode) {
       try {
-        final uri = ApiClient.uri('/api/v1/payments/stream', queryParams);
-        final response = await ApiClient.get(uri).timeout(const Duration(seconds: 4));
-        if (_isStalePaymentStreamRequest(requestSeq)) return _currentPaymentStream();
-        if (response.statusCode == 200) {
-          final jsonMap = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          _paymentStream = PaymentStreamResponseDto.fromJson(jsonMap);
+        final result = await _repository.paymentStream(query: queryParams);
+        if (_isStalePaymentStreamRequest(requestSeq))
+          return _currentPaymentStream();
+        if (result != null) {
+          _paymentStream = result;
           _paymentStreamError = null;
           _isPaymentStreamLoading = false;
           notifyListeners();
           return _paymentStream!;
         }
-        _paymentStreamError = Exception('Tahsilat akışı yüklenemedi. Lütfen tekrar deneyin.');
+        _paymentStreamError = Exception(
+          'Tahsilat akışı yüklenemedi. Lütfen tekrar deneyin.',
+        );
       } catch (e) {
-        AppLogger.warn('fetchPaymentStream error', tag: 'PaymentsController', error: e);
-        if (_isStalePaymentStreamRequest(requestSeq)) return _currentPaymentStream();
+        AppLogger.warn(
+          'fetchPaymentStream error',
+          tag: 'PaymentsController',
+          error: e,
+        );
+        if (_isStalePaymentStreamRequest(requestSeq))
+          return _currentPaymentStream();
         _paymentStreamError = e;
       }
     }
 
-    if (_isStalePaymentStreamRequest(requestSeq)) return _currentPaymentStream();
+    if (_isStalePaymentStreamRequest(requestSeq))
+      return _currentPaymentStream();
 
     if (isTestMode) {
       final mockEntries = [
@@ -344,19 +368,23 @@ class PaymentsController extends ChangeNotifier {
     notifyListeners();
     if (!isTestMode) {
       try {
-        final uri = Uri.parse('${ApiClient.baseUrl}/api/v1/payments/debt-aging?site_id=$effectiveSiteId');
-        final response = await ApiClient.get(uri).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200) {
-          final jsonMap = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          _debtAgingReport = DebtAgingReportDto.fromJson(jsonMap);
+        final result = await _repository.debtAgingReport(effectiveSiteId);
+        if (result != null) {
+          _debtAgingReport = result;
           _debtAgingError = null;
           _isDebtAgingLoading = false;
           notifyListeners();
           return _debtAgingReport!;
         }
-        _debtAgingError = Exception('Borç yaşlandırma raporu yüklenemedi. Lütfen tekrar deneyin.');
+        _debtAgingError = Exception(
+          'Borç yaşlandırma raporu yüklenemedi. Lütfen tekrar deneyin.',
+        );
       } catch (e) {
-        AppLogger.warn('fetchDebtAgingReport error', tag: 'PaymentsController', error: e);
+        AppLogger.warn(
+          'fetchDebtAgingReport error',
+          tag: 'PaymentsController',
+          error: e,
+        );
         _debtAgingError = e;
       }
     }
@@ -364,16 +392,17 @@ class PaymentsController extends ChangeNotifier {
     if (!isTestMode) {
       _isDebtAgingLoading = false;
       notifyListeners();
-      return _debtAgingReport ?? DebtAgingReportDto(
-        asOfDate: DateTime.now(),
-        totalCurrent: Decimal.zero,
-        total1to30Days: Decimal.zero,
-        total31to60Days: Decimal.zero,
-        total60PlusDays: Decimal.zero,
-        totalPenalty: Decimal.zero,
-        grandTotal: Decimal.zero,
-        brackets: const [],
-      );
+      return _debtAgingReport ??
+          DebtAgingReportDto(
+            asOfDate: DateTime.now(),
+            totalCurrent: Decimal.zero,
+            total1to30Days: Decimal.zero,
+            total31to60Days: Decimal.zero,
+            total60PlusDays: Decimal.zero,
+            totalPenalty: Decimal.zero,
+            grandTotal: Decimal.zero,
+            brackets: const [],
+          );
     }
 
     _debtAgingReport = DebtAgingReportDto(
@@ -416,25 +445,19 @@ class PaymentsController extends ChangeNotifier {
     String? siteId,
   }) async {
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
-    final payload = {
-      'site_id': effectiveSiteId,
-      'unit_id': unitId,
-      'amount': amount.toStringAsFixed(2),
-      'payer_name': payerName,
-      'payer_role': payerRole,
-      'payment_channel': paymentChannel,
-      'description': description,
-      'settles_owner_capital_dues': settlesOwnerCapitalDues,
-    };
-
     if (!isTestMode) {
       try {
-        final uri = ApiClient.uri('/api/v1/payments/record-manual');
-        final response = await ApiClient.postIdempotent(uri, body: json.encode(payload));
-
-        if (response.statusCode == 201 || response.statusCode == 200) {
-          final jsonMap = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          final receipt = PaymentReceiptDto.fromJson(jsonMap);
+        final receipt = await _repository.recordManualPayment(
+          siteId: effectiveSiteId,
+          unitId: unitId,
+          amount: amount,
+          payerName: payerName,
+          payerRole: payerRole,
+          paymentChannel: paymentChannel,
+          description: description,
+          settlesOwnerCapitalDues: settlesOwnerCapitalDues,
+        );
+        if (receipt != null) {
           await fetchPaymentStream(siteId: effectiveSiteId);
           await fetchDebtAgingReport(siteId: effectiveSiteId);
           await refreshSiteManagerOverview(
@@ -447,10 +470,13 @@ class PaymentsController extends ChangeNotifier {
         AppLogger.warn(
           'recordManualPayment rejected',
           tag: 'PaymentsController',
-          context: {'status': response.statusCode},
         );
       } catch (e) {
-        AppLogger.error('recordManualPayment error', tag: 'PaymentsController', error: e);
+        AppLogger.error(
+          'recordManualPayment error',
+          tag: 'PaymentsController',
+          error: e,
+        );
       }
       // Never show a receipt for a payment the server did not confirm.
       return null;
@@ -470,7 +496,8 @@ class PaymentsController extends ChangeNotifier {
       allocatedPenalty: Decimal.zero,
       allocatedAdvance: Decimal.zero,
       isRentOffsetEligible: payerRole == 'TENANT' && settlesOwnerCapitalDues,
-      verificationHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      verificationHash:
+          'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
       issuedAt: DateTime.now(),
     );
     return receipt;
@@ -483,24 +510,15 @@ class PaymentsController extends ChangeNotifier {
     String? siteId,
   }) async {
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
-    final payload = {
-      'site_id': effectiveSiteId,
-      'unit_id': unitId,
-      'amount': amount.toStringAsFixed(2),
-      'note': note,
-    };
-
     if (!isTestMode) {
       try {
-        final uri = ApiClient.uri('/api/v1/payments/inter-ledger-transfer');
-        final response = await ApiClient.post(
-          uri,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode(payload),
-        ).timeout(const Duration(seconds: 8));
-
-        if (response.statusCode == 200) {
-          final res = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final result = await _repository.executeInterLedgerTransfer(
+          siteId: effectiveSiteId,
+          unitId: unitId,
+          amount: amount,
+          note: note,
+        );
+        if (result != null) {
           await fetchPaymentStream(siteId: effectiveSiteId);
           await fetchDebtAgingReport(siteId: effectiveSiteId);
           await refreshSiteManagerOverview(
@@ -508,41 +526,53 @@ class PaymentsController extends ChangeNotifier {
             period: selectedMonthProvider(),
             includeAncillaryData: false,
           );
-          return res;
+          return result;
         }
         AppLogger.warn(
           'executeInterLedgerTransfer rejected',
           tag: 'PaymentsController',
-          context: {'status': response.statusCode},
         );
       } catch (e) {
-        AppLogger.error('executeInterLedgerTransfer error', tag: 'PaymentsController', error: e);
+        AppLogger.error(
+          'executeInterLedgerTransfer error',
+          tag: 'PaymentsController',
+          error: e,
+        );
       }
       return null;
     }
 
     return {
       'success': true,
-      'message': '${formatTry(amount)} avans bakiyesinden demirbaş borcuna başarıyla aktarıldı.',
+      'message':
+          '${formatTry(amount)} avans bakiyesinden demirbaş borcuna başarıyla aktarıldı.',
       'receipt_number': 'TAH-2026-000101',
       'remaining_advance_balance': '500.00',
     };
   }
 
-  Future<PaymentReceiptDto?> fetchReceipt(String identifier, {String? siteId}) async {
+  Future<PaymentReceiptDto?> fetchReceipt(
+    String identifier, {
+    String? siteId,
+  }) async {
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
     if (!isTestMode) {
       try {
-        final uri = Uri.parse('${ApiClient.baseUrl}/api/v1/payments/receipts/$identifier?site_id=$effectiveSiteId');
-        final response = await ApiClient.get(uri).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200) {
-          final jsonMap = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-          selectedReceipt = PaymentReceiptDto.fromJson(jsonMap);
+        final result = await _repository.receipt(
+          identifier: identifier,
+          siteId: effectiveSiteId,
+        );
+        if (result != null) {
+          selectedReceipt = result;
           notifyListeners();
           return selectedReceipt;
         }
       } catch (e) {
-        AppLogger.warn('fetchReceipt error', tag: 'PaymentsController', error: e);
+        AppLogger.warn(
+          'fetchReceipt error',
+          tag: 'PaymentsController',
+          error: e,
+        );
       }
       return null;
     }
@@ -560,12 +590,11 @@ class PaymentsController extends ChangeNotifier {
       allocatedPrincipal: Decimal.parse('1400.00'),
       allocatedPenalty: Decimal.zero,
       allocatedAdvance: Decimal.zero,
-      verificationHash: '4a533b37b01a755d7f02d08a0d78386f68809ff44f2bbcf8fb0d5a4208a0ab2b',
+      verificationHash:
+          '4a533b37b01a755d7f02d08a0d78386f68809ff44f2bbcf8fb0d5a4208a0ab2b',
       issuedAt: DateTime.now(),
     );
     notifyListeners();
     return selectedReceipt;
   }
-
-
 }

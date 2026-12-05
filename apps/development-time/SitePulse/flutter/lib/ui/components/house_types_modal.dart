@@ -241,7 +241,7 @@ void _showEditHouseTypeDialog(BuildContext context, DashboardController controll
   final descCtrl = TextEditingController(text: item?.description ?? '');
   String? errorText;
 
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (context, setDialogState) {

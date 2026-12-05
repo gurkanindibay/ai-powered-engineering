@@ -43,9 +43,9 @@ extension DashboardControllerAuth on DashboardController {
     _pendingRegistrations = [];
     _reconciliationQueue = [];
     _accountTransactions = [];
-    _unitResidents = [];
-    _managerResidents = [];
-    _unitInviteInfo = null;
+    residentsController.unitResidents = [];
+    residentsController.managerResidents = [];
+    residentsController.unitInviteInfo = null;
     _collectionSummary = ComplexCollectionSummary.zero();
     _homeOwners = [];
     _siteBankAccount = null;
@@ -776,9 +776,14 @@ extension DashboardControllerAuth on DashboardController {
 
     if (!isTestMode) {
       final url = ApiClient.uri('/api/v1/saas/sites/$siteId');
-      ApiClient.delete(url).catchError((e) {
-        debugPrint('deleteSite remote sync notice: $e');
-      });
+      unawaited(
+        ApiClient.delete(url).then<void>(
+          (_) {},
+          onError: (Object error) {
+            debugPrint('deleteSite remote sync notice: $error');
+          },
+        ),
+      );
     }
 
     return true;

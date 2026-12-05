@@ -21,7 +21,7 @@ class PaymentTrackingActions {
     String channel = 'MANUAL_CASH';
     bool settlesOwnerCapitalDues = false;
 
-    await AppFullscreenPage.push(
+    await AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
@@ -304,7 +304,7 @@ class PaymentTrackingActions {
                   units.firstOrNull)
               ?.unitId;
 
-    await AppFullscreenPage.push(
+    await AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {

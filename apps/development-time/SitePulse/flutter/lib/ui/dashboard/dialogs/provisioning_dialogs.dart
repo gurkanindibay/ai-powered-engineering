@@ -12,7 +12,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
 
 void showApprovalSuccessDialog(BuildContext context, ApprovalSuccessInfo info) {
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Başvuru Onaylandı!',
@@ -121,7 +121,7 @@ void showSiteProvisionedDialog(
       : '${creds.siteName} başarıyla platforma kaydedildi.';
   final icon = creds.isRenewal ? SpIcons.accessKey : Icons.apartment;
 
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: title,
@@ -211,7 +211,7 @@ void showHomeOwnerProvisionedDialog(
   BuildContext context,
   ProvisionedHomeOwnerCredentials creds,
 ) {
-  AppFullscreenPage.push(
+  AppFullscreenPage.push<Object?>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Sakin Kaydedildi!',

@@ -49,7 +49,7 @@ Future<void> showAccrueDuesDialog(
   );
   final isDark = AppColors.isDark(context);
 
-  await showSpPage(
+  await showSpPage<Object?>(
     context: context,
     builder: (ctx) {
       bool isSubmitting = false;

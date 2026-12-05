@@ -71,7 +71,7 @@ Future<void> showStatementImportOptions(
   await controller.fetchBankCatalog();
   if (!context.mounted) return;
   final isDark = AppColors.isDark(context);
-  showSpSheetPage(
+  showSpSheetPage<Object?>(
     context: context,
     backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
     builder: (ctx) {
@@ -234,7 +234,7 @@ void _showImportSummaryModal(
 
   final isDark = AppColors.isDark(context);
 
-  showSpPage(
+  showSpPage<Object?>(
     context: context,
     builder: (ctx) {
       return SpDialogPage(
@@ -500,7 +500,7 @@ void _showImportSummaryModal(
                     child: TextButton(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        AppFullscreenPage.push(
+                        AppFullscreenPage.push<Object?>(
                           context: context,
                           builder: (_) => BankStatementReconciliationPage(
                             controller: controller,

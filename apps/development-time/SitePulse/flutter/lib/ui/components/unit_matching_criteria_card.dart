@@ -38,7 +38,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
     final labelController = TextEditingController();
     final bankController = TextEditingController();
 
-    showSpPage(
+    showSpPage<Object?>(
       context: context,
       builder: (dialogCtx) {
         final isDark = AppColors.isDark(dialogCtx);
@@ -201,7 +201,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
     final names = List<String>.from(currentNames);
     final nameController = TextEditingController();
 
-    showSpPage(
+    showSpPage<Object?>(
       context: context,
       builder: (dialogCtx) {
         return StatefulBuilder(
@@ -357,7 +357,7 @@ class _UnitMatchingCriteriaCardState extends State<UnitMatchingCriteriaCard> {
   }
 
   void _confirmDeleteIban(BuildContext context, RegisteredSenderIban ibanItem) {
-    showSpPage(
+    showSpPage<Object?>(
       context: context,
       builder: (dialogCtx) => SpAlertPage(
         backgroundColor: AppColors.surface(dialogCtx),

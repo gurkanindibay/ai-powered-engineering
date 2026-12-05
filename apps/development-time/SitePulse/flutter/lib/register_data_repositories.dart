@@ -6,6 +6,7 @@ import 'package:sitepulse_data/data/repositories/api_auth_security_repository.da
 import 'package:sitepulse_data/data/repositories/api_capital_projects_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_reconciliation_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_residents_repository.dart';
@@ -19,6 +20,10 @@ void registerDataRepositories({SitePulseApiClient? client}) {
   final personRepo = ApiPersonRepository(client: resolvedClient);
   final phase2Repo = ApiPaymentsPhase2Repository(client: resolvedClient);
   final phase3Repo = ApiPaymentsPhase3Repository(client: resolvedClient);
+  final paymentsRepo = ApiPaymentsRepository(
+    client: resolvedClient,
+    paymentsPhase3Repository: phase3Repo,
+  );
   final authSecurityRepo = ApiAuthSecurityRepository(client: resolvedClient);
   final capitalProjectsRepo = ApiCapitalProjectsRepository(
     client: resolvedClient,
@@ -36,6 +41,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     personDirectory: () => personRepo,
     paymentsPhase2: () => phase2Repo,
     paymentsPhase3: () => phase3Repo,
+    payments: () => paymentsRepo,
     authSecurity: () => authSecurityRepo,
     capitalProjects: () => capitalProjectsRepo,
     reconciliation: () => reconciliationRepo,

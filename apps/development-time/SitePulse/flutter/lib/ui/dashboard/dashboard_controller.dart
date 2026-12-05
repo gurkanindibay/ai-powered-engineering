@@ -14,6 +14,7 @@ import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
 import '../features/payments/view_models/payments_controller.dart';
@@ -30,7 +31,6 @@ import 'package:sitepulse_data/data/mappers/site_manager_overview_mapper.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import '../../testing/test_id.dart';
-import 'package:sitepulse_domain/domain/usecases/calculate_dues_usecase.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
@@ -85,7 +85,6 @@ class DashboardController extends ChangeNotifier {
     return fallback ?? 'İşlem başarısız oldu (HTTP ${response.statusCode})';
   }
 
-  final CalculateDuesUseCase _calculateDuesUseCase;
   final AuthSessionStore authSessionStore = AuthSessionStore();
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
   final ReconciliationRepository? _reconciliationRepositoryOverride;
@@ -116,6 +115,7 @@ class DashboardController extends ChangeNotifier {
       )..addListener(notifyListeners);
   PaymentsController get paymentsController => _paymentsController ??=
       PaymentsController(
+        repository: _paymentRepository(),
         isTestModeProvider: () => isTestMode,
         siteIdProvider: () => _currentManagedSite?.id,
         unitIdProvider: () => _activeUnit.id.isEmpty ? null : _activeUnit.id,
@@ -153,16 +153,13 @@ class DashboardController extends ChangeNotifier {
             ),
       )..addListener(notifyListeners);
 
-
   DashboardController({
-    CalculateDuesUseCase? calculateDuesUseCase,
     CapitalProjectsRepository? capitalProjectsRepository,
     ReconciliationRepository? reconciliationRepository,
     ResidentsRepository? residentsRepository,
     bool startAuthenticated = false,
     this.isTestMode = false,
-  })  : _calculateDuesUseCase = calculateDuesUseCase ?? CalculateDuesUseCase(),
-        _capitalProjectsRepositoryOverride = capitalProjectsRepository,
+  })  : _capitalProjectsRepositoryOverride = capitalProjectsRepository,
         _reconciliationRepositoryOverride = reconciliationRepository,
         _residentsRepositoryOverride = residentsRepository {
     _isAuthenticated = startAuthenticated;
@@ -203,6 +200,11 @@ class DashboardController extends ChangeNotifier {
     if (override != null) return override;
     ensureDataRepositoriesRegistered();
     return RepositoryRegistry.residents();
+  }
+
+  PaymentsRepository _paymentRepository() {
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.payments();
   }
 
   StreamSubscription<bool>? _offlineSubscription;
@@ -441,10 +443,6 @@ class DashboardController extends ChangeNotifier {
   List<AccountTransactionItem> _accountTransactions = [];
   List<AccountTransactionItem> get accountTransactions => _accountTransactions;
 
-  List<UnitResidentMember> get _unitResidents => residentsController.unitResidents;
-  set _unitResidents(List<UnitResidentMember> value) => residentsController.unitResidents = value;
-  List<UnitResidentMember> get _managerResidents => residentsController.managerResidents;
-  set _managerResidents(List<UnitResidentMember> value) => residentsController.managerResidents = value;
   List<UnitResidentMember> get unitResidents {
     if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
       return residentsController.managerResidents;
@@ -452,9 +450,6 @@ class DashboardController extends ChangeNotifier {
     return residentsController.unitResidents;
   }
 
-  UnitInviteInfo? get _unitInviteInfo => residentsController.unitInviteInfo;
-  set _unitInviteInfo(UnitInviteInfo? value) =>
-      residentsController.unitInviteInfo = value;
   UnitInviteInfo? get unitInviteInfo => residentsController.unitInviteInfo;
 
   String _announcementTitle = 'Henüz site duyurusu yok';
@@ -1053,7 +1048,7 @@ class DashboardController extends ChangeNotifier {
           headers: headers,
           body: json.encode({
             'type_name': trimmedHouseType,
-            'dues_amount': monthlyDues!.toString(),
+            'dues_amount': monthlyDues.toString(),
             'description': 'Blok oluşturulurken tanımlandı',
           }),
         ).timeout(const Duration(seconds: 10));
@@ -1173,7 +1168,7 @@ class DashboardController extends ChangeNotifier {
     _saasSites = [];
     _managedSitesList = [];
     _currentManagedSite = null;
-    _unitResidents = [];
+    residentsController.unitResidents = [];
     _monthlyFlats.clear();
     _reconciliationQueue = [];
     _accountTransactions = [];
@@ -1343,7 +1338,7 @@ class DashboardController extends ChangeNotifier {
 
   @visibleForTesting
   void setUnitResidentsForTesting(List<UnitResidentMember> members) {
-    _unitResidents = List.from(members);
+    residentsController.unitResidents = List.from(members);
     notifyListeners();
   }
 
@@ -1355,7 +1350,7 @@ class DashboardController extends ChangeNotifier {
 
   @visibleForTesting
   void setManagerResidentsForTesting(List<UnitResidentMember> members) {
-    _managerResidents = List.from(members);
+    residentsController.managerResidents = List.from(members);
     notifyListeners();
   }
 
@@ -1381,8 +1376,8 @@ class DashboardController extends ChangeNotifier {
     _accountTransactions = [];
     _activeUnit = ApartmentUnit.empty;
     _managerUnit = ApartmentUnit.empty;
-    _unitResidents = [];
-    _managerResidents = [];
+    residentsController.unitResidents = [];
+    residentsController.managerResidents = [];
     _collectionSummary = ComplexCollectionSummary();
     _userSession = _createSession(_userSession.role, _userSession.authProvider);
     capitalProjectsController.clear();
@@ -1481,7 +1476,6 @@ class DashboardController extends ChangeNotifier {
 
         final viban = data['virtual_iban'] as String?;
         final advance = readDecimal(data, 'advance_payment');
-        final totalDebt = readDecimal(data, 'total_debt');
         _announcementTitle = data['announcement_title'] as String? ?? _announcementTitle;
         _announcementContent = data['announcement_content'] as String? ?? _announcementContent;
 

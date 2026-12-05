@@ -289,7 +289,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 key: const Key('open_autopay'),
                 icon: const Icon(Icons.autorenew),
                 label: const Text('Otomatik ödeme'),
-                onPressed: () => AppFullscreenPage.push(
+                onPressed: () => AppFullscreenPage.push<Object?>(
                   context: context,
                   builder: (_) => ResidentAutopayPage(unitId: widget.unitId),
                 ),
@@ -301,7 +301,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 key: const Key('open_privacy'),
                 icon: const Icon(Icons.privacy_tip_outlined),
                 label: const Text('Gizlilik ve izinler'),
-                onPressed: () => AppFullscreenPage.push(
+                onPressed: () => AppFullscreenPage.push<Object?>(
                   context: context,
                   builder: (_) => const ResidentPrivacyPage(),
                 ),

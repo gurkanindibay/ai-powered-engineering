@@ -9,7 +9,7 @@ class PaymentTrackingReceiptActions {
     final receipt = await controller.fetchReceipt(identifier);
     if (!context.mounted || receipt == null) return;
 
-    AppFullscreenPage.push(
+    AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Dijital Tahsilat Makbuzu',

@@ -118,9 +118,9 @@ void main() {
       'increase_rate': '20.0000',
       'cap_rate': '25.4900',
       'lines': [line.toJson()],
-      'unit_shares': [],
-      'service_records': [],
-      'objections': [],
+      'unit_shares': <Object?>[],
+      'service_records': <Object?>[],
+      'objections': <Object?>[],
     });
     expect(budget.isInForce, isTrue);
     expect(budget.statusLabel, contains('Geçici'));
