@@ -1,0 +1,155 @@
+import 'dart:convert';
+
+import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
+import 'platform_env.dart';
+
+/// Stores the last successful resident dashboard response for offline startup.
+class ResidentDashboardCache {
+  static const _key = 'resident_dashboard_cache_v1';
+
+  static void save({
+    required String email,
+    required String residentId,
+    required String role,
+    required String siteId,
+    required String unitId,
+    required Map<String, dynamic> data,
+  }) {
+    final scope = _scope(email, residentId, role, siteId, unitId);
+    if (scope == null) return;
+    try {
+      writePreference(_key, json.encode({'scope': scope, 'data': data}));
+    } catch (_) {
+      // A blocked or full browser store must not fail a successful live sync.
+    }
+  }
+
+  static Map<String, dynamic>? read({
+    required String email,
+    required String residentId,
+    required String role,
+    required String siteId,
+    required String unitId,
+  }) {
+    final expectedScope = _scope(email, residentId, role, siteId, unitId);
+    if (expectedScope == null) return null;
+    try {
+      final raw = readPreference(_key);
+      if (raw == null) return null;
+      final envelope = json.decode(raw) as Map<String, dynamic>;
+      if (json.encode(envelope['scope']) != json.encode(expectedScope))
+        return null;
+      return Map<String, dynamic>.from(envelope['data'] as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Map<String, String>? _scope(
+    String email,
+    String residentId,
+    String role,
+    String siteId,
+    String unitId,
+  ) {
+    final normalizedEmail = email.trim().toLowerCase();
+    if (normalizedEmail.isEmpty ||
+        residentId.isEmpty ||
+        siteId.isEmpty ||
+        unitId.isEmpty)
+      return null;
+    return {
+      'email': normalizedEmail,
+      'resident_id': residentId,
+      'role': role,
+      'site_id': siteId,
+      'unit_id': unitId,
+    };
+  }
+}
+
+/// Typed resident dashboard values parsed from the live or cached API payload.
+class ResidentDashboardSnapshot {
+  final List<CapitalDuesSummary> capitalDues;
+  final String? virtualIban;
+  final Decimal advancePayment;
+  final String? announcementTitle;
+  final String? announcementContent;
+  final List<DuesLiability> dues;
+  final List<AccountTransactionItem>? transactions;
+
+  const ResidentDashboardSnapshot({
+    required this.capitalDues,
+    required this.virtualIban,
+    required this.advancePayment,
+    required this.announcementTitle,
+    required this.announcementContent,
+    required this.dues,
+    required this.transactions,
+  });
+
+  factory ResidentDashboardSnapshot.fromJson(
+    Map<String, dynamic> data,
+    String unitId,
+  ) {
+    final capitalDues = (data['capital_dues'] as List<dynamic>? ?? const [])
+        .map(
+          (item) => CapitalDuesSummary.fromJson(item as Map<String, dynamic>),
+        )
+        .where((item) => item.outstandingBalance > Decimal.zero)
+        .toList();
+    final dues = (data['dues'] as List<dynamic>? ?? const []).map((raw) {
+      final item = raw as Map<String, dynamic>;
+      final isPaid = item['status'] == 'PAID';
+      final dueDate =
+          DateTime.tryParse(item['due_date']?.toString() ?? '') ??
+          DateTime.now();
+      final today = DateTime.now().toUtc();
+      final daysOverdue = isPaid
+          ? 0
+          : (item['days_overdue'] as num?)?.toInt() ??
+                DateTime.utc(today.year, today.month, today.day)
+                    .difference(
+                      DateTime.utc(dueDate.year, dueDate.month, dueDate.day),
+                    )
+                    .inDays
+                    .clamp(0, 1 << 31)
+                    .toInt();
+      return DuesLiability(
+        id: item['id'] as String? ?? '',
+        unitId: unitId,
+        period: item['period'] as String? ?? '',
+        principalAmount: readDecimal(item, 'principal_amount'),
+        delayPenalty: isPaid
+            ? Decimal.zero
+            : readDecimal(item, 'delay_penalty'),
+        totalAmount: isPaid ? Decimal.zero : readDecimal(item, 'total_amount'),
+        dueDate: dueDate,
+        daysOverdue: daysOverdue,
+        status: isPaid
+            ? DebtStatus.paid
+            : (data['is_overdue'] == true
+                  ? DebtStatus.overdue
+                  : DebtStatus.pending),
+      );
+    }).toList();
+    final txList = data['transactions'] as List<dynamic>?;
+    return ResidentDashboardSnapshot(
+      capitalDues: capitalDues,
+      virtualIban: data['virtual_iban'] as String?,
+      advancePayment: readDecimal(data, 'advance_payment'),
+      announcementTitle: data['announcement_title'] as String?,
+      announcementContent: data['announcement_content'] as String?,
+      dues: dues,
+      transactions: txList
+          ?.map(
+            (item) =>
+                AccountTransactionItem.fromJson(item as Map<String, dynamic>),
+          )
+          .toList(),
+    );
+  }
+}

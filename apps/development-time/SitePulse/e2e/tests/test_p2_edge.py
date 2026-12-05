@@ -71,7 +71,13 @@ def test_offline_state_shows_a_banner_and_keeps_the_balance(login_as, page, cont
     home = ResidentHome(page).wait()
     before = home.balance()
 
-    context.set_offline(True)
+    # The test web server supplies the installed app shell. Simulate the device
+    # being offline for the app while keeping that local shell reachable.
+    context.route("**/api/v1/**", lambda route: route.abort("failed"))
+    page.add_init_script(
+        "Object.defineProperty(navigator, 'onLine', {configurable: true, get: () => false})"
+    )
+    page.reload()
     by_id(page, "offline_banner").wait_for(timeout=10_000)
 
     assert home.balance() == before

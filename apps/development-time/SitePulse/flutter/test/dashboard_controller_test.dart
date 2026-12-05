@@ -1,8 +1,12 @@
 @Tags(['ui', 'core'])
 library;
+import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -528,7 +532,73 @@ void main() {
       );
       expect(proj, isNull);
     });
+    mainResidentDashboardCacheTests();
   });
 }
+
+void mainResidentDashboardCacheTests() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  group('Resident dashboard offline cache', () {
+    const cacheKey = 'resident_dashboard_cache_v1';
+
+    test('restores the last synced dues after a new controller starts offline', () async {
+      writePreference(cacheKey, null);
+      const unit = ApartmentUnit(
+        id: 'unit-a', siteId: 'site-a', siteName: 'Site A', block: 'A',
+        unitNo: 1, floor: 1, landShare: 1, ownerName: 'Resident A', tenantName: '',
+      );
+      final payload = {
+        'advance_payment': '25.50',
+        'dues': [
+          {
+            'id': 'due-1', 'period': '2026-11', 'principal_amount': '1400.00',
+            'delay_penalty': '23.33', 'total_amount': '1423.33',
+            'due_date': '2026-11-01', 'days_overdue': 10, 'status': 'OVERDUE',
+          },
+        ],
+        'is_overdue': true,
+      };
+      final online = DashboardController(isTestMode: true)..setActiveUnitForTesting(unit);
+      online.authSessionStore.userSession = _cacheTestSession('resident-a@example.com');
+      ApiClient.transport = MockClient((request) async => http.Response(jsonEncode(payload), 200, request: request));
+      await online.fetchResidentDashboard('unit-a');
+      expect(online.primaryDues.totalAmount.toString(), '1423.33');
+      online.dispose();
+
+      final reopened = DashboardController(isTestMode: true)..setActiveUnitForTesting(unit);
+      reopened.authSessionStore.userSession = _cacheTestSession('resident-a@example.com');
+      reopened.toggleOfflineMode(true);
+      ApiClient.transport = MockClient((request) async => throw http.ClientException('offline', request.url));
+      await reopened.fetchResidentDashboard('unit-a');
+      expect(reopened.primaryDues.totalAmount.toString(), '1423.33');
+      reopened.dispose();
+      writePreference(cacheKey, null);
+    });
+
+    test('does not restore a cached statement for a different resident session', () async {
+      writePreference(cacheKey, jsonEncode({
+        'scope': {'email': 'resident-a@example.com', 'resident_id': 'resident-a@example.com', 'role': 'homeOwner', 'site_id': 'site-a', 'unit_id': 'unit-a'},
+        'data': {'dues': [{'id': 'due-a', 'period': '2026-11', 'principal_amount': '1400.00', 'delay_penalty': '0.00', 'total_amount': '1400.00', 'due_date': '2026-11-01', 'days_overdue': 0, 'status': 'PENDING'}]},
+      }));
+      const unit = ApartmentUnit(
+        id: 'unit-a', siteId: 'site-a', siteName: 'Site A', block: 'A',
+        unitNo: 1, floor: 1, landShare: 1, ownerName: 'Resident A', tenantName: '',
+      );
+      final controller = DashboardController(isTestMode: true)..setActiveUnitForTesting(unit);
+      controller.authSessionStore.userSession = _cacheTestSession('resident-b@example.com');
+      controller.toggleOfflineMode(true);
+      ApiClient.transport = MockClient((request) async => throw http.ClientException('offline', request.url));
+      await controller.fetchResidentDashboard('unit-a');
+      expect(controller.duesList, isEmpty);
+      controller.dispose();
+      writePreference(cacheKey, null);
+    });
+  });
+}
+
+UserSession _cacheTestSession(String email) => UserSession(
+  id: email, fullName: 'Resident', email: email, phone: '', role: UserRole.homeOwner,
+  siteName: 'Site A', unitName: 'A Block 1', authProvider: AuthProvider.local, permissions: const [],
+);
 
 

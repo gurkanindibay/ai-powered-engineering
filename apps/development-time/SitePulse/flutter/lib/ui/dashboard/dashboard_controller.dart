@@ -27,6 +27,7 @@ import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
+import 'package:sitepulse_data/data/services/resident_dashboard_cache.dart';
 import 'package:sitepulse_data/data/mappers/site_manager_overview_mapper.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
@@ -1455,95 +1456,85 @@ class DashboardController extends ChangeNotifier {
   }
 
   Future<void> fetchResidentDashboard([String? unitId]) async {
-    final effectiveUnitId = unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
+    final effectiveUnitId =
+        unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
     fetchUnitMatchingCriteria(effectiveUnitId);
-    if (isTestMode || canManageHousehold) fetchHouseholdMembers(effectiveUnitId);
+    if (isTestMode || canManageHousehold)
+      fetchHouseholdMembers(effectiveUnitId);
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
-      final response = await ApiClient.get(url).timeout(const Duration(seconds: 5));
+      final response = await ApiClient.get(url)
+          .timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) {
-        final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-
-        _capitalDues = (data['capital_dues'] as List<dynamic>? ?? const [])
-            .map((item) => CapitalDuesSummary.fromJson(item as Map<String, dynamic>))
-            .where((item) => item.outstandingBalance > Decimal.zero)
-            .toList();
-
-        if (isHomeResident) {
-          unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
-        }
-
-        final viban = data['virtual_iban'] as String?;
-        final advance = readDecimal(data, 'advance_payment');
-        _announcementTitle = data['announcement_title'] as String? ?? _announcementTitle;
-        _announcementContent = data['announcement_content'] as String? ?? _announcementContent;
-
-        _activeUnit = _activeUnit.copyWith(
-          virtualIban: viban ?? _activeUnit.virtualIban,
-          advancePayment: advance,
+        final data = json.decode(
+          utf8.decode(response.bodyBytes),
+        ) as Map<String, dynamic>;
+        _applyResidentDashboardSnapshot(
+          ResidentDashboardSnapshot.fromJson(data, effectiveUnitId),
         );
-
-        final duesJson = data['dues'] as List<dynamic>?;
-        if (duesJson != null && duesJson.isNotEmpty) {
-          _duesList = duesJson.map((d) {
-            final item = d as Map<String, dynamic>;
-            final isItemPaid = item['status'] == 'PAID';
-            final dueDate =
-                DateTime.tryParse(item['due_date']?.toString() ?? '') ??
-                    DateTime.now();
-            final today = DateTime.now().toUtc();
-            final daysOverdue = isItemPaid
-                ? 0
-                : (item['days_overdue'] as num?)?.toInt() ?? DateTime.utc(today.year, today.month, today.day)
-                    .difference(
-                      DateTime.utc(dueDate.year, dueDate.month, dueDate.day),
-                    )
-                    .inDays
-                    .clamp(0, 1 << 31)
-                    .toInt();
-            return DuesLiability(
-              id: item['id'] as String? ?? '',
-              unitId: effectiveUnitId,
-              period: item['period'] as String? ?? '',
-              principalAmount: readDecimal(item, 'principal_amount'),
-              delayPenalty: isItemPaid ? Decimal.zero : (readDecimal(item, 'delay_penalty')),
-              totalAmount: isItemPaid ? Decimal.zero : (readDecimal(item, 'total_amount')),
-              dueDate: dueDate,
-              daysOverdue: daysOverdue,
-              status: isItemPaid
-                  ? DebtStatus.paid
-                  : (data['is_overdue'] == true ? DebtStatus.overdue : DebtStatus.pending),
-            );
-          }).toList();
-        } else {
-          _duesList = [];
-          _managerDuesList = [];
-          _flatsList = _flatsList.map((f) => f.copyWith(
-            amountDue: Decimal.zero,
-            isPaid: true,
-            daysOverdue: 0,
-            paidDateStr: null,
-          )).toList();
-          _monthlyFlats.clear();
-          _collectionSummary = ComplexCollectionSummary.zero(
-            totalUnitsCount: _flatsList.length,
+        if (_activeUnit.id == effectiveUnitId) {
+          ResidentDashboardCache.save(
+            email: _userSession.email,
+            residentId: _userSession.id,
+            role: _userSession.role.name,
+            siteId: _activeUnit.siteId,
+            unitId: effectiveUnitId,
+            data: data,
           );
         }
-
-        final txList = data['transactions'] as List<dynamic>?;
-        if (txList != null) {
-          _accountTransactions = txList.map((t) => AccountTransactionItem.fromJson(t as Map<String, dynamic>)).toList();
-        }
-
-        notifyListeners();
       }
       if (_currentManagedSite?.id.isNotEmpty == true) {
         fetchReconciliationQueue(_currentManagedSite!.id);
       }
     } catch (e) {
       debugPrint('Dashboard live sync offline fallback: $e');
+      final cached = _activeUnit.id == effectiveUnitId
+          ? ResidentDashboardCache.read(
+              email: _userSession.email,
+              residentId: _userSession.id,
+              role: _userSession.role.name,
+              siteId: _activeUnit.siteId,
+              unitId: effectiveUnitId,
+            )
+          : null;
+      if (cached != null) {
+        _applyResidentDashboardSnapshot(
+          ResidentDashboardSnapshot.fromJson(cached, effectiveUnitId),
+        );
+      }
     }
+  }
+
+  void _applyResidentDashboardSnapshot(ResidentDashboardSnapshot snapshot) {
+    _capitalDues = snapshot.capitalDues;
+    if (isHomeResident && !_isOffline) {
+      unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
+    }
+    _announcementTitle = snapshot.announcementTitle ?? _announcementTitle;
+    _announcementContent = snapshot.announcementContent ?? _announcementContent;
+    _activeUnit = _activeUnit.copyWith(
+      virtualIban: snapshot.virtualIban ?? _activeUnit.virtualIban,
+      advancePayment: snapshot.advancePayment,
+    );
+    _duesList = snapshot.dues;
+    if (_duesList.isEmpty) {
+      _managerDuesList = [];
+      _flatsList = _flatsList.map((f) => f.copyWith(
+        amountDue: Decimal.zero,
+        isPaid: true,
+        daysOverdue: 0,
+        paidDateStr: null,
+      )).toList();
+      _monthlyFlats.clear();
+      _collectionSummary = ComplexCollectionSummary.zero(
+        totalUnitsCount: _flatsList.length,
+      );
+    }
+    if (snapshot.transactions != null) {
+      _accountTransactions = snapshot.transactions!;
+    }
+    notifyListeners();
   }
 
   Future<void> fetchReconciliationQueue([String? siteId, int? requestGeneration]) async {

@@ -3,8 +3,8 @@ Feature: Offline cache and synchronization layer
   The dashboard degrades to the cached statement when offline.
 
   @SC-01-06-01 @GUI-01-05 @layer:gui @linked @edge @role_homeowner
-  Scenario: Display cached dues when network is offline
-    Given the resident has loaded the dashboard
-    And the device is disconnected
-    When the dashboard state is refreshed
-    Then the offline banner is shown and the last balance is kept
+  Scenario: Restore the resident dashboard after reopening offline
+    Given the resident has synchronized the dashboard successfully
+    And the app is closed and the device is disconnected
+    When the resident reopens the app in the same authorized session
+    Then the offline banner is shown and the last synchronized balance is restored
