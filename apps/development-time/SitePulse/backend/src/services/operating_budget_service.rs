@@ -54,7 +54,9 @@ pub struct DuesBasis {
 /// The operational dues of `unit` due on `due_date`: the unit's monthly share of the
 /// budget in force, or (only where the site does not require a budget) its
 /// per-unit override, else its house-type tariff. `Err` explains why nothing may be accrued.
-pub fn operational_dues_basis(
+/// This memory fallback reads tariffs from `inner.house_types`; PostgreSQL-backed callers must
+/// use [`operational_dues_basis_with_house_types`] with rows loaded from `UnitStore`.
+pub fn operational_dues_basis_memory_fallback(
     inner: &AppStateInner,
     unit: &IndependentUnit,
     due_date: NaiveDate,
@@ -191,8 +193,9 @@ pub fn allocate_by_weight(amount: Decimal, weights: &[i64]) -> Vec<Decimal> {
         .collect()
 }
 
-/// Per-unit yearly and monthly shares of a budget's lines.
-pub fn compute_unit_shares(
+/// Per-unit yearly and monthly shares using tariffs in the in-memory house-type mirror.
+/// PostgreSQL-backed callers must use [`compute_unit_shares_with_house_types`].
+pub fn compute_unit_shares_memory_fallback(
     inner: &AppStateInner,
     units: &[IndependentUnit],
     lines: &[OperatingBudgetLine],
@@ -208,7 +211,7 @@ pub fn compute_unit_shares_with_house_types(
 ) -> Vec<OperatingBudgetUnitShare> {
     let mut annual = vec![Decimal::ZERO; units.len()];
     for line in lines {
-        let weights: Vec<i64> = line_weights_with_house_types(inner, units, line, house_types)
+        let weights: Vec<i64> = line_weights_with_house_types(units, line, house_types)
             .unwrap_or_else(|_| {
                 units
                     .iter()
@@ -363,7 +366,7 @@ impl OperatingBudgetService {
                     .then(a.unit_number.cmp(&b.unit_number))
             });
             for l in &lines {
-                line_weights_with_house_types(&inner, &units, l, &house_types)?;
+                line_weights_with_house_types(&units, l, &house_types)?;
             }
             let previous = inner
                 .operating_budgets
@@ -1067,17 +1070,17 @@ fn validate_line(index: usize, l: &BudgetLineInput) -> BudgetResult<OperatingBud
     })
 }
 
-/// SPEC-009 R1: the weight of each unit for a line, or why it cannot be split.
-pub fn line_weights(
+/// SPEC-009 R1: the weight of each unit for a line, using in-memory tariffs.
+/// PostgreSQL-backed callers must use [`line_weights_with_house_types`].
+pub fn line_weights_memory_fallback(
     inner: &AppStateInner,
     units: &[IndependentUnit],
     line: &OperatingBudgetLine,
 ) -> BudgetResult<Vec<i64>> {
-    line_weights_with_house_types(inner, units, line, &inner.house_types)
+    line_weights_with_house_types(units, line, &inner.house_types)
 }
 
 pub fn line_weights_with_house_types(
-    _inner: &AppStateInner,
     units: &[IndependentUnit],
     line: &OperatingBudgetLine,
     house_types: &[crate::models::HouseTypeTariff],

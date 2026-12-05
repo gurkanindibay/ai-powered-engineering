@@ -340,7 +340,7 @@ async fn when_a_site_requiring_a_budget_is_in_transition_then_the_tariff_accrues
     {
         let inner = state.inner.read().await;
         assert!(
-            sitepulse_backend::services::operating_budget_service::operational_dues_basis(
+            sitepulse_backend::services::operating_budget_service::operational_dues_basis_memory_fallback(
                 &inner,
                 &unit,
                 today()
@@ -369,7 +369,7 @@ async fn when_a_site_requiring_a_budget_is_in_transition_then_the_tariff_accrues
         .is_err());
     {
         let inner = state.inner.read().await;
-        let basis = sitepulse_backend::services::operating_budget_service::operational_dues_basis(
+        let basis = sitepulse_backend::services::operating_budget_service::operational_dues_basis_memory_fallback(
             &inner,
             &unit,
             today(),

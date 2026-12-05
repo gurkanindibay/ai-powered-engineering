@@ -46,7 +46,9 @@ pub fn billed_period(inner: &AppStateInner, due: &DuesLiability) -> Option<Billi
 ///
 /// Only accrued months (a billing period row exists) up to `today` are considered, and only
 /// when the unit has no operational liability at all for the month. Nothing is changed.
-pub fn plan_supplementary_charges(
+/// This memory fallback reads tariffs from `inner.house_types`; PostgreSQL-backed callers must
+/// use [`SupplementaryChargeService`] to load tariffs from `UnitStore`.
+pub fn plan_supplementary_charges_memory_fallback(
     inner: &AppStateInner,
     site_id: &str,
     unit_id: &str,
@@ -123,7 +125,7 @@ fn plan_supplementary_charges_using_house_types(
             Some(rows) => {
                 budgets::operational_dues_basis_with_house_types(inner, unit, row.due_date, rows)
             }
-            None => budgets::operational_dues_basis(inner, unit, row.due_date),
+            None => budgets::operational_dues_basis_memory_fallback(inner, unit, row.due_date),
         };
         let Ok(basis) = basis else {
             continue;
@@ -258,9 +260,14 @@ impl SupplementaryChargeService {
                 today,
                 Some(rows),
             ),
-            None => {
-                plan_supplementary_charges(&inner, site_id, unit_id, debtor_type, start_date, today)
-            }
+            None => plan_supplementary_charges_memory_fallback(
+                &inner,
+                site_id,
+                unit_id,
+                debtor_type,
+                start_date,
+                today,
+            ),
         }
     }
 
