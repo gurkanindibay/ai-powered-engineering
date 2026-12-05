@@ -621,6 +621,8 @@ jobs:
       group: pages-archive-writer
       cancel-in-progress: false
       queue: max
+    # Protection rules and secrets on this environment also apply to archive publication;
+    # this job needs contents: write to update the Pages archive.
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

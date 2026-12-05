@@ -24,6 +24,8 @@ jobs:
       group: pages-archive-writer
       cancel-in-progress: false
       queue: max
+    # Protection rules and secrets on this environment also apply to archive publication;
+    # this job needs contents: write to update the Pages archive.
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -127,12 +129,12 @@ jobs:
             echo 'Skipping superseded Pages deployment.'
           fi
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
-        if: steps.head.outputs.current == 'true' && steps.artifact.outputs.ready == 'true' && steps.deployment_head.outputs.current == 'true'
+        if: steps.artifact.outputs.ready == 'true' && steps.deployment_head.outputs.current == 'true'
         id: deployment
         with:
           artifact_name: github-pages-harness-${{ github.run_attempt }}
       - name: Verify the deployed harness report
-        if: steps.head.outputs.current == 'true' && steps.artifact.outputs.ready == 'true' && steps.deployment_head.outputs.current == 'true'
+        if: steps.artifact.outputs.ready == 'true' && steps.deployment_head.outputs.current == 'true'
         run: |
           python3 scripts/engineering_harness/harness_pages.py verify-remote \
             --url "${{ steps.deployment.outputs.page_url }}" \

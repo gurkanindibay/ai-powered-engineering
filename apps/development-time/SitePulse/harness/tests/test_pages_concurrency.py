@@ -5,6 +5,20 @@ from pathlib import Path
 WORKFLOWS = Path(__file__).resolve().parents[5] / ".github" / "workflows"
 
 
+def _job_bounds(lines: list[str], job: str) -> tuple[int, int]:
+    """Return the start and end lines for a top-level job."""
+    start = next((index for index, line in enumerate(lines) if line == f"  {job}:"), -1)
+    if start < 0:
+        raise AssertionError(f"workflow has no {job} job")
+    end = next(
+        (index for index in range(start + 1, len(lines))
+         if lines[index].startswith("  ") and not lines[index].startswith("    ")
+         and lines[index].rstrip().endswith(":")),
+        len(lines),
+    )
+    return start, end
+
+
 def concurrency_block(name: str, job: str | None = None) -> dict[str, str] | None:
     """Return the key/value lines for workflow or job concurrency, if configured."""
     lines = (WORKFLOWS / name).read_text(encoding="utf-8").splitlines()
@@ -12,16 +26,7 @@ def concurrency_block(name: str, job: str | None = None) -> dict[str, str] | Non
         start, indent = 0, 0
         end = len(lines)
     else:
-        job_line = f"  {job}:"
-        start = next((index for index, line in enumerate(lines) if line == job_line), -1)
-        if start < 0:
-            raise AssertionError(f"{name} has no {job} job")
-        end = next(
-            (index for index in range(start + 1, len(lines))
-             if lines[index].startswith("  ") and not lines[index].startswith("    ")
-             and lines[index].rstrip().endswith(":")),
-            len(lines),
-        )
+        start, end = _job_bounds(lines, job)
         indent = 4
 
     key = f"{' ' * indent}concurrency:"
@@ -40,15 +45,7 @@ def concurrency_block(name: str, job: str | None = None) -> dict[str, str] | Non
 def job_section(name: str, job: str) -> str:
     """Return a top-level job's text, excluding the next job."""
     lines = (WORKFLOWS / name).read_text(encoding="utf-8").splitlines()
-    start = next((index for index, line in enumerate(lines) if line == f"  {job}:"), -1)
-    if start < 0:
-        raise AssertionError(f"{name} has no {job} job")
-    end = next(
-        (index for index in range(start + 1, len(lines))
-         if lines[index].startswith("  ") and not lines[index].startswith("    ")
-         and lines[index].rstrip().endswith(":")),
-        len(lines),
-    )
+    start, end = _job_bounds(lines, job)
     return "\n".join(lines[start:end])
 
 
