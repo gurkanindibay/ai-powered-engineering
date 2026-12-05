@@ -57,6 +57,13 @@ class MergeEligibilityTests(unittest.TestCase):
         review = {**self.reviews[0], "body": "Minor notes:\n- None"}
         self.assertFalse(coordinator.has_actionable_minor_notes([review], "abc123"))
 
+    def test_minor_notes_section_stops_before_following_checklist(self):
+        review = {
+            **self.reviews[0],
+            "body": "Minor notes:\n- None\n\nVerified:\n- tests pass",
+        }
+        self.assertFalse(coordinator.has_actionable_minor_notes([review], "abc123"))
+
     def test_minor_notes_bullet_is_actionable(self):
         review = {**self.reviews[0], "body": "Minor notes:\n- Rename this helper"}
         self.assertTrue(coordinator.has_actionable_minor_notes([review], "abc123"))
