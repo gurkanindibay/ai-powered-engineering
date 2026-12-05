@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::domain::billing_period::BillingPeriod;
+use crate::services::unit_store::UnitStore;
 
 #[derive(Debug, Deserialize)]
 pub struct DuesPeriodsQuery {
@@ -152,6 +153,19 @@ pub async fn accrue_monthly_dues(
     }
     let period_key = billing_period.key();
     let period_label = billing_period.label();
+    let house_types = if payload.amount.is_none() && state.pool.is_some() {
+        crate::services::unit_store::unit_store(&state)
+            .get_house_types_for_site(&payload.site_id)
+            .await
+            .map_err(|error| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("House-type tariffs could not be read", &error),
+                )
+            })?
+    } else {
+        Vec::new()
+    };
 
     // The grace period in force now is fixed on every liability this run creates.
     let site_grace_days = state
@@ -230,7 +244,16 @@ pub async fn accrue_monthly_dues(
             } else {
                 // Budget share, else house-type tariff. A unit with neither is
                 // skipped and reported, never charged an invented amount.
-                budgets::operational_dues_basis(&inner, unit, payload.due_date)
+                if state.pool.is_some() {
+                    budgets::operational_dues_basis_with_house_types(
+                        &inner,
+                        unit,
+                        payload.due_date,
+                        &house_types,
+                    )
+                } else {
+                    budgets::operational_dues_basis(&inner, unit, payload.due_date)
+                }
             };
             match basis {
                 Ok(b) if b.amount > Decimal::ZERO => {
