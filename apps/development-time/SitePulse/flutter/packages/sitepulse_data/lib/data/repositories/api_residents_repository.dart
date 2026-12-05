@@ -300,4 +300,25 @@ class ApiResidentsRepository implements ResidentsRepository {
       memberId: data['primary_responsible_member_id']?.toString(),
     );
   }
+
+  @override
+  Future<HomeOwnerDeleteResult> deleteHomeOwner({
+    required String unitId,
+    required String siteId,
+  }) async {
+    final response = await _client
+        .delete(
+          _client.uri('/api/v1/site-admin/home-owners/$unitId', {
+            'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    final deleted = response.statusCode == 200 || response.statusCode == 204;
+    return HomeOwnerDeleteResult(
+      deleted: deleted,
+      error: deleted || response.body.trim().isEmpty
+          ? null
+          : response.body.trim(),
+    );
+  }
 }

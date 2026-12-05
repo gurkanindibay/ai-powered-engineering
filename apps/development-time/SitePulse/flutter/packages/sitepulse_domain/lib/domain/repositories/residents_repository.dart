@@ -19,6 +19,13 @@ class PrimaryResponsibleContact {
   final String? memberId;
 }
 
+class HomeOwnerDeleteResult {
+  const HomeOwnerDeleteResult({required this.deleted, this.error});
+
+  final bool deleted;
+  final String? error;
+}
+
 /// Persistence boundary for the site resident directory.
 abstract interface class ResidentsRepository {
   Future<List<HomeOwnerItem>> homeOwners(String siteId);
@@ -102,5 +109,10 @@ abstract interface class ResidentsRepository {
     required String role,
     String? memberId,
     int? personId,
+  });
+
+  Future<HomeOwnerDeleteResult> deleteHomeOwner({
+    required String unitId,
+    required String siteId,
   });
 }

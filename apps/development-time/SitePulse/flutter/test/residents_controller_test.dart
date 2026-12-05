@@ -12,6 +12,11 @@ class _FakeResidentsRepository implements ResidentsRepository {
   String? requestedSiteId;
   List<UnitResidentMember> household = [];
   String? requestedUnitId;
+  HomeOwnerDeleteResult deleteResult = const HomeOwnerDeleteResult(
+    deleted: true,
+  );
+  String? deletedUnitId;
+  String? deleteSiteId;
 
   @override
   Future<List<HomeOwnerItem>> homeOwners(String siteId) async {
@@ -117,6 +122,16 @@ class _FakeResidentsRepository implements ResidentsRepository {
     role: role,
     memberId: memberId,
   );
+
+  @override
+  Future<HomeOwnerDeleteResult> deleteHomeOwner({
+    required String unitId,
+    required String siteId,
+  }) async {
+    deletedUnitId = unitId;
+    deleteSiteId = siteId;
+    return deleteResult;
+  }
 }
 
 HomeOwnerItem _homeOwner({String block = 'A', int unitNo = 1}) => HomeOwnerItem(
@@ -311,5 +326,33 @@ void main() {
       unit.ownerFullName,
     );
     expect(controller.homeOwners.single.tenantFullName, 'Tenant Contact');
+  });
+
+  test('keeps the homeowner when repository deletion is refused', () async {
+    final repository = _FakeResidentsRepository()
+      ..directory = [_homeOwner()]
+      ..deleteResult = const HomeOwnerDeleteResult(
+        deleted: false,
+        error: 'Unit has financial history',
+      );
+    final controller = ResidentsController(
+      repository: repository,
+      isTestModeProvider: () => false,
+      canReadDirectoryProvider: () => false,
+      isManagerMyFlatOwnerProvider: () => false,
+      siteIdProvider: () => null,
+      activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
+      fallbackSiteIdProvider: () => 'site-1',
+      fallbackFlatsProvider: () => const [],
+      requestIsCurrent: (_) => true,
+    )..homeOwners = repository.directory;
+    addTearDown(controller.dispose);
+
+    expect(await controller.deleteHomeOwner(unitId: 'A-1'), isFalse);
+    expect(repository.deletedUnitId, 'A-1');
+    expect(repository.deleteSiteId, 'site-1');
+    expect(controller.homeOwners.single.unitId, 'A-1');
+    expect(controller.lastDeleteHomeOwnerError, 'Unit has financial history');
   });
 }

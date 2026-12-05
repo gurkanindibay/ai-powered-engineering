@@ -38,6 +38,7 @@ class ResidentsController extends ChangeNotifier {
   List<UnitResidentMember> managerResidents = [];
   bool isLoadingHomeOwners = false;
   Object? homeOwnersError;
+  String? lastDeleteHomeOwnerError;
   final Map<String, List<OccupancyHistoryItem>> localOccupancyHistory = {};
 
   String resolveSiteId([String? siteId]) => _resolveSiteId(siteId);
@@ -338,6 +339,34 @@ class ResidentsController extends ChangeNotifier {
           primaryResponsibleEmail: contact.email,
           primaryResponsibleMemberId: contact.memberId,
         );
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> deleteHomeOwner({required String unitId, String? siteId}) async {
+    lastDeleteHomeOwnerError = null;
+    if (!isTestModeProvider()) {
+      try {
+        final result = await _repository.deleteHomeOwner(
+          unitId: unitId,
+          siteId: _resolveSiteId(siteId),
+        );
+        if (!result.deleted) {
+          lastDeleteHomeOwnerError = result.error;
+          return false;
+        }
+        await fetchHomeOwners(siteId: _resolveSiteId(siteId));
+        return true;
+      } catch (error) {
+        AppLogger.warn(
+          'Home owner deletion failed',
+          tag: 'ResidentsController',
+          error: error,
+        );
+        return false;
+      }
+    }
+    homeOwners = homeOwners.where((owner) => owner.unitId != unitId).toList();
     notifyListeners();
     return true;
   }

@@ -50,8 +50,9 @@ class DashboardController extends ChangeNotifier {
   static const String _googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
   static Future<void>? _googleSignInInitialization;
 
-  /// Server's reason for the last refused [deleteHomeOwner] call, if any.
-  String? lastDeleteHomeOwnerError;
+  /// Server's reason for the last refused homeowner deletion, if any.
+  String? get lastDeleteHomeOwnerError =>
+      residentsController.lastDeleteHomeOwnerError;
 
   /// Modular extension helper to dispatch state change notifications.
   void notify() => notifyListeners();

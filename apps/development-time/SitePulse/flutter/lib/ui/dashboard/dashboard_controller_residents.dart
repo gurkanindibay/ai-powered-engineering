@@ -545,53 +545,32 @@ extension DashboardControllerResidents on DashboardController {
     required String unitId,
     String? siteId,
   }) async {
-    final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
+    final effectiveSiteId = siteId ?? _currentManagedSite?.id ??
+        (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
+    final currentOwner = _homeOwners.where((owner) => owner.unitId == unitId).firstOrNull;
+    final deleted = await residentsController.deleteHomeOwner(
+      unitId: unitId,
+      siteId: effectiveSiteId,
+    );
+    if (!deleted) return false;
 
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/home-owners/$unitId?site_id=$effectiveSiteId');
-        final response = await ApiClient.delete(
-          url,
-          headers: {'Content-Type': 'application/json'},
-        ).timeout(const Duration(seconds: 4));
-
-        if (response.statusCode == 200 || response.statusCode == 204) {
-          lastDeleteHomeOwnerError = null;
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          await fetchSiteManagerOverview(siteId: effectiveSiteId, period: _selectedDuesMonth);
-          notify();
-          return true;
-        }
-        // The server refused (e.g. 409: the unit has financial history). The card
-        // must stay: removing it locally would show data the server still holds.
-        final err = utf8.decode(response.bodyBytes);
-        debugPrint('deleteHomeOwner failed: ${response.statusCode} - $err');
-        lastDeleteHomeOwnerError = err.trim().isNotEmpty ? err.trim() : null;
-        return false;
-      } catch (e) {
-        debugPrint('deleteHomeOwner error: $e');
-        lastDeleteHomeOwnerError = null;
-        return false;
+    if (isTestMode) {
+      final unitNo = currentOwner?.unitNo;
+      final block = currentOwner?.block;
+      bool matches(FlatPaymentStatus flat) =>
+          flat.id == unitId ||
+          (unitNo != null && flat.unitNo == unitNo &&
+              (block == null || flat.block == block));
+      _flatsList.removeWhere(matches);
+      for (final month in _monthlyFlats.keys) {
+        _monthlyFlats[month]?.removeWhere(matches);
       }
-    }
-
-    // In-memory removal (fallback and test mode)
-    final hoIndex = _homeOwners.indexWhere((h) => h.unitId == unitId);
-    int? unitNo;
-    String? block;
-    if (hoIndex != -1) {
-      unitNo = _homeOwners[hoIndex].unitNo;
-      block = _homeOwners[hoIndex].block;
-      _homeOwners.removeAt(hoIndex);
     } else {
-      _homeOwners.removeWhere((h) => h.unitId == unitId);
+      await fetchSiteManagerOverview(
+        siteId: effectiveSiteId,
+        period: _selectedDuesMonth,
+      );
     }
-
-    _flatsList.removeWhere((f) => f.id == unitId || (unitNo != null && f.unitNo == unitNo && (block == null || f.block == block)));
-    for (final month in _monthlyFlats.keys) {
-      _monthlyFlats[month]?.removeWhere((f) => f.id == unitId || (unitNo != null && f.unitNo == unitNo && (block == null || f.block == block)));
-    }
-
     notify();
     return true;
   }
