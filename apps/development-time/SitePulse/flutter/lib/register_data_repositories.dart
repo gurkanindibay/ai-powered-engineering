@@ -7,6 +7,7 @@ import 'package:sitepulse_data/data/repositories/api_capital_projects_repository
 import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_reconciliation_repository.dart';
 
 bool _dataRepositoriesRegistered = false;
 
@@ -21,6 +22,9 @@ void registerDataRepositories({SitePulseApiClient? client}) {
   final capitalProjectsRepo = ApiCapitalProjectsRepository(
     client: resolvedClient,
   );
+  final reconciliationRepo = ApiReconciliationRepository(
+    client: resolvedClient,
+  );
 
   RepositoryRegistry.register(
     person: () => personRepo,
@@ -29,6 +33,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     paymentsPhase3: () => phase3Repo,
     authSecurity: () => authSecurityRepo,
     capitalProjects: () => capitalProjectsRepo,
+    reconciliation: () => reconciliationRepo,
   );
   _dataRepositoriesRegistered = true;
 }

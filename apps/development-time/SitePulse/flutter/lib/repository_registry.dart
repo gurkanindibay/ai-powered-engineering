@@ -5,6 +5,7 @@ import 'package:sitepulse_domain/domain/repositories/capital_projects_repository
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
 /// Composition hooks connecting abstract domain repository interfaces to concrete
 /// `lib/data/` implementations at application startup without adding `data/`
@@ -18,6 +19,7 @@ class RepositoryRegistry {
   static PaymentsPhase3Repository Function()? _paymentsPhase3;
   static AuthSecurityRepository Function()? _authSecurity;
   static CapitalProjectsRepository Function()? _capitalProjects;
+  static ReconciliationRepository Function()? _reconciliation;
 
   static void register({
     required PersonRepository Function() person,
@@ -26,6 +28,7 @@ class RepositoryRegistry {
     required PaymentsPhase3Repository Function() paymentsPhase3,
     required AuthSecurityRepository Function() authSecurity,
     required CapitalProjectsRepository Function() capitalProjects,
+    ReconciliationRepository Function()? reconciliation,
   }) {
     _person = person;
     _personDirectory = personDirectory;
@@ -33,6 +36,7 @@ class RepositoryRegistry {
     _paymentsPhase3 = paymentsPhase3;
     _authSecurity = authSecurity;
     _capitalProjects = capitalProjects;
+    _reconciliation = reconciliation;
   }
 
   @visibleForTesting
@@ -43,6 +47,7 @@ class RepositoryRegistry {
     _paymentsPhase3 = null;
     _authSecurity = null;
     _capitalProjects = null;
+    _reconciliation = null;
   }
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
@@ -61,6 +66,9 @@ class RepositoryRegistry {
 
   static CapitalProjectsRepository capitalProjects() =>
       _require(_capitalProjects, 'CapitalProjectsRepository')();
+
+  static ReconciliationRepository reconciliation() =>
+      _require(_reconciliation, 'ReconciliationRepository')();
 
   static T _require<T>(T? value, String name) {
     if (value == null) {

@@ -13,9 +13,11 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
 import '../features/payments/view_models/payments_controller.dart';
 import '../features/auth/view_models/auth_session_store.dart';
+import '../features/reconciliation/view_models/reconciliation_controller.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/register_data_repositories.dart';
@@ -83,13 +85,29 @@ class DashboardController extends ChangeNotifier {
   final CalculateDuesUseCase _calculateDuesUseCase;
   final AuthSessionStore authSessionStore = AuthSessionStore();
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
+  final ReconciliationRepository? _reconciliationRepositoryOverride;
   CapitalProjectsController? _capitalProjectsController;
   PaymentsController? _paymentsController;
+  ReconciliationController? _reconciliationController;
   CapitalProjectsController get capitalProjectsController =>
       _capitalProjectsController ??= CapitalProjectsController(
         repository: capitalProjectsRepository,
         isTestMode: isTestMode,
         siteIdProvider: () => _currentManagedSite?.id,
+      )..addListener(notifyListeners);
+  ReconciliationController get reconciliationController =>
+      _reconciliationController ??= ReconciliationController(
+        repository: _resolveReconciliationRepository(),
+        isTestModeProvider: () => isTestMode,
+        siteIdProvider: () => _currentManagedSite?.id,
+        activeUnitSiteIdProvider: () =>
+            _activeUnit.siteId.isEmpty ? null : _activeUnit.siteId,
+        userIdProvider: () => _userSession.id,
+        requestIsCurrent: (generation) =>
+            _isCurrentOverviewRequest(
+              generation,
+              _siteManagerOverviewRequestGeneration,
+            ),
       )..addListener(notifyListeners);
   PaymentsController get paymentsController => _paymentsController ??=
       PaymentsController(
@@ -110,10 +128,12 @@ class DashboardController extends ChangeNotifier {
   DashboardController({
     CalculateDuesUseCase? calculateDuesUseCase,
     CapitalProjectsRepository? capitalProjectsRepository,
+    ReconciliationRepository? reconciliationRepository,
     bool startAuthenticated = false,
     this.isTestMode = false,
   })  : _calculateDuesUseCase = calculateDuesUseCase ?? CalculateDuesUseCase(),
-        _capitalProjectsRepositoryOverride = capitalProjectsRepository {
+        _capitalProjectsRepositoryOverride = capitalProjectsRepository,
+        _reconciliationRepositoryOverride = reconciliationRepository {
     _isAuthenticated = startAuthenticated;
     _isOffline = isPlatformOffline();
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
@@ -140,6 +160,13 @@ class DashboardController extends ChangeNotifier {
     return RepositoryRegistry.capitalProjects();
   }
 
+  ReconciliationRepository _resolveReconciliationRepository() {
+    final override = _reconciliationRepositoryOverride;
+    if (override != null) return override;
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.reconciliation();
+  }
+
   StreamSubscription<bool>? _offlineSubscription;
   StreamSubscription<void>? _sessionSubscription;
   StreamSubscription<void>? _passwordChangeSubscription;
@@ -154,6 +181,7 @@ class DashboardController extends ChangeNotifier {
     _themeStore.dispose();
     _capitalProjectsController?.dispose();
     _paymentsController?.dispose();
+    _reconciliationController?.dispose();
     authSessionStore.dispose();
     super.dispose();
   }
@@ -650,11 +678,12 @@ class DashboardController extends ChangeNotifier {
   List<ReconciliationHostMessage> get sentHostMessages => List.unmodifiable(_sentHostMessages);
 
   // Site Bank Account Configuration State (STORY-08-01)
-  SiteBankAccount? _siteBankAccount;
-  SiteBankAccount? get siteBankAccount => _siteBankAccount;
+  SiteBankAccount? get _siteBankAccount => reconciliationController.siteBankAccount;
+  set _siteBankAccount(SiteBankAccount? value) =>
+      reconciliationController.siteBankAccount = value;
+  SiteBankAccount? get siteBankAccount => reconciliationController.siteBankAccount;
 
-  List<BankCatalogEntry>? _bankCatalog;
-  List<BankCatalogEntry> get bankCatalog => _bankCatalog ?? const [];
+  List<BankCatalogEntry> get bankCatalog => reconciliationController.bankCatalog;
 
   // House Types & Dues Tariffs
   List<HouseTypeTariff> _houseTypes = [];
@@ -1077,14 +1106,13 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  String? _bankStatementError;
-  String? get bankStatementError => _bankStatementError;
+  String? get bankStatementError => reconciliationController.bankStatementError;
   void clearBankStatementError() {
-    _bankStatementError = null;
+    reconciliationController.bankStatementError = null;
     notifyListeners();
   }
   void setBankStatementError(String error) {
-    _bankStatementError = error;
+    reconciliationController.bankStatementError = error;
     notifyListeners();
   }
 
