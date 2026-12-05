@@ -138,6 +138,9 @@ class DashboardController extends ChangeNotifier {
         siteIdProvider: () => _currentManagedSite?.id,
         activeUnitIdProvider: () =>
             _activeUnit.id.isEmpty ? null : _activeUnit.id,
+        fallbackUnitNumberProvider: () => _activeUnit.unitNumber.isEmpty
+            ? null
+            : _activeUnit.unitNumber,
         fallbackSiteIdProvider: () =>
             _activeUnit.siteId.isEmpty ? null : _activeUnit.siteId,
         fallbackFlatsProvider: () => _flatsList,

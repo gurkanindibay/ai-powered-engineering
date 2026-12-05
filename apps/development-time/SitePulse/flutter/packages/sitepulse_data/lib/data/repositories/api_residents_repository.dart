@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
@@ -46,6 +49,71 @@ class ApiResidentsRepository implements ResidentsRepository {
         .whereType<Map<String, dynamic>>()
         .map(UnitResidentMember.fromJson)
         .toList();
+  }
+
+  @override
+  Future<bool> addHouseholdMember({
+    required String unitId,
+    required String siteId,
+    required PersonRef person,
+    required String relationship,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/home-residents/members/$unitId', {
+            'site_id': siteId,
+          }),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'person': person.toJson(),
+            'relationship': relationship,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    return response.statusCode == 200 || response.statusCode == 201;
+  }
+
+  @override
+  Future<bool> updateHouseholdMember({
+    required String unitId,
+    required String siteId,
+    required String residentId,
+    required String fullName,
+    required String phone,
+    required String email,
+    required String relationship,
+  }) async {
+    final response = await _client
+        .put(
+          _client.uri('/api/v1/home-residents/members/$unitId/$residentId', {
+            'site_id': siteId,
+          }),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'full_name': fullName,
+            'phone': phone,
+            'email': email,
+            'relationship': relationship,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    return response.statusCode == 200 || response.statusCode == 204;
+  }
+
+  @override
+  Future<bool> deleteHouseholdMember({
+    required String unitId,
+    required String siteId,
+    required String residentId,
+  }) async {
+    final response = await _client
+        .delete(
+          _client.uri('/api/v1/home-residents/members/$unitId/$residentId', {
+            'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    return response.statusCode == 200 || response.statusCode == 204;
   }
 
   @override

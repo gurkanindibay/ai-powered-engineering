@@ -642,40 +642,11 @@ extension DashboardControllerResidents on DashboardController {
     String? unitId,
     required String residentId,
     String? siteId,
-  }) async {
-    final effectiveUnitId = unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : (_activeUnit.unitNumber.isNotEmpty ? _activeUnit.unitNumber : '1'));
-    final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/home-residents/members/$effectiveUnitId/$residentId?site_id=$effectiveSiteId');
-        final response = await ApiClient.delete(url).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200 || response.statusCode == 204) {
-          await fetchHouseholdMembers(effectiveUnitId);
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          notify();
-          return true;
-        }
-        return false;
-      } catch (e) {
-        debugPrint('deleteHouseholdMember error: $e');
-        return false;
-      }
-    }
-
-    // In-memory update
-    _unitResidents = _unitResidents.where((m) => m.id != residentId && m.fullName != residentId).toList();
-    if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
-      _managerResidents = _managerResidents.where((m) => m.id != residentId && m.fullName != residentId).toList();
-    }
-    final hoIndex = _homeOwners.indexWhere((h) => h.unitId == effectiveUnitId);
-    if (hoIndex != -1) {
-      final updatedResidents = _homeOwners[hoIndex].householdResidents.where((m) => m.id != residentId && m.fullName != residentId).toList();
-      _homeOwners[hoIndex] = _homeOwners[hoIndex].copyWith(householdResidents: updatedResidents);
-    }
-    notify();
-    return true;
-  }
+  }) => residentsController.deleteHouseholdMember(
+    unitId: unitId,
+    residentId: residentId,
+    siteId: siteId,
+  );
 
   Future<bool> updateHouseholdMember({
     required String unitId,
@@ -684,73 +655,14 @@ extension DashboardControllerResidents on DashboardController {
     required String phone,
     required String email,
     required String relationship,
-  }) async {
-    final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/home-residents/members/$unitId/$residentId?site_id=$effectiveSiteId');
-        final response = await ApiClient.put(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode({
-            'full_name': fullName,
-            'phone': phone,
-            'email': email,
-            'relationship': relationship,
-          }),
-        ).timeout(const Duration(seconds: 4));
-        if (response.statusCode == 200 || response.statusCode == 204) {
-          await fetchHouseholdMembers(unitId);
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          notify();
-          return true;
-        }
-        return false;
-      } catch (e) {
-        debugPrint('updateHouseholdMember error: $e');
-        return false;
-      }
-      return false;
-    }
-
-    // In-memory update
-    _unitResidents = _unitResidents.map((m) {
-      if (m.id == residentId || m.fullName == residentId) {
-        return UnitResidentMember(
-          id: m.id,
-          fullName: fullName,
-          relationship: relationship,
-          phone: phone,
-          email: email,
-          isOwner: m.isOwner,
-        );
-      }
-      return m;
-    }).toList();
-    if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
-      _managerResidents = _unitResidents;
-    }
-
-    final hoIndex = _homeOwners.indexWhere((h) => h.unitId == unitId);
-    if (hoIndex != -1) {
-      final updatedResidents = _homeOwners[hoIndex].householdResidents.map((m) {
-        if (m.id == residentId || m.fullName == residentId) {
-          return UnitResidentMember(
-            id: m.id,
-            fullName: fullName,
-            relationship: relationship,
-            phone: phone,
-            email: email,
-            isOwner: m.isOwner,
-          );
-        }
-        return m;
-      }).toList();
-      _homeOwners[hoIndex] = _homeOwners[hoIndex].copyWith(householdResidents: updatedResidents);
-    }
-    notify();
-    return true;
-  }
+  }) => residentsController.updateHouseholdMember(
+    unitId: unitId,
+    residentId: residentId,
+    fullName: fullName,
+    phone: phone,
+    email: email,
+    relationship: relationship,
+  );
 
   Future<bool> addHouseholdMember({
     String? unitId,
@@ -761,75 +673,14 @@ extension DashboardControllerResidents on DashboardController {
     required String email,
     required String relationship,
     PersonRef? person,
-  }) async {
-    final effectiveUnitId = unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : (_activeUnit.unitNumber.isNotEmpty ? _activeUnit.unitNumber : '1'));
-    final effectiveBlock = block ?? (_activeUnit.block.isNotEmpty ? _activeUnit.block : 'A');
-    final effectiveUnitNo = unitNo ?? (_activeUnit.unitNo > 0 ? _activeUnit.unitNo : 1);
-    final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-
-    if (!isTestMode) {
-      try {
-        final memberUrl = Uri.parse('${ApiClient.baseUrl}/api/v1/home-residents/members/$effectiveUnitId?site_id=$effectiveSiteId');
-        final response = await ApiClient.post(
-          memberUrl,
-          headers: {'Content-Type': 'application/json'},
-          body: json.encode({
-            'person': (person ??
-                    PersonRef.draft(
-                      fullName: fullName,
-                      phone: phone.isEmpty ? null : phone,
-                      email: email.isEmpty ? null : email,
-                      confirmDistinct: true,
-                    ))
-                .toJson(),
-            'relationship': relationship,
-          }),
-        ).timeout(const Duration(seconds: 4));
-
-        if (response.statusCode == 200 || response.statusCode == 201) {
-          await fetchHouseholdMembers(effectiveUnitId);
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          notify();
-          return true;
-        }
-        return false;
-      } catch (e) {
-        debugPrint('addHouseholdMember remote error: $e');
-        return false;
-      }
-    }
-
-    int maxMemId = 0;
-    for (final m in _unitResidents) {
-      final parsed = int.tryParse(m.id);
-      if (parsed != null && parsed > maxMemId) {
-        maxMemId = parsed;
-      }
-    }
-    final nextMemId = '${maxMemId > 0 ? maxMemId + 1 : _unitResidents.length + 1}';
-
-    // In-memory update
-    final newMember = UnitResidentMember(
-      id: nextMemId,
-      fullName: fullName,
-      relationship: relationship,
-      phone: phone,
-      email: email,
-      isOwner: false,
-    );
-    _unitResidents = [..._unitResidents, newMember];
-    if (_userSession.role == UserRole.siteManager && _siteAdminPath == SiteAdminActivePath.myFlatOwner) {
-      _managerResidents = [..._managerResidents, newMember];
-    }
-
-    final hoIndex = _homeOwners.indexWhere((h) => h.unitId == effectiveUnitId);
-    if (hoIndex != -1) {
-      final updatedResidents = List<UnitResidentMember>.from(_homeOwners[hoIndex].householdResidents)..add(newMember);
-      _homeOwners[hoIndex] = _homeOwners[hoIndex].copyWith(householdResidents: updatedResidents);
-    }
-    notify();
-    return true;
-  }
+  }) => residentsController.addHouseholdMember(
+    unitId: unitId,
+    fullName: fullName,
+    phone: phone,
+    email: email,
+    relationship: relationship,
+    person: person,
+  );
 
   /// EPIC-08 §3.3: one guarded occupancy command (move-in, move-out, or a
   /// compound move). The server checks the unit's state and refuses a command

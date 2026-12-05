@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 
@@ -13,6 +14,7 @@ class ResidentsController extends ChangeNotifier {
     required this.isManagerMyFlatOwnerProvider,
     required this.siteIdProvider,
     required this.activeUnitIdProvider,
+    required this.fallbackUnitNumberProvider,
     required this.fallbackSiteIdProvider,
     required this.fallbackFlatsProvider,
     required this.requestIsCurrent,
@@ -24,6 +26,7 @@ class ResidentsController extends ChangeNotifier {
   final bool Function() isManagerMyFlatOwnerProvider;
   final String? Function() siteIdProvider;
   final String? Function() activeUnitIdProvider;
+  final String? Function() fallbackUnitNumberProvider;
   final String? Function() fallbackSiteIdProvider;
   final List<FlatPaymentStatus> Function() fallbackFlatsProvider;
   final bool Function(int?) requestIsCurrent;
@@ -36,7 +39,9 @@ class ResidentsController extends ChangeNotifier {
 
   Future<void> fetchHouseholdMembers([String? unitId]) async {
     final effectiveUnitId = unitId ?? activeUnitIdProvider();
-    if (effectiveUnitId == null || effectiveUnitId.isEmpty || isTestModeProvider()) {
+    if (effectiveUnitId == null ||
+        effectiveUnitId.isEmpty ||
+        isTestModeProvider()) {
       return;
     }
     try {
@@ -51,6 +56,185 @@ class ResidentsController extends ChangeNotifier {
         error: error,
       );
     }
+  }
+
+  String _resolveUnitId(String? unitId) =>
+      unitId ?? activeUnitIdProvider() ?? fallbackUnitNumberProvider() ?? '1';
+
+  String _resolveSiteId([String? siteId]) =>
+      siteId ?? siteIdProvider() ?? fallbackSiteIdProvider() ?? '1';
+
+  Future<bool> addHouseholdMember({
+    String? unitId,
+    required String fullName,
+    required String phone,
+    required String email,
+    required String relationship,
+    PersonRef? person,
+  }) async {
+    final effectiveUnitId = _resolveUnitId(unitId);
+    final effectiveSiteId = _resolveSiteId();
+    if (!isTestModeProvider()) {
+      try {
+        final created = await _repository.addHouseholdMember(
+          unitId: effectiveUnitId,
+          siteId: effectiveSiteId,
+          person:
+              person ??
+              PersonRef.draft(
+                fullName: fullName,
+                phone: phone.isEmpty ? null : phone,
+                email: email.isEmpty ? null : email,
+                confirmDistinct: true,
+              ),
+          relationship: relationship,
+        );
+        if (!created) return false;
+        await fetchHouseholdMembers(effectiveUnitId);
+        await fetchHomeOwners(siteId: effectiveSiteId);
+        notifyListeners();
+        return true;
+      } catch (error) {
+        AppLogger.warn(
+          'Add household member failed',
+          tag: 'ResidentsController',
+          error: error,
+        );
+        return false;
+      }
+    }
+
+    var maxMemberId = 0;
+    for (final member in unitResidents) {
+      final parsed = int.tryParse(member.id);
+      if (parsed != null && parsed > maxMemberId) maxMemberId = parsed;
+    }
+    final nextMemberId =
+        '${maxMemberId > 0 ? maxMemberId + 1 : unitResidents.length + 1}';
+    final member = UnitResidentMember(
+      id: nextMemberId,
+      fullName: fullName,
+      relationship: relationship,
+      phone: phone,
+      email: email,
+      isOwner: false,
+    );
+    unitResidents = [...unitResidents, member];
+    if (isManagerMyFlatOwnerProvider()) {
+      managerResidents = [...managerResidents, member];
+    }
+    _updateHomeOwnerMembers(effectiveUnitId, (members) => [...members, member]);
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> updateHouseholdMember({
+    required String unitId,
+    required String residentId,
+    required String fullName,
+    required String phone,
+    required String email,
+    required String relationship,
+  }) async {
+    final effectiveSiteId = _resolveSiteId();
+    if (!isTestModeProvider()) {
+      try {
+        final updated = await _repository.updateHouseholdMember(
+          unitId: unitId,
+          siteId: effectiveSiteId,
+          residentId: residentId,
+          fullName: fullName,
+          phone: phone,
+          email: email,
+          relationship: relationship,
+        );
+        if (!updated) return false;
+        await fetchHouseholdMembers(unitId);
+        await fetchHomeOwners(siteId: effectiveSiteId);
+        notifyListeners();
+        return true;
+      } catch (error) {
+        AppLogger.warn(
+          'Update household member failed',
+          tag: 'ResidentsController',
+          error: error,
+        );
+        return false;
+      }
+    }
+
+    UnitResidentMember update(UnitResidentMember member) =>
+        member.id == residentId || member.fullName == residentId
+        ? UnitResidentMember(
+            id: member.id,
+            fullName: fullName,
+            relationship: relationship,
+            phone: phone,
+            email: email,
+            isOwner: member.isOwner,
+          )
+        : member;
+    unitResidents = unitResidents.map(update).toList();
+    if (isManagerMyFlatOwnerProvider()) managerResidents = unitResidents;
+    _updateHomeOwnerMembers(unitId, (members) => members.map(update).toList());
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> deleteHouseholdMember({
+    String? unitId,
+    required String residentId,
+    String? siteId,
+  }) async {
+    final effectiveUnitId = _resolveUnitId(unitId);
+    final effectiveSiteId = _resolveSiteId(siteId);
+    if (!isTestModeProvider()) {
+      try {
+        final deleted = await _repository.deleteHouseholdMember(
+          unitId: effectiveUnitId,
+          siteId: effectiveSiteId,
+          residentId: residentId,
+        );
+        if (!deleted) return false;
+        await fetchHouseholdMembers(effectiveUnitId);
+        await fetchHomeOwners(siteId: effectiveSiteId);
+        notifyListeners();
+        return true;
+      } catch (error) {
+        AppLogger.warn(
+          'Delete household member failed',
+          tag: 'ResidentsController',
+          error: error,
+        );
+        return false;
+      }
+    }
+
+    bool keep(UnitResidentMember member) =>
+        member.id != residentId && member.fullName != residentId;
+    unitResidents = unitResidents.where(keep).toList();
+    if (isManagerMyFlatOwnerProvider()) {
+      managerResidents = managerResidents.where(keep).toList();
+    }
+    _updateHomeOwnerMembers(
+      effectiveUnitId,
+      (members) => members.where(keep).toList(),
+    );
+    notifyListeners();
+    return true;
+  }
+
+  void _updateHomeOwnerMembers(
+    String unitId,
+    List<UnitResidentMember> Function(List<UnitResidentMember>) update,
+  ) {
+    final index = homeOwners.indexWhere((owner) => owner.unitId == unitId);
+    if (index < 0) return;
+    final updated = List<HomeOwnerItem>.from(homeOwners);
+    updated[index] = updated[index].copyWith(
+      householdResidents: update(updated[index].householdResidents),
+    );
+    homeOwners = updated;
   }
 
   Future<List<DuplicateCandidate>> findPossibleDuplicates({

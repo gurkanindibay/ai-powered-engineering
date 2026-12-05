@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
+import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 class _FakeResidentsRepository implements ResidentsRepository {
@@ -22,6 +23,32 @@ class _FakeResidentsRepository implements ResidentsRepository {
     requestedUnitId = unitId;
     return household;
   }
+
+  @override
+  Future<bool> addHouseholdMember({
+    required String unitId,
+    required String siteId,
+    required PersonRef person,
+    required String relationship,
+  }) async => true;
+
+  @override
+  Future<bool> updateHouseholdMember({
+    required String unitId,
+    required String siteId,
+    required String residentId,
+    required String fullName,
+    required String phone,
+    required String email,
+    required String relationship,
+  }) async => true;
+
+  @override
+  Future<bool> deleteHouseholdMember({
+    required String unitId,
+    required String siteId,
+    required String residentId,
+  }) async => true;
 
   @override
   Future<List<DuplicateCandidate>> findPossibleDuplicates({
@@ -57,6 +84,7 @@ void main() {
       isManagerMyFlatOwnerProvider: () => false,
       siteIdProvider: () => 'site-current',
       activeUnitIdProvider: () => null,
+      fallbackUnitNumberProvider: () => null,
       fallbackSiteIdProvider: () => null,
       fallbackFlatsProvider: () => const [],
       requestIsCurrent: (_) => true,
@@ -81,6 +109,7 @@ void main() {
         isManagerMyFlatOwnerProvider: () => false,
         siteIdProvider: () => null,
         activeUnitIdProvider: () => null,
+        fallbackUnitNumberProvider: () => null,
         fallbackSiteIdProvider: () => 'site-1',
         fallbackFlatsProvider: () => const [],
         requestIsCurrent: (_) => true,
@@ -117,6 +146,7 @@ void main() {
       isManagerMyFlatOwnerProvider: () => true,
       siteIdProvider: () => null,
       activeUnitIdProvider: () => 'unit-7',
+      fallbackUnitNumberProvider: () => null,
       fallbackSiteIdProvider: () => 'site-1',
       fallbackFlatsProvider: () => const [],
       requestIsCurrent: (_) => true,
@@ -127,6 +157,65 @@ void main() {
 
     expect(repository.requestedUnitId, 'unit-7');
     expect(controller.unitResidents.single.fullName, 'Grace Hopper');
+    expect(controller.managerResidents, controller.unitResidents);
+  });
+
+  test('adds, edits and deletes household members in test mode', () async {
+    final existingMember = const UnitResidentMember(
+      id: 'member-1',
+      fullName: 'Grace Hopper',
+      relationship: 'RELATIVE',
+    );
+    final controller =
+        ResidentsController(
+            repository: _FakeResidentsRepository(),
+            isTestModeProvider: () => true,
+            canReadDirectoryProvider: () => false,
+            isManagerMyFlatOwnerProvider: () => true,
+            siteIdProvider: () => null,
+            activeUnitIdProvider: () => 'unit-7',
+            fallbackUnitNumberProvider: () => null,
+            fallbackSiteIdProvider: () => 'site-1',
+            fallbackFlatsProvider: () => const [],
+            requestIsCurrent: (_) => true,
+          )
+          ..unitResidents = [existingMember]
+          ..managerResidents = [existingMember];
+    addTearDown(controller.dispose);
+
+    expect(
+      await controller.updateHouseholdMember(
+        unitId: 'unit-7',
+        residentId: 'member-1',
+        fullName: 'Grace Brewster',
+        phone: '555-0001',
+        email: 'grace@example.com',
+        relationship: 'SPOUSE',
+      ),
+      isTrue,
+    );
+    expect(controller.unitResidents.single.fullName, 'Grace Brewster');
+    expect(controller.managerResidents.single.relationship, 'SPOUSE');
+
+    expect(
+      await controller.addHouseholdMember(
+        fullName: 'Ada Lovelace',
+        phone: '555-0002',
+        email: 'ada@example.com',
+        relationship: 'CHILD',
+      ),
+      isTrue,
+    );
+    expect(controller.unitResidents, hasLength(2));
+
+    expect(
+      await controller.deleteHouseholdMember(
+        residentId: 'member-1',
+        unitId: 'unit-7',
+      ),
+      isTrue,
+    );
+    expect(controller.unitResidents.single.fullName, 'Ada Lovelace');
     expect(controller.managerResidents, controller.unitResidents);
   });
 }
