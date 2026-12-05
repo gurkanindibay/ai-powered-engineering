@@ -56,13 +56,41 @@ def test_receipt_shows_number_and_penalty_principal_advance_split(login_as, page
 @pytest.mark.role_homeowner
 @pytest.mark.gui_id("GUI-09-04")
 @pytest.mark.covers("SC-09-04-01")
-def test_homeowner_receipt_shows_the_issued_receipt_number(login_as, page, api):
-    issued = api.webhook_transfer("TR620020500009863791600001", Decimal("500.00"), "E2E-FAST-RCPT", "AHMET YILMAZ")
+def test_homeowner_can_view_and_download_itemized_official_receipt(
+    login_as, page, api, actors, stack
+):
+    tax_id = "1234567890"
+    manager = api.login(**actors["manager"])
+    site_id = int(manager.user["site_id"])
+    stack.sql(f"UPDATE sites SET tax_id = '{tax_id}' WHERE id = {site_id};")
+    stack.restart_backend()
+
+    period = "Kasım 2026"
+    api.create_period(manager, period, "2026-11-30")
+    api.accrue_period(manager, period, Decimal("500.00"), "2026-11-30")
+    unit_id = stack.sql(
+        "SELECT u.id FROM units u JOIN blocks b ON b.id = u.block_id "
+        "WHERE b.block_name = 'A Blok' AND u.unit_number = 14;"
+    )
+    issued = api.record_manual_payment(
+        manager, unit_id, Decimal("500.00"), "Ahmet Yılmaz", payer_role="OWNER"
+    )
+
     login_as("homeowner")
     ResidentHome(page).wait()
     by_id(page, "ledger_row_0").click()
     by_id(page, "home_receipt_number").wait_for(timeout=10_000)
-    assert text_of(by_id(page, "home_receipt_number")).endswith(issued["receipt_id"])
+    assert text_of(by_id(page, "home_receipt_number")).endswith(issued["receipt_number"])
+    assert tax_id in text_of(by_id(page, "home_receipt_tax_id"))
+    allocation = text_of(by_id(page, "home_receipt_allocation_0"))
+    assert period in allocation and "₺500,00" in allocation, allocation
+
+    with page.expect_download() as download_info:
+        by_id(page, "home_receipt_download").click()
+    download = download_info.value
+    assert download.suggested_filename == f"{issued['receipt_number']}.pdf"
+    with open(download.path(), "rb") as receipt_file:
+        assert receipt_file.read(4) == b"%PDF"
 
 
 @pytest.mark.core
