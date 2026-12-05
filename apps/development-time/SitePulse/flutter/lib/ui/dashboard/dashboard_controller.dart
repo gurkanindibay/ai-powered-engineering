@@ -14,10 +14,12 @@ import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 import '../features/capital_projects/view_models/capital_projects_controller.dart';
 import '../features/payments/view_models/payments_controller.dart';
 import '../features/auth/view_models/auth_session_store.dart';
 import '../features/reconciliation/view_models/reconciliation_controller.dart';
+import '../features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/register_data_repositories.dart';
@@ -86,9 +88,11 @@ class DashboardController extends ChangeNotifier {
   final AuthSessionStore authSessionStore = AuthSessionStore();
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
   final ReconciliationRepository? _reconciliationRepositoryOverride;
+  final ResidentsRepository? _residentsRepositoryOverride;
   CapitalProjectsController? _capitalProjectsController;
   PaymentsController? _paymentsController;
   ReconciliationController? _reconciliationController;
+  ResidentsController? _residentsController;
   CapitalProjectsController get capitalProjectsController =>
       _capitalProjectsController ??= CapitalProjectsController(
         repository: capitalProjectsRepository,
@@ -123,17 +127,34 @@ class DashboardController extends ChangeNotifier {
               includeAncillaryData: includeAncillaryData,
             ),
       )..addListener(notifyListeners);
+  ResidentsController get residentsController => _residentsController ??=
+      ResidentsController(
+        repository: _resolveResidentsRepository(),
+        isTestModeProvider: () => isTestMode,
+        canReadDirectoryProvider: () => canReadSiteDirectory,
+        siteIdProvider: () => _currentManagedSite?.id,
+        fallbackSiteIdProvider: () =>
+            _activeUnit.siteId.isEmpty ? null : _activeUnit.siteId,
+        fallbackFlatsProvider: () => _flatsList,
+        requestIsCurrent: (generation) =>
+            _isCurrentOverviewRequest(
+              generation,
+              _siteManagerOverviewRequestGeneration,
+            ),
+      )..addListener(notifyListeners);
 
 
   DashboardController({
     CalculateDuesUseCase? calculateDuesUseCase,
     CapitalProjectsRepository? capitalProjectsRepository,
     ReconciliationRepository? reconciliationRepository,
+    ResidentsRepository? residentsRepository,
     bool startAuthenticated = false,
     this.isTestMode = false,
   })  : _calculateDuesUseCase = calculateDuesUseCase ?? CalculateDuesUseCase(),
         _capitalProjectsRepositoryOverride = capitalProjectsRepository,
-        _reconciliationRepositoryOverride = reconciliationRepository {
+        _reconciliationRepositoryOverride = reconciliationRepository,
+        _residentsRepositoryOverride = residentsRepository {
     _isAuthenticated = startAuthenticated;
     _isOffline = isPlatformOffline();
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
@@ -167,6 +188,13 @@ class DashboardController extends ChangeNotifier {
     return RepositoryRegistry.reconciliation();
   }
 
+  ResidentsRepository _resolveResidentsRepository() {
+    final override = _residentsRepositoryOverride;
+    if (override != null) return override;
+    ensureDataRepositoriesRegistered();
+    return RepositoryRegistry.residents();
+  }
+
   StreamSubscription<bool>? _offlineSubscription;
   StreamSubscription<void>? _sessionSubscription;
   StreamSubscription<void>? _passwordChangeSubscription;
@@ -182,6 +210,7 @@ class DashboardController extends ChangeNotifier {
     _capitalProjectsController?.dispose();
     _paymentsController?.dispose();
     _reconciliationController?.dispose();
+    _residentsController?.dispose();
     authSessionStore.dispose();
     super.dispose();
   }
@@ -631,16 +660,15 @@ class DashboardController extends ChangeNotifier {
   /// Login emails from the last edit that wait for confirmation from the new address.
   List<String> get pendingEmailChanges => _pendingEmailChanges;
 
-  List<HomeOwnerItem> _homeOwners = [];
-  List<HomeOwnerItem> get homeOwners => _homeOwners;
+  List<HomeOwnerItem> get _homeOwners => residentsController.homeOwners;
+  set _homeOwners(List<HomeOwnerItem> value) => residentsController.homeOwners = value;
+  List<HomeOwnerItem> get homeOwners => residentsController.homeOwners;
 
   final Map<String, List<OccupancyHistoryItem>> _localOccupancyHistory = {};
   Map<String, List<OccupancyHistoryItem>> get localOccupancyHistory => _localOccupancyHistory;
 
-  bool _isLoadingHomeOwners = false;
-  bool get isLoadingHomeOwners => _isLoadingHomeOwners;
-  Object? _homeOwnersError;
-  Object? get homeOwnersError => _homeOwnersError;
+  bool get isLoadingHomeOwners => residentsController.isLoadingHomeOwners;
+  Object? get homeOwnersError => residentsController.homeOwnersError;
 
   // SaaS Admin & Managed Site state
   List<TenantSiteItem> _saasSites = [];
@@ -1563,7 +1591,7 @@ class DashboardController extends ChangeNotifier {
     // SITE_MANAGE is the site manager's; an auditor or resident would only get 403.
     if (isTestMode || _userSession.role != UserRole.siteManager) return;
     final requestGeneration = ++_siteManagerOverviewRequestGeneration;
-    _isLoadingHomeOwners = false;
+    residentsController.isLoadingHomeOwners = false;
     notifyListeners();
     try {
       final queryParams = <String, String>{};
@@ -1583,7 +1611,9 @@ class DashboardController extends ChangeNotifier {
       }
       if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
       if (_currentManagedSite?.id != overview.siteId) _homeOwners = []; // Clear old rows before switching sites.
-      if (_currentManagedSite?.id != overview.siteId) _homeOwnersError = null;
+      if (_currentManagedSite?.id != overview.siteId) {
+        residentsController.homeOwnersError = null;
+      }
       _currentManagedSite = overview.managedSite;
       if (overview.managedSites != null) _managedSitesList = overview.managedSites!;
       _availableDuesMonths

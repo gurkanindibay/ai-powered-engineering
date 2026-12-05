@@ -42,45 +42,11 @@ extension DashboardControllerResidents on DashboardController {
     required String fullName,
     required String email,
     required String phone,
-    PersonDirectoryApi api = const PersonDirectoryApi(),
-  }) async {
-    if (!isTestMode) {
-      try {
-        return await api.findDuplicates(fullName: fullName, email: email, phone: phone);
-      } catch (e) {
-        AppLogger.warn('Duplicate check did not reach the server: $e', tag: 'Residents');
-        return const [];
-      }
-    }
-    String digits(String v) {
-      final d = v.replaceAll(RegExp(r'\D'), '');
-      return d.length >= 10 ? d.substring(d.length - 10) : '';
-    }
-    String name(String v) => (v.toLowerCase().split(RegExp(r'\s+'))..sort()).join(' ').trim();
-    final found = <DuplicateCandidate>[];
-    for (final h in homeOwners) {
-      final reasons = <String>[
-        if (email.trim().isNotEmpty && h.email.toLowerCase() == email.trim().toLowerCase()) 'SAME_EMAIL',
-        if (digits(phone).isNotEmpty && digits(h.phone) == digits(phone)) 'SAME_PHONE',
-        if (name(fullName).isNotEmpty && name(h.ownerFullName) == name(fullName)) 'SIMILAR_NAME',
-      ];
-      if (reasons.isEmpty) continue;
-      found.add(DuplicateCandidate(
-        person: PersonSummary(
-          personId: 0,
-          fullName: h.ownerFullName,
-          email: h.email,
-          phone: h.phone,
-          role: 'HOME_OWNER',
-          ownedUnits: 1,
-          occupiedUnits: h.isResident ? 1 : 0,
-          login: PersonLogin.fromCode(h.activationStatus == null ? 'ACTIVE' : 'PENDING'),
-        ),
-        reasons: reasons,
-      ));
-    }
-    return found;
-  }
+  }) => residentsController.findPossibleDuplicates(
+    fullName: fullName,
+    email: email,
+    phone: phone,
+  );
 
   Future<void> registerHomeOwner({
     required String block,
@@ -374,99 +340,17 @@ extension DashboardControllerResidents on DashboardController {
 
   /// A person card was edited: every unit role held by [personId] (owner, tenant,
   /// household member) takes the new name and contact at once, before any reload.
-  void applyPersonUpdate(int personId, {required String fullName, required String phone, required String email}) {
-    var changed = false;
-    _homeOwners = [
-      for (final ho in _homeOwners)
-        () {
-          final isOwner = ho.ownerPersonId == personId;
-          final isTenant = ho.tenantPersonId == personId;
-          final hasMember = ho.householdResidents.any((m) => m.personId == personId);
-          if (!isOwner && !isTenant && !hasMember) return ho;
-          changed = true;
-          return ho.copyWith(
-            ownerFullName: isOwner ? fullName : null,
-            email: isOwner ? email : null,
-            phone: isOwner ? phone : null,
-            tenantFullName: isTenant ? fullName : null,
-            tenantEmail: isTenant ? email : null,
-            tenantPhone: isTenant ? phone : null,
-            householdResidents: hasMember
-                ? [
-                    for (final m in ho.householdResidents)
-                      m.personId == personId ? m.copyWith(fullName: fullName, phone: phone, email: email) : m,
-                  ]
-                : null,
-          );
-        }(),
-    ];
-    if (changed) notify();
-  }
+  void applyPersonUpdate(int personId, {required String fullName, required String phone, required String email}) => residentsController.applyPersonUpdate(
+    personId,
+    fullName: fullName,
+    phone: phone,
+    email: email,
+  );
 
-  Future<void> fetchHomeOwners({String? siteId, int? requestGeneration}) async {
-    if (!isTestMode && !canReadSiteDirectory) return;
-    if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
-    final effectiveSiteId = siteId ?? _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    _isLoadingHomeOwners = true;
-    notify();
-
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/home-owners?site_id=$effectiveSiteId');
-        final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
-        if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
-        if (response.statusCode == 200) {
-          final List<dynamic> list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>;
-          final seenKeys = <String>{};
-          _homeOwners = list.map((item) => HomeOwnerItem.fromJson(item as Map<String, dynamic>)).where((ho) {
-            final b = ho.block.toUpperCase().replaceAll('BLOK', '').replaceAll(RegExp(r'[^A-Z0-9]'), '').trim();
-            return seenKeys.add('$b-${ho.unitNo}');
-          }).toList();
-          _homeOwnersError = null;
-        } else {
-          _homeOwnersError = Exception('Daire dizini yüklenemedi. Lütfen tekrar deneyin.');
-        }
-      } catch (e) {
-        if (!_isCurrentOverviewRequest(requestGeneration, _siteManagerOverviewRequestGeneration)) return;
-        AppLogger.warn('Resident directory request failed', tag: 'Residents', error: e);
-        _homeOwnersError = e;
-        _isLoadingHomeOwners = false;
-        notify();
-        return;
-      }
-    }
-    // In-memory or fallback sync from _flatsList
-    if (isTestMode && _homeOwners.isEmpty && _flatsList.isNotEmpty) {
-      final seenKeys = <String>{};
-      final fallbackList = <HomeOwnerItem>[];
-      for (final f in _flatsList) {
-        final b = f.block.toUpperCase().replaceAll('BLOK', '').replaceAll(RegExp(r'[^A-Z0-9]'), '').trim();
-        final key = '$b-${f.unitNo}';
-        if (b.isNotEmpty && f.unitNo > 0 && !seenKeys.add(key)) {
-          continue;
-        }
-        fallbackList.add(HomeOwnerItem(
-          unitId: f.id,
-          siteId: effectiveSiteId,
-          block: f.block,
-          unitNo: f.unitNo,
-          floor: ((f.unitNo - 1) ~/ 4) + 1,
-          ownerFullName: f.residentName,
-          email: '${f.residentName.toLowerCase().replaceAll(' ', '.')}@example.com',
-          phone: '0555 123 4567',
-          landShare: '1/24',
-          monthlyDues: f.amountDue,
-          houseType: f.houseType,
-          isResident: true,
-          mustChangePassword: false,
-          createdAt: DateTime.now(),
-        ));
-      }
-      _homeOwners = fallbackList;
-    }
-    _isLoadingHomeOwners = false;
-    notify();
-  }
+  Future<void> fetchHomeOwners({String? siteId, int? requestGeneration}) => residentsController.fetchHomeOwners(
+    siteId: siteId,
+    requestGeneration: requestGeneration,
+  );
 
   Future<bool> updateHomeOwner({
     required String unitId,
