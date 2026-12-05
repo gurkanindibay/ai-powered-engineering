@@ -6,18 +6,23 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
-import '../../dashboard/dashboard_controller.dart';
 import '../../payments/receipt_actions.dart';
 
 class ResidentReceiptDetailPage extends StatefulWidget {
   const ResidentReceiptDetailPage({
-    required this.controller,
-    required this.transaction,
+    required this.loadReceipt,
+    required this.transactionTitle,
+    required this.transactionDate,
+    required this.transactionSubtitle,
+    required this.siteAndUnitLabel,
     super.key,
   });
 
-  final DashboardController controller;
-  final AccountTransactionItem transaction;
+  final Future<PaymentReceiptDto?> Function() loadReceipt;
+  final String transactionTitle;
+  final String transactionDate;
+  final String transactionSubtitle;
+  final String siteAndUnitLabel;
 
   @override
   State<ResidentReceiptDetailPage> createState() =>
@@ -32,11 +37,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final tx = widget.transaction;
-      final future = widget.controller.fetchReceipt(
-        tx.receiptNumber ?? tx.id,
-        siteId: widget.controller.activeUnit.siteId,
-      );
+      final future = widget.loadReceipt();
       setState(() {
         _receiptFuture = future;
       });
@@ -103,12 +104,6 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
       );
     }
 
-    final tx = widget.transaction;
-    final controller = widget.controller;
-    final unit = controller.activeUnit;
-    final siteName = unit.siteName.isNotEmpty
-        ? unit.siteName
-        : controller.siteName;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -153,7 +148,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  tx.title,
+                  widget.transactionTitle,
                   style: TextStyle(
                     color: AppColors.textPrimary(context),
                     fontSize: 13,
@@ -171,17 +166,13 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
             _receiptRow(context, 'İşlem / Makbuz No:', receipt.receiptNumber),
           ),
           const SizedBox(height: 8),
-          _receiptRow(context, 'İşlem Tarihi:', tx.date),
+          _receiptRow(context, 'İşlem Tarihi:', widget.transactionDate),
           const SizedBox(height: 8),
-          _receiptRow(
-            context,
-            'Site & Daire:',
-            '$siteName • ${unit.block} Blok D:${unit.unitNo}',
-          ),
+          _receiptRow(context, 'Site & Daire:', widget.siteAndUnitLabel),
           const SizedBox(height: 8),
           _receiptRow(context, 'Ödeyen:', receipt.payerName),
           const SizedBox(height: 8),
-          _receiptRow(context, 'Açıklama:', tx.subtitle),
+          _receiptRow(context, 'Açıklama:', widget.transactionSubtitle),
           if (receipt.issuerTaxId?.isNotEmpty == true) ...[
             const SizedBox(height: 8),
             testId(

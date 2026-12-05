@@ -192,7 +192,16 @@ void showSingleReceiptDetailDialog(
 ) {
   AppFullscreenPage.push<Object?>(
     context: context,
-    builder: (ctx) =>
-        ResidentReceiptDetailPage(controller: controller, transaction: tx),
+    builder: (ctx) => ResidentReceiptDetailPage(
+      loadReceipt: () => controller.fetchReceipt(
+        tx.receiptNumber ?? tx.id,
+        siteId: controller.activeUnit.siteId,
+      ),
+      transactionTitle: tx.title,
+      transactionDate: tx.date,
+      transactionSubtitle: tx.subtitle,
+      siteAndUnitLabel:
+          '${controller.activeUnit.siteName.isNotEmpty ? controller.activeUnit.siteName : controller.siteName} • ${controller.activeUnit.block} Blok D:${controller.activeUnit.unitNo}',
+    ),
   );
 }
