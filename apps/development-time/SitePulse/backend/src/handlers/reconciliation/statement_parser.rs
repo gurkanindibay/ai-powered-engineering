@@ -8,7 +8,15 @@ pub async fn parse_bank_statement(
     scope.pin(&mut payload.site_id)?;
     // Automatically derive permissible format from the site's active bank account
     let bank_service = SiteBankAccountService::new(state.clone());
-    let active_account = bank_service.get_active_account(&payload.site_id).await;
+    let active_account = bank_service
+        .get_active_account(&payload.site_id)
+        .await
+        .map_err(|error| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::error::sanitized("Bank account could not be read", &error),
+            )
+        })?;
 
     let effective_format = match active_account {
         Some(ref account) => {

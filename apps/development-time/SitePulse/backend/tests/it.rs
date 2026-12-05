@@ -18,6 +18,9 @@ mod architecture_flaws_regression_tests;
 #[path = "it/bank_multi_debtor_tests.rs"]
 mod bank_multi_debtor_tests;
 
+#[path = "it/bank_account_store_pg_tests.rs"]
+mod bank_account_store_pg_tests;
+
 #[path = "it/billing_period_lifecycle_tests.rs"]
 mod billing_period_lifecycle_tests;
 

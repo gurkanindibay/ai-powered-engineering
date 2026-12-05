@@ -16,6 +16,18 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
     account_scope: Option<i64>,
 ) -> Result<(StatusCode, Json<BankIncomingWebhookResponse>), (StatusCode, String)> {
     let clean_viban = payload.virtual_iban.replace(' ', "").to_uppercase();
+    let persisted_bank_site = if let Some(pool) = state.db_pool() {
+        crate::db::bank_account_repository::find_site_for_active_iban(pool, &clean_viban)
+            .await
+            .map_err(|error| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Receiving bank account could not be read", &error),
+                )
+            })?
+    } else {
+        None
+    };
     let inner = state.inner.read().await;
 
     // Any earlier delivery of this transaction id (matched or not) to the same
@@ -30,7 +42,11 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 .unwrap_or(false)
         })
         .map(|u| u.site_id.clone())
+        .or(persisted_bank_site)
         .or_else(|| {
+            if state.db_pool().is_some() {
+                return None;
+            }
             inner
                 .site_bank_accounts
                 .iter()

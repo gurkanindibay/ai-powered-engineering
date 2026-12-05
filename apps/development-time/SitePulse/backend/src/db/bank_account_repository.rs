@@ -131,6 +131,27 @@ pub async fn get_active_site_bank_account(
     Ok(None)
 }
 
+/// Finds the site that owns an active bank account by its normalized IBAN.
+pub async fn find_site_for_active_iban(
+    pool: &Pool,
+    iban: &str,
+) -> Result<Option<String>, RepositoryError> {
+    let mut client = pool.get().await?;
+    let tx = super::tenant_guard::begin_platform_read(&mut client).await?;
+    let site_id = tx
+        .query_opt(
+            "SELECT site_id FROM site_bank_accounts WHERE iban = $1 AND is_active = TRUE ORDER BY updated_at DESC LIMIT 1",
+            &[&iban],
+        )
+        .await?
+        .map(|row| {
+            let site_id: i64 = row.get(0);
+            site_id.to_string()
+        });
+    tx.commit().await?;
+    Ok(site_id)
+}
+
 /// Deactivates previous active bank accounts for `site_id` and inserts a new active one,
 /// returning the newly assigned row id.
 #[allow(clippy::too_many_arguments)]

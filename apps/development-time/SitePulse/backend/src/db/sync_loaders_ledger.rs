@@ -189,60 +189,7 @@ pub(crate) async fn load_ledger_tables(
         }
     }
 
-    // 5. Load Site Bank Accounts
-    {
-        let rows = client.query("SELECT id, site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active, configured_by, created_at, updated_at FROM site_bank_accounts",
-            &[],).await?;
-        for row in rows {
-            let id: i64 = row.get(0);
-            let site_id: i64 = row.get(1);
-            let bank_code: String = row.get(2);
-            let bank_name: String = row.get(3);
-            let iban: String = row.get(4);
-            let account_holder: String = row.get(5);
-            let statement_format: BankStatementFormat = row.get(6);
-            let is_active: bool = row.get(7);
-            let configured_by: Option<i64> = row.get(8);
-            let created_at: Option<DateTime<Utc>> = row.get(9);
-            let updated_at: Option<DateTime<Utc>> = row.get(10);
-
-            let sba = SiteBankAccount {
-                id: id.to_string(),
-                site_id: site_id.to_string(),
-                bank_code,
-                bank_name,
-                iban,
-                account_holder,
-                statement_format,
-                is_active,
-                configured_by: configured_by.map(|c| c.to_string()),
-                created_at: created_at.unwrap_or_else(Utc::now),
-                updated_at: updated_at.unwrap_or_else(Utc::now),
-            };
-
-            let legacy_id = format!("sba-{}", id);
-            if let Some(pos) = out
-                .site_bank_accounts
-                .iter()
-                .position(|b| b.id == sba.id || b.id == legacy_id)
-            {
-                out.site_bank_accounts[pos] = sba.clone();
-            } else {
-                out.site_bank_accounts.push(sba.clone());
-            }
-            if !out.site_bank_accounts.iter().any(|b| b.id == legacy_id) {
-                let mut leg_sba = sba;
-                leg_sba.id = legacy_id;
-                out.site_bank_accounts.push(leg_sba);
-            }
-        }
-        info!(
-            "Loaded {} site bank accounts from PostgreSQL",
-            out.site_bank_accounts.len()
-        );
-    }
-
-    // 6. Load the unified payment ledger (payment_entries) and derive the legacy
+    // 5. Load the unified payment ledger (payment_entries) and derive the legacy
     // homeowner-payment view from it so existing endpoints keep working.
     {
         let rows = client.query("SELECT id, site_id, unit_id, payer_name, payer_role, receipt_id, amount, payment_channel, settlement_status, description, external_reference, payment_date, created_at, entry_type, reverses_entry_id, reversal_reason, recorded_by FROM payment_entries ORDER BY payment_date ASC, id ASC",

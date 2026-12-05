@@ -28,20 +28,23 @@ impl SiteBankAccountService {
 
     /// Returns the currently active bank account for the given site, or `None` if not yet
     /// configured.
-    pub async fn get_active_account(&self, site_id: &str) -> Option<BankAccountConfigResponse> {
+    pub async fn get_active_account(
+        &self,
+        site_id: &str,
+    ) -> Result<Option<BankAccountConfigResponse>, BankAccountError> {
         if let Some(ref pool) = self.state.pool {
-            if let Ok(Some(account)) = crate::db::get_active_site_bank_account(pool, site_id).await
-            {
-                return Some(Self::to_response(&account));
-            }
+            return crate::db::get_active_site_bank_account(pool, site_id)
+                .await
+                .map(|account| account.map(|account| Self::to_response(&account)))
+                .map_err(|error| BankAccountError::Unavailable(error.to_string()));
         }
 
         let inner = self.state.inner.read().await;
-        inner
+        Ok(inner
             .site_bank_accounts
             .iter()
             .find(|a| a.site_id == site_id && a.is_active)
-            .map(Self::to_response)
+            .map(Self::to_response))
     }
 
     /// Configures (or replaces) the active bank account for the site.
@@ -140,15 +143,17 @@ impl SiteBankAccountService {
 
         let response = Self::to_response(&new_account);
 
-        let mut inner = self.state.inner.write().await;
-        // Deactivate any existing active account for this site
-        for existing in inner.site_bank_accounts.iter_mut() {
-            if existing.site_id == site_id && existing.is_active {
-                existing.is_active = false;
-                existing.updated_at = now;
+        if self.state.pool.is_none() {
+            let mut inner = self.state.inner.write().await;
+            // Deactivate any existing active account for this site.
+            for existing in inner.site_bank_accounts.iter_mut() {
+                if existing.site_id == site_id && existing.is_active {
+                    existing.is_active = false;
+                    existing.updated_at = now;
+                }
             }
+            inner.site_bank_accounts.push(new_account.clone());
         }
-        inner.site_bank_accounts.push(new_account.clone());
 
         Ok(response)
     }

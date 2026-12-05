@@ -27,7 +27,6 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.dues_periods = snap.dues_periods;
     state.dues_period_snapshots = snap.dues_period_snapshots;
     state.dues_period_reopen_requests = snap.dues_period_reopen_requests;
-    state.site_bank_accounts = snap.site_bank_accounts;
     state.payment_entries = snap.payment_entries;
     state.homeowner_payments = snap.homeowner_payments;
     state.payment_receipts = snap.payment_receipts;

@@ -1149,6 +1149,7 @@ async fn when_site_manager_configures_bank_account_then_format_is_automatically_
     let active = service
         .get_active_account("site-1")
         .await
+        .expect("Account lookup should succeed")
         .expect("Account not found");
     assert_eq!(active.id, res.id);
     assert_eq!(active.statement_format, BankStatementFormat::Excel);
@@ -1161,7 +1162,11 @@ async fn when_site_manager_changes_bank_account_then_previous_account_deactivate
     let service = SiteBankAccountService::new(state.clone());
 
     // Initially site-1 has Kuveyt Turk (EXCEL)
-    let initial = service.get_active_account("site-1").await.unwrap();
+    let initial = service
+        .get_active_account("site-1")
+        .await
+        .expect("Account lookup should succeed")
+        .expect("An active bank account is seeded");
     assert_eq!(initial.statement_format, BankStatementFormat::Excel);
 
     // Site manager switches bank to Türkiye İş Bankası (CSV)

@@ -270,10 +270,14 @@ pub async fn get_site_bank_account(
 ) -> Result<Json<BankAccountConfigResponse>, (StatusCode, String)> {
     let service = SiteBankAccountService::new(state);
     match service.get_active_account(&site_id).await {
-        Some(account) => Ok(Json(account)),
-        None => Err((
+        Ok(Some(account)) => Ok(Json(account)),
+        Ok(None) => Err((
             StatusCode::NOT_FOUND,
             format!("No active bank account configured for site '{}'", site_id),
+        )),
+        Err(error) => Err((
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::error::sanitized("Bank account could not be read", &error),
         )),
     }
 }
