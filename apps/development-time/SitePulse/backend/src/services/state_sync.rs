@@ -20,7 +20,6 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.users = snap.users;
     state.units = snap.units;
     state.unit_payer_names = snap.unit_payer_names;
-    state.house_types = snap.house_types;
     state.blocks = snap.blocks;
     state.dues = snap.dues;
     state.dues_source_period = snap.dues_source_period;

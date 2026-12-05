@@ -77,21 +77,23 @@ pub async fn delete_house_type_in_db(
     site_numeric: i64,
     id: &str,
 ) -> Result<(), String> {
-    let Ok(mut conn) = pool.get().await else {
-        return Ok(());
-    };
-    let Ok(client) = crate::db::begin_tenant_tx(&mut conn, site_numeric).await else {
-        return Ok(());
-    };
-    if let Ok(numeric_id) = id.parse::<i64>() {
-        client
-            .execute(
-                "DELETE FROM house_types WHERE id = $1 AND site_id = $2",
-                &[&numeric_id, &site_numeric],
-            )
-            .await
-            .map_err(|e| e.to_string())?;
-    }
+    let numeric_id = id
+        .parse::<i64>()
+        .map_err(|_| "house type id must be numeric".to_string())?;
+    let mut conn = pool
+        .get()
+        .await
+        .map_err(|e| format!("DB connection error: {e}"))?;
+    let client = crate::db::begin_tenant_tx(&mut conn, site_numeric)
+        .await
+        .map_err(|e| e.to_string())?;
+    client
+        .execute(
+            "DELETE FROM house_types WHERE id = $1 AND site_id = $2",
+            &[&numeric_id, &site_numeric],
+        )
+        .await
+        .map_err(|e| e.to_string())?;
     client.commit().await.map_err(|e| e.to_string())?;
     Ok(())
 }

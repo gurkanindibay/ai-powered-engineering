@@ -7,9 +7,9 @@ use rust_decimal::Decimal;
 use crate::domain::accrual_schedule::AccrualSchedule;
 use crate::models::{
     BlockDto, DuesLiability, DuesPeriod, DuesPeriodReopenRequest, DuesPeriodSnapshot,
-    HomeownerPaymentRecord, HouseTypeTariff, IndependentUnit, JointLiabilityOwner,
-    OccupancyHistoryItem, PaymentEntry, PaymentReceipt, PendingRegistrationResponse,
-    ReconciliationMatch, Site, SiteBankAccount, UnitInviteLinkResponse, UnitMemberDto, User,
+    HomeownerPaymentRecord, IndependentUnit, JointLiabilityOwner, OccupancyHistoryItem,
+    PaymentEntry, PaymentReceipt, PendingRegistrationResponse, ReconciliationMatch, Site,
+    SiteBankAccount, UnitInviteLinkResponse, UnitMemberDto, User,
 };
 
 #[derive(Default)]
@@ -19,7 +19,6 @@ pub struct DbLoadedSnapshot {
     pub users: Vec<User>,
     pub units: Vec<IndependentUnit>,
     pub unit_payer_names: HashMap<String, Vec<String>>,
-    pub house_types: Vec<HouseTypeTariff>,
     pub blocks: Vec<BlockDto>,
     pub dues: Vec<DuesLiability>,
     pub dues_source_period: HashMap<String, String>,

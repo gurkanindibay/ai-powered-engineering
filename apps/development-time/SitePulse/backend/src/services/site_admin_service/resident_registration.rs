@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::unit_store::UnitStore;
 
 impl SiteAdminService {
     pub async fn register_home_owner(
@@ -76,13 +77,22 @@ impl SiteAdminService {
 
         // Resolve monthly dues from house_type tariff
         if let Some(ref ht_name) = effective_house_type {
-            let inner = self.state.inner.read().await;
-            if let Some(tariff) = inner.house_types.iter().find(|t| {
-                (t.site_id == site_id
-                    || crate::db::parse_id_to_i64(&t.site_id)
-                        == crate::db::parse_id_to_i64(site_id))
-                    && t.type_name.eq_ignore_ascii_case(ht_name)
-            }) {
+            let house_types = crate::services::unit_store::unit_store(&self.state)
+                .get_house_types_for_site(site_id)
+                .await
+                .map_err(|error| match error {
+                    crate::error::AppError::Validation(message, _) => {
+                        SiteAdminError::Invalid(message)
+                    }
+                    crate::error::AppError::Unavailable(message) => {
+                        SiteAdminError::Unavailable(message)
+                    }
+                    other => SiteAdminError::Internal(other.to_string()),
+                })?;
+            if let Some(tariff) = house_types
+                .iter()
+                .find(|tariff| tariff.type_name.eq_ignore_ascii_case(ht_name))
+            {
                 house_type_tariff_amount = Some(tariff.dues_amount);
                 if resolved_dues.is_none() {
                     resolved_dues = Some(tariff.dues_amount);

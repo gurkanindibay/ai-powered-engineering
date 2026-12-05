@@ -197,64 +197,37 @@ impl SiteAdminService {
                 "Aidat tutarı sıfırdan büyük olmalıdır.".to_string(),
             ));
         }
-        let site_numeric =
-            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
         let type_name_trimmed = request.type_name.trim().to_string();
-
-        let id_str = if let Some(ref pool) = self.state.pool {
-            crate::db::site_admin_repository::upsert_house_type_in_db(
-                pool,
-                site_numeric,
-                &type_name_trimmed,
-                request.dues_amount,
-                &request.description,
+        crate::services::unit_store::unit_store(&self.state)
+            .upsert_house_type(
+                site_id,
+                crate::models::CreateHouseTypeRequest {
+                    type_name: type_name_trimmed,
+                    dues_amount: request.dues_amount,
+                    description: request.description,
+                },
             )
             .await
-            .map_err(SiteAdminError::Internal)?
-        } else {
-            let inner = self.state.inner.read().await;
-            let max_id = inner
-                .house_types
-                .iter()
-                .filter_map(|h| crate::db::parse_id_to_i64(&h.id))
-                .max()
-                .unwrap_or(0);
-            (max_id + 1).to_string()
-        };
-
-        let tariff = crate::models::HouseTypeTariff {
-            id: id_str,
-            site_id: site_id.to_string(),
-            type_name: type_name_trimmed,
-            dues_amount: request.dues_amount,
-            description: request.description,
-        };
-
-        // Update in-memory state
-        let mut inner = self.state.inner.write().await;
-        if let Some(pos) = inner.house_types.iter().position(|h| {
-            (h.site_id == site_id || crate::db::parse_id_to_i64(&h.site_id) == Some(site_numeric))
-                && h.type_name.eq_ignore_ascii_case(&tariff.type_name)
-        }) {
-            inner.house_types[pos] = tariff.clone();
-        } else {
-            inner.house_types.push(tariff.clone());
-        }
-
-        Ok(tariff)
+            .map_err(|error| match error {
+                crate::error::AppError::Validation(message, _) => SiteAdminError::Invalid(message),
+                crate::error::AppError::Unavailable(message) => {
+                    SiteAdminError::Unavailable(message)
+                }
+                other => SiteAdminError::Internal(other.to_string()),
+            })
     }
 
     pub async fn delete_house_type(&self, site_id: &str, id: &str) -> SiteAdminResult<()> {
-        let site_numeric =
-            crate::db::require_id("entity", site_id).map_err(SiteAdminError::Invalid)?;
-        if let Some(ref pool) = self.state.pool {
-            crate::db::site_admin_repository::delete_house_type_in_db(pool, site_numeric, id)
-                .await
-                .map_err(SiteAdminError::Internal)?;
-        }
-        let mut inner = self.state.inner.write().await;
-        inner.house_types.retain(|h| h.id != id);
-        Ok(())
+        crate::services::unit_store::unit_store(&self.state)
+            .delete_house_type(site_id, id)
+            .await
+            .map_err(|error| match error {
+                crate::error::AppError::Validation(message, _) => SiteAdminError::Invalid(message),
+                crate::error::AppError::Unavailable(message) => {
+                    SiteAdminError::Unavailable(message)
+                }
+                other => SiteAdminError::Internal(other.to_string()),
+            })
     }
 
     pub async fn get_blocks_for_site(

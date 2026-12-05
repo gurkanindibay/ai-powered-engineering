@@ -4,11 +4,23 @@ use deadpool_postgres::Pool;
 use std::future::Future;
 
 use crate::error::AppError;
-use crate::models::{BlockDto, HouseTypeTariff, UnitDto};
+use crate::models::{BlockDto, CreateHouseTypeRequest, HouseTypeTariff, UnitDto};
 use crate::state::AppState;
 use rust_decimal::Decimal;
 
 pub trait UnitStore {
+    fn upsert_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a;
+
+    fn delete_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a;
+
     fn get_house_types_for_site<'a>(
         &'a self,
         site_id: &'a str,
@@ -49,6 +61,34 @@ pub fn unit_store(state: &AppState) -> UnitStoreBackend {
 }
 
 impl UnitStore for UnitStoreBackend {
+    #[allow(clippy::manual_async_fn)]
+    fn upsert_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.upsert_house_type(site_id, request).await,
+                Self::Memory(store) => store.upsert_house_type(site_id, request).await,
+            }
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn delete_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
+        async move {
+            match self {
+                Self::Postgres(store) => store.delete_house_type(site_id, id).await,
+                Self::Memory(store) => store.delete_house_type(site_id, id).await,
+            }
+        }
+    }
+
     #[allow(clippy::manual_async_fn)]
     fn get_house_types_for_site<'a>(
         &'a self,
@@ -92,6 +132,50 @@ impl UnitStore for UnitStoreBackend {
 }
 
 impl UnitStore for PostgresUnitStore {
+    #[allow(clippy::manual_async_fn)]
+    fn upsert_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
+        async move {
+            let site_numeric = crate::db::require_id("entity", site_id)
+                .map_err(|error| AppError::Validation(error.to_string(), None))?;
+            let type_name = request.type_name.trim();
+            let id = crate::db::site_admin_repository::upsert_house_type_in_db(
+                &self.pool,
+                site_numeric,
+                type_name,
+                request.dues_amount,
+                &request.description,
+            )
+            .await
+            .map_err(|error| AppError::Unavailable(format!("house type write: {error}")))?;
+            Ok(HouseTypeTariff {
+                id,
+                site_id: site_id.to_string(),
+                type_name: type_name.to_string(),
+                dues_amount: request.dues_amount,
+                description: request.description,
+            })
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn delete_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
+        async move {
+            let site_numeric = crate::db::require_id("entity", site_id)
+                .map_err(|error| AppError::Validation(error.to_string(), None))?;
+            crate::db::site_admin_repository::delete_house_type_in_db(&self.pool, site_numeric, id)
+                .await
+                .map_err(|error| AppError::Unavailable(format!("house type deletion: {error}")))
+        }
+    }
+
     #[allow(clippy::manual_async_fn)]
     fn get_house_types_for_site<'a>(
         &'a self,
@@ -137,6 +221,66 @@ impl UnitStore for PostgresUnitStore {
 }
 
 impl UnitStore for MemoryUnitStore {
+    #[allow(clippy::manual_async_fn)]
+    fn upsert_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        request: CreateHouseTypeRequest,
+    ) -> impl Future<Output = Result<HouseTypeTariff, AppError>> + Send + 'a {
+        async move {
+            let site_numeric = crate::db::parse_id_to_i64(site_id);
+            let mut inner = self.state.inner.write().await;
+            let existing = inner.house_types.iter().position(|house_type| {
+                (house_type.site_id == site_id
+                    || (site_numeric.is_some()
+                        && crate::db::parse_id_to_i64(&house_type.site_id) == site_numeric))
+                    && house_type
+                        .type_name
+                        .eq_ignore_ascii_case(request.type_name.trim())
+            });
+            let id = existing
+                .map(|position| inner.house_types[position].id.clone())
+                .unwrap_or_else(|| {
+                    let next_id = inner
+                        .house_types
+                        .iter()
+                        .filter_map(|house_type| crate::db::parse_id_to_i64(&house_type.id))
+                        .max()
+                        .unwrap_or(0)
+                        + 1;
+                    next_id.to_string()
+                });
+            let tariff = HouseTypeTariff {
+                id,
+                site_id: site_id.to_string(),
+                type_name: request.type_name.trim().to_string(),
+                dues_amount: request.dues_amount,
+                description: request.description,
+            };
+            if let Some(position) = existing {
+                inner.house_types[position] = tariff.clone();
+            } else {
+                inner.house_types.push(tariff.clone());
+            }
+            Ok(tariff)
+        }
+    }
+
+    #[allow(clippy::manual_async_fn)]
+    fn delete_house_type<'a>(
+        &'a self,
+        site_id: &'a str,
+        id: &'a str,
+    ) -> impl Future<Output = Result<(), AppError>> + Send + 'a {
+        async move {
+            let mut inner = self.state.inner.write().await;
+            inner.house_types.retain(|house_type| {
+                house_type.id != id || !crate::auth::same_id(&house_type.site_id, site_id)
+            });
+            Ok(())
+        }
+    }
+
     #[allow(clippy::manual_async_fn)]
     fn get_house_types_for_site<'a>(
         &'a self,

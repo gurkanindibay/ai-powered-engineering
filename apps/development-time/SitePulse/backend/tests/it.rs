@@ -80,6 +80,9 @@ mod error_management_tests;
 #[path = "it/finance_store_pg_tests.rs"]
 mod finance_store_pg_tests;
 
+#[path = "it/unit_store_pg_tests.rs"]
+mod unit_store_pg_tests;
+
 #[path = "it/financial_fixtures.rs"]
 mod financial_fixtures;
 
