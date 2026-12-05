@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
+import 'package:http/http.dart' as http;
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
@@ -19,11 +20,18 @@ class ApiPaymentsRepository implements PaymentsRepository {
   final SitePulseApiClient _client;
   final PaymentsPhase3Repository _paymentsPhase3Repository;
 
+  void _throwApiError(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      _client.decodeMap(response);
+    }
+  }
+
   @override
   Future<UnitMatchingCriteria?> matchingCriteria(String unitId) async {
     final response = await _client
         .get(_client.uri('/api/v1/residents/$unitId/matching-criteria'))
         .timeout(const Duration(seconds: 2));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
   }
@@ -46,6 +54,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
           }),
         )
         .timeout(const Duration(seconds: 3));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
   }
@@ -58,10 +67,11 @@ class ApiPaymentsRepository implements PaymentsRepository {
     final response = await _client
         .delete(
           _client.uri(
-            '/api/v1/residents/$unitId/matching-criteria/ibans/$iban',
+            '/api/v1/residents/$unitId/matching-criteria/ibans/${Uri.encodeComponent(iban)}',
           ),
         )
         .timeout(const Duration(seconds: 3));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
   }
@@ -80,6 +90,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
           body: jsonEncode({'payer_names': names}),
         )
         .timeout(const Duration(seconds: 3));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return UnitMatchingCriteria.fromJson(_client.decodeMap(response));
   }
@@ -91,6 +102,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     final response = await _client
         .get(_client.uri('/api/v1/payments/stream', query))
         .timeout(const Duration(seconds: 4));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return PaymentStreamResponseDto.fromJson(_client.decodeMap(response));
   }
@@ -100,6 +112,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
     final response = await _client
         .get(_client.uri('/api/v1/payments/debt-aging', {'site_id': siteId}))
         .timeout(const Duration(seconds: 4));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return DebtAgingReportDto.fromJson(_client.decodeMap(response));
   }
@@ -128,6 +141,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
         'settles_owner_capital_dues': settlesOwnerCapitalDues,
       }),
     );
+    _throwApiError(response);
     if (response.statusCode != 200 && response.statusCode != 201) return null;
     return PaymentReceiptDto.fromJson(_client.decodeMap(response));
   }
@@ -151,6 +165,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
           }),
         )
         .timeout(const Duration(seconds: 8));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return _client.decodeMap(response);
   }
@@ -167,6 +182,7 @@ class ApiPaymentsRepository implements PaymentsRepository {
           }),
         )
         .timeout(const Duration(seconds: 4));
+    _throwApiError(response);
     if (response.statusCode != 200) return null;
     return PaymentReceiptDto.fromJson(_client.decodeMap(response));
   }
