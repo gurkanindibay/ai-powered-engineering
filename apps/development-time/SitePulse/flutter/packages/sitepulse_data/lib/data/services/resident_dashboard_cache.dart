@@ -10,6 +10,8 @@ import 'platform_env.dart';
 class ResidentDashboardCache {
   static const _key = 'resident_dashboard_cache_v1';
 
+  static void clear() => writePreference(_key, null);
+
   static void save({
     required String email,
     required String residentId,
@@ -19,7 +21,9 @@ class ResidentDashboardCache {
     required Map<String, dynamic> data,
   }) {
     final scope = _scope(email, residentId, role, siteId, unitId);
-    if (scope == null) return;
+    if (scope == null) {
+      return;
+    }
     try {
       writePreference(_key, json.encode({'scope': scope, 'data': data}));
     } catch (_) {
@@ -35,13 +39,18 @@ class ResidentDashboardCache {
     required String unitId,
   }) {
     final expectedScope = _scope(email, residentId, role, siteId, unitId);
-    if (expectedScope == null) return null;
+    if (expectedScope == null) {
+      return null;
+    }
     try {
       final raw = readPreference(_key);
-      if (raw == null) return null;
-      final envelope = json.decode(raw) as Map<String, dynamic>;
-      if (json.encode(envelope['scope']) != json.encode(expectedScope))
+      if (raw == null) {
         return null;
+      }
+      final envelope = json.decode(raw) as Map<String, dynamic>;
+      if (json.encode(envelope['scope']) != json.encode(expectedScope)) {
+        return null;
+      }
       return Map<String, dynamic>.from(envelope['data'] as Map);
     } catch (_) {
       return null;
@@ -59,8 +68,9 @@ class ResidentDashboardCache {
     if (normalizedEmail.isEmpty ||
         residentId.isEmpty ||
         siteId.isEmpty ||
-        unitId.isEmpty)
+        unitId.isEmpty) {
       return null;
+    }
     return {
       'email': normalizedEmail,
       'resident_id': residentId,
