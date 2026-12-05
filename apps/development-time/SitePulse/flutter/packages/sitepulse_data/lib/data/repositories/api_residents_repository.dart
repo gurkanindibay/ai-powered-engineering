@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
@@ -126,4 +127,143 @@ class ApiResidentsRepository implements ResidentsRepository {
     email: email,
     phone: phone,
   );
+
+  @override
+  Future<OccupancyTransitionResult> applyOccupancyTransition({
+    required String unitId,
+    required String siteId,
+    required OccupancyCommand command,
+    int? personId,
+    String? fullName,
+    String? email,
+    String? phone,
+    int? ownerPersonId,
+    PersonRef? person,
+    String? notes,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri(
+            '/api/v1/site-admin/units/$unitId/occupancy-transitions',
+            {'site_id': siteId},
+          ),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'command': command.code,
+            if (person != null) 'person': person.toJson(),
+            if (personId != null) 'person_id': personId,
+            if (fullName != null) 'full_name': fullName,
+            if (email != null) 'email': email,
+            if (phone != null) 'phone': phone,
+            if (ownerPersonId != null) 'owner_person_id': ownerPersonId,
+            if (notes != null) 'notes': notes,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode == 200)
+      return const OccupancyTransitionResult.success();
+    var message = 'İşlem kaydedilemedi.';
+    try {
+      final body = jsonDecode(response.body);
+      if (body is Map<String, dynamic>) {
+        final error = body['error'];
+        message = error is Map<String, dynamic>
+            ? error['message']?.toString() ?? message
+            : error?.toString() ?? body['message']?.toString() ?? message;
+      }
+    } catch (_) {
+      // Keep the stable fallback for non-JSON error bodies.
+    }
+    return OccupancyTransitionResult.failure(message);
+  }
+
+  @override
+  Future<UnitOccupancyState?> occupancyState({
+    required String unitId,
+    required String siteId,
+  }) async {
+    final response = await _client
+        .get(
+          _client.uri('/api/v1/site-admin/units/$unitId/occupancy-state', {
+            'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) return null;
+    final body = jsonDecode(response.body);
+    return body is Map<String, dynamic>
+        ? UnitOccupancyState.fromJson(body)
+        : null;
+  }
+
+  @override
+  Future<bool> moveOutResident({
+    required String unitId,
+    required String siteId,
+    String? notes,
+    required String endDate,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/site-admin/units/$unitId/move-out', {
+            'site_id': siteId,
+          }),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({'notes': notes, 'end_date': endDate}),
+        )
+        .timeout(const Duration(seconds: 4));
+    return response.statusCode == 200;
+  }
+
+  @override
+  Future<bool> moveInResident({
+    required String unitId,
+    required String siteId,
+    required String role,
+    required String fullName,
+    required String email,
+    String? phone,
+    String? notes,
+    int? personId,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/site-admin/units/$unitId/move-in', {
+            'site_id': siteId,
+          }),
+          headers: const {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'role': role,
+            'person_id': ?personId,
+            'full_name': fullName,
+            'email': email,
+            'phone': phone,
+            'notes': notes,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    return response.statusCode == 200;
+  }
+
+  @override
+  Future<List<OccupancyHistoryItem>> occupancyHistory({
+    required String unitId,
+    required String siteId,
+  }) async {
+    final response = await _client
+        .get(
+          _client.uri('/api/v1/site-admin/units/$unitId/occupancy-history', {
+            'site_id': siteId,
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+    if (response.statusCode != 200) return const [];
+    final body = jsonDecode(response.body);
+    return body is List
+        ? body
+              .whereType<Map<String, dynamic>>()
+              .map(OccupancyHistoryItem.fromJson)
+              .toList()
+        : const [];
+  }
 }

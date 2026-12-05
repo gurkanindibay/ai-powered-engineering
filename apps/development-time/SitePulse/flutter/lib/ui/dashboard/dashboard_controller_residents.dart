@@ -682,9 +682,7 @@ extension DashboardControllerResidents on DashboardController {
     person: person,
   );
 
-  /// EPIC-08 §3.3: one guarded occupancy command (move-in, move-out, or a
-  /// compound move). The server checks the unit's state and refuses a command
-  /// that is not legal there; its reason is returned for the screen.
+  /// EPIC-08 §3.3: one guarded occupancy command.
   Future<OccupancyTransitionResult> applyOccupancyTransition(
     String unitId, {
     required OccupancyCommand command,
@@ -695,145 +693,27 @@ extension DashboardControllerResidents on DashboardController {
     int? ownerPersonId,
     PersonRef? person,
     String? notes,
-  }) async {
-    final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/units/$unitId/occupancy-transitions?site_id=$effectiveSiteId');
-        final response = await ApiClient.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'command': command.code,
-            if (person != null) 'person': person.toJson(),
-            'person_id': ?personId,
-            'full_name': ?fullName,
-            'email': ?email,
-            'phone': ?phone,
-            'owner_person_id': ?ownerPersonId,
-            'notes': ?notes,
-          }),
-        ).timeout(const Duration(seconds: 8));
-        if (response.statusCode == 200) {
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          return const OccupancyTransitionResult.success();
-        }
-        return OccupancyTransitionResult.failure(
-          extractErrorMessage(response, fallback: 'İşlem kaydedilemedi.'),
-        );
-      } catch (e) {
-        AppLogger.warn('Occupancy transition did not reach the server: $e', tag: 'Residents');
-        return const OccupancyTransitionResult.failure('Sunucuya ulaşılamadı. Lütfen tekrar deneyin.');
-      }
-    }
-    return _applyOccupancyTransitionLocally(unitId, command, fullName: fullName, email: email, phone: phone, notes: notes);
-  }
+  }) => residentsController.applyOccupancyTransition(
+    unitId: unitId,
+    command: command,
+    personId: personId,
+    fullName: fullName,
+    email: email,
+    phone: phone,
+    ownerPersonId: ownerPersonId,
+    person: person,
+    notes: notes,
+  );
 
-  /// The unit's owners on record and legal commands, from the server.
-  Future<UnitOccupancyState?> fetchOccupancyState(String unitId) async {
-    final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    if (isTestMode) {
-      final idx = _homeOwners.indexWhere((h) => h.unitId == unitId);
-      return idx == -1 ? null : UnitOccupancyState.fromHomeOwner(_homeOwners[idx]);
-    }
-    try {
-      final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/units/$unitId/occupancy-state?site_id=$effectiveSiteId');
-      final response = await ApiClient.get(url).timeout(const Duration(seconds: 8));
-      if (response.statusCode != 200) return null;
-      final decoded = jsonDecode(response.body);
-      return decoded is Map<String, dynamic> ? UnitOccupancyState.fromJson(decoded) : null;
-    } catch (e) {
-      AppLogger.warn('Occupancy state did not reach the server: $e', tag: 'Residents');
-      return null;
-    }
-  }
+  Future<UnitOccupancyState?> fetchOccupancyState(String unitId) =>
+      residentsController.fetchOccupancyState(unitId);
 
-  /// Demonstration storage: the same transition table, applied to the list.
-  OccupancyTransitionResult _applyOccupancyTransitionLocally(
-    String unitId,
-    OccupancyCommand command, {
-    String? fullName,
-    String? email,
-    String? phone,
-    String? notes,
-  }) {
-    final idx = _homeOwners.indexWhere((h) => h.unitId == unitId);
-    if (idx == -1) return const OccupancyTransitionResult.failure('Daire bulunamadı.');
-    final ho = _homeOwners[idx];
-    if (!ho.allows(command)) {
-      return OccupancyTransitionResult.failure('${command.label} bu dairenin mevcut durumunda yapılamaz.');
-    }
-    final today = DateTime.now().toIso8601String().split('T').first;
-    final history = _localOccupancyHistory.putIfAbsent(unitId, () => []);
-    _localOccupancyHistory[unitId] = history
-        .map((h) => h.isActive ? h.copyWith(isActive: false, endDate: today, notes: notes) : h)
-        .toList();
-    if (command == OccupancyCommand.moveOut) {
-      _homeOwners[idx] = ho.copyWith(occupancyStatus: 'VACANT', tenantFullName: null, tenantEmail: null, tenantPhone: null);
-    } else if (command.opensOwnerSession) {
-      _homeOwners[idx] = ho.copyWith(occupancyStatus: 'OWNER_OCCUPIED', tenantFullName: null, tenantEmail: null, tenantPhone: null);
-    } else {
-      _homeOwners[idx] = ho.copyWith(
-        occupancyStatus: 'TENANT_OCCUPIED',
-        tenantFullName: fullName,
-        tenantEmail: email,
-        tenantPhone: phone,
+  Future<bool> moveOutResident(String unitId, {String? notes, DateTime? effectiveDate}) =>
+      residentsController.moveOutResident(
+        unitId,
+        notes: notes,
+        endDate: formatEffectiveDate(effectiveDate ?? DateTime.now()),
       );
-    }
-    notify();
-    return const OccupancyTransitionResult.success();
-  }
-
-  Future<bool> moveOutResident(String unitId, {String? notes, DateTime? effectiveDate}) async {
-    final endDate = formatEffectiveDate(effectiveDate ?? DateTime.now());
-    final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/units/$unitId/move-out?site_id=$effectiveSiteId');
-        final response = await ApiClient.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'notes': notes, 'end_date': endDate}),
-        ).timeout(const Duration(seconds: 4));
-
-        if (response.statusCode == 200) {
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          return true;
-        }
-        return false;
-      } catch (e) {
-        debugPrint('moveOutResident error: $e');
-        return false;
-      }
-      return false;
-    }
-    // Fallback locally
-    final idx = _homeOwners.indexWhere((h) => h.unitId == unitId);
-    if (idx != -1) {
-      _homeOwners[idx] = _homeOwners[idx].copyWith(
-        occupancyStatus: 'VACANT',
-        tenantFullName: null,
-        tenantEmail: null,
-        tenantPhone: null,
-      );
-      final currentHist = _localOccupancyHistory[unitId];
-      if (currentHist != null) {
-        _localOccupancyHistory[unitId] = currentHist.map((h) {
-          if (h.isActive) {
-            return h.copyWith(
-              isActive: false,
-              endDate: endDate,
-              notes: notes,
-            );
-          }
-          return h;
-        }).toList();
-      }
-      notify();
-      return true;
-    }
-    return false;
-  }
 
   Future<bool> moveInResident(
     String unitId, {
@@ -843,108 +723,18 @@ extension DashboardControllerResidents on DashboardController {
     String? phone,
     String? notes,
     int? personId,
-  }) async {
-    final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/units/$unitId/move-in?site_id=$effectiveSiteId');
-        final response = await ApiClient.post(
-          url,
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'role': role,
-            // U7: an existing person of the site is linked instead of being re-typed.
-            'person_id': ?personId,
-            'full_name': fullName,
-            'email': email,
-            'phone': phone,
-            'notes': notes,
-          }),
-        ).timeout(const Duration(seconds: 4));
+  }) => residentsController.moveInResident(
+    unitId,
+    role: role,
+    fullName: fullName,
+    email: email,
+    phone: phone,
+    notes: notes,
+    personId: personId,
+  );
 
-        if (response.statusCode == 200) {
-          await fetchHomeOwners(siteId: effectiveSiteId);
-          return true;
-        }
-        return false;
-      } catch (e) {
-        debugPrint('moveInResident error: $e');
-        return false;
-      }
-      return false;
-    }
-    // Fallback locally
-    final idx = _homeOwners.indexWhere((h) => h.unitId == unitId);
-    if (idx != -1) {
-      final isTenant = role.toUpperCase() == 'TENANT';
-      _homeOwners[idx] = _homeOwners[idx].copyWith(
-        occupancyStatus: isTenant ? 'TENANT_OCCUPIED' : 'OWNER_OCCUPIED',
-        tenantFullName: isTenant ? fullName : null,
-        tenantEmail: isTenant ? email : null,
-        tenantPhone: isTenant ? phone : null,
-        // STORY-08-06: a move-in never changes the owner on record.
-        ownerFullName: _homeOwners[idx].ownerFullName,
-      );
-
-      final currentHist = _localOccupancyHistory.putIfAbsent(unitId, () => []);
-      _localOccupancyHistory[unitId] = currentHist.map((h) {
-        if (h.isActive) {
-          return h.copyWith(
-            isActive: false,
-            endDate: DateTime.now().toIso8601String().split('T').first,
-          );
-        }
-        return h;
-      }).toList();
-
-      int maxOccId = 0;
-      for (final h in _localOccupancyHistory.values.expand((list) => list)) {
-        if (h.id > maxOccId) maxOccId = h.id;
-      }
-      final nextOccId = maxOccId > 0 ? maxOccId + 1 : (_localOccupancyHistory[unitId]?.length ?? 0) + 1;
-
-      _localOccupancyHistory[unitId]!.insert(0, OccupancyHistoryItem(
-        id: nextOccId,
-        unitId: int.tryParse(unitId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0,
-        personId: 105,
-        personName: fullName,
-        personPhone: phone,
-        personEmail: email,
-        role: role,
-        startDate: DateTime.now().toIso8601String().split('T').first,
-        endDate: null,
-        isActive: true,
-        exitBalance: Decimal.zero,
-        notes: notes,
-        createdAt: DateTime.now(),
-      ));
-
-      notify();
-      return true;
-    }
-    return false;
-  }
-
-  Future<List<OccupancyHistoryItem>> fetchOccupancyHistory(String unitId) async {
-    final effectiveSiteId = _currentManagedSite?.id ?? (_activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : '1');
-    if (!isTestMode) {
-      try {
-        final url = Uri.parse('${ApiClient.baseUrl}/api/v1/site-admin/units/$unitId/occupancy-history?site_id=$effectiveSiteId');
-        final response = await ApiClient.get(url).timeout(const Duration(seconds: 4));
-
-        if (response.statusCode == 200) {
-          final List<dynamic> list = jsonDecode(response.body);
-          final items = list.map((item) => OccupancyHistoryItem.fromJson(item)).toList();
-          if (items.isNotEmpty) {
-            return items;
-          }
-        }
-      } catch (e) {
-        debugPrint('fetchOccupancyHistory error: $e');
-      }
-    }
-    return _localOccupancyHistory[unitId] ?? [];
-  }
+  Future<List<OccupancyHistoryItem>> fetchOccupancyHistory(String unitId) =>
+      residentsController.fetchOccupancyHistory(unitId);
 
   Future<void> approveRegistration(String requestId) async {
     final index = _pendingRegistrations.indexWhere((r) => r.id == requestId);

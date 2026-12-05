@@ -674,8 +674,8 @@ class DashboardController extends ChangeNotifier {
   set _homeOwners(List<HomeOwnerItem> value) => residentsController.homeOwners = value;
   List<HomeOwnerItem> get homeOwners => residentsController.homeOwners;
 
-  final Map<String, List<OccupancyHistoryItem>> _localOccupancyHistory = {};
-  Map<String, List<OccupancyHistoryItem>> get localOccupancyHistory => _localOccupancyHistory;
+  Map<String, List<OccupancyHistoryItem>> get _localOccupancyHistory => residentsController.localOccupancyHistory;
+  Map<String, List<OccupancyHistoryItem>> get localOccupancyHistory => residentsController.localOccupancyHistory;
 
   bool get isLoadingHomeOwners => residentsController.isLoadingHomeOwners;
   Object? get homeOwnersError => residentsController.homeOwnersError;

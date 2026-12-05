@@ -4,6 +4,7 @@ import 'package:sitepulse/ui/features/residents/view_models/residents_controller
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/person_directory_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
+import 'package:sitepulse_domain/domain/models/unit_state.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
 class _FakeResidentsRepository implements ResidentsRepository {
@@ -55,6 +56,52 @@ class _FakeResidentsRepository implements ResidentsRepository {
     required String fullName,
     required String email,
     required String phone,
+  }) async => const [];
+
+  @override
+  Future<OccupancyTransitionResult> applyOccupancyTransition({
+    required String unitId,
+    required String siteId,
+    required OccupancyCommand command,
+    int? personId,
+    String? fullName,
+    String? email,
+    String? phone,
+    int? ownerPersonId,
+    PersonRef? person,
+    String? notes,
+  }) async => const OccupancyTransitionResult.success();
+
+  @override
+  Future<UnitOccupancyState?> occupancyState({
+    required String unitId,
+    required String siteId,
+  }) async => null;
+
+  @override
+  Future<bool> moveOutResident({
+    required String unitId,
+    required String siteId,
+    String? notes,
+    required String endDate,
+  }) async => true;
+
+  @override
+  Future<bool> moveInResident({
+    required String unitId,
+    required String siteId,
+    required String role,
+    required String fullName,
+    required String email,
+    String? phone,
+    String? notes,
+    int? personId,
+  }) async => true;
+
+  @override
+  Future<List<OccupancyHistoryItem>> occupancyHistory({
+    required String unitId,
+    required String siteId,
   }) async => const [];
 }
 
