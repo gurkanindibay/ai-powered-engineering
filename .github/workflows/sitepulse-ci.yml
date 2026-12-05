@@ -19,8 +19,10 @@ defaults:
     working-directory: apps/development-time/SitePulse
 
 # A newer push to the same PR supersedes the running check. On master, keep one pending run so
-# the newest revision is tested without making CI wait behind checks for obsolete commits.
-# Pages archive writers use their own concurrency group in engineering-harness-pages.yml.
+# the newest revision is tested without making CI wait behind checks for obsolete commits. Older
+# master revisions can be skipped because only a run for the current master SHA publishes Pages.
+# The archive publication and deployment jobs share a separate job-level lock with the harness
+# publisher, so test jobs do not wait behind Pages work.
 concurrency:
   group: sitepulse-ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -615,6 +617,10 @@ jobs:
     needs: [test-report, serenity-report, record-evidence]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    concurrency:
+      group: pages-archive-writer
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
     outputs:
@@ -720,6 +726,10 @@ jobs:
     needs: build-pages
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    concurrency:
+      group: pages-archive-writer
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       pages: write

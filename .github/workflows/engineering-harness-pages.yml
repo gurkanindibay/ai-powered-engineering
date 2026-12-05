@@ -10,14 +10,6 @@ permissions:
   contents: read
   actions: read
 
-# Serialize Pages archive writers independently. SitePulse CI does not write the archive, so
-# sharing its master concurrency group would let a backlog of historical publishes block CI.
-# `queue: max` keeps every publish waiting its turn instead of replacing pending archive runs.
-concurrency:
-  group: engineering-harness-pages-refs/heads/master
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   publish-harness:
     if: >-
@@ -26,6 +18,12 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Share only the archive mutation/deployment jobs' lock with SitePulse CI. Keeping it at
+    # job level lets harness processing proceed while its publish waits for the archive writer.
+    concurrency:
+      group: pages-archive-writer
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       actions: read
@@ -122,6 +120,10 @@ jobs:
     needs: publish-harness
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    concurrency:
+      group: pages-archive-writer
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       pages: write
