@@ -70,6 +70,25 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(ft.check(catalogue), [])
         self.assertIn("EPIC-10", catalogue.migrated_epics)
 
+    def test_duplicate_story_headings_report_both_file_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = _workspace(tmp)
+            requirements = root / ".specify" / "requirements" / "EPIC-42-demo.md"
+            requirements.write_text(requirements.read_text(encoding="utf-8") +
+                                    "\n### STORY-42-01: Duplicate\n", encoding="utf-8")
+            problems = ft.check(ft.load_catalogue(root))
+        duplicate = next(problem for problem in problems if "duplicate story headings" in problem)
+        self.assertIn("EPIC-42-demo.md:3", duplicate)
+        self.assertIn("EPIC-42-demo.md:7", duplicate)
+
+    def test_epic_13_story_catalogue_separates_start_states_and_late_fees(self):
+        catalogue = ft.load_catalogue()
+        self.assertIn("STORY-13-01", catalogue.stories)
+        self.assertIn("STORY-13-27", catalogue.stories)
+        by_story = catalogue.by_story()
+        self.assertTrue(any(s.id == "SC-13-01-01" for s in by_story["STORY-13-01"]))
+        self.assertEqual([s.id for s in by_story["STORY-13-27"]], ["SC-13-27-01"])
+
     def test_parses_tags_steps_and_modes(self):
         _, scenarios, problems = ft.parse_feature(FEATURE, "f.feature")
         self.assertEqual(problems, [])
@@ -411,6 +430,16 @@ class StoreTests(unittest.TestCase):
             store = ft.DirStore(Path(tmp) / "history")
             self.assertEqual(ft.record_run(Path(tmp) / "missing.jsonl", store, self.META), 0)
             self.assertEqual(ft.load_history(store), [])
+
+    def test_legacy_epic_13_late_fee_history_maps_to_new_scenario_id(self):
+        class LegacyStore:
+            def read_runs(self, limit):
+                return [json.dumps({"scenario": "SC-13-01-14", "story": "STORY-13-01",
+                                    "started_at": "2026-01-02T03:04:05Z",
+                                    "run_id": "20260102T030405Z-abc1234"})]
+
+        record = ft.load_history(LegacyStore())[0]
+        self.assertEqual((record["story"], record["scenario"]), ("STORY-13-27", "SC-13-27-01"))
 
     def test_git_store_appends_commits_without_touching_the_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:

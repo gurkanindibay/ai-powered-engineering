@@ -51,6 +51,14 @@ def _snapshot(root: Path, records: list[dict], when: str = "2026-11-15T10:00:00Z
 
 
 class SnapshotTest(unittest.TestCase):
+    def test_epic_13_product_status_keeps_late_fee_story_separate(self):
+        snapshot = ps.build_snapshot(ft.load_catalogue(), [])
+        epic = next(row for row in snapshot["epics"] if row["id"] == "EPIC-13")
+        stories = {row["id"]: row for row in epic["story_details"]}
+        self.assertEqual(len(stories), len(epic["story_details"]))
+        self.assertIn("SC-13-01-01", [row["id"] for row in stories["STORY-13-01"]["scenarios"]])
+        self.assertEqual([row["id"] for row in stories["STORY-13-27"]["scenarios"]], ["SC-13-27-01"])
+
     def test_scenario_state_uses_only_the_tests_that_ran(self):
         self.assertEqual(ps.scenario_state("pending", ["PASS"]), "planned")
         self.assertEqual(ps.scenario_state("linked", []), "no_result")
