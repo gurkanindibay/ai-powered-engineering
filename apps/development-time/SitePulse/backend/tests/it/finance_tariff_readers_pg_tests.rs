@@ -26,6 +26,20 @@ fn d(value: &str) -> Decimal {
 #[ignore = "needs PostgreSQL; run by the rust-db-test gate"]
 async fn when_unmatched_webhook_targets_postgres_account_then_it_queues_without_account_mirror() {
     let database = crate::test_db::create("unmatched_webhook_account").await;
+    let account_iban = "TR620020500009863791699999";
+    sitepulse_backend::db::replace_active_site_bank_account(
+        &database.pool,
+        1,
+        "KUVEYT_TURK",
+        "Kuveyt Türk Katılım Bankası",
+        account_iban,
+        "Begonya Sitesi Yönetimi",
+        "EXCEL",
+        None,
+        chrono::Utc::now(),
+    )
+    .await
+    .expect("configure a receiving account distinct from the seeded unit IBAN");
     let state = AppState::with_pool(Some(database.pool.clone()));
     state
         .reload_from_db()
@@ -37,6 +51,7 @@ async fn when_unmatched_webhook_targets_postgres_account_then_it_queues_without_
         .await
         .expect("read active account")
         .expect("seeded account");
+    assert_eq!(account.iban, account_iban);
     let transaction_id = format!("pg-unmatched-{}", uuid::Uuid::new_v4());
 
     let (status, response) = process_bank_incoming_webhook(
