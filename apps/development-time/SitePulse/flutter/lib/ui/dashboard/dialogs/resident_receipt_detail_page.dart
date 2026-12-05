@@ -25,16 +25,22 @@ class ResidentReceiptDetailPage extends StatefulWidget {
 }
 
 class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
-  late final Future<PaymentReceiptDto?> _receiptFuture;
+  Future<PaymentReceiptDto?>? _receiptFuture;
 
   @override
   void initState() {
     super.initState();
-    final tx = widget.transaction;
-    _receiptFuture = widget.controller.fetchReceipt(
-      tx.receiptNumber ?? tx.id,
-      siteId: widget.controller.activeUnit.siteId,
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final tx = widget.transaction;
+      final future = widget.controller.fetchReceipt(
+        tx.receiptNumber ?? tx.id,
+        siteId: widget.controller.activeUnit.siteId,
+      );
+      setState(() {
+        _receiptFuture = future;
+      });
+    });
   }
 
   @override
@@ -52,33 +58,29 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
           context: context,
           children: [
             if (receipt != null)
-              Expanded(
-                child: testId(
-                  'home_receipt_download',
-                  OutlinedButton.icon(
-                    onPressed: () => downloadReceiptPdf(
-                      context,
-                      receipt.receiptNumber,
-                      siteId: receipt.siteId,
-                    ),
-                    icon: const Icon(Icons.picture_as_pdf_outlined),
-                    label: const Text('PDF İndir'),
+              testId(
+                'home_receipt_download',
+                OutlinedButton.icon(
+                  onPressed: () => downloadReceiptPdf(
+                    context,
+                    receipt.receiptNumber,
+                    siteId: receipt.siteId,
                   ),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('PDF İndir'),
                 ),
               ),
-            Expanded(
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryFill,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryFill,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Text('Kapat'),
               ),
+              child: const Text('Kapat'),
             ),
           ],
         ),
