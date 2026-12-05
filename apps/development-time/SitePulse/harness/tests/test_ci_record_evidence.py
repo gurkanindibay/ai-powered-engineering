@@ -37,10 +37,10 @@ class RecordEvidenceJobTools(unittest.TestCase):
         pattern = r'python-version: "([^"]+)"'
         self.assertEqual(re.findall(pattern, _job("record-evidence")), re.findall(pattern, _job("lint")))
 
-    def test_pages_consumes_the_hidden_task_artifact_even_when_recording_fails(self):
+    def test_pages_build_job_consumes_evidence_and_deploys_under_its_lock(self):
         evidence_job = _job("record-evidence")
         pages_job = _job("build-pages")
-        deploy_job = _job("deploy-pages")
+        workflow = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("include-hidden-files: true", evidence_job)
         self.assertRegex(pages_job, r"(?m)^    needs: .*record-evidence")
         self.assertIn("always()", pages_job)
@@ -48,8 +48,10 @@ class RecordEvidenceJobTools(unittest.TestCase):
         self.assertNotRegex(pages_job, r"needs\[['\"]record-evidence['\"]\]\.result\s*==\s*['\"]success")
         self.assertIn("name: sitepulse-evidence", pages_job)
         self.assertIn("--task-evidence-dir", pages_job)
-        self.assertIn("always()", deploy_job)
-        self.assertIn("!cancelled()", deploy_job)
+        self.assertIn("group: pages-archive-writer", pages_job)
+        self.assertIn("actions/deploy-pages@", pages_job)
+        self.assertIn("verify-remote", pages_job)
+        self.assertNotRegex(workflow, r"(?m)^  deploy-pages:\n")
 
     def test_rust_job_validates_fully_qualified_lib_ids_after_building_tests(self):
         rust_job = _job("rust")
