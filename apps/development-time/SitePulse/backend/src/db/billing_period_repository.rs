@@ -223,7 +223,7 @@ impl BillingPeriodRepository {
             let caller_memberships: i64 = roster.get(1);
             if active_managers != 1 || caller_memberships != 1 {
                 return Err(FinanceError::Forbidden(
-                    "The requester may decide only when they are the sole active site manager"
+                    "The requester cannot approve their own reopen request while the site has another manager"
                         .to_string(),
                 ));
             }
