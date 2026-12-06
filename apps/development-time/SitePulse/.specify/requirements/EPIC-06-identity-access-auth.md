@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-06  
 > **Module:** `backend-auth`, `backend-rust`, `flutter-ui`, `flutter-domain`  
-> **Status:** COMPLETED (5 / 5 Stories Completed - 100%)  
+> **Status:** COMPLETED (6 / 6 Stories Completed - 100%)  
 > **Target Audience:** All Users (`SAAS_ADMIN`, `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`)  
 > **Business Value:** Provides enterprise-grade authentication with dual login options (Password & Google OAuth2) and strict scoped permissions to safeguard tenant data and individual flat privacy.
 
