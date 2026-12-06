@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-08  
 > **Module:** Property & Financial Domain (`flutter-domain`, `flutter-ui`, `backend-rust`, `postgres-db`)  
-> **Status:** COMPLETED (STORY-08-01 to 08-10; the state model of §3 is implemented)  
+> **Status:** IN PROGRESS (STORY-08-01 to 08-10 and 08-12 completed; the state model of §3 is implemented; STORY-08-11 in progress)  
 > **Governing Principles:** Kat Mülkiyeti Kanunu (KMK Articles 20 & 22), GAAP Dual-Ledger Accounting  
 > **Terminology Standard:** English domain identifiers (`OPERATIONAL_DUES`, `CAPITAL_DUES`, `OWNER`, `TENANT`, `OWNER_OCCUPIED`, `TENANT_OCCUPIED`, `VACANT`)  
 
