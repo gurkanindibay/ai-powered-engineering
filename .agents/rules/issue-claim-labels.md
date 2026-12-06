@@ -28,6 +28,16 @@ The user tells agents apart by name, not by session id. Each model family has it
 
 `claim` requires `--model` (or `$AGENT_MODEL`) and refuses an unlisted model, so the first session on a new model family must add it to the roster before it can claim. Both claim tools need Linux or macOS (`agent_names.py` locks with POSIX `fcntl`).
 
+## Taking over another agent's work
+
+Before you start fresh on work another agent began (a released or handed-over claim, a `handover:pending` issue, or a user telling you to continue someone's task), look for half-finished work first:
+
+1. Run `python3 scripts/issue_claim.py doctor` and `git worktree list`; match worktrees and branches by issue number, task name, and the previous owner's recorded `worktree`/`branch` (`issue_claim.py status <n> --json`). Also check for an open or draft PR (`gh pr list --search "<n>"`) and any `handover.py capture` output.
+2. If a matching worktree or branch exists, inspect it before deciding: `git -C <path> status --porcelain`, `git -C <path> log origin/master..HEAD --oneline`, and `git -C <path> diff origin/master --stat`.
+3. **Use it when it is useful**: it is on the right task, applies to current `master` (rebase or merge `origin/master` first), and what it holds saves work rather than adding cleanup. Continue in that worktree and branch, and keep its PR if one exists, instead of starting a new worktree (rule 11 start-fresh applies only when nothing reusable exists).
+4. **Skip it when it is not useful**: unrelated, stale beyond sensible rebase, or wrong approach. Say why in your report, and leave its contents untouched. Never delete or reset another agent's worktree or WIP; unresolved leftovers go to the user.
+5. Never reuse a worktree whose claim another live session still owns; ask the user, or follow the `transfer`/`accept` flow of `issue_claim.py`.
+
 ## Claiming
 
 1. Check the issue is free: `python3 scripts/issue_claim.py status <issue> --json` (`in_progress` must be false).
