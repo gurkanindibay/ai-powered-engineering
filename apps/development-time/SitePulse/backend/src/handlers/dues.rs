@@ -21,8 +21,7 @@ pub async fn list_dues_periods(
     let site_id = query
         .site_id
         .ok_or((StatusCode::BAD_REQUEST, "site_id is required".to_string()))?;
-    // The state loader also keeps a legacy `site-N` copy of every period, and both
-    // spellings match this site. List each id once.
+    // Accept numeric and legacy site IDs, and list each period ID once if mixed state remains.
     let mut seen_ids = std::collections::HashSet::new();
     let periods: Vec<DuesPeriod> = inner
         .dues_periods

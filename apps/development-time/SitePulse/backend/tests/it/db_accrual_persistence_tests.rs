@@ -376,3 +376,32 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
     tx.commit().await.expect("finish other-site read");
     db.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn reload_keeps_one_canonical_dues_period_per_database_row() {
+    let db = TestDb::create("period_loader").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+
+    let expected_site_id = db.site.to_string();
+    let expected_period_id = db.period.to_string();
+    let (period_count, loaded_site_id) = {
+        let inner = state.inner.read().await;
+        let matches: Vec<_> = inner
+            .dues_periods
+            .iter()
+            .filter(|period| period.id == expected_period_id)
+            .collect();
+        (
+            matches.len(),
+            matches.first().map(|period| period.site_id.clone()),
+        )
+    };
+
+    drop(state);
+    db.drop_db().await;
+
+    assert_eq!(period_count, 1);
+    assert_eq!(loaded_site_id.as_deref(), Some(expected_site_id.as_str()));
+}
