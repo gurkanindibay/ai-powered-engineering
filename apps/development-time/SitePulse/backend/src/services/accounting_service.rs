@@ -250,7 +250,7 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
             )
     }) {
         out.push(Entry {
-            date: e.invoice_date,
+            date: e.booked_on.unwrap_or(e.invoice_date),
             source: "EXPENSE",
             reference: e.invoice_number.clone(),
             description: format!("{} · {}", vendor_name(e.vendor_id), e.category),
@@ -272,7 +272,7 @@ fn derive_entries(inner: &AppStateInner, site_id: &str) -> Vec<Entry> {
             de::BANK
         };
         out.push(Entry {
-            date: p.paid_on,
+            date: p.booked_on.unwrap_or(p.paid_on),
             source: "EXPENSE_PAYMENT",
             reference: format!("ODEME-{}", p.id),
             description: p
@@ -805,6 +805,7 @@ impl AccountingService {
             rejection_reason: None,
             created_by: caller.actor(),
             created_at: Utc::now(),
+            booked_on: None,
         };
         let saved = self.store.insert(invoice, col::expenses).await?;
         Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
@@ -885,6 +886,13 @@ impl AccountingService {
         };
         if complete {
             e.status = EXPENSE_APPROVED.to_string();
+            // A document dated in a closed month is booked in the open month so the
+            // closed month keeps its close snapshot (STORY-07-12).
+            e.booked_on = Some(
+                self.store
+                    .read(|inner| open_period_booking_date(inner, &caller.site_id, e.invoice_date))
+                    .await,
+            );
         }
         let saved = self.store.update(e, col::expenses).await?;
         Ok(self.store.read(|inner| expense_view(inner, &saved)).await)
@@ -947,16 +955,22 @@ impl AccountingService {
             .store
             .read(|inner| site_today(inner, &caller.site_id))
             .await;
+        let paid_on = req.paid_on.unwrap_or(today);
+        let booked_on = self
+            .store
+            .read(|inner| open_period_booking_date(inner, &caller.site_id, paid_on))
+            .await;
         let payment = ExpensePayment {
             id: 0,
             site_id: caller.site_id.clone(),
             invoice_id: e.id,
             amount: req.amount,
-            paid_on: req.paid_on.unwrap_or(today),
+            paid_on,
             method,
             reference: opt_text(&req.reference),
             recorded_by: caller.actor(),
             created_at: Utc::now(),
+            booked_on: Some(booked_on),
         };
         self.store.insert(payment, col::expense_payments).await?;
         e.status = if req.amount == open {

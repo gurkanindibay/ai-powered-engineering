@@ -657,6 +657,10 @@ pub struct ExpenseInvoice {
     pub rejection_reason: Option<String>,
     pub created_by: String,
     pub created_at: DateTime<Utc>,
+    /// Date the journal books the invoice on. `None` until approval, and for rows
+    /// from before this field existed, where `invoice_date` is used.
+    #[serde(default)]
+    pub booked_on: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -692,6 +696,9 @@ pub struct ExpensePayment {
     pub reference: Option<String>,
     pub recorded_by: String,
     pub created_at: DateTime<Utc>,
+    /// Date the journal books the payment on; `paid_on` when absent.
+    #[serde(default)]
+    pub booked_on: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
