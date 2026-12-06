@@ -234,8 +234,8 @@ async fn replace_site_managers(db: &TestDb, email: &str) -> i64 {
     .expect("deactivate fixture managers");
     let user_id: i64 = tx
         .query_one(
-            "INSERT INTO users (site_id,full_name,email,role,must_change_password,is_active)
-             VALUES ($1,'Test manager',$2,'SITE_MANAGER',true,true) RETURNING id",
+            "INSERT INTO users (site_id,email,role,must_change_password,is_active)
+             VALUES ($1,$2,'SITE_MANAGER',true,true) RETURNING id",
             &[&db.site, &email],
         )
         .await
@@ -250,8 +250,8 @@ async fn add_site_manager(db: &TestDb, email: &str) -> i64 {
     let tx = begin_tenant_tx(&mut client, db.site).await;
     let user_id: i64 = tx
         .query_one(
-            "INSERT INTO users (site_id,full_name,email,role,must_change_password,is_active)
-             VALUES ($1,'Additional manager',$2,'SITE_MANAGER',true,true) RETURNING id",
+            "INSERT INTO users (site_id,email,role,must_change_password,is_active)
+             VALUES ($1,$2,'SITE_MANAGER',true,true) RETURNING id",
             &[&db.site, &email],
         )
         .await

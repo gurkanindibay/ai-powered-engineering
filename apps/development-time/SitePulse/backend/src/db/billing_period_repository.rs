@@ -196,13 +196,17 @@ impl BillingPeriodRepository {
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         if self_approved {
-            let _roster_lock = tx
-                .query_one(
-                    "SELECT pg_advisory_xact_lock(hashtextextended('site-manager-roster:' || $1::text, 0))",
-                    &[&site],
-                )
-                .await
-                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            tx.query_one(
+                "WITH roster_lock AS MATERIALIZED (\
+                         SELECT pg_advisory_xact_lock(\
+                             hashtextextended('site-manager-roster:' || $1::bigint::text, 0)\
+                         )\
+                     )\
+                     SELECT true FROM roster_lock",
+                &[&site],
+            )
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
             let caller_id = require_id("user", caller.user_id)
                 .map_err(|e| FinanceError::Invalid(e.to_string()))?;
             let roster = tx
