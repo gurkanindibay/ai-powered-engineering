@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/dashboard/dialogs/resident_receipt_detail_page.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 PaymentReceiptDto _receipt({
@@ -32,6 +33,7 @@ Widget _page(Future<PaymentReceiptDto?> Function() load) => MaterialApp(
     key: UniqueKey(),
     loadReceipt: load,
     transactionTitle: 'Aidat Ödemesi',
+    transactionAmount: Decimal.parse('2000.00'),
     transactionDate: '05.01.2026',
     transactionSubtitle: 'Ocak aidatı',
     siteAndUnitLabel: 'Site A • A-14',
@@ -61,6 +63,7 @@ void main() {
     expect(find.text(AppStrings.receiptUnavailable), findsOneWidget);
     expect(find.text('Aidat Ödemesi'), findsOneWidget);
     expect(find.text('Ocak aidatı'), findsOneWidget);
+    expect(find.text(formatTry(Decimal.parse('2000.00'))), findsOneWidget);
 
     await tester.tap(find.text(AppStrings.retry));
     await tester.pumpAndSettle();
@@ -73,10 +76,11 @@ void main() {
     await tester.pumpWidget(_page(() async => _receipt(taxId: '1234567890')));
     await tester.pumpAndSettle();
     expect(find.text('1234567890'), findsOneWidget);
+    expect(find.text(AppStrings.receiptRowTaxId), findsOneWidget);
 
     await tester.pumpWidget(_page(() async => _receipt()));
     await tester.pumpAndSettle();
-    expect(find.text('Site Vergi No:'), findsNothing);
+    expect(find.text(AppStrings.receiptRowTaxId), findsNothing);
   });
 
   testWidgets('falls back to a lump allocation without a breakdown', (
@@ -84,7 +88,7 @@ void main() {
   ) async {
     await tester.pumpWidget(_page(() async => _receipt()));
     await tester.pumpAndSettle();
-    expect(find.text('Borçlara mahsup'), findsOneWidget);
+    expect(find.text(AppStrings.receiptAllocatedToDebts), findsOneWidget);
 
     await tester.pumpWidget(
       _page(
@@ -101,7 +105,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Borçlara mahsup'), findsNothing);
+    expect(find.text(AppStrings.receiptAllocatedToDebts), findsNothing);
     expect(
       find.text('2026-01 • ${AppStrings.receiptExpenseCapital}'),
       findsOneWidget,

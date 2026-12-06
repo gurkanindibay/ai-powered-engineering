@@ -198,6 +198,7 @@ void showSingleReceiptDetailDialog(
         siteId: controller.activeUnit.siteId,
       ),
       transactionTitle: tx.title,
+      transactionAmount: tx.amount,
       transactionDate: tx.date,
       transactionSubtitle: tx.subtitle,
       siteAndUnitLabel:

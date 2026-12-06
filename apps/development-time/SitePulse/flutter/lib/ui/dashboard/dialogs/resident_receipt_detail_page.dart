@@ -13,6 +13,7 @@ class ResidentReceiptDetailPage extends StatefulWidget {
   const ResidentReceiptDetailPage({
     required this.loadReceipt,
     required this.transactionTitle,
+    required this.transactionAmount,
     required this.transactionDate,
     required this.transactionSubtitle,
     required this.siteAndUnitLabel,
@@ -21,6 +22,7 @@ class ResidentReceiptDetailPage extends StatefulWidget {
 
   final Future<PaymentReceiptDto?> Function() loadReceipt;
   final String transactionTitle;
+  final Decimal transactionAmount;
   final String transactionDate;
   final String transactionSubtitle;
   final String siteAndUnitLabel;
@@ -53,10 +55,10 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
     builder: (context, snapshot) {
       final receipt = snapshot.data;
       return AppFullscreenPage(
-        title: 'Ödeme Dekontu Detayı',
+        title: AppStrings.receiptPageTitle,
         subtitle: receipt == null
-            ? 'Resmi Dijital Tahsilat Belgesi'
-            : 'Resmi Dijital Tahsilat Belgesi • ${receipt.receiptNumber}',
+            ? AppStrings.receiptPageSubtitle
+            : '${AppStrings.receiptPageSubtitle} • ${receipt.receiptNumber}',
         icon: const Icon(Icons.verified, color: AppColors.accentGreen),
         bottomBar: AppFullscreenPage.buildBottomBar(
           context: context,
@@ -110,6 +112,12 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
           const Text(AppStrings.receiptUnavailable),
         ),
         const SizedBox(height: 14),
+        _receiptRow(
+          context,
+          AppStrings.receiptRowAmount,
+          formatTry(widget.transactionAmount),
+        ),
+        const SizedBox(height: 8),
         _receiptRow(
           context,
           AppStrings.receiptRowTransaction,
@@ -227,21 +235,29 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
           const SizedBox(height: 12),
           testId(
             'home_receipt_number',
-            _receiptRow(context, 'İşlem / Makbuz No:', receipt.receiptNumber),
+            _receiptRow(
+              context,
+              AppStrings.receiptRowNumber,
+              receipt.receiptNumber,
+            ),
           ),
           const SizedBox(height: 8),
           _receiptRow(context, 'İşlem Tarihi:', widget.transactionDate),
           const SizedBox(height: 8),
           _receiptRow(context, 'Site & Daire:', widget.siteAndUnitLabel),
           const SizedBox(height: 8),
-          _receiptRow(context, 'Ödeyen:', receipt.payerName),
+          _receiptRow(context, AppStrings.receiptRowPayer, receipt.payerName),
           const SizedBox(height: 8),
           _receiptRow(context, 'Açıklama:', widget.transactionSubtitle),
           if (receipt.issuerTaxId?.isNotEmpty == true) ...[
             const SizedBox(height: 8),
             testId(
               'home_receipt_tax_id',
-              _receiptRow(context, 'Site Vergi No:', receipt.issuerTaxId!),
+              _receiptRow(
+                context,
+                AppStrings.receiptRowTaxId,
+                receipt.issuerTaxId!,
+              ),
             ),
           ],
           const SizedBox(height: 16),
@@ -253,7 +269,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
           if (receipt.allocationBreakdown.isEmpty)
             _receiptRow(
               context,
-              'Borçlara mahsup',
+              AppStrings.receiptAllocatedToDebts,
               formatTry(receipt.allocatedPrincipal + receipt.allocatedPenalty),
             )
           else
@@ -271,7 +287,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
           if (receipt.allocatedAdvance > Decimal.zero)
             _receiptRow(
               context,
-              'Avans bakiyesine aktarılan',
+              AppStrings.receiptAllocatedToAdvance,
               formatTry(receipt.allocatedAdvance),
             ),
           const SizedBox(height: 14),
