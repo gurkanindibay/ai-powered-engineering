@@ -58,3 +58,10 @@ Feature: Billing period lifecycle and close
     Given period "2026-10" is closed and the manager opens the reopen request dialog
     When the manager enters a reason and submits the request
     Then the dialog closes without a framework error
+
+  # Pending: enforced by scripts/schema_integrity_check.py (V58); no GUI step yet
+  @SC-07-12-09 @pending @edge @role_manager
+  Scenario: A billing period can only hold a status the application understands
+    Given a billing period is stored
+    When a status other than DRAFT, OPEN or CLOSED is written
+    Then the database rejects the change
