@@ -52,8 +52,8 @@ Recommendation: keep the accounting model as it is, close periods on a regular r
 | U5 | Reopen requests cannot be approved or seen in the app | A request stays `PENDING` forever; the only way out is the API | High (functional gap) |
 | U6 | The four-eyes rule needs a second manager | Single-manager sites can never reopen a period | Medium |
 | U7 | "Yeniden açma iste" sits next to "Dönemi kapat" with no guidance | Invites reopening to fix things that should be corrections in the open month | Low |
-| U9 | Expenses and expense payments are journaled on `invoice_date` / `paid_on` with no closed-period handling. The closed month's journal is replaced by its snapshot (`accounting_service.rs:339`), so an expense dated in a closed month and approved or paid after close **drops out of the journal and the trial balance**, and nothing shows the omission | Books silently understate expenses and payables; bank and cash no longer reconcile | **High (correctness)** |
 | U8 | Enum/DB status drift (`ACCRUED` is allowed in the DB but has no enum variant) | Small risk of a deserialisation error if a row ever holds `ACCRUED` | Low |
+| U9 | Expenses and expense payments are journaled on `invoice_date` / `paid_on` with no closed-period handling. The closed month's journal is replaced by its snapshot (`derive_entries` in `accounting_service.rs`), so an expense dated in a closed month and approved or paid after close **drops out of the journal and the trial balance**, and nothing shows the omission | Books silently understate expenses and payables; bank and cash no longer reconcile | **High (correctness)** |
 
 ### 4.3 Late-payment walkthrough today
 
@@ -146,10 +146,10 @@ This is where late payers are managed. Period status plays no part.
 | Phase | Items | Size | Value |
 |---|---|---|---|
 | 1 | S2 (close dialog with summary), S5 (reopen inbox and approval) | S | Removes the main misconception; closes the functional gap |
+| 1 | S7 (expense `booked_on`) | S | Fixes a correctness bug (U9) |
 | 2 | S1 (period table with live post-close figures) | M | Answers "where did the late payment go?" |
 | 3 | S3 (auto-close, sequential and batch close, max open periods) | M | Stops open periods piling up |
 | 4 | S4 (collections workspace) | L | Day-to-day work with late payers |
-| 1 | S7 (expense `booked_on`) | S | Fixes a correctness bug (U9) |
 | — | S6 | XS | Any phase |
 
 New Gherkin scenarios to add under `EPIC-07/STORY-07-12` (tagged `@pending` until automated):
@@ -167,7 +167,7 @@ New Gherkin scenarios to add under `EPIC-07/STORY-07-12` (tagged `@pending` unti
 |---|---|---|
 | 1 | Auto-close on by default? | **Optional, off by default.** Sites opt in. |
 | 2 | Who approves a reopen on a single-manager site? | **The manager can reopen.** A second manager approves when one exists; a sole manager approves their own request, with reason and audit kept. |
-| 3 | Should closing also lock expenses dated in that month? | **Recommendation (S7): no hard lock.** Book them in the first open month with `booked_on`, as dues postings already are, and show a notice on the form. This also fixes U9, where such expenses currently drop out of the books. Awaiting product owner confirmation. |
+| 3 | Should closing also lock expenses dated in that month? | **Recommendation (S7): no hard lock.** Book them in the first open month with `booked_on`, as dues postings already are, and show a notice on the form. This also fixes U9, where such expenses currently drop out of the books. Confirmed by the product owner (2026-12-06). |
 
 ## Sources
 
