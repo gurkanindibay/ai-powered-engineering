@@ -66,7 +66,7 @@ def test_confirming_matched_rows_records_the_payment(login_as, page, tmp_path, o
                      f"AND period = '{PERIOD}';") == str(DUES)
 
 
-@pytest.mark.covers("SC-07-07-01")
+@pytest.mark.covers("SC-07-07-05")
 @pytest.mark.smoke
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-07-10")
@@ -82,7 +82,15 @@ def test_period_accrual_charges_every_unit_once(login_as, page, api, manager_ses
     assert f"{units} daireye" in message, message
     assert stack.sql(f"SELECT count(*) FROM dues_liabilities WHERE period = '{PERIOD}';") == str(units)
 
-    dues.accrue_selected_period("Mükerrer tahakkuk engellendi")
+    period_id = next(
+        str(row["id"])
+        for row in api.list_periods(manager_session)
+        if row["period_name"] == PERIOD
+    )
+    row_action = by_id(page, f"period_action_accrue_{period_id}")
+    expect(row_action).to_contain_text("Tahakkuk tamamlandı")
+    expect(row_action).to_be_disabled()
+    expect(by_id(page, "btn_open_accrual_dialog")).to_be_disabled()
     assert stack.sql(f"SELECT count(*) FROM dues_liabilities WHERE period = '{PERIOD}';") == str(units)
 
 
