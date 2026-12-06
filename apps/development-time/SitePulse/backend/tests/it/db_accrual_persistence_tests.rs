@@ -54,7 +54,7 @@ impl TestDb {
         let period = client
             .query_one(
                 "INSERT INTO dues_periods (site_id,period_name,due_date,status,period_key)
-                 VALUES ($1,'November 2026',DATE '2026-11-15','ACTIVE','2026-11') RETURNING id",
+                 VALUES ($1,'November 2026',DATE '2026-11-15','OPEN','2026-11') RETURNING id",
                 &[&site],
             )
             .await
@@ -387,7 +387,7 @@ async fn reload_keeps_one_canonical_dues_period_per_database_row() {
         client
             .query_one(
                 "INSERT INTO dues_periods (site_id,period_name,due_date,status,period_key)
-                 VALUES ($1,'November 2026',DATE '2026-11-15','ACTIVE','2026-11') RETURNING id",
+                 VALUES ($1,'November 2026',DATE '2026-11-15','OPEN','2026-11') RETURNING id",
                 &[&db.other_site],
             )
             .await

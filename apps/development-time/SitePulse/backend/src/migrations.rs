@@ -89,6 +89,7 @@ pub const MIGRATIONS: &[Migration] = &[
     migration!(55, "V55__system_reference_tables.sql"),
     migration!(56, "V56__tenant_rls_platform_guard.sql"),
     migration!(57, "V57__invitation_token_site.sql"),
+    migration!(58, "V58__dues_period_status_matches_enum.sql"),
 ];
 
 /// Arbitrary constant for `pg_advisory_lock`, so concurrent instances migrate one at a time.
