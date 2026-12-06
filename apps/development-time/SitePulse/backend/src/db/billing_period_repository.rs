@@ -144,8 +144,8 @@ impl BillingPeriodRepository {
         }
         let row = tx
             .query_one(
-                "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_at,status) VALUES ($1,$2,$3,$4,$5,'PENDING') RETURNING id",
-                &[&site,&period,&request.reason,&caller.actor_display,&requested_at],
+                "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status) VALUES ($1,$2,$3,$4,$5,$6,'PENDING') RETURNING id",
+                &[&site,&period,&request.reason,&caller.actor_display,&caller.user_id,&requested_at],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -198,8 +198,8 @@ impl BillingPeriodRepository {
         let status = if approve { "APPROVED" } else { "REJECTED" };
         let row = tx
             .query_opt(
-                "UPDATE dues_period_reopen_requests SET status=$3,decided_by=$4,decided_at=$5,decision_note=$6,self_approved=$7 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND (requested_by<>$4 OR $7) RETURNING id",
-                &[&id,&site,&status,&caller.actor_display,&decided_at,&decision_note,&self_approved],
+                "UPDATE dues_period_reopen_requests SET status=$3,decided_by=$4,decided_by_user_id=$5,decided_at=$6,decision_note=$7,self_approved=$8 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND ((requested_by_user_id IS NOT NULL AND requested_by_user_id<>$5) OR (requested_by_user_id IS NULL AND requested_by<>$4) OR $8) RETURNING id",
+                &[&id,&site,&status,&caller.actor_display,&caller.user_id,&decided_at,&decision_note,&self_approved],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

@@ -115,9 +115,10 @@ Feature: Billing period lifecycle and close
   @SC-07-12-16 @layer:backend @linked @edge @role_manager
   Scenario: A sole manager can approve their own reopen request
     Given period "2026-10" is closed and the only manager has requested a reopen
+    And the manager changes their email after requesting it
     When the same manager approves the request
     Then the period is open again
-    And the decision keeps the reason and is audited as self-approved
+    And the decision keeps the original reason and is audited as self-approved
 
   @SC-07-12-17 @layer:flutter @linked @core @role_manager
   Scenario: A period with a pending reopen request shows a reopen pending badge

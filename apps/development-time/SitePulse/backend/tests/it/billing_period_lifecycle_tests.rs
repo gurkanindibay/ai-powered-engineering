@@ -703,9 +703,11 @@ async fn a_sole_manager_may_approve_their_own_reopen_request() {
     let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
     set_site_managers(&state, &["manager-request"]).await;
     let requested = closed_period_with_pending_request(&state, "manager-request").await;
+    let mut manager_with_updated_email = manager("manager-request");
+    manager_with_updated_email.email = "updated-manager-email@begonya.com".to_string();
     let decided = BillingPeriodService::new(&state)
         .decide_reopen(
-            &manager("manager-request"),
+            &manager_with_updated_email,
             &requested.id,
             DecidePeriodReopen {
                 approve: true,
@@ -718,7 +720,11 @@ async fn a_sole_manager_may_approve_their_own_reopen_request() {
     assert_eq!(decided.status, "APPROVED");
     assert_eq!(
         decided.decided_by.as_deref(),
-        Some(decided.requested_by.as_str())
+        Some("user:manager-request <updated-manager-email@begonya.com>")
+    );
+    assert_eq!(
+        decided.requested_by_user_id.as_deref(),
+        Some("manager-request")
     );
     assert_eq!(decided.reason, "missed invoice");
     assert_eq!(decided.decision_note.as_deref(), Some("only manager"));

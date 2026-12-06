@@ -122,7 +122,7 @@ SitePulse's accounting model already follows this pattern. What it lacks is poin
 
 This is where late payers are managed. Period status plays no part.
 
-**S5 – Reopen workflow completion (fixes U5, U6 and U7).** *Status: implemented (#926): list endpoint, finance-hub inbox, period-row badge, dialog hint, sole-manager self-approval (`V59`, `self_approved`).*
+**S5 – Reopen workflow completion (fixes U5, U6 and U7).** *Status: implemented (#926): list endpoint, finance-hub inbox, period-row badge, dialog hint, sole-manager self-approval (`V60`, `self_approved`); stable requester and decider identities (`V61`).*
 - Add `GET /dues/period-reopen-requests?status=PENDING` and an approvals inbox. The finance hub already has an approve/reject pattern for adjustments.
 - Show "Yeniden açma bekliyor" on the period row.
 - Approver (decided 2026-12-06): **a manager can reopen.** If the site has another manager, a second manager approves (four-eyes, as today). If the requester is the site's only manager, they may approve their own request. The required reason and the audit record stay. This needs a migration that relaxes `chk_dues_period_reopen_four_eyes` for that case, and the service checks the "only manager" condition when the decision is made.

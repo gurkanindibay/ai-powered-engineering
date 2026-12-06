@@ -200,6 +200,7 @@ impl<'a> BillingPeriodService<'a> {
             period_id: period_id.to_string(),
             reason: reason.to_string(),
             requested_by: caller.actor(),
+            requested_by_user_id: Some(caller.user_id.clone()),
             requested_at: now,
             status: "PENDING".to_string(),
             decided_by: None,
@@ -281,7 +282,13 @@ impl<'a> BillingPeriodService<'a> {
         }
         // Four eyes: the requester may decide their own request only when they
         // are the site's sole manager, so a single-manager site is never locked.
-        let self_decided = current.requested_by == caller.actor();
+        let self_decided = current
+            .requested_by_user_id
+            .as_deref()
+            .map(|requester_id| crate::auth::same_id(requester_id, &caller.user_id))
+            .unwrap_or_else(|| {
+                crate::services::finance_common::same_actor(&current.requested_by, &caller.actor())
+            });
         if self_decided {
             let inner = self.state.inner.read().await;
             if has_other_manager(&inner, &caller.site_id, &caller.user_id) {

@@ -9,7 +9,7 @@ use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
 use sitepulse_backend::{
     db,
-    models::{DecidePeriodReopen, RequestPeriodReopen, Role},
+    models::{AuthProvider, DecidePeriodReopen, RequestPeriodReopen, Role, User},
     services::{billing_period_service::BillingPeriodService, finance_common::Caller},
     state::AppState,
 };
@@ -374,6 +374,115 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         .get(0);
     assert_eq!(hidden_requests, 0, "second site cannot read reopen request");
     tx.commit().await.expect("finish other-site read");
+    db.drop_db().await;
+}
+
+// covers: SC-07-12-16
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_email_change() {
+    let db = TestDb::create("period_self_approval").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .users
+            .retain(|user| user.site_id != db.site.to_string() || user.role != Role::SiteManager);
+        inner.users.push(User {
+            id: "stable-requester".to_string(),
+            site_id: db.site.to_string(),
+            full_name: "Sole manager".to_string(),
+            email: "original@sitepulse.test".to_string(),
+            phone: String::new(),
+            password_hash: None,
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
+    let service = BillingPeriodService::new(&state);
+    let original_email_caller = Caller {
+        site_id: db.site.to_string(),
+        user_id: "stable-requester".to_string(),
+        email: "original@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    service
+        .close(&original_email_caller, &db.period.to_string(), "self-close")
+        .await
+        .expect("close period");
+    let request = service
+        .request_reopen(
+            &original_email_caller,
+            &db.period.to_string(),
+            RequestPeriodReopen {
+                reason: "original reopen reason".to_string(),
+            },
+            "self-request",
+        )
+        .await
+        .expect("request reopen");
+    let updated_email_caller = Caller {
+        email: "updated@sitepulse.test".to_string(),
+        ..original_email_caller
+    };
+    service
+        .decide_reopen(
+            &updated_email_caller,
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "self-decision",
+        )
+        .await
+        .expect("sole manager approves after changing email");
+
+    let mut client = db.owner.get().await.expect("site read connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let row = tx
+        .query_one(
+            "SELECT reason,requested_by_user_id,decided_by_user_id,self_approved,status
+               FROM dues_period_reopen_requests WHERE id=$1",
+            &[&request.id.parse::<i64>().expect("request id")],
+        )
+        .await
+        .expect("read persisted reopen request");
+    let reason: String = row.get(0);
+    let requested_by_user_id: Option<String> = row.get(1);
+    let decided_by_user_id: Option<String> = row.get(2);
+    let self_approved: bool = row.get(3);
+    let status: String = row.get(4);
+    assert_eq!(reason, "original reopen reason");
+    assert_eq!(requested_by_user_id.as_deref(), Some("stable-requester"));
+    assert_eq!(decided_by_user_id.as_deref(), Some("stable-requester"));
+    assert!(self_approved);
+    assert_eq!(status, "APPROVED");
+
+    let audit = tx
+        .query_one(
+            "SELECT action,changes->>'approved',changes->>'self_approved'
+               FROM audit_events
+              WHERE action='DUES_PERIOD_REOPEN_DECIDED' AND resource_id=$1
+              ORDER BY event_id DESC LIMIT 1",
+            &[&request.id],
+        )
+        .await
+        .expect("read persisted reopen decision audit");
+    let action: String = audit.get(0);
+    let approved: Option<String> = audit.get(1);
+    let audited_self_approved: Option<String> = audit.get(2);
+    assert_eq!(action, "DUES_PERIOD_REOPEN_DECIDED");
+    assert_eq!(approved.as_deref(), Some("true"));
+    assert_eq!(audited_self_approved.as_deref(), Some("true"));
+    tx.commit().await.expect("finish site read");
     db.drop_db().await;
 }
 
