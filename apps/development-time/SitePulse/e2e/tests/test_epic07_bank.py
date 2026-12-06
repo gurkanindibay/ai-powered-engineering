@@ -66,7 +66,7 @@ def test_confirming_matched_rows_records_the_payment(login_as, page, tmp_path, o
                      f"AND period = '{PERIOD}';") == str(DUES)
 
 
-@pytest.mark.covers("SC-07-07-05")
+@pytest.mark.covers("SC-07-07-01")
 @pytest.mark.smoke
 @pytest.mark.role_manager
 @pytest.mark.gui_id("GUI-07-10")
