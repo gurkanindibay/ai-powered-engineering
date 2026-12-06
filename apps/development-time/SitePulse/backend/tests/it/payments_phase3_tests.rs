@@ -2755,14 +2755,14 @@ async fn when_the_workspace_is_opened_then_debtors_show_periods_bucket_and_filte
 }
 
 #[tokio::test]
-// covers: SC-11-15-02
-async fn when_a_reminder_is_sent_then_it_is_a_debt_reminder_for_the_unit() {
+// covers: SC-11-15-01, SC-11-15-02
+async fn when_a_mixed_debtor_reminder_is_sent_then_only_that_debts_total_is_sent() {
     let state = fixture().await;
-    push_due(
-        &state,
-        oper("wr-1", "d-14", "Ekim", "1800.00", days_ago(12)),
-    )
-    .await;
+    let owner_due = oper("wr-owner", "d-15", "Ekim", "1800.00", days_ago(12));
+    let mut tenant_due = oper("wr-tenant", "d-15", "Kasım", "900.00", days_ago(12));
+    tenant_due.debtor_type = DebtorType::Tenant;
+    push_due(&state, owner_due).await;
+    push_due(&state, tenant_due.clone()).await;
     push_due(
         &state,
         oper("wr-2", "d-15", "Kasım", "900.00", today() + Days::new(10)),
@@ -2773,15 +2773,37 @@ async fn when_a_reminder_is_sent_then_it_is_a_debt_reminder_for_the_unit() {
         .send_reminder(
             &manager(),
             SendReminderRequest {
-                unit_id: "d-14".into(),
+                unit_id: "d-15".into(),
+                debtor_type: "TENANT".into(),
             },
         )
         .await
         .unwrap();
     assert_eq!(note.category, "DEBT_REMINDER");
-    assert_eq!(note.unit_id.as_deref(), Some("d-14"));
-    let row = workspace(&state, WorkspaceFilter::default()).await;
-    let row = row.rows.iter().find(|r| r.unit_id == "d-14").unwrap();
+    assert_eq!(note.unit_id.as_deref(), Some("d-15"));
+    assert_eq!(note.recipient_ref, "usr-tenant-15");
+    let workspace = workspace(&state, WorkspaceFilter::default()).await;
+    let tenant_row = workspace
+        .rows
+        .iter()
+        .find(|row| row.unit_id == "d-15" && row.debtor_type == "TENANT")
+        .unwrap();
+    assert!(note
+        .body
+        .contains(&sitepulse_backend::services::receipt_document::format_try(
+            tenant_row.total_outstanding
+        )));
+    let owner_row = workspace
+        .rows
+        .iter()
+        .find(|row| row.unit_id == "d-15" && row.debtor_type == "OWNER")
+        .unwrap();
+    assert_ne!(tenant_row.total_outstanding, owner_row.total_outstanding);
+    let row = workspace
+        .rows
+        .iter()
+        .find(|r| r.unit_id == "d-15" && r.debtor_type == "TENANT")
+        .unwrap();
     assert_eq!(
         row.last_reminder_on.is_some(),
         note.status == "SENT",
@@ -2791,7 +2813,8 @@ async fn when_a_reminder_is_sent_then_it_is_a_debt_reminder_for_the_unit() {
         .send_reminder(
             &manager(),
             SendReminderRequest {
-                unit_id: "d-15".into(),
+                unit_id: "d-14".into(),
+                debtor_type: "OWNER".into(),
             },
         )
         .await;

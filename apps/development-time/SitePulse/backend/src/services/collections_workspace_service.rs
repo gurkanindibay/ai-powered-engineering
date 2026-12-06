@@ -63,15 +63,18 @@ pub fn build_workspace(
     filter: &WorkspaceFilter,
 ) -> CollectionsWorkspace {
     let calc = crate::services::DuesCalculationService::new();
-    let mut by_unit: BTreeMap<String, Vec<DuesLiability>> = BTreeMap::new();
+    let mut by_unit_debtor: BTreeMap<(String, DebtorType), Vec<DuesLiability>> = BTreeMap::new();
     for stored in site_dues(inner, site_id).filter(|d| d.status.is_collectable()) {
         let due = calc.calculate_delay_penalty(stored.clone(), today);
         if dues_ledger::outstanding(&due) > Decimal::ZERO {
-            by_unit.entry(due.unit_id.clone()).or_default().push(due);
+            by_unit_debtor
+                .entry((due.unit_id.clone(), due.debtor_type))
+                .or_default()
+                .push(due);
         }
     }
     let mut rows = Vec::new();
-    for (unit_id, dues) in by_unit {
+    for ((unit_id, debtor), dues) in by_unit_debtor {
         let Some(unit) = inner
             .units
             .iter()
@@ -105,17 +108,18 @@ pub fn build_workspace(
             principal += dues_ledger::outstanding_principal(due);
             penalty += dues_ledger::outstanding_penalty(due);
         }
-        let debtor = dues
-            .iter()
-            .max_by_key(|d| (today - d.fee_due_date()).num_days())
-            .map_or(DebtorType::Owner, |d| d.debtor_type);
         let due_ids: Vec<&String> = dues.iter().map(|d| &d.id).collect();
         let case = inner.finance.cases.iter().find(|c| {
             crate::auth::same_id(&c.unit_id, &unit_id)
+                && c.debtor_type == debtor.as_str()
                 && !matches!(c.status.as_str(), "COLLECTED" | "WRITTEN_OFF")
         });
+        let recipient_ref = debtor_user(inner, unit, debtor.as_str())
+            .map(|user| user.id.as_str().to_owned())
+            .unwrap_or_else(|| format!("unit:{}:{}", unit.id, debtor.as_str()));
         rows.push(CollectionsWorkspaceRow {
             unit_label: unit_label(inner, unit),
+            debtor_type: debtor.as_str().to_string(),
             block_id: unit.block_id.clone(),
             block_label: inner.block_label(&unit.block_id),
             resident_name: resident_name(inner, unit, debtor),
@@ -131,7 +135,7 @@ pub fn build_workspace(
             principal_outstanding: principal,
             accrued_penalty: penalty,
             total_outstanding: principal + penalty,
-            last_reminder_on: last_reminder(inner, site_id, &unit_id),
+            last_reminder_on: last_reminder(inner, site_id, &unit_id, &recipient_ref),
             promise: latest_promise(inner, site_id, &unit_id),
             plan_id: inner
                 .finance
@@ -140,6 +144,7 @@ pub fn build_workspace(
                 .find(|p| {
                     p.status == PLAN_ACTIVE
                         && crate::auth::same_id(&p.unit_id, &unit_id)
+                        && p.debtor_type == debtor.as_str()
                         && p.due_ids.iter().any(|id| due_ids.contains(&id))
                 })
                 .map(|p| p.id),
@@ -157,7 +162,12 @@ pub fn build_workspace(
     }
 }
 
-fn last_reminder(inner: &AppStateInner, site_id: &str, unit_id: &str) -> Option<NaiveDate> {
+fn last_reminder(
+    inner: &AppStateInner,
+    site_id: &str,
+    unit_id: &str,
+    recipient_ref: &str,
+) -> Option<NaiveDate> {
     inner
         .finance
         .notifications
@@ -166,6 +176,7 @@ fn last_reminder(inner: &AppStateInner, site_id: &str, unit_id: &str) -> Option<
             n.category == "DEBT_REMINDER"
                 && n.status == NOTIFY_SENT
                 && crate::auth::same_id(&n.site_id, site_id)
+                && crate::auth::same_id(&n.recipient_ref, recipient_ref)
                 && n.unit_id
                     .as_deref()
                     .is_some_and(|u| crate::auth::same_id(u, unit_id))
@@ -276,24 +287,30 @@ impl CollectionsWorkspaceService {
         caller: &Caller,
         req: SendReminderRequest,
     ) -> FinanceResult<Notification> {
+        let debtor = parse_debtor(Some(&req.debtor_type))?;
         let (unit, label, total, oldest, today) = self
             .store
             .read(|inner| {
                 let today = site_today(inner, &caller.site_id);
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
-                let overdue: Vec<&DuesLiability> = site_dues(inner, &caller.site_id)
+                let calc = crate::services::DuesCalculationService::new();
+                let overdue: Vec<DuesLiability> = site_dues(inner, &caller.site_id)
                     .filter(|d| {
                         crate::auth::same_id(&d.unit_id, &unit.id)
                             && is_open(d)
-                            && d.fee_due_date() < today
+                            && d.debtor_type.as_str() == debtor
+                    })
+                    .map(|d| calc.calculate_delay_penalty(d.clone(), today))
+                    .filter(|d| {
+                        d.fee_due_date() < today && dues_ledger::outstanding(d) > Decimal::ZERO
                     })
                     .collect();
                 let Some(oldest) = overdue.iter().min_by_key(|d| d.fee_due_date()) else {
-                    return Err(invalid("The unit has no overdue debt"));
+                    return Err(invalid("The debtor has no overdue debt"));
                 };
-                let total: Decimal = overdue.iter().map(|d| dues_ledger::outstanding(d)).sum();
+                let total: Decimal = overdue.iter().map(dues_ledger::outstanding).sum();
                 let label = unit_label(inner, &unit);
-                Ok((unit.clone(), label, total, (*oldest).clone(), today))
+                Ok((unit.clone(), label, total, oldest.clone(), today))
             })
             .await?;
         let notifier = NotificationService::new(&self.state);
@@ -314,7 +331,7 @@ impl CollectionsWorkspaceService {
                         oldest.period,
                         crate::services::receipt_document::format_try(total)
                     ),
-                    dedupe_key: format!("manual-reminder:{}:{}", unit.id, today),
+                    dedupe_key: format!("manual-reminder:{}:{}:{}", unit.id, debtor, today),
                     mandatory: false,
                 },
                 &to,

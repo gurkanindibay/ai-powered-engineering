@@ -25,6 +25,9 @@ const _buckets = <String, String>{
   '60_plus': '60+ gün',
 };
 
+String _debtorLabel(String debtorType) =>
+    debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki';
+
 /// Collections workspace (STORY-11-15): every unit that owes money, by debt age.
 ///
 /// A period answers "what did we bill?"; this list answers "who still owes what,
@@ -84,6 +87,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
     setState(() {
       _loading = true;
       _error = null;
+      _data = null;
     });
     try {
       final data = await _repo.collectionsWorkspace(
@@ -138,13 +142,17 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       context,
       title: 'Hatırlatma gönder',
       message:
-          '${row.unitLabel} (${row.residentName}) için ödeme hatırlatması şimdi gönderilecek.',
+          '${row.residentName} (${_debtorLabel(row.debtorType)}) · ${row.unitLabel} için '
+          '${formatTry(row.totalOutstanding)} tutarındaki gecikmiş borç hatırlatılacak.',
       confirmLabel: 'Gönder',
     );
     if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final status = await _repo.sendCollectionReminder(row.unitId);
+      final status = await _repo.sendCollectionReminder(
+        row.unitId,
+        debtorType: row.debtorType,
+      );
       if (!mounted) return;
       SpToast.showOn(
         messenger,
@@ -190,6 +198,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
     await _run(
       () => _repo.createPaymentPlan(
         row.unitId,
+        debtorType: row.debtorType,
         installmentCount: result.count,
         firstDueDate: result.firstDue,
         approvedBy: result.approvedBy,
@@ -203,13 +212,15 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       context,
       title: 'İcra sürecini başlat',
       message:
-          '${row.unitLabel} için tahsilat dosyası açılacak ve borç hukuki sürece alınacak. Bu işlem dosya geçmişine kaydedilir.',
+          '${row.residentName} (${_debtorLabel(row.debtorType)}) · ${row.unitLabel} için '
+          '${formatTry(row.totalOutstanding)} tutarındaki borç adına tahsilat dosyası açılacak. '
+          'Bu işlem dosya geçmişine kaydedilir.',
       confirmLabel: 'Dosya aç',
       destructive: true,
     );
     if (!ok || !mounted) return;
     await _run(
-      () => _repo.openCollectionCase(row.unitId),
+      () => _repo.openCollectionCase(row.unitId, debtorType: row.debtorType),
       'Tahsilat dosyası açıldı.',
     );
   }
@@ -236,9 +247,9 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
         const SizedBox(height: 12),
         _filters(context),
         const SizedBox(height: 12),
-        if (_loading && data == null)
+        if (_loading)
           testId('collections_workspace_loading', const SpSkeletonList())
-        else if (_error != null && data == null)
+        else if (_error != null)
           testId(
             'collections_workspace_error',
             SpErrorState(
@@ -252,7 +263,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
           testId(
             'collections_workspace_total',
             Text(
-              '${data.rows.length} borçlu daire · toplam ${formatTry(data.totalOutstanding)}',
+              '${data.rows.length} borçlu · toplam ${formatTry(data.totalOutstanding)}',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
@@ -346,9 +357,11 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       fontSize: 13,
     );
     return testId(
-      'collections_row_${row.unitId}',
+      'collections_row_${row.unitId}_${row.debtorType.toLowerCase()}',
       Card(
-        key: Key('collections_row_${row.unitId}'),
+        key: Key(
+          'collections_row_${row.unitId}_${row.debtorType.toLowerCase()}',
+        ),
         margin: const EdgeInsets.only(bottom: 10),
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -359,7 +372,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                 children: [
                   Expanded(
                     child: Text(
-                      '${row.unitLabel} · ${row.residentName}',
+                      '${row.unitLabel} · ${row.residentName} (${_debtorLabel(row.debtorType)})',
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -417,33 +430,41 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                 runSpacing: 8,
                 children: [
                   testId(
-                    'btn_collections_remind_${row.unitId}',
+                    'btn_collections_remind_${row.unitId}_${row.debtorType.toLowerCase()}',
                     OutlinedButton(
-                      key: Key('btn_collections_remind_${row.unitId}'),
+                      key: Key(
+                        'btn_collections_remind_${row.unitId}_${row.debtorType.toLowerCase()}',
+                      ),
                       onPressed: () => _remind(row),
                       child: const Text('Hatırlat'),
                     ),
                   ),
                   testId(
-                    'btn_collections_promise_${row.unitId}',
+                    'btn_collections_promise_${row.unitId}_${row.debtorType.toLowerCase()}',
                     OutlinedButton(
-                      key: Key('btn_collections_promise_${row.unitId}'),
+                      key: Key(
+                        'btn_collections_promise_${row.unitId}_${row.debtorType.toLowerCase()}',
+                      ),
                       onPressed: () => _promise(row),
                       child: const Text('Ödeme sözü'),
                     ),
                   ),
                   testId(
-                    'btn_collections_plan_${row.unitId}',
+                    'btn_collections_plan_${row.unitId}_${row.debtorType.toLowerCase()}',
                     OutlinedButton(
-                      key: Key('btn_collections_plan_${row.unitId}'),
+                      key: Key(
+                        'btn_collections_plan_${row.unitId}_${row.debtorType.toLowerCase()}',
+                      ),
                       onPressed: row.planId == null ? () => _plan(row) : null,
                       child: const Text('Taksit planı'),
                     ),
                   ),
                   testId(
-                    'btn_collections_legal_${row.unitId}',
+                    'btn_collections_legal_${row.unitId}_${row.debtorType.toLowerCase()}',
                     OutlinedButton(
-                      key: Key('btn_collections_legal_${row.unitId}'),
+                      key: Key(
+                        'btn_collections_legal_${row.unitId}_${row.debtorType.toLowerCase()}',
+                      ),
                       onPressed: row.caseId == null ? () => _legal(row) : null,
                       child: const Text('İcraya ver'),
                     ),
@@ -491,7 +512,8 @@ class _PromisePageState extends State<_PromisePage> {
   @override
   Widget build(BuildContext context) {
     return SpDialogPage(
-      title: 'Ödeme sözü · ${widget.row.unitLabel}',
+      title:
+          'Ödeme sözü · ${widget.row.unitLabel} · ${_debtorLabel(widget.row.debtorType)}',
       child: Form(
         key: _formKey,
         child: Column(
@@ -588,13 +610,15 @@ class _PlanPageState extends State<_PlanPage> {
   @override
   Widget build(BuildContext context) {
     return SpDialogPage(
-      title: 'Taksit planı · ${widget.row.unitLabel}',
+      title:
+          'Taksit planı · ${widget.row.unitLabel} · ${_debtorLabel(widget.row.debtorType)}',
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Açık borç ${formatTry(widget.row.totalOutstanding)} eşit taksitlere bölünür. '
+            '${widget.row.residentName} (${_debtorLabel(widget.row.debtorType)}) için açık borç '
+            '${formatTry(widget.row.totalOutstanding)} eşit taksitlere bölünür. '
             'Planı oluşturandan farklı ikinci bir yönetici onaylamalıdır.',
           ),
           const SizedBox(height: 12),
@@ -646,6 +670,7 @@ class _PlanPageState extends State<_PlanPage> {
           testId(
             'btn_plan_submit',
             FilledButton(
+              key: const Key('btn_plan_submit'),
               onPressed: _approver.text.trim().isEmpty
                   ? null
                   : () => Navigator.pop(

@@ -557,6 +557,7 @@ class WorkspacePeriodAmount {
 /// One unit that owes money in the collections workspace.
 class CollectionsDebtorRow {
   final String unitId;
+  final String debtorType;
   final String unitLabel;
   final String blockId;
   final String blockLabel;
@@ -576,6 +577,7 @@ class CollectionsDebtorRow {
   final String? caseStatus;
   const CollectionsDebtorRow({
     required this.unitId,
+    required this.debtorType,
     required this.unitLabel,
     required this.blockId,
     required this.blockLabel,
@@ -594,6 +596,7 @@ class CollectionsDebtorRow {
   });
   factory CollectionsDebtorRow.fromJson(Map<String, dynamic> j) => CollectionsDebtorRow(
         unitId: _s(j, 'unit_id'),
+        debtorType: _s(j, 'debtor_type'),
         unitLabel: _s(j, 'unit_label'),
         blockId: _s(j, 'block_id'),
         blockLabel: _s(j, 'block_label'),

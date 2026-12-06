@@ -305,7 +305,7 @@ void main() {
         'rows': [
           {
             'unit_id': '7', 'unit_label': 'A Blok D:7', 'block_id': 'A', 'block_label': 'A Blok',
-            'resident_name': 'Ayşe Kaya',
+            'debtor_type': 'OWNER', 'resident_name': 'Ayşe Kaya',
             'periods': [
               {'period': 'Ekim 2026', 'outstanding': '1500.00'},
               {'period': 'Kasım 2026', 'outstanding': '1500.00'},
@@ -316,7 +316,7 @@ void main() {
           },
           {
             'unit_id': '9', 'unit_label': 'B Blok D:9', 'block_id': 'B', 'block_label': 'B Blok',
-            'resident_name': 'Mehmet Demir',
+            'debtor_type': 'TENANT', 'resident_name': 'Mehmet Demir',
             'periods': [
               {'period': 'Kasım 2026', 'outstanding': '1080.00'},
             ],
@@ -339,21 +339,96 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('collections_row_7')), findsOneWidget);
-    expect(find.byKey(const Key('collections_row_9')), findsOneWidget);
-    expect(find.textContaining('2 borçlu daire'), findsOneWidget);
+    expect(find.byKey(const Key('collections_row_7_owner')), findsOneWidget);
+    expect(find.byKey(const Key('collections_row_9_tenant')), findsOneWidget);
+    expect(find.textContaining('2 borçlu'), findsOneWidget);
     for (final action in ['remind', 'promise', 'plan', 'legal']) {
-      expect(find.byKey(Key('btn_collections_${action}_7')), findsOneWidget);
+      expect(find.byKey(Key('btn_collections_${action}_7_owner')), findsOneWidget);
     }
     // A unit that already has a plan or a case cannot get a second one.
-    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_plan_9'))).onPressed, isNull);
-    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_9'))).onPressed, isNull);
-    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_plan_7'))).onPressed, isNotNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_plan_9_tenant'))).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_9_tenant'))).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_plan_7_owner'))).onPressed, isNotNull);
 
     // A bucket filter reloads the list with that bucket.
     await tester.tap(find.byKey(const Key('collections_bucket_60_plus')));
     await tester.pumpAndSettle();
     expect(requests.last.queryParameters['bucket'], '60_plus');
+  });
+
+  testWidgets('tenant plan and legal actions confirm and send the tenant debt', (tester) async {
+    // covers: SC-11-15-06
+    final actions = <String, Map<String, dynamic>>{};
+    final workspaceResponse = {
+      'as_of_date': '2026-12-06', 'total_outstanding': '1234.00',
+      'rows': [
+        {
+          'unit_id': '15', 'debtor_type': 'TENANT', 'unit_label': 'A Blok D:15',
+          'block_id': 'A', 'block_label': 'A Blok', 'resident_name': 'Zeynep Kaya',
+          'periods': [{'period': 'Kasım 2026', 'outstanding': '1234.00'}],
+          'bucket': '1_30', 'oldest_days_overdue': 12,
+          'principal_outstanding': '1200.00', 'accrued_penalty': '34.00', 'total_outstanding': '1234.00',
+          'last_reminder_on': null, 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
+        },
+      ],
+    };
+    ApiClient.transport = MockClient((request) async {
+      if (request.method == 'GET') return _json(workspaceResponse);
+      actions[request.url.path] = jsonDecode(request.body) as Map<String, dynamic>;
+      return _json({}, 201);
+    });
+    await tester.pumpWidget(_app(CollectionsWorkspacePanel(repository: ApiPaymentsPhase3Repository())));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('btn_collections_plan_15_tenant')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Zeynep Kaya (Kiracı)'), findsOneWidget);
+    expect(find.textContaining(formatTry(d('1234.00'))), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('field_plan_approver')), 'manager-2');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('btn_plan_submit'))).onPressed, isNotNull);
+    await tester.tap(find.byKey(const Key('btn_plan_submit')));
+    await tester.pumpAndSettle();
+    expect(actions['/api/v1/payment-plans']?['debtor_type'], 'TENANT');
+
+    await tester.tap(find.byKey(const Key('btn_collections_legal_15_tenant')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Zeynep Kaya (Kiracı)'), findsOneWidget);
+    expect(find.textContaining(formatTry(d('1234.00'))), findsOneWidget);
+    await tester.tap(find.byKey(const Key('btn_confirm_ok')));
+    await tester.pumpAndSettle();
+    expect(actions['/api/v1/collections/cases']?['debtor_type'], 'TENANT');
+  });
+
+  testWidgets('failed filter reload hides stale debtor actions and shows retry', (tester) async {
+    // covers: SC-11-15-07
+    var calls = 0;
+    ApiClient.transport = MockClient((request) async {
+      calls++;
+      if (calls > 1) throw StateError('filter request failed');
+      return _json({
+        'as_of_date': '2026-12-06', 'total_outstanding': '100.00',
+        'rows': [
+          {
+            'unit_id': '7', 'debtor_type': 'OWNER', 'unit_label': 'A Blok D:7',
+            'block_id': 'A', 'block_label': 'A Blok', 'resident_name': 'Ayşe Kaya',
+            'periods': [{'period': 'Ekim 2026', 'outstanding': '100.00'}],
+            'bucket': '31_60', 'oldest_days_overdue': 45,
+            'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
+            'last_reminder_on': null, 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
+          },
+        ],
+      });
+    });
+    await tester.pumpWidget(_app(CollectionsWorkspacePanel(repository: ApiPaymentsPhase3Repository())));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('btn_collections_remind_7_owner')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('collections_bucket_60_plus')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tahsilat listesi yüklenemedi'), findsOneWidget);
+    expect(find.byKey(const Key('btn_collections_remind_7_owner')), findsNothing);
+    expect(find.text('Tekrar Dene'), findsOneWidget);
   });
 
   testWidgets('selecting open items enables a designated card payment', (tester) async {

@@ -311,8 +311,8 @@ class PaymentsPhase3RemoteDatasource {
         as Map<String, dynamic>,
   );
 
-  Future<String> sendCollectionReminder(String unitId) async =>
-      ((await _post('/api/v1/collections/reminders', {'unit_id': unitId}))
+  Future<String> sendCollectionReminder(String unitId, {required String debtorType}) async =>
+      ((await _post('/api/v1/collections/reminders', {'unit_id': unitId, 'debtor_type': debtorType}))
               as Map<String, dynamic>)['status']
           .toString();
 
@@ -333,18 +333,20 @@ class PaymentsPhase3RemoteDatasource {
 
   Future<void> createPaymentPlan(
     String unitId, {
+    required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
     required String approvedBy,
   }) => _post('/api/v1/payment-plans', {
     'unit_id': unitId,
+    'debtor_type': debtorType,
     'installment_count': installmentCount,
     'first_due_date': _date(firstDueDate),
     'approved_by': approvedBy,
   });
 
-  Future<void> openCollectionCase(String unitId, {String? note}) =>
-      _post('/api/v1/collections/cases', {'unit_id': unitId, 'note': ?note});
+  Future<void> openCollectionCase(String unitId, {required String debtorType, String? note}) =>
+      _post('/api/v1/collections/cases', {'unit_id': unitId, 'debtor_type': debtorType, 'note': ?note});
 
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName}) =>
       _post('/api/v1/collections/cases/$id/advance', {

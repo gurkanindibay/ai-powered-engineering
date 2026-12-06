@@ -212,8 +212,8 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   );
 
   @override
-  Future<String> sendCollectionReminder(String unitId) =>
-      _datasource.sendCollectionReminder(unitId);
+  Future<String> sendCollectionReminder(String unitId, {required String debtorType}) =>
+      _datasource.sendCollectionReminder(unitId, debtorType: debtorType);
 
   @override
   Future<PaymentPromiseItem> recordPaymentPromise(
@@ -231,19 +231,21 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   @override
   Future<void> createPaymentPlan(
     String unitId, {
+    required String debtorType,
     required int installmentCount,
     required DateTime firstDueDate,
     required String approvedBy,
   }) => _datasource.createPaymentPlan(
     unitId,
+    debtorType: debtorType,
     installmentCount: installmentCount,
     firstDueDate: firstDueDate,
     approvedBy: approvedBy,
   );
 
   @override
-  Future<void> openCollectionCase(String unitId, {String? note}) =>
-      _datasource.openCollectionCase(unitId, note: note);
+  Future<void> openCollectionCase(String unitId, {required String debtorType, String? note}) =>
+      _datasource.openCollectionCase(unitId, debtorType: debtorType, note: note);
 
   @override
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName}) =>

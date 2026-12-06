@@ -729,7 +729,7 @@
       "method": "POST",
       "path": "/api/v1/collections/reminders",
       "applicability": "tenant_reference",
-      "reason": "SendReminderRequest supplies a unit ID.",
+      "reason": "SendReminderRequest supplies a unit ID and debtor type.",
       "evidence": "backend/src/app.rs: handlers::send_collection_reminder (Require(FinanceManage))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"

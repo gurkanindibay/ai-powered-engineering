@@ -1807,6 +1807,7 @@ pub struct RecordPromiseRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SendReminderRequest {
     pub unit_id: String,
+    pub debtor_type: String,
 }
 
 /// One period's open amount for a debtor row of the collections workspace.
@@ -1820,6 +1821,7 @@ pub struct WorkspacePeriodAmount {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CollectionsWorkspaceRow {
     pub unit_id: String,
+    pub debtor_type: String,
     pub unit_label: String,
     pub block_id: String,
     pub block_label: String,
