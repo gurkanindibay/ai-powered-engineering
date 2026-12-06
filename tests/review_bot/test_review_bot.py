@@ -129,6 +129,14 @@ class ConfigTest(KeyCase):
 
 
 class BotTest(KeyCase):
+    def test_token_mint_succeeds_when_cache_is_not_writable(self):
+        cache_parent = self.dir / "cache-parent"
+        cache_parent.write_text("not a directory")
+        bot = rb.Bot(self.cfg, FakeHttp(), signer=lambda m, k: b"sig",
+                    cache_dir=cache_parent / "review-bot", now=lambda: NOW)
+
+        self.assertEqual(bot.token(), "ghs_1")
+
     def test_token_is_cached_until_near_expiry(self):
         http = FakeHttp()
         self.assertEqual(self.bot(http, cache=True).token(), "ghs_1")
