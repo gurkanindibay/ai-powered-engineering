@@ -166,6 +166,31 @@ pub struct DuesPeriodSummary {
     pub per_unit: Vec<DuesPeriodUnitSnapshot>,
 }
 
+/// Live collection figures of one billing period. Unlike the close snapshot, these move when a
+/// late payment, a payment reversal or a correction is booked after the period closed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuesPeriodCollection {
+    pub period_id: String,
+    pub period_key: String,
+    pub status: DuesPeriodStatus,
+    /// Accrued at close (the snapshot) for a closed period, live for an open one.
+    pub accrued: Decimal,
+    /// Collected up to the close (the snapshot) for a closed period, live for an open one.
+    pub collected_by_close: Decimal,
+    /// Net payments (receipts minus reversals) issued after the period closed.
+    pub collected_after_close: Decimal,
+    /// Late fees included in `collected_after_close`.
+    pub late_fees_after_close: Decimal,
+    /// Principal of corrections approved after the period closed.
+    pub corrections_after_close: Decimal,
+    /// What is still owed today, from the liabilities.
+    pub current_outstanding: Decimal,
+    /// Units that still owe something on this period today.
+    pub units_owing: u32,
+    /// Share of the accrued amount collected so far, in percent (0 when nothing accrued).
+    pub collected_percent: Decimal,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RequestPeriodReopen {
     pub reason: String,

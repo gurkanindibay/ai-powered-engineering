@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -15,7 +18,14 @@ import 'dues_accrual_dialog.dart';
 class DuesPeriodMatrix extends StatefulWidget {
   final DashboardController controller;
 
-  const DuesPeriodMatrix({super.key, required this.controller});
+  /// Opens the receivables view filtered to one period (the "units owing" link).
+  final void Function(String periodName)? onOpenCollections;
+
+  const DuesPeriodMatrix({
+    super.key,
+    required this.controller,
+    this.onOpenCollections,
+  });
 
   @override
   State<DuesPeriodMatrix> createState() => _DuesPeriodMatrixState();
@@ -27,6 +37,42 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   /// Set while a close request loads its summary, so a second tap cannot open
   /// the close page twice.
   bool _closeInFlight = false;
+
+  /// Live collection figures per period id; a period without an entry shows none.
+  Map<String, DuesPeriodCollection> _collections = {};
+  String _loadedSignature = '';
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_reloadCollectionsIfPeriodsChanged);
+    _reloadCollectionsIfPeriodsChanged();
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_reloadCollectionsIfPeriodsChanged);
+    super.dispose();
+  }
+
+  void _reloadCollectionsIfPeriodsChanged() {
+    final signature = controller.duesPeriods
+        .map((p) => '${p.id}:${p.periodStatus.name}:${p.accrualProgressLabel}')
+        .join('|');
+    if (signature == _loadedSignature) return;
+    _loadedSignature = signature;
+    unawaited(_loadCollections(signature));
+  }
+
+  Future<void> _loadCollections(String signature) async {
+    final loaded = <String, DuesPeriodCollection>{};
+    for (final period in controller.duesPeriods) {
+      final figures = await controller.fetchDuesPeriodCollection(period.id);
+      if (figures != null) loaded[period.id] = figures;
+    }
+    if (!mounted || signature != _loadedSignature) return;
+    setState(() => _collections = loaded);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +98,8 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
               'Aidat dönemi durumları',
               style: Theme.of(context).textTheme.titleSmall,
             ),
+            const SizedBox(height: AppSpacing.sm),
+            _buildCollectionTable(context),
             const SizedBox(height: AppSpacing.sm),
             ...controller.duesPeriods.map(
               (period) => Padding(
@@ -123,6 +171,83 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// One row per period: the immutable close figures next to the live
+  /// post-close collection figures.
+  Widget _buildCollectionTable(BuildContext context) {
+    const labels = [
+      'Dönem',
+      'Tahakkuk',
+      'Kapanışa kadar',
+      'Kapanıştan sonra',
+      'Düzeltme',
+      'Bugün açık',
+      '% tahsil',
+      'Borçlu daire',
+    ];
+    Widget cell(Widget child) =>
+        Padding(padding: const EdgeInsets.all(AppSpacing.xs), child: child);
+    TableRow row(DuesPeriodItem period) {
+      final figures = _collections[period.id];
+      Widget money(String key, Decimal? value) => cell(
+        testId(
+          'period_${key}_${period.id}',
+          Text(value == null ? '—' : formatTry(value)),
+        ),
+      );
+      return TableRow(
+        children: [
+          cell(Text(period.periodName)),
+          money('accrued', figures?.accrued),
+          money('collected_by_close', figures?.collectedByClose),
+          money('collected_after_close', figures?.collectedAfterClose),
+          money('corrections_after_close', figures?.correctionsAfterClose),
+          money('open_today', figures?.currentOutstanding),
+          cell(
+            testId(
+              'period_collected_percent_${period.id}',
+              Text(
+                figures == null
+                    ? '—'
+                    : '%${figures.collectedPercent.toStringAsFixed(1)}',
+              ),
+            ),
+          ),
+          figures == null
+              ? cell(const Text('—'))
+              : testId(
+                  'period_units_owing_${period.id}',
+                  TextButton(
+                    key: Key('period_units_owing_${period.id}'),
+                    onPressed: widget.onOpenCollections == null
+                        ? null
+                        : () => widget.onOpenCollections!(period.periodName),
+                    child: Text('${figures.unitsOwing}'),
+                  ),
+                ),
+        ],
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Table(
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          TableRow(
+            children: [
+              for (final label in labels)
+                cell(
+                  Text(label, style: Theme.of(context).textTheme.labelLarge),
+                ),
+            ],
+          ),
+          for (final period in controller.duesPeriods) row(period),
+        ],
       ),
     );
   }

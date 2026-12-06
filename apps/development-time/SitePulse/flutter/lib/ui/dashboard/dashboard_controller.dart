@@ -524,6 +524,9 @@ class DashboardController extends ChangeNotifier {
   Future<DuesPeriodSummary?> fetchDuesPeriodSummary(String periodId) =>
       PaymentsPhase3Api.billingPeriodSummaryOrNull(periodId);
 
+  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) =>
+      PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
+
   Future<bool> closeDuesPeriod(String periodId) async {
     try {
       await PaymentsPhase3Api.closeBillingPeriod(periodId);

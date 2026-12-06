@@ -42,6 +42,23 @@ class PaymentsPhase3Api {
     }
   }
 
+  /// Live collection figures of a period, or `null` when they cannot be loaded.
+  static Future<DuesPeriodCollection?> billingPeriodCollectionOrNull(
+    String periodId,
+  ) async {
+    try {
+      return await _ds.billingPeriodCollection(periodId);
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing period collection request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
   static Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,
     String reason,

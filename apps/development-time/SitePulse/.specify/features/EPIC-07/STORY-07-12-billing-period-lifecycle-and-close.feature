@@ -88,3 +88,11 @@ Feature: Billing period lifecycle and close
     When the payment is recorded with a payment date in October
     Then October's closed trial balance remains equal to its saved snapshot
     And the payment is booked in November
+
+  @SC-07-12-13 @layer:backend @linked @core @role_manager
+  Scenario: A late payment shows against the closed period and reduces what is open today
+    Given period "2026-10" is closed with 14,000.00 collected and 2,800.00 outstanding
+    When the owner of an October liability pays 1,400.00 after the close
+    Then the period collection shows 1,400.00 collected after close and 14,000.00 collected by close
+    And the current outstanding of the period is reduced by the payment
+    And the period snapshot still shows 14,000.00 collected and 2,800.00 outstanding
