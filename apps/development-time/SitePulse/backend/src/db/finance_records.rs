@@ -146,10 +146,11 @@ finance_record!(ExpenseInvoice, "expense_invoices", {
     category: plain, description: plain, net_amount: plain, vat_amount: plain,
     total_amount: plain, document_ref: plain, status: plain, budget_id: opt_id,
     approvals: json, rejection_reason: plain, created_by: plain, created_at: plain,
+    booked_on: plain,
 });
 finance_record!(ExpensePayment, "expense_payments", {
     site_id: id, invoice_id: plain, amount: plain, paid_on: plain, method: plain,
-    reference: plain, recorded_by: plain, created_at: plain,
+    reference: plain, recorded_by: plain, created_at: plain, booked_on: plain,
 });
 finance_record!(ManualJournalEntry, "manual_journal_entries", {
     site_id: id, entry_date: plain, kind: plain, description: plain, created_by: plain,

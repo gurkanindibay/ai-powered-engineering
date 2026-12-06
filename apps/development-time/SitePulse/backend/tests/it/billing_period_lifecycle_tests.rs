@@ -404,3 +404,121 @@ async fn reopening_requires_a_second_manager_and_keeps_an_audit_record() {
     // The liability and the payment survive reopening exactly once, unchanged.
     assert_eq!(liability_and_payment_snapshot(&state).await, before);
 }
+
+fn day(year: i32, month: u32, date: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(year, month, date).unwrap()
+}
+
+/// October closed, November open, and one approved October-dated expense invoice.
+async fn closed_october_with_expense() -> (AppState, DuesPeriodSnapshot, i64) {
+    let state = fixture(DuesPeriodStatus::Active, "1500.00", "0.00").await;
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-nov-2026".to_string(),
+        site_id: SITE.to_string(),
+        period_name: "2026-11".to_string(),
+        due_date: day(2026, 11, 15),
+        status: DuesPeriodStatus::Active,
+        created_at: None,
+    });
+    let close = BillingPeriodService::new(&state)
+        .close(&manager("manager-close"), PERIOD_ID, "close-request")
+        .await
+        .unwrap();
+    let accounting = AccountingService::new(&state);
+    let vendor = accounting
+        .create_vendor(
+            &manager("manager-vendor"),
+            CreateVendorRequest {
+                name: "Cleaning Co".into(),
+                tax_id: "0010180009".into(),
+                iban: None,
+                email: None,
+                phone: None,
+            },
+        )
+        .await
+        .unwrap();
+    let expense = accounting
+        .create_expense(
+            &manager("manager-create"),
+            CreateExpenseRequest {
+                vendor_id: vendor.id,
+                invoice_number: "F-OCT-1".into(),
+                invoice_date: day(2026, 10, 20),
+                due_date: None,
+                category: "CLEANING".into(),
+                description: None,
+                net_amount: d("800.00"),
+                vat_amount: Decimal::ZERO,
+                document_ref: None,
+            },
+        )
+        .await
+        .unwrap();
+    accounting
+        .approve_expense(&manager("manager-approve"), expense.invoice.id)
+        .await
+        .unwrap();
+    (state, close, expense.invoice.id)
+}
+
+async fn october_trial_balance(state: &AppState) -> serde_json::Value {
+    let trial_balance = AccountingService::new(state)
+        .trial_balance(SITE, Some(day(2026, 10, 1)), Some(day(2026, 10, 31)))
+        .await;
+    serde_json::to_value(&trial_balance.rows).unwrap()
+}
+
+// covers: SC-07-12-10
+#[tokio::test]
+async fn an_expense_dated_in_a_closed_month_is_booked_in_the_open_month() {
+    let (state, close, _) = closed_october_with_expense().await;
+    assert_eq!(
+        october_trial_balance(&state).await,
+        serde_json::to_value(&close.trial_balance.rows).unwrap()
+    );
+    let entries = AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await;
+    let booked: Vec<_> = entries.iter().filter(|e| e.source == "EXPENSE").collect();
+    assert_eq!(booked.len(), 1, "the expense must stay in the journal");
+    assert_eq!(booked[0].date, day(2026, 11, 1));
+    let november = AccountingService::new(&state)
+        .trial_balance(SITE, Some(day(2026, 11, 1)), Some(day(2026, 11, 30)))
+        .await;
+    assert!(november
+        .rows
+        .iter()
+        .any(|row| row.debit == d("800.00") || row.credit == d("800.00")));
+}
+
+// covers: SC-07-12-11
+#[tokio::test]
+async fn a_backdated_expense_payment_is_booked_in_the_open_month() {
+    let (state, close, invoice_id) = closed_october_with_expense().await;
+    AccountingService::new(&state)
+        .pay_expense(
+            &manager("manager-pay"),
+            invoice_id,
+            PayExpenseRequest {
+                amount: d("800.00"),
+                paid_on: Some(day(2026, 10, 25)),
+                method: Some("CASH".into()),
+                reference: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        october_trial_balance(&state).await,
+        serde_json::to_value(&close.trial_balance.rows).unwrap()
+    );
+    let entries = AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await;
+    let payment = entries
+        .iter()
+        .find(|e| e.source == "EXPENSE_PAYMENT")
+        .expect("the payment must stay in the journal");
+    assert_eq!(payment.date, day(2026, 11, 1));
+}
