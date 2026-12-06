@@ -354,6 +354,7 @@ class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
                       ? '${user.email} • ${user.siteName}'
                       : user.email,
                   actionLabel: 'Giriş Yap',
+                  automationId: 'dev_quick_login_${user.email}',
                   color: _colorForRole(user.role),
                   onSelected: () async {
                     widget.onPrefill(user.email, null);
