@@ -217,6 +217,11 @@ class AppStrings {
       return 'Talebi gönderen kişiden farklı bir yönetici onay vermelidir.';
     }
     if (normalized.contains(
+      'the requester may decide only when they are the sole active site manager',
+    )) {
+      return 'Talebi gönderen yönetici, yalnızca sitedeki tek aktif yönetici olduğunda karar verebilir.';
+    }
+    if (normalized.contains(
       'the person who recorded the invoice cannot approve it',
     )) {
       return 'Faturayı kaydeden kişi onaylayamaz; farklı bir yönetici onayı gerekir.';

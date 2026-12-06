@@ -195,11 +195,58 @@ impl BillingPeriodRepository {
         tx_bind_tenant(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if self_approved {
+            let _roster_lock = tx
+                .query_one(
+                    "SELECT pg_advisory_xact_lock(hashtextextended('site-manager-roster:' || $1::text, 0))",
+                    &[&site],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            let caller_id = require_id("user", caller.user_id)
+                .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+            let roster = tx
+                .query_one(
+                    "SELECT count(*)::BIGINT,
+                            count(*) FILTER (WHERE id = $2)::BIGINT
+                       FROM users
+                      WHERE site_id = $1 AND role = 'SITE_MANAGER' AND is_active",
+                    &[&site, &caller_id],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            let active_managers: i64 = roster.get(0);
+            let caller_memberships: i64 = roster.get(1);
+            if active_managers != 1 || caller_memberships != 1 {
+                return Err(FinanceError::Forbidden(
+                    "The requester may decide only when they are the sole active site manager"
+                        .to_string(),
+                ));
+            }
+        }
         let status = if approve { "APPROVED" } else { "REJECTED" };
         let row = tx
             .query_opt(
-                "UPDATE dues_period_reopen_requests SET status=$3,decided_by=$4,decided_by_user_id=$5,decided_at=$6,decision_note=$7,self_approved=$8 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND ((requested_by_user_id IS NOT NULL AND requested_by_user_id<>$5) OR (requested_by_user_id IS NULL AND requested_by<>$4) OR $8) RETURNING id",
-                &[&id,&site,&status,&caller.actor_display,&caller.user_id,&decided_at,&decision_note,&self_approved],
+                "UPDATE dues_period_reopen_requests
+                    SET status=$3,decided_by=$4,decided_by_user_id=$5,decided_at=$6,
+                        decision_note=$7,self_approved=$8
+                  WHERE id=$1 AND site_id=$2 AND status='PENDING'
+                    AND (($8 AND (requested_by_user_id=$5 OR
+                                  (requested_by_user_id IS NULL AND requested_by=$4)))
+                      OR (NOT $8 AND
+                          ((requested_by_user_id IS NOT NULL AND requested_by_user_id<>$5)
+                           OR (requested_by_user_id IS NULL AND requested_by<>$4))))
+                  RETURNING id",
+                &[
+                    &id,
+                    &site,
+                    &status,
+                    &caller.actor_display,
+                    &caller.user_id,
+                    &decided_at,
+                    &decision_note,
+                    &self_approved,
+                ],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
