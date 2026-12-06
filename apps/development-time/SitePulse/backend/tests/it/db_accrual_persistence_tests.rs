@@ -465,8 +465,12 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
     assert_eq!(decided_by_user_id.as_deref(), Some("stable-requester"));
     assert!(self_approved);
     assert_eq!(status, "APPROVED");
+    tx.commit().await.expect("finish tenant request read");
 
-    let audit = tx
+    // Audit-event reads require an explicit audit permission context, so use
+    // the schema-owner connection to verify the committed audit record.
+    let audit_client = db.owner.get().await.expect("owner audit connection");
+    let audit = audit_client
         .query_one(
             "SELECT action,changes->>'approved',changes->>'self_approved'
                FROM audit_events
@@ -482,7 +486,6 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
     assert_eq!(action, "DUES_PERIOD_REOPEN_DECIDED");
     assert_eq!(approved.as_deref(), Some("true"));
     assert_eq!(audited_self_approved.as_deref(), Some("true"));
-    tx.commit().await.expect("finish site read");
     db.drop_db().await;
 }
 
