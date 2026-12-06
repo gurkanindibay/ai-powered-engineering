@@ -12,10 +12,21 @@ import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
 
 /// Billing periods of the site with their state and open / close actions.
-class DuesPeriodMatrix extends StatelessWidget {
+class DuesPeriodMatrix extends StatefulWidget {
   final DashboardController controller;
 
   const DuesPeriodMatrix({super.key, required this.controller});
+
+  @override
+  State<DuesPeriodMatrix> createState() => _DuesPeriodMatrixState();
+}
+
+class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
+  DashboardController get controller => widget.controller;
+
+  /// Set while a close request loads its summary, so a second tap cannot open
+  /// the close page twice.
+  bool _closeInFlight = false;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +100,9 @@ class DuesPeriodMatrix extends StatelessWidget {
                             id: 'period_action_close_${period.id}',
                             label: 'Dönemi kapat',
                             enabled:
-                                period.periodStatus == DuesPeriodStatus.active,
+                                period.periodStatus ==
+                                    DuesPeriodStatus.active &&
+                                !_closeInFlight,
                             onPressed: () =>
                                 _closeBillingPeriod(context, period),
                           ),
@@ -138,7 +151,13 @@ class DuesPeriodMatrix extends StatelessWidget {
     BuildContext context,
     DuesPeriodItem period,
   ) async {
-    final summary = await controller.fetchDuesPeriodSummary(period.id);
+    setState(() => _closeInFlight = true);
+    final DuesPeriodSummary? summary;
+    try {
+      summary = await controller.fetchDuesPeriodSummary(period.id);
+    } finally {
+      if (mounted) setState(() => _closeInFlight = false);
+    }
     if (!context.mounted) return;
     final confirmed = await showSpPage<bool>(
       context: context,

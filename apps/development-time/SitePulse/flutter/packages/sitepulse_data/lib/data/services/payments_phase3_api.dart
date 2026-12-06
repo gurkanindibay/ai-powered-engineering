@@ -1,12 +1,16 @@
 // SPEC-009 backend calls. The backend pins the site to the caller's token.
 import 'package:decimal/decimal.dart';
 
+import 'package:sitepulse_data/logging/app_logger.dart';
+
 import '../../data/datasources/payments_phase3_remote_datasource.dart';
+
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
-export 'package:sitepulse_domain/domain/errors/app_exception.dart' show ApiFailure;
+export 'package:sitepulse_domain/domain/errors/app_exception.dart'
+    show ApiFailure;
 
 /// Legacy static adapter forwarding to [PaymentsPhase3RemoteDatasource].
 class PaymentsPhase3Api {
@@ -20,6 +24,23 @@ class PaymentsPhase3Api {
 
   static Future<DuesPeriodSummary> billingPeriodSummary(String periodId) =>
       _ds.billingPeriodSummary(periodId);
+
+  /// Like [billingPeriodSummary] but logs the failure and returns `null`.
+  static Future<DuesPeriodSummary?> billingPeriodSummaryOrNull(
+    String periodId,
+  ) async {
+    try {
+      return await billingPeriodSummary(periodId);
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing period summary request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
 
   static Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,

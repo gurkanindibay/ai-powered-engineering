@@ -522,9 +522,7 @@ class DashboardController extends ChangeNotifier {
 
   /// Close-dialog figures; `null` when they cannot be loaded.
   Future<DuesPeriodSummary?> fetchDuesPeriodSummary(String periodId) =>
-      PaymentsPhase3Api.billingPeriodSummary(periodId)
-          .then<DuesPeriodSummary?>((summary) => summary)
-          .catchError((Object _) => null);
+      PaymentsPhase3Api.billingPeriodSummaryOrNull(periodId);
 
   Future<bool> closeDuesPeriod(String periodId) async {
     try {
