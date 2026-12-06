@@ -242,9 +242,9 @@ def test_each_tab_has_a_url_and_browser_back_returns_to_it(login_as, page):
 def dev_routes_enabled(stack):
     """Run the backend with the development routes on, then put the default back."""
     env = stack.backend.extra_env
-    env["SITEPULSE_ENABLE_DEV_ROUTES"] = "true"
-    stack.restart_backend()
     try:
+        env["SITEPULSE_ENABLE_DEV_ROUTES"] = "true"
+        stack.restart_backend()
         yield
     finally:
         env["SITEPULSE_ENABLE_DEV_ROUTES"] = "false"
@@ -257,6 +257,9 @@ def dev_routes_enabled(stack):
 def test_dev_quick_login_lists_active_accounts_and_signs_in(
     dev_routes_enabled, actors, page
 ):
+    # Scope: the browser proves the panel lists an active account and signs in. Hiding
+    # inactive users and suspended sites is covered by the API test
+    # `dev_quick_login_lists_active_users_and_rejects_unknown_or_suspended_sites`.
     LoginPage(page, st.web_base()).open()
     by_id(page, "btn_toggle_dev_quick_login").click()
     manager_pick = by_id(page, f"dev_quick_login_{actors['manager']['email']}")
