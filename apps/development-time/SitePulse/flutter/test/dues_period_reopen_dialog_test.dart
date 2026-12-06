@@ -4,14 +4,22 @@ import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
+class _PeriodsController extends DashboardController {
+  _PeriodsController(this._periods) : super(startAuthenticated: true);
+
+  final List<DuesPeriodItem> _periods;
+
+  @override
+  List<DuesPeriodItem> get duesPeriods => _periods;
+}
+
 void main() {
   // covers: SC-07-12-08
   testWidgets(
     'when the reopen reason is submitted then the dialog closes without a '
     'disposed-controller assertion',
     (tester) async {
-      final controller = DashboardController(startAuthenticated: true);
-      controller.setDuesPeriodsForTest([
+      final controller = _PeriodsController([
         DuesPeriodItem(
           id: 'p1',
           siteId: 's1',
