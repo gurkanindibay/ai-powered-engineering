@@ -541,7 +541,8 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
 
     // The payment is dated a day after the close and on the due date, so no late fee accrues.
     let paid_at = snapshot.closed_at + chrono::Duration::days(1);
-    state.inner.write().await.dues[0].due_date = paid_at.date_naive();
+    let paid_on = sitepulse_backend::scheduler::site_local_date("Europe/Istanbul", paid_at);
+    state.inner.write().await.dues[0].due_date = paid_on;
     PaymentTrackingService::new(state.clone())
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
