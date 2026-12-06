@@ -2,6 +2,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../../data/datasources/payments_phase3_remote_datasource.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
@@ -16,6 +17,9 @@ class PaymentsPhase3Api {
 
   static Future<void> closeBillingPeriod(String periodId) =>
       _ds.closeBillingPeriod(periodId);
+
+  static Future<DuesPeriodSummary> billingPeriodSummary(String periodId) =>
+      _ds.billingPeriodSummary(periodId);
 
   static Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,

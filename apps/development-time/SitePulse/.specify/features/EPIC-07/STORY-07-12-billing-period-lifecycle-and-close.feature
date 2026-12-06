@@ -65,3 +65,10 @@ Feature: Billing period lifecycle and close
     Given a billing period is stored
     When a status other than DRAFT, OPEN or CLOSED is written
     Then the database rejects the change
+
+  @SC-07-12-10 @layer:flutter @linked @core @role_manager
+  Scenario: The close dialog shows the period summary and the carry-forward notice
+    Given period "2026-10" is open with accrued, collected and outstanding dues
+    When the manager opens the close dialog for the period
+    Then the dialog shows accrued, collected, outstanding and the number of units owing
+    And it states that unpaid dues carry forward and late payments are booked in the open month

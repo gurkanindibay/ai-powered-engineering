@@ -4,6 +4,7 @@ import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
@@ -68,6 +69,12 @@ class PaymentsPhase3RemoteDatasource {
   Future<void> closeBillingPeriod(String periodId) async {
     await _post('/api/v1/dues/periods/$periodId/close');
   }
+
+  Future<DuesPeriodSummary> billingPeriodSummary(String periodId) async =>
+      DuesPeriodSummary.fromJson(
+        (await _get('/api/v1/dues/periods/$periodId/summary'))
+            as Map<String, dynamic>,
+      );
 
   Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -137,15 +138,13 @@ class DuesPeriodMatrix extends StatelessWidget {
     BuildContext context,
     DuesPeriodItem period,
   ) async {
-    final confirmed = await showSpConfirmDialog(
-      context,
-      title: 'Aidat dönemini kapat',
-      message:
-          '${period.periodName} dönemi kapatılsın mı? Kapanış anlık finansal özeti sabitler.',
-      confirmLabel: 'Dönemi kapat',
-      confirmKey: 'period_close_confirm_${period.id}',
+    final summary = await controller.fetchDuesPeriodSummary(period.id);
+    if (!context.mounted) return;
+    final confirmed = await showSpPage<bool>(
+      context: context,
+      builder: (_) => _ClosePeriodPage(period: period, summary: summary),
     );
-    if (!confirmed || !context.mounted) return;
+    if (confirmed != true || !context.mounted) return;
     final succeeded = await controller.closeDuesPeriod(period.id);
     if (!context.mounted) return;
     if (succeeded) {
@@ -183,6 +182,69 @@ class DuesPeriodMatrix extends StatelessWidget {
         'Yeniden açma isteği gönderilemedi. Lütfen yeniden deneyin.',
       );
     }
+  }
+}
+
+/// Close confirmation that shows what closing does and does not do: the live
+/// period figures, plus the notice that unpaid dues carry forward.
+class _ClosePeriodPage extends StatelessWidget {
+  const _ClosePeriodPage({required this.period, required this.summary});
+
+  final DuesPeriodItem period;
+  final DuesPeriodSummary? summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final figures = summary;
+    return SpAlertPage(
+      title: const Text('Aidat dönemini kapat'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${period.periodName} dönemi kapatılsın mı?'),
+          const SizedBox(height: AppSpacing.sm),
+          if (figures != null)
+            testId(
+              'period_close_summary_${period.id}',
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Tahakkuk: ${formatTry(figures.accrued)}'),
+                  Text('Tahsil edilen: ${formatTry(figures.collected)}'),
+                  Text('Kalan borç: ${formatTry(figures.outstanding)}'),
+                  Text('Borcu olan daire sayısı: ${figures.unitsOwing}'),
+                ],
+              ),
+            )
+          else
+            const Text('Dönem özeti şu an yüklenemedi.'),
+          const SizedBox(height: AppSpacing.sm),
+          testId(
+            'period_close_notice_${period.id}',
+            const Text(
+              'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
+              'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
+              'dönemin raporunu sabitler.',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Vazgeç'),
+        ),
+        testId(
+          'period_close_confirm_${period.id}',
+          ElevatedButton(
+            key: Key('period_close_confirm_${period.id}'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Dönemi kapat'),
+          ),
+        ),
+      ],
+    );
   }
 }
 
