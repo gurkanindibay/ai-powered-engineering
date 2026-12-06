@@ -20,6 +20,21 @@ class AppStrings {
   static const signInOptions = 'Çoklu Giriş Seçenekleri';
   static const cancel = 'Vazgeç';
   static const close = 'Kapat';
+  static const receiptDownloadPdf = 'PDF İndir';
+  static const receiptApproved = 'ONAYLANDI';
+  static const receiptHeading = 'TAHSİLAT MAKBUZU';
+  static const receiptAllocationHeading = 'Aidat Tahsisatı';
+  static const receiptUnavailable =
+      'Resmi makbuz bilgileri şu anda alınamıyor.';
+  static const receiptVerificationFooter =
+      'Bu makbuz SitePulse elektronik aidat yönetim sistemi tarafından doğrulanmıştır.';
+  static const receiptExpenseCapital = 'Demirbaş aidatı';
+  static const receiptExpenseOperational = 'İşletme aidatı';
+  static const receiptExpenseDefault = 'Aidat';
+  static const receiptRowTransaction = 'İşlem:';
+  static const receiptRowDate = 'İşlem Tarihi:';
+  static const receiptRowSiteUnit = 'Site & Daire:';
+  static const receiptRowDescription = 'Açıklama:';
   static const save = 'Kaydet';
   static const delete = 'Sil';
   static const ok = 'Tamam';

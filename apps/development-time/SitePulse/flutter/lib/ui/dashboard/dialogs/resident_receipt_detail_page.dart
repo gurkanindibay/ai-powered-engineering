@@ -4,6 +4,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
 import '../../payments/receipt_actions.dart';
@@ -35,12 +36,14 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final future = widget.loadReceipt();
-      setState(() {
-        _receiptFuture = future;
-      });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _load() {
+    if (!mounted) return;
+    final future = widget.loadReceipt();
+    setState(() {
+      _receiptFuture = future;
     });
   }
 
@@ -68,7 +71,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
                     siteId: receipt.siteId,
                   ),
                   icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('PDF İndir'),
+                  label: const Text(AppStrings.receiptDownloadPdf),
                 ),
               ),
             ElevatedButton(
@@ -81,13 +84,62 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: const Text('Kapat'),
+              child: const Text(AppStrings.close),
             ),
           ],
         ),
         child: _buildContent(context, snapshot, receipt),
       );
     },
+  );
+
+  /// Shown when the official receipt cannot be loaded: keeps the transaction
+  /// summary the resident already has and offers a retry.
+  Widget _buildUnavailable(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: AppColors.card(context),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: AppColors.border(context)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        testId(
+          'home_receipt_unavailable',
+          const Text(AppStrings.receiptUnavailable),
+        ),
+        const SizedBox(height: 14),
+        _receiptRow(
+          context,
+          AppStrings.receiptRowTransaction,
+          widget.transactionTitle,
+        ),
+        const SizedBox(height: 8),
+        _receiptRow(context, AppStrings.receiptRowDate, widget.transactionDate),
+        const SizedBox(height: 8),
+        _receiptRow(
+          context,
+          AppStrings.receiptRowSiteUnit,
+          widget.siteAndUnitLabel,
+        ),
+        const SizedBox(height: 8),
+        _receiptRow(
+          context,
+          AppStrings.receiptRowDescription,
+          widget.transactionSubtitle,
+        ),
+        const SizedBox(height: 14),
+        testId(
+          'home_receipt_retry',
+          OutlinedButton.icon(
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+            label: const Text(AppStrings.retry),
+          ),
+        ),
+      ],
+    ),
   );
 
   Widget _buildContent(
@@ -99,9 +151,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
       return const Center(child: CircularProgressIndicator());
     }
     if (receipt == null) {
-      return const Center(
-        child: Text('Resmi makbuz bilgileri şu anda alınamıyor.'),
-      );
+      return _buildUnavailable(context);
     }
 
     return Container(
@@ -119,7 +169,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
             children: [
               Flexible(
                 child: Text(
-                  'TAHSİLAT MAKBUZU',
+                  AppStrings.receiptHeading,
                   style: TextStyle(
                     color: AppColors.textSecondary(context),
                     fontSize: 12,
@@ -128,7 +178,21 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
                   ),
                 ),
               ),
-              const Text('ONAYLANDI'),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.accentGreen.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  AppStrings.receiptApproved,
+                  style: TextStyle(
+                    color: AppColors.successText(context),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -182,7 +246,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
           ],
           const SizedBox(height: 16),
           const Text(
-            'Aidat Tahsisatı',
+            AppStrings.receiptAllocationHeading,
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
           ),
           const SizedBox(height: 8),
@@ -219,8 +283,24 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: AppColors.border(context)),
             ),
-            child: const Text(
-              'Bu makbuz SitePulse elektronik aidat yönetim sistemi tarafından doğrulanmıştır.',
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.security,
+                  size: 16,
+                  color: AppColors.accentGreen,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    AppStrings.receiptVerificationFooter,
+                    style: TextStyle(
+                      color: AppColors.textSecondary(context),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -230,9 +310,9 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
 }
 
 String _expenseTypeLabel(String type) => switch (type) {
-  'CAPITAL_DUES' => 'Demirbaş aidatı',
-  'OPERATIONAL_DUES' => 'İşletme aidatı',
-  _ => 'Aidat',
+  'CAPITAL_DUES' => AppStrings.receiptExpenseCapital,
+  'OPERATIONAL_DUES' => AppStrings.receiptExpenseOperational,
+  _ => AppStrings.receiptExpenseDefault,
 };
 
 Widget _receiptRow(BuildContext context, String label, String value) => Row(

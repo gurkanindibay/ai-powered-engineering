@@ -9,6 +9,7 @@ from support.money import last_amount
 
 PERIOD = "Ekim 2026"
 RECEIPT_TAX_ID = "1234567890"
+NULL_TAX_ID_MARKER = "__SITE_TAX_ID_IS_NULL__"
 
 
 def _amount(text: str) -> Decimal:
@@ -34,14 +35,18 @@ def manager_with_receipt_tax_id(api, actors, stack):
     manager = api.login(**actors["manager"])
     site_id = int(manager.user["site_id"])
     previous_tax_id = stack.sql(
-        f"SELECT COALESCE(tax_id, '') FROM sites WHERE id = {site_id};"
+        f"SELECT CASE WHEN tax_id IS NULL THEN '{NULL_TAX_ID_MARKER}' "
+        f"ELSE tax_id END FROM sites WHERE id = {site_id};"
     )
     stack.sql(
         f"UPDATE sites SET tax_id = '{RECEIPT_TAX_ID}' WHERE id = {site_id};"
     )
     stack.restart_backend()
     yield manager
-    restored_tax_id = f"'{previous_tax_id}'" if previous_tax_id else "NULL"
+    if previous_tax_id == NULL_TAX_ID_MARKER:
+        restored_tax_id = "NULL"
+    else:
+        restored_tax_id = "'" + previous_tax_id.replace("'", "''") + "'"
     stack.sql(
         f"UPDATE sites SET tax_id = {restored_tax_id} WHERE id = {site_id};"
     )
