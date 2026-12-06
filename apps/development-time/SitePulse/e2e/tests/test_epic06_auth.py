@@ -258,7 +258,7 @@ def test_dev_quick_login_lists_active_accounts_and_signs_in(
     dev_routes_enabled, actors, page
 ):
     # Scope: the browser proves the panel lists an active account and signs in. Hiding
-    # inactive users and suspended sites is covered by the API test
+    # suspended-site users and rejecting unknown accounts is covered by the API test
     # `dev_quick_login_lists_active_users_and_rejects_unknown_or_suspended_sites`.
     LoginPage(page, st.web_base()).open()
     by_id(page, "btn_toggle_dev_quick_login").click()
