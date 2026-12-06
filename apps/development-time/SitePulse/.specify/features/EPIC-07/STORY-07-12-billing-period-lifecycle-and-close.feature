@@ -52,3 +52,9 @@ Feature: Billing period lifecycle and close
     When a payment backdated to October reevaluates its late fee
     Then the penalty reevaluation adjustment is dated in November
     And October's closed trial balance remains equal to its saved snapshot
+
+  @SC-07-12-08 @layer:flutter @linked @edge @role_manager
+  Scenario: Submitting the reopen request dialog closes it cleanly
+    Given period "2026-10" is closed and the manager opens the reopen request dialog
+    When the manager enters a reason and submits the request
+    Then the dialog closes without a framework error
