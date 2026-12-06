@@ -66,7 +66,14 @@ Feature: Billing period lifecycle and close
     When a status other than DRAFT, OPEN or CLOSED is written
     Then the database rejects the change
 
-  @SC-07-12-10 @layer:backend @linked @edge @role_manager
+  @SC-07-12-10 @layer:flutter @linked @core @role_manager
+  Scenario: The close dialog shows the period summary and the carry-forward notice
+    Given period "2026-10" is open with accrued, collected and outstanding dues
+    When the manager opens the close dialog for the period
+    Then the dialog shows accrued, collected, outstanding and the number of units owing
+    And it states that unpaid dues carry forward and late payments are booked in the open month
+
+  @SC-07-12-11 @layer:backend @linked @edge @role_manager
   Scenario: An expense dated in a closed month is booked in the open period
     Given period "2026-10" is closed and period "2026-11" is open
     When an expense invoice dated in October is approved
@@ -74,7 +81,7 @@ Feature: Billing period lifecycle and close
     And the expense is booked in November
     And the current trial balance includes the expense
 
-  @SC-07-12-11 @layer:backend @linked @edge @role_manager
+  @SC-07-12-12 @layer:backend @linked @edge @role_manager
   Scenario: A backdated expense payment is booked in the open period
     Given period "2026-10" is closed and period "2026-11" is open
     And an approved expense invoice dated in October

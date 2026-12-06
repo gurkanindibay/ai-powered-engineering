@@ -469,7 +469,7 @@ async fn october_trial_balance(state: &AppState) -> serde_json::Value {
     serde_json::to_value(&trial_balance.rows).unwrap()
 }
 
-// covers: SC-07-12-10
+// covers: SC-07-12-11
 #[tokio::test]
 async fn an_expense_dated_in_a_closed_month_is_booked_in_the_open_month() {
     let (state, close, _) = closed_october_with_expense().await;
@@ -492,7 +492,7 @@ async fn an_expense_dated_in_a_closed_month_is_booked_in_the_open_month() {
         .any(|row| row.debit == d("800.00") || row.credit == d("800.00")));
 }
 
-// covers: SC-07-12-11
+// covers: SC-07-12-12
 #[tokio::test]
 async fn a_backdated_expense_payment_is_booked_in_the_open_month() {
     let (state, close, invoice_id) = closed_october_with_expense().await;

@@ -425,3 +425,40 @@ class DebtAgingReportDto {
 // ---------------------------------------------------------------------------
 // EPIC-10: Capital Expenditure & Fixtures (Demirbaş Yönetimi) Models
 // ---------------------------------------------------------------------------
+
+/// Live accrued / collected / outstanding figures of a billing period, as
+/// returned by `GET /api/v1/dues/periods/{id}/summary`.
+class DuesPeriodSummary {
+  final String periodId;
+  final Decimal accrued;
+  final Decimal collected;
+  final Decimal outstanding;
+
+  /// Number of units that still owe a positive balance for the period.
+  final int unitsOwing;
+
+  const DuesPeriodSummary({
+    required this.periodId,
+    required this.accrued,
+    required this.collected,
+    required this.outstanding,
+    required this.unitsOwing,
+  });
+
+  factory DuesPeriodSummary.fromJson(Map<String, dynamic> json) {
+    final perUnit = json['per_unit'];
+    final owing = perUnit is List
+        ? perUnit
+              .whereType<Map>()
+              .where((row) => readDecimal(row, 'outstanding') > Decimal.zero)
+              .length
+        : 0;
+    return DuesPeriodSummary(
+      periodId: (json['period_id'] ?? '').toString(),
+      accrued: readDecimal(json, 'accrued'),
+      collected: readDecimal(json, 'collected'),
+      outstanding: readDecimal(json, 'outstanding'),
+      unitsOwing: owing,
+    );
+  }
+}
