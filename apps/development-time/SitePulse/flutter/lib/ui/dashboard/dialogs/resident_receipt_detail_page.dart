@@ -242,13 +242,25 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
             ),
           ),
           const SizedBox(height: 8),
-          _receiptRow(context, 'İşlem Tarihi:', widget.transactionDate),
+          _receiptRow(
+            context,
+            AppStrings.receiptRowDate,
+            widget.transactionDate,
+          ),
           const SizedBox(height: 8),
-          _receiptRow(context, 'Site & Daire:', widget.siteAndUnitLabel),
+          _receiptRow(
+            context,
+            AppStrings.receiptRowSiteUnit,
+            widget.siteAndUnitLabel,
+          ),
           const SizedBox(height: 8),
           _receiptRow(context, AppStrings.receiptRowPayer, receipt.payerName),
           const SizedBox(height: 8),
-          _receiptRow(context, 'Açıklama:', widget.transactionSubtitle),
+          _receiptRow(
+            context,
+            AppStrings.receiptRowDescription,
+            widget.transactionSubtitle,
+          ),
           if (receipt.issuerTaxId?.isNotEmpty == true) ...[
             const SizedBox(height: 8),
             testId(

@@ -89,6 +89,13 @@ void main() {
     await tester.pumpWidget(_page(() async => _receipt()));
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.receiptAllocatedToDebts), findsOneWidget);
+    for (final label in [
+      AppStrings.receiptRowDate,
+      AppStrings.receiptRowSiteUnit,
+      AppStrings.receiptRowDescription,
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
 
     await tester.pumpWidget(
       _page(
