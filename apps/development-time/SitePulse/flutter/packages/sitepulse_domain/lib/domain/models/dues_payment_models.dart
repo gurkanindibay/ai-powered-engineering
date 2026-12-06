@@ -7,6 +7,8 @@ class DuesPeriodItem {
   final DateTime dueDate;
   final String status;
   final DateTime? createdAt;
+  final int accruedUnitsCount;
+  final int totalUnitsCount;
 
   const DuesPeriodItem({
     required this.id,
@@ -15,10 +17,33 @@ class DuesPeriodItem {
     required this.dueDate,
     this.status = 'ACTIVE',
     this.createdAt,
+    this.accruedUnitsCount = 0,
+    this.totalUnitsCount = 0,
   });
 
   DuesPeriodStatus get periodStatus => DuesPeriodStatus.fromCode(status);
   bool get isActive => periodStatus == DuesPeriodStatus.active;
+  bool get isFullyAccrued =>
+      totalUnitsCount > 0 && accruedUnitsCount >= totalUnitsCount;
+  bool get isPartiallyAccrued => accruedUnitsCount > 0 && !isFullyAccrued;
+  bool get canAccrue =>
+      periodStatus != DuesPeriodStatus.closed && !isFullyAccrued;
+  String get accrualActionLabel {
+    if (periodStatus == DuesPeriodStatus.closed) return 'Dönem kapalı';
+    if (isFullyAccrued) return 'Tahakkuk tamamlandı';
+    if (isPartiallyAccrued) return 'Eksik tahakkuku tamamla';
+    return 'Tahakkuk et';
+  }
+
+  String get accrualProgressLabel {
+    if (isFullyAccrued) {
+      return 'Tahakkuk tamamlandı · $accruedUnitsCount/$totalUnitsCount daire';
+    }
+    if (isPartiallyAccrued) {
+      return 'Kısmi tahakkuk · $accruedUnitsCount/$totalUnitsCount daire';
+    }
+    return 'Henüz tahakkuk yok';
+  }
 
   factory DuesPeriodItem.fromJson(Map<String, dynamic> json) {
     return DuesPeriodItem(
@@ -32,6 +57,10 @@ class DuesPeriodItem {
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
           : null,
+      accruedUnitsCount:
+          int.tryParse(json['accrued_units_count']?.toString() ?? '') ?? 0,
+      totalUnitsCount:
+          int.tryParse(json['total_units_count']?.toString() ?? '') ?? 0,
     );
   }
 
@@ -42,6 +71,23 @@ class DuesPeriodItem {
     'due_date': dueDate.toIso8601String().split('T').first,
     'status': status,
   };
+}
+
+bool canAccrueDuesPeriod(Iterable<DuesPeriodItem> periods, String periodName) {
+  for (final period in periods) {
+    if (period.periodName == periodName) return period.canAccrue;
+  }
+  return true;
+}
+
+String duesPeriodAccrualActionLabel(
+  Iterable<DuesPeriodItem> periods,
+  String periodName,
+) {
+  for (final period in periods) {
+    if (period.periodName == periodName) return period.accrualActionLabel;
+  }
+  return 'Tahakkuk et';
 }
 
 class AllocationBreakdownItemDto {

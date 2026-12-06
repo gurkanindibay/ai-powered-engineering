@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
+
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
 
@@ -46,7 +49,19 @@ class DuesPeriodMatrix extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
                 child: Row(
                   children: [
-                    Expanded(child: Text(period.periodName)),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(period.periodName),
+                          const SizedBox(height: 2),
+                          Text(
+                            period.accrualProgressLabel,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
                     testId(
                       'period_status_${period.id}',
                       SpStatusBadge(
@@ -63,9 +78,8 @@ class DuesPeriodMatrix extends StatelessWidget {
                         children: [
                           _buildPeriodActionButton(
                             id: 'period_action_accrue_${period.id}',
-                            label: 'Tahakkuk et',
-                            enabled:
-                                period.periodStatus != DuesPeriodStatus.closed,
+                            label: period.accrualActionLabel,
+                            enabled: period.canAccrue,
                             onPressed: () {
                               controller.setSelectedDuesMonth(
                                 period.periodName,

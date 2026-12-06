@@ -488,7 +488,7 @@ class DashboardController extends ChangeNotifier {
   bool get canAccrueSelectedDuesPeriod {
     for (final period in _duesPeriods) {
       if (period.periodName == _selectedDuesMonth) {
-        return period.periodStatus != DuesPeriodStatus.closed;
+        return period.canAccrue;
       }
     }
     // The backend enforces the status machine and answers repeat OPEN accruals idempotently.

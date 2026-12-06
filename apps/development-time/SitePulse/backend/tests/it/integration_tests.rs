@@ -3,7 +3,7 @@ use chrono::{NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::*;
-use sitepulse_backend::state::AppState;
+use sitepulse_backend::state::{AppState, AppStateInner};
 
 /// The seeded fixture due (`b-101`, "Eylül 2026") is dated 2026-09-15, so by the
 /// real clock it is overdue and the canonical payment path first collects its
@@ -3240,6 +3240,71 @@ async fn when_period_is_loaded_with_legacy_site_copy_then_list_returns_it_once()
 
     assert_eq!(periods.len(), 1);
     assert_eq!(periods[0].period_name, "Aralık 2026");
+}
+
+#[tokio::test]
+async fn when_listing_dues_periods_then_returns_accrued_and_total_unit_counts() {
+    let mut inner = AppStateInner::blank();
+    inner
+        .units
+        .extend(["d-1", "d-2"].into_iter().map(|id| IndependentUnit {
+            id: id.to_string(),
+            site_id: "site-1".to_string(),
+            block_id: "A".to_string(),
+            unit_number: if id == "d-1" { 1 } else { 2 },
+            floor: 1,
+            land_share: 1,
+            owner_user_id: None,
+            tenant_user_id: None,
+            virtual_iban: None,
+            house_type: Some("2+1".to_string()),
+            monthly_tariff_override: None,
+            created_on: None,
+        }));
+    inner.dues_periods.push(DuesPeriod {
+        id: "period-1".to_string(),
+        site_id: "site-1".to_string(),
+        period_name: "Aralık 2026".to_string(),
+        due_date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+        status: DuesPeriodStatus::Active,
+        created_at: None,
+    });
+    inner.dues.push(DuesLiability {
+        id: "due-1".to_string(),
+        unit_id: "d-1".to_string(),
+        period: "Aralık 2026".to_string(),
+        principal_amount: Decimal::from(1400),
+        delay_penalty: Decimal::ZERO,
+        total_amount: Decimal::from(1400),
+        due_date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
+        status: DebtStatus::Pending,
+        paid_principal: Decimal::ZERO,
+        paid_penalty: Decimal::ZERO,
+        debtor_type: DebtorType::Owner,
+        expense_type: ExpenseType::OperationalDues,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    });
+    let state = AppState::from_parts(inner, None);
+
+    let axum::Json(periods) = sitepulse_backend::handlers::list_dues_periods(
+        axum::extract::State(state),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::extract::Query(sitepulse_backend::handlers::DuesPeriodsQuery {
+            site_id: Some("site-1".to_string()),
+        }),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(periods.len(), 1);
+    assert_eq!(periods[0].accrued_units_count, 1);
+    assert_eq!(periods[0].total_units_count, 2);
+    let response_json = serde_json::to_value(&periods[0]).unwrap();
+    assert_eq!(response_json["period_name"], "Aralık 2026");
+    assert_eq!(response_json["accrued_units_count"], 1);
 }
 
 #[tokio::test]

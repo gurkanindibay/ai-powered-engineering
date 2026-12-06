@@ -29,3 +29,10 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the manager runs the monthly accrual for period "Ekim 2026" from the dues management view
     Then "B Blok 3" is charged 1800.00 and "A Blok 14" is charged 1400.00
     And a unit without a tariff is skipped and reported instead of being charged an invented amount
+
+  @SC-07-07-05 @layer:unit @linked @core @role_manager
+  Scenario: Period row explains accrual progress and prevents repeat action when complete
+    Given an open billing period with all 12 units already accrued
+    When the manager views the period status row
+    Then the row shows "Tahakkuk tamamlandı" and "12/12 daire"
+    And the accrual action is disabled

@@ -14,7 +14,7 @@ pub async fn list_dues_periods(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Query(mut query): Query<DuesPeriodsQuery>,
-) -> Result<Json<Vec<DuesPeriod>>, (StatusCode, String)> {
+) -> Result<Json<Vec<DuesPeriodListItem>>, (StatusCode, String)> {
     scope.pin_opt(&mut query.site_id)?;
     let inner = state.inner.read().await;
     // No guessed tenant: the scope supplies the caller's site.
@@ -23,7 +23,13 @@ pub async fn list_dues_periods(
         .ok_or((StatusCode::BAD_REQUEST, "site_id is required".to_string()))?;
     // Accept numeric and legacy site IDs, and list each period ID once if mixed state remains.
     let mut seen_ids = std::collections::HashSet::new();
-    let periods: Vec<DuesPeriod> = inner
+    let site_units: std::collections::HashSet<&str> = inner
+        .units
+        .iter()
+        .filter(|unit| crate::auth::same_id(&unit.site_id, &site_id))
+        .map(|unit| unit.id.as_str())
+        .collect();
+    let periods: Vec<DuesPeriodListItem> = inner
         .dues_periods
         .iter()
         .filter(|p| {
@@ -32,7 +38,25 @@ pub async fn list_dues_periods(
                     == crate::domain::parse_id_to_i64(&site_id)
         })
         .filter(|p| seen_ids.insert(p.id.clone()))
-        .cloned()
+        .map(|period| {
+            let billing_period = BillingPeriod::parse(&period.period_name).ok();
+            let accrued_units: std::collections::HashSet<&str> = inner
+                .dues
+                .iter()
+                .filter(|due| {
+                    site_units.contains(due.unit_id.as_str())
+                        && due.expense_type == ExpenseType::OperationalDues
+                        && billing_period
+                            .is_some_and(|key| BillingPeriod::parse(&due.period).ok() == Some(key))
+                })
+                .map(|due| due.unit_id.as_str())
+                .collect();
+            DuesPeriodListItem {
+                period: period.clone(),
+                accrued_units_count: accrued_units.len(),
+                total_units_count: site_units.len(),
+            }
+        })
         .collect();
     Ok(Json(periods))
 }
