@@ -23,6 +23,15 @@ pub enum BillingPeriodRepository {
     Postgres(Pool),
 }
 
+/// The outcome a manager records on a pending reopen request.
+pub struct ReopenDecision<'a> {
+    pub approve: bool,
+    /// The requester decided their own request as the site's sole manager.
+    pub self_approved: bool,
+    pub decided_at: chrono::DateTime<chrono::Utc>,
+    pub decision_note: Option<&'a str>,
+}
+
 impl BillingPeriodRepository {
     pub fn for_pool(pool: Option<&Pool>) -> Self {
         pool.cloned().map_or(Self::Memory, Self::Postgres)
@@ -157,11 +166,15 @@ impl BillingPeriodRepository {
         &self,
         caller: BillingActor<'_>,
         request: &DuesPeriodReopenRequest,
-        approve: bool,
-        decided_at: chrono::DateTime<chrono::Utc>,
-        decision_note: Option<&str>,
+        decision: ReopenDecision<'_>,
         audit_request_id: &str,
     ) -> FinanceResult<()> {
+        let ReopenDecision {
+            approve,
+            self_approved,
+            decided_at,
+            decision_note,
+        } = decision;
         let Self::Postgres(pool) = self else {
             return Ok(());
         };
@@ -185,8 +198,8 @@ impl BillingPeriodRepository {
         let status = if approve { "APPROVED" } else { "REJECTED" };
         let row = tx
             .query_opt(
-                "UPDATE dues_period_reopen_requests SET status=$3,decided_by=$4,decided_at=$5,decision_note=$6 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND requested_by<>$4 RETURNING id",
-                &[&id,&site,&status,&caller.actor_display,&decided_at,&decision_note],
+                "UPDATE dues_period_reopen_requests SET status=$3,decided_by=$4,decided_at=$5,decision_note=$6,self_approved=$7 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND (requested_by<>$4 OR $7) RETURNING id",
+                &[&id,&site,&status,&caller.actor_display,&decided_at,&decision_note,&self_approved],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -206,8 +219,8 @@ impl BillingPeriodRepository {
             }
         }
         tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_DECIDED','dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('approved',$6::boolean,'period_id',$7::text))",
-            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&request.id,&approve,&request.period_id],
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_DECIDED','dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('approved',$6::boolean,'period_id',$7::text,'self_approved',$8::boolean))",
+            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&request.id,&approve,&request.period_id,&self_approved],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

@@ -4,6 +4,9 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -21,10 +24,14 @@ class DuesPeriodMatrix extends StatefulWidget {
   /// Opens the receivables view filtered to one period (the "units owing" link).
   final void Function(String periodName)? onOpenCollections;
 
+  /// Source of the pending reopen requests; defaults to the registered one.
+  final PaymentsPhase3Repository? repository;
+
   const DuesPeriodMatrix({
     super.key,
     required this.controller,
     this.onOpenCollections,
+    this.repository,
   });
 
   @override
@@ -42,11 +49,15 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   Map<String, DuesPeriodCollection> _collections = {};
   String _loadedSignature = '';
 
+  /// Periods that already have a reopen request waiting for a decision.
+  Set<String> _pendingReopenPeriodIds = const {};
+
   @override
   void initState() {
     super.initState();
     controller.addListener(_reloadCollectionsIfPeriodsChanged);
     _reloadCollectionsIfPeriodsChanged();
+    _loadPendingReopenRequests();
   }
 
   @override
@@ -72,6 +83,25 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     }
     if (!mounted || signature != _loadedSignature) return;
     setState(() => _collections = loaded);
+  }
+
+  Future<void> _loadPendingReopenRequests() async {
+    try {
+      final repository =
+          widget.repository ?? RepositoryRegistry.paymentsPhase3();
+      final pending = await repository.periodReopenRequests(status: 'PENDING');
+      if (!mounted) return;
+      setState(() {
+        _pendingReopenPeriodIds = {for (final r in pending) r.periodId};
+      });
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Pending reopen requests could not be loaded',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   @override
@@ -126,6 +156,17 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                         tone: stateTone(period.periodStatus),
                       ),
                     ),
+                    if (_pendingReopenPeriodIds.contains(period.id)) ...[
+                      const SizedBox(width: AppSpacing.xs),
+                      testId(
+                        'period_reopen_pending_${period.id}',
+                        SpStatusBadge(
+                          key: Key('period_reopen_pending_${period.id}'),
+                          label: 'AÇMA BEKLİYOR',
+                          tone: SpTone.warning,
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Wrap(
@@ -158,7 +199,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                             id: 'period_action_reopen_${period.id}',
                             label: 'Yeniden açma iste',
                             enabled:
-                                period.periodStatus == DuesPeriodStatus.closed,
+                                period.periodStatus ==
+                                    DuesPeriodStatus.closed &&
+                                !_pendingReopenPeriodIds.contains(period.id),
                             onPressed: () =>
                                 _requestBillingPeriodReopen(context, period),
                           ),
@@ -316,6 +359,8 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     );
     if (!context.mounted) return;
     if (succeeded) {
+      await _loadPendingReopenRequests();
+      if (!context.mounted) return;
       SpToast.success(
         context,
         'Yeniden açma isteği ikinci yöneticiye gönderildi.',
@@ -421,22 +466,38 @@ class _ReopenReasonPageState extends State<_ReopenReasonPage> {
       title: const Text('Dönemi yeniden açma isteği'),
       content: Form(
         key: _formKey,
-        child: testId(
-          'period_reopen_reason_${widget.periodId}',
-          TextFormField(
-            textInputAction: TextInputAction.newline,
-            key: Key('period_reopen_reason_${widget.periodId}'),
-            controller: _reasonController,
-            autofocus: true,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'İstek nedeni',
-              border: OutlineInputBorder(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            testId(
+              'period_reopen_hint_${widget.periodId}',
+              Text(
+                key: Key('period_reopen_hint_${widget.periodId}'),
+                'Geç ödemeler ve düzeltmeler için dönemi yeniden açmanız '
+                'gerekmez; bunlar açık ayda kaydedilir. Yeniden açma yalnızca '
+                'kapanmış dönemin kendisini değiştirmek içindir.',
+              ),
             ),
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Lütfen bir neden yazın.'
-                : null,
-          ),
+            const SizedBox(height: AppSpacing.sm),
+            testId(
+              'period_reopen_reason_${widget.periodId}',
+              TextFormField(
+                textInputAction: TextInputAction.newline,
+                key: Key('period_reopen_reason_${widget.periodId}'),
+                controller: _reasonController,
+                autofocus: true,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'İstek nedeni',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Lütfen bir neden yazın.'
+                    : null,
+              ),
+            ),
+          ],
         ),
       ),
       actions: [

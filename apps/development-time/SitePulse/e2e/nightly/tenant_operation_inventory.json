@@ -786,6 +786,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/dues/period-reopen-requests",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::list_billing_period_reopen_requests (Require(LedgerManageAll))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/dues/period-reopen-requests/{request_id}/decide",
       "applicability": "tenant_reference",

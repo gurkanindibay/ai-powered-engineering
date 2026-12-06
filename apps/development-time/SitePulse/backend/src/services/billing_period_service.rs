@@ -3,7 +3,7 @@
 use chrono::Utc;
 
 use crate::{
-    db::billing_period_repository::{BillingActor, BillingPeriodRepository},
+    db::billing_period_repository::{BillingActor, BillingPeriodRepository, ReopenDecision},
     domain::billing_period::BillingPeriod,
     models::{
         DecidePeriodReopen, DuesPeriod, DuesPeriodCollection, DuesPeriodReopenRequest,
@@ -223,6 +223,39 @@ impl<'a> BillingPeriodService<'a> {
         Ok(request)
     }
 
+    /// Lists the site's reopen requests, oldest first, optionally by status.
+    pub async fn list_reopen_requests(
+        &self,
+        caller: &Caller,
+        status: Option<&str>,
+    ) -> FinanceResult<Vec<DuesPeriodReopenRequest>> {
+        require_manager(caller)?;
+        let status = match status.map(str::trim).filter(|value| !value.is_empty()) {
+            None => None,
+            Some(value) => {
+                let upper = value.to_ascii_uppercase();
+                if !matches!(upper.as_str(), "PENDING" | "APPROVED" | "REJECTED") {
+                    return Err(invalid("status must be PENDING, APPROVED or REJECTED"));
+                }
+                Some(upper)
+            }
+        };
+        let inner = self.state.inner.read().await;
+        let mut requests: Vec<DuesPeriodReopenRequest> = inner
+            .dues_period_reopen_requests
+            .iter()
+            .filter(|request| {
+                crate::auth::same_id(&request.site_id, &caller.site_id)
+                    && status
+                        .as_ref()
+                        .is_none_or(|wanted| &request.status == wanted)
+            })
+            .cloned()
+            .collect();
+        requests.sort_by_key(|request| request.requested_at);
+        Ok(requests)
+    }
+
     pub async fn decide_reopen(
         &self,
         caller: &Caller,
@@ -246,10 +279,16 @@ impl<'a> BillingPeriodService<'a> {
         if current.status != "PENDING" {
             return Err(conflict("The reopen request has already been decided"));
         }
-        if current.requested_by == caller.actor() {
-            return Err(FinanceError::Forbidden(
-                "The requester cannot approve their own reopen request".to_string(),
-            ));
+        // Four eyes: the requester may decide their own request only when they
+        // are the site's sole manager, so a single-manager site is never locked.
+        let self_decided = current.requested_by == caller.actor();
+        if self_decided {
+            let inner = self.state.inner.read().await;
+            if has_other_manager(&inner, &caller.site_id, &caller.user_id) {
+                return Err(FinanceError::Forbidden(
+                    "The requester cannot approve their own reopen request while the site has another manager".to_string(),
+                ));
+            }
         }
         let now = Utc::now();
         let actor_display = caller.actor();
@@ -262,9 +301,12 @@ impl<'a> BillingPeriodService<'a> {
                     actor_display: &actor_display,
                 },
                 &current,
-                req.approve,
-                now,
-                req.decision_note.as_deref(),
+                ReopenDecision {
+                    approve: req.approve,
+                    self_approved: self_decided,
+                    decided_at: now,
+                    decision_note: req.decision_note.as_deref(),
+                },
                 audit_request_id,
             )
             .await?;
@@ -479,6 +521,15 @@ fn find_period<'a>(
     inner.dues_periods.iter().find(|period| {
         crate::auth::same_id(&period.site_id, site_id)
             && crate::auth::same_id(&period.id, period_id)
+    })
+}
+
+/// True when the site has an active manager other than `user_id`.
+fn has_other_manager(inner: &AppStateInner, site_id: &str, user_id: &str) -> bool {
+    inner.users.iter().any(|user| {
+        user.role == crate::models::Role::SiteManager
+            && crate::auth::same_id(&user.site_id, site_id)
+            && !crate::auth::same_id(&user.id, user_id)
     })
 }
 
