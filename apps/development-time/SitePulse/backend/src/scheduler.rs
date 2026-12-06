@@ -42,6 +42,7 @@ struct SiteBatch {
 struct CommittedSiteBatch {
     batch: SiteBatch,
     period_db_id: Option<String>,
+    period_opened: bool,
     joint_owners: std::collections::HashMap<String, Vec<crate::models::JointLiabilityOwner>>,
 }
 
@@ -97,6 +98,7 @@ pub struct AccruedPeriod {
     pub site_id: String,
     pub period_key: String,
     pub liabilities: usize,
+    pub opened: bool,
 }
 
 /// Periods a site's catch-up limit left out: `first_key` to `last_key`.
@@ -398,6 +400,15 @@ pub async fn run_accrual_with_report(
     let mut committed_batches: Vec<CommittedSiteBatch> = Vec::new();
     for mut batch in batches {
         let mut period_db_id = None;
+        let mut period_opened = {
+            let inner = state.inner.read().await;
+            !inner.dues_periods.iter().any(|period| {
+                crate::auth::same_id(&period.site_id, &batch.site_id)
+                    && BillingPeriod::parse(&period.period_name).ok()
+                        == BillingPeriod::parse(&batch.period_key).ok()
+                    && period.status == crate::models::DuesPeriodStatus::Active
+            })
+        };
         let mut joint_owners = std::collections::HashMap::new();
         if let Some(ref pool) = state.pool {
             let outcome = crate::db::commit_accrual_batch(
@@ -415,6 +426,7 @@ pub async fn run_accrual_with_report(
             .await;
             match outcome {
                 Ok(committed) => {
+                    period_opened = committed.period_opened;
                     period_db_id = committed.period_id.map(|id| id.to_string());
                     joint_owners = committed.joint_owners;
                     let mut kept = Vec::new();
@@ -445,10 +457,11 @@ pub async fn run_accrual_with_report(
                 }
             }
         }
-        if !batch.dues.is_empty() {
+        if !batch.dues.is_empty() || period_opened {
             committed_batches.push(CommittedSiteBatch {
                 batch,
                 period_db_id,
+                period_opened,
                 joint_owners,
             });
         }
@@ -464,6 +477,7 @@ pub async fn run_accrual_with_report(
             site_id: committed.batch.site_id.clone(),
             period_key: committed.batch.period_key.clone(),
             liabilities: committed.batch.dues.len(),
+            opened: committed.period_opened,
         });
     }
 
@@ -473,6 +487,7 @@ pub async fn run_accrual_with_report(
             let CommittedSiteBatch {
                 batch,
                 period_db_id,
+                period_opened: _,
                 joint_owners,
             } = committed;
             let known = inner.dues_periods.iter().any(|p| {
@@ -499,6 +514,12 @@ pub async fn run_accrual_with_report(
                     status: crate::models::DuesPeriodStatus::Active,
                     created_at: Some(Utc::now()),
                 });
+            } else if let Some(period) = inner.dues_periods.iter_mut().find(|period| {
+                crate::auth::same_id(&period.site_id, &batch.site_id)
+                    && BillingPeriod::parse(&period.period_name).ok()
+                        == BillingPeriod::parse(&batch.period_key).ok()
+            }) {
+                period.status = crate::models::DuesPeriodStatus::Active;
             }
             for (mut due, basis) in batch.dues {
                 if due.id.is_empty() {
@@ -528,13 +549,9 @@ pub async fn run_accrual_with_report(
     // 4. Offset advances against the new liabilities (transactional per unit).
     sweep_advance_offsets(state).await;
 
-    for accrued in report
-        .periods
-        .iter()
-        .filter(|period| period.liabilities > 0)
-    {
-        if let Ok(period) = BillingPeriod::parse(&accrued.period_key) {
-            emit_open_period_warning(state, &accrued.site_id, period).await;
+    for accrued in report.periods.iter().filter(|period| period.opened) {
+        if let Ok(period_key) = BillingPeriod::parse(&accrued.period_key) {
+            emit_open_period_warning(state, &accrued.site_id, period_key).await;
         }
     }
 

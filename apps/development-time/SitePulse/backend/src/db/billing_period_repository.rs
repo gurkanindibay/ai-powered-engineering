@@ -33,6 +33,21 @@ pub struct ReopenDecision<'a> {
     pub decision_note: Option<&'a str>,
 }
 
+/// Serializes every transaction that can change a site's open/closed period set.
+/// Accrual, close and reopen approval must use the same transaction-scoped lock
+/// before validating chronological order or changing period status.
+pub async fn lock_site_period_lifecycle(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site_id: i64,
+) -> Result<(), tokio_postgres::Error> {
+    tx.query_one(
+        "SELECT pg_advisory_xact_lock(7708, hashtext($1::bigint::text))",
+        &[&site_id],
+    )
+    .await?;
+    Ok(())
+}
+
 impl BillingPeriodRepository {
     pub fn for_pool(pool: Option<&Pool>) -> Self {
         pool.cloned().map_or(Self::Memory, Self::Postgres)
@@ -60,6 +75,9 @@ impl BillingPeriodRepository {
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx_bind_tenant(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        lock_site_period_lifecycle(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         let earlier_open: bool = tx
@@ -207,6 +225,9 @@ impl BillingPeriodRepository {
         tx_bind_tenant(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        lock_site_period_lifecycle(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         if self_approved {
             tx.query_one(
                 "WITH roster_lock AS MATERIALIZED (\
@@ -238,6 +259,19 @@ impl BillingPeriodRepository {
                     "The requester cannot approve their own reopen request while the site has another manager"
                         .to_string(),
                 ));
+            }
+        }
+        if approve {
+            let later_closed: bool = tx
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status='CLOSED')",
+                    &[&period, &site],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+                .get(0);
+            if later_closed {
+                return Err(conflict("Reopen later billing periods first"));
             }
         }
         let status = if approve { "APPROVED" } else { "REJECTED" };

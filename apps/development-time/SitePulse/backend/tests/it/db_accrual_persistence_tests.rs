@@ -783,4 +783,181 @@ async fn reload_keeps_one_canonical_dues_period_per_database_row() {
         other_loaded_site.as_deref(),
         Some(expected_other_site.as_str())
     );
+}\n\n// covers: SC-07-12-21
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard() {
+    let db = TestDb::create("period_race").await;
+    let client = db.owner.get().await.expect("period setup connection");
+    client
+        .execute(
+            "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2",
+            &[&db.period, &db.site],
+        )
+        .await
+        .expect("close November fixture period");
+    let december: i64 = client
+        .query_one(
+            "INSERT INTO dues_periods (site_id,period_name,due_date,status,period_key) VALUES ($1,'December 2026',DATE '2026-12-15','OPEN','2026-12') RETURNING id",
+            &[&db.site],
+        )
+        .await
+        .expect("create December period")
+        .get(0);
+
+    let setup_state = AppState::with_pool(Some(db.pool.clone()));
+    setup_state
+        .reload_from_db()
+        .await
+        .expect("load close/reopen fixture");
+    let requester = Caller {
+        site_id: db.site.to_string(),
+        user_id: "requester".to_string(),
+        email: "requester@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let request = BillingPeriodService::new(&setup_state)
+        .request_reopen(
+            &requester,
+            &db.period.to_string(),
+            RequestPeriodReopen {
+                reason: "Reopen during later close".to_string(),
+            },
+            "race-reopen-request",
+        )
+        .await
+        .expect("create pending November reopen request");
+
+    // Each operation uses its own application snapshot so the test reaches the database
+    // guard instead of being decided by an in-memory check from the competing operation.
+    let close_state = AppState::with_pool(Some(db.pool.clone()));
+    close_state
+        .reload_from_db()
+        .await
+        .expect("load close state");
+    let reopen_state = AppState::with_pool(Some(db.pool.clone()));
+    reopen_state
+        .reload_from_db()
+        .await
+        .expect("load reopen state");
+    let closer = Caller {
+        user_id: "december-closer".to_string(),
+        email: "closer@sitepulse.test".to_string(),
+        ..requester.clone()
+    };
+    let checker = Caller {
+        user_id: "checker".to_string(),
+        email: "checker@sitepulse.test".to_string(),
+        ..requester
+    };
+
+    let mut guard_client = db.owner.get().await.expect("guard connection");
+    let guard_tx = guard_client
+        .transaction()
+        .await
+        .expect("begin lifecycle guard transaction");
+    sitepulse_backend::db::tx_bind_tenant(&guard_tx, db.site)
+        .await
+        .expect("bind lifecycle guard tenant");
+    sitepulse_backend::db::billing_period_repository::lock_site_period_lifecycle(
+        &guard_tx, db.site,
+    )
+    .await
+    .expect("acquire lifecycle guard");
+
+    let mut close_task = tokio::spawn(async move {
+        BillingPeriodService::new(&close_state)
+            .close(&closer, &december.to_string(), "race-close")
+            .await
+    });
+    let reopen_id = request.id.clone();
+    let mut reopen_task = tokio::spawn(async move {
+        BillingPeriodService::new(&reopen_state)
+            .decide_reopen(
+                &checker,
+                &reopen_id,
+                DecidePeriodReopen {
+                    approve: true,
+                    decision_note: None,
+                },
+                "race-reopen-decision",
+            )
+            .await
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), &mut close_task)
+            .await
+            .err()
+            .is_some()
+    );
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), &mut reopen_task)
+            .await
+            .err()
+            .is_some()
+    );
+    guard_tx.commit().await.expect("release lifecycle guard");
+
+    let close_result = close_task.await.expect("close worker join");
+    let reopen_result = reopen_task.await.expect("reopen worker join");
+    assert_ne!(
+        close_result.is_ok(),
+        reopen_result.is_ok(),
+        "one transition must see and reject the other's conflicting period state"
+    );
+
+    let rows = client
+        .query(
+            "SELECT period_key,status FROM dues_periods WHERE site_id=$1 AND period_key IN ('2026-11','2026-12') ORDER BY period_key",
+            &[&db.site],
+        )
+        .await
+        .expect("read serialized period states");
+    let november: String = rows[0].get(1);
+    let december_status: String = rows[1].get(1);
+    assert!(
+        november != "OPEN" || december_status != "CLOSED",
+        "a later period must not be closed while an earlier period is reopened"
+    );
+
+    client
+        .execute(
+            "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2",
+            &[&december, &db.site],
+        )
+        .await
+        .expect("close December for the earlier-accrual check");
+    let empty_dues: Vec<(sitepulse_backend::models::DuesLiability, Option<String>)> = Vec::new();
+    let skipped = vec!["no eligible unit".to_string()];
+    let earlier_accrual = sitepulse_backend::db::commit_accrual_batch(
+        &db.pool,
+        &sitepulse_backend::db::AccrualBatch {
+            site_id: &db.site.to_string(),
+            period_key: "2026-10",
+            period_label: "October 2026",
+            due_date: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+            source: "SCHEDULER",
+            dues: &empty_dues,
+            skipped: &skipped,
+        },
+    )
+    .await;
+    assert!(
+        earlier_accrual.err().is_some(),
+        "an earlier month cannot open after December closes"
+    );
+    let october_count: i64 = client
+        .query_one(
+            "SELECT count(*) FROM dues_periods WHERE site_id=$1 AND period_key='2026-10'",
+            &[&db.site],
+        )
+        .await
+        .expect("check rejected earlier accrual")
+        .get(0);
+    assert_eq!(october_count, 0);
+    db.drop_db().await;
 }
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]\n

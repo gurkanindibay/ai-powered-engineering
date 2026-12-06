@@ -42,6 +42,19 @@ Feature: Billing period lifecycle and close
     When a manager manually accrues another month
     Then the managers receive a warning for the newly accrued month
 
+  @SC-07-12-20 @layer:backend @linked @edge @role_manager
+  Scenario: Topping up an already open month does not send a period-opening warning
+    Given the open period limit is exceeded and month "2026-10" is already open
+    When a manager manually accrues dues for another eligible unit in "2026-10"
+    Then no new open-period warning is sent for "2026-10"
+
+  @SC-07-12-21 @layer:backend @linked @edge @role_manager
+  Scenario: Closing and reopening serialize against same-site period changes
+    Given November is closed with a pending reopen request and December is open
+    When a manager approves the November reopen while another manager closes December
+    Then the transitions serialize and cannot leave November open while December is closed
+    And an earlier month cannot be accrued after December closes
+
   @SC-07-12-01 @layer:backend @linked @core @role_manager
   Scenario: Closing a period shows its summary and stores a snapshot
     Given period "2026-10" is open with 16800.00 accrued and 14000.00 collected

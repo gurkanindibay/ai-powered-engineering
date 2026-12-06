@@ -112,6 +112,66 @@ async fn manual_accrual_warns_when_it_opens_a_month_over_the_open_period_limit()
     }));
 }
 
+// covers: SC-07-12-20
+#[tokio::test]
+async fn manual_top_up_to_an_open_period_does_not_send_an_opening_warning() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .sites
+            .iter_mut()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .max_open_periods = 1;
+        inner.dues_periods.extend([
+            DuesPeriod {
+                id: "period-sep-2026".to_string(),
+                site_id: SITE.to_string(),
+                period_name: "2026-09".to_string(),
+                due_date: day(2026, 9, 15),
+                status: DuesPeriodStatus::Active,
+                created_at: None,
+            },
+            DuesPeriod {
+                id: "period-oct-2026".to_string(),
+                site_id: SITE.to_string(),
+                period_name: "2026-10".to_string(),
+                due_date: day(2026, 10, 15),
+                status: DuesPeriodStatus::Active,
+                created_at: None,
+            },
+        ]);
+        inner.dues.push(DuesLiability {
+            id: "due-oct-14".to_string(),
+            unit_id: "d-14".to_string(),
+            period: "2026-10".to_string(),
+            principal_amount: d("1800.00"),
+            delay_penalty: Decimal::ZERO,
+            total_amount: d("1800.00"),
+            due_date: day(2026, 10, 15),
+            status: DebtStatus::Pending,
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            debtor_type: DebtorType::Owner,
+            expense_type: ExpenseType::OperationalDues,
+            penalty_accrued_through: None,
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        });
+    }
+
+    let response = accrue(&state, "2026-10", day(2026, 10, 15)).await.unwrap();
+    assert_eq!(response.newly_accrued_units_count, 1);
+    let inner = state.inner.read().await;
+    assert!(!inner.finance.notifications.iter().any(|notification| {
+        notification
+            .dedupe_key
+            .contains("open-period-limit:site-1:2026-10")
+    }));
+}
+
 // covers: SC-07-08-01
 #[tokio::test]
 async fn when_the_scheduler_runs_for_a_month_a_manager_accrued_then_nothing_is_charged_twice() {
