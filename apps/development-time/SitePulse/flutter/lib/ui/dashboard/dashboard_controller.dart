@@ -485,6 +485,12 @@ class DashboardController extends ChangeNotifier {
   List<DuesPeriodItem> get duesPeriods => _duesPeriods;
   List<DuesPeriodItem> _duesPeriods = [];
 
+  @visibleForTesting
+  void setDuesPeriodsForTest(List<DuesPeriodItem> periods) {
+    _duesPeriods = periods;
+    notifyListeners();
+  }
+
   bool get canAccrueSelectedDuesPeriod {
     for (final period in _duesPeriods) {
       if (period.periodName == _selectedDuesMonth) {
