@@ -52,6 +52,7 @@ Recommendation: keep the accounting model as it is, close periods on a regular r
 | U5 | Reopen requests cannot be approved or seen in the app | A request stays `PENDING` forever; the only way out is the API | High (functional gap) |
 | U6 | The four-eyes rule needs a second manager | Single-manager sites can never reopen a period | Medium |
 | U7 | "Yeniden açma iste" sits next to "Dönemi kapat" with no guidance | Invites reopening to fix things that should be corrections in the open month | Low |
+| U9 | Expenses and expense payments are journaled on `invoice_date` / `paid_on` with no closed-period handling. The closed month's journal is replaced by its snapshot (`accounting_service.rs:339`), so an expense dated in a closed month and approved or paid after close **drops out of the journal and the trial balance**, and nothing shows the omission | Books silently understate expenses and payables; bank and cash no longer reconcile | **High (correctness)** |
 | U8 | Enum/DB status drift (`ACCRUED` is allowed in the DB but has no enum variant) | Small risk of a deserialisation error if a row ever holds `ACCRUED` | Low |
 
 ### 4.3 Late-payment walkthrough today
@@ -129,6 +130,12 @@ This is where late payers are managed. Period status plays no part.
 
 **S6 – Housekeeping (fixes U8).** Align the DB status check with the enum: drop `ACTIVE`/`ACCRUED` in a migration, or add an `Accrued` variant if the state is meant to exist.
 
+**S7 – Expenses dated in a closed month (fixes U9).** Use the same model as dues. The document keeps its own date, but the posting lands in the first open month.
+- Add `booked_on` to expense invoices and expense payments, and to any other journal source without it (capital project postings, manual entries). It is set with the existing `open_period_booking_date` helper when the expense is approved or paid. The journal uses `booked_on`; reports and the invoice view keep `invoice_date` / `paid_on`.
+- Never refuse the entry. Utility and service invoices often arrive after month end, so a hard lock would push managers to fake dates. Instead, the expense form shows: "Ekim dönemi kapalı; bu gider Kasım dönemine kaydedilecek (belge tarihi: 28.10.2026)."
+- To have the expense in October's report itself, the manager reopens October (S5), enters it, and closes again. The snapshot version increases, so history is kept.
+- Rejected alternatives: a hard 409 lock (blocks real late invoices) and an AppFolio-style split lock per ledger section (too complex for a residential site with one bookkeeper).
+
 ### 6.3 What does not change
 
 - Snapshot immutability, the `booked_on` placement of late postings, oldest-first allocation, and the 409 on accruing into a closed period.
@@ -142,6 +149,7 @@ This is where late payers are managed. Period status plays no part.
 | 2 | S1 (period table with live post-close figures) | M | Answers "where did the late payment go?" |
 | 3 | S3 (auto-close, sequential and batch close, max open periods) | M | Stops open periods piling up |
 | 4 | S4 (collections workspace) | L | Day-to-day work with late payers |
+| 1 | S7 (expense `booked_on`) | S | Fixes a correctness bug (U9) |
 | — | S6 | XS | Any phase |
 
 New Gherkin scenarios to add under `EPIC-07/STORY-07-12` (tagged `@pending` until automated):
@@ -151,6 +159,7 @@ New Gherkin scenarios to add under `EPIC-07/STORY-07-12` (tagged `@pending` unti
 - Closing period M is refused while an earlier period is still open; "close through" closes them in order.
 - A pending reopen request is listed and approved by a second manager; the requester cannot approve it while another manager exists.
 - A site's only manager can approve their own reopen request, and the approval is audited.
+- An expense dated in a closed month is booked in the open month; the closed trial balance stays equal to its snapshot, and the current trial balance includes the expense.
 
 ## 8. Decisions and open items
 
@@ -158,7 +167,7 @@ New Gherkin scenarios to add under `EPIC-07/STORY-07-12` (tagged `@pending` unti
 |---|---|---|
 | 1 | Auto-close on by default? | **Optional, off by default.** Sites opt in. |
 | 2 | Who approves a reopen on a single-manager site? | **The manager can reopen.** A second manager approves when one exists; a sole manager approves their own request, with reason and audit kept. |
-| 3 | Should closing also lock expenses dated in that month? | **Undecided.** Recommendation: leave dues-only close as it is, and first investigate how expenses, income and journal entries dated in a closed month are booked today. Decide after that, using the AppFolio split-lock model as a reference. |
+| 3 | Should closing also lock expenses dated in that month? | **Recommendation (S7): no hard lock.** Book them in the first open month with `booked_on`, as dues postings already are, and show a notice on the form. This also fixes U9, where such expenses currently drop out of the books. Awaiting product owner confirmation. |
 
 ## Sources
 
