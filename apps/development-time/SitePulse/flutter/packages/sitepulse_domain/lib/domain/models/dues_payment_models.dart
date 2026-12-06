@@ -89,16 +89,6 @@ class DuesPeriodItem {
     'status': status,
     'skipped_units_count': skippedUnitsCount,
   };
-
-  BillingPeriodClosePolicy copyWith({
-    bool? autoCloseEnabled,
-    int? autoCloseDay,
-    int? maxOpenPeriods,
-  }) => BillingPeriodClosePolicy(
-    autoCloseEnabled: autoCloseEnabled ?? this.autoCloseEnabled,
-    autoCloseDay: autoCloseDay ?? this.autoCloseDay,
-    maxOpenPeriods: maxOpenPeriods ?? this.maxOpenPeriods,
-  );
 }
 
 /// Live accrued / collected / outstanding figures of a billing period, as
@@ -203,6 +193,16 @@ class BillingPeriodClosePolicy {
     'auto_close_day': autoCloseDay,
     'max_open_periods': maxOpenPeriods,
   };
+
+  BillingPeriodClosePolicy copyWith({
+    bool? autoCloseEnabled,
+    int? autoCloseDay,
+    int? maxOpenPeriods,
+  }) => BillingPeriodClosePolicy(
+    autoCloseEnabled: autoCloseEnabled ?? this.autoCloseEnabled,
+    autoCloseDay: autoCloseDay ?? this.autoCloseDay,
+    maxOpenPeriods: maxOpenPeriods ?? this.maxOpenPeriods,
+  );
 }
 
 DuesPeriodItem? findDuesPeriod(
