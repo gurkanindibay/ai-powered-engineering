@@ -4,8 +4,8 @@ import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
-// covers: SC-07-12-08
 void main() {
+  // covers: SC-07-12-08
   testWidgets(
     'when the reopen reason is submitted then the dialog closes without a '
     'disposed-controller assertion',
