@@ -6,8 +6,9 @@ use crate::{
     db::billing_period_repository::{BillingActor, BillingPeriodRepository},
     domain::billing_period::BillingPeriod,
     models::{
-        DecidePeriodReopen, DuesPeriod, DuesPeriodReopenRequest, DuesPeriodSnapshot,
-        DuesPeriodStatus, DuesPeriodSummary, DuesPeriodUnitSnapshot, RequestPeriodReopen,
+        DecidePeriodReopen, DuesPeriod, DuesPeriodCollection, DuesPeriodReopenRequest,
+        DuesPeriodSnapshot, DuesPeriodStatus, DuesPeriodSummary, DuesPeriodUnitSnapshot,
+        RequestPeriodReopen,
     },
     services::{accounting_service::AccountingService, finance_common::*},
     state::{AppState, AppStateInner},
@@ -34,6 +35,16 @@ impl<'a> BillingPeriodService<'a> {
     ) -> FinanceResult<DuesPeriodSummary> {
         let inner = self.state.inner.read().await;
         summary_for(&inner, site_id, period_id)
+    }
+
+    /// Live collection figures for a period; the close snapshot itself is never changed.
+    pub async fn collection(
+        &self,
+        site_id: &str,
+        period_id: &str,
+    ) -> FinanceResult<DuesPeriodCollection> {
+        let inner = self.state.inner.read().await;
+        collection_for(&inner, site_id, period_id)
     }
 
     pub async fn close(
@@ -308,6 +319,17 @@ fn summary_for(
     }
     let key = BillingPeriod::parse(&period.period_name)
         .map_err(|_| invalid("The billing period does not have a valid month key"))?;
+    summary_for_live(inner, site_id, &period.id, key, period.status)
+}
+
+/// The figures computed from today's liabilities and corrections, ignoring any snapshot.
+fn summary_for_live(
+    inner: &AppStateInner,
+    site_id: &str,
+    period_id: &str,
+    key: BillingPeriod,
+    status: DuesPeriodStatus,
+) -> FinanceResult<DuesPeriodSummary> {
     let mut by_unit = std::collections::BTreeMap::<String, DuesPeriodUnitSnapshot>::new();
     let mut corrections = rust_decimal::Decimal::ZERO;
     for due in inner.dues.iter().filter(|due| {
@@ -349,14 +371,103 @@ fn summary_for(
     let collected = per_unit.iter().map(|unit| unit.collected).sum();
     let outstanding = per_unit.iter().map(|unit| unit.outstanding).sum();
     Ok(DuesPeriodSummary {
-        period_id: period.id.clone(),
+        period_id: period_id.to_string(),
         period_key: key.key(),
-        status: period.status,
+        status,
         accrued,
         collected,
         outstanding,
         corrections,
         per_unit,
+    })
+}
+
+fn collection_for(
+    inner: &AppStateInner,
+    site_id: &str,
+    period_id: &str,
+) -> FinanceResult<DuesPeriodCollection> {
+    use rust_decimal::Decimal;
+    let period = find_period(inner, site_id, period_id)
+        .ok_or_else(|| not_found("Billing period was not found"))?;
+    let key = BillingPeriod::parse(&period.period_name)
+        .map_err(|_| invalid("The billing period does not have a valid month key"))?;
+    let live = summary_for_live(inner, site_id, &period.id, key, period.status)?;
+    let snapshot = (period.status == DuesPeriodStatus::Closed)
+        .then(|| {
+            inner
+                .dues_period_snapshots
+                .iter()
+                .filter(|snapshot| {
+                    crate::auth::same_id(&snapshot.site_id, site_id)
+                        && crate::auth::same_id(&snapshot.period_id, period_id)
+                })
+                .max_by_key(|snapshot| snapshot.snapshot_version)
+        })
+        .flatten();
+    let (accrued, collected_by_close) = snapshot
+        .map(|snapshot| (snapshot.accrued, snapshot.collected))
+        .unwrap_or((live.accrued, live.collected));
+    let mut collected_after_close = Decimal::ZERO;
+    let mut late_fees_after_close = Decimal::ZERO;
+    let mut corrections_after_close = Decimal::ZERO;
+    if let Some(snapshot) = snapshot {
+        for receipt in inner.payment_receipts.iter().filter(|receipt| {
+            crate::auth::same_id(&receipt.site_id, site_id)
+                && receipt.issued_at > snapshot.closed_at
+        }) {
+            let sign = if receipt.receipt_type == crate::models::LEDGER_KIND_REVERSAL {
+                -Decimal::ONE
+            } else {
+                Decimal::ONE
+            };
+            for item in receipt
+                .allocation_breakdown
+                .iter()
+                .filter(|item| BillingPeriod::parse(&item.period).ok() == Some(key))
+            {
+                collected_after_close += sign * (item.principal_paid + item.penalty_paid);
+                late_fees_after_close += sign * item.penalty_paid;
+            }
+        }
+        corrections_after_close = inner
+            .finance
+            .corrections
+            .iter()
+            .filter(|correction| {
+                correction.status == crate::models::REQUEST_APPROVED
+                    && crate::auth::same_id(&correction.site_id, site_id)
+                    && BillingPeriod::parse(&correction.period).ok() == Some(key)
+                    && correction
+                        .decided_at
+                        .is_some_and(|decided_at| decided_at > snapshot.closed_at)
+            })
+            .map(|correction| correction.amount)
+            .sum();
+    }
+    let units_owing = live
+        .per_unit
+        .iter()
+        .filter(|unit| unit.outstanding > Decimal::ZERO)
+        .count() as u32;
+    let collected_percent = if accrued > Decimal::ZERO {
+        ((collected_by_close + collected_after_close) * Decimal::from(100) / accrued)
+            .round_dp_with_strategy(1, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
+    } else {
+        Decimal::ZERO
+    };
+    Ok(DuesPeriodCollection {
+        period_id: period.id.clone(),
+        period_key: key.key(),
+        status: period.status,
+        accrued,
+        collected_by_close,
+        collected_after_close,
+        late_fees_after_close,
+        corrections_after_close,
+        current_outstanding: live.outstanding,
+        units_owing,
+        collected_percent,
     })
 }
 

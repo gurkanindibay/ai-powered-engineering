@@ -76,6 +76,12 @@ class PaymentsPhase3RemoteDatasource {
             as Map<String, dynamic>,
       );
 
+  Future<DuesPeriodCollection> billingPeriodCollection(String periodId) async =>
+      DuesPeriodCollection.fromJson(
+        (await _get('/api/v1/dues/periods/$periodId/collection'))
+            as Map<String, dynamic>,
+      );
+
   Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,
     String reason,

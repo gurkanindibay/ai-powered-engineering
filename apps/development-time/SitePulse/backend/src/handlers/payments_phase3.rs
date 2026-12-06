@@ -930,6 +930,16 @@ pub async fn billing_period_summary(
         .await)
 }
 
+pub async fn billing_period_collection(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+) -> ApiResult<DuesPeriodCollection> {
+    ok(BillingPeriodService::new(&state)
+        .collection(&ctx.claims.site_id, &period_id)
+        .await)
+}
+
 pub async fn close_billing_period(
     State(state): State<AppState>,
     ctx: AuthzContext,

@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -15,7 +16,14 @@ import 'dues_accrual_dialog.dart';
 class DuesPeriodMatrix extends StatefulWidget {
   final DashboardController controller;
 
-  const DuesPeriodMatrix({super.key, required this.controller});
+  /// Opens the receivables view filtered to one period (the "units owing" link).
+  final void Function(String periodName)? onOpenCollections;
+
+  const DuesPeriodMatrix({
+    super.key,
+    required this.controller,
+    this.onOpenCollections,
+  });
 
   @override
   State<DuesPeriodMatrix> createState() => _DuesPeriodMatrixState();
@@ -53,77 +61,153 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: AppSpacing.sm),
-            ...controller.duesPeriods.map(
-              (period) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(period.periodName),
-                          const SizedBox(height: 2),
-                          Text(
-                            period.accrualProgressLabel,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    testId(
-                      'period_status_${period.id}',
-                      SpStatusBadge(
-                        label: stateLabel(period.periodStatus),
-                        tone: stateTone(period.periodStatus),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: [
-                          _buildPeriodActionButton(
-                            id: 'period_action_accrue_${period.id}',
-                            label: period.accrualActionLabel,
-                            enabled: period.canAccrue,
-                            onPressed: () {
-                              controller.setSelectedDuesMonth(
-                                period.periodName,
-                              );
-                              showAccrueDuesDialog(context, controller);
-                            },
-                          ),
-                          _buildPeriodActionButton(
-                            id: 'period_action_close_${period.id}',
-                            label: 'Dönemi kapat',
-                            enabled:
-                                period.periodStatus ==
-                                    DuesPeriodStatus.active &&
-                                !_closeInFlight,
-                            onPressed: () =>
-                                _closeBillingPeriod(context, period),
-                          ),
-                          _buildPeriodActionButton(
-                            id: 'period_action_reopen_${period.id}',
-                            label: 'Yeniden açma iste',
-                            enabled:
-                                period.periodStatus == DuesPeriodStatus.closed,
-                            onPressed: () =>
-                                _requestBillingPeriodReopen(context, period),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Table(
+                defaultColumnWidth: const IntrinsicColumnWidth(),
+                columnWidths: const {0: FixedColumnWidth(340)},
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: [
+                  _buildHeaderRow(context),
+                  for (final period in controller.duesPeriods)
+                    _buildPeriodRow(context, period, stateLabel, stateTone),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _cell(Widget child) =>
+      Padding(padding: const EdgeInsets.all(AppSpacing.xs), child: child);
+
+  TableRow _buildHeaderRow(BuildContext context) {
+    const labels = [
+      'Dönem',
+      'Durum',
+      'Tahakkuk',
+      'Kapanışa kadar',
+      'Kapanıştan sonra',
+      'Düzeltme',
+      'Bugün açık',
+      '% tahsil',
+      'Borçlu daire',
+    ];
+    return TableRow(
+      children: [
+        for (final label in labels)
+          Padding(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+          ),
+      ],
+    );
+  }
+
+  TableRow _buildPeriodRow(
+    BuildContext context,
+    DuesPeriodItem period,
+    String Function(DuesPeriodStatus) stateLabel,
+    SpTone Function(DuesPeriodStatus) stateTone,
+  ) {
+    final figures = controller.duesPeriodCollections[period.id];
+    Widget money(String key, Decimal? value) => _cell(
+      testId(
+        'period_${key}_${period.id}',
+        Text(value == null ? '—' : formatTry(value)),
+      ),
+    );
+    return TableRow(
+      children: [
+        _cell(
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(period.periodName),
+              const SizedBox(height: 2),
+              Text(
+                period.accrualProgressLabel,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              SizedBox(
+                width: 300,
+                child: Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    _buildPeriodActionButton(
+                      id: 'period_action_accrue_${period.id}',
+                      label: period.accrualActionLabel,
+                      enabled: period.canAccrue,
+                      onPressed: () {
+                        controller.setSelectedDuesMonth(period.periodName);
+                        showAccrueDuesDialog(context, controller);
+                      },
+                    ),
+                    _buildPeriodActionButton(
+                      id: 'period_action_close_${period.id}',
+                      label: 'Dönemi kapat',
+                      enabled:
+                          period.periodStatus == DuesPeriodStatus.active &&
+                          !_closeInFlight,
+                      onPressed: () => _closeBillingPeriod(context, period),
+                    ),
+                    _buildPeriodActionButton(
+                      id: 'period_action_reopen_${period.id}',
+                      label: 'Yeniden açma iste',
+                      enabled: period.periodStatus == DuesPeriodStatus.closed,
+                      onPressed: () =>
+                          _requestBillingPeriodReopen(context, period),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        _cell(
+          testId(
+            'period_status_${period.id}',
+            SpStatusBadge(
+              label: stateLabel(period.periodStatus),
+              tone: stateTone(period.periodStatus),
+            ),
+          ),
+        ),
+        money('accrued', figures?.accrued),
+        money('collected_by_close', figures?.collectedByClose),
+        money('collected_after_close', figures?.collectedAfterClose),
+        money('corrections_after_close', figures?.correctionsAfterClose),
+        money('open_today', figures?.currentOutstanding),
+        _cell(
+          testId(
+            'period_collected_percent_${period.id}',
+            Text(
+              figures == null
+                  ? '—'
+                  : '%${figures.collectedPercent.toStringAsFixed(1)}',
+            ),
+          ),
+        ),
+        _cell(
+          figures == null
+              ? const Text('—')
+              : testId(
+                  'period_units_owing_${period.id}',
+                  TextButton(
+                    key: Key('period_units_owing_${period.id}'),
+                    onPressed: widget.onOpenCollections == null
+                        ? null
+                        : () => widget.onOpenCollections!(period.periodName),
+                    child: Text('${figures.unitsOwing}'),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 

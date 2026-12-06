@@ -270,7 +270,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         ),
         const SizedBox(height: AppSpacing.lg),
         if (widget.controller.duesPeriods.isNotEmpty) ...[
-          DuesPeriodMatrix(controller: widget.controller),
+          DuesPeriodMatrix(
+            controller: widget.controller,
+            onOpenCollections: (periodName) {
+              widget.controller.setSelectedDuesMonth(periodName);
+              _selectSegment(2);
+            },
+          ),
           const SizedBox(height: 12),
         ],
         if (widget.controller.userSession.siteName.isEmpty &&

@@ -522,3 +522,51 @@ async fn a_backdated_expense_payment_is_booked_in_the_open_month() {
         .expect("the payment must stay in the journal");
     assert_eq!(payment.date, day(2026, 11, 1));
 }
+
+// covers: SC-07-12-13
+#[tokio::test]
+async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touching_the_snapshot() {
+    let state = fixture(DuesPeriodStatus::Active, "16800.00", "14000.00").await;
+    let service = BillingPeriodService::new(&state);
+    let snapshot = service
+        .close(&manager("manager-close"), PERIOD_ID, "close-request")
+        .await
+        .unwrap();
+
+    let at_close = service.collection(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(at_close.collected_by_close, d("14000.00"));
+    assert_eq!(at_close.collected_after_close, Decimal::ZERO);
+    assert_eq!(at_close.current_outstanding, d("2800.00"));
+    assert_eq!(at_close.units_owing, 1);
+
+    PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("1400.00"),
+            payer_name: "A-14 owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::VirtualIban,
+            payment_date: Some(chrono::Utc::now() + chrono::Duration::hours(1)),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let late = service.collection(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(late.status, DuesPeriodStatus::Closed);
+    assert_eq!(late.accrued, d("16800.00"));
+    assert_eq!(late.collected_by_close, d("14000.00"));
+    assert_eq!(late.collected_after_close, d("1400.00"));
+    assert_eq!(late.late_fees_after_close, d("242.67"));
+    // 2,800.00 open at close + 242.67 late fee - 1,400.00 paid.
+    assert_eq!(late.current_outstanding, d("1642.67"));
+    assert_eq!(late.units_owing, 1);
+    assert_eq!(late.collected_percent, d("91.7"));
+
+    // The close snapshot is untouched.
+    let summary = service.summary(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(summary.collected, d("14000.00"));
+    assert_eq!(summary.outstanding, d("2800.00"));
+    assert_eq!(snapshot.collected, d("14000.00"));
+}
