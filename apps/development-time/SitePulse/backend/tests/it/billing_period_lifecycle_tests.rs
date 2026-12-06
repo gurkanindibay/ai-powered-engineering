@@ -1,8 +1,9 @@
 //! STORY-07-12 acceptance tests. Scenarios live in the EPIC-07 feature file.
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::domain::billing_period::BillingPeriod;
+use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
@@ -10,10 +11,20 @@ use sitepulse_backend::services::correction_service::CorrectionService;
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::payment_tracking_service::PaymentTrackingService;
 use sitepulse_backend::state::AppState;
+use std::sync::Arc;
 
 const SITE: &str = "site-1";
 const UNIT: &str = "d-14";
 const PERIOD_ID: &str = "period-oct-2026";
+
+#[derive(Debug)]
+struct FixedClock(DateTime<Utc>);
+
+impl Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
 
 fn d(value: &str) -> Decimal {
     Decimal::from_str_exact(value).unwrap()
@@ -526,7 +537,13 @@ async fn a_backdated_expense_payment_is_booked_in_the_open_month() {
 // covers: SC-07-12-13
 #[tokio::test]
 async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touching_the_snapshot() {
-    let state = fixture(DuesPeriodStatus::Active, "16800.00", "14000.00").await;
+    let state = fixture(DuesPeriodStatus::Active, "16800.00", "14000.00")
+        .await
+        .with_clock(Arc::new(FixedClock(
+            Utc.with_ymd_and_hms(2026, 11, 19, 12, 0, 0)
+                .single()
+                .expect("valid instant"),
+        )));
     let service = BillingPeriodService::new(&state);
     let snapshot = service
         .close(&manager("manager-close"), PERIOD_ID, "close-request")
