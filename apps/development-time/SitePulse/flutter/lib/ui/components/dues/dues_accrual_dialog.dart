@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
+
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import '../sp_dialog_pages.dart';
 
 const List<String> _turkishMonthNames = [
@@ -299,7 +302,12 @@ Future<void> showAccrueDuesDialog(
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  onPressed: isSubmitting
+                  onPressed:
+                      isSubmitting ||
+                          !canAccrueDuesPeriod(
+                            controller.duesPeriods,
+                            selectedMonth,
+                          )
                       ? null
                       : () async {
                           setDialogState(() => isSubmitting = true);
@@ -307,6 +315,7 @@ Future<void> showAccrueDuesDialog(
                             period: selectedMonth,
                             dueDate: selectedDueDate,
                           );
+                          await controller.fetchDuesPeriods();
                           if (context.mounted) {
                             Navigator.pop(dialogCtx);
                             final alreadyAccrued =
@@ -337,6 +346,16 @@ Future<void> showAccrueDuesDialog(
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,
+                          ),
+                        )
+                      : !canAccrueDuesPeriod(
+                          controller.duesPeriods,
+                          selectedMonth,
+                        )
+                      ? Text(
+                          duesPeriodAccrualActionLabel(
+                            controller.duesPeriods,
+                            selectedMonth,
                           ),
                         )
                       : const Text('Tahakkuk Ettir'),

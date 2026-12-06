@@ -107,6 +107,24 @@ pub struct DuesPeriod {
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
+/// Billing period data enriched with the number of units already charged.
+/// Period fields remain at the top level of JSON for API compatibility.
+#[derive(Debug, Clone, Serialize)]
+pub struct DuesPeriodListItem {
+    #[serde(flatten)]
+    pub period: DuesPeriod,
+    pub accrued_units_count: usize,
+    pub total_units_count: usize,
+}
+
+impl std::ops::Deref for DuesPeriodListItem {
+    type Target = DuesPeriod;
+
+    fn deref(&self) -> &Self::Target {
+        &self.period
+    }
+}
+
 /// Immutable financial figures captured when a billing period is closed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuesPeriodSnapshot {

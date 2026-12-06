@@ -3,11 +3,11 @@ Feature: Monthly dues periodic accrual and duplicate prevention
   Accrual runs from the scheduler or the manager UI and never charges a period twice.
 
   @SC-07-07-01 @GUI-07-10 @layer:gui @linked @smoke @role_manager
-  Scenario: Manager accrues a period once and the duplicate is blocked
+  Scenario: Manager accrues a period once and the completed action is blocked
     Given the site has units and the period "Ekim 2026" is not yet accrued
     When the manager runs the monthly accrual for period "Ekim 2026"
     Then a liability is created for every unit
-    And accruing the same period again creates nothing and reports already_accrued
+    And the period row shows "Tahakkuk tamamlandı" and the accrual action is disabled
     And the total number of liabilities is unchanged
 
   @SC-07-07-02 @layer:gui @linked @core
@@ -29,3 +29,10 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the manager runs the monthly accrual for period "Ekim 2026" from the dues management view
     Then "B Blok 3" is charged 1800.00 and "A Blok 14" is charged 1400.00
     And a unit without a tariff is skipped and reported instead of being charged an invented amount
+
+  @SC-07-07-05 @layer:unit @linked @core @role_manager
+  Scenario: Period row explains completed accrual and disables its repeat action
+    Given an open billing period with all 12 units already accrued
+    When the manager views the period status row
+    Then the row shows "Tahakkuk tamamlandı" and "12/12 daire"
+    And the accrual action is disabled
