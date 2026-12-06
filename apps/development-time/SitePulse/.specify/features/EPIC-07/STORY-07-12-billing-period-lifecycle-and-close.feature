@@ -96,3 +96,10 @@ Feature: Billing period lifecycle and close
     Then the period collection shows 1,400.00 collected after close and 14,000.00 collected by close
     And the current outstanding of the period is reduced by the payment
     And the period snapshot still shows 14,000.00 collected and 2,800.00 outstanding
+
+  @SC-07-12-14 @layer:backend @linked @edge @role_manager
+  Scenario: Reopening a closed period does not redate an expense already booked in the open month
+    Given an October-dated expense is booked in November while October is closed
+    When two different managers reopen October
+    Then the expense remains booked in November
+    And October's trial balance remains equal to its saved snapshot
