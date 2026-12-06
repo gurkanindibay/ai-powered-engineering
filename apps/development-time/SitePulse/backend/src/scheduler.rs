@@ -528,6 +528,16 @@ pub async fn run_accrual_with_report(
     // 4. Offset advances against the new liabilities (transactional per unit).
     sweep_advance_offsets(state).await;
 
+    for accrued in report
+        .periods
+        .iter()
+        .filter(|period| period.liabilities > 0)
+    {
+        if let Ok(period) = BillingPeriod::parse(&accrued.period_key) {
+            emit_open_period_warning(state, &accrued.site_id, period).await;
+        }
+    }
+
     report
 }
 
@@ -609,14 +619,12 @@ pub async fn start_automated_dues_accrual_scheduler(state: AppState) {
             with_scheduler_lock(&state, || async {
                 let now = Utc::now();
                 let accrual = if is_enabled {
-                    run_periodic_accrual_for_all_sites(&state, now).await
+                    let report = run_accrual_with_report(&state, now).await;
+                    (report.sites(), report.liabilities())
                 } else {
                     (0, 0)
                 };
                 let closed = run_automatic_period_closes(&state, now).await;
-                if is_enabled {
-                    run_open_period_warnings(&state, now).await;
-                }
                 (accrual, closed)
             })
             .await
@@ -637,45 +645,51 @@ pub async fn start_automated_dues_accrual_scheduler(state: AppState) {
     }
 }
 
-/// Reminds managers when a newly accrued period leaves more open periods than
-/// their configured limit. Notification keys are per site and month.
-pub async fn run_open_period_warnings(state: &AppState, now: chrono::DateTime<Utc>) {
-    let warnings = {
+/// Emits the open-period limit warning only for a month opened by a successful
+/// accrual. Callers pass the period actually accrued so manual and scheduled
+/// accruals share the same limit check and deduplication key.
+pub async fn emit_open_period_warning(state: &AppState, site_id: &str, period: BillingPeriod) {
+    let warning = {
         let inner = state.inner.read().await;
-        inner
+        let Some(site) = inner
             .sites
             .iter()
-            .filter_map(|site| {
-                let policy = site.max_open_periods;
-                let local = site_local_date(&site.timezone, now);
-                let current = BillingPeriod::of_date(local);
-                let newly_accrued = inner.dues_periods.iter().any(|period| {
-                    crate::auth::same_id(&period.site_id, &site.id)
-                        && period.status == crate::models::DuesPeriodStatus::Active
-                        && BillingPeriod::parse(&period.period_name).ok() == Some(current)
-                });
-                if !newly_accrued {
-                    return None;
-                }
-                let open_count = inner
-                    .dues_periods
-                    .iter()
-                    .filter(|period| {
-                        crate::auth::same_id(&period.site_id, &site.id)
-                            && period.status == crate::models::DuesPeriodStatus::Active
-                    })
-                    .count();
-                (open_count > usize::from(policy))
-                    .then(|| (site.id.clone(), current.key(), open_count, policy))
+            .find(|site| crate::auth::same_id(&site.id, site_id))
+        else {
+            return;
+        };
+        let opened = inner.dues_periods.iter().any(|candidate| {
+            crate::auth::same_id(&candidate.site_id, site_id)
+                && candidate.status == crate::models::DuesPeriodStatus::Active
+                && BillingPeriod::parse(&candidate.period_name).ok() == Some(period)
+        });
+        if !opened {
+            return;
+        }
+        let open_count = inner
+            .dues_periods
+            .iter()
+            .filter(|candidate| {
+                crate::auth::same_id(&candidate.site_id, site_id)
+                    && candidate.status == crate::models::DuesPeriodStatus::Active
             })
-            .collect::<Vec<_>>()
+            .count();
+        if open_count > usize::from(site.max_open_periods) {
+            Some((open_count, site.max_open_periods))
+        } else {
+            None
+        }
     };
-    for (site_id, period_key, count, max_open) in warnings {
+    let Some((count, max_open)) = warning else {
+        return;
+    };
+    let period_key = period.key();
+    {
         let dedupe_key = format!("open-period-limit:{}:{}", site_id, period_key);
         let message = format!("{} billing periods are open. The configured maximum is {}. Close periods in order to keep the ledger current.", count, max_open);
         if let Err(error) = crate::services::notification_service::NotificationService::new(state)
             .notify_staff(
-                &site_id,
+                site_id,
                 "SYSTEM",
                 "Open billing period limit exceeded",
                 &message,
@@ -730,8 +744,34 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
         }
         if local.day() >= u32::from(close_day) {
             if let Some(period_id) = target_id {
+                let should_close = {
+                    let inner = state.inner.read().await;
+                    let last_close = inner
+                        .dues_period_snapshots
+                        .iter()
+                        .filter(|snapshot| {
+                            crate::auth::same_id(&snapshot.site_id, &site_id)
+                                && crate::auth::same_id(&snapshot.period_id, &period_id)
+                        })
+                        .map(|snapshot| snapshot.closed_at)
+                        .max();
+                    let reopened_after_close = last_close.is_some_and(|closed_at| {
+                        inner.dues_period_reopen_requests.iter().any(|request| {
+                            crate::auth::same_id(&request.site_id, &site_id)
+                                && crate::auth::same_id(&request.period_id, &period_id)
+                                && request.status == "APPROVED"
+                                && request
+                                    .decided_at
+                                    .is_some_and(|decided_at| decided_at > closed_at)
+                        })
+                    });
+                    !reopened_after_close
+                };
+                if !should_close {
+                    continue;
+                }
                 match crate::services::billing_period_service::BillingPeriodService::new(state)
-                    .close_through(
+                    .close(
                         &crate::services::finance_common::Caller::system(
                             &site_id,
                             "dues-scheduler",
@@ -741,7 +781,7 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                     )
                     .await
                 {
-                    Ok(snapshots) => closed += snapshots.len(),
+                    Ok(_) => closed += 1,
                     Err(error) => {
                         tracing::error!(site_id, period_id, error = %error, "Automatic billing period close failed")
                     }

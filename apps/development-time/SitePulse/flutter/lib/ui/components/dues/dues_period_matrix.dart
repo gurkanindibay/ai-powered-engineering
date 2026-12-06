@@ -51,6 +51,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   Map<String, DuesPeriodCollection> _collections = {};
   String _loadedSignature = '';
   BillingPeriodClosePolicy? _closePolicy;
+  bool _savingClosePolicy = false;
 
   /// Periods that already have a reopen request waiting for a decision.
   Set<String> _pendingReopenPeriodIds = const {};
@@ -70,8 +71,11 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   }
 
   Future<void> _saveClosePolicy(BillingPeriodClosePolicy policy) async {
+    if (_savingClosePolicy) return;
+    setState(() => _savingClosePolicy = true);
     final saved = await _closeController.savePolicy(policy);
     if (!mounted) return;
+    setState(() => _savingClosePolicy = false);
     if (saved) {
       setState(() => _closePolicy = _closeController.policy);
       SpToast.success(context, 'Dönem kapatma ayarları kaydedildi.');
@@ -159,9 +163,13 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                     'Ayın ${policy.autoCloseDay}. gününde, önceki ay kapanır. Varsayılan kapalıdır.',
                   ),
                   value: policy.autoCloseEnabled,
-                  onChanged: (value) => _saveClosePolicy(
-                    policy.copyWith(autoCloseEnabled: value),
-                  ),
+                  onChanged: _savingClosePolicy
+                      ? null
+                      : (value) => _saveClosePolicy(
+                          (_closePolicy ?? policy).copyWith(
+                            autoCloseEnabled: value,
+                          ),
+                        ),
                 ),
               ),
               Wrap(
@@ -170,42 +178,56 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                   testId(
                     'billing_period_auto_close_day',
                     TextButton(
-                      onPressed: () async {
-                        final day = await showSpSelection<int>(
-                          context: context,
-                          title: 'Otomatik kapatma günü',
-                          options: List.generate(25, (index) => index + 4),
-                          labelOf: (value) => 'Ayın $value. günü',
-                          selected: policy.autoCloseDay,
-                          idOf: (value) => 'auto_close_day_$value',
-                        );
-                        if (day != null) {
-                          await _saveClosePolicy(
-                            policy.copyWith(autoCloseDay: day),
-                          );
-                        }
-                      },
+                      onPressed: _savingClosePolicy
+                          ? null
+                          : () async {
+                              final day = await showSpSelection<int>(
+                                context: context,
+                                title: 'Otomatik kapatma günü',
+                                options: List.generate(
+                                  25,
+                                  (index) => index + 4,
+                                ),
+                                labelOf: (value) => 'Ayın $value. günü',
+                                selected: policy.autoCloseDay,
+                                idOf: (value) => 'auto_close_day_$value',
+                              );
+                              if (day != null) {
+                                await _saveClosePolicy(
+                                  (_closePolicy ?? policy).copyWith(
+                                    autoCloseDay: day,
+                                  ),
+                                );
+                              }
+                            },
                       child: Text('Kapatma günü: ${policy.autoCloseDay}'),
                     ),
                   ),
                   testId(
                     'billing_period_max_open',
                     TextButton(
-                      onPressed: () async {
-                        final count = await showSpSelection<int>(
-                          context: context,
-                          title: 'En fazla açık dönem',
-                          options: List.generate(12, (index) => index + 1),
-                          labelOf: (value) => '$value dönem',
-                          selected: policy.maxOpenPeriods,
-                          idOf: (value) => 'max_open_periods_$value',
-                        );
-                        if (count != null) {
-                          await _saveClosePolicy(
-                            policy.copyWith(maxOpenPeriods: count),
-                          );
-                        }
-                      },
+                      onPressed: _savingClosePolicy
+                          ? null
+                          : () async {
+                              final count = await showSpSelection<int>(
+                                context: context,
+                                title: 'En fazla açık dönem',
+                                options: List.generate(
+                                  12,
+                                  (index) => index + 1,
+                                ),
+                                labelOf: (value) => '$value dönem',
+                                selected: policy.maxOpenPeriods,
+                                idOf: (value) => 'max_open_periods_$value',
+                              );
+                              if (count != null) {
+                                await _saveClosePolicy(
+                                  (_closePolicy ?? policy).copyWith(
+                                    maxOpenPeriods: count,
+                                  ),
+                                );
+                              }
+                            },
                       child: Text(
                         'Açık dönem sınırı: ${policy.maxOpenPeriods}',
                       ),

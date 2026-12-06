@@ -646,6 +646,9 @@ pub async fn accrue_monthly_dues(
     }
     inner.joint_liability_owners.extend(joint_owners);
     drop(inner);
+    if newly_accrued_units_count > 0 {
+        crate::scheduler::emit_open_period_warning(&state, &payload.site_id, billing_period).await;
+    }
     let legal_basis_warning = budget_id.is_none().then(|| {
         "KMK 37 (Law 7579): these dues were accrued without an operating budget (işletme projesi) in force; they have no assembly-approved basis".to_string()
     });

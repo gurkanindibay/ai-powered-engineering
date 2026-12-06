@@ -24,6 +24,24 @@ Feature: Billing period lifecycle and close
     And the scheduler runs on "2026-11-10"
     Then period "2026-10" is closed by the system
 
+  @SC-07-12-17 @layer:backend @linked @edge @role_manager
+  Scenario: Automatic close leaves an approved reopened month open for corrections
+    Given period "2026-10" was automatically closed and later reopened with approval
+    When the automatic close scheduler runs again after its configured day
+    Then period "2026-10" remains open for corrections
+
+  @SC-07-12-18 @layer:backend @linked @edge @role_manager
+  Scenario: Automatic close does not batch close an earlier open month
+    Given period "2026-10" and due month "2026-11" are open
+    When the automatic close scheduler runs for "2026-11"
+    Then both periods remain open until the earlier month is closed
+
+  @SC-07-12-19 @layer:backend @linked @edge @role_manager
+  Scenario: Manual accrual warns when it exceeds the open period limit
+    Given one billing period is open and the maximum open periods is one
+    When a manager manually accrues another month
+    Then the managers receive a warning for the newly accrued month
+
   @SC-07-12-01 @layer:backend @linked @core @role_manager
   Scenario: Closing a period shows its summary and stores a snapshot
     Given period "2026-10" is open with 16800.00 accrued and 14000.00 collected

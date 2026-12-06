@@ -277,6 +277,123 @@ async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day
     );
 }
 
+// covers: SC-07-12-17
+#[tokio::test]
+async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(Site {
+            id: SITE.to_string(),
+            name: "Begonya".to_string(),
+            address: String::new(),
+            slug: "begonya".to_string(),
+            status: SiteStatus::Active,
+            plan_type: PlanType::Standard,
+            license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+            timezone: "Europe/Istanbul".to_string(),
+            proration_enabled: false,
+            auto_close_enabled: true,
+            auto_close_day: 10,
+            max_open_periods: 2,
+            tax_id: None,
+            tax_office: None,
+        });
+    }
+    let service = BillingPeriodService::new(&state);
+    let close_tick = chrono::DateTime::parse_from_rfc3339("2026-11-10T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, close_tick).await,
+        1
+    );
+    let request = service
+        .request_reopen(
+            &manager("manager-requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Correct missed invoice".to_string(),
+            },
+            "reopen-request",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &manager("manager-approver"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "reopen-approval",
+        )
+        .await
+        .unwrap();
+
+    let tick = chrono::DateTime::parse_from_rfc3339("2026-11-12T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, tick).await,
+        0
+    );
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Active
+    );
+}
+
+// covers: SC-07-12-18
+#[tokio::test]
+async fn automatic_close_does_not_batch_close_an_earlier_open_period() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(Site {
+            id: SITE.to_string(),
+            name: "Begonya".to_string(),
+            address: String::new(),
+            slug: "begonya".to_string(),
+            status: SiteStatus::Active,
+            plan_type: PlanType::Standard,
+            license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+            timezone: "Europe/Istanbul".to_string(),
+            proration_enabled: false,
+            auto_close_enabled: true,
+            auto_close_day: 10,
+            max_open_periods: 2,
+            tax_id: None,
+            tax_office: None,
+        });
+        inner.dues_periods.push(DuesPeriod {
+            id: "period-nov-2026".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-11".to_string(),
+            due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
+            status: DuesPeriodStatus::Active,
+            created_at: None,
+        });
+    }
+    let tick = chrono::DateTime::parse_from_rfc3339("2026-12-12T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, tick).await,
+        0
+    );
+    assert!(state
+        .inner
+        .read()
+        .await
+        .dues_periods
+        .iter()
+        .all(|period| period.status == DuesPeriodStatus::Active));
+}
+
 // covers: SC-07-12-02
 #[tokio::test]
 async fn a_closed_period_still_accepts_payment_and_books_it_on_its_receipt_date() {
@@ -711,7 +828,7 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
     assert_eq!(at_close.current_outstanding, d("2800.00"));
     assert_eq!(at_close.units_owing, 1);
 
-    // The payment is dated a day after the close and on the due date, so no late fee accrues.
+    // The payment is dated after the close but before the due date, so no late fee accrues.
     let paid_at = snapshot.closed_at + chrono::Duration::days(1);
     let paid_on = sitepulse_backend::scheduler::site_local_date("Europe/Istanbul", paid_at);
     state.inner.write().await.dues[0].due_date = paid_on;

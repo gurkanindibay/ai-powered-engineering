@@ -80,6 +80,38 @@ async fn when_another_spelling_of_an_accrued_month_is_accrued_then_it_is_a_dupli
     assert_eq!(inner.dues_periods[0].period_name, "Ekim 2026");
 }
 
+// covers: SC-07-12-19
+#[tokio::test]
+async fn manual_accrual_warns_when_it_opens_a_month_over_the_open_period_limit() {
+    let state = site_with_two_units().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues_periods.push(DuesPeriod {
+            id: "period-sep-2026".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-09".to_string(),
+            due_date: day(2026, 9, 15),
+            status: DuesPeriodStatus::Active,
+            created_at: None,
+        });
+        inner
+            .sites
+            .iter_mut()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .max_open_periods = 1;
+    }
+
+    let response = accrue(&state, "2026-10", day(2026, 10, 15)).await.unwrap();
+    assert_eq!(response.newly_accrued_units_count, 2);
+    let inner = state.inner.read().await;
+    assert!(inner.finance.notifications.iter().any(|notification| {
+        notification
+            .dedupe_key
+            .contains("open-period-limit:site-1:2026-10")
+    }));
+}
+
 // covers: SC-07-08-01
 #[tokio::test]
 async fn when_the_scheduler_runs_for_a_month_a_manager_accrued_then_nothing_is_charged_twice() {
