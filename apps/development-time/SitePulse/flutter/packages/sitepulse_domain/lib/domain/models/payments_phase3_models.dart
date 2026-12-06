@@ -529,3 +529,100 @@ class SaleClearance {
         notice: _s(j, 'notice'),
       );
 }
+
+/// A promise to pay recorded for a unit (`POST /api/v1/collections/promises`).
+class PaymentPromiseItem {
+  final int id;
+  final Decimal amount;
+  final String promisedOn;
+  final String? note;
+  const PaymentPromiseItem({required this.id, required this.amount, required this.promisedOn, this.note});
+  factory PaymentPromiseItem.fromJson(Map<String, dynamic> j) => PaymentPromiseItem(
+        id: _i(j, 'id'),
+        amount: readDecimal(j, 'promised_amount'),
+        promisedOn: _s(j, 'promised_on'),
+        note: _so(j, 'note'),
+      );
+}
+
+/// One period's open amount on a debtor row.
+class WorkspacePeriodAmount {
+  final String period;
+  final Decimal outstanding;
+  const WorkspacePeriodAmount({required this.period, required this.outstanding});
+  factory WorkspacePeriodAmount.fromJson(Map<String, dynamic> j) =>
+      WorkspacePeriodAmount(period: _s(j, 'period'), outstanding: readDecimal(j, 'outstanding'));
+}
+
+/// One unit that owes money in the collections workspace.
+class CollectionsDebtorRow {
+  final String unitId;
+  final String unitLabel;
+  final String blockId;
+  final String blockLabel;
+  final String residentName;
+  final List<WorkspacePeriodAmount> periods;
+
+  /// `current`, `1_30`, `31_60` or `60_plus`.
+  final String bucket;
+  final int oldestDaysOverdue;
+  final Decimal principalOutstanding;
+  final Decimal accruedPenalty;
+  final Decimal totalOutstanding;
+  final String? lastReminderOn;
+  final PaymentPromiseItem? promise;
+  final int? planId;
+  final int? caseId;
+  final String? caseStatus;
+  const CollectionsDebtorRow({
+    required this.unitId,
+    required this.unitLabel,
+    required this.blockId,
+    required this.blockLabel,
+    required this.residentName,
+    required this.periods,
+    required this.bucket,
+    required this.oldestDaysOverdue,
+    required this.principalOutstanding,
+    required this.accruedPenalty,
+    required this.totalOutstanding,
+    this.lastReminderOn,
+    this.promise,
+    this.planId,
+    this.caseId,
+    this.caseStatus,
+  });
+  factory CollectionsDebtorRow.fromJson(Map<String, dynamic> j) => CollectionsDebtorRow(
+        unitId: _s(j, 'unit_id'),
+        unitLabel: _s(j, 'unit_label'),
+        blockId: _s(j, 'block_id'),
+        blockLabel: _s(j, 'block_label'),
+        residentName: _s(j, 'resident_name'),
+        periods: _list(j['periods']).map(WorkspacePeriodAmount.fromJson).toList(),
+        bucket: _s(j, 'bucket'),
+        oldestDaysOverdue: _i(j, 'oldest_days_overdue'),
+        principalOutstanding: readDecimal(j, 'principal_outstanding'),
+        accruedPenalty: readDecimal(j, 'accrued_penalty'),
+        totalOutstanding: readDecimal(j, 'total_outstanding'),
+        lastReminderOn: _so(j, 'last_reminder_on'),
+        promise: j['promise'] is Map<String, dynamic>
+            ? PaymentPromiseItem.fromJson(j['promise'] as Map<String, dynamic>)
+            : null,
+        planId: (j['plan_id'] as num?)?.toInt(),
+        caseId: (j['case_id'] as num?)?.toInt(),
+        caseStatus: _so(j, 'case_status'),
+      );
+}
+
+/// `GET /api/v1/collections/workspace`: the debtor list as of today.
+class CollectionsWorkspaceData {
+  final String asOfDate;
+  final List<CollectionsDebtorRow> rows;
+  final Decimal totalOutstanding;
+  const CollectionsWorkspaceData({required this.asOfDate, required this.rows, required this.totalOutstanding});
+  factory CollectionsWorkspaceData.fromJson(Map<String, dynamic> j) => CollectionsWorkspaceData(
+        asOfDate: _s(j, 'as_of_date'),
+        rows: _list(j['rows']).map(CollectionsDebtorRow.fromJson).toList(),
+        totalOutstanding: readDecimal(j, 'total_outstanding'),
+      );
+}

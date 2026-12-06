@@ -1,0 +1,324 @@
+//! The collections workspace (STORY-11-15): who owes what today, by debt age.
+//!
+//! A period answers "what did we bill?"; collections answer "who still owes what, today?".
+//! The list therefore does not depend on a period being open or closed. It is built from the
+//! open liabilities, then enriched with the last reminder, the promise to pay, the payment
+//! plan and the legal case the existing services already keep.
+
+use std::collections::BTreeMap;
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+
+use crate::domain::kvkk::DeliveryChannel;
+use crate::finance_book::col;
+use crate::models::*;
+use crate::services::dues_ledger;
+use crate::services::finance_common::*;
+use crate::services::finance_store::FinanceStore;
+use crate::services::notification_service::{Message, NotificationService};
+use crate::state::{AppState, AppStateInner};
+
+pub const BUCKET_CURRENT: &str = "current";
+pub const BUCKET_1_30: &str = "1_30";
+pub const BUCKET_31_60: &str = "31_60";
+pub const BUCKET_60_PLUS: &str = "60_plus";
+const BUCKETS: [&str; 4] = [BUCKET_CURRENT, BUCKET_1_30, BUCKET_31_60, BUCKET_60_PLUS];
+const MAX_NOTE_CHARS: usize = 500;
+
+/// The aging bucket of a charge that is `days_overdue` days past its fee due date.
+pub fn bucket_for(days_overdue: i64) -> &'static str {
+    match days_overdue {
+        d if d <= 0 => BUCKET_CURRENT,
+        1..=30 => BUCKET_1_30,
+        31..=60 => BUCKET_31_60,
+        _ => BUCKET_60_PLUS,
+    }
+}
+
+/// Optional filters of the debtor list.
+#[derive(Debug, Clone, Default)]
+pub struct WorkspaceFilter {
+    pub period: Option<String>,
+    pub block_id: Option<String>,
+    pub bucket: Option<String>,
+}
+
+fn resident_name(inner: &AppStateInner, unit: &IndependentUnit, debtor: DebtorType) -> String {
+    let user_id = match debtor {
+        DebtorType::Tenant => unit.tenant_user_id.as_ref().or(unit.owner_user_id.as_ref()),
+        _ => unit.owner_user_id.as_ref(),
+    };
+    user_id
+        .and_then(|id| inner.users.iter().find(|u| &u.id == id))
+        .map(|u| u.full_name.clone())
+        .unwrap_or_else(|| "Daire Sakini".to_string())
+}
+
+/// Builds the debtor list as of `today`.
+pub fn build_workspace(
+    inner: &AppStateInner,
+    site_id: &str,
+    today: NaiveDate,
+    filter: &WorkspaceFilter,
+) -> CollectionsWorkspace {
+    let calc = crate::services::DuesCalculationService::new();
+    let mut by_unit: BTreeMap<String, Vec<DuesLiability>> = BTreeMap::new();
+    for stored in site_dues(inner, site_id).filter(|d| d.status.is_collectable()) {
+        let due = calc.calculate_delay_penalty(stored.clone(), today);
+        if dues_ledger::outstanding(&due) > Decimal::ZERO {
+            by_unit.entry(due.unit_id.clone()).or_default().push(due);
+        }
+    }
+    let mut rows = Vec::new();
+    for (unit_id, dues) in by_unit {
+        let Some(unit) = inner
+            .units
+            .iter()
+            .find(|u| crate::auth::same_id(&u.id, &unit_id))
+        else {
+            continue;
+        };
+        let oldest_days = dues
+            .iter()
+            .map(|d| (today - d.fee_due_date()).num_days())
+            .max()
+            .unwrap_or(0);
+        let bucket = bucket_for(oldest_days);
+        if filter.bucket.as_deref().is_some_and(|b| b != bucket)
+            || filter
+                .block_id
+                .as_deref()
+                .is_some_and(|b| !crate::auth::same_id(b, &unit.block_id))
+            || filter
+                .period
+                .as_deref()
+                .is_some_and(|p| !dues.iter().any(|d| d.period == p))
+        {
+            continue;
+        }
+        let mut per_period: BTreeMap<String, Decimal> = BTreeMap::new();
+        let mut principal = Decimal::ZERO;
+        let mut penalty = Decimal::ZERO;
+        for due in &dues {
+            *per_period.entry(due.period.clone()).or_default() += dues_ledger::outstanding(due);
+            principal += dues_ledger::outstanding_principal(due);
+            penalty += dues_ledger::outstanding_penalty(due);
+        }
+        let debtor = dues
+            .iter()
+            .max_by_key(|d| (today - d.fee_due_date()).num_days())
+            .map_or(DebtorType::Owner, |d| d.debtor_type);
+        let due_ids: Vec<&String> = dues.iter().map(|d| &d.id).collect();
+        let case = inner.finance.cases.iter().find(|c| {
+            crate::auth::same_id(&c.unit_id, &unit_id)
+                && !matches!(c.status.as_str(), "COLLECTED" | "WRITTEN_OFF")
+        });
+        rows.push(CollectionsWorkspaceRow {
+            unit_label: unit_label(inner, unit),
+            block_id: unit.block_id.clone(),
+            block_label: inner.block_label(&unit.block_id),
+            resident_name: resident_name(inner, unit, debtor),
+            periods: per_period
+                .into_iter()
+                .map(|(period, outstanding)| WorkspacePeriodAmount {
+                    period,
+                    outstanding,
+                })
+                .collect(),
+            bucket: bucket.to_string(),
+            oldest_days_overdue: oldest_days.max(0),
+            principal_outstanding: principal,
+            accrued_penalty: penalty,
+            total_outstanding: principal + penalty,
+            last_reminder_on: last_reminder(inner, site_id, &unit_id),
+            promise: latest_promise(inner, site_id, &unit_id),
+            plan_id: inner
+                .finance
+                .plans
+                .iter()
+                .find(|p| {
+                    p.status == PLAN_ACTIVE
+                        && crate::auth::same_id(&p.unit_id, &unit_id)
+                        && p.due_ids.iter().any(|id| due_ids.contains(&id))
+                })
+                .map(|p| p.id),
+            case_id: case.map(|c| c.id),
+            case_status: case.map(|c| c.status.clone()),
+            unit_id,
+        });
+    }
+    rows.sort_by_key(|row| std::cmp::Reverse(row.total_outstanding));
+    let total_outstanding = rows.iter().map(|r| r.total_outstanding).sum();
+    CollectionsWorkspace {
+        as_of_date: today,
+        rows,
+        total_outstanding,
+    }
+}
+
+fn last_reminder(inner: &AppStateInner, site_id: &str, unit_id: &str) -> Option<NaiveDate> {
+    inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| {
+            n.category == "DEBT_REMINDER"
+                && n.status == NOTIFY_SENT
+                && crate::auth::same_id(&n.site_id, site_id)
+                && n.unit_id
+                    .as_deref()
+                    .is_some_and(|u| crate::auth::same_id(u, unit_id))
+        })
+        .map(|n| local_date(inner, site_id, n.sent_at.unwrap_or(n.created_at)))
+        .max()
+}
+
+fn latest_promise(inner: &AppStateInner, site_id: &str, unit_id: &str) -> Option<PaymentPromise> {
+    inner
+        .finance
+        .promises
+        .iter()
+        .filter(|p| {
+            crate::auth::same_id(&p.site_id, site_id) && crate::auth::same_id(&p.unit_id, unit_id)
+        })
+        .max_by_key(|p| (p.created_at, p.id))
+        .cloned()
+}
+
+pub struct CollectionsWorkspaceService {
+    state: AppState,
+    store: FinanceStore,
+}
+
+impl CollectionsWorkspaceService {
+    pub fn new(state: &AppState) -> Self {
+        Self {
+            state: state.clone(),
+            store: FinanceStore::new(state),
+        }
+    }
+
+    /// The debtor list. An unknown bucket is rejected rather than ignored.
+    pub async fn workspace(
+        &self,
+        site_id: &str,
+        filter: WorkspaceFilter,
+    ) -> FinanceResult<CollectionsWorkspace> {
+        if let Some(bucket) = filter.bucket.as_deref() {
+            if !BUCKETS.contains(&bucket) {
+                return Err(invalid(format!(
+                    "bucket must be one of {}",
+                    BUCKETS.join(", ")
+                )));
+            }
+        }
+        Ok(self
+            .store
+            .read(|inner| build_workspace(inner, site_id, site_today(inner, site_id), &filter))
+            .await)
+    }
+
+    /// Records a promise to pay for a unit that owes money.
+    pub async fn record_promise(
+        &self,
+        caller: &Caller,
+        req: RecordPromiseRequest,
+    ) -> FinanceResult<PaymentPromise> {
+        if req.promised_amount <= Decimal::ZERO {
+            return Err(invalid("promised_amount must be positive"));
+        }
+        let note = req
+            .note
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty());
+        if note
+            .as_ref()
+            .is_some_and(|n| n.chars().count() > MAX_NOTE_CHARS)
+        {
+            return Err(invalid(format!(
+                "note must be at most {MAX_NOTE_CHARS} characters"
+            )));
+        }
+        let (unit_id, today) = self
+            .store
+            .read(|inner| {
+                let today = site_today(inner, &caller.site_id);
+                let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
+                let owes = site_dues(inner, &caller.site_id)
+                    .any(|d| crate::auth::same_id(&d.unit_id, &unit.id) && is_open(d));
+                if !owes {
+                    return Err(invalid("The unit has no open debt"));
+                }
+                Ok((unit.id, today))
+            })
+            .await?;
+        if req.promised_on < today {
+            return Err(invalid("promised_on cannot be in the past"));
+        }
+        let promise = PaymentPromise {
+            id: 0,
+            site_id: caller.site_id.clone(),
+            unit_id,
+            promised_amount: req.promised_amount,
+            promised_on: req.promised_on,
+            note,
+            created_by: caller.user_id.clone(),
+            created_at: crate::e2e_clock::now_utc(),
+        };
+        Ok(self.store.insert(promise, col::promises).await?)
+    }
+
+    /// Sends a debt reminder for the unit's open overdue charges now, outside the dunning
+    /// schedule. Consent rules still apply: a blocked message is returned as blocked.
+    pub async fn send_reminder(
+        &self,
+        caller: &Caller,
+        req: SendReminderRequest,
+    ) -> FinanceResult<Notification> {
+        let (unit, label, total, oldest, today) = self
+            .store
+            .read(|inner| {
+                let today = site_today(inner, &caller.site_id);
+                let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
+                let overdue: Vec<&DuesLiability> = site_dues(inner, &caller.site_id)
+                    .filter(|d| {
+                        crate::auth::same_id(&d.unit_id, &unit.id)
+                            && is_open(d)
+                            && d.fee_due_date() < today
+                    })
+                    .collect();
+                let Some(oldest) = overdue.iter().min_by_key(|d| d.fee_due_date()) else {
+                    return Err(invalid("The unit has no overdue debt"));
+                };
+                let total: Decimal = overdue.iter().map(|d| dues_ledger::outstanding(d)).sum();
+                let label = unit_label(inner, &unit);
+                Ok((unit.clone(), label, total, (*oldest).clone(), today))
+            })
+            .await?;
+        let notifier = NotificationService::new(&self.state);
+        let to = notifier
+            .debtor_recipient(&unit, oldest.debtor_type.as_str())
+            .await;
+        notifier
+            .deliver(
+                Message {
+                    site_id: caller.site_id.clone(),
+                    unit_id: Some(unit.id.clone()),
+                    channel: DeliveryChannel::Email,
+                    category: "DEBT_REMINDER",
+                    subject: format!("Ödeme hatırlatması: {}", oldest.period),
+                    body: format!(
+                        "{} için en eski {} dönemi dahil ₺{} tutarında ödenmemiş borcunuz bulunmaktadır. Ödemenizi uygulamadan veya sanal IBAN'ınıza havale ile yapabilirsiniz.",
+                        label,
+                        oldest.period,
+                        crate::services::receipt_document::format_try(total)
+                    ),
+                    dedupe_key: format!("manual-reminder:{}:{}", unit.id, today),
+                    mandatory: false,
+                },
+                &to,
+            )
+            .await
+    }
+}

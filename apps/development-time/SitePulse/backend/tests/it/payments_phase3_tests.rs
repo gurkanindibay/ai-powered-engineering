@@ -13,6 +13,9 @@ use sitepulse_backend::services::autopay_service::AutopayService;
 use sitepulse_backend::services::bank_matching_service::BankMatchingService;
 use sitepulse_backend::services::budget_compliance_service::BudgetComplianceService;
 use sitepulse_backend::services::collections_service::CollectionsService;
+use sitepulse_backend::services::collections_workspace_service::{
+    CollectionsWorkspaceService, WorkspaceFilter,
+};
 use sitepulse_backend::services::dunning_service::DunningService;
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::heat_share_service::HeatShareService;
@@ -2638,4 +2641,258 @@ async fn when_provider_webhook_v2_signature_is_invalid_then_body_is_not_parsed_o
     .await;
     let (status, _) = resp.unwrap_err();
     assert_eq!(status, axum::http::StatusCode::UNAUTHORIZED);
+}
+
+fn paid(mut due: DuesLiability) -> DuesLiability {
+    due.status = DebtStatus::Paid;
+    due.paid_principal = due.principal_amount;
+    due.total_amount = Decimal::ZERO;
+    due
+}
+
+async fn workspace(state: &AppState, filter: WorkspaceFilter) -> CollectionsWorkspace {
+    CollectionsWorkspaceService::new(state)
+        .workspace(SITE, filter)
+        .await
+        .unwrap()
+}
+
+fn oper(id: &str, unit: &str, period: &str, amount: &str, due: NaiveDate) -> DuesLiability {
+    liability(
+        id,
+        unit,
+        period,
+        amount,
+        due,
+        DebtorType::Owner,
+        ExpenseType::OperationalDues,
+    )
+}
+
+#[tokio::test]
+// covers: SC-11-15-01
+async fn when_the_workspace_is_opened_then_debtors_show_periods_bucket_and_filter() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        oper("ws-1", "d-14", "Ekim", "1800.00", days_ago(45)),
+    )
+    .await;
+    push_due(
+        &state,
+        oper("ws-2", "d-14", "Kasım", "1800.00", days_ago(12)),
+    )
+    .await;
+    push_due(&state, oper("ws-3", "d-15", "Kasım", "900.00", days_ago(5))).await;
+    push_due(
+        &state,
+        paid(oper("ws-4", "d-15", "Ekim", "900.00", days_ago(40))),
+    )
+    .await;
+    let all = workspace(&state, WorkspaceFilter::default()).await;
+    assert_eq!(all.rows.len(), 2);
+    let first = &all.rows[0];
+    assert_eq!(first.unit_id, "d-14", "the largest debt comes first");
+    assert_eq!(first.bucket, "31_60");
+    assert!(!first.block_label.is_empty());
+    assert_eq!(first.oldest_days_overdue, 45);
+    let periods: Vec<&str> = first.periods.iter().map(|p| p.period.as_str()).collect();
+    assert_eq!(periods, ["Ekim", "Kasım"]);
+    assert_eq!(first.principal_outstanding, d("3600.00"));
+    assert!(first.accrued_penalty > Decimal::ZERO, "late fee accrues");
+    assert_eq!(
+        first.total_outstanding,
+        first.principal_outstanding + first.accrued_penalty
+    );
+    assert_eq!(all.rows[1].bucket, "1_30");
+    assert_eq!(all.rows[1].periods.len(), 1, "a paid period is not a debt");
+    assert_eq!(
+        all.total_outstanding,
+        all.rows
+            .iter()
+            .map(|r| r.total_outstanding)
+            .sum::<Decimal>()
+    );
+    let by_bucket = workspace(
+        &state,
+        WorkspaceFilter {
+            bucket: Some("1_30".into()),
+            ..WorkspaceFilter::default()
+        },
+    )
+    .await;
+    assert_eq!(by_bucket.rows.len(), 1);
+    assert_eq!(by_bucket.rows[0].unit_id, "d-15");
+    let by_period = workspace(
+        &state,
+        WorkspaceFilter {
+            period: Some("Ekim".into()),
+            ..WorkspaceFilter::default()
+        },
+    )
+    .await;
+    assert_eq!(by_period.rows.len(), 1);
+    assert_eq!(by_period.rows[0].unit_id, "d-14");
+    let by_block = workspace(
+        &state,
+        WorkspaceFilter {
+            block_id: Some("no-such-block".into()),
+            ..WorkspaceFilter::default()
+        },
+    )
+    .await;
+    assert!(by_block.rows.is_empty());
+    let unknown = CollectionsWorkspaceService::new(&state)
+        .workspace(
+            SITE,
+            WorkspaceFilter {
+                bucket: Some("ancient".into()),
+                ..WorkspaceFilter::default()
+            },
+        )
+        .await;
+    assert!(matches!(unknown, Err(FinanceError::Invalid(_))));
+}
+
+#[tokio::test]
+// covers: SC-11-15-02
+async fn when_a_reminder_is_sent_then_it_is_a_debt_reminder_for_the_unit() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        oper("wr-1", "d-14", "Ekim", "1800.00", days_ago(12)),
+    )
+    .await;
+    push_due(
+        &state,
+        oper("wr-2", "d-15", "Kasım", "900.00", today() + Days::new(10)),
+    )
+    .await;
+    let service = CollectionsWorkspaceService::new(&state);
+    let note = service
+        .send_reminder(
+            &manager(),
+            SendReminderRequest {
+                unit_id: "d-14".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(note.category, "DEBT_REMINDER");
+    assert_eq!(note.unit_id.as_deref(), Some("d-14"));
+    let row = workspace(&state, WorkspaceFilter::default()).await;
+    let row = row.rows.iter().find(|r| r.unit_id == "d-14").unwrap();
+    assert_eq!(
+        row.last_reminder_on.is_some(),
+        note.status == "SENT",
+        "only a delivered reminder counts as the last reminder"
+    );
+    let not_overdue = service
+        .send_reminder(
+            &manager(),
+            SendReminderRequest {
+                unit_id: "d-15".into(),
+            },
+        )
+        .await;
+    assert!(matches!(not_overdue, Err(FinanceError::Invalid(_))));
+}
+
+#[tokio::test]
+// covers: SC-11-15-03
+async fn when_a_promise_is_recorded_then_the_newest_one_shows_and_bad_input_is_rejected() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        oper("wp-1", "d-14", "Ekim", "1800.00", days_ago(12)),
+    )
+    .await;
+    let service = CollectionsWorkspaceService::new(&state);
+    let promise = |unit: &str, amount: &str, on: NaiveDate| RecordPromiseRequest {
+        unit_id: unit.into(),
+        promised_amount: d(amount),
+        promised_on: on,
+        note: Some("Maaş yatınca".into()),
+    };
+    service
+        .record_promise(
+            &manager(),
+            promise("d-14", "500.00", today() + Days::new(3)),
+        )
+        .await
+        .unwrap();
+    let newer = service
+        .record_promise(
+            &manager(),
+            promise("d-14", "1800.00", today() + Days::new(9)),
+        )
+        .await
+        .unwrap();
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let shown = rows.rows[0].promise.as_ref().unwrap();
+    assert_eq!(shown.id, newer.id);
+    assert_eq!(shown.promised_amount, d("1800.00"));
+    for bad in [
+        promise("d-14", "100.00", days_ago(1)),
+        promise("d-14", "0.00", today()),
+        promise("d-15", "100.00", today()),
+    ] {
+        let result = service.record_promise(&manager(), bad).await;
+        assert!(
+            matches!(result, Err(FinanceError::Invalid(_))),
+            "{result:?}"
+        );
+    }
+}
+
+#[tokio::test]
+// covers: SC-11-15-04
+async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        oper("wl-1", "d-14", "Ağustos", "1800.00", days_ago(70)),
+    )
+    .await;
+    push_due(&state, oper("wl-2", "d-15", "Ekim", "900.00", days_ago(20))).await;
+    let plan = PlanService::new(&state)
+        .create_plan(
+            &manager(),
+            CreatePaymentPlanRequest {
+                unit_id: "d-15".into(),
+                debtor_type: None,
+                due_ids: vec![],
+                installment_count: 3,
+                first_due_date: today() + Days::new(5),
+                grace_days: Some(5),
+                waive_penalty_on_completion: false,
+                approved_by: "usr-site-manager-2".into(),
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    let case = CollectionsService::new(&state)
+        .open_case(
+            &manager(),
+            OpenCaseRequest {
+                unit_id: "d-14".into(),
+                debtor_type: None,
+                due_ids: vec![],
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let legal = rows.rows.iter().find(|r| r.unit_id == "d-14").unwrap();
+    assert_eq!(legal.case_id, Some(case.case.id));
+    assert_eq!(
+        legal.case_status.as_deref(),
+        Some(case.case.status.as_str())
+    );
+    assert_eq!(legal.plan_id, None);
+    let planned = rows.rows.iter().find(|r| r.unit_id == "d-15").unwrap();
+    assert_eq!(planned.plan_id, Some(plan.plan.id));
+    assert_eq!(planned.case_id, None);
 }

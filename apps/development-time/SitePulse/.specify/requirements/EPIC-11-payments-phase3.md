@@ -29,6 +29,7 @@ SPEC-007 closed card checkout, the core işletme projesi and the resident statem
 | STORY-11-12 | manager | meetings, quorum, votes and a numbered decisions book | decisions approve budgets with evidence (F-14) | `…assembly_accepts_a_budget_item…` |
 | STORY-11-13 | management company | a portfolio summary and monthly e-Arşiv / e-Fatura fee invoices | I run many sites from one console (F-15) | `…management_company_invoices…` |
 | STORY-11-14 | manager | collection rate, on-time rate, DSO, channel shares, a forecast and at-risk units | I can see and act on collection trends (F-17) | `…analytics_are_computed…` |
+| STORY-11-15 | manager | a workspace listing every debtor by debt age with reminder, promise to pay, installment plan and legal handover | late payers are followed up without keeping periods open (#929) | `…collections_workspace…`, Flutter `the collections workspace lists debtors…` |
 
 ## 2a. Story details and executable acceptance
 
@@ -129,6 +130,13 @@ Executable scenarios: [`STORY-11-13-management-company-console.feature`](../feat
 - **So that:** I can see and act on collection trends (F-17)
 
 Executable scenarios: [`STORY-11-14-collection-analytics.feature`](../features/EPIC-11/STORY-11-14-collection-analytics.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+### STORY-11-15: Collections workspace for late payers
+- **As a:** manager  
+- **I want to:** a workspace listing every debtor by debt age with reminder, promise to pay, installment plan and legal handover  
+- **So that:** late payers are followed up without keeping periods open (#929)
+
+Executable scenarios: [`STORY-11-15-collections-workspace.feature`](../features/EPIC-11/STORY-11-15-collections-workspace.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
 ## 3. Verification
 - Rust: `tests/payments_phase3_tests.rs` (28 scenarios), domain unit tests, `tests/finance_store_pg_tests.rs` (opt-in PostgreSQL round trip of every record).

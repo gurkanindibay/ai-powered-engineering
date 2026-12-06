@@ -707,6 +707,36 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/collections/workspace",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::collections_workspace (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/collections/promises",
+      "applicability": "tenant_reference",
+      "reason": "RecordPromiseRequest supplies a unit ID.",
+      "evidence": "backend/src/app.rs: handlers::record_payment_promise (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/collections/reminders",
+      "applicability": "tenant_reference",
+      "reason": "SendReminderRequest supplies a unit ID.",
+      "evidence": "backend/src/app.rs: handlers::send_collection_reminder (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/collections/cases",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",

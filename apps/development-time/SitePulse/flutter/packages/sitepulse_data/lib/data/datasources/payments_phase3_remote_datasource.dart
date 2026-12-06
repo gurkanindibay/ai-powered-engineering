@@ -298,6 +298,54 @@ class PaymentsPhase3RemoteDatasource {
           .map(CaseItem.fromJson)
           .toList();
 
+  Future<CollectionsWorkspaceData> collectionsWorkspace({
+    String? period,
+    String? blockId,
+    String? bucket,
+  }) async => CollectionsWorkspaceData.fromJson(
+    (await _get('/api/v1/collections/workspace', {
+          'period': ?period,
+          'block_id': ?blockId,
+          'bucket': ?bucket,
+        }))
+        as Map<String, dynamic>,
+  );
+
+  Future<String> sendCollectionReminder(String unitId) async =>
+      ((await _post('/api/v1/collections/reminders', {'unit_id': unitId}))
+              as Map<String, dynamic>)['status']
+          .toString();
+
+  Future<PaymentPromiseItem> recordPaymentPromise(
+    String unitId,
+    Decimal amount,
+    DateTime promisedOn, {
+    String? note,
+  }) async => PaymentPromiseItem.fromJson(
+    (await _post('/api/v1/collections/promises', {
+          'unit_id': unitId,
+          'promised_amount': _money(amount),
+          'promised_on': _date(promisedOn),
+          'note': ?note,
+        }))
+        as Map<String, dynamic>,
+  );
+
+  Future<void> createPaymentPlan(
+    String unitId, {
+    required int installmentCount,
+    required DateTime firstDueDate,
+    required String approvedBy,
+  }) => _post('/api/v1/payment-plans', {
+    'unit_id': unitId,
+    'installment_count': installmentCount,
+    'first_due_date': _date(firstDueDate),
+    'approved_by': approvedBy,
+  });
+
+  Future<void> openCollectionCase(String unitId, {String? note}) =>
+      _post('/api/v1/collections/cases', {'unit_id': unitId, 'note': ?note});
+
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName}) =>
       _post('/api/v1/collections/cases/$id/advance', {
         'to_status': toStatus,

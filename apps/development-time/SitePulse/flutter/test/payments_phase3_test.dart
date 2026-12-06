@@ -13,7 +13,9 @@ import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse_data/data/repositories/api_payments_phase3_repository.dart';
 import 'package:sitepulse_data/data/services/payments_phase3_api.dart';
+import 'package:sitepulse/ui/features/payments/widgets/collections_workspace_panel.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
@@ -289,6 +291,69 @@ void main() {
     expect(find.text('Temiz A.Ş. · F-1'), findsOneWidget);
     expect(find.byKey(const Key('expense_pay_1')), findsNothing);
     expect(find.byKey(const Key('finance_tab_requests')), findsNothing);
+  });
+
+  testWidgets('the collections workspace lists debtors and offers the four actions', (tester) async {
+    // covers: SC-11-15-05
+    final requests = <Uri>[];
+    ApiClient.transport = MockClient((request) async {
+      requests.add(request.url);
+      expect(request.url.path, '/api/v1/collections/workspace');
+      return _json({
+        'as_of_date': '2026-12-06',
+        'total_outstanding': '4200.00',
+        'rows': [
+          {
+            'unit_id': '7', 'unit_label': 'A Blok D:7', 'block_id': 'A', 'block_label': 'A Blok',
+            'resident_name': 'Ayşe Kaya',
+            'periods': [
+              {'period': 'Ekim 2026', 'outstanding': '1500.00'},
+              {'period': 'Kasım 2026', 'outstanding': '1500.00'},
+            ],
+            'bucket': '31_60', 'oldest_days_overdue': 45,
+            'principal_outstanding': '3000.00', 'accrued_penalty': '120.00', 'total_outstanding': '3120.00',
+            'last_reminder_on': '2026-12-01', 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
+          },
+          {
+            'unit_id': '9', 'unit_label': 'B Blok D:9', 'block_id': 'B', 'block_label': 'B Blok',
+            'resident_name': 'Mehmet Demir',
+            'periods': [
+              {'period': 'Kasım 2026', 'outstanding': '1080.00'},
+            ],
+            'bucket': '60_plus', 'oldest_days_overdue': 70,
+            'principal_outstanding': '1000.00', 'accrued_penalty': '80.00', 'total_outstanding': '1080.00',
+            'last_reminder_on': null, 'promise': null, 'plan_id': 3, 'case_id': 5, 'case_status': 'NOTICE_SENT',
+          },
+        ],
+      });
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CollectionsWorkspacePanel(repository: ApiPaymentsPhase3Repository()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('collections_row_7')), findsOneWidget);
+    expect(find.byKey(const Key('collections_row_9')), findsOneWidget);
+    expect(find.textContaining('2 borçlu daire'), findsOneWidget);
+    for (final action in ['remind', 'promise', 'plan', 'legal']) {
+      expect(find.byKey(Key('btn_collections_${action}_7')), findsOneWidget);
+    }
+    // A unit that already has a plan or a case cannot get a second one.
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_plan_9'))).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_9'))).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_plan_7'))).onPressed, isNotNull);
+
+    // A bucket filter reloads the list with that bucket.
+    await tester.tap(find.byKey(const Key('collections_bucket_60_plus')));
+    await tester.pumpAndSettle();
+    expect(requests.last.queryParameters['bucket'], '60_plus');
   });
 
   testWidgets('selecting open items enables a designated card payment', (tester) async {
