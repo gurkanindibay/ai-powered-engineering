@@ -31,6 +31,14 @@ class AppStrings {
   static const receiptExpenseCapital = 'Demirbaş aidatı';
   static const receiptExpenseOperational = 'İşletme aidatı';
   static const receiptExpenseDefault = 'Aidat';
+  static const receiptPageTitle = 'Ödeme Dekontu Detayı';
+  static const receiptPageSubtitle = 'Resmi Dijital Tahsilat Belgesi';
+  static const receiptRowTaxId = 'Site Vergi No:';
+  static const receiptRowNumber = 'İşlem / Makbuz No:';
+  static const receiptRowPayer = 'Ödeyen:';
+  static const receiptRowAmount = 'Tutar:';
+  static const receiptAllocatedToDebts = 'Borçlara mahsup';
+  static const receiptAllocatedToAdvance = 'Avans bakiyesine aktarılan';
   static const receiptRowTransaction = 'İşlem:';
   static const receiptRowDate = 'İşlem Tarihi:';
   static const receiptRowSiteUnit = 'Site & Daire:';
