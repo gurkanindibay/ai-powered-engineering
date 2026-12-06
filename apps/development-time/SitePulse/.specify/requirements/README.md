@@ -15,7 +15,7 @@ Each Epic represents a core business domain and contains atomic User Stories wit
 | **EPIC-05** | Backend Persistence, REST APIs & Verification Harness | 6 | COMPLETED | [EPIC-05-backend-persistence-verification-harness.md](EPIC-05-backend-persistence-verification-harness.md) |
 | **EPIC-06** | Identity, Authentication & Scoped Permission Model | 6 | COMPLETED | [EPIC-06-identity-access-auth.md](EPIC-06-identity-access-auth.md) |
 | **EPIC-07** | Bank Account Integration, Virtual IBAN, Automated Reconciliation & Periodic Dues Accrual | 13 | IN PROGRESS | [EPIC-07-bank-integration-and-automated-reconciliation.md](EPIC-07-bank-integration-and-automated-reconciliation.md) |
-| **EPIC-08** | Unit Occupancy Lifecycle & Dual-Ledger Financial Responsibility | 12 | COMPLETED | [EPIC-08-occupancy-lifecycle-and-dual-ledger-management.md](EPIC-08-occupancy-lifecycle-and-dual-ledger-management.md) |
+| **EPIC-08** | Unit Occupancy Lifecycle & Dual-Ledger Financial Responsibility | 12 | IN PROGRESS | [EPIC-08-occupancy-lifecycle-and-dual-ledger-management.md](EPIC-08-occupancy-lifecycle-and-dual-ledger-management.md) |
 | **EPIC-09** | Payment Tracking, Dual-Ledger Treasury & Delinquency Management | 7 | SPECIFIED / IN PROGRESS | [EPIC-09-payment-tracking-and-treasury-management.md](EPIC-09-payment-tracking-and-treasury-management.md) |
 | **EPIC-10** | Capital Expenditure & Fixture Dues Management (Demirbaş & Yatırım Projeleri) | 7 | SPECIFIED | [EPIC-10-capital-expenditure-and-fixture-dues-management.md](EPIC-10-capital-expenditure-and-fixture-dues-management.md) |
 | **EPIC-11** | Payments Phase 3 (Compliance Gates, Collections, Accounting and Governance) | 14 | IMPLEMENTED | [EPIC-11-payments-phase3.md](EPIC-11-payments-phase3.md) |
@@ -24,7 +24,7 @@ Each Epic represents a core business domain and contains atomic User Stories wit
 
 **How to read this index.** *Stories* counts the `### STORY-nn-nn` sections in each specification file. *Declared Status* is the status line at the top of that file and records what the authors claim, not a test result. A link to a test is not evidence of a pass. Per-story status and the criteria for it live in each epic file.
 
-Evidence of what passes comes from the CI test report (`test-report` job and `e2e-test-report` artifact of `sitepulse-ci.yml`) and from [COMPLETION_STATUS.md](../../COMPLETION_STATUS.md), which states its own evaluation date. Run `python3 apps/development-time/SitePulse/scripts/feature_traceability.py` for scenario traceability. Re-check this table against the epic files whenever a story is added or removed.
+Evidence of what passes comes from the CI test report (`test-report` job and `e2e-test-report` artifact of `sitepulse-ci.yml`) and from [COMPLETION_STATUS.md](../../COMPLETION_STATUS.md), which states its own evaluation date. Run `python3 apps/development-time/SitePulse/scripts/feature_traceability.py report` for scenario traceability. Re-check this table against the epic files whenever a story is added or removed.
 
 ---
 
