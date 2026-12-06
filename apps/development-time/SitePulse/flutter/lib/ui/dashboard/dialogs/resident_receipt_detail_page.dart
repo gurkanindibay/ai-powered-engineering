@@ -105,9 +105,9 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          AppStrings.receiptUnavailable,
-          key: const ValueKey('home_receipt_unavailable'),
+        testId(
+          'home_receipt_unavailable',
+          const Text(AppStrings.receiptUnavailable),
         ),
         const SizedBox(height: 14),
         _receiptRow(
@@ -296,7 +296,7 @@ class _ResidentReceiptDetailPageState extends State<ResidentReceiptDetailPage> {
                     AppStrings.receiptVerificationFooter,
                     style: TextStyle(
                       color: AppColors.textSecondary(context),
-                      fontSize: 11,
+                      fontSize: 12,
                     ),
                   ),
                 ),
