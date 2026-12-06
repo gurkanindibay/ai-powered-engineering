@@ -605,14 +605,21 @@ pub async fn start_automated_dues_accrual_scheduler(state: AppState) {
             inner.auto_scheduler_enabled
         };
 
-        if !is_enabled {
-            continue;
-        }
-
-        let Some((sites_accrued, units_accrued)) = with_scheduler_lock(&state, || async {
-            run_periodic_accrual_for_all_sites(&state, Utc::now()).await
-        })
-        .await
+        let Some(((sites_accrued, units_accrued), closed_periods)) =
+            with_scheduler_lock(&state, || async {
+                let now = Utc::now();
+                let accrual = if is_enabled {
+                    run_periodic_accrual_for_all_sites(&state, now).await
+                } else {
+                    (0, 0)
+                };
+                let closed = run_automatic_period_closes(&state, now).await;
+                if is_enabled {
+                    run_open_period_warnings(&state, now).await;
+                }
+                (accrual, closed)
+            })
+            .await
         else {
             continue;
         };
@@ -624,7 +631,125 @@ pub async fn start_automated_dues_accrual_scheduler(state: AppState) {
                 units_accrued
             );
         }
+        if closed_periods > 0 {
+            tracing::info!(closed_periods, "Automatic billing period closes completed");
+        }
     }
+}
+
+/// Reminds managers when a newly accrued period leaves more open periods than
+/// their configured limit. Notification keys are per site and month.
+pub async fn run_open_period_warnings(state: &AppState, now: chrono::DateTime<Utc>) {
+    let warnings = {
+        let inner = state.inner.read().await;
+        inner
+            .sites
+            .iter()
+            .filter_map(|site| {
+                let policy = site.max_open_periods;
+                let local = site_local_date(&site.timezone, now);
+                let current = BillingPeriod::of_date(local);
+                let newly_accrued = inner.dues_periods.iter().any(|period| {
+                    crate::auth::same_id(&period.site_id, &site.id)
+                        && period.status == crate::models::DuesPeriodStatus::Active
+                        && BillingPeriod::parse(&period.period_name).ok() == Some(current)
+                });
+                if !newly_accrued {
+                    return None;
+                }
+                let open_count = inner
+                    .dues_periods
+                    .iter()
+                    .filter(|period| {
+                        crate::auth::same_id(&period.site_id, &site.id)
+                            && period.status == crate::models::DuesPeriodStatus::Active
+                    })
+                    .count();
+                (open_count > usize::from(policy))
+                    .then(|| (site.id.clone(), current.key(), open_count, policy))
+            })
+            .collect::<Vec<_>>()
+    };
+    for (site_id, period_key, count, max_open) in warnings {
+        let dedupe_key = format!("open-period-limit:{}:{}", site_id, period_key);
+        let message = format!("{} billing periods are open. The configured maximum is {}. Close periods in order to keep the ledger current.", count, max_open);
+        if let Err(error) = crate::services::notification_service::NotificationService::new(state)
+            .notify_staff(
+                &site_id,
+                "SYSTEM",
+                "Open billing period limit exceeded",
+                &message,
+                &dedupe_key,
+            )
+            .await
+        {
+            tracing::error!(site_id, error = %error, "Open billing period warning failed");
+        }
+    }
+}
+
+/// Applies each opted-in site's close day once per local calendar day. On the
+/// reminder day it notifies managers; on the configured day it closes through
+/// the previous month, preserving chronological order.
+pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
+    let configured = {
+        let inner = state.inner.read().await;
+        inner
+            .sites
+            .iter()
+            .filter(|site| site.auto_close_enabled)
+            .map(|site| (site.id.clone(), site.timezone.clone(), site.auto_close_day))
+            .collect::<Vec<_>>()
+    };
+    let mut closed = 0;
+    for (site_id, timezone, close_day) in configured {
+        let local = site_local_date(&timezone, now);
+        let current = BillingPeriod::of_date(local);
+        let target = crate::domain::accrual_schedule::previous_period(current);
+        let target_id = {
+            let inner = state.inner.read().await;
+            inner
+                .dues_periods
+                .iter()
+                .find(|period| {
+                    crate::auth::same_id(&period.site_id, &site_id)
+                        && BillingPeriod::parse(&period.period_name).ok() == Some(target)
+                        && period.status == crate::models::DuesPeriodStatus::Active
+                })
+                .map(|period| period.id.clone())
+        };
+        if local.day() == u32::from(close_day.saturating_sub(3)) {
+            if let Some(period_id) = &target_id {
+                let key = format!("period-close-reminder:{}:{}", site_id, target.key());
+                if let Err(error) = crate::services::notification_service::NotificationService::new(state)
+                    .notify_staff(&site_id, "SYSTEM", "Billing period closes soon", "The previous billing period is scheduled to close in three days. Review it before the automatic close.", &key).await
+                {
+                    tracing::error!(site_id, period_id, error = %error, "Billing period close reminder failed");
+                }
+            }
+        }
+        if local.day() >= u32::from(close_day) {
+            if let Some(period_id) = target_id {
+                match crate::services::billing_period_service::BillingPeriodService::new(state)
+                    .close_through(
+                        &crate::services::finance_common::Caller::system(
+                            &site_id,
+                            "dues-scheduler",
+                        ),
+                        &period_id,
+                        &format!("auto-close:{}:{}", site_id, local),
+                    )
+                    .await
+                {
+                    Ok(snapshots) => closed += snapshots.len(),
+                    Err(error) => {
+                        tracing::error!(site_id, period_id, error = %error, "Automatic billing period close failed")
+                    }
+                }
+            }
+        }
+    }
+    closed
 }
 
 /// Sites whose local calendar day differs from the day their job last ran, with

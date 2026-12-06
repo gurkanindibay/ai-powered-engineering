@@ -11,6 +11,7 @@ use crate::{
 /// Authenticated actor identity passed from services into the billing period repository.
 #[derive(Debug, Clone, Copy)]
 pub struct BillingActor<'a> {
+    pub actor_kind: &'a str,
     pub site_id: &'a str,
     pub user_id: &'a str,
     pub role_str: &'a str,
@@ -61,6 +62,17 @@ impl BillingPeriodRepository {
         tx_bind_tenant(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        let earlier_open: bool = tx
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status IN ('OPEN','ACTIVE') AND period_key < $2)",
+                &[&site, &snapshot.period_key],
+            )
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+            .get(0);
+        if earlier_open {
+            return Err(conflict("Close earlier billing periods first"));
+        }
         let row = tx
             .query_opt(
                 "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','ACTIVE') RETURNING id",
@@ -82,8 +94,8 @@ impl BillingPeriodRepository {
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_CLOSED','dues_period',$5,'SUCCESS',jsonb_build_object('period_key',$6::text,'snapshot_version',$7::int))",
-            &[&request_id,&caller.user_id,&caller.role_str,&site,&snapshot.period_id,&snapshot.period_key,&snapshot.snapshot_version],
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,$2,$3,$4,$5,'DUES_PERIOD_CLOSED','dues_period',$6,'SUCCESS',jsonb_build_object('period_key',$7::text,'snapshot_version',$8::int))",
+            &[&request_id,&caller.actor_kind,&caller.user_id,&caller.role_str,&site,&snapshot.period_id,&snapshot.period_key,&snapshot.snapshot_version],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

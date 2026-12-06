@@ -951,6 +951,16 @@ pub async fn close_billing_period(
     ok(snapshot)
 }
 
+pub async fn close_billing_periods_through(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+) -> ApiResult<Vec<DuesPeriodSnapshot>> {
+    ok(BillingPeriodService::new(&state)
+        .close_through(&caller(&ctx), &period_id, &ctx.request_id)
+        .await)
+}
+
 pub async fn request_billing_period_reopen(
     State(state): State<AppState>,
     ctx: AuthzContext,

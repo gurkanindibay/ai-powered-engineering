@@ -562,6 +562,9 @@ pub async fn provision_site_units(
                         license_end_date: r.license_end_date.unwrap_or_else(new_site_license_end),
                         timezone: crate::models::default_site_timezone(),
                         proration_enabled: false,
+                        auto_close_enabled: false,
+                        auto_close_day: 10,
+                        max_open_periods: 2,
                         tax_id: None,
                         tax_office: None,
                     });
@@ -632,6 +635,9 @@ pub async fn provision_site_units(
                         license_end_date: r.license_end_date.unwrap_or_else(new_site_license_end),
                         timezone: crate::models::default_site_timezone(),
                         proration_enabled: false,
+                        auto_close_enabled: false,
+                        auto_close_day: 10,
+                        max_open_periods: 2,
                         tax_id: None,
                         tax_office: None,
                     });
@@ -650,6 +656,9 @@ pub async fn provision_site_units(
                     license_end_date: license_end,
                     timezone: crate::models::default_site_timezone(),
                     proration_enabled: false,
+                    auto_close_enabled: false,
+                    auto_close_day: 10,
+                    max_open_periods: 2,
                     tax_id: None,
                     tax_office: None,
                 });
@@ -681,6 +690,9 @@ pub async fn provision_site_units(
                     license_end_date: new_site_license_end(),
                     timezone: crate::models::default_site_timezone(),
                     proration_enabled: false,
+                    auto_close_enabled: false,
+                    auto_close_day: 10,
+                    max_open_periods: 2,
                     tax_id: None,
                     tax_office: None,
                 });

@@ -63,6 +63,9 @@ async fn state_with_unit(
         license_end_date: date("2027-12-31"),
         timezone: "Europe/Istanbul".to_string(),
         proration_enabled,
+        auto_close_enabled: false,
+        auto_close_day: 10,
+        max_open_periods: 2,
         tax_id: None,
         tax_office: None,
     });

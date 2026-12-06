@@ -1,4 +1,5 @@
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 
@@ -6,6 +7,14 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 /// sale clearance, advance exit settlements, collections, and KVKK actions.
 abstract interface class PaymentsPhase3Repository {
   Future<void> closeBillingPeriod(String periodId);
+
+  Future<void> closeBillingPeriodsThrough(String periodId);
+
+  Future<BillingPeriodClosePolicy> billingPeriodClosePolicy();
+
+  Future<BillingPeriodClosePolicy> updateBillingPeriodClosePolicy(
+    BillingPeriodClosePolicy policy,
+  );
 
   Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,
@@ -68,15 +77,9 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<DisputeItem> dispute(String unitId, String dueId, String reason);
 
-  Future<SaleClearance> saleClearance(
-    String unitId, {
-    DateTime? effectiveDate,
-  });
+  Future<SaleClearance> saleClearance(String unitId, {DateTime? effectiveDate});
 
-  Future<List<int>> saleClearanceCsv(
-    String unitId, {
-    DateTime? effectiveDate,
-  });
+  Future<List<int>> saleClearanceCsv(String unitId, {DateTime? effectiveDate});
 
   Future<List<SellerPaysOverrideItem>> sellerPaysOverrides();
 
@@ -103,11 +106,7 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<AutopayOverviewData> autopay(String unitId);
 
-  Future<void> createMandate(
-    String unitId,
-    int cardId, {
-    Decimal? maxAmount,
-  });
+  Future<void> createMandate(String unitId, int cardId, {Decimal? maxAmount});
 
   Future<void> cancelMandate(String unitId, int mandateId);
 

@@ -89,6 +89,16 @@ class DuesPeriodItem {
     'status': status,
     'skipped_units_count': skippedUnitsCount,
   };
+
+  BillingPeriodClosePolicy copyWith({
+    bool? autoCloseEnabled,
+    int? autoCloseDay,
+    int? maxOpenPeriods,
+  }) => BillingPeriodClosePolicy(
+    autoCloseEnabled: autoCloseEnabled ?? this.autoCloseEnabled,
+    autoCloseDay: autoCloseDay ?? this.autoCloseDay,
+    maxOpenPeriods: maxOpenPeriods ?? this.maxOpenPeriods,
+  );
 }
 
 /// Live accrued / collected / outstanding figures of a billing period, as
@@ -168,6 +178,31 @@ class DuesPeriodCollection {
         unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,
         collectedPercent: readDecimal(json, 'collected_percent'),
       );
+}
+
+class BillingPeriodClosePolicy {
+  final bool autoCloseEnabled;
+  final int autoCloseDay;
+  final int maxOpenPeriods;
+
+  const BillingPeriodClosePolicy({
+    required this.autoCloseEnabled,
+    required this.autoCloseDay,
+    required this.maxOpenPeriods,
+  });
+
+  factory BillingPeriodClosePolicy.fromJson(Map<String, dynamic> json) =>
+      BillingPeriodClosePolicy(
+        autoCloseEnabled: json['auto_close_enabled'] == true,
+        autoCloseDay: (json['auto_close_day'] as num?)?.toInt() ?? 10,
+        maxOpenPeriods: (json['max_open_periods'] as num?)?.toInt() ?? 2,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'auto_close_enabled': autoCloseEnabled,
+    'auto_close_day': autoCloseDay,
+    'max_open_periods': maxOpenPeriods,
+  };
 }
 
 DuesPeriodItem? findDuesPeriod(

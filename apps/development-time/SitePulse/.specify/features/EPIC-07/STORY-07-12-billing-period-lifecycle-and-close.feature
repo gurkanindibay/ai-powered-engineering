@@ -2,6 +2,28 @@
 Feature: Billing period lifecycle and close
   A closed period's figures never change; later corrections go to the open period.
 
+  @SC-07-12-14 @layer:backend @linked @core @role_manager
+  Scenario: Closing a month is blocked while an earlier period remains open
+    Given period "2026-10" and period "2026-11" are open
+    When the manager closes period "2026-11"
+    Then the request is rejected with status 409
+
+  @SC-07-12-15 @layer:backend @linked @core @role_manager
+  Scenario: Close through closes periods in chronological order
+    Given periods "2026-10" and "2026-11" are open
+    When the manager closes through period "2026-11"
+    Then period "2026-10" closes before period "2026-11"
+
+  @SC-07-12-16 @layer:backend @linked @core @role_manager
+  Scenario: Automatic close is off by default and follows the configured day
+    Given automatic billing period close is disabled for the site
+    And period "2026-10" is open
+    When the scheduler runs on "2026-11-10" with auto-close day 10
+    Then period "2026-10" remains open
+    When the manager enables automatic close
+    And the scheduler runs on "2026-11-10"
+    Then period "2026-10" is closed by the system
+
   @SC-07-12-01 @layer:backend @linked @core @role_manager
   Scenario: Closing a period shows its summary and stores a snapshot
     Given period "2026-10" is open with 16800.00 accrued and 14000.00 collected

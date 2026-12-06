@@ -617,3 +617,25 @@ pub async fn save_site_accrual_schedule(
     client.commit().await?;
     Ok(())
 }
+
+pub async fn save_site_billing_period_close_policy(
+    pool: &Pool,
+    site_id: &str,
+    policy: &crate::models::BillingPeriodClosePolicy,
+) -> DbResult<()> {
+    let id = require_id("site", site_id)?;
+    let mut conn = pool.get().await?;
+    let client = super::tenant_guard::begin_tenant_tx(&mut conn, id).await?;
+    let enabled = policy.auto_close_enabled;
+    let day = i16::from(policy.auto_close_day);
+    let max_open = i16::from(policy.max_open_periods);
+    let updated = client.execute(
+        "UPDATE sites SET auto_close_enabled=$2, auto_close_day=$3, max_open_periods=$4 WHERE id=$1 AND deleted_at IS NULL",
+        &[&id, &enabled, &day, &max_open],
+    ).await?;
+    if updated == 0 {
+        return Err(format!("Site {} not found", site_id).into());
+    }
+    client.commit().await?;
+    Ok(())
+}

@@ -301,11 +301,54 @@ pub struct Site {
     /// off to preserve existing full-month accrual until a manager opts in.
     #[serde(default)]
     pub proration_enabled: bool,
+    /// Optional automatic period close. Existing and new sites default to off.
+    #[serde(default)]
+    pub auto_close_enabled: bool,
+    #[serde(default = "default_auto_close_day")]
+    pub auto_close_day: u8,
+    #[serde(default = "default_max_open_periods")]
+    pub max_open_periods: u8,
     /// Vergi Kimlik No (10 digits) or the manager's T.C. Kimlik No (11), printed on receipts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tax_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tax_office: Option<String>,
+}
+
+pub fn default_auto_close_day() -> u8 {
+    10
+}
+pub fn default_max_open_periods() -> u8 {
+    2
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct BillingPeriodClosePolicy {
+    pub auto_close_enabled: bool,
+    pub auto_close_day: u8,
+    pub max_open_periods: u8,
+}
+
+impl Default for BillingPeriodClosePolicy {
+    fn default() -> Self {
+        Self {
+            auto_close_enabled: false,
+            auto_close_day: 10,
+            max_open_periods: 2,
+        }
+    }
+}
+
+impl BillingPeriodClosePolicy {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(4..=28).contains(&self.auto_close_day) {
+            return Err("Auto-close day must be between 4 and 28");
+        }
+        if !(1..=24).contains(&self.max_open_periods) {
+            return Err("Maximum open periods must be between 1 and 24");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
