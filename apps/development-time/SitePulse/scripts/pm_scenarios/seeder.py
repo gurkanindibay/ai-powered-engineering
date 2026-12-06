@@ -512,7 +512,7 @@ def build_f4_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
     u1, u2, u3, u4, u5, u6, _ = [safe_id(uid) for uid in unit_ids]
     return (
         "BEGIN; "
-        f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES ({site}, 'Ekim 2026', DATE '2026-10-10', 'ACTIVE'); "
+        f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES ({site}, 'Ekim 2026', DATE '2026-10-10', 'OPEN'); "
         "INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, occupancy_id, principal_amount, due_date, effective_due_date, status, delay_penalty, paid_principal, paid_penalty, paid_amount, payment_date, created_at) "
         f"SELECT {u1}, 'Ekim 2026', 'OWNER', 'OPERATIONAL_DUES', u.owner_person_id, o.id, 1500.00, DATE '2026-10-10', DATE '2026-10-10', 'PAID', 0.00, 1500.00, 0.00, 1500.00, TIMESTAMPTZ '2026-10-10 10:00:00+03', TIMESTAMPTZ '2026-10-01 08:00:00+03' "
         f"FROM units u LEFT JOIN unit_occupancies o ON o.unit_id = u.id AND o.is_active WHERE u.id = {u1}; "
@@ -558,9 +558,9 @@ def build_f5_sql(site_id: str | int, unit_ids: tuple[str, ...]) -> str:
     statements = [
         "BEGIN;",
         f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES "
-        f"({site}, 'Eylül 2026', DATE '2026-09-10', 'ACTIVE'), "
-        f"({site}, 'Ekim 2026', DATE '2026-10-10', 'ACTIVE'), "
-        f"({site}, 'Kasım 2026', DATE '2026-11-10', 'ACTIVE');",
+        f"({site}, 'Eylül 2026', DATE '2026-09-10', 'OPEN'), "
+        f"({site}, 'Ekim 2026', DATE '2026-10-10', 'OPEN'), "
+        f"({site}, 'Kasım 2026', DATE '2026-11-10', 'OPEN');",
     ]
 
     liabilities = [
@@ -751,9 +751,9 @@ def build_f9_sql(site_id: str | int, unit_ids: tuple[str, ...], attempt_slug: st
         f"UPDATE units SET owner_person_id = (SELECT id FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1), tenant_person_id = NULL, occupancy_status = 'OWNER_OCCUPIED' WHERE id = {u4};",
         viban_updates,
         f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES "
-        f"({site}, 'Eylül 2026', DATE '2026-09-10', 'ACTIVE'), "
-        f"({site}, 'Ekim 2026', DATE '2026-10-10', 'ACTIVE'), "
-        f"({site}, 'Kasım 2026', DATE '2026-11-10', 'ACTIVE');",
+        f"({site}, 'Eylül 2026', DATE '2026-09-10', 'OPEN'), "
+        f"({site}, 'Ekim 2026', DATE '2026-10-10', 'OPEN'), "
+        f"({site}, 'Kasım 2026', DATE '2026-11-10', 'OPEN');",
     ]
 
     for uid in u_ids:
@@ -824,10 +824,10 @@ def build_f10_sql(
         f"UPDATE sites SET name = 'Begonya Sitesi' WHERE id = {site};",
         k_site_sql,
         f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES "
-        f"({site}, 'Haziran 2026', DATE '2026-06-10', 'ACTIVE'), "
-        f"({site}, 'Eylül 2026', DATE '2026-09-10', 'ACTIVE'), "
-        f"({site}, 'Ekim 2026', DATE '2026-10-10', 'ACTIVE'), "
-        f"({site}, 'Kasım 2026', DATE '2026-11-10', 'ACTIVE');",
+        f"({site}, 'Haziran 2026', DATE '2026-06-10', 'OPEN'), "
+        f"({site}, 'Eylül 2026', DATE '2026-09-10', 'OPEN'), "
+        f"({site}, 'Ekim 2026', DATE '2026-10-10', 'OPEN'), "
+        f"({site}, 'Kasım 2026', DATE '2026-11-10', 'OPEN');",
         f"INSERT INTO dues_liabilities (unit_id, period, debtor_type, expense_type, liable_person_id, principal_amount, due_date, effective_due_date, status, delay_penalty, paid_principal, paid_penalty, paid_amount, penalty_accrued_through, created_at) "
         f"SELECT {u2}, 'Haziran 2026', 'OWNER', 'OPERATIONAL_DUES', u.owner_person_id, 1500.00, DATE '2026-06-10', DATE '2026-06-10', 'OVERDUE', 350.00, 0.00, 0.00, 0.00, DATE '2026-11-19', TIMESTAMPTZ '2026-06-01 08:00:00+03' "
         f"FROM units u WHERE u.id = {u2};",

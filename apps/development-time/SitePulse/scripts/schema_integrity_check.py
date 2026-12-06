@@ -212,6 +212,12 @@ V16_UNMATCHED = ("INSERT INTO payment_entries (site_id, unit_id, payer_name, pay
                  " external_reference) SELECT site_id, id, 'P', 'OWNER', 10, 'BANK_TRANSFER', 'UNMATCHED', '{ref}'"
                  " FROM units ORDER BY id LIMIT 1")
 NEGATIVE_CASES += [
+    ("dues_periods status rejects ACCRUED (V58)",
+     "INSERT INTO dues_periods (site_id, period_name, due_date, status) SELECT id, 'V58-A', CURRENT_DATE, 'ACCRUED' FROM sites LIMIT 1"),
+    ("dues_periods status rejects ACTIVE (V58)",
+     "INSERT INTO dues_periods (site_id, period_name, due_date, status) SELECT id, 'V58-B', CURRENT_DATE, 'ACTIVE' FROM sites LIMIT 1"),
+]
+NEGATIVE_CASES += [
     ("receipts are append-only: UPDATE (V16 P-06)",
      V16_RECEIPT.format(number="V16-N1", seq=9001) + "; UPDATE payment_receipts SET payer_name = 'X' WHERE receipt_number = 'V16-N1'"),
     ("receipts are append-only: DELETE (V16 P-06)",
