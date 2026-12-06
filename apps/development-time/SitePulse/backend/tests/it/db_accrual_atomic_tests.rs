@@ -439,6 +439,25 @@ async fn skipped_units_are_recorded_where_the_manager_can_read_them() {
     assert_eq!(run["period_key"], "2026-10");
     assert_eq!(run["source"], "MANUAL");
     assert_eq!(run["skipped_units"].as_array().map(Vec::len), Some(1));
+
+    let (status, periods) = env
+        .call(
+            "GET",
+            &format!("/api/v1/dues/periods?site_id={}", env.site),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{periods}");
+    let period = periods
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["period_name"] == "Ekim 2026"))
+        .expect("accrued period is listed");
+    assert_eq!(period["skipped_units_count"], 1);
+    assert_eq!(
+        period["accrued_units_count"].as_u64().unwrap_or_default()
+            + period["skipped_units_count"].as_u64().unwrap_or_default(),
+        period["total_units_count"].as_u64().unwrap_or_default()
+    );
     env.drop_db().await;
 }
 

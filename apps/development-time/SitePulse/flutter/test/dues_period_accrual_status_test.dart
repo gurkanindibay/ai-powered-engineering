@@ -20,6 +20,60 @@ void main() {
       expect(period.accrualProgressLabel, contains('12/12'));
     });
 
+    // covers: SC-07-07-06
+    test('skipped units do not leave a completed period actionable', () {
+      final period = DuesPeriodItem.fromJson({
+        'id': '45',
+        'site_id': 'site-1',
+        'period_name': 'Eylül 2026',
+        'due_date': '2026-09-15',
+        'status': 'OPEN',
+        'accrued_units_count': 11,
+        'total_units_count': 12,
+        'skipped_units_count': 1,
+      });
+
+      expect(period.isFullyAccrued, isTrue);
+      expect(period.canAccrue, isFalse);
+      expect(period.accrualProgressLabel, contains('1 daire atlandı'));
+    });
+
+    test('period with no chargeable units cannot be retried as a no-op', () {
+      final period = DuesPeriodItem.fromJson({
+        'id': '46',
+        'site_id': 'site-1',
+        'period_name': 'Ağustos 2026',
+        'due_date': '2026-08-15',
+        'status': 'OPEN',
+        'accrued_units_count': 0,
+        'total_units_count': 12,
+        'skipped_units_count': 12,
+      });
+
+      expect(period.hasNoChargeableUnits, isTrue);
+      expect(period.canAccrue, isFalse);
+      expect(period.accrualProgressLabel, contains('12 daire atlandı'));
+    });
+
+    test('period lookup is shared by action state and label', () {
+      final period = DuesPeriodItem.fromJson({
+        'id': '47',
+        'site_id': 'site-1',
+        'period_name': 'Temmuz 2026',
+        'due_date': '2026-07-15',
+        'status': 'OPEN',
+        'accrued_units_count': 12,
+        'total_units_count': 12,
+      });
+
+      expect(findDuesPeriod([period], 'Temmuz 2026'), same(period));
+      expect(canAccrueDuesPeriod([period], 'Temmuz 2026'), isFalse);
+      expect(
+        duesPeriodAccrualActionLabel([period], 'Temmuz 2026'),
+        'Tahakkuk tamamlandı',
+      );
+    });
+
     test('partially accrued open period remains actionable', () {
       final period = DuesPeriodItem.fromJson({
         'id': '43',

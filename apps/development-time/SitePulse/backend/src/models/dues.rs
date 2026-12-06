@@ -115,6 +115,8 @@ pub struct DuesPeriodListItem {
     pub period: DuesPeriod,
     pub accrued_units_count: usize,
     pub total_units_count: usize,
+    #[serde(default)]
+    pub skipped_units_count: usize,
 }
 
 impl std::ops::Deref for DuesPeriodListItem {

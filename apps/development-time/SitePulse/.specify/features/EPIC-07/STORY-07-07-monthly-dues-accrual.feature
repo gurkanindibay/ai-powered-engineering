@@ -36,3 +36,10 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     When the manager views the period status row
     Then the row shows "Tahakkuk tamamlandı" and "12/12 daire"
     And the accrual action is disabled
+
+  @SC-07-07-06 @layer:unit @linked @role_manager
+  Scenario: Skipped units are reported without leaving a completed period actionable
+    Given an open billing period with 11 accrued units and 1 skipped unit out of 12
+    When the manager views the period status row
+    Then the row shows "Tahakkuk tamamlandı" and "1 daire atlandı"
+    And the accrual action is disabled
