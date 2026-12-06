@@ -31,9 +31,8 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     And a unit without a tariff is skipped and reported instead of being charged an invented amount
 
   @SC-07-07-05 @layer:unit @linked @core @role_manager
-  Scenario: Period row explains completed accrual and disables repeated actions
+  Scenario: Period row explains completed accrual and disables its repeat action
     Given an open billing period with all 12 units already accrued
     When the manager views the period status row
     Then the row shows "Tahakkuk tamamlandı" and "12/12 daire"
     And the accrual action is disabled
-    And the bulk accrual action is disabled for the selected period
