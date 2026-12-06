@@ -1808,6 +1808,10 @@ class DashboardController extends ChangeNotifier {
           await fetchResidentDashboard(_activeUnit.id);
         }
         await fetchSiteManagerOverview(siteId: effectiveSiteId, period: period);
+        // Keep the period the manager just accrued selected. The overview may
+        // fall back to its default period; that would leave the bulk action
+        // enabled for a different month while this period is fully accrued.
+        _selectedDuesMonth = period;
 
         if (!_availableDuesMonths.contains(period)) {
           _availableDuesMonths.insert(0, period);
