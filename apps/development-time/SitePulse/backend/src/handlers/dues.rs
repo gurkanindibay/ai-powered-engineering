@@ -16,11 +16,30 @@ pub async fn list_dues_periods(
     Query(mut query): Query<DuesPeriodsQuery>,
 ) -> Result<Json<Vec<DuesPeriodListItem>>, (StatusCode, String)> {
     scope.pin_opt(&mut query.site_id)?;
-    let inner = state.inner.read().await;
     // No guessed tenant: the scope supplies the caller's site.
     let site_id = query
         .site_id
         .ok_or((StatusCode::BAD_REQUEST, "site_id is required".to_string()))?;
+    let skipped_units_by_period = if let Some(pool) = state.pool.as_ref() {
+        let runs = crate::services::dues_accrual_service::list_accrual_runs(pool, &site_id, 1000)
+            .await
+            .map_err(|error| {
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    crate::error::sanitized("Accrual history could not be read", &error),
+                )
+            })?;
+        let mut counts = std::collections::HashMap::new();
+        for run in runs {
+            counts
+                .entry(run.period_key)
+                .or_insert(run.skipped_units.len());
+        }
+        counts
+    } else {
+        std::collections::HashMap::new()
+    };
+    let inner = state.inner.read().await;
     // Accept numeric and legacy site IDs, and list each period ID once if mixed state remains.
     let mut seen_ids = std::collections::HashSet::new();
     let site_units: std::collections::HashSet<&str> = inner
@@ -29,6 +48,21 @@ pub async fn list_dues_periods(
         .filter(|unit| crate::auth::same_id(&unit.site_id, &site_id))
         .map(|unit| unit.id.as_str())
         .collect();
+    let mut accrued_by_period: std::collections::HashMap<
+        BillingPeriod,
+        std::collections::HashSet<&str>,
+    > = std::collections::HashMap::new();
+    for due in inner.dues.iter().filter(|due| {
+        site_units.contains(due.unit_id.as_str())
+            && due.expense_type == ExpenseType::OperationalDues
+    }) {
+        if let Ok(key) = BillingPeriod::parse(&due.period) {
+            accrued_by_period
+                .entry(key)
+                .or_default()
+                .insert(due.unit_id.as_str());
+        }
+    }
     let periods: Vec<DuesPeriodListItem> = inner
         .dues_periods
         .iter()
@@ -40,21 +74,20 @@ pub async fn list_dues_periods(
         .filter(|p| seen_ids.insert(p.id.clone()))
         .map(|period| {
             let billing_period = BillingPeriod::parse(&period.period_name).ok();
-            let accrued_units: std::collections::HashSet<&str> = inner
-                .dues
-                .iter()
-                .filter(|due| {
-                    site_units.contains(due.unit_id.as_str())
-                        && due.expense_type == ExpenseType::OperationalDues
-                        && billing_period
-                            .is_some_and(|key| BillingPeriod::parse(&due.period).ok() == Some(key))
-                })
-                .map(|due| due.unit_id.as_str())
-                .collect();
+            let period_key = billing_period.map(|key| key.key());
+            let accrued_units_count = billing_period
+                .and_then(|key| accrued_by_period.get(&key))
+                .map_or(0, std::collections::HashSet::len);
+            let skipped_units_count = period_key
+                .as_ref()
+                .and_then(|key| skipped_units_by_period.get(key))
+                .copied()
+                .unwrap_or_default();
             DuesPeriodListItem {
                 period: period.clone(),
-                accrued_units_count: accrued_units.len(),
+                accrued_units_count,
                 total_units_count: site_units.len(),
+                skipped_units_count,
             }
         })
         .collect();

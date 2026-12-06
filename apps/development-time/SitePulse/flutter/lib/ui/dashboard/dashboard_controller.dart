@@ -485,15 +485,8 @@ class DashboardController extends ChangeNotifier {
   List<DuesPeriodItem> get duesPeriods => _duesPeriods;
   List<DuesPeriodItem> _duesPeriods = [];
 
-  bool get canAccrueSelectedDuesPeriod {
-    for (final period in _duesPeriods) {
-      if (period.periodName == _selectedDuesMonth) {
-        return period.canAccrue;
-      }
-    }
-    // The backend enforces the status machine and answers repeat OPEN accruals idempotently.
-    return true;
-  }
+  bool get canAccrueSelectedDuesPeriod =>
+      findDuesPeriod(_duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
 
   Future<void> fetchDuesPeriods() async {
     final siteId = _currentManagedSite?.id;

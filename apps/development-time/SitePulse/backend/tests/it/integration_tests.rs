@@ -3302,9 +3302,11 @@ async fn when_listing_dues_periods_then_returns_accrued_and_total_unit_counts() 
     assert_eq!(periods.len(), 1);
     assert_eq!(periods[0].accrued_units_count, 1);
     assert_eq!(periods[0].total_units_count, 2);
+    assert_eq!(periods[0].skipped_units_count, 0);
     let response_json = serde_json::to_value(&periods[0]).unwrap();
     assert_eq!(response_json["period_name"], "Aralık 2026");
     assert_eq!(response_json["accrued_units_count"], 1);
+    assert_eq!(response_json["skipped_units_count"], 0);
 }
 
 #[tokio::test]

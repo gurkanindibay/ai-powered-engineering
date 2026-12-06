@@ -9,6 +9,7 @@ class DuesPeriodItem {
   final DateTime? createdAt;
   final int accruedUnitsCount;
   final int totalUnitsCount;
+  final int skippedUnitsCount;
 
   const DuesPeriodItem({
     required this.id,
@@ -19,31 +20,45 @@ class DuesPeriodItem {
     this.createdAt,
     this.accruedUnitsCount = 0,
     this.totalUnitsCount = 0,
+    this.skippedUnitsCount = 0,
   });
 
   DuesPeriodStatus get periodStatus => DuesPeriodStatus.fromCode(status);
   bool get isActive => periodStatus == DuesPeriodStatus.active;
   bool get isFullyAccrued =>
-      totalUnitsCount > 0 && accruedUnitsCount >= totalUnitsCount;
+      totalUnitsCount > 0 &&
+      accruedUnitsCount > 0 &&
+      accruedUnitsCount + skippedUnitsCount >= totalUnitsCount;
+  bool get hasNoChargeableUnits =>
+      totalUnitsCount > 0 && skippedUnitsCount >= totalUnitsCount;
   bool get isPartiallyAccrued => accruedUnitsCount > 0 && !isFullyAccrued;
   bool get canAccrue =>
-      periodStatus != DuesPeriodStatus.closed && !isFullyAccrued;
+      periodStatus != DuesPeriodStatus.closed &&
+      !isFullyAccrued &&
+      !hasNoChargeableUnits;
   String get accrualActionLabel {
     if (periodStatus == DuesPeriodStatus.closed) return 'Dönem kapalı';
     if (isFullyAccrued) return 'Tahakkuk tamamlandı';
+    if (hasNoChargeableUnits) return 'Tahakkuk yapılamadı';
     if (isPartiallyAccrued) return 'Eksik tahakkuku tamamla';
     return 'Tahakkuk et';
   }
 
   String get accrualProgressLabel {
+    if (hasNoChargeableUnits) {
+      return 'Tahakkuk yapılamadı · $skippedUnitsCount daire atlandı';
+    }
     if (isFullyAccrued) {
-      return 'Tahakkuk tamamlandı · $accruedUnitsCount/$totalUnitsCount daire';
+      return 'Tahakkuk tamamlandı · $accruedUnitsCount/$totalUnitsCount daire${_skippedLabel}';
     }
     if (isPartiallyAccrued) {
-      return 'Kısmi tahakkuk · $accruedUnitsCount/$totalUnitsCount daire';
+      return 'Kısmi tahakkuk · $accruedUnitsCount/$totalUnitsCount daire${_skippedLabel}';
     }
     return 'Henüz tahakkuk yok';
   }
+
+  String get _skippedLabel =>
+      skippedUnitsCount > 0 ? ' · $skippedUnitsCount daire atlandı' : '';
 
   factory DuesPeriodItem.fromJson(Map<String, dynamic> json) {
     return DuesPeriodItem(
@@ -61,6 +76,8 @@ class DuesPeriodItem {
           int.tryParse(json['accrued_units_count']?.toString() ?? '') ?? 0,
       totalUnitsCount:
           int.tryParse(json['total_units_count']?.toString() ?? '') ?? 0,
+      skippedUnitsCount:
+          int.tryParse(json['skipped_units_count']?.toString() ?? '') ?? 0,
     );
   }
 
@@ -70,25 +87,27 @@ class DuesPeriodItem {
     'period_name': periodName,
     'due_date': dueDate.toIso8601String().split('T').first,
     'status': status,
+    'skipped_units_count': skippedUnitsCount,
   };
 }
 
-bool canAccrueDuesPeriod(Iterable<DuesPeriodItem> periods, String periodName) {
-  for (final period in periods) {
-    if (period.periodName == periodName) return period.canAccrue;
-  }
-  return true;
-}
-
-String duesPeriodAccrualActionLabel(
+DuesPeriodItem? findDuesPeriod(
   Iterable<DuesPeriodItem> periods,
   String periodName,
 ) {
   for (final period in periods) {
-    if (period.periodName == periodName) return period.accrualActionLabel;
+    if (period.periodName == periodName) return period;
   }
-  return 'Tahakkuk et';
+  return null;
 }
+
+bool canAccrueDuesPeriod(Iterable<DuesPeriodItem> periods, String periodName) =>
+    findDuesPeriod(periods, periodName)?.canAccrue ?? true;
+
+String duesPeriodAccrualActionLabel(
+  Iterable<DuesPeriodItem> periods,
+  String periodName,
+) => findDuesPeriod(periods, periodName)?.accrualActionLabel ?? 'Tahakkuk et';
 
 class AllocationBreakdownItemDto {
   final String? dueId;
