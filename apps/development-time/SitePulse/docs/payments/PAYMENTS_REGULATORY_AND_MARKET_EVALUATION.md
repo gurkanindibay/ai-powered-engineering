@@ -54,7 +54,7 @@ EPIC-07 specifies six open accrual stories.
 - Occupant changes and proration within a period. [STORY-07-09](../../.specify/features/EPIC-07/STORY-07-09-occupancy-aware-proration.feature)
 - Scheduling, catch-up and grace periods. [STORY-07-10](../../.specify/features/EPIC-07/STORY-07-10-accrual-schedule-catch-up-and-grace.feature)
 - Cancellations, reissues and credit notes. [STORY-07-11](../../.specify/features/EPIC-07/STORY-07-11-accrual-corrections.feature)
-- Billing-period lifecycle and close. [STORY-07-12](../../.specify/features/EPIC-07/STORY-07-12-billing-period-lifecycle-and-close.feature)
+- Billing-period lifecycle and close. [STORY-07-12](../../.specify/features/EPIC-07/STORY-07-12-billing-period-lifecycle-and-close.feature) Usability and late-payment analysis: [ACCRUAL_PERIOD_CLOSE_ANALYSIS.md](ACCRUAL_PERIOD_CLOSE_ANALYSIS.md).
 - Consistent late fees across the dashboard, statement and ledger. [STORY-07-13](../../.specify/features/EPIC-07/STORY-07-13-late-fee-consistency.feature)
 
 ### 2.2 What the 2026 KMK amendment means for the product
