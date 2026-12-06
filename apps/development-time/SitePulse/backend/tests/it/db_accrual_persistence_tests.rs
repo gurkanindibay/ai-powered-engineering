@@ -412,6 +412,15 @@ async fn reload_keeps_one_canonical_dues_period_per_database_row() {
         )
     };
 
+    // No stray copy under another id: exactly one loaded period per site for this key.
+    let november_periods = {
+        let inner = state.inner.read().await;
+        inner
+            .dues_periods
+            .iter()
+            .filter(|period| period.period_name == "November 2026")
+            .count()
+    };
     let other_id = other_period.to_string();
     let expected_other_site = db.other_site.to_string();
     let (other_count, other_loaded_site) = {
@@ -432,6 +441,7 @@ async fn reload_keeps_one_canonical_dues_period_per_database_row() {
 
     assert_eq!(period_count, 1);
     assert_eq!(loaded_site_id.as_deref(), Some(expected_site_id.as_str()));
+    assert_eq!(november_periods, 2);
     assert_eq!(other_count, 1);
     assert_eq!(
         other_loaded_site.as_deref(),
