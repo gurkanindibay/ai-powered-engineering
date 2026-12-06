@@ -381,6 +381,19 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn reload_keeps_one_canonical_dues_period_per_database_row() {
     let db = TestDb::create("period_loader").await;
+    // A second period of the same name in another site must stay a separate row.
+    let other_period: i64 = {
+        let client = db.owner.get().await.expect("test connection");
+        client
+            .query_one(
+                "INSERT INTO dues_periods (site_id,period_name,due_date,status,period_key)
+                 VALUES ($1,'November 2026',DATE '2026-11-15','ACTIVE','2026-11') RETURNING id",
+                &[&db.other_site],
+            )
+            .await
+            .expect("create period in the other site")
+            .get(0)
+    };
     let state = AppState::with_pool(Some(db.pool.clone()));
     state.reload_from_db().await.expect("load period state");
 
@@ -399,9 +412,29 @@ async fn reload_keeps_one_canonical_dues_period_per_database_row() {
         )
     };
 
+    let other_id = other_period.to_string();
+    let expected_other_site = db.other_site.to_string();
+    let (other_count, other_loaded_site) = {
+        let inner = state.inner.read().await;
+        let matches: Vec<_> = inner
+            .dues_periods
+            .iter()
+            .filter(|period| period.id == other_id)
+            .collect();
+        (
+            matches.len(),
+            matches.first().map(|period| period.site_id.clone()),
+        )
+    };
+
     drop(state);
     db.drop_db().await;
 
     assert_eq!(period_count, 1);
     assert_eq!(loaded_site_id.as_deref(), Some(expected_site_id.as_str()));
+    assert_eq!(other_count, 1);
+    assert_eq!(
+        other_loaded_site.as_deref(),
+        Some(expected_other_site.as_str())
+    );
 }
