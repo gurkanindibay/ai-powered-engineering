@@ -22,19 +22,19 @@ class _TableController extends DashboardController {
   List<DuesPeriodItem> get duesPeriods => _periods;
 
   @override
-  Map<String, DuesPeriodCollection> get duesPeriodCollections => {
-    'p1': DuesPeriodCollection.fromJson({
-      'period_id': 'p1',
-      'accrued': '16800.00',
-      'collected_by_close': '14000.00',
-      'collected_after_close': '1400.00',
-      'late_fees_after_close': '242.67',
-      'corrections_after_close': '0',
-      'current_outstanding': '1642.67',
-      'units_owing': 1,
-      'collected_percent': '91.7',
-    }),
-  };
+  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(
+    String periodId,
+  ) async => DuesPeriodCollection.fromJson({
+    'period_id': 'p1',
+    'accrued': '16800.00',
+    'collected_by_close': '14000.00',
+    'collected_after_close': '1400.00',
+    'late_fees_after_close': '242.67',
+    'corrections_after_close': '0',
+    'current_outstanding': '1642.67',
+    'units_owing': 1,
+    'collected_percent': '91.7',
+  });
 }
 
 void main() {
@@ -77,6 +77,7 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
     expect(find.text('Kapanıştan sonra'), findsOneWidget);
     expect(find.text('Bugün açık'), findsOneWidget);
     expect(find.text('%91.7'), findsOneWidget);

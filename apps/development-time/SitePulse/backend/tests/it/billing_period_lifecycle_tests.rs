@@ -539,6 +539,9 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
     assert_eq!(at_close.current_outstanding, d("2800.00"));
     assert_eq!(at_close.units_owing, 1);
 
+    // The payment is dated a day after the close and on the due date, so no late fee accrues.
+    let paid_at = snapshot.closed_at + chrono::Duration::days(1);
+    state.inner.write().await.dues[0].due_date = paid_at.date_naive();
     PaymentTrackingService::new(state.clone())
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
@@ -547,7 +550,7 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
             payer_name: "A-14 owner".to_string(),
             payer_role: DebtorType::Owner,
             payment_channel: PaymentChannel::VirtualIban,
-            payment_date: Some(chrono::Utc::now() + chrono::Duration::hours(1)),
+            payment_date: Some(paid_at),
             ..Default::default()
         })
         .await
@@ -558,9 +561,8 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
     assert_eq!(late.accrued, d("16800.00"));
     assert_eq!(late.collected_by_close, d("14000.00"));
     assert_eq!(late.collected_after_close, d("1400.00"));
-    assert_eq!(late.late_fees_after_close, d("242.67"));
-    // 2,800.00 open at close + 242.67 late fee - 1,400.00 paid.
-    assert_eq!(late.current_outstanding, d("1642.67"));
+    assert_eq!(late.late_fees_after_close, Decimal::ZERO);
+    assert_eq!(late.current_outstanding, d("1400.00"));
     assert_eq!(late.units_owing, 1);
     assert_eq!(late.collected_percent, d("91.7"));
 

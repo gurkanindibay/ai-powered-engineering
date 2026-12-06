@@ -485,24 +485,6 @@ class DashboardController extends ChangeNotifier {
   List<DuesPeriodItem> get duesPeriods => _duesPeriods;
   List<DuesPeriodItem> _duesPeriods = [];
 
-  /// Live collection figures per period id; a period without an entry shows none.
-  Map<String, DuesPeriodCollection> get duesPeriodCollections =>
-      _duesPeriodCollections;
-  Map<String, DuesPeriodCollection> _duesPeriodCollections = {};
-
-  /// Loads the live figures of every period; a failed period simply has none.
-  Future<void> fetchDuesPeriodCollections() async {
-    final loaded = <String, DuesPeriodCollection>{};
-    for (final period in _duesPeriods) {
-      final figures = await PaymentsPhase3Api.billingPeriodCollectionOrNull(
-        period.id,
-      );
-      if (figures != null) loaded[period.id] = figures;
-    }
-    _duesPeriodCollections = loaded;
-    notifyListeners();
-  }
-
   bool get canAccrueSelectedDuesPeriod =>
       findDuesPeriod(_duesPeriods, _selectedDuesMonth)?.canAccrue ?? true;
 
@@ -528,7 +510,6 @@ class DashboardController extends ChangeNotifier {
           .map(DuesPeriodItem.fromJson)
           .toList();
       notifyListeners();
-      await fetchDuesPeriodCollections();
     } catch (error, stackTrace) {
       AppLogger.warn(
         'Period list request failed before receiving a response',
@@ -542,6 +523,9 @@ class DashboardController extends ChangeNotifier {
   /// Close-dialog figures; `null` when they cannot be loaded.
   Future<DuesPeriodSummary?> fetchDuesPeriodSummary(String periodId) =>
       PaymentsPhase3Api.billingPeriodSummaryOrNull(periodId);
+
+  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) =>
+      PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
 
   Future<bool> closeDuesPeriod(String periodId) async {
     try {
