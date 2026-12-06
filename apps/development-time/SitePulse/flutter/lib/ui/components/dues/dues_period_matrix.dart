@@ -363,7 +363,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       if (!context.mounted) return;
       SpToast.success(
         context,
-        'Yeniden açma isteği finans merkezindeki onaylar bölümüne eklendi.',
+        'Yeniden açma isteği finans merkezindeki Talepler sekmesine eklendi.',
       );
     } else {
       SpToast.error(

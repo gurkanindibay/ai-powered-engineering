@@ -1,4 +1,4 @@
-//! PostgreSQL round trips for the EPIC-07 accrual migrations V38 and V40–V43.
+//! PostgreSQL round trips for EPIC-07 accrual and billing-period persistence.
 //!
 //! Each test creates a disposable database, binds every tenant write/read with
 //! `tx_bind_tenant`, then verifies the records survive an application reload.
@@ -8,7 +8,7 @@ use chrono::{NaiveDate, Utc};
 use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
 use sitepulse_backend::{
-    db,
+    db, migrations,
     models::{AuthProvider, DecidePeriodReopen, RequestPeriodReopen, Role, User},
     services::{billing_period_service::BillingPeriodService, finance_common::Caller},
     state::AppState,
@@ -24,6 +24,114 @@ struct TestDb {
     unit: i64,
     due: i64,
     period: i64,
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn stable_actor_id_migration_preserves_legacy_completed_decisions() {
+    let db = TestDb::create("reopen_migration_legacy_decision").await;
+
+    // Rewind only V61 in this disposable clone so the fixture represents the
+    // V60 schema that production upgrades from.
+    let client = db.owner.get().await.expect("migration setup connection");
+    client
+        .batch_execute(
+            "ALTER TABLE dues_period_reopen_requests
+                 DROP CONSTRAINT chk_dues_period_reopen_four_eyes,
+                 DROP COLUMN requested_by_user_id,
+                 DROP COLUMN decided_by_user_id,
+                 DROP COLUMN legacy_four_eyes_exception;
+             ALTER TABLE dues_period_reopen_requests
+                 ADD CONSTRAINT chk_dues_period_reopen_four_eyes
+                 CHECK (decided_by IS NULL OR decided_by <> requested_by OR self_approved);
+             DELETE FROM schema_migrations WHERE version = 61;",
+        )
+        .await
+        .expect("restore V60 schema");
+    drop(client);
+
+    let mut client = db.owner.get().await.expect("legacy decision connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let legacy_id: i64 = tx
+        .query_one(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status, decided_by,
+                 decided_at, self_approved)
+             VALUES ($1, $2, 'legacy completed decision',
+                     'user:stable-manager old@example.test', 'APPROVED',
+                     'user:stable-manager new@example.test', CURRENT_TIMESTAMP, false)
+             RETURNING id",
+            &[&db.site, &db.period],
+        )
+        .await
+        .expect("seed V43-compatible completed decision")
+        .get(0);
+    tx.commit().await.expect("finish legacy decision seed");
+    drop(client);
+
+    migrations::run(&db.owner)
+        .await
+        .expect("apply V61 over completed legacy decision");
+
+    let mut client = db.owner.get().await.expect("migrated decision connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let row = tx
+        .query_one(
+            "SELECT reason, requested_by, decided_by, status, self_approved,
+                    requested_by_user_id, decided_by_user_id, legacy_four_eyes_exception
+               FROM dues_period_reopen_requests WHERE id=$1",
+            &[&legacy_id],
+        )
+        .await
+        .expect("read migrated legacy decision");
+    assert_eq!(row.get::<_, String>(0), "legacy completed decision");
+    assert_eq!(
+        row.get::<_, String>(1),
+        "user:stable-manager old@example.test"
+    );
+    assert_eq!(
+        row.get::<_, String>(2),
+        "user:stable-manager new@example.test"
+    );
+    assert_eq!(row.get::<_, String>(3), "APPROVED");
+    assert!(!row.get::<_, bool>(4));
+    assert_eq!(
+        row.get::<_, Option<String>>(5).as_deref(),
+        Some("stable-manager")
+    );
+    assert_eq!(
+        row.get::<_, Option<String>>(6).as_deref(),
+        Some("stable-manager")
+    );
+    assert!(row.get::<_, bool>(7));
+
+    tx.batch_execute("SAVEPOINT reject_new_self_decision")
+        .await
+        .expect("create constraint test savepoint");
+    let rejected = tx
+        .execute(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status, decided_by,
+                 decided_at, self_approved, requested_by_user_id, decided_by_user_id)
+             VALUES ($1, $2, 'new invalid decision',
+                     'user:stable-manager old@example.test', 'APPROVED',
+                     'user:stable-manager new@example.test', CURRENT_TIMESTAMP, false,
+                     'stable-manager', 'stable-manager')",
+            &[&db.site, &db.period],
+        )
+        .await;
+    assert!(matches!(
+        rejected,
+        Err(error)
+            if error.code()
+                == Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
+    ));
+    tx.batch_execute("ROLLBACK TO SAVEPOINT reject_new_self_decision")
+        .await
+        .expect("recover from rejected decision insert");
+    tx.commit().await.expect("finish migration regression test");
+
+    db.drop_db().await;
 }
 
 impl TestDb {
