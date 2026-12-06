@@ -470,9 +470,9 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
         .query_one(
             "SELECT action,changes->>'approved',changes->>'self_approved'
                FROM audit_events
-              WHERE action='DUES_PERIOD_REOPEN_DECIDED' AND resource_id=$1
+              WHERE request_id=$1 AND action='DUES_PERIOD_REOPEN_DECIDED'
               ORDER BY event_id DESC LIMIT 1",
-            &[&request.id],
+            &[&"self-decision"],
         )
         .await
         .expect("read persisted reopen decision audit");
