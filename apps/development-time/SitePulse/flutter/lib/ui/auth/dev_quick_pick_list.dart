@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
+import '../../testing/test_id.dart';
+
 /// One selectable account in a developer quick-pick list.
 class DevQuickPick {
   final String title;
@@ -10,12 +12,16 @@ class DevQuickPick {
   final Color color;
   final VoidCallback onSelected;
 
+  /// Optional automation id for the select button.
+  final String? automationId;
+
   const DevQuickPick({
     required this.title,
     required this.subtitle,
     required this.actionLabel,
     required this.color,
     required this.onSelected,
+    this.automationId,
   });
 }
 
@@ -84,25 +90,28 @@ class DevQuickPickList extends StatelessWidget {
                 ),
               ],
             ),
-            ElevatedButton(
-              onPressed: item.onSelected,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: item.color.withValues(alpha: 0.15),
-                foregroundColor: AppColors.accentText(context, item.color),
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+            _withId(
+              item,
+              ElevatedButton(
+                onPressed: item.onSelected,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: item.color.withValues(alpha: 0.15),
+                  foregroundColor: AppColors.accentText(context, item.color),
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: Text(
-                item.actionLabel,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
+                child: Text(
+                  item.actionLabel,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ),
@@ -111,4 +120,7 @@ class DevQuickPickList extends StatelessWidget {
       ),
     );
   }
+
+  Widget _withId(DevQuickPick item, Widget child) =>
+      item.automationId == null ? child : testId(item.automationId!, child);
 }

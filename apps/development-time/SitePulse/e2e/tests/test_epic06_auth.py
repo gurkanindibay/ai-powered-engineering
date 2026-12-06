@@ -3,9 +3,10 @@ from decimal import Decimal
 import pytest
 from playwright.sync_api import expect
 
-from pages import ManagerCockpit, ResidentHome, SaasAdmin, Shell
+from pages import LoginPage, ManagerCockpit, ResidentHome, SaasAdmin, Shell
 from support.api import ApiError
 from support.flutter import by_id, fill, input_value, nav_tab_count, text_of
+from support import stack as st
 from support.stack import E2E_GOOGLE_TOKEN_KEY
 from support.money import parse_try
 
@@ -235,3 +236,30 @@ def test_each_tab_has_a_url_and_browser_back_returns_to_it(login_as, page):
     page.go_back()
     page.wait_for_url("**/manager/residents", timeout=10_000)
     by_id(page, "add_resident_btn").wait_for(timeout=15_000)
+
+
+@pytest.fixture
+def dev_routes_enabled(stack):
+    """Run the backend with the development routes on, then put the default back."""
+    env = stack.backend.extra_env
+    env["SITEPULSE_ENABLE_DEV_ROUTES"] = "true"
+    stack.restart_backend()
+    try:
+        yield
+    finally:
+        env["SITEPULSE_ENABLE_DEV_ROUTES"] = "false"
+        stack.restart_backend()
+
+
+@pytest.mark.core
+@pytest.mark.role_manager
+@pytest.mark.covers("SC-06-05-08")
+def test_dev_quick_login_lists_active_accounts_and_signs_in(
+    dev_routes_enabled, actors, page
+):
+    LoginPage(page, st.web_base()).open()
+    by_id(page, "btn_toggle_dev_quick_login").click()
+    manager_pick = by_id(page, f"dev_quick_login_{actors['manager']['email']}")
+    expect(manager_pick).to_be_visible(timeout=15_000)
+    manager_pick.click()
+    expect(by_id(page, "btn_open_unified_dues_center")).to_be_visible(timeout=20_000)
