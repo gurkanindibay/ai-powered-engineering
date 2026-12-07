@@ -23,6 +23,13 @@ class MigrationNumericPolicy(unittest.TestCase):
     def test_migrations_exist(self):
         self.assertTrue(list(MIGRATIONS.glob("V*.sql")))
 
+    # covers: SC-05-01-02
+    def test_dues_period_default_matches_current_status_vocabulary(self):
+        migration = (MIGRATIONS / "V66__dues_period_status_open_default.sql").read_text(encoding="utf-8")
+        baseline = MIGRATIONS.parent / "db" / "baseline_schema.sql"
+        self.assertIn("ALTER COLUMN status SET DEFAULT 'OPEN'", migration)
+        self.assertIn("DEFAULT 'OPEN'::character varying", baseline.read_text(encoding="utf-8"))
+
     # covers: SC-05-01-01
     def test_no_float_or_double_precision_column_in_any_migration(self):
         for path in sorted(MIGRATIONS.glob("*.sql")):

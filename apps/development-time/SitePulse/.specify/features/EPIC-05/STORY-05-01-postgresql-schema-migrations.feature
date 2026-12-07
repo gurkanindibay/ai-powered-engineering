@@ -11,3 +11,9 @@ Feature: PostgreSQL relational schema and SQL migrations
     Then the core tables are created
     And all monetary balance columns are defined as NUMERIC(15,2)
     And no FLOAT or DOUBLE PRECISION types exist in the schema
+
+  @SC-05-01-02 @layer:database @linked
+  Scenario: New dues periods use a status allowed by the current constraint
+    When a dues period is inserted without an explicit status
+    Then its status defaults to "OPEN"
+    And the status is accepted by the current dues period constraint

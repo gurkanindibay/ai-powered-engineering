@@ -595,14 +595,14 @@ pub async fn commit_accrual_batch(
             // A duplicate accrual must stay a true no-op: rewriting an already OPEN
             // period would fire the audit_domain_change trigger and log an event for
             // a request that changed nothing.
-            if status != "OPEN" && status != "ACTIVE" {
+            if status != "OPEN" {
                 tx.execute(
                     "UPDATE dues_periods SET status='OPEN' WHERE id=$1 AND site_id=$2",
                     &[&id, &site],
                 )
                 .await?;
             }
-            (id, status != "OPEN" && status != "ACTIVE")
+            (id, status != "OPEN")
         }
         None => {
             // The period may exist without a period_key (a legacy seed or a period
@@ -639,7 +639,7 @@ pub async fn commit_accrual_batch(
                     if status == "CLOSED" {
                         return Err(Box::new(AccrualConflict::ClosedPeriod));
                     }
-                    (row.get(0), status != "OPEN" && status != "ACTIVE")
+                    (row.get(0), status != "OPEN")
                 }
             }
         }

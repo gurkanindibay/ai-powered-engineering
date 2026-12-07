@@ -82,7 +82,7 @@ impl BillingPeriodRepository {
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         let earlier_open: bool = tx
             .query_one(
-                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status IN ('OPEN','ACTIVE') AND period_key < $2)",
+                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status = 'OPEN' AND period_key < $2)",
                 &[&site, &snapshot.period_key],
             )
             .await
@@ -93,7 +93,7 @@ impl BillingPeriodRepository {
         }
         let row = tx
             .query_opt(
-                "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','ACTIVE') RETURNING id",
+                "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status = 'OPEN' RETURNING id",
                 &[&id, &site],
             )
             .await
@@ -135,14 +135,14 @@ impl BillingPeriodRepository {
         let id = require_id("billing period", &snapshot.period_id)
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let earlier_open: bool = tx.query_one(
-            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status IN ('OPEN','ACTIVE') AND period_key < $2)",
+            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status = 'OPEN' AND period_key < $2)",
             &[&site, &snapshot.period_key],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?.get(0);
         if earlier_open {
             return Err(conflict("Close earlier billing periods first"));
         }
         let row = tx.query_opt(
-            "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','ACTIVE') RETURNING id",
+            "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status = 'OPEN' RETURNING id",
             &[&id, &site],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         if row.is_none() {
