@@ -275,6 +275,9 @@ impl<'a> BillingPeriodService<'a> {
             if period.status != DuesPeriodStatus::Closed {
                 return Err(conflict("Only a closed period can be reopened"));
             }
+            if has_later_closed_period(&inner, &caller.site_id, period) {
+                return Err(conflict("Reopen later billing periods first"));
+            }
             if inner.dues_period_reopen_requests.iter().any(|request| {
                 crate::auth::same_id(&request.site_id, &caller.site_id)
                     && crate::auth::same_id(&request.period_id, period_id)
@@ -423,6 +426,14 @@ impl<'a> BillingPeriodService<'a> {
             .unwrap_or_else(|| {
                 crate::services::finance_common::same_actor(&current.requested_by, &caller.actor())
             });
+        if req.approve && self.state.pool.is_none() {
+            let inner = self.state.inner.read().await;
+            let period = find_period(&inner, &caller.site_id, &current.period_id)
+                .ok_or_else(|| not_found("Billing period was not found"))?;
+            if has_later_closed_period(&inner, &caller.site_id, period) {
+                return Err(conflict("Reopen later billing periods first"));
+            }
+        }
         if self_decided && self.state.pool.is_none() {
             let inner = self.state.inner.read().await;
             if has_other_manager(&inner, &caller.site_id, &caller.user_id) {
@@ -665,6 +676,19 @@ fn find_period<'a>(
     inner.dues_periods.iter().find(|period| {
         crate::auth::same_id(&period.site_id, site_id)
             && crate::auth::same_id(&period.id, period_id)
+    })
+}
+
+/// True when a month after `period` is closed. Periods reopen newest first,
+/// mirroring the oldest-first close order, so such a period cannot reopen yet.
+fn has_later_closed_period(inner: &AppStateInner, site_id: &str, period: &DuesPeriod) -> bool {
+    let Ok(month) = BillingPeriod::parse(&period.period_name) else {
+        return false;
+    };
+    inner.dues_periods.iter().any(|later| {
+        crate::auth::same_id(&later.site_id, site_id)
+            && later.status == DuesPeriodStatus::Closed
+            && BillingPeriod::parse(&later.period_name).is_ok_and(|candidate| candidate > month)
     })
 }
 

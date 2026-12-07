@@ -104,8 +104,8 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    expect(find.text('Kapanıştan sonra'), findsOneWidget);
-    expect(find.text('Bugün açık'), findsOneWidget);
+    expect(find.text('Kapanıştan sonra'), findsNWidgets(2));
+    expect(find.text('Bugün açık'), findsNWidgets(2));
     expect(find.text('%91.7'), findsNWidgets(2));
     expect(find.byKey(const Key('period_units_owing_p1')), findsOneWidget);
     expect(find.text('Gecikme bedeli: ₺242,67'), findsNWidgets(2));
@@ -119,13 +119,44 @@ void main() {
     expect(opened, '2026-10');
   });
 
+  // covers: SC-07-12-35
+  testWidgets('when two months are closed then only the newest one offers a '
+      'reopen request and the older one says why', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DuesPeriodMatrix(controller: _TableController()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    OutlinedButton reopen(String id) => tester.widget<OutlinedButton>(
+      find.byKey(Key('period_action_reopen_$id')),
+    );
+    expect(reopen('p1').onPressed, isNotNull);
+    expect(reopen('p2').onPressed, isNull);
+    final guidance = tester.widget<Text>(
+      find.byKey(const Key('period_guidance_p2')),
+    );
+    expect(guidance.data, contains('önce 2026-10 yeniden açılmalı'));
+  });
+
   testWidgets('when multiple collections load then requests run concurrently', (
     tester,
   ) async {
     final controller = _TableController()..deferCollections = true;
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: DuesPeriodMatrix(controller: controller)),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: DuesPeriodMatrix(controller: controller),
+          ),
+        ),
       ),
     );
     await tester.pump();

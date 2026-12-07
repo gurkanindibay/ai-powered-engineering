@@ -206,6 +206,19 @@ impl BillingPeriodRepository {
         if pending {
             return Err(conflict("A reopen request is already pending"));
         }
+        // Approval refuses while a later month is closed, so such a request
+        // could never be granted; refuse it up front instead of parking it.
+        let later_closed: bool = tx
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status='CLOSED')",
+                &[&period, &site],
+            )
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+            .get(0);
+        if later_closed {
+            return Err(conflict("Reopen later billing periods first"));
+        }
         let row = tx
             .query_one(
                 "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status) VALUES ($1,$2,$3,$4,$5,$6,'PENDING') RETURNING id",

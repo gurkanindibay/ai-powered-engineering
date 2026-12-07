@@ -4,6 +4,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -183,322 +184,343 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     }
   }
 
+  DuesPeriodLifecycle get _lifecycle => DuesPeriodLifecycle(
+    controller.duesPeriods,
+    pendingReopenPeriodIds: _pendingReopenPeriodIds,
+  );
+
   @override
   Widget build(BuildContext context) {
-    String stateLabel(DuesPeriodStatus status) => switch (status) {
-      DuesPeriodStatus.draft => 'TASLAK',
-      DuesPeriodStatus.active => 'AÇIK',
-      DuesPeriodStatus.closed => 'KAPALI',
-    };
-
-    SpTone stateTone(DuesPeriodStatus status) => switch (status) {
-      DuesPeriodStatus.draft => SpTone.warning,
-      DuesPeriodStatus.active => SpTone.success,
-      DuesPeriodStatus.closed => SpTone.neutral,
-    };
-
+    final lifecycle = _lifecycle;
+    final textTheme = Theme.of(context).textTheme;
+    final periods = lifecycle.chronological.reversed.toList();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Aidat dönemi durumları',
-              style: Theme.of(context).textTheme.titleSmall,
+            Text('Aidat dönemleri', style: textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.xs),
+            testId(
+              'period_lifecycle_help',
+              Text(
+                'Taslak → tahakkuk edince Açık → ay bitince Kapalı. Dönemler '
+                'eskiden yeniye sırayla kapanır; yeniden açma en son kapanan '
+                'dönemden başlar. Kapanış yalnızca dönemin raporunu sabitler, '
+                'geç ödemeler yine kabul edilir.',
+                style: textTheme.bodySmall,
+              ),
             ),
             if (_closePolicy case final policy?) ...[
-              testId(
-                'billing_period_auto_close_toggle',
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Dönemi otomatik kapat'),
-                  subtitle: Text(
-                    'Ayın ${policy.autoCloseDay}. gününde, önceki ay kapanır. Varsayılan kapalıdır.',
-                  ),
-                  value: policy.autoCloseEnabled,
-                  onChanged: _savingClosePolicy
-                      ? null
-                      : (value) => _saveClosePolicy(
-                          (_closePolicy ?? policy).copyWith(
-                            autoCloseEnabled: value,
-                          ),
-                        ),
-                ),
-              ),
-              Wrap(
-                spacing: AppSpacing.xs,
-                children: [
-                  testId(
-                    'billing_period_auto_close_day',
-                    TextButton(
-                      onPressed: _savingClosePolicy
-                          ? null
-                          : () async {
-                              final day = await showSpSelection<int>(
-                                context: context,
-                                title: 'Otomatik kapatma günü',
-                                options: List.generate(
-                                  25,
-                                  (index) => index + 4,
-                                ),
-                                labelOf: (value) => 'Ayın $value. günü',
-                                selected: policy.autoCloseDay,
-                                idOf: (value) => 'auto_close_day_$value',
-                              );
-                              if (day != null) {
-                                await _saveClosePolicy(
-                                  (_closePolicy ?? policy).copyWith(
-                                    autoCloseDay: day,
-                                  ),
-                                );
-                              }
-                            },
-                      child: Text('Kapatma günü: ${policy.autoCloseDay}'),
-                    ),
-                  ),
-                  testId(
-                    'billing_period_max_open',
-                    TextButton(
-                      onPressed: _savingClosePolicy
-                          ? null
-                          : () async {
-                              final count = await showSpSelection<int>(
-                                context: context,
-                                title: 'En fazla açık dönem',
-                                options: List.generate(
-                                  12,
-                                  (index) => index + 1,
-                                ),
-                                labelOf: (value) => '$value dönem',
-                                selected: policy.maxOpenPeriods,
-                                idOf: (value) => 'max_open_periods_$value',
-                              );
-                              if (count != null) {
-                                await _saveClosePolicy(
-                                  (_closePolicy ?? policy).copyWith(
-                                    maxOpenPeriods: count,
-                                  ),
-                                );
-                              }
-                            },
-                      child: Text(
-                        'Açık dönem sınırı: ${policy.maxOpenPeriods}',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              const SizedBox(height: AppSpacing.sm),
+              _buildClosePolicy(context, policy),
             ],
-            const SizedBox(height: AppSpacing.sm),
-            _buildCollectionTable(context),
-            const SizedBox(height: AppSpacing.sm),
-            ...controller.duesPeriods.map(
-              (period) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(period.periodName),
-                              const SizedBox(height: 2),
-                              Text(
-                                period.accrualProgressLabel,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        testId(
-                          'period_status_${period.id}',
-                          SpStatusBadge(
-                            label: stateLabel(period.periodStatus),
-                            tone: stateTone(period.periodStatus),
-                          ),
-                        ),
-                        if (_pendingReopenPeriodIds.contains(period.id)) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          testId(
-                            'period_reopen_pending_${period.id}',
-                            SpStatusBadge(
-                              key: Key('period_reopen_pending_${period.id}'),
-                              label: 'AÇMA BEKLİYOR',
-                              tone: SpTone.warning,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Wrap(
-                      alignment: WrapAlignment.start,
-                      spacing: AppSpacing.xs,
-                      runSpacing: AppSpacing.xs,
-                      children: [
-                        if (period.periodStatus != DuesPeriodStatus.closed &&
-                            period.isFullyAccrued)
-                          testId(
-                            'period_action_accrue_${period.id}',
-                            SpStatusBadge(
-                              key: Key('period_action_accrue_${period.id}'),
-                              label: period.accrualActionLabel,
-                              tone: SpTone.success,
-                            ),
-                            label: period.accrualActionLabel,
-                          )
-                        else
-                          _buildPeriodActionButton(
-                            id: 'period_action_accrue_${period.id}',
-                            label: period.accrualActionLabel,
-                            enabled: period.canAccrue,
-                            onPressed: () {
-                              controller.setSelectedDuesMonth(
-                                period.periodName,
-                              );
-                              showAccrueDuesDialog(context, controller);
-                            },
-                          ),
-                        _buildPeriodActionButton(
-                          id: 'period_action_close_${period.id}',
-                          label: 'Dönemi kapat',
-                          enabled:
-                              period.periodStatus == DuesPeriodStatus.active &&
-                              !_closeInFlight,
-                          onPressed: () => _closeBillingPeriod(context, period),
-                        ),
-                        if (period.periodStatus == DuesPeriodStatus.active &&
-                            controller.duesPeriods.any(
-                              (candidate) =>
-                                  candidate.id != period.id &&
-                                  candidate.periodStatus ==
-                                      DuesPeriodStatus.active,
-                            ))
-                          _buildPeriodActionButton(
-                            id: 'period_action_close_through_${period.id}',
-                            label: 'Kapat: bu ay ve öncesi',
-                            enabled: !_closeInFlight,
-                            onPressed: () =>
-                                _closeBillingPeriodsThrough(context, period),
-                          ),
-                        _buildPeriodActionButton(
-                          id: 'period_action_reopen_${period.id}',
-                          label: 'Yeniden açma iste',
-                          enabled:
-                              period.periodStatus == DuesPeriodStatus.closed &&
-                              !_pendingReopenPeriodIds.contains(period.id),
-                          onPressed: () =>
-                              _requestBillingPeriodReopen(context, period),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const Divider(height: AppSpacing.lg),
+            if (periods.isEmpty)
+              Text('Henüz aidat dönemi yok.', style: textTheme.bodySmall),
+            for (final (index, period) in periods.indexed) ...[
+              if (index > 0) const Divider(height: AppSpacing.lg),
+              _buildPeriod(context, lifecycle, period),
+            ],
           ],
         ),
       ),
     );
   }
 
-  /// One row per period: the immutable close figures next to the live
-  /// post-close collection figures.
-  Widget _buildCollectionTable(BuildContext context) {
-    const labels = [
-      'Dönem',
-      'Tahakkuk',
-      'Kapanışa kadar',
-      'Kapanıştan sonra',
-      'Düzeltme',
-      'Bugün açık',
-      '% tahsil',
-      'Borçlu daire',
-    ];
-    Widget cell(Widget child) =>
-        Padding(padding: const EdgeInsets.all(AppSpacing.xs), child: child);
-    TableRow row(DuesPeriodItem period) {
-      final figures = _collections[period.id];
-      Widget money(String key, Decimal? value) => cell(
+  Widget _buildClosePolicy(
+    BuildContext context,
+    BillingPeriodClosePolicy policy,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         testId(
-          'period_${key}_${period.id}',
-          Text(value == null ? '—' : formatTry(value)),
+          'billing_period_auto_close_toggle',
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Önceki ayı otomatik kapat'),
+            subtitle: Text(
+              policy.autoCloseEnabled
+                  ? 'Her ayın ${policy.autoCloseDay}. gününde önceki ay '
+                        'kapanır. Yöneticilere 3 gün önce hatırlatma gider.'
+                  : 'Kapalı: dönemleri siz kapatırsınız.',
+            ),
+            value: policy.autoCloseEnabled,
+            onChanged: _savingClosePolicy
+                ? null
+                : (value) => _saveClosePolicy(
+                    (_closePolicy ?? policy).copyWith(autoCloseEnabled: value),
+                  ),
+          ),
         ),
-      );
-      Widget collectedAfterClose() => cell(
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: [
+            testId(
+              'billing_period_auto_close_day',
+              TextButton(
+                onPressed: _savingClosePolicy || !policy.autoCloseEnabled
+                    ? null
+                    : () async {
+                        final day = await showSpSelection<int>(
+                          context: context,
+                          title: 'Otomatik kapatma günü',
+                          options: List.generate(25, (index) => index + 4),
+                          labelOf: (value) => 'Ayın $value. günü',
+                          selected: policy.autoCloseDay,
+                          idOf: (value) => 'auto_close_day_$value',
+                        );
+                        if (day != null) {
+                          await _saveClosePolicy(
+                            (_closePolicy ?? policy).copyWith(
+                              autoCloseDay: day,
+                            ),
+                          );
+                        }
+                      },
+                child: Text('Kapatma günü: ayın ${policy.autoCloseDay}.'),
+              ),
+            ),
+            testId(
+              'billing_period_max_open',
+              TextButton(
+                onPressed: _savingClosePolicy
+                    ? null
+                    : () async {
+                        final count = await showSpSelection<int>(
+                          context: context,
+                          title: 'Açık dönem uyarı sınırı',
+                          options: List.generate(12, (index) => index + 1),
+                          labelOf: (value) => '$value dönem',
+                          selected: policy.maxOpenPeriods,
+                          idOf: (value) => 'max_open_periods_$value',
+                        );
+                        if (count != null) {
+                          await _saveClosePolicy(
+                            (_closePolicy ?? policy).copyWith(
+                              maxOpenPeriods: count,
+                            ),
+                          );
+                        }
+                      },
+                child: Text(
+                  'Açık dönem uyarı sınırı: ${policy.maxOpenPeriods}',
+                ),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          'Uyarı sınırından fazla dönem açık kalırsa yöneticilere bildirim '
+          'gönderilir; dönemler kendiliğinden kapanmaz.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPeriod(
+    BuildContext context,
+    DuesPeriodLifecycle lifecycle,
+    DuesPeriodItem period,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final pendingReopen = lifecycle.hasPendingReopen(period);
+    final earlierOpen = lifecycle.earlierOpenPeriods(period);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(period.periodName, style: textTheme.titleSmall),
+            ),
+            testId(
+              'period_status_${period.id}',
+              SpStatusBadge(
+                label: _stateLabel(period.periodStatus),
+                tone: _stateTone(period.periodStatus),
+              ),
+            ),
+            if (pendingReopen) ...[
+              const SizedBox(width: AppSpacing.xs),
+              testId(
+                'period_reopen_pending_${period.id}',
+                SpStatusBadge(
+                  key: Key('period_reopen_pending_${period.id}'),
+                  label: 'AÇMA BEKLİYOR',
+                  tone: SpTone.warning,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(period.accrualProgressLabel, style: textTheme.bodySmall),
+        const SizedBox(height: AppSpacing.xs),
         testId(
-          'period_collected_after_close_${period.id}',
-          Column(
+          'period_guidance_${period.id}',
+          Text(
+            lifecycle.guidance(period),
+            key: Key('period_guidance_${period.id}'),
+            style: textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        _buildFigures(context, period),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          children: [
+            if (period.periodStatus != DuesPeriodStatus.closed &&
+                period.isFullyAccrued)
+              testId(
+                'period_action_accrue_${period.id}',
+                SpStatusBadge(
+                  key: Key('period_action_accrue_${period.id}'),
+                  label: period.accrualActionLabel,
+                  tone: SpTone.success,
+                ),
+                label: period.accrualActionLabel,
+              )
+            else
+              _buildPeriodActionButton(
+                id: 'period_action_accrue_${period.id}',
+                label: period.accrualActionLabel,
+                enabled: period.canAccrue,
+                onPressed: () {
+                  controller.setSelectedDuesMonth(period.periodName);
+                  showAccrueDuesDialog(context, controller);
+                },
+              ),
+            _buildPeriodActionButton(
+              id: 'period_action_close_${period.id}',
+              label: earlierOpen.isEmpty
+                  ? 'Dönemi kapat'
+                  : 'Bu ayı ve öncekileri kapat (${earlierOpen.length + 1})',
+              enabled: lifecycle.canClose(period) && !_closeInFlight,
+              onPressed: () =>
+                  _closeBillingPeriod(context, period, earlierOpen),
+            ),
+            _buildPeriodActionButton(
+              id: 'period_action_reopen_${period.id}',
+              label: 'Yeniden açma iste',
+              enabled: lifecycle.canRequestReopen(period),
+              onPressed: () => _requestBillingPeriodReopen(context, period),
+            ),
+            if (pendingReopen)
+              TextButton(
+                key: Key('period_open_requests_${period.id}'),
+                onPressed: () => _openReopenRequests(context),
+                child: const Text('Talebi gör'),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static String _stateLabel(DuesPeriodStatus status) => switch (status) {
+    DuesPeriodStatus.draft => 'TASLAK',
+    DuesPeriodStatus.active => 'AÇIK',
+    DuesPeriodStatus.closed => 'KAPALI',
+  };
+
+  static SpTone _stateTone(DuesPeriodStatus status) => switch (status) {
+    DuesPeriodStatus.draft => SpTone.warning,
+    DuesPeriodStatus.active => SpTone.success,
+    DuesPeriodStatus.closed => SpTone.neutral,
+  };
+
+  /// The period's collection figures as labelled values. A closed period
+  /// separates what was frozen at close from what came in afterwards.
+  Widget _buildFigures(BuildContext context, DuesPeriodItem period) {
+    final figures = _collections[period.id];
+    if (figures == null) return const SizedBox.shrink();
+    final closed = period.periodStatus == DuesPeriodStatus.closed;
+    final theme = Theme.of(context);
+    Widget figure(String key, String label, Widget value) => ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 120),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: theme.textTheme.labelSmall),
+          testId('period_${key}_${period.id}', value),
+        ],
+      ),
+    );
+    Widget money(Decimal value) => Text(formatTry(value));
+    return Wrap(
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.xs,
+      children: [
+        figure('accrued', 'Tahakkuk', money(figures.accrued)),
+        figure(
+          'collected_by_close',
+          closed ? 'Kapanışa kadar tahsil' : 'Tahsil edilen',
+          money(figures.collectedByClose),
+        ),
+        if (closed) ...[
+          figure(
+            'collected_after_close',
+            'Kapanıştan sonra',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                money(figures.collectedAfterClose),
+                Text(
+                  'Gecikme bedeli: ${formatTry(figures.lateFeesAfterClose)}',
+                  style: theme.textTheme.labelSmall,
+                ),
+              ],
+            ),
+          ),
+          figure(
+            'corrections_after_close',
+            'Kapanış sonrası düzeltme',
+            money(figures.correctionsAfterClose),
+          ),
+        ],
+        figure('open_today', 'Bugün açık', money(figures.currentOutstanding)),
+        figure(
+          'collected_percent',
+          '% tahsil',
+          Text('%${figures.collectedPercent.toStringAsFixed(1)}'),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 120),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                figures == null ? '—' : formatTry(figures.collectedAfterClose),
-              ),
-              if (figures != null)
-                Text(
-                  'Gecikme bedeli: ${formatTry(figures.lateFeesAfterClose)}',
-                  style: Theme.of(context).textTheme.labelSmall,
+              Text('Borçlu daire', style: theme.textTheme.labelSmall),
+              testId(
+                'period_units_owing_${period.id}',
+                TextButton(
+                  key: Key('period_units_owing_${period.id}'),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 32),
+                    alignment: Alignment.centerLeft,
+                  ),
+                  onPressed: widget.onOpenCollections == null
+                      ? null
+                      : () => widget.onOpenCollections!(period.periodName),
+                  child: Text('${figures.unitsOwing}'),
                 ),
+              ),
             ],
           ),
         ),
-      );
-      return TableRow(
-        children: [
-          cell(Text(period.periodName)),
-          money('accrued', figures?.accrued),
-          money('collected_by_close', figures?.collectedByClose),
-          collectedAfterClose(),
-          money('corrections_after_close', figures?.correctionsAfterClose),
-          money('open_today', figures?.currentOutstanding),
-          cell(
-            testId(
-              'period_collected_percent_${period.id}',
-              Text(
-                figures == null
-                    ? '—'
-                    : '%${figures.collectedPercent.toStringAsFixed(1)}',
-              ),
-            ),
-          ),
-          figures == null
-              ? cell(const Text('—'))
-              : testId(
-                  'period_units_owing_${period.id}',
-                  TextButton(
-                    key: Key('period_units_owing_${period.id}'),
-                    onPressed: widget.onOpenCollections == null
-                        ? null
-                        : () => widget.onOpenCollections!(period.periodName),
-                    child: Text('${figures.unitsOwing}'),
-                  ),
-                ),
-        ],
-      );
-    }
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultColumnWidth: const IntrinsicColumnWidth(),
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        children: [
-          TableRow(
-            children: [
-              for (final label in labels)
-                cell(
-                  Text(label, style: Theme.of(context).textTheme.labelLarge),
-                ),
-            ],
-          ),
-          for (final period in controller.duesPeriods) row(period),
-        ],
-      ),
+      ],
     );
   }
 
@@ -527,9 +549,12 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     );
   }
 
+  /// Closes [period]; when earlier months are still open they are closed
+  /// first, in order, because the ledger closes months oldest first.
   Future<void> _closeBillingPeriod(
     BuildContext context,
     DuesPeriodItem period,
+    List<DuesPeriodItem> earlierOpen,
   ) async {
     setState(() => _closeInFlight = true);
     final DuesPeriodSummary? summary;
@@ -541,13 +566,36 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     if (!context.mounted) return;
     final confirmed = await showSpPage<bool>(
       context: context,
-      builder: (_) => _ClosePeriodPage(period: period, summary: summary),
+      builder: (_) => _ClosePeriodPage(
+        period: period,
+        summary: summary,
+        earlierOpen: earlierOpen,
+      ),
     );
     if (confirmed != true || !context.mounted) return;
-    final succeeded = await controller.closeDuesPeriod(period.id);
+    setState(() => _closeInFlight = true);
+    final bool succeeded;
+    try {
+      if (earlierOpen.isEmpty) {
+        succeeded = await controller.closeDuesPeriod(period.id);
+      } else {
+        succeeded = await _closeController.closeThrough(period.id);
+        if (succeeded) {
+          await controller.fetchDuesPeriods();
+          await controller.fetchSiteManagerOverview();
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _closeInFlight = false);
+    }
     if (!context.mounted) return;
     if (succeeded) {
-      SpToast.success(context, '${period.periodName} dönemi kapatıldı.');
+      SpToast.success(
+        context,
+        earlierOpen.isEmpty
+            ? '${period.periodName} dönemi kapatıldı.'
+            : '${period.periodName} ve önceki açık dönemler kapatıldı.',
+      );
     } else {
       SpToast.error(
         context,
@@ -556,53 +604,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     }
   }
 
-  Future<void> _closeBillingPeriodsThrough(
-    BuildContext context,
-    DuesPeriodItem period,
-  ) async {
-    final confirmed = await showSpPage<bool>(
-      context: context,
-      builder: (_) => SpAlertPage(
-        title: const Text('Dönemleri sırayla kapat'),
-        content: Text(
-          '${period.periodName} ve daha önceki açık dönemler kronolojik sırayla kapatılıp raporları sabitlenecek. Devam edilsin mi?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Vazgeç'),
-          ),
-          testId(
-            'period_close_through_confirm_${period.id}',
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Dönemleri kapat'),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    setState(() => _closeInFlight = true);
-    final succeeded = await _closeController.closeThrough(period.id);
-    if (succeeded) {
-      await controller.fetchDuesPeriods();
-      await controller.fetchSiteManagerOverview();
-    }
-    if (mounted) setState(() => _closeInFlight = false);
-    if (!context.mounted) return;
-    if (succeeded) {
-      SpToast.success(
-        context,
-        '${period.periodName} ve önceki açık dönemler kapatıldı.',
-      );
-    } else {
-      SpToast.error(context, 'Dönemler kapatılamadı. Lütfen yeniden deneyin.');
-    }
-  }
-
   /// Opens the finance desk on the requests section, where a pending
-  /// reopen request is approved or rejected.
+  /// reopen request is approved or rejected. An approval there reopens the
+  /// period, so the period list is reloaded on return.
   Future<void> _openReopenRequests(BuildContext context) async {
     await AppFullscreenPage.push<Object?>(
       context: context,
@@ -611,7 +615,11 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         initialSection: FinanceSection.requests,
       ),
     );
-    if (mounted) await _loadPendingReopenRequests();
+    if (!mounted) return;
+    await Future.wait([
+      controller.fetchDuesPeriods(),
+      _loadPendingReopenRequests(),
+    ]);
   }
 
   Future<void> _requestBillingPeriodReopen(
@@ -652,10 +660,17 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
 /// Close confirmation that shows what closing does and does not do: the live
 /// period figures, plus the notice that unpaid dues carry forward.
 class _ClosePeriodPage extends StatelessWidget {
-  const _ClosePeriodPage({required this.period, required this.summary});
+  const _ClosePeriodPage({
+    required this.period,
+    required this.summary,
+    this.earlierOpen = const [],
+  });
 
   final DuesPeriodItem period;
   final DuesPeriodSummary? summary;
+
+  /// Earlier open months that are closed first, oldest first.
+  final List<DuesPeriodItem> earlierOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -667,6 +682,16 @@ class _ClosePeriodPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('${period.periodName} dönemi kapatılsın mı?'),
+          if (earlierOpen.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            testId(
+              'period_close_earlier_${period.id}',
+              Text(
+                'Önceki açık dönemler de eskiden yeniye sırayla kapatılacak: '
+                '${earlierOpen.map((p) => p.periodName).join(', ')}.',
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           if (figures != null)
             testId(
@@ -704,7 +729,9 @@ class _ClosePeriodPage extends StatelessWidget {
           ElevatedButton(
             key: Key('period_close_confirm_${period.id}'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Dönemi kapat'),
+            child: Text(
+              earlierOpen.isEmpty ? 'Dönemi kapat' : 'Dönemleri kapat',
+            ),
           ),
         ),
       ],

@@ -14,6 +14,27 @@ Feature: Billing period lifecycle and close
     When the manager closes through period "2026-11"
     Then period "2026-10" closes before period "2026-11"
 
+  @SC-07-12-34 @layer:backend @linked @edge @role_manager
+  Scenario: A reopen request is refused while a later month is closed
+    Given periods "2026-10" and "2026-11" are closed
+    When the manager requests to reopen period "2026-10"
+    Then the request is rejected with status 409
+    And no reopen request is stored
+    And a reopen request for period "2026-11" is accepted
+
+  @SC-07-12-35 @layer:flutter @linked @core @role_manager
+  Scenario: Only the newest closed month offers a reopen request
+    Given periods "2026-09" and "2026-10" are closed
+    When the manager views the billing period list
+    Then only period "2026-10" offers a reopen request
+    And period "2026-09" explains that "2026-10" must be reopened first
+
+  @SC-07-12-36 @layer:flutter @linked @core @role_manager
+  Scenario: Closing a later month names the earlier open months it closes first
+    Given periods "2026-11" and "2026-12" are open
+    When the manager views period "2026-12"
+    Then its close action closes "2026-11" first and says so before confirming
+
   @SC-07-12-16 @layer:backend @linked @core @role_manager
   Scenario: Automatic close is off by default and follows the configured day
     Given automatic billing period close is disabled for the site

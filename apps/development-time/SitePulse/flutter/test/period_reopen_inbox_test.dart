@@ -15,7 +15,9 @@ class _ReopenRepository implements PaymentsPhase3Repository {
   final List<({String id, bool approve})> reopenDecisions = [];
 
   @override
-  Future<List<PeriodReopenRequest>> periodReopenRequests({String? status}) async =>
+  Future<List<PeriodReopenRequest>> periodReopenRequests({
+    String? status,
+  }) async =>
       requests.where((r) => status == null || r.status == status).toList();
 
   @override
@@ -64,7 +66,11 @@ class _PeriodsController extends DashboardController {
   ];
 }
 
-PeriodReopenRequest _request(String id, String periodId, {String? periodName}) => PeriodReopenRequest(
+PeriodReopenRequest _request(
+  String id,
+  String periodId, {
+  String? periodName,
+}) => PeriodReopenRequest(
   id: id,
   periodId: periodId,
   periodName: periodName,
@@ -111,17 +117,23 @@ void main() {
   testWidgets('when the reopen dialog opens then it says late payments and '
       'corrections need no reopen', (tester) async {
     await _pumpMatrix(tester, _ReopenRepository([]));
-    await tester.tap(find.byKey(const Key('period_action_reopen_p1')));
+    // Only the newest closed month (Ekim) can be asked to reopen.
+    await tester.tap(find.byKey(const Key('period_action_reopen_p2')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('period_reopen_hint_p1')), findsOneWidget);
-    expect(find.textContaining('gerekmez'), findsOneWidget);
+    expect(find.byKey(const Key('period_reopen_hint_p2')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('period_reopen_hint_p2'))).data,
+      contains('gerekmez'),
+    );
   });
 
   // covers: SC-07-12-28
   testWidgets('when the finance inbox lists a pending reopen request then the '
       'manager can approve it', (tester) async {
-    final repo = _ReopenRepository([_request('7', 'p1', periodName: 'Eylül 2026')]);
+    final repo = _ReopenRepository([
+      _request('7', 'p1', periodName: 'Eylül 2026'),
+    ]);
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(

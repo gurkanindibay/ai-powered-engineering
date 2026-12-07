@@ -191,6 +191,50 @@ async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
     );
 }
 
+// covers: SC-07-12-34
+#[tokio::test]
+async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-nov-2026".to_string(),
+        site_id: SITE.to_string(),
+        period_name: "2026-11".to_string(),
+        due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
+        status: DuesPeriodStatus::Active,
+        created_at: None,
+    });
+    let service = BillingPeriodService::new(&state);
+    service
+        .close_through(
+            &manager("manager-close"),
+            "period-nov-2026",
+            "close-request",
+        )
+        .await
+        .unwrap();
+    let reason = || RequestPeriodReopen {
+        reason: "missed invoice".to_string(),
+    };
+    let error = service
+        .request_reopen(&manager("manager-request"), PERIOD_ID, reason(), "reopen-oct")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, FinanceError::Conflict(message) if message == "Reopen later billing periods first")
+    );
+    assert!(state.inner.read().await.dues_period_reopen_requests.is_empty());
+    let latest = service
+        .request_reopen(
+            &manager("manager-request"),
+            "period-nov-2026",
+            reason(),
+            "reopen-nov",
+        )
+        .await
+        .unwrap();
+    assert_eq!(latest.status, "PENDING");
+}
+
 // covers: SC-07-12-15
 #[tokio::test]
 async fn close_through_closes_open_periods_in_month_order() {
