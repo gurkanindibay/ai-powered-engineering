@@ -28,11 +28,16 @@ class DuesPeriodMatrix extends StatefulWidget {
   /// Source of the pending reopen requests; defaults to the registered one.
   final PaymentsPhase3Repository? repository;
 
+  /// Payment state changes invalidate the live figures even when period
+  /// statuses and accrual labels are unchanged.
+  final Listenable? collectionUpdates;
+
   const DuesPeriodMatrix({
     super.key,
     required this.controller,
     this.onOpenCollections,
     this.repository,
+    this.collectionUpdates,
   });
 
   @override
@@ -50,6 +55,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   /// Live collection figures per period id; a period without an entry shows none.
   Map<String, DuesPeriodCollection> _collections = {};
   String _loadedSignature = '';
+  int _collectionRequestGeneration = 0;
   BillingPeriodClosePolicy? _closePolicy;
   bool _savingClosePolicy = false;
 
@@ -60,9 +66,31 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   void initState() {
     super.initState();
     controller.addListener(_reloadCollectionsIfPeriodsChanged);
+    widget.collectionUpdates?.addListener(_reloadCollectionsAfterPaymentChange);
     _reloadCollectionsIfPeriodsChanged();
     _loadPendingReopenRequests();
     unawaited(_loadClosePolicy());
+  }
+
+  @override
+  void didUpdateWidget(covariant DuesPeriodMatrix oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_reloadCollectionsIfPeriodsChanged);
+      widget.controller.addListener(_reloadCollectionsIfPeriodsChanged);
+      _loadedSignature = '';
+    }
+    if (oldWidget.collectionUpdates != widget.collectionUpdates) {
+      oldWidget.collectionUpdates?.removeListener(
+        _reloadCollectionsAfterPaymentChange,
+      );
+      widget.collectionUpdates?.addListener(
+        _reloadCollectionsAfterPaymentChange,
+      );
+      _reloadCollectionsAfterPaymentChange();
+    } else if (oldWidget.controller != widget.controller) {
+      _reloadCollectionsIfPeriodsChanged();
+    }
   }
 
   Future<void> _loadClosePolicy() async {
@@ -87,26 +115,50 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   @override
   void dispose() {
     controller.removeListener(_reloadCollectionsIfPeriodsChanged);
+    widget.collectionUpdates?.removeListener(
+      _reloadCollectionsAfterPaymentChange,
+    );
     _closeController.dispose();
     super.dispose();
   }
 
   void _reloadCollectionsIfPeriodsChanged() {
-    final signature = controller.duesPeriods
-        .map((p) => '${p.id}:${p.periodStatus.name}:${p.accrualProgressLabel}')
-        .join('|');
+    final signature = _periodsSignature();
     if (signature == _loadedSignature) return;
     _loadedSignature = signature;
-    unawaited(_loadCollections(signature));
+    _reloadCollections(signature);
   }
 
-  Future<void> _loadCollections(String signature) async {
+  String _periodsSignature() => controller.duesPeriods
+      .map((p) => '${p.id}:${p.periodStatus.name}:${p.accrualProgressLabel}')
+      .join('|');
+
+  void _reloadCollectionsAfterPaymentChange() {
+    final signature = _periodsSignature();
+    _loadedSignature = signature;
+    _reloadCollections(signature);
+  }
+
+  void _reloadCollections(String signature) {
+    final generation = ++_collectionRequestGeneration;
+    unawaited(_loadCollections(signature, generation));
+  }
+
+  Future<void> _loadCollections(String signature, int generation) async {
+    final periods = List<DuesPeriodItem>.of(controller.duesPeriods);
+    final figures = await Future.wait(
+      periods.map((period) => controller.fetchDuesPeriodCollection(period.id)),
+    );
     final loaded = <String, DuesPeriodCollection>{};
-    for (final period in controller.duesPeriods) {
-      final figures = await controller.fetchDuesPeriodCollection(period.id);
-      if (figures != null) loaded[period.id] = figures;
+    for (var index = 0; index < periods.length; index++) {
+      final collection = figures[index];
+      if (collection != null) loaded[periods[index].id] = collection;
     }
-    if (!mounted || signature != _loadedSignature) return;
+    if (!mounted ||
+        signature != _loadedSignature ||
+        generation != _collectionRequestGeneration) {
+      return;
+    }
     setState(() => _collections = loaded);
   }
 
@@ -363,12 +415,31 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
           Text(value == null ? '—' : formatTry(value)),
         ),
       );
+      Widget collectedAfterClose() => cell(
+        testId(
+          'period_collected_after_close_${period.id}',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                figures == null ? '—' : formatTry(figures.collectedAfterClose),
+              ),
+              if (figures != null)
+                Text(
+                  'Gecikme bedeli: ${formatTry(figures.lateFeesAfterClose)}',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+            ],
+          ),
+        ),
+      );
       return TableRow(
         children: [
           cell(Text(period.periodName)),
           money('accrued', figures?.accrued),
           money('collected_by_close', figures?.collectedByClose),
-          money('collected_after_close', figures?.collectedAfterClose),
+          collectedAfterClose(),
           money('corrections_after_close', figures?.correctionsAfterClose),
           money('open_today', figures?.currentOutstanding),
           cell(

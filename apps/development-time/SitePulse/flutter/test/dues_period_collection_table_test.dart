@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +18,18 @@ class _TableController extends DashboardController {
       dueDate: DateTime(2026, 10, 15),
       status: 'CLOSED',
     ),
+    DuesPeriodItem(
+      id: 'p2',
+      siteId: 's1',
+      periodName: '2026-09',
+      dueDate: DateTime(2026, 9, 15),
+      status: 'CLOSED',
+    ),
   ];
+
+  final requestedPeriodIds = <String>[];
+  final pendingCollections = <String, Completer<DuesPeriodCollection?>>{};
+  bool deferCollections = false;
 
   @override
   List<DuesPeriodItem> get duesPeriods => _periods;
@@ -24,17 +37,25 @@ class _TableController extends DashboardController {
   @override
   Future<DuesPeriodCollection?> fetchDuesPeriodCollection(
     String periodId,
-  ) async => DuesPeriodCollection.fromJson({
-    'period_id': 'p1',
-    'accrued': '16800.00',
-    'collected_by_close': '14000.00',
-    'collected_after_close': '1400.00',
-    'late_fees_after_close': '242.67',
-    'corrections_after_close': '0',
-    'current_outstanding': '1642.67',
-    'units_owing': 1,
-    'collected_percent': '91.7',
-  });
+  ) async {
+    requestedPeriodIds.add(periodId);
+    if (deferCollections) {
+      return pendingCollections
+          .putIfAbsent(periodId, Completer<DuesPeriodCollection?>.new)
+          .future;
+    }
+    return DuesPeriodCollection.fromJson({
+      'period_id': periodId,
+      'accrued': '16800.00',
+      'collected_by_close': '14000.00',
+      'collected_after_close': '1400.00',
+      'late_fees_after_close': '242.67',
+      'corrections_after_close': '0',
+      'current_outstanding': '1642.67',
+      'units_owing': 1,
+      'collected_percent': '91.7',
+    });
+  }
 }
 
 void main() {
@@ -61,16 +82,21 @@ void main() {
   });
 
   // covers: SC-07-12-13
+  // covers: SC-07-12-33
   testWidgets('when a closed period has live figures then the table shows '
       'what was collected after close and what is open today', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = _TableController();
+    final collectionUpdates = ChangeNotifier();
+    addTearDown(collectionUpdates.dispose);
     String? opened;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: DuesPeriodMatrix(
-            controller: _TableController(),
+            controller: controller,
+            collectionUpdates: collectionUpdates,
             onOpenCollections: (period) => opened = period,
           ),
         ),
@@ -80,10 +106,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kapanıştan sonra'), findsOneWidget);
     expect(find.text('Bugün açık'), findsOneWidget);
-    expect(find.text('%91.7'), findsOneWidget);
+    expect(find.text('%91.7'), findsNWidgets(2));
     expect(find.byKey(const Key('period_units_owing_p1')), findsOneWidget);
+    expect(find.text('Gecikme bedeli: ₺242,67'), findsNWidgets(2));
+    expect(controller.requestedPeriodIds, ['p1', 'p2']);
+
+    collectionUpdates.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(controller.requestedPeriodIds, ['p1', 'p2', 'p1', 'p2']);
 
     await tester.tap(find.byKey(const Key('period_units_owing_p1')));
     expect(opened, '2026-10');
+  });
+
+  testWidgets('when multiple collections load then requests run concurrently', (
+    tester,
+  ) async {
+    final controller = _TableController()..deferCollections = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: DuesPeriodMatrix(controller: controller)),
+      ),
+    );
+    await tester.pump();
+
+    expect(controller.requestedPeriodIds, ['p1', 'p2']);
+    for (final periodId in controller.requestedPeriodIds) {
+      controller.pendingCollections[periodId]!.complete(
+        DuesPeriodCollection.fromJson({
+          'period_id': periodId,
+          'accrued': '16800.00',
+          'collected_by_close': '14000.00',
+          'collected_after_close': '1400.00',
+          'late_fees_after_close': '242.67',
+          'corrections_after_close': '0',
+          'current_outstanding': '1642.67',
+          'units_owing': 1,
+          'collected_percent': '91.7',
+        }),
+      );
+    }
+    await tester.pumpAndSettle();
   });
 }

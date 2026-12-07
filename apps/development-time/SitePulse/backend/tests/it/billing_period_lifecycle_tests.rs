@@ -40,6 +40,20 @@ fn manager(user_id: &str) -> Caller {
     }
 }
 
+fn manager_authz(user_id: &str) -> sitepulse_backend::authorization::AuthzContext {
+    let token =
+        sitepulse_backend::auth::issue_token(user_id, "", Role::SiteManager, SITE, None).unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.role = Role::SiteManager;
+    claims.site_id = SITE.to_string();
+    sitepulse_backend::authorization::AuthzContext {
+        claims,
+        permissions: Permission::permissions_for_role(Role::SiteManager),
+        request_id: "billing-period-lifecycle".to_string(),
+        stepped_up: false,
+    }
+}
+
 async fn add_successful_close_notice(state: &AppState, date: &str) {
     let sent_at = chrono::DateTime::parse_from_rfc3339(&format!("{date}T12:00:00+00:00"))
         .unwrap()
@@ -616,6 +630,11 @@ async fn a_correction_to_a_closed_period_posts_later_and_preserves_the_close_rep
         .unwrap();
     assert_eq!(account_report.accrued, d("1500.00"));
     assert_eq!(account_report.status, DuesPeriodStatus::Closed);
+    let collection = BillingPeriodService::new(&state)
+        .collection(SITE, PERIOD_ID)
+        .await
+        .unwrap();
+    assert_eq!(collection.corrections_after_close, d("300.00"));
     let correction_entry = AccountingService::new(&state)
         .journal(SITE, None, None)
         .await
@@ -991,7 +1010,7 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
         sitepulse_backend::services::finance_common::local_date(&inner, SITE, paid_at)
     };
     state.inner.write().await.dues[0].due_date = payment_local_date;
-    PaymentTrackingService::new(state.clone())
+    let payment = PaymentTrackingService::new(state.clone())
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
             unit_id: UNIT.to_string(),
@@ -1020,6 +1039,56 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
     assert_eq!(summary.collected, d("14000.00"));
     assert_eq!(summary.outstanding, d("2800.00"));
     assert_eq!(snapshot.collected, d("14000.00"));
+
+    PaymentTrackingService::new(state.clone())
+        .reverse_payment(
+            ReversePaymentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: payment.receipt_number,
+                reason: "Payment was recorded in error".to_string(),
+            },
+            &manager_authz("manager-reverse"),
+        )
+        .await
+        .unwrap();
+    let reversed = service.collection(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(reversed.collected_after_close, Decimal::ZERO);
+    assert_eq!(reversed.late_fees_after_close, Decimal::ZERO);
+}
+
+// covers: SC-07-12-13
+#[tokio::test]
+async fn late_fees_paid_after_close_are_reported_separately() {
+    let state = fixture(DuesPeriodStatus::Active, "16800.00", "14000.00")
+        .await
+        .with_clock(Arc::new(FixedClock(
+            Utc.with_ymd_and_hms(2026, 11, 19, 12, 0, 0)
+                .single()
+                .expect("valid instant"),
+        )));
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close-late"), PERIOD_ID, "close-late")
+        .await
+        .unwrap();
+
+    let payment = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("1400.00"),
+            payer_name: "A-14 owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::VirtualIban,
+            payment_date: Some(Utc.with_ymd_and_hms(2026, 11, 20, 12, 0, 0).unwrap()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    assert!(payment.allocated_penalty > Decimal::ZERO);
+    let collection = service.collection(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(collection.late_fees_after_close, payment.allocated_penalty);
 }
 
 fn site_manager_user(user_id: &str) -> User {
