@@ -179,6 +179,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ? 'Dairem'
             : (session.role == UserRole.saasAdmin ? 'Siteler' : 'Sakinler & Malikler'),
       ),
+      // Last, so the existing tab indexes stay stable.
+      if (isManagerCockpit && session.hasPermission('LEDGER_MANAGE_ALL'))
+        const _NavDestination(
+          id: 'nav_finance',
+          icon: Icons.account_balance_outlined,
+          activeIcon: Icons.account_balance,
+          label: 'Finans Masası',
+        ),
     ];
   }
 
@@ -482,6 +490,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return DuesManagementView(controller: widget.controller);
       } else if (_selectedTabIndex == 2) {
         return _buildSecondaryTabContent(isHomeRole);
+      } else if (_selectedTabIndex == 3) {
+        return const FinanceHubView();
       }
     } else {
       if (_selectedTabIndex == 1) {

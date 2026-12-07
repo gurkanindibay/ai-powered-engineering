@@ -381,13 +381,6 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                             onPressed: () =>
                                 _requestBillingPeriodReopen(context, period),
                           ),
-                          if (_pendingReopenPeriodIds.contains(period.id))
-                            _buildPeriodActionButton(
-                              id: 'period_action_open_requests_${period.id}',
-                              label: 'Talepleri aç',
-                              enabled: true,
-                              onPressed: () => _openReopenRequests(context),
-                            ),
                         ],
                       ),
                     ),
