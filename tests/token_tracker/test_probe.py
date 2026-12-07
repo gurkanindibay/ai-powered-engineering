@@ -290,10 +290,44 @@ class TestLiveProbe(unittest.TestCase):
         self.assertEqual(parse_reset_at("Retry-After: 30", now), "2026-11-30T20:00:30+00:00")
         self.assertEqual(parse_reset_at("try again in 5m", now), "2026-11-30T20:05:00+00:00")
         self.assertEqual(parse_reset_at("resets at 2026-12-01T10:00:00Z", now), "2026-12-01T10:00:00+00:00")
-        self.assertIsNone(parse_reset_at("resets Nov 30, 1am", now))
+        self.assertEqual(parse_reset_at("resets Dec 5, 3pm (UTC)", now), "2026-12-05T15:00:00+00:00")
+        self.assertEqual(parse_reset_at("resets Nov 30, 1am (UTC)", now), "2027-11-30T01:00:00+00:00")
+        self.assertEqual(parse_reset_at("resets Dec 1, 8:30pm (Europe/Istanbul)", now), "2026-12-01T17:30:00+00:00")
         self.assertIsNone(parse_reset_at("quota reached", now))
         self.assertIsNone(parse_reset_at("try again in 2 more minutes later", now))
         self.assertEqual(parse_reset_at("Resets in 5 minutes", now), "2026-11-30T20:05:00+00:00")
+
+    def test_quota_text_from_each_provider_is_detected(self):
+        from scripts.token_tracker.probe import is_quota_error_text
+        samples = [
+            "You've hit your session limit \u00b7 resets 3:45pm",
+            "You've hit your weekly limit \u00b7 resets Mon 12:00am",
+            "You've hit your Opus limit",
+            "You've hit your monthly spend limit",
+            "You're out of extra usage",
+            "Credit balance is too low",
+            '{"type":"rate_limit_error"}',
+            "You've hit your usage limit. Try again at Dec 11th, 2026 3:42 PM.",
+            "Usage limit reached. Your included usage is exhausted.",
+            "You have exhausted your capacity on this model. Your quota will reset after 2s.",
+            "RESOURCE_EXHAUSTED (code 429)",
+            "MODEL_CAPACITY_EXHAUSTED",
+            "Free usage limit reached. Connect a provider",
+            "insufficient_quota",
+        ]
+        for text in samples:
+            self.assertTrue(is_quota_error_text(text), text)
+        self.assertFalse(is_quota_error_text("Reply with OK"))
+
+    def test_parse_reset_at_provider_formats(self):
+        now = datetime(2026, 12, 7, 20, 0, tzinfo=timezone.utc)  # Monday
+        self.assertEqual(parse_reset_at("resets 11pm (UTC)", now), "2026-12-07T23:00:00+00:00")
+        self.assertEqual(parse_reset_at("resets 7pm (UTC)", now), "2026-12-08T19:00:00+00:00")
+        self.assertEqual(parse_reset_at("resets Mon 12:00am (UTC)", now), "2026-12-14T00:00:00+00:00")
+        self.assertEqual(parse_reset_at("resets Wed 9am (UTC)", now), "2026-12-09T09:00:00+00:00")
+        self.assertEqual(parse_reset_at("Try again at Dec 11th, 2026 3:42 PM (UTC)", now), "2026-12-11T15:42:00+00:00")
+        self.assertEqual(parse_reset_at("Try again in 1 day 23 hours 37 minutes.", now), "2026-12-09T19:37:00+00:00")
+        self.assertEqual(parse_reset_at("Your quota will reset after 1h2m3s.", now), "2026-12-07T21:02:03+00:00")
 
     def test_quota_probe_records_the_reset_and_the_merge_keeps_it(self):
         def runner(argv, timeout):
@@ -305,6 +339,36 @@ class TestLiveProbe(unittest.TestCase):
         merged = apply_probe_results({"status": "HEALTHY", "providers": {"gemini": {"status": "HEALTHY"}}}, {"gemini": res})
         self.assertEqual(merged["providers"]["gemini"]["reset_at"], res["reset_at"])
         self.assertEqual(merged["providers"]["gemini"]["reset_source"], "provider_reported")
+
+    def test_exhausted_with_future_reset_is_not_reprobed_past_ttl(self):
+        calls = []
+
+        def runner(argv, timeout):
+            calls.append(argv)
+            return 1, "", "Individual quota reached. Resets in 2h30m."
+
+        probe_provider("gemini", model="m", cache_path=self.cache_path, runner=runner)
+        res = probe_provider("gemini", model="m", cache_path=self.cache_path, ttl_seconds=0, runner=runner)
+        self.assertEqual(res["status"], "EXHAUSTED")
+        self.assertEqual(res["reason"], "reset_pending")
+        self.assertEqual(len(calls), 1)
+
+    def test_exhausted_without_reset_falls_back_to_ttl_and_reprobes(self):
+        calls = []
+
+        def runner(argv, timeout):
+            calls.append(argv)
+            return 1, "", "quota reached"
+
+        probe_provider("gemini", model="m", cache_path=self.cache_path, runner=runner)
+        probe_provider("gemini", model="m", cache_path=self.cache_path, ttl_seconds=0, runner=runner)
+        self.assertEqual(len(calls), 2)
+
+    def test_missing_cli_binary_is_unavailable_without_spawning(self):
+        with patch("scripts.token_tracker.probe.shutil.which", return_value=None):
+            res = probe_provider("gemini", model="m", cache_path=self.cache_path)
+        self.assertEqual(res["status"], "UNAVAILABLE")
+        self.assertEqual(res["reason"], "cli_not_installed")
 
 
 if __name__ == "__main__":

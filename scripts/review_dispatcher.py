@@ -50,13 +50,14 @@ from scripts.engineering_harness import routing, t3  # noqa: E402
 from scripts.harness_console import review_snapshot  # noqa: E402
 from scripts.token_tracker.probe import (  # noqa: E402
     DEFAULT_PROBE_IDLE_TIMEOUT_SECONDS,
+    DEFAULT_PROBE_MODELS,
     DEFAULT_PROBE_TTL_SECONDS,
     INACTIVE_TIMEOUT_REASON,
     ProbeRunner,
     apply_probe_results,
     deactivate_probe,
     detection_window_state,
-    probe_all_providers,
+    probe_provider,
     read_probe_activity,
     touch_probe_activity,
     write_json_0600,
@@ -347,8 +348,14 @@ def select_reviewer_target(
     role: str = "coordinator",
     tier: str = "medium",
     excluded_models: set[str] | None = None,
+    probe: Callable[[str], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Select the configured reviewer chain in order, skipping exhausted providers."""
+    """Select the configured reviewer chain in order, skipping unhealthy providers.
+
+    When ``probe`` is given it is called lazily, once per provider, only for
+    chain entries that reach the head of the queue; a provider whose probe is
+    not HEALTHY is skipped without ever being dispatched to.
+    """
     del catalog  # Review dispatch follows its explicit fallback chain, not general T3 ranking.
     order = (
         ("claudeAgent", "claude-opus-5-5", "high"),
@@ -376,7 +383,16 @@ def select_reviewer_target(
             reset_at = model_health.get("reset_at")
         else:
             status, reset_at = routing.get_provider_health_status(target, health)
-        if status in ("EXHAUSTED", "ERROR"):
+        if probe is not None:
+            # The probe is the primary source: it re-runs when its cache is
+            # older than the TTL, and its verdict overrides ledger health.
+            probe_result = probe(provider)
+            if isinstance(probe_result, dict) and probe_result.get("reason") != "no_probe_defined":
+                status = str(probe_result.get("status", "HEALTHY")).upper()
+                reset_at = probe_result.get("reset_at") if status != "HEALTHY" else None
+                if status not in ("HEALTHY", "EXHAUSTED", "ERROR", "UNAVAILABLE"):
+                    status = "ERROR"
+        if status in ("EXHAUSTED", "ERROR", "UNAVAILABLE"):
             exhausted.append(routing.canonical_provider(target))
             if reset_at:
                 resets.append(reset_at)
@@ -742,23 +758,44 @@ def _dispatch_review_round_claimed(
         _refresh_persistent_review_activity(
             activity_path, window, idle_timeout_seconds=idle_timeout_seconds
         )
+    lazy_probe: Callable[[str], dict[str, Any]] | None = None
     if live_probe:
-        probe_results = probe_all_providers(
-            launchers_path=launchers_path or DEFAULT_LAUNCHERS_PATH,
-            cache_path=probe_cache,
-            activity_path=activity_path,
-            idle_timeout_seconds=idle_timeout_seconds,
-            activate=activate,
-            ttl_seconds=ttl_seconds,
-            force=force_probe,
-            runner=probe_runner,
+        probe_results = {}
+        window_dormant = (
+            idle_timeout_seconds is not None
+            and not force_probe
+            and not activate
+            and detection_window_state(activity_path, idle_timeout_seconds=idle_timeout_seconds)["dormant"]
         )
-        if probe_results and any(info.get("status") == "DORMANT" for info in probe_results.values()):
+        if window_dormant:
             return {"pr": num, "head": head, "ci": ci, "status": "dormant_inactive"}
+
+        def lazy_probe(provider: str) -> dict[str, Any]:
+            """Probe a provider only when the chain reaches it; memoized per round."""
+            key_name = provider.strip().lower()
+            if key_name not in DEFAULT_PROBE_MODELS:
+                key_name = routing.canonical_provider({"provider": provider})
+            if key_name not in DEFAULT_PROBE_MODELS:
+                return {"status": "HEALTHY", "reason": "no_probe_defined"}
+            if key_name not in probe_results:
+                probe_results[key_name] = probe_provider(
+                    key_name,
+                    launchers_path=launchers_path or DEFAULT_LAUNCHERS_PATH,
+                    cache_path=probe_cache,
+                    activity_path=activity_path,
+                    idle_timeout_seconds=None,
+                    activate=activate,
+                    ttl_seconds=ttl_seconds,
+                    force=force_probe,
+                    runner=probe_runner,
+                )
+            return probe_results[key_name]
+
     effective_health = apply_probe_results(
         base_health or {"status": "HEALTHY", "providers": {}},
         probe_results,
-        cache_path=probe_cache,
+        # Live probing refreshes stale entries itself; never merge an old cache.
+        cache_path=None if live_probe else probe_cache,
     )
 
     excluded_models: set[str] = set()
@@ -769,7 +806,8 @@ def _dispatch_review_round_claimed(
     while True:
         try:
             target = select_reviewer_target(
-                effective_health, registry, catalog=catalog, excluded_models=excluded_models
+                effective_health, registry, catalog=catalog, excluded_models=excluded_models,
+                probe=lazy_probe,
             )
         except routing.QuotaParkedError as exc:
             if not attempts:

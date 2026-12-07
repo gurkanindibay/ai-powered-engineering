@@ -172,6 +172,38 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(target["model"], "gpt-6.2-sol")
 
+    def test_lazy_probe_skips_failed_providers_and_stops_at_first_healthy(self) -> None:
+        probed: list[str] = []
+        statuses = {"claudeagent": "ERROR", "codex": "UNAVAILABLE", "antigravity": "HEALTHY"}
+
+        def probe(provider: str) -> dict[str, str]:
+            probed.append(provider)
+            return {"status": statuses.get(provider.lower(), "HEALTHY")}
+
+        target = rd.select_reviewer_target({"providers": {}}, self.registry, probe=probe)
+        self.assertEqual(target["model"], "gemini-4-neon")
+        self.assertEqual(probed, ["claudeAgent", "codex", "antigravity"])
+
+    def test_fresh_probe_overrides_stale_ledger_exhaustion(self) -> None:
+        target = rd.select_reviewer_target(
+            {"providers": {"claude": {"status": "EXHAUSTED"}}},
+            self.registry,
+            probe=lambda _p: {"status": "HEALTHY"},
+        )
+        self.assertEqual(target["model"], "claude-opus-5-5")
+
+    def test_lazy_probe_all_failed_parks(self) -> None:
+        with self.assertRaises(rd.routing.QuotaParkedError):
+            rd.select_reviewer_target(
+                {"providers": {}}, self.registry, probe=lambda _p: {"status": "ERROR"}
+            )
+
+    def test_unavailable_health_status_is_skipped(self) -> None:
+        target = rd.select_reviewer_target(
+            {"providers": {"claude": {"status": "UNAVAILABLE"}}}, self.registry
+        )
+        self.assertEqual(target["model"], "gpt-6.2-sol")
+
     def test_antigravity_probe_exhausted_falls_back_to_opencode(self) -> None:
         target = rd.select_reviewer_target(
             {

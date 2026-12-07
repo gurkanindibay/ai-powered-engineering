@@ -7,24 +7,40 @@ local JSON file (0600) or runs completely statelessly when ``cache_path=None``.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from functools import partial
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import uuid
+from zoneinfo import ZoneInfo
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launchers.json"
 
+# Quota/rate-limit wording, taken from the installed CLIs and provider docs:
+#   Claude  : "You've hit your session|weekly|Opus|Sonnet|fast|monthly spend limit",
+#             "You're out of extra usage|usage credits", "Credit balance too low",
+#             {"type":"rate_limit_error"}
+#   Codex   : "You've hit your usage limit ... try again at ...", "Usage limit
+#             reached", "Your included usage is exhausted", "usage_limit_reached"
+#   Gemini  : "You have exhausted your capacity on this model. Your quota will
+#             reset after 2s", RESOURCE_EXHAUSTED, QUOTA_EXHAUSTED,
+#             RATE_LIMIT_EXCEEDED, MODEL_CAPACITY_EXHAUSTED
+#   OpenCode: "Free usage limit reached", insufficient_quota, rate_limit_exceeded
 RATE_LIMIT_RE = re.compile(
-    r"hit your (?:\w+ )?limit|rate[_ ]limit(?:_error)?|"
-    r"quota(?: has been)? (?:exceeded|reached)|"
-    r"insufficient[_ ]quota|too many requests|credit balance is too low|"
+    r"hit your (?:[\w']+ ){0,3}limit|usage limit (?:reached|exceeded)|"
+    r"usage_limit_reached|included usage is exhausted|"
+    r"out of (?:extra )?usage|credit balance (?:is )?too low|workspace credit limit|"
+    r"rate[_ ]limit(?:_error|_exceeded)?|"
+    r"quota(?: has been)? (?:exceeded|reached|exhausted)|quota[_ ]exhausted|"
+    r"quota will reset|exhausted your capacity|(?:model_)?capacity_exhausted|"
+    r"resource[_ ]exhausted|insufficient[_ ]quota|too many requests|"
     r"(?:status[: ]*|\bhttp )429\b",
     re.IGNORECASE,
 )
@@ -178,6 +194,90 @@ _RESET_ABSOLUTE_RE = re.compile(
 )
 
 
+_MONTHS = {m: i for i, m in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
+_TZ = r"(?:\s*\((?P<tz>[A-Za-z_]+/[A-Za-z_/+-]+|UTC)\))?"
+_CLOCK = r"(?P<hour>\d{1,2})(?::(?P<min>\d{2}))?\s*(?P<ampm>am|pm)"
+_RESET_CALENDAR_RE = re.compile(
+    r"(?:resets?(?:\s+on)?|try again at)\s+(?P<mon>[A-Za-z]{3,9})\.?\s+(?P<day>\d{1,2})(?:st|nd|rd|th)?"
+    r"(?:,?\s+(?P<year>\d{4}))?"
+    r"(?:,?\s+(?:at\s+)?" + _CLOCK.replace("(?P<ampm>am|pm)", "(?P<ampm>am|pm)?") + r")?" + _TZ,
+    re.IGNORECASE,
+)
+_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_RESET_WEEKDAY_RE = re.compile(
+    r"resets?\s+(?:on\s+)?(?P<wd>mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+(?:at\s+)?" + _CLOCK + _TZ,
+    re.IGNORECASE,
+)
+_RESET_CLOCK_RE = re.compile(r"(?:resets?|try again at)\s+(?:at\s+)?" + _CLOCK + _TZ, re.IGNORECASE)
+
+
+def _zone(match: "re.Match[str]", base: datetime) -> tzinfo:
+    zone: tzinfo = base.astimezone().tzinfo or timezone.utc
+    if match.group("tz"):
+        try:
+            zone = ZoneInfo(match.group("tz"))
+        except Exception:
+            pass
+    return zone
+
+
+def _hour_of(match: "re.Match[str]") -> int:
+    hour = int(match.group("hour") or 0)
+    ampm = (match.group("ampm") or "").lower()
+    if ampm == "pm" and hour < 12:
+        hour += 12
+    elif ampm == "am" and hour == 12:
+        hour = 0
+    return hour
+
+
+def _parse_calendar_reset(text: str, base: datetime) -> Optional[str]:
+    """Parse reset wall-clock text that carries no full date.
+
+    Understands "resets Nov 30, 1am", "try again at Dec 11th, 2026 3:42 PM",
+    "resets Mon 12:00am" and "resets 7pm (Europe/Sofia)". Without a year the
+    current one is used, or the next when that moment has already passed;
+    a weekday or bare time means the next occurrence. The zone is the explicit
+    ``(Region/City)`` suffix, else the machine's local zone.
+    """
+    match = _RESET_CALENDAR_RE.search(text)
+    if match:
+        month = _MONTHS.get(match.group("mon")[:3].lower())
+        if month is not None:
+            zone = _zone(match, base)
+            local_now = base.astimezone(zone)
+            years = [int(match.group("year"))] if match.group("year") else [local_now.year, local_now.year + 1]
+            for year in years:
+                try:
+                    candidate = datetime(year, month, int(match.group("day")), _hour_of(match),
+                                         int(match.group("min") or 0), tzinfo=zone)
+                except ValueError:
+                    return None
+                if candidate > local_now:
+                    return candidate.astimezone(timezone.utc).isoformat()
+            return None
+    match = _RESET_WEEKDAY_RE.search(text)
+    if match:
+        zone = _zone(match, base)
+        local_now = base.astimezone(zone)
+        ahead = (_WEEKDAYS.index(match.group("wd").lower()[:3]) - local_now.weekday()) % 7
+        candidate = (local_now + timedelta(days=ahead)).replace(
+            hour=_hour_of(match), minute=int(match.group("min") or 0), second=0, microsecond=0)
+        if candidate <= local_now:
+            candidate += timedelta(days=7)
+        return candidate.astimezone(timezone.utc).isoformat()
+    match = _RESET_CLOCK_RE.search(text)
+    if match:
+        zone = _zone(match, base)
+        local_now = base.astimezone(zone)
+        candidate = local_now.replace(hour=_hour_of(match), minute=int(match.group("min") or 0), second=0, microsecond=0)
+        if candidate <= local_now:
+            candidate += timedelta(days=1)
+        return candidate.astimezone(timezone.utc).isoformat()
+    return None
+
+
 def parse_reset_at(text: str, now: Optional[datetime] = None) -> Optional[str]:
     """Return the provider-reported reset instant (UTC ISO) found in error text, if any.
 
@@ -206,7 +306,7 @@ def parse_reset_at(text: str, now: Optional[datetime] = None) -> Optional[str]:
     seconds = _RETRY_AFTER_SECONDS_RE.search(text)
     if seconds and int(seconds.group(1)) > 0:
         return (base + timedelta(seconds=int(seconds.group(1)))).isoformat()
-    return None
+    return _parse_calendar_reset(text, base)
 
 
 def is_quota_error_text(text: str) -> bool:
@@ -380,6 +480,22 @@ def probe_provider(
 
     if not force and cache_path is not None:
         cached_entry = read_probe_cache(cache_path).get(canon)
+        # Zero-token check: a recorded quota failure stays valid until the
+        # provider-reported reset instant. Without a parseable reset_at this
+        # falls through to the TTL check below, which re-probes when stale.
+        if cached_entry and str(cached_entry.get("status") or "").upper() == "EXHAUSTED":
+            reset_dt = _parse_iso_utc(cached_entry.get("reset_at"))
+            if reset_dt is not None and reset_dt > now:
+                return {
+                    **cached_entry,
+                    "provider": canon,
+                    "model": chosen_model,
+                    "status": "EXHAUSTED",
+                    "healthy": False,
+                    "cached": True,
+                    "probed": False,
+                    "reason": "reset_pending",
+                }
         if cached_entry:
             snap_status = str(cached_entry.get("status") or "").upper()
             obs_dt = _parse_iso_utc(cached_entry.get("observed_at"))
@@ -411,6 +527,19 @@ def probe_provider(
             "probed": False,
             "reason": "missing_launcher",
             "detail": str(exc),
+        }
+
+    if runner is None and argv and shutil.which(argv[0]) is None:
+        # Zero-token check: the CLI binary is not installed.
+        return {
+            "provider": canon,
+            "model": chosen_model,
+            "status": "UNAVAILABLE",
+            "healthy": False,
+            "cached": False,
+            "probed": False,
+            "reason": "cli_not_installed",
+            "detail": f"{argv[0]} not found on PATH",
         }
 
     if runner is None:
@@ -572,7 +701,7 @@ def apply_probe_results(
     now = datetime.now(timezone.utc)
     for name, res in source_map.items():
         status = str(res.get("status") or "").upper()
-        if status not in ("HEALTHY", "EXHAUSTED", "ERROR"):
+        if status not in ("HEALTHY", "EXHAUSTED", "ERROR", "UNAVAILABLE"):
             continue
         obs_dt = _parse_iso_utc(res.get("observed_at"))
         if obs_dt is not None and max_age_seconds > 0 and (now - obs_dt) > timedelta(seconds=max_age_seconds):
