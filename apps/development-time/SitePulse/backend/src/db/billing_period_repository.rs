@@ -123,6 +123,40 @@ impl BillingPeriodRepository {
         Ok(())
     }
 
+    /// Persists a snapshot while the caller holds this transaction's site lifecycle lock.
+    pub async fn close_in_transaction(
+        tx: &deadpool_postgres::Transaction<'_>,
+        caller: BillingActor<'_>,
+        snapshot: &DuesPeriodSnapshot,
+        request_id: &str,
+    ) -> FinanceResult<()> {
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let id = require_id("billing period", &snapshot.period_id)
+            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let earlier_open: bool = tx.query_one(
+            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status IN ('OPEN','ACTIVE') AND period_key < $2)",
+            &[&site, &snapshot.period_key],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?.get(0);
+        if earlier_open {
+            return Err(conflict("Close earlier billing periods first"));
+        }
+        let row = tx.query_opt(
+            "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','ACTIVE') RETURNING id",
+            &[&id, &site],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if row.is_none() {
+            return Err(conflict("The period is no longer open"));
+        }
+        let per_unit = json(snapshot.per_unit.as_slice())?;
+        let trial_balance = json(&snapshot.trial_balance)?;
+        let account_report = json(&snapshot.account_report)?;
+        let journal_entries = json(snapshot.journal_entries.as_slice())?;
+        tx.execute("INSERT INTO dues_period_snapshots (site_id,period_id,period_key,snapshot_version,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,closed_by,closed_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", &[&site,&id,&snapshot.period_key,&snapshot.snapshot_version,&snapshot.accrued,&snapshot.collected,&snapshot.outstanding,&snapshot.corrections,&per_unit,&trial_balance,&account_report,&journal_entries,&snapshot.closed_by,&snapshot.closed_at]).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx.execute("INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,$2,$3,$4,$5,'DUES_PERIOD_CLOSED','dues_period',$6,'SUCCESS',jsonb_build_object('period_key',$7::text,'snapshot_version',$8::int))", &[&request_id,&caller.actor_kind,&caller.user_id,&caller.role_str,&site,&snapshot.period_id,&snapshot.period_key,&snapshot.snapshot_version]).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        Ok(())
+    }
+
     pub async fn request_reopen(
         &self,
         caller: BillingActor<'_>,

@@ -40,6 +40,35 @@ fn manager(user_id: &str) -> Caller {
     }
 }
 
+async fn add_successful_close_notice(state: &AppState, date: &str) {
+    let sent_at = chrono::DateTime::parse_from_rfc3339(&format!("{date}T12:00:00+00:00"))
+        .unwrap()
+        .to_utc();
+    state
+        .inner
+        .write()
+        .await
+        .finance
+        .notifications
+        .push(Notification {
+            id: 1,
+            site_id: SITE.to_string(),
+            unit_id: None,
+            recipient_ref: "manager-notice".to_string(),
+            recipient_name: "Manager".to_string(),
+            channel: "EMAIL".to_string(),
+            category: "SYSTEM".to_string(),
+            subject: "Billing period closes soon".to_string(),
+            body: String::new(),
+            status: NOTIFY_SENT.to_string(),
+            block_reason: None,
+            provider_ref: Some("test-provider".to_string()),
+            dedupe_key: format!("period-close-reminder:{SITE}:2026-10:2026-11-07:manager-notice"),
+            created_at: sent_at,
+            sent_at: Some(sent_at),
+        });
+}
+
 fn period(status: DuesPeriodStatus) -> DuesPeriod {
     DuesPeriod {
         id: PERIOD_ID.to_string(),
@@ -269,11 +298,12 @@ async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day
     drop(inner);
     assert_eq!(
         sitepulse_backend::scheduler::run_automatic_period_closes(&state, disabled_day).await,
-        1
+        0,
+        "enabling auto-close after the reminder date must not close without a successful notice"
     );
     assert_eq!(
         state.inner.read().await.dues_periods[0].status,
-        DuesPeriodStatus::Closed
+        DuesPeriodStatus::Active
     );
 }
 
@@ -281,6 +311,7 @@ async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day
 #[tokio::test]
 async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    add_successful_close_notice(&state, "2026-11-07").await;
     {
         let mut inner = state.inner.write().await;
         inner.sites.retain(|site| site.id != SITE);

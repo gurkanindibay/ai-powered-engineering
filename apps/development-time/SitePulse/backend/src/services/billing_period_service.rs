@@ -52,6 +52,41 @@ impl<'a> BillingPeriodService<'a> {
         request_id: &str,
     ) -> FinanceResult<DuesPeriodSnapshot> {
         require_manager(caller)?;
+        let mut client = if let Some(pool) = self.state.db_pool() {
+            Some(
+                pool.get()
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        let tx = if let Some(client) = client.as_mut() {
+            Some(
+                client
+                    .transaction()
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        if let Some(tx) = tx.as_ref() {
+            let site_id = caller
+                .site_id
+                .parse::<i64>()
+                .map_err(|_| invalid("Invalid site id"))?;
+            crate::db::tenant_guard::tx_bind_tenant(tx, site_id)
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            crate::db::billing_period_repository::lock_site_period_lifecycle(tx, site_id)
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            self.state
+                .reload_from_db()
+                .await
+                .map_err(FinanceError::Unavailable)?;
+        }
         let summary = self.summary(&caller.site_id, period_id).await?;
         if summary.status != DuesPeriodStatus::Active {
             return Err(conflict("Only an open period can be closed"));
@@ -125,23 +160,26 @@ impl<'a> BillingPeriodService<'a> {
         } else {
             caller.actor()
         };
-        self.repository
-            .close(
-                BillingActor {
-                    actor_kind: if caller.user_id == "dues-scheduler" {
-                        "SERVICE"
-                    } else {
-                        "USER"
-                    },
-                    site_id: &caller.site_id,
-                    user_id: &caller.user_id,
-                    role_str: caller.role.as_str(),
-                    actor_display: &actor_display,
-                },
-                &snapshot,
-                request_id,
-            )
-            .await?;
+        let actor = BillingActor {
+            actor_kind: if caller.user_id == "dues-scheduler" {
+                "SERVICE"
+            } else {
+                "USER"
+            },
+            site_id: &caller.site_id,
+            user_id: &caller.user_id,
+            role_str: caller.role.as_str(),
+            actor_display: &actor_display,
+        };
+        if let Some(tx) = tx {
+            BillingPeriodRepository::close_in_transaction(&tx, actor, &snapshot, request_id)
+                .await?;
+            tx.commit()
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        } else {
+            self.repository.close(actor, &snapshot, request_id).await?;
+        }
 
         let mut inner = self.state.inner.write().await;
         if let Some(period) = inner.dues_periods.iter_mut().find(|p| {

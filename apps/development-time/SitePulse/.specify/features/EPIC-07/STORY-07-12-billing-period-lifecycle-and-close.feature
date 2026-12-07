@@ -20,8 +20,20 @@ Feature: Billing period lifecycle and close
     And period "2026-10" is open
     When the scheduler runs on "2026-11-10" with auto-close day 10
     Then period "2026-10" remains open
-    When the manager enables automatic close
+    When the manager enables automatic close on "2026-11-10"
     And the scheduler runs on "2026-11-10"
+    Then period "2026-10" remains open until a successful reminder has been delivered for three days
+
+  @SC-07-12-21 @layer:backend @linked @edge @role_manager
+  Scenario: Automatic close waits after a missed or late advance reminder
+    Given automatic close is enabled on "2026-11-10" with close day 10
+    And period "2026-10" is open with no successful reminder
+    When the scheduler runs on "2026-11-10"
+    Then period "2026-10" remains open
+    When a successful manager reminder is queued on "2026-11-10"
+    And the scheduler runs on "2026-11-12"
+    Then period "2026-10" remains open
+    When the scheduler runs on "2026-11-13"
     Then period "2026-10" is closed by the system
 
   @SC-07-12-17 @layer:backend @linked @edge @role_manager

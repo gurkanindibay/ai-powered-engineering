@@ -719,9 +719,8 @@ pub async fn emit_open_period_warning(state: &AppState, site_id: &str, period: B
     }
 }
 
-/// Applies each opted-in site's close day once per local calendar day. On the
-/// reminder day it notifies managers; on the configured day it closes through
-/// the previous month, preserving chronological order.
+/// Applies each opted-in site's close policy once per local calendar day.
+/// Successful persisted notifications provide the durable three-day notice.
 pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
     let configured = {
         let inner = state.inner.read().await;
@@ -749,18 +748,59 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                 })
                 .map(|period| period.id.clone())
         };
-        if local.day() == u32::from(close_day.saturating_sub(3)) {
+        let reminder_day = u32::from(close_day.saturating_sub(3));
+        if local.day() >= reminder_day {
             if let Some(period_id) = &target_id {
-                let key = format!("period-close-reminder:{}:{}", site_id, target.key());
-                if let Err(error) = crate::services::notification_service::NotificationService::new(state)
-                    .notify_staff(&site_id, "SYSTEM", "Billing period closes soon", "The previous billing period is scheduled to close in three days. Review it before the automatic close.", &key).await
-                {
-                    tracing::error!(site_id, period_id, error = %error, "Billing period close reminder failed");
+                let prefix = format!("period-close-reminder:{}:{}:", site_id, target.key());
+                let notified_at = {
+                    let inner = state.inner.read().await;
+                    let notifications = inner
+                        .finance
+                        .notifications
+                        .iter()
+                        .filter(|notice| {
+                            notice.dedupe_key.starts_with(&prefix)
+                                && notice.status == crate::models::NOTIFY_SENT
+                        })
+                        .filter_map(|notice| notice.sent_at.or(Some(notice.created_at)))
+                        .max();
+                    notifications
+                };
+                if notified_at.is_none() {
+                    let key = format!("{}{}", prefix, local);
+                    match crate::services::notification_service::NotificationService::new(state)
+                        .notify_staff(&site_id, "SYSTEM", "Billing period closes soon", "The previous billing period is scheduled to close in three days. Review it before the automatic close.", &key).await
+                    {
+                        Ok(notices) if !notices.is_empty() && notices.iter().all(|n| n.status == crate::models::NOTIFY_SENT) => {}
+                        Ok(_) => {}
+                        Err(error) => tracing::error!(site_id, period_id, error = %error, "Billing period close reminder failed"),
+                    }
                 }
             }
         }
         if local.day() >= u32::from(close_day) {
             if let Some(period_id) = target_id {
+                let reminder_prefix =
+                    format!("period-close-reminder:{}:{}:", site_id, target.key());
+                let notice_is_old_enough = {
+                    let inner = state.inner.read().await;
+                    inner
+                        .finance
+                        .notifications
+                        .iter()
+                        .filter(|notice| {
+                            notice.dedupe_key.starts_with(&reminder_prefix)
+                                && notice.status == crate::models::NOTIFY_SENT
+                        })
+                        .filter_map(|notice| notice.sent_at.or(Some(notice.created_at)))
+                        .max()
+                        .is_some_and(|sent_at| {
+                            local >= site_local_date(&timezone, sent_at) + chrono::Days::new(3)
+                        })
+                };
+                if !notice_is_old_enough {
+                    continue;
+                }
                 let should_close = {
                     let inner = state.inner.read().await;
                     let last_close = inner
