@@ -2871,6 +2871,9 @@ async fn when_zero_data_for_site_dues_and_homeowner_then_guidance_provided() {
             license_end_date: chrono::NaiveDate::from_ymd_opt(2027, 12, 31).unwrap(),
             timezone: "Europe/Istanbul".to_string(),
             proration_enabled: false,
+            auto_close_enabled: false,
+            auto_close_day: 10,
+            max_open_periods: 2,
             tax_id: None,
             tax_office: None,
         });

@@ -174,6 +174,7 @@ routes! {
     get "/api/v1/dues/periods/{period_id}/summary" => handlers::billing_period_summary, Require(LedgerManageAll);
     get "/api/v1/dues/periods/{period_id}/collection" => handlers::billing_period_collection, Require(LedgerManageAll);
     post "/api/v1/dues/periods/{period_id}/close" => handlers::close_billing_period, Require(LedgerManageAll);
+    post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(LedgerManageAll);
     post "/api/v1/dues/periods/{period_id}/reopen" => handlers::request_billing_period_reopen, Require(LedgerManageAll);
     get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, Require(LedgerManageAll);
     post "/api/v1/dues/period-reopen-requests/{request_id}/decide" => handlers::decide_billing_period_reopen, Require(LedgerManageAll);
@@ -337,6 +338,8 @@ routes! {
     // STORY-07-10: the site's accrual schedule
     get "/api/v1/accrual-schedule" => handlers::get_accrual_schedule, Require(FinanceRead);
     put "/api/v1/accrual-schedule" => handlers::update_accrual_schedule, Require(FinanceManage);
+    get "/api/v1/billing-period-close-policy" => handlers::get_billing_period_close_policy, Require(FinanceRead);
+    put "/api/v1/billing-period-close-policy" => handlers::update_billing_period_close_policy, Require(FinanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
     post "/api/v1/accrual-corrections" => handlers::request_correction, Require(FinanceManage);

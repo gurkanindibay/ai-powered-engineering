@@ -40,6 +40,35 @@ fn manager(user_id: &str) -> Caller {
     }
 }
 
+async fn add_successful_close_notice(state: &AppState, date: &str) {
+    let sent_at = chrono::DateTime::parse_from_rfc3339(&format!("{date}T12:00:00+00:00"))
+        .unwrap()
+        .to_utc();
+    state
+        .inner
+        .write()
+        .await
+        .finance
+        .notifications
+        .push(Notification {
+            id: 1,
+            site_id: SITE.to_string(),
+            unit_id: None,
+            recipient_ref: "manager-notice".to_string(),
+            recipient_name: "Manager".to_string(),
+            channel: "EMAIL".to_string(),
+            category: "SYSTEM".to_string(),
+            subject: "Billing period closes soon".to_string(),
+            body: String::new(),
+            status: NOTIFY_SENT.to_string(),
+            block_reason: None,
+            provider_ref: Some("test-provider".to_string()),
+            dedupe_key: format!("period-close-reminder:{SITE}:2026-10:{date}:manager-notice"),
+            created_at: sent_at,
+            sent_at: Some(sent_at),
+        });
+}
+
 fn period(status: DuesPeriodStatus) -> DuesPeriod {
     DuesPeriod {
         id: PERIOD_ID.to_string(),
@@ -120,6 +149,334 @@ async fn closing_a_period_returns_the_summary_and_freezes_its_snapshot() {
         serde_json::to_value(&trial_balance.rows).unwrap(),
         serde_json::to_value(&snapshot.trial_balance.rows).unwrap()
     );
+}
+
+// covers: SC-07-12-14
+#[tokio::test]
+async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-nov-2026".to_string(),
+        site_id: SITE.to_string(),
+        period_name: "2026-11".to_string(),
+        due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
+        status: DuesPeriodStatus::Active,
+        created_at: None,
+    });
+    let service = BillingPeriodService::new(&state);
+    let error = service
+        .close(
+            &manager("manager-close"),
+            "period-nov-2026",
+            "close-request",
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, FinanceError::Conflict(message) if message == "Close earlier billing periods first")
+    );
+}
+
+// covers: SC-07-12-15
+#[tokio::test]
+async fn close_through_closes_open_periods_in_month_order() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-nov-2026".to_string(),
+        site_id: SITE.to_string(),
+        period_name: "2026-11".to_string(),
+        due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
+        status: DuesPeriodStatus::Active,
+        created_at: None,
+    });
+    let snapshots = BillingPeriodService::new(&state)
+        .close_through(&manager("manager-close"), "period-nov-2026", "batch-close")
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshots
+            .iter()
+            .map(|snapshot| snapshot.period_key.as_str())
+            .collect::<Vec<_>>(),
+        vec!["2026-10", "2026-11"]
+    );
+}
+
+// covers: SC-07-12-22
+// covers: SC-07-12-16
+#[tokio::test]
+async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(Site {
+            id: SITE.to_string(),
+            name: "Begonya".to_string(),
+            address: String::new(),
+            slug: "begonya".to_string(),
+            status: SiteStatus::Active,
+            plan_type: PlanType::Standard,
+            license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+            timezone: "Europe/Istanbul".to_string(),
+            proration_enabled: false,
+            auto_close_enabled: false,
+            auto_close_day: 10,
+            max_open_periods: 2,
+            tax_id: None,
+            tax_office: None,
+        });
+    }
+    let disabled_day = chrono::DateTime::parse_from_rfc3339("2026-11-10T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::site_local_date("Europe/Istanbul", disabled_day),
+        NaiveDate::from_ymd_opt(2026, 11, 10).unwrap()
+    );
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, disabled_day).await,
+        0
+    );
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Active
+    );
+    state
+        .inner
+        .write()
+        .await
+        .sites
+        .iter_mut()
+        .find(|site| site.id == SITE)
+        .unwrap()
+        .auto_close_enabled = true;
+    assert!(
+        state
+            .inner
+            .read()
+            .await
+            .sites
+            .iter()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .auto_close_enabled
+    );
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner
+            .sites
+            .iter()
+            .filter(|site| site.id == SITE && site.auto_close_enabled)
+            .count(),
+        1
+    );
+    assert_eq!(
+        inner
+            .dues_periods
+            .iter()
+            .filter(|period| BillingPeriod::parse(&period.period_name).ok()
+                == Some(BillingPeriod::parse("2026-10").unwrap())
+                && period.status == DuesPeriodStatus::Active)
+            .count(),
+        1
+    );
+    assert_eq!(
+        inner
+            .sites
+            .iter()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .auto_close_day,
+        10
+    );
+    assert_eq!(
+        BillingPeriod::parse(&inner.dues_periods[0].period_name).unwrap(),
+        sitepulse_backend::domain::accrual_schedule::previous_period(BillingPeriod::of_date(
+            NaiveDate::from_ymd_opt(2026, 11, 10).unwrap()
+        ))
+    );
+    drop(inner);
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, disabled_day).await,
+        0,
+        "enabling auto-close after the reminder date must not close without a successful notice"
+    );
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Active
+    );
+}
+
+// covers: SC-07-12-31
+#[tokio::test]
+async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(Site {
+            id: SITE.to_string(),
+            name: "Begonya".to_string(),
+            address: String::new(),
+            slug: "begonya".to_string(),
+            status: SiteStatus::Active,
+            plan_type: PlanType::Standard,
+            license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+            timezone: "Europe/Istanbul".to_string(),
+            proration_enabled: false,
+            auto_close_enabled: true,
+            auto_close_day: 10,
+            max_open_periods: 2,
+            tax_id: None,
+            tax_office: None,
+        });
+    }
+    add_successful_close_notice(&state, "2026-11-10").await;
+
+    for day in [10, 12] {
+        let tick =
+            chrono::DateTime::parse_from_rfc3339(&format!("2026-11-{day:02}T12:00:00+00:00"))
+                .unwrap()
+                .to_utc();
+        assert_eq!(
+            sitepulse_backend::scheduler::run_automatic_period_closes(&state, tick).await,
+            0
+        );
+        assert_eq!(
+            state.inner.read().await.dues_periods[0].status,
+            DuesPeriodStatus::Active
+        );
+    }
+    let close_tick = chrono::DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, close_tick).await,
+        1
+    );
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Closed
+    );
+}
+
+// covers: SC-07-12-17
+#[tokio::test]
+async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    add_successful_close_notice(&state, "2026-11-07").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(Site {
+            id: SITE.to_string(),
+            name: "Begonya".to_string(),
+            address: String::new(),
+            slug: "begonya".to_string(),
+            status: SiteStatus::Active,
+            plan_type: PlanType::Standard,
+            license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+            timezone: "Europe/Istanbul".to_string(),
+            proration_enabled: false,
+            auto_close_enabled: true,
+            auto_close_day: 10,
+            max_open_periods: 2,
+            tax_id: None,
+            tax_office: None,
+        });
+    }
+    let service = BillingPeriodService::new(&state);
+    let close_tick = chrono::DateTime::parse_from_rfc3339("2026-11-10T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, close_tick).await,
+        1
+    );
+    let request = service
+        .request_reopen(
+            &manager("manager-requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Correct missed invoice".to_string(),
+            },
+            "reopen-request",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &manager("manager-approver"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "reopen-approval",
+        )
+        .await
+        .unwrap();
+
+    let tick = chrono::DateTime::parse_from_rfc3339("2026-11-12T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, tick).await,
+        0
+    );
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Active
+    );
+}
+
+// covers: SC-07-12-18
+#[tokio::test]
+async fn automatic_close_does_not_batch_close_an_earlier_open_period() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(Site {
+            id: SITE.to_string(),
+            name: "Begonya".to_string(),
+            address: String::new(),
+            slug: "begonya".to_string(),
+            status: SiteStatus::Active,
+            plan_type: PlanType::Standard,
+            license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+            timezone: "Europe/Istanbul".to_string(),
+            proration_enabled: false,
+            auto_close_enabled: true,
+            auto_close_day: 10,
+            max_open_periods: 2,
+            tax_id: None,
+            tax_office: None,
+        });
+        inner.dues_periods.push(DuesPeriod {
+            id: "period-nov-2026".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-11".to_string(),
+            due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
+            status: DuesPeriodStatus::Active,
+            created_at: None,
+        });
+    }
+    let tick = chrono::DateTime::parse_from_rfc3339("2026-12-12T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, tick).await,
+        0
+    );
+    assert!(state
+        .inner
+        .read()
+        .await
+        .dues_periods
+        .iter()
+        .all(|period| period.status == DuesPeriodStatus::Active));
 }
 
 // covers: SC-07-12-02
@@ -617,7 +974,7 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
     assert_eq!(at_close.current_outstanding, d("2800.00"));
     assert_eq!(at_close.units_owing, 1);
 
-    // The payment is dated a day after the close and on the due date, so no late fee accrues.
+    // The payment is dated after the close but before the due date, so no late fee accrues.
     let paid_at = snapshot.closed_at + chrono::Duration::days(1);
     let paid_on = sitepulse_backend::scheduler::site_local_date("Europe/Istanbul", paid_at);
     state.inner.write().await.dues[0].due_date = paid_on;
@@ -703,7 +1060,7 @@ async fn closed_period_with_pending_request(
         .unwrap()
 }
 
-// covers: SC-07-12-14
+// covers: SC-07-12-23
 #[tokio::test]
 async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
     let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
@@ -753,7 +1110,7 @@ async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
     );
 }
 
-// covers: SC-07-12-15
+// covers: SC-07-12-24
 #[tokio::test]
 async fn the_requester_cannot_approve_while_another_manager_exists() {
     let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
@@ -777,7 +1134,7 @@ async fn the_requester_cannot_approve_while_another_manager_exists() {
     );
 }
 
-// covers: SC-07-12-16
+// covers: SC-07-12-25
 #[tokio::test]
 async fn a_sole_manager_may_approve_their_own_reopen_request() {
     let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;

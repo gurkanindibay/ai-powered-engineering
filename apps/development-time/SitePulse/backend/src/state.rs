@@ -343,6 +343,9 @@ impl AppStateInner {
                 license_end_date: NaiveDate::from_ymd_opt(2027, 9, 1).unwrap(),
                 timezone: crate::models::default_site_timezone(),
                 proration_enabled: false,
+                auto_close_enabled: false,
+                auto_close_day: 10,
+                max_open_periods: 2,
                 tax_id: None,
                 tax_office: None,
             });
@@ -359,6 +362,9 @@ impl AppStateInner {
                 license_end_date: NaiveDate::from_ymd_opt(2027, 10, 15).unwrap(),
                 timezone: crate::models::default_site_timezone(),
                 proration_enabled: false,
+                auto_close_enabled: false,
+                auto_close_day: 10,
+                max_open_periods: 2,
                 tax_id: None,
                 tax_office: None,
             });

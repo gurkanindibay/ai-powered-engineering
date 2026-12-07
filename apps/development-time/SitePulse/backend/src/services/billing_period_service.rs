@@ -52,6 +52,41 @@ impl<'a> BillingPeriodService<'a> {
         request_id: &str,
     ) -> FinanceResult<DuesPeriodSnapshot> {
         require_manager(caller)?;
+        let mut client = if let Some(pool) = self.state.db_pool() {
+            Some(
+                pool.get()
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        let tx = if let Some(client) = client.as_mut() {
+            Some(
+                client
+                    .transaction()
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        if let Some(tx) = tx.as_ref() {
+            let site_id = caller
+                .site_id
+                .parse::<i64>()
+                .map_err(|_| invalid("Invalid site id"))?;
+            crate::db::tenant_guard::tx_bind_tenant(tx, site_id)
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            crate::db::billing_period_repository::lock_site_period_lifecycle(tx, site_id)
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            self.state
+                .reload_from_db()
+                .await
+                .map_err(FinanceError::Unavailable)?;
+        }
         let summary = self.summary(&caller.site_id, period_id).await?;
         if summary.status != DuesPeriodStatus::Active {
             return Err(conflict("Only an open period can be closed"));
@@ -64,6 +99,17 @@ impl<'a> BillingPeriodService<'a> {
         };
         let billing_period = BillingPeriod::parse(&period.period_name)
             .map_err(|_| invalid("The billing period does not have a valid month key"))?;
+        {
+            let inner = self.state.inner.read().await;
+            if inner.dues_periods.iter().any(|earlier| {
+                crate::auth::same_id(&earlier.site_id, &caller.site_id)
+                    && earlier.status == DuesPeriodStatus::Active
+                    && BillingPeriod::parse(&earlier.period_name)
+                        .is_ok_and(|candidate| candidate < billing_period)
+            }) {
+                return Err(conflict("Close earlier billing periods first"));
+            }
+        }
         let start = billing_period.first_day();
         let end = billing_period.last_day();
         let trial_balance = AccountingService::new(self.state)
@@ -100,23 +146,40 @@ impl<'a> BillingPeriodService<'a> {
                 account_report: report_snapshot,
                 journal_entries,
                 snapshot_version: version,
-                closed_by: caller.actor(),
+                closed_by: if caller.user_id == "dues-scheduler" {
+                    "system".to_string()
+                } else {
+                    caller.actor()
+                },
                 closed_at: self.state.now(),
             }
         };
 
-        self.repository
-            .close(
-                BillingActor {
-                    site_id: &caller.site_id,
-                    user_id: &caller.user_id,
-                    role_str: caller.role.as_str(),
-                    actor_display: &caller.actor(),
-                },
-                &snapshot,
-                request_id,
-            )
-            .await?;
+        let actor_display = if caller.user_id == "dues-scheduler" {
+            "system".to_string()
+        } else {
+            caller.actor()
+        };
+        let actor = BillingActor {
+            actor_kind: if caller.user_id == "dues-scheduler" {
+                "SERVICE"
+            } else {
+                "USER"
+            },
+            site_id: &caller.site_id,
+            user_id: &caller.user_id,
+            role_str: caller.role.as_str(),
+            actor_display: &actor_display,
+        };
+        if let Some(tx) = tx {
+            BillingPeriodRepository::close_in_transaction(&tx, actor, &snapshot, request_id)
+                .await?;
+            tx.commit()
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        } else {
+            self.repository.close(actor, &snapshot, request_id).await?;
+        }
 
         let mut inner = self.state.inner.write().await;
         if let Some(period) = inner.dues_periods.iter_mut().find(|p| {
@@ -132,6 +195,47 @@ impl<'a> BillingPeriodService<'a> {
         }
         inner.dues_period_snapshots.push(snapshot.clone());
         Ok(snapshot)
+    }
+
+    /// Closes every currently open period through the requested month, oldest first.
+    pub async fn close_through(
+        &self,
+        caller: &Caller,
+        period_id: &str,
+        request_id: &str,
+    ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
+        require_manager(caller)?;
+        let target = {
+            let inner = self.state.inner.read().await;
+            find_period(&inner, &caller.site_id, period_id)
+                .cloned()
+                .ok_or_else(|| not_found("Billing period was not found"))?
+        };
+        let target_month = BillingPeriod::parse(&target.period_name)
+            .map_err(|_| invalid("The billing period does not have a valid month key"))?;
+        let mut periods = {
+            let inner = self.state.inner.read().await;
+            let mut rows = inner
+                .dues_periods
+                .iter()
+                .filter_map(|period| {
+                    if !crate::auth::same_id(&period.site_id, &caller.site_id)
+                        || period.status != DuesPeriodStatus::Active
+                    {
+                        return None;
+                    }
+                    let month = BillingPeriod::parse(&period.period_name).ok()?;
+                    (month <= target_month).then(|| (month, period.id.clone()))
+                })
+                .collect::<Vec<_>>();
+            rows.sort_by_key(|(month, _)| *month);
+            rows
+        };
+        let mut snapshots = Vec::with_capacity(periods.len());
+        for (_, id) in periods.drain(..) {
+            snapshots.push(self.close(caller, &id, request_id).await?);
+        }
+        Ok(snapshots)
     }
 
     pub async fn request_reopen(
@@ -170,6 +274,7 @@ impl<'a> BillingPeriodService<'a> {
             .repository
             .request_reopen(
                 BillingActor {
+                    actor_kind: "USER",
                     site_id: &caller.site_id,
                     user_id: &caller.user_id,
                     role_str: caller.role.as_str(),
@@ -313,6 +418,7 @@ impl<'a> BillingPeriodService<'a> {
         self.repository
             .decide_reopen(
                 BillingActor {
+                    actor_kind: "USER",
                     site_id: &caller.site_id,
                     user_id: &caller.user_id,
                     role_str: caller.role.as_str(),

@@ -16,6 +16,7 @@ import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
 import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
+import 'billing_period_close_controller.dart';
 
 /// Billing periods of the site with their state and open / close actions.
 class DuesPeriodMatrix extends StatefulWidget {
@@ -44,10 +45,13 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   /// Set while a close request loads its summary, so a second tap cannot open
   /// the close page twice.
   bool _closeInFlight = false;
+  final _closeController = BillingPeriodCloseController();
 
   /// Live collection figures per period id; a period without an entry shows none.
   Map<String, DuesPeriodCollection> _collections = {};
   String _loadedSignature = '';
+  BillingPeriodClosePolicy? _closePolicy;
+  bool _savingClosePolicy = false;
 
   /// Periods that already have a reopen request waiting for a decision.
   Set<String> _pendingReopenPeriodIds = const {};
@@ -58,11 +62,32 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     controller.addListener(_reloadCollectionsIfPeriodsChanged);
     _reloadCollectionsIfPeriodsChanged();
     _loadPendingReopenRequests();
+    unawaited(_loadClosePolicy());
+  }
+
+  Future<void> _loadClosePolicy() async {
+    final policy = await _closeController.loadPolicy();
+    if (mounted && policy != null) setState(() => _closePolicy = policy);
+  }
+
+  Future<void> _saveClosePolicy(BillingPeriodClosePolicy policy) async {
+    if (_savingClosePolicy) return;
+    setState(() => _savingClosePolicy = true);
+    final saved = await _closeController.savePolicy(policy);
+    if (!mounted) return;
+    setState(() => _savingClosePolicy = false);
+    if (saved) {
+      setState(() => _closePolicy = _closeController.policy);
+      SpToast.success(context, 'Dönem kapatma ayarları kaydedildi.');
+    } else {
+      SpToast.error(context, 'Dönem kapatma ayarları kaydedilemedi.');
+    }
   }
 
   @override
   void dispose() {
     controller.removeListener(_reloadCollectionsIfPeriodsChanged);
+    _closeController.dispose();
     super.dispose();
   }
 
@@ -128,6 +153,89 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
               'Aidat dönemi durumları',
               style: Theme.of(context).textTheme.titleSmall,
             ),
+            if (_closePolicy case final policy?) ...[
+              testId(
+                'billing_period_auto_close_toggle',
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Dönemi otomatik kapat'),
+                  subtitle: Text(
+                    'Ayın ${policy.autoCloseDay}. gününde, önceki ay kapanır. Varsayılan kapalıdır.',
+                  ),
+                  value: policy.autoCloseEnabled,
+                  onChanged: _savingClosePolicy
+                      ? null
+                      : (value) => _saveClosePolicy(
+                          (_closePolicy ?? policy).copyWith(
+                            autoCloseEnabled: value,
+                          ),
+                        ),
+                ),
+              ),
+              Wrap(
+                spacing: AppSpacing.xs,
+                children: [
+                  testId(
+                    'billing_period_auto_close_day',
+                    TextButton(
+                      onPressed: _savingClosePolicy
+                          ? null
+                          : () async {
+                              final day = await showSpSelection<int>(
+                                context: context,
+                                title: 'Otomatik kapatma günü',
+                                options: List.generate(
+                                  25,
+                                  (index) => index + 4,
+                                ),
+                                labelOf: (value) => 'Ayın $value. günü',
+                                selected: policy.autoCloseDay,
+                                idOf: (value) => 'auto_close_day_$value',
+                              );
+                              if (day != null) {
+                                await _saveClosePolicy(
+                                  (_closePolicy ?? policy).copyWith(
+                                    autoCloseDay: day,
+                                  ),
+                                );
+                              }
+                            },
+                      child: Text('Kapatma günü: ${policy.autoCloseDay}'),
+                    ),
+                  ),
+                  testId(
+                    'billing_period_max_open',
+                    TextButton(
+                      onPressed: _savingClosePolicy
+                          ? null
+                          : () async {
+                              final count = await showSpSelection<int>(
+                                context: context,
+                                title: 'En fazla açık dönem',
+                                options: List.generate(
+                                  12,
+                                  (index) => index + 1,
+                                ),
+                                labelOf: (value) => '$value dönem',
+                                selected: policy.maxOpenPeriods,
+                                idOf: (value) => 'max_open_periods_$value',
+                              );
+                              if (count != null) {
+                                await _saveClosePolicy(
+                                  (_closePolicy ?? policy).copyWith(
+                                    maxOpenPeriods: count,
+                                  ),
+                                );
+                              }
+                            },
+                      child: Text(
+                        'Açık dönem sınırı: ${policy.maxOpenPeriods}',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             _buildCollectionTable(context),
             const SizedBox(height: AppSpacing.sm),
@@ -195,6 +303,20 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                             onPressed: () =>
                                 _closeBillingPeriod(context, period),
                           ),
+                          if (period.periodStatus == DuesPeriodStatus.active &&
+                              controller.duesPeriods.any(
+                                (candidate) =>
+                                    candidate.id != period.id &&
+                                    candidate.periodStatus ==
+                                        DuesPeriodStatus.active,
+                              ))
+                            _buildPeriodActionButton(
+                              id: 'period_action_close_through_${period.id}',
+                              label: 'Kapat: bu ay ve öncesi',
+                              enabled: !_closeInFlight,
+                              onPressed: () =>
+                                  _closeBillingPeriodsThrough(context, period),
+                            ),
                           _buildPeriodActionButton(
                             id: 'period_action_reopen_${period.id}',
                             label: 'Yeniden açma iste',
@@ -341,6 +463,51 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         context,
         'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.',
       );
+    }
+  }
+
+  Future<void> _closeBillingPeriodsThrough(
+    BuildContext context,
+    DuesPeriodItem period,
+  ) async {
+    final confirmed = await showSpPage<bool>(
+      context: context,
+      builder: (_) => SpAlertPage(
+        title: const Text('Dönemleri sırayla kapat'),
+        content: Text(
+          '${period.periodName} ve daha önceki açık dönemler kronolojik sırayla kapatılıp raporları sabitlenecek. Devam edilsin mi?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          testId(
+            'period_close_through_confirm_${period.id}',
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Dönemleri kapat'),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    setState(() => _closeInFlight = true);
+    final succeeded = await _closeController.closeThrough(period.id);
+    if (succeeded) {
+      await controller.fetchDuesPeriods();
+      await controller.fetchSiteManagerOverview();
+    }
+    if (mounted) setState(() => _closeInFlight = false);
+    if (!context.mounted) return;
+    if (succeeded) {
+      SpToast.success(
+        context,
+        '${period.periodName} ve önceki açık dönemler kapatıldı.',
+      );
+    } else {
+      SpToast.error(context, 'Dönemler kapatılamadı. Lütfen yeniden deneyin.');
     }
   }
 

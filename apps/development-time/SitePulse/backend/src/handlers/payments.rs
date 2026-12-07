@@ -888,6 +888,9 @@ mod tests {
             license_end_date: chrono::NaiveDate::from_ymd_opt(2027, 1, 1).unwrap_or_default(),
             timezone: "Europe/Istanbul".to_string(),
             proration_enabled: false,
+            auto_close_enabled: false,
+            auto_close_day: 10,
+            max_open_periods: 2,
             tax_id: None,
             tax_office: None,
         }

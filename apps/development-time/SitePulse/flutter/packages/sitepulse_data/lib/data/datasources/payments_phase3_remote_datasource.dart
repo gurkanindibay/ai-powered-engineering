@@ -70,6 +70,23 @@ class PaymentsPhase3RemoteDatasource {
     await _post('/api/v1/dues/periods/$periodId/close');
   }
 
+  Future<void> closeBillingPeriodsThrough(String periodId) async {
+    await _post('/api/v1/dues/periods/$periodId/close-through');
+  }
+
+  Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() async =>
+      BillingPeriodClosePolicy.fromJson(
+        (await _get('/api/v1/billing-period-close-policy'))
+            as Map<String, dynamic>,
+      );
+
+  Future<BillingPeriodClosePolicy> updateBillingPeriodClosePolicy(
+    BillingPeriodClosePolicy policy,
+  ) async => BillingPeriodClosePolicy.fromJson(
+    (await _put('/api/v1/billing-period-close-policy', policy.toJson()))
+        as Map<String, dynamic>,
+  );
+
   Future<DuesPeriodSummary> billingPeriodSummary(String periodId) async =>
       DuesPeriodSummary.fromJson(
         (await _get('/api/v1/dues/periods/$periodId/summary'))

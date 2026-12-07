@@ -1,0 +1,64 @@
+import 'package:flutter/foundation.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+
+import '../../../repository_registry.dart';
+
+class BillingPeriodCloseController extends ChangeNotifier {
+  BillingPeriodCloseController({PaymentsPhase3Repository? repository})
+    : _repository = repository;
+
+  PaymentsPhase3Repository? _repository;
+  PaymentsPhase3Repository get _repo =>
+      _repository ??= RepositoryRegistry.paymentsPhase3();
+  BillingPeriodClosePolicy? _policy;
+  BillingPeriodClosePolicy? get policy => _policy;
+
+  Future<BillingPeriodClosePolicy?> loadPolicy() async {
+    try {
+      _policy = await _repo.billingPeriodClosePolicy();
+      notifyListeners();
+      return _policy;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing period close policy request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  Future<bool> savePolicy(BillingPeriodClosePolicy policy) async {
+    try {
+      _policy = await _repo.updateBillingPeriodClosePolicy(policy);
+      notifyListeners();
+      return true;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing period close policy update failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> closeThrough(String periodId) async {
+    try {
+      await _repo.closeBillingPeriodsThrough(periodId);
+      return true;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing periods close-through request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
+    }
+  }
+}
