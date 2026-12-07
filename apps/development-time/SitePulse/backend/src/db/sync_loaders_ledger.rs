@@ -158,6 +158,7 @@ pub(crate) async fn load_ledger_tables(
                     id: row.get::<_, i64>(0).to_string(),
                     site_id: row.get::<_, i64>(1).to_string(),
                     period_id: row.get::<_, i64>(2).to_string(),
+                    period_name: None,
                     reason: row.get(3),
                     requested_by: row.get(4),
                     requested_by_user_id: row.get(5),
