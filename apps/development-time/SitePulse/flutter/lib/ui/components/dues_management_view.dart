@@ -457,24 +457,29 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 ],
               ),
             ),
-            if (widget.controller.duesPeriods.isNotEmpty)
-              DuesPeriodQuickActions(
-                periods: widget.controller.duesPeriods,
-                selectedMonth: selectedMonth,
-                onManage: () => DuesPeriodManagementPage.open(
-                  context,
-                  controller: widget.controller,
-                  collectionUpdates: widget.controller.paymentsController,
-                  onOpenCollections: (periodName) {
-                    widget.controller.setSelectedDuesMonth(periodName);
-                    _workspacePeriod = periodName;
-                    _selectSegment(2);
-                  },
-                ),
-              ),
           ],
         ),
 
+        if (widget.controller.duesPeriods.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          DuesPeriodOverview(
+            periods: widget.controller.duesPeriods,
+            selectedMonth: selectedMonth,
+            loadCollection: widget.controller.fetchDuesPeriodCollection,
+            collectionUpdates: widget.controller.paymentsController,
+            onSelectMonth: widget.controller.setSelectedDuesMonth,
+            onManage: () => DuesPeriodManagementPage.open(
+              context,
+              controller: widget.controller,
+              collectionUpdates: widget.controller.paymentsController,
+              onOpenCollections: (periodName) {
+                widget.controller.setSelectedDuesMonth(periodName);
+                _workspacePeriod = periodName;
+                _selectSegment(2);
+              },
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
 
         // 2. Monthly Financial KPI Summary Card

@@ -1,20 +1,30 @@
+import 'dart:async';
+
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 import '../../../testing/test_id.dart';
 
-/// Period controls shown beside the dues month selector: the selected
-/// month's status, a warning when several months are still open, and the
-/// entry to the full period management page.
-class DuesPeriodQuickActions extends StatelessWidget {
-  const DuesPeriodQuickActions({
+/// Billing period card shown under the dues month selector.
+///
+/// The top half follows the selected month (status, accrual progress,
+/// figures and the next step); the bottom half always summarises every
+/// period (a tappable month timeline, status counts and totals).
+class DuesPeriodOverview extends StatefulWidget {
+  const DuesPeriodOverview({
     super.key,
     required this.periods,
     required this.selectedMonth,
+    required this.loadCollection,
+    required this.onSelectMonth,
     required this.onManage,
+    this.collectionUpdates,
   });
 
   final List<DuesPeriodItem> periods;
@@ -22,63 +32,356 @@ class DuesPeriodQuickActions extends StatelessWidget {
   /// The month chosen in the selector; matched against period names.
   final String selectedMonth;
 
+  /// Live collection figures of one period, or null when unavailable.
+  final Future<DuesPeriodCollection?> Function(String periodId) loadCollection;
+
+  /// Selects a month from the timeline.
+  final ValueChanged<String> onSelectMonth;
+
   /// Opens the full period management page.
   final VoidCallback onManage;
 
+  /// Payment changes that invalidate the figures.
+  final Listenable? collectionUpdates;
+
+  @override
+  State<DuesPeriodOverview> createState() => _DuesPeriodOverviewState();
+}
+
+class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
+  Map<String, DuesPeriodCollection> _collections = {};
+  String _loadedSignature = '';
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.collectionUpdates?.addListener(_reload);
+    _reloadIfChanged();
+  }
+
+  @override
+  void didUpdateWidget(covariant DuesPeriodOverview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.collectionUpdates != widget.collectionUpdates) {
+      oldWidget.collectionUpdates?.removeListener(_reload);
+      widget.collectionUpdates?.addListener(_reload);
+    }
+    _reloadIfChanged();
+  }
+
+  @override
+  void dispose() {
+    widget.collectionUpdates?.removeListener(_reload);
+    super.dispose();
+  }
+
+  String get _signature => widget.periods
+      .map((p) => '${p.id}:${p.status}:${p.accruedUnitsCount}')
+      .join('|');
+
+  void _reloadIfChanged() {
+    if (_signature != _loadedSignature) _reload();
+  }
+
+  void _reload() {
+    _loadedSignature = _signature;
+    final generation = ++_generation;
+    final periods = List.of(widget.periods);
+    unawaited(() async {
+      final figures = await Future.wait(
+        periods.map((p) => widget.loadCollection(p.id)),
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _collections = {
+          for (var i = 0; i < periods.length; i++)
+            if (figures[i] case final figure?) periods[i].id: figure,
+        };
+      });
+    }());
+  }
+
+  static String _statusLabel(DuesPeriodStatus status) => switch (status) {
+    DuesPeriodStatus.draft => 'TASLAK',
+    DuesPeriodStatus.active => 'AÇIK',
+    DuesPeriodStatus.closed => 'KAPALI',
+  };
+
+  static SpTone _statusTone(DuesPeriodStatus status) => switch (status) {
+    DuesPeriodStatus.draft => SpTone.warning,
+    DuesPeriodStatus.active => SpTone.success,
+    DuesPeriodStatus.closed => SpTone.neutral,
+  };
+
+  static Color _statusColor(BuildContext context, DuesPeriodStatus status) =>
+      switch (status) {
+        DuesPeriodStatus.draft => AppColors.accentOrange,
+        DuesPeriodStatus.active => AppColors.accentGreen,
+        DuesPeriodStatus.closed => Theme.of(context).colorScheme.outline,
+      };
+
   @override
   Widget build(BuildContext context) {
+    final lifecycle = DuesPeriodLifecycle(widget.periods);
     DuesPeriodItem? selected;
-    for (final period in periods) {
-      if (period.periodName == selectedMonth) selected = period;
+    for (final period in widget.periods) {
+      if (period.periodName == widget.selectedMonth) selected = period;
     }
-    final openCount = periods
-        .where((p) => p.periodStatus == DuesPeriodStatus.active)
-        .length;
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: AppSpacing.xs,
-      runSpacing: AppSpacing.xs,
-      children: [
-        if (selected case final period?)
-          testId(
-            'selected_period_status',
-            SpStatusBadge(
-              key: const Key('selected_period_status'),
-              label: switch (period.periodStatus) {
-                DuesPeriodStatus.draft => 'TASLAK',
-                DuesPeriodStatus.active => 'AÇIK',
-                DuesPeriodStatus.closed => 'KAPALI',
-              },
-              tone: switch (period.periodStatus) {
-                DuesPeriodStatus.draft => SpTone.warning,
-                DuesPeriodStatus.active => SpTone.success,
-                DuesPeriodStatus.closed => SpTone.neutral,
-              },
-            ),
-          ),
-        if (openCount > 1)
-          testId(
-            'period_summary_open',
-            SpStatusBadge(
-              key: const Key('period_summary_open'),
-              label: '$openCount açık dönem',
-              tone: SpTone.warning,
-            ),
-          ),
-        testId(
-          'btn_open_period_management',
-          OutlinedButton.icon(
-            key: const Key('btn_open_period_management'),
-            onPressed: onManage,
-            style: OutlinedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              minimumSize: const Size(0, 36),
-            ),
-            icon: const Icon(Icons.event_note_outlined, size: 16),
-            label: const Text('Dönemleri yönet'),
+    return testId(
+      'period_overview',
+      Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildSelected(context, lifecycle, selected),
+              const Divider(height: AppSpacing.lg),
+              _buildAllPeriods(context, lifecycle, selected),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSelected(
+    BuildContext context,
+    DuesPeriodLifecycle lifecycle,
+    DuesPeriodItem? period,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    if (period == null) {
+      return Text(
+        widget.selectedMonth.isEmpty
+            ? 'Bir ay seçin.'
+            : '${widget.selectedMonth} için aidat dönemi yok.',
+        style: textTheme.bodySmall,
+      );
+    }
+    final figures = _collections[period.id];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${period.periodName} dönemi',
+                style: textTheme.titleSmall,
+              ),
+            ),
+            testId(
+              'selected_period_status',
+              SpStatusBadge(
+                key: const Key('selected_period_status'),
+                label: _statusLabel(period.periodStatus),
+                tone: _statusTone(period.periodStatus),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(period.accrualProgressLabel, style: textTheme.bodySmall),
+        const SizedBox(height: AppSpacing.xs),
+        testId(
+          'selected_period_guidance',
+          Text(
+            lifecycle.guidance(period),
+            style: textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (figures != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          testId(
+            'selected_period_figures',
+            Wrap(
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
+              children: [
+                _figure(context, 'Tahakkuk', formatTry(figures.accrued)),
+                _figure(
+                  context,
+                  'Tahsil edilen',
+                  formatTry(
+                    figures.collectedByClose + figures.collectedAfterClose,
+                  ),
+                ),
+                _figure(
+                  context,
+                  'Bugün açık',
+                  formatTry(figures.currentOutstanding),
+                ),
+                _figure(
+                  context,
+                  '% tahsil',
+                  '%${figures.collectedPercent.toStringAsFixed(1)}',
+                ),
+                _figure(context, 'Borçlu daire', '${figures.unitsOwing}'),
+              ],
+            ),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _buildAllPeriods(
+    BuildContext context,
+    DuesPeriodLifecycle lifecycle,
+    DuesPeriodItem? selected,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    final periods = lifecycle.chronological;
+    int count(DuesPeriodStatus status) =>
+        periods.where((p) => p.periodStatus == status).length;
+    final open = count(DuesPeriodStatus.active);
+    final closed = count(DuesPeriodStatus.closed);
+    final draft = count(DuesPeriodStatus.draft);
+    final figures = _collections.values;
+    final outstanding = figures.fold(
+      Decimal.zero,
+      (sum, f) => sum + f.currentOutstanding,
+    );
+    final accrued = figures.fold(Decimal.zero, (sum, f) => sum + f.accrued);
+    final collected = figures.fold(
+      Decimal.zero,
+      (sum, f) => sum + f.collectedByClose + f.collectedAfterClose,
+    );
+    final percent = accrued > Decimal.zero
+        ? (collected * Decimal.fromInt(100) / accrued).toDecimal(
+            scaleOnInfinitePrecision: 1,
+          )
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Tüm dönemler', style: textTheme.titleSmall)),
+            testId(
+              'btn_open_period_management',
+              OutlinedButton.icon(
+                key: const Key('btn_open_period_management'),
+                onPressed: widget.onManage,
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(0, 36),
+                ),
+                icon: const Icon(Icons.event_note_outlined, size: 16),
+                label: const Text('Dönemleri yönet'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final period in periods)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.xs),
+                  child: _monthChip(context, period, period == selected),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            testId(
+              'period_summary_open',
+              SpStatusBadge(
+                key: const Key('period_summary_open'),
+                label: '$open açık',
+                tone: open > 1 ? SpTone.warning : SpTone.success,
+              ),
+            ),
+            SpStatusBadge(label: '$closed kapalı', tone: SpTone.neutral),
+            if (draft > 0)
+              SpStatusBadge(label: '$draft taslak', tone: SpTone.warning),
+          ],
+        ),
+        if (open > 1) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '$open dönem açık. Eski ayları kapatarak raporlarını sabitleyin.',
+            style: textTheme.bodySmall,
+          ),
+        ],
+        if (figures.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          testId(
+            'all_periods_figures',
+            Wrap(
+              key: const Key('all_periods_figures'),
+              spacing: AppSpacing.md,
+              runSpacing: AppSpacing.xs,
+              children: [
+                _figure(
+                  context,
+                  'Tüm dönemler bugün açık',
+                  formatTry(outstanding),
+                ),
+                _figure(context, 'Toplam tahakkuk', formatTry(accrued)),
+                if (percent != null)
+                  _figure(
+                    context,
+                    'Genel % tahsil',
+                    '%${percent.toStringAsFixed(1)}',
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _monthChip(
+    BuildContext context,
+    DuesPeriodItem period,
+    bool isSelected,
+  ) {
+    final color = _statusColor(context, period.periodStatus);
+    return testId(
+      'period_chip_${period.id}',
+      ChoiceChip(
+        key: Key('period_chip_${period.id}'),
+        selected: isSelected,
+        showCheckmark: false,
+        visualDensity: VisualDensity.compact,
+        avatar: Icon(Icons.circle, size: 10, color: color),
+        label: Text(period.periodName),
+        tooltip: '${period.periodName}: ${_statusLabel(period.periodStatus)}',
+        onSelected: (_) => widget.onSelectMonth(period.periodName),
+      ),
+      label: '${period.periodName} ${_statusLabel(period.periodStatus)}',
+      button: true,
+      onTap: () => widget.onSelectMonth(period.periodName),
+    );
+  }
+
+  Widget _figure(BuildContext context, String label, String value) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 110),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: theme.textTheme.labelSmall),
+          Text(value, style: theme.textTheme.bodyMedium),
+        ],
+      ),
     );
   }
 }
