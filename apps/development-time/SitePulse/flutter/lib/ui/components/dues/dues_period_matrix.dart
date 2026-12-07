@@ -377,6 +377,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         Wrap(
           spacing: AppSpacing.xs,
           runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (period.periodStatus != DuesPeriodStatus.closed &&
                 period.isFullyAccrued)
@@ -508,8 +509,11 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                   key: Key('period_units_owing_${period.id}'),
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 32),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
                     alignment: Alignment.centerLeft,
+                    textStyle: theme.textTheme.bodyMedium,
                   ),
                   onPressed: widget.onOpenCollections == null
                       ? null
