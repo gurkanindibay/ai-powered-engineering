@@ -112,7 +112,7 @@ async fn manual_accrual_warns_when_it_opens_a_month_over_the_open_period_limit()
     }));
 }
 
-// covers: SC-07-12-20
+// covers: SC-07-12-32
 #[tokio::test]
 async fn manual_top_up_to_an_open_period_does_not_send_an_opening_warning() {
     let state = site_with_two_units().await;

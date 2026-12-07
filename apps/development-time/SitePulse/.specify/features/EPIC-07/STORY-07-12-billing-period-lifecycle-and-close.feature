@@ -54,7 +54,7 @@ Feature: Billing period lifecycle and close
     When a manager manually accrues another month
     Then the managers receive a warning for the newly accrued month
 
-  @SC-07-12-20 @layer:backend @linked @edge @role_manager
+  @SC-07-12-32 @layer:backend @linked @edge @role_manager
   Scenario: Topping up an already open month does not send a period-opening warning
     Given the open period limit is exceeded and month "2026-10" is already open
     When a manager manually accrues dues for another eligible unit in "2026-10"
