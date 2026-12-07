@@ -1049,13 +1049,23 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
     ids["period"] = arrangement_period_id
     due_id, as_of = arrange_open_due(api, stack, ids)
     workspace_path = "/api/v1/collections/workspace"
-    workspace_status, _ = get_response(api, workspace_path, second.token)
+    workspace_status, workspace_body = get_response(api, workspace_path, second.token)
     assert workspace_status == 200, (
         f"Same-site GET {workspace_path} returned {workspace_status}"
     )
-    foreign_workspace_status, _ = get_response(api, workspace_path, first.token)
-    assert foreign_workspace_status in {403, 404}, (
-        f"Foreign GET {workspace_path} returned {foreign_workspace_status}"
+    assert str(ids["unit"]) in field_values(json.loads(workspace_body), "unit_id"), (
+        "Same-site collections workspace is missing the seeded unit"
+    )
+    foreign_workspace_status, foreign_workspace_body = get_response(
+        api, workspace_path, first.token,
+    )
+    assert foreign_workspace_status == 200, (
+        f"Foreign-site GET {workspace_path} returned {foreign_workspace_status}"
+    )
+    assert str(ids["unit"]) not in field_values(
+        json.loads(foreign_workspace_body), "unit_id",
+    ), (
+        "Foreign-site collections workspace exposed another site's unit"
     )
 
     promise_path = "/api/v1/collections/promises"
