@@ -186,6 +186,18 @@ class DuesManagement:
         by_id(self.page, f"segment_tab_{index}").click()
         return self
 
+    def open_periods(self) -> "DuesManagement":
+        """Open the full-screen billing period management page."""
+        by_id(self.page, "btn_open_period_management").click()
+        by_id(self.page, "period_management_back").wait_for(timeout=15_000)
+        return self
+
+    def close_periods(self) -> "DuesManagement":
+        """Return from the period management page to the dues segments."""
+        by_id(self.page, "period_management_back").click()
+        by_id(self.page, "segment_tab_0").wait_for(timeout=15_000)
+        return self
+
     def segment_count(self) -> int:
         return by_id_prefix(self.page, "segment_tab_").count()
 

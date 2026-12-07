@@ -87,6 +87,7 @@ def test_period_accrual_charges_every_unit_once(login_as, page, api, manager_ses
         for row in api.list_periods(manager_session)
         if row["period_name"] == PERIOD
     )
+    dues.open_periods()
     row_action = by_id(page, f"period_action_accrue_{period_id}")
     expect(row_action).to_contain_text("Tüm daireler tahakkuk edildi")
     assert stack.sql(f"SELECT count(*) FROM dues_liabilities WHERE period = '{PERIOD}';") == str(units)

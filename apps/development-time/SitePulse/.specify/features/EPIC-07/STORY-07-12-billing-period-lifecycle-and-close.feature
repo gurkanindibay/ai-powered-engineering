@@ -35,6 +35,14 @@ Feature: Billing period lifecycle and close
     When the manager views period "2026-12"
     Then its close action closes "2026-11" first and says so before confirming
 
+  @SC-07-12-37 @layer:flutter @linked @core @role_manager
+  Scenario: Period management opens from a compact summary on the dues screen
+    Given the site has open and closed billing periods
+    When the manager opens the dues screen
+    Then a one-line summary shows how many periods are open and closed
+    And the period actions open on a separate full-screen page
+    And returning from that page shows the dues segments again
+
   @SC-07-12-16 @layer:backend @linked @core @role_manager
   Scenario: Automatic close is off by default and follows the configured day
     Given automatic billing period close is disabled for the site

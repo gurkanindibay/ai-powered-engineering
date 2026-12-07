@@ -376,7 +376,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
         sep_id = period_ids[SEP]
 
         with journey.step("checkpoint 6: September closes and stays collectable"):
-            open_dues_segment(page, 0)
+            dues = open_dues_segment(page, 0).open_periods()
             by_id(page, f"period_action_close_{sep_id}").click()
             by_id(page, f"period_close_confirm_{sep_id}").click()
             _wait_for_id_text(page, f"period_status_{sep_id}", "KAPALI")
@@ -384,6 +384,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             assert not by_id(page, f"period_action_accrue_{sep_id}").is_enabled()
             assert not by_id(page, f"period_action_close_{sep_id}").is_enabled()
             assert by_id(page, f"period_action_reopen_{sep_id}").is_enabled()
+            dues.close_periods()
 
             snapshot = stack.sql(
                 "SELECT accrued::text || '|' || collected::text || '|' || outstanding::text || '|' || snapshot_version "
@@ -531,8 +532,9 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             _fresh_manager_session(page, login_page, fixture)
             remaining = amount_of(page, "cockpit_remaining_debt")
             assert remaining == money(after["summary"]["total_overdue_with_interest"]), remaining
-            open_dues_segment(page, 0)
+            dues = open_dues_segment(page, 0).open_periods()
             assert text_of(by_id(page, f"period_status_{sep_id}")) == "KAPALI"
+            dues.close_periods()
 
             # Each resident session sees only its own unit.
             resident_page = page.context.new_page()

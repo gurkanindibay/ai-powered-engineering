@@ -12,6 +12,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
@@ -21,6 +22,62 @@ import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
 import 'dues_period_pages.dart';
+
+/// Full-screen billing period management, opened from the dues screen's
+/// period summary. Following the "units owing" link closes the page and
+/// hands that period name to [onOpenCollections].
+class DuesPeriodManagementPage extends StatelessWidget {
+  const DuesPeriodManagementPage({
+    super.key,
+    required this.controller,
+    this.collectionUpdates,
+  });
+
+  final DashboardController controller;
+  final Listenable? collectionUpdates;
+
+  static Future<void> open(
+    BuildContext context, {
+    required DashboardController controller,
+    Listenable? collectionUpdates,
+    void Function(String periodName)? onOpenCollections,
+  }) async {
+    final period = await AppFullscreenPage.push<String>(
+      context: context,
+      builder: (_) => DuesPeriodManagementPage(
+        controller: controller,
+        collectionUpdates: collectionUpdates,
+      ),
+    );
+    if (period != null) onOpenCollections?.call(period);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppFullscreenPage(
+      title: 'Aidat dönemleri',
+      subtitle: 'Tahakkuk, kapatma ve yeniden açma',
+      maxWidth: 960,
+      leading: testId(
+        'period_management_back',
+        IconButton(
+          key: const Key('period_management_back'),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          tooltip: AppStrings.back,
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => DuesPeriodMatrix(
+          controller: controller,
+          collectionUpdates: collectionUpdates,
+          onOpenCollections: (periodName) => Navigator.pop(context, periodName),
+        ),
+      ),
+    );
+  }
+}
 
 /// Billing periods of the site with their state and open / close actions.
 class DuesPeriodMatrix extends StatefulWidget {
