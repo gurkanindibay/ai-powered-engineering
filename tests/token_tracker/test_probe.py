@@ -27,6 +27,11 @@ class TestLiveProbe(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
         self.cache_path = self.root / "probe_cache.json"
+        # Provider CLIs are not installed on CI runners; tests that mock
+        # subprocess.run must not depend on the PATH of the machine.
+        which = patch("scripts.token_tracker.probe.shutil.which", return_value="/usr/bin/provider-cli")
+        which.start()
+        self.addCleanup(which.stop)
 
     def tearDown(self):
         self.temp_dir.cleanup()
