@@ -51,6 +51,17 @@ impl<'a> BillingPeriodService<'a> {
         period_id: &str,
         request_id: &str,
     ) -> FinanceResult<DuesPeriodSnapshot> {
+        self.close_with_refresh(caller, period_id, request_id, true)
+            .await
+    }
+
+    async fn close_with_refresh(
+        &self,
+        caller: &Caller,
+        period_id: &str,
+        request_id: &str,
+        refresh_state: bool,
+    ) -> FinanceResult<DuesPeriodSnapshot> {
         require_manager(caller)?;
         let mut client = if let Some(pool) = self.state.db_pool() {
             Some(
@@ -82,10 +93,12 @@ impl<'a> BillingPeriodService<'a> {
             crate::db::billing_period_repository::lock_site_period_lifecycle(tx, site_id)
                 .await
                 .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-            self.state
-                .reload_from_db()
-                .await
-                .map_err(FinanceError::Unavailable)?;
+            if refresh_state {
+                self.state
+                    .reload_from_db()
+                    .await
+                    .map_err(FinanceError::Unavailable)?;
+            }
         }
         let summary = self.summary(&caller.site_id, period_id).await?;
         if summary.status != DuesPeriodStatus::Active {
@@ -146,7 +159,7 @@ impl<'a> BillingPeriodService<'a> {
                 account_report: report_snapshot,
                 journal_entries,
                 snapshot_version: version,
-                closed_by: if caller.user_id == "dues-scheduler" {
+                closed_by: if caller.kind() == CallerKind::System {
                     "system".to_string()
                 } else {
                     caller.actor()
@@ -155,13 +168,13 @@ impl<'a> BillingPeriodService<'a> {
             }
         };
 
-        let actor_display = if caller.user_id == "dues-scheduler" {
+        let actor_display = if caller.kind() == CallerKind::System {
             "system".to_string()
         } else {
             caller.actor()
         };
         let actor = BillingActor {
-            actor_kind: if caller.user_id == "dues-scheduler" {
+            actor_kind: if caller.kind() == CallerKind::System {
                 "SERVICE"
             } else {
                 "USER"
@@ -232,8 +245,13 @@ impl<'a> BillingPeriodService<'a> {
             rows
         };
         let mut snapshots = Vec::with_capacity(periods.len());
+        let mut refresh_state = true;
         for (_, id) in periods.drain(..) {
-            snapshots.push(self.close(caller, &id, request_id).await?);
+            snapshots.push(
+                self.close_with_refresh(caller, &id, request_id, refresh_state)
+                    .await?,
+            );
+            refresh_state = false;
         }
         Ok(snapshots)
     }

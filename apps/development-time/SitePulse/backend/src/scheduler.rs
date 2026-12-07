@@ -803,32 +803,40 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                 }
                 let should_close = {
                     let inner = state.inner.read().await;
-                    let last_close = inner
-                        .dues_period_snapshots
-                        .iter()
-                        .filter(|snapshot| {
-                            crate::auth::same_id(&snapshot.site_id, &site_id)
-                                && crate::auth::same_id(&snapshot.period_id, &period_id)
+                    !inner.dues_periods.iter().any(|candidate| {
+                        if !crate::auth::same_id(&candidate.site_id, &site_id)
+                            || candidate.status != crate::models::DuesPeriodStatus::Active
+                            || !BillingPeriod::parse(&candidate.period_name)
+                                .is_ok_and(|month| month <= target)
+                        {
+                            return false;
+                        }
+                        let last_close = inner
+                            .dues_period_snapshots
+                            .iter()
+                            .filter(|snapshot| {
+                                crate::auth::same_id(&snapshot.site_id, &site_id)
+                                    && crate::auth::same_id(&snapshot.period_id, &candidate.id)
+                            })
+                            .map(|snapshot| snapshot.closed_at)
+                            .max();
+                        last_close.is_some_and(|closed_at| {
+                            inner.dues_period_reopen_requests.iter().any(|request| {
+                                crate::auth::same_id(&request.site_id, &site_id)
+                                    && crate::auth::same_id(&request.period_id, &candidate.id)
+                                    && request.status == "APPROVED"
+                                    && request
+                                        .decided_at
+                                        .is_some_and(|decided_at| decided_at > closed_at)
+                            })
                         })
-                        .map(|snapshot| snapshot.closed_at)
-                        .max();
-                    let reopened_after_close = last_close.is_some_and(|closed_at| {
-                        inner.dues_period_reopen_requests.iter().any(|request| {
-                            crate::auth::same_id(&request.site_id, &site_id)
-                                && crate::auth::same_id(&request.period_id, &period_id)
-                                && request.status == "APPROVED"
-                                && request
-                                    .decided_at
-                                    .is_some_and(|decided_at| decided_at > closed_at)
-                        })
-                    });
-                    !reopened_after_close
+                    })
                 };
                 if !should_close {
                     continue;
                 }
                 match crate::services::billing_period_service::BillingPeriodService::new(state)
-                    .close(
+                    .close_through(
                         &crate::services::finance_common::Caller::system(
                             &site_id,
                             "dues-scheduler",
@@ -838,7 +846,7 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                     )
                     .await
                 {
-                    Ok(_) => closed += 1,
+                    Ok(snapshots) => closed += snapshots.len(),
                     Err(error) => {
                         tracing::error!(site_id, period_id, error = %error, "Automatic billing period close failed")
                     }

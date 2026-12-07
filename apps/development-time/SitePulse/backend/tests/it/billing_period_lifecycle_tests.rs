@@ -433,7 +433,7 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
 
 // covers: SC-07-12-18
 #[tokio::test]
-async fn automatic_close_does_not_batch_close_an_earlier_open_period() {
+async fn automatic_close_catches_up_earlier_open_periods_before_target() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
     {
         let mut inner = state.inner.write().await;
@@ -468,15 +468,25 @@ async fn automatic_close_does_not_batch_close_an_earlier_open_period() {
         .to_utc();
     assert_eq!(
         sitepulse_backend::scheduler::run_automatic_period_closes(&state, tick).await,
-        0
+        2
     );
-    assert!(state
-        .inner
-        .read()
-        .await
+    let inner = state.inner.read().await;
+    assert!(inner
         .dues_periods
         .iter()
-        .all(|period| period.status == DuesPeriodStatus::Active));
+        .all(|period| period.status == DuesPeriodStatus::Closed));
+    assert_eq!(
+        inner
+            .dues_period_snapshots
+            .iter()
+            .map(|snapshot| snapshot.period_key.as_str())
+            .collect::<Vec<_>>(),
+        vec!["2026-10", "2026-11"]
+    );
+    assert!(inner
+        .dues_period_snapshots
+        .iter()
+        .all(|snapshot| snapshot.closed_by == "system"));
 }
 
 // covers: SC-07-12-02

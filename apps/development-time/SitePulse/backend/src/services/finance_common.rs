@@ -44,6 +44,12 @@ pub fn open_period_booking_date(
 }
 
 /// Who is calling, already authenticated and pinned to a site by the middleware.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallerKind {
+    User,
+    System,
+}
+
 #[derive(Debug, Clone)]
 pub struct Caller {
     pub site_id: String,
@@ -72,6 +78,15 @@ impl Caller {
             email: format!("{}@system", name),
             role: Role::SiteManager,
             unit_id: None,
+        }
+    }
+
+    /// Returns the audit identity class without making services inspect user IDs.
+    pub fn kind(&self) -> CallerKind {
+        if self.email.ends_with("@system") {
+            CallerKind::System
+        } else {
+            CallerKind::User
         }
     }
 
@@ -315,4 +330,21 @@ pub fn opt_text(value: &Option<String>) -> Option<String> {
         .map(str::trim)
         .filter(|v| !v.is_empty())
         .map(str::to_string)
+}
+
+#[cfg(test)]
+mod caller_kind_tests {
+    use super::{Caller, CallerKind};
+
+    #[test]
+    fn system_callers_have_a_service_audit_kind() {
+        assert_eq!(
+            Caller::system("site-1", "dues-scheduler").kind(),
+            CallerKind::System
+        );
+        assert_eq!(
+            Caller::system("site-1", "nightly-job").kind(),
+            CallerKind::System
+        );
+    }
 }

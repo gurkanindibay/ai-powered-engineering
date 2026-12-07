@@ -43,10 +43,11 @@ Feature: Billing period lifecycle and close
     Then period "2026-10" remains open for corrections
 
   @SC-07-12-18 @layer:backend @linked @edge @role_manager
-  Scenario: Automatic close does not batch close an earlier open month
+  Scenario: Automatic close catches up earlier open months before its target
     Given period "2026-10" and due month "2026-11" are open
     When the automatic close scheduler runs for "2026-11"
-    Then both periods remain open until the earlier month is closed
+    Then October closes before November
+    And both periods are closed
 
   @SC-07-12-19 @layer:backend @linked @edge @role_manager
   Scenario: Manual accrual warns when it exceeds the open period limit
@@ -78,6 +79,7 @@ Feature: Billing period lifecycle and close
     Given automatic close is enabled with close day 10
     And managers receive the successful reminder on "2026-11-10"
     When the scheduler runs on "2026-11-12"
+
     Then the period remains open
     When the scheduler runs on "2026-11-13"
     Then the period closes

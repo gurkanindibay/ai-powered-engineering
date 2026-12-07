@@ -4,6 +4,14 @@ use rust_decimal::Decimal;
 use std::collections::HashSet;
 use tracing::info;
 
+#[derive(Debug, thiserror::Error)]
+pub enum AccrualConflict {
+    #[error("cannot accrue into a closed billing period")]
+    ClosedPeriod,
+    #[error("cannot accrue into an earlier billing period after a later period is closed")]
+    EarlierPeriodAfterClosed,
+}
+
 use super::base::{parse_id_to_i64, require_id, DbResult};
 use crate::models::{CapitalDuesSummaryDto, DebtStatus, DuesLiability, DuesPeriodStatus};
 
@@ -70,6 +78,19 @@ pub async fn save_dues_period(
     let period_key = crate::domain::billing_period::BillingPeriod::parse(&period.period_name)
         .ok()
         .map(|p| p.key());
+    if let Some(period_key) = period_key.as_deref() {
+        super::billing_period_repository::lock_site_period_lifecycle(&client, site_id_num).await?;
+        let closed: bool = client
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND period_key=$2 AND status='CLOSED')",
+                &[&site_id_num, &period_key],
+            )
+            .await?
+            .get(0);
+        if closed {
+            return Err(Box::new(AccrualConflict::ClosedPeriod));
+        }
+    }
 
     match maybe_id {
         Some(id_num) if id_num > 0 => {
@@ -533,10 +554,7 @@ pub async fn commit_accrual_batch(
         .await?
         .get(0);
     if later_closed {
-        return Err(std::io::Error::other(
-            "cannot accrue into an earlier billing period after a later period is closed",
-        )
-        .into());
+        return Err(Box::new(AccrualConflict::EarlierPeriodAfterClosed));
     }
     let mut batch_units = Vec::new();
     for (due, _) in batch.dues {
@@ -573,7 +591,7 @@ pub async fn commit_accrual_batch(
         .as_ref()
         .is_some_and(|row| row.get::<_, String>(1) == "CLOSED")
     {
-        return Err(std::io::Error::other("cannot accrue into a closed billing period").into());
+        return Err(Box::new(AccrualConflict::ClosedPeriod));
     }
     let (period_id, period_opened): (i64, bool) = match existing {
         Some(row) => {
@@ -624,10 +642,7 @@ pub async fn commit_accrual_batch(
                         .await?;
                     let status: String = row.get(1);
                     if status == "CLOSED" {
-                        return Err(std::io::Error::other(
-                            "cannot accrue into a closed billing period",
-                        )
-                        .into());
+                        return Err(Box::new(AccrualConflict::ClosedPeriod));
                     }
                     (row.get(0), status != "OPEN" && status != "ACTIVE")
                 }
