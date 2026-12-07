@@ -89,6 +89,21 @@ class PaymentsPhase3RemoteDatasource {
       (await _post('/api/v1/dues/periods/$periodId/reopen', {'reason': reason}))
           as Map<String, dynamic>;
 
+  Future<List<PeriodReopenRequest>> periodReopenRequests({
+    String? status,
+  }) async => _rows(
+    await _get('/api/v1/dues/period-reopen-requests', {'status': ?status}),
+  ).map(PeriodReopenRequest.fromJson).toList();
+
+  Future<void> decideBillingPeriodReopen(
+    String requestId,
+    bool approve, {
+    String? note,
+  }) => _post('/api/v1/dues/period-reopen-requests/$requestId/decide', {
+    'approve': approve,
+    'decision_note': ?note,
+  });
+
   Future<PrivacyStatus> privacyStatus() async =>
       PrivacyStatus.fromJson(await _get('/api/v1/kvkk/me'));
 

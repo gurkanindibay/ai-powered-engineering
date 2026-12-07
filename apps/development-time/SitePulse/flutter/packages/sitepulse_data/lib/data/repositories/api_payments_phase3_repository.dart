@@ -27,6 +27,17 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   ) => _datasource.requestBillingPeriodReopen(periodId, reason);
 
   @override
+  Future<List<PeriodReopenRequest>> periodReopenRequests({String? status}) =>
+      _datasource.periodReopenRequests(status: status);
+
+  @override
+  Future<void> decideBillingPeriodReopen(
+    String requestId,
+    bool approve, {
+    String? note,
+  }) => _datasource.decideBillingPeriodReopen(requestId, approve, note: note);
+
+  @override
   Future<PrivacyStatus> privacyStatus() => _datasource.privacyStatus();
 
   @override

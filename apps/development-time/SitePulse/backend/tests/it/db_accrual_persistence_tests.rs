@@ -1,4 +1,4 @@
-//! PostgreSQL round trips for the EPIC-07 accrual migrations V38 and V40–V43.
+//! PostgreSQL round trips for EPIC-07 accrual and billing-period persistence.
 //!
 //! Each test creates a disposable database, binds every tenant write/read with
 //! `tx_bind_tenant`, then verifies the records survive an application reload.
@@ -8,9 +8,12 @@ use chrono::{NaiveDate, Utc};
 use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
 use sitepulse_backend::{
-    db,
+    db, migrations,
     models::{DecidePeriodReopen, RequestPeriodReopen, Role},
-    services::{billing_period_service::BillingPeriodService, finance_common::Caller},
+    services::{
+        billing_period_service::BillingPeriodService,
+        finance_common::{Caller, FinanceError},
+    },
     state::AppState,
 };
 
@@ -24,6 +27,114 @@ struct TestDb {
     unit: i64,
     due: i64,
     period: i64,
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn stable_actor_id_migration_preserves_legacy_completed_decisions() {
+    let db = TestDb::create("reopen_migration_legacy_decision").await;
+
+    // Rewind only V61 in this disposable clone so the fixture represents the
+    // V60 schema that production upgrades from.
+    let client = db.owner.get().await.expect("migration setup connection");
+    client
+        .batch_execute(
+            "ALTER TABLE dues_period_reopen_requests
+                 DROP CONSTRAINT chk_dues_period_reopen_four_eyes,
+                 DROP COLUMN requested_by_user_id,
+                 DROP COLUMN decided_by_user_id,
+                 DROP COLUMN legacy_four_eyes_exception;
+             ALTER TABLE dues_period_reopen_requests
+                 ADD CONSTRAINT chk_dues_period_reopen_four_eyes
+                 CHECK (decided_by IS NULL OR decided_by <> requested_by OR self_approved);
+             DELETE FROM schema_migrations WHERE version = 61;",
+        )
+        .await
+        .expect("restore V60 schema");
+    drop(client);
+
+    let mut client = db.owner.get().await.expect("legacy decision connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let legacy_id: i64 = tx
+        .query_one(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status, decided_by,
+                 decided_at, self_approved)
+             VALUES ($1, $2, 'legacy completed decision',
+                     'user:stable-manager old@example.test', 'APPROVED',
+                     'user:stable-manager new@example.test', CURRENT_TIMESTAMP, false)
+             RETURNING id",
+            &[&db.site, &db.period],
+        )
+        .await
+        .expect("seed V43-compatible completed decision")
+        .get(0);
+    tx.commit().await.expect("finish legacy decision seed");
+    drop(client);
+
+    migrations::run(&db.owner)
+        .await
+        .expect("apply V61 over completed legacy decision");
+
+    let mut client = db.owner.get().await.expect("migrated decision connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let row = tx
+        .query_one(
+            "SELECT reason, requested_by, decided_by, status, self_approved,
+                    requested_by_user_id, decided_by_user_id, legacy_four_eyes_exception
+               FROM dues_period_reopen_requests WHERE id=$1",
+            &[&legacy_id],
+        )
+        .await
+        .expect("read migrated legacy decision");
+    assert_eq!(row.get::<_, String>(0), "legacy completed decision");
+    assert_eq!(
+        row.get::<_, String>(1),
+        "user:stable-manager old@example.test"
+    );
+    assert_eq!(
+        row.get::<_, String>(2),
+        "user:stable-manager new@example.test"
+    );
+    assert_eq!(row.get::<_, String>(3), "APPROVED");
+    assert!(!row.get::<_, bool>(4));
+    assert_eq!(
+        row.get::<_, Option<String>>(5).as_deref(),
+        Some("stable-manager")
+    );
+    assert_eq!(
+        row.get::<_, Option<String>>(6).as_deref(),
+        Some("stable-manager")
+    );
+    assert!(row.get::<_, bool>(7));
+
+    tx.batch_execute("SAVEPOINT reject_new_self_decision")
+        .await
+        .expect("create constraint test savepoint");
+    let rejected = tx
+        .execute(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status, decided_by,
+                 decided_at, self_approved, requested_by_user_id, decided_by_user_id)
+             VALUES ($1, $2, 'new invalid decision',
+                     'user:stable-manager old@example.test', 'APPROVED',
+                     'user:stable-manager new@example.test', CURRENT_TIMESTAMP, false,
+                     'stable-manager', 'stable-manager')",
+            &[&db.site, &db.period],
+        )
+        .await;
+    assert!(matches!(
+        rejected,
+        Err(error)
+            if error.code()
+                == Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
+    ));
+    tx.batch_execute("ROLLBACK TO SAVEPOINT reject_new_self_decision")
+        .await
+        .expect("recover from rejected decision insert");
+    tx.commit().await.expect("finish migration regression test");
+
+    db.drop_db().await;
 }
 
 impl TestDb {
@@ -109,6 +220,45 @@ async fn begin_tenant_tx<'a>(
         .await
         .expect("bind tenant RLS");
     tx
+}
+
+async fn replace_site_managers(db: &TestDb, email: &str) -> i64 {
+    let mut client = db.owner.get().await.expect("manager setup connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    tx.execute(
+        "UPDATE users SET is_active=false,auth_version=auth_version+1
+          WHERE site_id=$1 AND role='SITE_MANAGER' AND is_active",
+        &[&db.site],
+    )
+    .await
+    .expect("deactivate fixture managers");
+    let user_id: i64 = tx
+        .query_one(
+            "INSERT INTO users (site_id,email,role,must_change_password,is_active)
+             VALUES ($1,$2,'SITE_MANAGER',true,true) RETURNING id",
+            &[&db.site, &email],
+        )
+        .await
+        .expect("create the sole active test manager")
+        .get(0);
+    tx.commit().await.expect("commit manager setup");
+    user_id
+}
+
+async fn add_site_manager(db: &TestDb, email: &str) -> i64 {
+    let mut client = db.owner.get().await.expect("additional manager connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let user_id: i64 = tx
+        .query_one(
+            "INSERT INTO users (site_id,email,role,must_change_password,is_active)
+             VALUES ($1,$2,'SITE_MANAGER',true,true) RETURNING id",
+            &[&db.site, &email],
+        )
+        .await
+        .expect("add active site manager")
+        .get(0);
+    tx.commit().await.expect("commit additional manager");
+    user_id
 }
 
 #[tokio::test]
@@ -374,6 +524,192 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         .get(0);
     assert_eq!(hidden_requests, 0, "second site cannot read reopen request");
     tx.commit().await.expect("finish other-site read");
+    db.drop_db().await;
+}
+
+// covers: SC-07-12-16
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_email_change() {
+    let db = TestDb::create("period_self_approval").await;
+    let manager_id = replace_site_managers(&db, "original@sitepulse.test").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+    let service = BillingPeriodService::new(&state);
+    let original_email_caller = Caller {
+        site_id: db.site.to_string(),
+        user_id: manager_id.to_string(),
+        email: "original@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    service
+        .close(&original_email_caller, &db.period.to_string(), "self-close")
+        .await
+        .expect("close period");
+    let request = service
+        .request_reopen(
+            &original_email_caller,
+            &db.period.to_string(),
+            RequestPeriodReopen {
+                reason: "original reopen reason".to_string(),
+            },
+            "self-request",
+        )
+        .await
+        .expect("request reopen");
+    let mut client = db
+        .owner
+        .get()
+        .await
+        .expect("manager email update connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    tx.execute(
+        "UPDATE users SET email=$3 WHERE id=$2 AND site_id=$1",
+        &[&db.site, &manager_id, &"updated@sitepulse.test"],
+    )
+    .await
+    .expect("persist manager email change");
+    tx.commit().await.expect("commit manager email change");
+    let updated_email_caller = Caller {
+        email: "updated@sitepulse.test".to_string(),
+        ..original_email_caller
+    };
+    service
+        .decide_reopen(
+            &updated_email_caller,
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "self-decision",
+        )
+        .await
+        .expect("sole manager approves after changing email");
+
+    let mut client = db.owner.get().await.expect("site read connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let row = tx
+        .query_one(
+            "SELECT reason,requested_by_user_id,decided_by_user_id,self_approved,status
+               FROM dues_period_reopen_requests WHERE id=$1",
+            &[&request.id.parse::<i64>().expect("request id")],
+        )
+        .await
+        .expect("read persisted reopen request");
+    let reason: String = row.get(0);
+    let requested_by_user_id: Option<String> = row.get(1);
+    let decided_by_user_id: Option<String> = row.get(2);
+    let self_approved: bool = row.get(3);
+    let status: String = row.get(4);
+    let manager_id = manager_id.to_string();
+    assert_eq!(reason, "original reopen reason");
+    assert_eq!(requested_by_user_id.as_deref(), Some(manager_id.as_str()));
+    assert_eq!(decided_by_user_id.as_deref(), Some(manager_id.as_str()));
+    assert!(self_approved);
+    assert_eq!(status, "APPROVED");
+    tx.commit().await.expect("finish tenant request read");
+
+    // Audit-event reads require an explicit audit permission context, so use
+    // the schema-owner connection to verify the committed audit record.
+    let audit_client = db.owner.get().await.expect("owner audit connection");
+    let audit = audit_client
+        .query_one(
+            "SELECT action,changes->>'approved',changes->>'self_approved'
+               FROM audit_events
+              WHERE request_id=$1 AND action='DUES_PERIOD_REOPEN_DECIDED'
+              ORDER BY event_id DESC LIMIT 1",
+            &[&"self-decision"],
+        )
+        .await
+        .expect("read persisted reopen decision audit");
+    let action: String = audit.get(0);
+    let approved: Option<String> = audit.get(1);
+    let audited_self_approved: Option<String> = audit.get(2);
+    assert_eq!(action, "DUES_PERIOD_REOPEN_DECIDED");
+    assert_eq!(approved.as_deref(), Some("true"));
+    assert_eq!(audited_self_approved.as_deref(), Some("true"));
+    db.drop_db().await;
+}
+
+// covers: SC-07-12-15
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn self_approval_uses_the_database_manager_roster_when_the_cache_is_stale() {
+    let db = TestDb::create("period_stale_manager_cache").await;
+    let manager_id = replace_site_managers(&db, "requester@sitepulse.test").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+    let service = BillingPeriodService::new(&state);
+    let caller = Caller {
+        site_id: db.site.to_string(),
+        user_id: manager_id.to_string(),
+        email: "requester@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    service
+        .close(&caller, &db.period.to_string(), "stale-cache-close")
+        .await
+        .expect("close period");
+    let request = service
+        .request_reopen(
+            &caller,
+            &db.period.to_string(),
+            RequestPeriodReopen {
+                reason: "verify current manager roster".to_string(),
+            },
+            "stale-cache-request",
+        )
+        .await
+        .expect("create reopen request");
+
+    let second_manager_email = format!("second-manager-{}@sitepulse.test", db.site);
+    add_site_manager(&db, &second_manager_email).await;
+
+    let decision = service
+        .decide_reopen(
+            &caller,
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "stale-cache-decision",
+        )
+        .await;
+    assert!(matches!(decision, Err(FinanceError::Forbidden(_))));
+
+    let mut client = db.owner.get().await.expect("read rejected decision");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let row = tx
+        .query_one(
+            "SELECT r.status,p.status
+               FROM dues_period_reopen_requests r
+               JOIN dues_periods p ON p.id=r.period_id
+              WHERE r.id=$1",
+            &[&request.id.parse::<i64>().expect("numeric request id")],
+        )
+        .await
+        .expect("read pending request and closed period");
+    let request_status: String = row.get(0);
+    let period_status: String = row.get(1);
+    assert_eq!(request_status, "PENDING");
+    assert_eq!(period_status, "CLOSED");
+    tx.commit().await.expect("finish rejection-state read");
+
+    let audit_client = db.owner.get().await.expect("audit read connection");
+    let decision_audits: i64 = audit_client
+        .query_one(
+            "SELECT count(*) FROM audit_events
+              WHERE request_id=$1 AND action='DUES_PERIOD_REOPEN_DECIDED'",
+            &[&"stale-cache-decision"],
+        )
+        .await
+        .expect("read absent decision audit")
+        .get(0);
+    assert_eq!(decision_audits, 0);
     db.drop_db().await;
 }
 

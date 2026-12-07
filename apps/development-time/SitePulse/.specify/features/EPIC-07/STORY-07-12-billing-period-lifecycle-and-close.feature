@@ -96,3 +96,53 @@ Feature: Billing period lifecycle and close
     Then the period collection shows 1,400.00 collected after close and 14,000.00 collected by close
     And the current outstanding of the period is reduced by the payment
     And the period snapshot still shows 14,000.00 collected and 2,800.00 outstanding
+
+  @SC-07-12-14 @layer:backend @linked @core @role_manager
+  Scenario: A pending reopen request is listed and approved by a second manager
+    Given period "2026-10" is closed and manager A has requested a reopen
+    When manager B lists the pending reopen requests
+    Then the request is listed with its reason
+    And manager B approves it and the period becomes open again
+    And the request no longer appears in the pending list
+
+  @SC-07-12-15 @layer:backend @linked @edge @role_manager
+  Scenario: The requester cannot approve while the site has another manager
+    Given period "2026-10" is closed and manager A has requested a reopen
+    And the site has another manager
+    When manager A approves their own request
+    Then the approval is refused and the period stays closed
+
+  @SC-07-12-16 @layer:backend @linked @edge @role_manager
+  Scenario: A sole manager can approve their own reopen request
+    Given period "2026-10" is closed and the only manager has requested a reopen
+    And the manager changes their email after requesting it
+    When the same manager approves the request
+    Then the period is open again
+    And the decision keeps the original reason and is audited as self-approved
+
+  @SC-07-12-17 @layer:flutter @linked @core @role_manager
+  Scenario: A period with a pending reopen request shows a reopen pending badge
+    Given period "2026-10" is closed and has a pending reopen request
+    When the manager views the billing period list
+    Then the period row shows the reopen pending badge
+    And another reopen request cannot be started for it
+
+  @SC-07-12-18 @layer:flutter @linked @edge @role_manager
+  Scenario: The reopen dialog says late payments and corrections need no reopen
+    Given period "2026-10" is closed
+    When the manager opens the reopen request dialog
+    Then the dialog states that late payments and corrections are booked in the open month
+
+  @SC-07-12-19 @layer:flutter @linked @core @role_manager
+  Scenario: The approvals inbox lists pending reopen requests for a decision
+    Given a pending reopen request exists for period "2026-10"
+    When the manager opens the requests section of the finance hub
+    Then the request is listed with its reason
+    And approving it sends the decision and removes it from the inbox
+
+  @SC-07-12-20 @layer:backend @linked @edge @role_manager
+  Scenario: Reopening a closed period does not redate an expense already booked in the open month
+    Given an October-dated expense is booked in November while October is closed
+    When two different managers reopen October
+    Then the expense remains booked in November
+    And October's trial balance remains equal to its saved snapshot

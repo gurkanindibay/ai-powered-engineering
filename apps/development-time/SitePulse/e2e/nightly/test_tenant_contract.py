@@ -1008,6 +1008,26 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Foreign POST {reopen_path} returned {foreign_reopen_status}"
     )
     reopen_id = json.loads(reopen_response)["id"]
+    reopen_list_path = "/api/v1/dues/period-reopen-requests?status=PENDING"
+    same_site_list_status, same_site_list_body = get_response(
+        api, reopen_list_path, second.token,
+    )
+    assert same_site_list_status == 200, (
+        f"Same-site GET {reopen_list_path} returned {same_site_list_status}"
+    )
+    assert reopen_id in {str(row["id"]) for row in json.loads(same_site_list_body)}, (
+        "Same-site pending reopen list is missing the new request"
+    )
+    foreign_list_status, foreign_list_body = get_response(
+        api, reopen_list_path, first.token,
+    )
+    assert foreign_list_status in {200, 403, 404}, (
+        f"Foreign GET {reopen_list_path} returned {foreign_list_status}"
+    )
+    if foreign_list_status == 200:
+        assert reopen_id not in {
+            str(row["id"]) for row in json.loads(foreign_list_body)
+        }, "Foreign site can list another site's reopen request"
     reopen_decision_path = f"/api/v1/dues/period-reopen-requests/{reopen_id}/decide"
     reopen_decision_body = {"approve": False, "decision_note": "Nightly rejection"}
     same_site_reopen_status, same_site_reopen_body = get_response(

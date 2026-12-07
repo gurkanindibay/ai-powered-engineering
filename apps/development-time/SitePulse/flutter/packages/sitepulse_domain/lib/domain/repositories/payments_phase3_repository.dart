@@ -12,6 +12,15 @@ abstract interface class PaymentsPhase3Repository {
     String reason,
   );
 
+  /// Reopen requests of the site, optionally filtered by [status].
+  Future<List<PeriodReopenRequest>> periodReopenRequests({String? status});
+
+  Future<void> decideBillingPeriodReopen(
+    String requestId,
+    bool approve, {
+    String? note,
+  });
+
   Future<PrivacyStatus> privacyStatus();
 
   Future<PrivacyStatus> acknowledgePrivacy();
