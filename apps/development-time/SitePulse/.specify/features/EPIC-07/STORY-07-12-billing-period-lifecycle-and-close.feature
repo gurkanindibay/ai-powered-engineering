@@ -139,3 +139,10 @@ Feature: Billing period lifecycle and close
     When the manager opens the requests section of the finance hub
     Then the request is listed with its reason
     And approving it sends the decision and removes it from the inbox
+
+  @SC-07-12-20 @layer:backend @linked @edge @role_manager
+  Scenario: Reopening a closed period does not redate an expense already booked in the open month
+    Given an October-dated expense is booked in November while October is closed
+    When two different managers reopen October
+    Then the expense remains booked in November
+    And October's trial balance remains equal to its saved snapshot

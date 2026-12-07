@@ -497,10 +497,20 @@ async fn an_expense_dated_in_a_closed_month_is_booked_in_the_open_month() {
     let november = AccountingService::new(&state)
         .trial_balance(SITE, Some(day(2026, 11, 1)), Some(day(2026, 11, 30)))
         .await;
-    assert!(november
+    let expense = november
         .rows
         .iter()
-        .any(|row| row.debit == d("800.00") || row.credit == d("800.00")));
+        .find(|row| row.account_code == "770.02")
+        .expect("cleaning expense account is present in November");
+    assert_eq!(expense.debit, d("800.00"));
+    assert_eq!(expense.credit, Decimal::ZERO);
+    let payable = november
+        .rows
+        .iter()
+        .find(|row| row.account_code == "320")
+        .expect("vendor payables account is present in November");
+    assert_eq!(payable.debit, Decimal::ZERO);
+    assert_eq!(payable.credit, d("800.00"));
 }
 
 // covers: SC-07-12-12
@@ -532,6 +542,57 @@ async fn a_backdated_expense_payment_is_booked_in_the_open_month() {
         .find(|e| e.source == "EXPENSE_PAYMENT")
         .expect("the payment must stay in the journal");
     assert_eq!(payment.date, day(2026, 11, 1));
+}
+
+// covers: SC-07-12-20
+#[tokio::test]
+async fn reopening_a_closed_period_does_not_redate_an_expense_already_booked_in_the_open_month() {
+    let (state, close, _) = closed_october_with_expense().await;
+    let service = BillingPeriodService::new(&state);
+    let request = service
+        .request_reopen(
+            &manager("manager-reopen-request"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Attach the missed October invoice".to_string(),
+            },
+            "expense-reopen-request",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &manager("manager-reopen-approve"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: Some("Invoice evidence reviewed".to_string()),
+            },
+            "expense-reopen-decision",
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        october_trial_balance(&state).await,
+        serde_json::to_value(&close.trial_balance.rows).unwrap()
+    );
+    let expense_entry = AccountingService::new(&state)
+        .journal(SITE, None, None)
+        .await
+        .into_iter()
+        .find(|entry| entry.source == "EXPENSE")
+        .expect("approved expense remains in the journal after reopening");
+    assert_eq!(expense_entry.date, day(2026, 11, 1));
+    let november = AccountingService::new(&state)
+        .trial_balance(SITE, Some(day(2026, 11, 1)), Some(day(2026, 11, 30)))
+        .await;
+    let expense = november
+        .rows
+        .iter()
+        .find(|row| row.account_code == "770.02")
+        .expect("cleaning expense remains in November after reopening October");
+    assert_eq!(expense.debit, d("800.00"));
 }
 
 // covers: SC-07-12-13
