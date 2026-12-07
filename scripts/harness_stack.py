@@ -177,6 +177,93 @@ def _service_alive(entry: dict[str, Any] | None) -> tuple[bool, str]:
     return True, "running"
 
 
+def _git_common_dir(repo_root: Path) -> Path | None:
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0 or not done.stdout.strip():
+        return None
+    return Path(done.stdout.strip()).resolve()
+
+
+def _harness_process_script(argv: list[str], cwd: Path) -> tuple[str, Path] | None:
+    for index, argument in enumerate(argv):
+        name = Path(argument).name
+        if name == "harness_console.py" and "serve" in argv[index + 1 :]:
+            kind = "console"
+        elif name == "harness_stack.py" and "watch" in argv[index + 1 :]:
+            kind = "watchdog"
+        else:
+            continue
+        script = Path(argument)
+        if not script.is_absolute():
+            script = cwd / script
+        script = script.resolve()
+        if script.parent.name != "scripts":
+            continue
+        return kind, script.parent.parent
+    return None
+
+
+def _find_harness_processes(proc_root: Path = Path("/proc")) -> list[dict[str, Any]]:
+    """Find harness console/watchdog processes from their procfs command and cwd."""
+    found: list[dict[str, Any]] = []
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError:
+        return found
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        pid = int(entry.name)
+        ticks_before = process_start_ticks(pid)
+        if ticks_before is None:
+            continue
+        try:
+            argv = [part.decode(errors="replace") for part in (entry / "cmdline").read_bytes().split(b"\0") if part]
+            cwd = Path(os.readlink(entry / "cwd"))
+        except OSError:
+            continue
+        match = _harness_process_script(argv, cwd)
+        if match is None or process_start_ticks(pid) != ticks_before:
+            continue
+        kind, process_repo = match
+        found.append({"pid": pid, "pid_start_ticks": ticks_before, "kind": kind, "repo_root": process_repo})
+    return found
+
+
+def _cleanup_stale_harness_processes(
+    repo_root: Path,
+    *,
+    tracked_pids: set[int],
+    timeout: float,
+    stop_watchdogs: bool,
+) -> list[dict[str, Any]]:
+    """Stop untracked consoles and obsolete checkout watchdogs for this repo."""
+    target_common_dir = _git_common_dir(repo_root)
+    if target_common_dir is None:
+        return []
+    results: list[dict[str, Any]] = []
+    for process in _find_harness_processes():
+        pid = int(process["pid"])
+        if pid in tracked_pids or _git_common_dir(Path(process["repo_root"])) != target_common_dir:
+            continue
+        kind = process["kind"]
+        process_repo = Path(process["repo_root"]).resolve()
+        if kind == "watchdog" and not stop_watchdogs and process_repo == repo_root.resolve():
+            continue
+        stopped = _terminate_entry(process, timeout=timeout)
+        results.append({"pid": pid, "kind": kind, **stopped})
+    return results
+
+
 def _terminate_entry(entry: dict[str, Any] | None, *, timeout: float) -> dict[str, Any]:
     if not isinstance(entry, dict):
         return {"stopped": True, "was_running": False, "reason": "not_recorded"}
@@ -440,6 +527,17 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
 
     existing = _read_state(state_path) or {}
     existing_services = existing.get("services") if isinstance(existing.get("services"), dict) else {}
+    tracked_pids = {
+        int(entry["pid"])
+        for entry in existing_services.values()
+        if isinstance(entry, dict) and isinstance(entry.get("pid"), int) and entry["pid"] > 1
+    }
+    stale_processes = _cleanup_stale_harness_processes(
+        repo_root,
+        tracked_pids=tracked_pids,
+        timeout=DEFAULT_STOP_TIMEOUT_SECONDS,
+        stop_watchdogs=False,
+    )
     existing_console = existing_services.get("console")
     existing_coord = existing_services.get("coordinator")
     merge_manager = _pr_merge_manager(repo_root, state_root)
@@ -475,6 +573,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
                 "url": url,
                 "state_path": str(state_path),
                 "mcp_command": f"python3 {repo_root / 'scripts' / 'harness_mcp.py'}",
+                "stale_process_cleanup": stale_processes,
                 "services": {
                     "console": {**existing_console, "alive": True, "healthy": True},
                     "coordinator": {**existing_coord, "alive": True},
@@ -647,6 +746,7 @@ def run_up(args: argparse.Namespace, *, specs: CommandSpecs | None = None) -> di
         "state_path": str(state_path),
         "mcp_command": f"python3 {repo_root / 'scripts' / 'harness_mcp.py'}",
         "last_ingest": ingest_result,
+        "stale_process_cleanup": stale_processes,
         "services": service_summary,
     }
 
@@ -659,6 +759,7 @@ def run_down(args: argparse.Namespace) -> dict[str, Any]:
     state = _read_state(state_path)
     if state is None:
         results: dict[str, Any] = {}
+        stale_processes: list[dict[str, Any]] = []
         if args.service in ("all", "review_dispatcher"):
             result = _stop_review_manager(
                 _review_manager(_resolve_repo_root(args), state_root), timeout=args.timeout
@@ -667,11 +768,19 @@ def run_down(args: argparse.Namespace) -> dict[str, Any]:
         if args.service in ("all", "pr_merge_coordinator"):
             result = _pr_merge_manager(_resolve_repo_root(args), state_root).stop()
             results["pr_merge_coordinator"] = {**result, "stopped": result.get("status") == "stopped"}
+        if args.service in ("all", "console"):
+            stale_processes = _cleanup_stale_harness_processes(
+                _resolve_repo_root(args),
+                tracked_pids=set(),
+                timeout=args.timeout,
+                stop_watchdogs=args.service == "all",
+            )
         return {
             "ok": all(result.get("stopped", True) for result in results.values()),
             "running": False,
             "state_path": str(state_path),
             "services": results,
+            "stale_process_cleanup": stale_processes,
         }
 
     services = state.get("services") if isinstance(state.get("services"), dict) else {}
@@ -707,12 +816,28 @@ def run_down(args: argparse.Namespace) -> dict[str, Any]:
         state["services"] = updated_services
         _write_private_json(state_path, state)
 
+    stale_processes: list[dict[str, Any]] = []
+    if args.service in ("all", "console"):
+        still_managed = {
+            int(entry["pid"])
+            for name, entry in updated_services.items()
+            if name not in results or not results[name].get("stopped")
+            if isinstance(entry, dict) and isinstance(entry.get("pid"), int) and entry["pid"] > 1
+        }
+        stale_processes = _cleanup_stale_harness_processes(
+            _resolve_repo_root(args),
+            tracked_pids=still_managed,
+            timeout=args.timeout,
+            stop_watchdogs=args.service == "all",
+        )
+
     any_running = any(_service_alive(entry)[0] for entry in updated_services.values())
     return {
         "ok": all_stopped,
         "running": any_running,
         "state_path": str(state_path),
         "services": results,
+        "stale_process_cleanup": stale_processes,
     }
 
 

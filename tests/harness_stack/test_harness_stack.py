@@ -261,6 +261,39 @@ class HarnessStackTests(unittest.TestCase):
             proc.terminate()
             proc.wait(timeout=3)
 
+    def test_stale_process_cleanup_targets_only_untracked_processes_from_this_repo(self) -> None:
+        processes = [
+            {"pid": 101, "pid_start_ticks": 1, "kind": "console", "repo_root": self.repo_root},
+            {"pid": 102, "pid_start_ticks": 2, "kind": "console", "repo_root": self.repo_root},
+            {"pid": 103, "pid_start_ticks": 3, "kind": "watchdog", "repo_root": self.repo_root},
+            {"pid": 104, "pid_start_ticks": 4, "kind": "console", "repo_root": self.tmp / "other"},
+        ]
+
+        def common_dir(path: Path) -> Path:
+            return Path("/shared/repo/.git") if Path(path) == self.repo_root else Path("/other/repo/.git")
+
+        with mock.patch.object(stack, "_git_common_dir", side_effect=common_dir), \
+             mock.patch.object(stack, "_find_harness_processes", return_value=processes), \
+             mock.patch.object(stack, "_terminate_entry", return_value={"stopped": True}) as terminate:
+            stopped = stack._cleanup_stale_harness_processes(
+                self.repo_root, tracked_pids={101}, timeout=1.0, stop_watchdogs=True,
+            )
+
+        self.assertEqual([item["pid"] for item in stopped], [102, 103])
+        self.assertEqual([call.args[0]["pid"] for call in terminate.call_args_list], [102, 103])
+
+    def test_up_cleanup_keeps_watchdog_from_requested_checkout(self) -> None:
+        process = {"pid": 201, "pid_start_ticks": 1, "kind": "watchdog", "repo_root": self.repo_root}
+        with mock.patch.object(stack, "_git_common_dir", return_value=Path("/shared/repo/.git")), \
+             mock.patch.object(stack, "_find_harness_processes", return_value=[process]), \
+             mock.patch.object(stack, "_terminate_entry") as terminate:
+            stopped = stack._cleanup_stale_harness_processes(
+                self.repo_root, tracked_pids=set(), timeout=1.0, stop_watchdogs=False,
+            )
+
+        self.assertEqual(stopped, [])
+        terminate.assert_not_called()
+
     def test_up_refuses_alive_but_unhealthy_console(self) -> None:
         port = _free_port()
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
