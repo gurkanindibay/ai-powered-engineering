@@ -59,7 +59,7 @@ def test_site_manager_journey(journey, first_sign_in, sign_in_again, page, api, 
     with j.step("switch to the manager's own flat and back to the cockpit"):
         Shell(page).nav("home")
         cockpit.wait()
-        assert nav_tab_count(page) == 3
+        assert nav_tab_count(page) == 4
         by_id(page, "role_path_my_flat").click()
         by_id(page, "btn_open_unified_dues_center").wait_for(state="detached", timeout=10_000)
         assert nav_tab_count(page) == 2
