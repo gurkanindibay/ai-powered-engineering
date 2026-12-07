@@ -63,7 +63,7 @@ async fn add_successful_close_notice(state: &AppState, date: &str) {
             status: NOTIFY_SENT.to_string(),
             block_reason: None,
             provider_ref: Some("test-provider".to_string()),
-            dedupe_key: format!("period-close-reminder:{SITE}:2026-10:2026-11-07:manager-notice"),
+            dedupe_key: format!("period-close-reminder:{SITE}:2026-10:{date}:manager-notice"),
             created_at: sent_at,
             sent_at: Some(sent_at),
         });
@@ -304,6 +304,59 @@ async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day
     assert_eq!(
         state.inner.read().await.dues_periods[0].status,
         DuesPeriodStatus::Active
+    );
+}
+
+// covers: SC-07-12-31
+#[tokio::test]
+async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(Site {
+            id: SITE.to_string(),
+            name: "Begonya".to_string(),
+            address: String::new(),
+            slug: "begonya".to_string(),
+            status: SiteStatus::Active,
+            plan_type: PlanType::Standard,
+            license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+            timezone: "Europe/Istanbul".to_string(),
+            proration_enabled: false,
+            auto_close_enabled: true,
+            auto_close_day: 10,
+            max_open_periods: 2,
+            tax_id: None,
+            tax_office: None,
+        });
+    }
+    add_successful_close_notice(&state, "2026-11-10").await;
+
+    for day in [10, 12] {
+        let tick =
+            chrono::DateTime::parse_from_rfc3339(&format!("2026-11-{day:02}T12:00:00+00:00"))
+                .unwrap()
+                .to_utc();
+        assert_eq!(
+            sitepulse_backend::scheduler::run_automatic_period_closes(&state, tick).await,
+            0
+        );
+        assert_eq!(
+            state.inner.read().await.dues_periods[0].status,
+            DuesPeriodStatus::Active
+        );
+    }
+    let close_tick = chrono::DateTime::parse_from_rfc3339("2026-11-13T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_automatic_period_closes(&state, close_tick).await,
+        1
+    );
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Closed
     );
 }
 

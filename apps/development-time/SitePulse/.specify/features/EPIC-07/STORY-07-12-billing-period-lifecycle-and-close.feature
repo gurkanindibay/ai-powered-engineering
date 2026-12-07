@@ -73,6 +73,15 @@ Feature: Billing period lifecycle and close
     When the accrual commits before the close transaction
     Then the frozen snapshot includes the committed dues
 
+  @SC-07-12-31 @layer:backend @linked @edge @role_manager
+  Scenario: A late successful close reminder still gets three days before automatic close
+    Given automatic close is enabled with close day 10
+    And managers receive the successful reminder on "2026-11-10"
+    When the scheduler runs on "2026-11-12"
+    Then the period remains open
+    When the scheduler runs on "2026-11-13"
+    Then the period closes
+
   @SC-07-12-01 @layer:backend @linked @core @role_manager
   Scenario: Closing a period shows its summary and stores a snapshot
     Given period "2026-10" is open with 16800.00 accrued and 14000.00 collected
