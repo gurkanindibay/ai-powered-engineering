@@ -179,6 +179,13 @@ Feature: Billing period lifecycle and close
     And the current outstanding of the period is reduced by the payment
     And the period snapshot still shows 14,000.00 collected and 2,800.00 outstanding
 
+  @SC-07-12-33 @layer:flutter @linked @core @role_manager
+  Scenario: The period matrix refreshes and identifies late fees after collection changes
+    Given the manager is viewing a closed billing period with live collection figures
+    When a payment or reversal changes the period's collections
+    Then the period matrix reloads its figures without a period status change
+    And late fees paid after close are shown separately under collections after close
+
   @SC-07-12-23 @layer:backend @linked @core @role_manager
   Scenario: A pending reopen request is listed and approved by a second manager
     Given period "2026-10" is closed and manager A has requested a reopen

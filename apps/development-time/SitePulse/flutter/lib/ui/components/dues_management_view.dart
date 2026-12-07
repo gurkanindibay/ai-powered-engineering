@@ -278,6 +278,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         if (widget.controller.duesPeriods.isNotEmpty) ...[
           DuesPeriodMatrix(
             controller: widget.controller,
+            collectionUpdates: widget.controller.paymentsController,
             onOpenCollections: (periodName) {
               widget.controller.setSelectedDuesMonth(periodName);
               _workspacePeriod = periodName;

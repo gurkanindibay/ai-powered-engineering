@@ -629,11 +629,13 @@ fn collection_for(
             .map(|correction| correction.amount)
             .sum();
     }
-    let units_owing = live
-        .per_unit
-        .iter()
-        .filter(|unit| unit.outstanding > Decimal::ZERO)
-        .count() as u32;
+    let units_owing = u32::try_from(
+        live.per_unit
+            .iter()
+            .filter(|unit| unit.outstanding > Decimal::ZERO)
+            .count(),
+    )
+    .unwrap_or(u32::MAX);
     let collected_percent = if accrued > Decimal::ZERO {
         ((collected_by_close + collected_after_close) * Decimal::from(100) / accrued)
             .round_dp_with_strategy(1, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
