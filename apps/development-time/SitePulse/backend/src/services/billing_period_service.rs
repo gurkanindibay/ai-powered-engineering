@@ -1,7 +1,5 @@
 //! Lifecycle operations for closing and reopening a billing period.
 
-use chrono::Utc;
-
 use crate::{
     db::billing_period_repository::{BillingActor, BillingPeriodRepository},
     domain::billing_period::BillingPeriod,
@@ -103,7 +101,7 @@ impl<'a> BillingPeriodService<'a> {
                 journal_entries,
                 snapshot_version: version,
                 closed_by: caller.actor(),
-                closed_at: Utc::now(),
+                closed_at: self.state.now(),
             }
         };
 
@@ -163,7 +161,7 @@ impl<'a> BillingPeriodService<'a> {
                 return Err(conflict("A reopen request is already pending"));
             }
         }
-        let now = Utc::now();
+        let now = self.state.now();
         let normalized_request = RequestPeriodReopen {
             reason: reason.to_string(),
         };
@@ -251,7 +249,7 @@ impl<'a> BillingPeriodService<'a> {
                 "The requester cannot approve their own reopen request".to_string(),
             ));
         }
-        let now = Utc::now();
+        let now = self.state.now();
         let actor_display = caller.actor();
         self.repository
             .decide_reopen(
