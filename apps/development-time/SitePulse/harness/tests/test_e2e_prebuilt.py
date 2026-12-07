@@ -26,8 +26,10 @@ class PrebuiltWebBundleTests(unittest.TestCase):
             canvaskit.parent.mkdir()
             canvaskit.touch()
             # No Flutter inputs in this temporary checkout.
-            digest = hashlib.sha256(stack.api_base().encode())
-            digest.update(b"--no-web-resources-cdn")
+            digest = hashlib.sha256()
+            for option in stack.web_build_options(stack.api_base(), ""):
+                digest.update(option.encode())
+                digest.update(b"\0")
             digest.update(stack.fake_google_page().encode())
             fingerprint = digest.hexdigest()
             (bundle / ".source-fingerprint").write_text(fingerprint, encoding="utf-8")

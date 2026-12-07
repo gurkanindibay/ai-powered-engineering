@@ -11,7 +11,7 @@ different CanvasKit wasm): either can change how the launch workarounds behave.
 
 Build the bundle first, then run in the Playwright container (works on any Linux host):
 
-    flutter build web --dart-define=E2E=true --output /tmp/sitepulse-web
+    flutter build web --dart-define=E2E=true --no-web-resources-cdn --output /tmp/sitepulse-web
     python3 scripts/webkit_load_soak.py --web /tmp/sitepulse-web --docker
 
 Compare launch settings with --env (it overrides the defaults used by e2e/conftest.py):

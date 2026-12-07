@@ -42,6 +42,12 @@ _prebuilt_dir = os.environ.get("SITEPULSE_E2E_PREBUILT_DIR")
 PREBUILT_DIR = Path(_prebuilt_dir).resolve() if _prebuilt_dir else None
 WEB_BUILD = (PREBUILT_DIR or SITEPULSE / "flutter" / "build") / "web-e2e"
 FLUTTER = Path(os.environ.get("FLUTTER_ROOT", str(Path.home() / "flutter"))) / "bin" / "flutter"
+WEB_BUILD_OPTION_TEMPLATES = (
+    "--dart-define=E2E=true",
+    "--dart-define=SITEPULSE_API_BASE_URL={api_base}",
+    "--dart-define=GOOGLE_CLIENT_ID={google_client_id}",
+    "--no-web-resources-cdn",
+)
 
 # Test-only values; they exist only inside the throwaway stack.
 SAAS_ADMIN_EMAIL = "admin@sitepulse.io"
@@ -119,12 +125,21 @@ def fake_google_page() -> str:
 """
 
 
+def web_build_options(api_url: str, google_client_id: str) -> tuple[str, ...]:
+    """Return the exact Flutter arguments that affect the E2E web bundle."""
+    return tuple(option.format(api_base=api_url, google_client_id=google_client_id)
+                 for option in WEB_BUILD_OPTION_TEMPLATES)
+
+
 def build_web(force: bool = False) -> None:
     """Build the E2E web bundle (semantics on, API pointed at the E2E backend)."""
-    digest = hashlib.sha256(api_base().encode())
-    # Browser tests must not depend on fetching CanvasKit from Google's CDN at runtime.
-    # Include the build option in the stamp so existing cached CDN-backed bundles rebuild.
-    digest.update(b"--no-web-resources-cdn")
+    google_client_id = os.environ.get("GOOGLE_CLIENT_ID", "")
+    build_options = web_build_options(api_base(), google_client_id)
+    digest = hashlib.sha256()
+    # Hash the exact options passed to Flutter so the cache stamp cannot drift from the build.
+    for option in build_options:
+        digest.update(option.encode())
+        digest.update(b"\0")
     fake_page = fake_google_page()
     digest.update(fake_page.encode())
     flutter = SITEPULSE / "flutter"
@@ -135,8 +150,6 @@ def build_web(force: bool = False) -> None:
         if path.exists():
             digest.update(str(path.relative_to(flutter)).encode())
             digest.update(path.read_bytes())
-    google_client_id = os.environ.get("GOOGLE_CLIENT_ID", "")
-    digest.update(google_client_id.encode())
     fingerprint = digest.hexdigest()
     stamp = WEB_BUILD / ".source-fingerprint"
     bundle_matches = (
@@ -155,10 +168,7 @@ def build_web(force: bool = False) -> None:
     if bundle_matches and not force:
         return
     proc = subprocess.run(
-        [str(FLUTTER), "build", "web", "--dart-define=E2E=true",
-         f"--dart-define=SITEPULSE_API_BASE_URL={api_base()}",
-         f"--dart-define=GOOGLE_CLIENT_ID={google_client_id}", "--no-web-resources-cdn",
-         "--output", str(WEB_BUILD)],
+        [str(FLUTTER), "build", "web", *build_options, "--output", str(WEB_BUILD)],
         cwd=SITEPULSE / "flutter", capture_output=True, text=True)
     if proc.returncode != 0:
         raise SetupError("flutter build web failed:\n" + proc.stdout[-2000:] + proc.stderr[-2000:])
