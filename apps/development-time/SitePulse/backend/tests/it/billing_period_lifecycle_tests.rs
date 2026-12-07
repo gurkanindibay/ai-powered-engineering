@@ -202,7 +202,7 @@ async fn close_through_closes_open_periods_in_month_order() {
     );
 }
 
-// covers: SC-07-12-16
+// covers: SC-07-12-22
 #[tokio::test]
 async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
@@ -945,7 +945,7 @@ async fn closed_period_with_pending_request(
         .unwrap()
 }
 
-// covers: SC-07-12-14
+// covers: SC-07-12-23
 #[tokio::test]
 async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
     let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
@@ -994,7 +994,7 @@ async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
     );
 }
 
-// covers: SC-07-12-15
+// covers: SC-07-12-24
 #[tokio::test]
 async fn the_requester_cannot_approve_while_another_manager_exists() {
     let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
@@ -1018,7 +1018,7 @@ async fn the_requester_cannot_approve_while_another_manager_exists() {
     );
 }
 
-// covers: SC-07-12-16
+// covers: SC-07-12-25
 #[tokio::test]
 async fn a_sole_manager_may_approve_their_own_reopen_request() {
     let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;

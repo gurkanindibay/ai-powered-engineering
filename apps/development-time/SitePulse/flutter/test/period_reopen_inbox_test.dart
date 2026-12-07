@@ -90,7 +90,7 @@ Future<void> _pumpMatrix(WidgetTester tester, _ReopenRepository repo) async {
 }
 
 void main() {
-  // covers: SC-07-12-17
+  // covers: SC-07-12-26
   testWidgets('when a period has a pending reopen request then its row shows '
       'the reopen pending badge and cannot be requested again', (tester) async {
     await _pumpMatrix(tester, _ReopenRepository([_request('7', 'p1')]));
@@ -107,7 +107,7 @@ void main() {
     expect(open.onPressed, isNotNull);
   });
 
-  // covers: SC-07-12-18
+  // covers: SC-07-12-27
   testWidgets('when the reopen dialog opens then it says late payments and '
       'corrections need no reopen', (tester) async {
     await _pumpMatrix(tester, _ReopenRepository([]));
@@ -118,7 +118,7 @@ void main() {
     expect(find.textContaining('gerekmez'), findsOneWidget);
   });
 
-  // covers: SC-07-12-19
+  // covers: SC-07-12-28
   testWidgets('when the finance inbox lists a pending reopen request then the '
       'manager can approve it', (tester) async {
     final repo = _ReopenRepository([_request('7', 'p1')]);

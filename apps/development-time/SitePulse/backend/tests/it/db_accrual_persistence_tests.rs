@@ -527,7 +527,7 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
     db.drop_db().await;
 }
 
-// covers: SC-07-12-16
+// covers: SC-07-12-25
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_email_change() {
@@ -633,7 +633,7 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
     db.drop_db().await;
 }
 
-// covers: SC-07-12-15
+// covers: SC-07-12-24
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn self_approval_uses_the_database_manager_roster_when_the_cache_is_stale() {
@@ -783,7 +783,9 @@ async fn reload_keeps_one_canonical_dues_period_per_database_row() {
         other_loaded_site.as_deref(),
         Some(expected_other_site.as_str())
     );
-}\n\n// covers: SC-07-12-21
+}
+
+// covers: SC-07-12-29
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard() {
@@ -959,5 +961,119 @@ async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard(
     db.drop_db().await;
 }
 
+// covers: SC-07-12-30
 #[tokio::test]
-#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]\n
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn same_month_accrual_waiting_ahead_of_close_is_included_in_the_snapshot() {
+    let db = TestDb::create("close_accrual_race").await;
+    let client = db.owner.get().await.expect("unit lookup connection");
+    let other_unit: i64 = client
+        .query_one(
+            "SELECT id FROM units WHERE site_id=$1 AND deleted_at IS NULL AND id<>$2 ORDER BY id LIMIT 1",
+            &[&db.site, &db.unit],
+        )
+        .await
+        .expect("find a second unit")
+        .get(0);
+    let due = sitepulse_backend::models::DuesLiability {
+        id: String::new(),
+        unit_id: other_unit.to_string(),
+        period: "November 2026".to_string(),
+        principal_amount: Decimal::new(5000, 2),
+        delay_penalty: Decimal::ZERO,
+        total_amount: Decimal::new(5000, 2),
+        due_date: NaiveDate::from_ymd_opt(2026, 11, 15).expect("valid due date"),
+        status: sitepulse_backend::models::DebtStatus::Pending,
+        paid_principal: Decimal::ZERO,
+        paid_penalty: Decimal::ZERO,
+        debtor_type: sitepulse_backend::models::DebtorType::Owner,
+        expense_type: sitepulse_backend::models::ExpenseType::OperationalDues,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    };
+    let dues = vec![(due, None)];
+    let skipped: Vec<String> = Vec::new();
+    let mut guard_client = db.owner.get().await.expect("lifecycle guard connection");
+    let guard_tx = guard_client
+        .transaction()
+        .await
+        .expect("begin guard transaction");
+    db::tx_bind_tenant(&guard_tx, db.site)
+        .await
+        .expect("bind guard tenant");
+    db::billing_period_repository::lock_site_period_lifecycle(&guard_tx, db.site)
+        .await
+        .expect("hold site lifecycle lock");
+
+    let accrual_pool = db.pool.clone();
+    let site_id = db.site.to_string();
+    let mut accrual_task = tokio::spawn(async move {
+        db::commit_accrual_batch(
+            &accrual_pool,
+            &db::AccrualBatch {
+                site_id: &site_id,
+                period_key: "2026-11",
+                period_label: "November 2026",
+                due_date: NaiveDate::from_ymd_opt(2026, 11, 15).expect("valid due date"),
+                source: "SCHEDULER",
+                dues: &dues,
+                skipped: &skipped,
+            },
+        )
+        .await
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), &mut accrual_task)
+            .await
+            .err()
+            .is_some()
+    );
+
+    let close_state = AppState::with_pool(Some(db.pool.clone()));
+    close_state
+        .reload_from_db()
+        .await
+        .expect("load close state");
+    let caller = Caller {
+        site_id: db.site.to_string(),
+        user_id: "period-closer".to_string(),
+        email: "closer@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let close_period = db.period.to_string();
+    let mut close_task = tokio::spawn(async move {
+        BillingPeriodService::new(&close_state)
+            .close(&caller, &close_period, "close-accrual-race")
+            .await
+    });
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), &mut close_task)
+            .await
+            .err()
+            .is_some()
+    );
+    guard_tx.commit().await.expect("release lifecycle guard");
+
+    accrual_task
+        .await
+        .expect("accrual worker join")
+        .expect("same-month accrual commits before close");
+    let snapshot = close_task
+        .await
+        .expect("close worker join")
+        .expect("close period after accrual");
+    let total_accrued: Decimal = client
+        .query_one(
+            "SELECT COALESCE(sum(principal_amount),0)::numeric FROM dues_liabilities WHERE period_key='2026-11' AND unit_id IN (SELECT id FROM units WHERE site_id=$1)",
+            &[&db.site],
+        )
+        .await
+        .expect("read committed same-month dues")
+        .get(0);
+    assert_eq!(snapshot.accrued, total_accrued);
+    assert_eq!(snapshot.accrued, Decimal::new(15000, 2));
+    db.drop_db().await;
+}

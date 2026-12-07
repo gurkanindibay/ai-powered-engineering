@@ -14,7 +14,7 @@ Feature: Billing period lifecycle and close
     When the manager closes through period "2026-11"
     Then period "2026-10" closes before period "2026-11"
 
-  @SC-07-12-16 @layer:backend @linked @core @role_manager
+  @SC-07-12-16 @layer:backend @core @role_manager
   Scenario: Automatic close is off by default and follows the configured day
     Given automatic billing period close is disabled for the site
     And period "2026-10" is open
@@ -24,7 +24,7 @@ Feature: Billing period lifecycle and close
     And the scheduler runs on "2026-11-10"
     Then period "2026-10" remains open until a successful reminder has been delivered for three days
 
-  @SC-07-12-21 @layer:backend @linked @edge @role_manager
+  @SC-07-12-22 @layer:backend @linked @edge @role_manager
   Scenario: Automatic close waits after a missed or late advance reminder
     Given automatic close is enabled on "2026-11-10" with close day 10
     And period "2026-10" is open with no successful reminder
@@ -60,12 +60,18 @@ Feature: Billing period lifecycle and close
     When a manager manually accrues dues for another eligible unit in "2026-10"
     Then no new open-period warning is sent for "2026-10"
 
-  @SC-07-12-21 @layer:backend @linked @edge @role_manager
+  @SC-07-12-29 @layer:backend @linked @edge @role_manager
   Scenario: Closing and reopening serialize against same-site period changes
     Given November is closed with a pending reopen request and December is open
     When a manager approves the November reopen while another manager closes December
     Then the transitions serialize and cannot leave November open while December is closed
     And an earlier month cannot be accrued after December closes
+
+  @SC-07-12-30 @layer:backend @linked @edge @role_manager
+  Scenario: Closing includes a same-month accrual that commits before the close lock
+    Given a billing period has existing dues and a same-month accrual is waiting for the lifecycle lock
+    When the accrual commits before the close transaction
+    Then the frozen snapshot includes the committed dues
 
   @SC-07-12-01 @layer:backend @linked @core @role_manager
   Scenario: Closing a period shows its summary and stores a snapshot
@@ -162,7 +168,7 @@ Feature: Billing period lifecycle and close
     And the current outstanding of the period is reduced by the payment
     And the period snapshot still shows 14,000.00 collected and 2,800.00 outstanding
 
-  @SC-07-12-14 @layer:backend @linked @core @role_manager
+  @SC-07-12-23 @layer:backend @linked @core @role_manager
   Scenario: A pending reopen request is listed and approved by a second manager
     Given period "2026-10" is closed and manager A has requested a reopen
     When manager B lists the pending reopen requests
@@ -170,14 +176,14 @@ Feature: Billing period lifecycle and close
     And manager B approves it and the period becomes open again
     And the request no longer appears in the pending list
 
-  @SC-07-12-15 @layer:backend @linked @edge @role_manager
+  @SC-07-12-24 @layer:backend @linked @edge @role_manager
   Scenario: The requester cannot approve while the site has another manager
     Given period "2026-10" is closed and manager A has requested a reopen
     And the site has another manager
     When manager A approves their own request
     Then the approval is refused and the period stays closed
 
-  @SC-07-12-16 @layer:backend @linked @edge @role_manager
+  @SC-07-12-25 @layer:backend @linked @edge @role_manager
   Scenario: A sole manager can approve their own reopen request
     Given period "2026-10" is closed and the only manager has requested a reopen
     And the manager changes their email after requesting it
@@ -185,20 +191,20 @@ Feature: Billing period lifecycle and close
     Then the period is open again
     And the decision keeps the original reason and is audited as self-approved
 
-  @SC-07-12-17 @layer:flutter @linked @core @role_manager
+  @SC-07-12-26 @layer:flutter @linked @core @role_manager
   Scenario: A period with a pending reopen request shows a reopen pending badge
     Given period "2026-10" is closed and has a pending reopen request
     When the manager views the billing period list
     Then the period row shows the reopen pending badge
     And another reopen request cannot be started for it
 
-  @SC-07-12-18 @layer:flutter @linked @edge @role_manager
+  @SC-07-12-27 @layer:flutter @linked @edge @role_manager
   Scenario: The reopen dialog says late payments and corrections need no reopen
     Given period "2026-10" is closed
     When the manager opens the reopen request dialog
     Then the dialog states that late payments and corrections are booked in the open month
 
-  @SC-07-12-19 @layer:flutter @linked @core @role_manager
+  @SC-07-12-28 @layer:flutter @linked @core @role_manager
   Scenario: The approvals inbox lists pending reopen requests for a decision
     Given a pending reopen request exists for period "2026-10"
     When the manager opens the requests section of the finance hub
