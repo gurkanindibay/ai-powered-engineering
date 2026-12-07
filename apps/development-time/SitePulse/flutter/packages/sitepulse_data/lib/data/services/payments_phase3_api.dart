@@ -22,6 +22,16 @@ class PaymentsPhase3Api {
   static Future<void> closeBillingPeriod(String periodId) =>
       _ds.closeBillingPeriod(periodId);
 
+  static Future<void> closeBillingPeriodsThrough(String periodId) =>
+      _ds.closeBillingPeriodsThrough(periodId);
+
+  static Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() =>
+      _ds.billingPeriodClosePolicy();
+
+  static Future<BillingPeriodClosePolicy> updateBillingPeriodClosePolicy(
+    BillingPeriodClosePolicy policy,
+  ) => _ds.updateBillingPeriodClosePolicy(policy);
+
   static Future<DuesPeriodSummary> billingPeriodSummary(String periodId) =>
       _ds.billingPeriodSummary(periodId);
 

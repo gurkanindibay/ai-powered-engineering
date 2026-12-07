@@ -1,8 +1,10 @@
 import 'package:decimal/decimal.dart';
 
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+
 import '../datasources/payments_phase3_remote_datasource.dart';
 import '../datasources/sitepulse_api_client.dart';
 
@@ -19,6 +21,19 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   @override
   Future<void> closeBillingPeriod(String periodId) =>
       _datasource.closeBillingPeriod(periodId);
+
+  @override
+  Future<void> closeBillingPeriodsThrough(String periodId) =>
+      _datasource.closeBillingPeriodsThrough(periodId);
+
+  @override
+  Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() =>
+      _datasource.billingPeriodClosePolicy();
+
+  @override
+  Future<BillingPeriodClosePolicy> updateBillingPeriodClosePolicy(
+    BillingPeriodClosePolicy policy,
+  ) => _datasource.updateBillingPeriodClosePolicy(policy);
 
   @override
   Future<Map<String, dynamic>> requestBillingPeriodReopen(
@@ -177,11 +192,8 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
       _datasource.autopay(unitId);
 
   @override
-  Future<void> createMandate(
-    String unitId,
-    int cardId, {
-    Decimal? maxAmount,
-  }) => _datasource.createMandate(unitId, cardId, maxAmount: maxAmount);
+  Future<void> createMandate(String unitId, int cardId, {Decimal? maxAmount}) =>
+      _datasource.createMandate(unitId, cardId, maxAmount: maxAmount);
 
   @override
   Future<void> cancelMandate(String unitId, int mandateId) =>

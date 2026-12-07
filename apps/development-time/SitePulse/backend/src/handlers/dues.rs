@@ -398,13 +398,19 @@ pub async fn accrue_monthly_dues(
         skipped.push(format!("{}: outside canonical inventory", unit.id));
     }
 
-    let period_already_exists = {
+    let (period_already_exists, period_was_open) = {
         let inner = state.inner.read().await;
-        inner.dues_periods.iter().any(|p| {
+        let existing = inner.dues_periods.iter().find(|p| {
             crate::auth::same_id(&p.site_id, &payload.site_id)
                 && BillingPeriod::parse(&p.period_name).ok() == Some(billing_period)
-                && (p.status == DuesPeriodStatus::Active || p.status == DuesPeriodStatus::Closed)
-        })
+        });
+        (
+            existing.is_some_and(|period| {
+                period.status == DuesPeriodStatus::Active
+                    || period.status == DuesPeriodStatus::Closed
+            }),
+            existing.is_some_and(|period| period.status == DuesPeriodStatus::Active),
+        )
     };
 
     let existing_units: std::collections::HashSet<String> = {
@@ -546,6 +552,7 @@ pub async fn accrue_monthly_dues(
     //    Memory follows from the committed result only.
     let mut period_db_id: Option<String> = None;
     let mut joint_owners = std::collections::HashMap::new();
+    let mut period_opened = state.pool.is_none() && !period_was_open;
     if let Some(ref pool) = state.pool {
         if !accrued.is_empty() || !skipped.is_empty() || !units_without_owner.is_empty() {
             let committed = crate::services::dues_accrual_service::commit_accrual_batch(
@@ -562,11 +569,26 @@ pub async fn accrue_monthly_dues(
             )
             .await
             .map_err(|e| {
-                (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    crate::error::sanitized("Database write failed", &e),
-                )
+                let reason = e.to_string();
+                if reason.contains("cannot accrue into a closed billing period") {
+                    (
+                        StatusCode::CONFLICT,
+                        "Billing period is closed and cannot be accrued".to_string(),
+                    )
+                } else if reason.contains("cannot accrue into an earlier billing period") {
+                    (
+                        StatusCode::CONFLICT,
+                        "An earlier billing period cannot be accrued after a later period is closed"
+                            .to_string(),
+                    )
+                } else {
+                    (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        crate::error::sanitized("Database write failed", &e),
+                    )
+                }
             })?;
+            period_opened = committed.period_opened;
             period_db_id = committed.period_id.map(|id| id.to_string());
             joint_owners = committed.joint_owners;
             let mut kept = Vec::new();
@@ -646,6 +668,9 @@ pub async fn accrue_monthly_dues(
     }
     inner.joint_liability_owners.extend(joint_owners);
     drop(inner);
+    if period_opened {
+        crate::scheduler::emit_open_period_warning(&state, &payload.site_id, billing_period).await;
+    }
     let legal_basis_warning = budget_id.is_none().then(|| {
         "KMK 37 (Law 7579): these dues were accrued without an operating budget (işletme projesi) in force; they have no assembly-approved basis".to_string()
     });

@@ -503,6 +503,8 @@ pub struct AccrualBatch<'a> {
 pub struct CommittedAccrual {
     /// The period row, absent when the batch had nothing to accrue.
     pub period_id: Option<i64>,
+    /// True only when this transaction transitioned the period to open.
+    pub period_opened: bool,
     /// The new id per input liability, `None` when the unit already had one for the period.
     pub due_ids: Vec<Option<i64>>,
     /// Jointly liable owners and date ranges for newly created tenant liabilities.
@@ -522,12 +524,20 @@ pub async fn commit_accrual_batch(
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     super::tx_bind_tenant(&tx, site).await?;
-    // Serialise accruals of the same site and month only.
-    tx.execute(
-        "SELECT pg_advisory_xact_lock(7708, hashtext($1::bigint::text || ':' || $2))",
-        &[&site, &batch.period_key],
-    )
-    .await?;
+    super::billing_period_repository::lock_site_period_lifecycle(&tx, site).await?;
+    let later_closed: bool = tx
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status='CLOSED' AND period_key > $2)",
+            &[&site, &batch.period_key],
+        )
+        .await?
+        .get(0);
+    if later_closed {
+        return Err(std::io::Error::other(
+            "cannot accrue into an earlier billing period after a later period is closed",
+        )
+        .into());
+    }
     let mut batch_units = Vec::new();
     for (due, _) in batch.dues {
         let unit = require_id("unit", &due.unit_id)?;
@@ -565,7 +575,7 @@ pub async fn commit_accrual_batch(
     {
         return Err(std::io::Error::other("cannot accrue into a closed billing period").into());
     }
-    let period_id: Option<i64> = Some(match existing {
+    let (period_id, period_opened): (i64, bool) = match existing {
         Some(row) => {
             let id: i64 = row.get(0);
             let status: String = row.get(1);
@@ -579,7 +589,7 @@ pub async fn commit_accrual_batch(
                 )
                 .await?;
             }
-            id
+            (id, status != "OPEN" && status != "ACTIVE")
         }
         None => {
             // The period may exist without a period_key (a legacy seed or a period
@@ -604,7 +614,7 @@ pub async fn commit_accrual_batch(
                 )
                 .await?;
             match opened {
-                Some(row) => row.get(0),
+                Some(row) => (row.get(0), true),
                 None => {
                     let row = tx
                         .query_one(
@@ -619,11 +629,11 @@ pub async fn commit_accrual_batch(
                         )
                         .into());
                     }
-                    row.get(0)
+                    (row.get(0), status != "OPEN" && status != "ACTIVE")
                 }
             }
         }
-    });
+    };
     let mut due_ids = Vec::with_capacity(batch.dues.len());
     let mut liable_person_ids = Vec::with_capacity(batch.dues.len());
     let mut joint_owners = std::collections::HashMap::new();
@@ -746,7 +756,8 @@ pub async fn commit_accrual_batch(
     }
     tx.commit().await?;
     Ok(CommittedAccrual {
-        period_id,
+        period_id: Some(period_id),
+        period_opened,
         due_ids,
         joint_owners,
         liable_person_ids,

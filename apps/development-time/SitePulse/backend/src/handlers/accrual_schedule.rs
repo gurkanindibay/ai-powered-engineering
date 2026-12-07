@@ -8,6 +8,42 @@ use crate::domain::accrual_schedule::AccrualSchedule;
 use crate::error::AppError;
 use crate::state::AppState;
 
+pub async fn get_billing_period_close_policy(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Result<Json<crate::models::BillingPeriodClosePolicy>, AppError> {
+    let inner = state.inner.read().await;
+    let site = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
+        .ok_or_else(|| AppError::not_found("Site was not found"))?;
+    Ok(Json(crate::models::BillingPeriodClosePolicy {
+        auto_close_enabled: site.auto_close_enabled,
+        auto_close_day: site.auto_close_day,
+        max_open_periods: site.max_open_periods,
+    }))
+}
+
+pub async fn update_billing_period_close_policy(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(policy): Json<crate::models::BillingPeriodClosePolicy>,
+) -> Result<Json<crate::models::BillingPeriodClosePolicy>, AppError> {
+    policy.validate().map_err(AppError::validation)?;
+    crate::services::accrual_schedule_service::save_billing_period_close_policy(
+        &state,
+        &ctx.claims.site_id,
+        &policy,
+    )
+    .await
+    .map_err(|error| {
+        tracing::error!(error = %error, site_id = %ctx.claims.site_id, "Billing period close policy could not be saved");
+        AppError::internal("Billing period close policy could not be saved")
+    })?;
+    Ok(Json(policy))
+}
+
 pub async fn get_accrual_schedule(
     State(state): State<AppState>,
     ctx: AuthzContext,
