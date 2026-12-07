@@ -20,7 +20,7 @@ def test_manager_login_reaches_cockpit(login_page, actors, page):
     actor = actors["manager"]
     login_page.login(actor["email"], actor["password"])
     expect(by_id(page, "btn_open_unified_dues_center")).to_be_visible(timeout=20_000)
-    assert nav_tab_count(page) == 3
+    assert nav_tab_count(page) == 4
     assert by_id(page, "btn_cockpit_manage_residents").is_visible()
     assert parse_try(text_of(by_id(page, "cockpit_expected_amount"))) >= Decimal("0")
 
@@ -194,7 +194,7 @@ def test_homeowner_sees_no_manager_actions_and_api_refuses_them(login_as, page, 
 def test_manager_switches_between_cockpit_and_own_flat(login_as, page):
     login_as("manager")
     ManagerCockpit(page).wait()
-    assert nav_tab_count(page) == 3  # Ana Sayfa, Aidat Yönetimi, Sakinler & Malikler (Profile is the avatar)
+    assert nav_tab_count(page) == 4  # Home, dues, residents, and finance (Profile is the avatar)
 
     by_id(page, "role_path_my_flat").click()
     by_id(page, "btn_open_unified_dues_center").wait_for(state="detached", timeout=10_000)
@@ -202,7 +202,7 @@ def test_manager_switches_between_cockpit_and_own_flat(login_as, page):
 
     by_id(page, "role_path_manager_cockpit").click()
     ManagerCockpit(page).wait()
-    assert nav_tab_count(page) == 3
+    assert nav_tab_count(page) == 4
 
 
 @pytest.mark.core
