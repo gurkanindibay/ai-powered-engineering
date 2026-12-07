@@ -4,16 +4,11 @@ use rust_decimal::Decimal;
 use std::collections::HashSet;
 use tracing::info;
 
-#[derive(Debug, thiserror::Error)]
-pub enum AccrualConflict {
-    #[error("cannot accrue into a closed billing period")]
-    ClosedPeriod,
-    #[error("cannot accrue into an earlier billing period after a later period is closed")]
-    EarlierPeriodAfterClosed,
-}
-
 use super::base::{parse_id_to_i64, require_id, DbResult};
-use crate::models::{CapitalDuesSummaryDto, DebtStatus, DuesLiability, DuesPeriodStatus};
+use crate::{
+    domain::finance_error::AccrualConflict,
+    models::{CapitalDuesSummaryDto, DebtStatus, DuesLiability, DuesPeriodStatus},
+};
 
 /// Reads one unit's outstanding capital liabilities grouped by project.
 pub async fn fetch_unit_capital_dues_from_db(

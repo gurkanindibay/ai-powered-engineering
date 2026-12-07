@@ -5,12 +5,12 @@ use crate::domain::billing_period::BillingPeriod;
 use crate::services::unit_store::UnitStore;
 
 fn map_accrual_error(error: Box<dyn std::error::Error + Send + Sync>) -> (StatusCode, String) {
-    match error.downcast_ref::<crate::db::dues_repository::AccrualConflict>() {
-        Some(crate::db::dues_repository::AccrualConflict::ClosedPeriod) => (
+    match error.downcast_ref::<crate::domain::finance_error::AccrualConflict>() {
+        Some(crate::domain::finance_error::AccrualConflict::ClosedPeriod) => (
             StatusCode::CONFLICT,
             "Billing period is closed and cannot be accrued".to_string(),
         ),
-        Some(crate::db::dues_repository::AccrualConflict::EarlierPeriodAfterClosed) => (
+        Some(crate::domain::finance_error::AccrualConflict::EarlierPeriodAfterClosed) => (
             StatusCode::CONFLICT,
             "An earlier billing period cannot be accrued after a later period is closed"
                 .to_string(),
@@ -25,7 +25,7 @@ fn map_accrual_error(error: Box<dyn std::error::Error + Send + Sync>) -> (Status
 #[cfg(test)]
 mod accrual_error_tests {
     use super::map_accrual_error;
-    use crate::db::dues_repository::AccrualConflict;
+    use crate::domain::finance_error::AccrualConflict;
     use axum::http::StatusCode;
 
     #[test]

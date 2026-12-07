@@ -1,5 +1,13 @@
 //! Typed error values shared by finance repositories, domain rules, and services.
 
+#[derive(Debug, thiserror::Error)]
+pub enum AccrualConflict {
+    #[error("cannot accrue into a closed billing period")]
+    ClosedPeriod,
+    #[error("cannot accrue into an earlier billing period after a later period is closed")]
+    EarlierPeriodAfterClosed,
+}
+
 /// Why a SPEC-009 operation was refused; handlers map it to an HTTP status.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum FinanceError {
