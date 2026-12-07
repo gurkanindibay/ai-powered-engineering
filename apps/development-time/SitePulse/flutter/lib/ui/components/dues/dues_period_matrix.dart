@@ -767,8 +767,9 @@ class _ReopenReasonPageState extends State<_ReopenReasonPage> {
                   labelText: 'İstek nedeni',
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Lütfen bir neden yazın.'
+                validator: (value) =>
+                    value == null || value.trim().runes.length < 5
+                    ? 'Lütfen en az 5 karakterlik bir neden yazın.'
                     : null,
               ),
             ),
