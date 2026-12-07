@@ -5,101 +5,50 @@ trigger: always_on
 
 # Event-Driven PR Reviewer Dispatch (All Agents, including Antigravity)
 
-Operationalizes AGENTS.md rule 16. Applies whenever dispatching or running PR reviews as **`local-reviewer-agent[bot]`** (never as `gurkanindibay`). If `python3 scripts/review_bot.py whoami` fails, stop and tell the user.
-
-Reviews run in rounds: [pr-review-rounds.md](pr-review-rounds.md) defines when a round opens. An author's **Ready for review** (with finished green CI) triggers a review event, and one submitted review closes the round.
-
-Pair rule for authors: [pr-author-followup.md](pr-author-followup.md), which watches for your review and merges after approval.
+Operationalizes AGENTS.md rule 16. Reviews post as **`local-reviewer-agent[bot]`** via [pr-review-bot.md](pr-review-bot.md) (never `gurkanindibay`; stop if `review_bot.py whoami` fails). Round lifecycle and queue reason codes live in [pr-review-rounds.md](pr-review-rounds.md); author follow-up lives in [pr-author-followup.md](pr-author-followup.md).
 
 ## Event-driven dispatch (primary, 0-token coordinator)
 
-Instead of keeping an LLM reviewer session parked idle on a poll loop, run the 0-token coordinator dispatcher (`scripts/harness_coordinator.py` + `scripts/review_dispatcher.py`):
-
 ```bash
-python3 scripts/harness_coordinator.py review-serve --source webhook --json   # blocks on GitHub webhooks + local HTTP/dropbox triggers (0 LLM tokens while waiting)
-python3 scripts/harness_coordinator.py review-event --pr 560 --json           # immediate one-shot event handling + live quota probe
-python3 scripts/harness_coordinator.py review-emit --pr 560 --json            # emit a local review-ready event file to wake review-serve
+python3 scripts/harness_coordinator.py review-serve --source webhook --json   # 0-token webhook + local trigger listener
+python3 scripts/harness_coordinator.py review-event --pr <n> --json           # one-shot event + live quota probe
+python3 scripts/harness_coordinator.py review-emit --pr <n> --json            # wake review-serve via local event file
 ```
 
-How each event works:
-
-1. **Instant wake-up:** `gh webhook forward` relays GitHub PR/check/review events to `ReviewEventListener`, and authors/automation can also trigger immediately via `review-emit` or HTTP `POST /trigger` (zero model calls while idle).
-2. **Inactivity auto-stop & reactivation:** token expiration detection + `review-serve` automatically pause/stop after `--idle-timeout` seconds of inactivity when one is set (default `0` for the token probe, `review-event` and `review-serve`, i.e. review detection never goes dormant on its own; a set value returns `DORMANT` / `stopped_inactive` with zero ongoing probes) and start/resume immediately on any activation (`review-activate`, `review-emit`, `review-event`, `probe --activate`, `heartbeat`, or HTTP webhook/trigger). A newly sent review also resets the window. Activation reopens the window but does not launch an exited process, which has no HTTP listener left: start it again. The console-managed service therefore runs with `--idle-timeout 0` and stays up until deactivated or stopped (idle passes poll GitHub and call no model). While that persistent listener is running, it renews the shared activity window after token-probe idle expiry, so token detection does not become dormant on its own; use an explicit deactivation or stop to end it.
-3. **Quota gate (live canary probe):** before spawning any reviewer, the dispatcher probes candidates without SQLite (`scripts/token_tracker/probe.py`, cached in `probe_cache.json`). Exhausted providers (for example Claude Opus at weekly limit) are skipped, routing to the highest-priority healthy reviewer or parking (`parked_awaiting_quota`).
-4. **Round deduplication:** dispatches are recorded by `(pr_number, head[:12], ci)` in `.agents/local/review_dispatch_state.json`, so each round dispatches at most once; red CI heads wait until green (`waiting_green_ci`).
-5. **Reviewer permissions:** the dispatcher launches with `review_argv` from `config/engineering-harness/launchers.json` when a provider has one (handover workers and quota probes keep `argv`). Claude runs in `dontAsk` mode with an allow-list (`review_bot.py`, read-only `gh` commands, `/tmp` writes); Codex runs in the `workspace-write` sandbox with network access, which is not limited to GitHub. Run the dispatcher from a checkout outside `/tmp`, so reviewers cannot edit the code that launches them.
+- **Instant wake-up**: `gh webhook forward` relays GitHub events to `ReviewEventListener`; local triggers use `review-emit` or HTTP `POST /trigger` (zero LLM calls while idle).
+- **Idle timeout & reactivation**: `--idle-timeout` defaults to `0` (never auto-stops; console-managed service runs `--idle-timeout 0` and renews shared activity). When a positive timeout is set, `token_tracker.py probe` and `review-serve` enter `DORMANT` / `stopped_inactive` with zero probes and resume on activation (`review-activate`, `review-emit`, `review-event`, `probe --activate`, `heartbeat`, webhook/trigger, or newly sent review). Activation cannot relaunch an exited process—restart it.
+- **Quota gate**: runs SQLite-free `scripts/token_tracker/probe.py` (cached in `probe_cache.json`) before spawning; skips `EXHAUSTED` providers and parks `parked_awaiting_quota` if none are healthy.
+- **Model chain** (`scripts/review_dispatcher.py`): GPT-6.2 Sol (medium) → Gemini 4 Neon → OpenCode Gemini 4 Neon → OpenCode DeepSeek 4.1 Flash. Delegated review-fix subagents MUST use Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`).
+- **Round dedup**: recorded per `(pr_number, head[:12], ci)` in `.agents/local/review_dispatch_state.json` (max once per round; red CI waits as `waiting_green_ci`).
+- **Permissions**: launches with `review_argv` from `config/engineering-harness/launchers.json` (Claude `dontAsk` allow-list: `review_bot.py`, read-only `gh`, `/tmp` writes; Codex `workspace-write` with network). Run the dispatcher from a checkout outside `/tmp`.
 
 ## Standalone watcher (legacy / manual sessions)
 
-A standalone interactive reviewer session can still block on `pr_review_watch.py`:
-
 ```bash
-python3 scripts/pr_review_watch.py --json                      # blocks; exits 0 with the ready PRs
-python3 scripts/pr_review_watch.py --json --seen 257@ab12cd34ef56:failed   # ignore a PR you left without a verdict on red CI, until its head or CI state changes
+python3 scripts/pr_review_watch.py --json [--seen N@SHA:<ci>] [--seen-activity CURSOR] [--repo owner/name]
+python3 scripts/pr_review_queue.py [--json | --all]   # one-shot queue (uses bot review history as state)
 ```
 
-It waits on GitHub events and costs no model tokens while it waits:
-
-- **Webhook (preferred).** With the `cli/gh-webhook` extension installed (`gh extension install cli/gh-webhook`, needs admin on the repository), `gh webhook forward` relays PR, submitted review, inline review comment, conversation comment and CI events to a listener on 127.0.0.1. An event only triggers a recheck of the queue through the GitHub API; the payload is never trusted.
-- **Poll fallback.** Without the extension, or if the forwarder dies (for example another forwarder already holds the repository's hook), it checks with `gh` every `--interval` seconds (default 60) and runs the per-PR review lookups only when the open-PR list (heads, drafts, CI state, update times) changed. That is still polling, but by a script, not by the model.
-- Right after a push GitHub briefly shows no checks for the new head; the watcher holds such a head for `--ci-grace` seconds (default 300) so it never wakes you before CI has even started. A PR that really runs no CI is released after the grace period.
-- A full refresh of the bot's review history runs on every webhook event and, whatever the source, every `--recheck` seconds (default 900) on its own deadline, so a lost event or a review-only change (for example a dismissed review) delays a review but never loses it.
-- `--repo owner/name` scopes the listener, the PR listing and the review history to one repository.
-
-Do not use a model-driven timer, `ScheduleWakeup`, a 30-minute cron or `/loop` for the reviewer. When the watcher exits, handle the wake-up below, then start it again. Pass `--seen N@SHA:<ci>` for each ready PR you deliberately left without a final verdict on that head, with `<ci>` taken from the wake-up you handled (usually `:failed`, when you are waiting on red CI). The suppression lasts while the head *and* its CI state are unchanged, so a same-commit rerun from red to green wakes you, even if the rerun is already pending when the watcher starts. A bare `N@SHA` also works: it binds to the first state the watcher sees, or to `absent` if the PR is not ready at that moment, otherwise the watcher wakes you again at once. Stop the watcher when you stop reviewing.
-
-**Compact before every wake-up.** Before acting on a wake-up, compact your context (`/compact` in Claude Code, or your harness's equivalent; if none exists, continue in a fresh session). Nothing needs carrying over except the repo, the bot identity check, the watcher command and its `--seen` arguments (plus `--seen-activity` with `--any-change`). The bot's review history supplies the last verdict for each PR. Drop diffs and review drafts from earlier wake-ups.
-
-Comments do not wake the reviewer between rounds. With `--any-change` only, a watcher entry with `reason: feedback` means someone posted or edited a conversation or inline comment after the bot's final review of the current head. Read the activity links, respond to actionable feedback via the review bot, and pass each handled item's `cursor` as a `--seen-activity` argument on the next invocation. Save those arguments with the session so a restart does not replay handled feedback. Acknowledgement applies to that version of the comment, so an edit can wake the reviewer again.
-
-For a fresh verdict, the one-shot queue tool shows which PRs need a review. It reads the bot's own review history as the state (no local file to lose), so one short call replaces the manual listing:
-
-```bash
-python3 scripts/pr_review_queue.py            # ready PRs: number, reason, CI, head, title
-python3 scripts/pr_review_queue.py --json     # ready, waiting_ci and skipped, with reasons
-python3 scripts/pr_review_queue.py --all      # also show PRs waiting on CI and skipped ones
-```
-
-A PR is **ready** when it is not a draft, all its CI checks have finished (passed or failed), and it has a submission the bot has not answered. The `reason` tells you where to start:
-
-- `new`: the bot never reviewed it (opened ready, or a draft sent for the first time). Review the whole PR.
-- `new_head`: the author sent it again with new commits. Look first at what changed (`git diff <last_reviewed>..<head>`; the `--json` output has both SHAs), then at the whole PR if the change is wide.
-- `requested`: the author sent the same head again. Read their reply, then submit a new review.
-- `unfinished`: the bot's last review of this head was dismissed (with `--any-change`, also a `COMMENT`). Submit a new verdict.
-- `approved`: the PR has an active approval and no later explicit author submission; incidental pushes do not reopen it.
-- `feedback` (watcher with `--any-change` only): a comment was posted or edited after the bot's final review. Read it and acknowledge its cursor after handling it.
-
-PRs under `waiting_ci` need a review but CI is still running: the watcher wakes you when their CI finishes. `skipped` covers drafts, PRs you authored (`--skip-author <login>`), approved PRs (`approved`), heads the bot already reviewed (`already_reviewed`) and new commits the author has not sent yet (`not_submitted`).
-
-If a wake-up turns out to need nothing (the PR changed again meanwhile), restart the watcher with one line. Do not re-read diffs you already reviewed (AGENTS.md rule 9).
+- Prefers `gh webhook forward` (rechecks API on event; never trusts payload); falls back to read-only `gh` polling every `--interval` (60s), with `--ci-grace` (300s) for newly pushed heads and `--recheck` (900s) full refresh. Never use model timers, `ScheduleWakeup`, cron, or `/loop`.
+- Pass `--seen N@SHA:<ci>` (e.g. `:failed`) for ready PRs intentionally left without a verdict so a green rerun still wakes you. With `--any-change`, acknowledge handled `feedback` items with `--seen-activity CURSOR`.
+- **Compact before every wake-up**: carry only repo, bot check, watcher command, `--seen`, and `--seen-activity`. Stop the watcher when done; skip re-reading unchanged diffs (rule 9).
 
 ## Reviewing
 
-1. Review against the linked issue's acceptance criteria, the AGENTS.md rules that apply to the files touched, and the PR's CI status. Reading uses your normal `gh` login; only writes use the bot.
-2. Write the body to a file, pin the review to the head SHA you read (`--commit <sha>`; the tool refuses if the head moved, then re-review).
-3. Put the review **on the PR** (and, for a first-time block or final approval, a one-line pointer on the linked issue via `review_bot.py comment`). Findings need file and line, what is wrong and what to change.
-4. Pick the event:
+1. Check linked issue acceptance criteria, applicable `AGENTS.md` rules, and live CI. Read with normal `gh`; write via `review_bot.py` pinned to `--commit <sha>` (exit 1 if head moved → re-review).
+2. Post **one** review on the PR (plus a one-line issue pointer via `review_bot.py comment` on first-time block or final approval). Findings must cite file, line, problem, and fix.
+3. Choose verdict:
 
-   | Result | Event |
-   |---|---|
-   | Blocking problems (wrong behaviour, failing or missing tests, rule violations) | `REQUEST_CHANGES`, list each blocking note |
-   | Fine, with small non-blocking notes (naming, comment wording, nits) | `APPROVE`, list each note under the exact heading `Minor notes:` as a separate bullet. The author opens a `review:skip` issue covering the notes, links it in an author PR comment, then merges and closes the PR, closes the developed issue, and develops the new issue |
-   | Fine | `APPROVE` with a short verification summary and `Minor notes:` followed by `- None` |
+   | Result | Event | Requirements |
+   |---|---|---|
+   | Blocking issues (bugs, missing/failing tests, rule violations) | `REQUEST_CHANGES` | List each blocking note |
+   | OK with non-blocking nits | `APPROVE` | Exact `Minor notes:` heading + one bullet per note (drives `review:skip` follow-up) |
+   | OK, no notes | `APPROVE` | Brief verification summary + `Minor notes:` followed by `- None` |
 
-   Reviewer dispatch follows the ordered model chain in `scripts/review_dispatcher.py`: GPT-6.2 Sol at medium reasoning effort, Gemini 4 Neon, OpenCode Gemini 4 Neon, then OpenCode DeepSeek 4.1 Flash. The live quota probe skips exhausted providers and advances through this chain; if all candidates are exhausted, the round parks awaiting quota. When a subagent is delegated to fix a review finding, run it on Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`), set explicitly.
+   Use real GitHub `APPROVE` whenever accepted; fall back to an `APPROVED`-prefixed comment (`review_bot.py comment`) only if GitHub refuses formal approval.
+4. **Red or pending CI**: never approve and post nothing (`COMMENT` ends the round); restart watcher with `--seen N@SHA:failed`.
 
-   ```bash
-   python3 scripts/review_bot.py review <n> --event APPROVE --body-file review.md --commit <sha>
-   ```
+## Limits & Watchdog
 
-5. **Approval is a real GitHub approval** whenever it is available. Only if GitHub refuses the formal review, fall back to a conversation comment that starts with `APPROVED` (`review_bot.py comment`), so the author's loop still recognises it.
-6. Do not approve while CI is failing or still running on the head. Post nothing and restart the watcher with `--seen N@SHA:failed`; it wakes you when CI changes or a new head is sent. A `COMMENT` ends the round ([pr-review-rounds.md](pr-review-rounds.md)).
-
-## Limits
-
-- **The reviewer never merges, pushes code or edits the branch.** The author merges after approval (rule 15). The reviewer does not offer to merge either.
-- Submit one review per round. On a `requested` round, do not flip the verdict without new evidence.
-- The author's claim labels (`in progress`, `claim:...`) on the PR belong to the author. A reviewer does not need to claim a PR to review it, and does not remove the author's labels.
-- Never paste tokens, keys or `.env` values into a review.
-
-**Watchdog:** `python3 scripts/harness_stack.py watch` polls the stack every 30 s and runs `up` (or restarts an unhealthy console) when any service is down. Install it as a user service: `cp deploy/systemd/harness-watchdog.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now harness-watchdog`. It restarts itself (`Restart=always`); check it with `journalctl --user -u harness-watchdog`.
+- Never merge, push, edit branches, offer to merge, alter author claim labels, or paste secrets/tokens. Do not flip a `requested` verdict without new evidence.
+- **Watchdog**: `python3 scripts/harness_stack.py watch` polls every 30s and runs `up`/restarts unhealthy console. User service: `cp deploy/systemd/harness-watchdog.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now harness-watchdog` (inspect via `journalctl --user -u harness-watchdog`).
