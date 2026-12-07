@@ -2780,6 +2780,26 @@ async fn when_a_mixed_debtor_reminder_is_sent_then_only_that_debts_total_is_sent
     assert_eq!(note.category, "DEBT_REMINDER");
     assert_eq!(note.unit_id.as_deref(), Some("d-15"));
     assert_eq!(note.recipient_ref, "usr-tenant-15");
+    let notification_count = state.inner.read().await.finance.notifications.len();
+    let repeated = service
+        .send_reminder(
+            &manager(),
+            SendReminderRequest {
+                unit_id: "d-15".into(),
+                debtor_type: "TENANT".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        repeated.id, note.id,
+        "same-day retries return the existing reminder"
+    );
+    assert_eq!(
+        state.inner.read().await.finance.notifications.len(),
+        notification_count,
+        "same-day retries do not create or deliver another reminder"
+    );
     let workspace = workspace(&state, WorkspaceFilter::default()).await;
     let tenant_row = workspace
         .rows
@@ -2880,6 +2900,24 @@ async fn when_a_promise_is_recorded_then_the_newest_one_shows_and_bad_input_is_r
     assert_eq!(tenant_shown.id, tenant_promise.id);
     assert_eq!(tenant_shown.debtor_type, "TENANT");
     assert_eq!(tenant_shown.promised_amount, d("700.00"));
+    push_due(
+        &state,
+        oper(
+            "wp-zero-open",
+            "d-14",
+            "Aralık",
+            "0.00",
+            today() + Days::new(10),
+        ),
+    )
+    .await;
+    let zero_balance_promise = service
+        .record_promise(&manager(), promise("d-14", "OWNER", "100.00", today()))
+        .await;
+    assert!(matches!(
+        zero_balance_promise,
+        Err(FinanceError::Invalid(_))
+    ));
     for bad in [
         promise("d-15", "OWNER", "100.00", days_ago(1)),
         promise("d-15", "OWNER", "0.00", today()),
