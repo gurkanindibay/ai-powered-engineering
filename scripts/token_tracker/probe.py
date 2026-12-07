@@ -451,6 +451,9 @@ def probe_provider(
     error_surface = "\n".join(part for part in (json_err_text.strip(), combined) if part).strip()
     now_iso = now.isoformat()
 
+    # Cache definitive quota and healthy results only. Generic errors include
+    # refreshable auth failures: keep them transient so a later dispatcher retry
+    # can observe credentials that were reloaded after this probe.
     if is_quota_error_text(error_surface):
         result = {
             "provider": canon,

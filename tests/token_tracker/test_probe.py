@@ -129,6 +129,30 @@ class TestLiveProbe(unittest.TestCase):
         self.assertEqual(errored["status"], "ERROR")
         self.assertEqual(errored["reason"], "probe_exit_1")
 
+    def test_claude_auth_error_is_reprobed_after_credentials_reload(self):
+        calls = 0
+
+        def refreshable_runner(argv, timeout):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return 1, "", "login reached its time limit and cannot be renewed"
+            return 0, json.dumps({"result": "OK", "is_error": False}), ""
+
+        failed = probe_provider(
+            "claude", cache_path=self.cache_path, ttl_seconds=300, runner=refreshable_runner,
+        )
+        recovered = probe_provider(
+            "claude", cache_path=self.cache_path, ttl_seconds=300, runner=refreshable_runner,
+        )
+
+        self.assertEqual(failed["status"], "ERROR")
+        self.assertFalse(failed["cached"])
+        self.assertEqual(recovered["status"], "HEALTHY")
+        self.assertTrue(recovered["probed"])
+        self.assertFalse(recovered["cached"])
+        self.assertEqual(calls, 2)
+
     def test_default_runner_uses_provider_specific_working_directory(self):
         completed = subprocess.CompletedProcess(["codex", "exec"], 0, "OK", "")
         with patch(
