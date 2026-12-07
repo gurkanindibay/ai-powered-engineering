@@ -5,59 +5,45 @@ trigger: always_on
 
 # PR Review Rounds (All Agents, including Antigravity)
 
-Operationalizes AGENTS.md rules 15 and 16. It defines **when** the reviewer wakes. [pr-reviewer-polling.md](pr-reviewer-polling.md) and [pr-author-followup.md](pr-author-followup.md) define what each side does once awake.
+Operationalizes AGENTS.md rules 15–16. Defines **when** the reviewer wakes; [pr-author-followup.md](pr-author-followup.md) and [pr-reviewer-polling.md](pr-reviewer-polling.md) define what each side does once awake. Goal: one reviewer wake-up per round; pushes, CI runs, and comments between rounds spend zero reviewer tokens.
 
-The goal is one reviewer wake-up per round. Pushes, CI runs and comments between rounds cost the reviewer no model tokens.
-
-## The two lifecycle signals
+## Lifecycle signals
 
 | Direction | Signal | Meaning |
 |---|---|---|
-| Author → reviewer | **Ready for review** (`gh pr ready <pr>`), timeline event `ready_for_review` | "Review this head now" |
-| Reviewer → author | **Submit review**: Comment, Approve or Request changes | "This round is over" |
+| Author → reviewer | **Ready for review** (`gh pr ready <pr>`, timeline `ready_for_review`) | "Review this head now" |
+| Reviewer → author | **Submit review** (`APPROVE`, `REQUEST_CHANGES`, or `COMMENT`) | "This round is over" |
 
-## No second user is needed
-
-The reviewer is the GitHub App `local-reviewer-agent` (rule 14), a separate identity from the author, so it can submit Approve and Request changes on the owner's PRs. For the author's side, GitHub's reviewer request does not fit this setup: authors cannot request themselves, and requested reviewers are users and teams, not App bots. Checked on PR 488 (2026-11-25): requesting the author returns HTTP 422 `Review cannot be requested from pull request author`, and requesting the bot through GraphQL `requestReviews(botIds:)` reports success but adds no reviewer and no timeline event. The web UI's re-request icon after a bot review was not tested. Do not depend on the "Request review" or "Re-request review" buttons. The author uses **Ready for review**, which the PR author can press with their own account, either in the web UI or with `gh pr ready`.
-
-The queue also counts a `review_requested` timeline event that names the bot, so a request button works without a rule change if GitHub records one for the App.
+`local-reviewer-agent[bot]` is a separate GitHub App identity (rule 14), so it can formally approve/request changes on the owner's PRs. Use **Ready for review** (`gh pr ready`), not GitHub's Request/Re-request review UI (though the queue also accepts a `review_requested` event naming the bot if recorded).
 
 ## Author: one round
 
-1. **Open the PR as a draft** (`gh pr create --draft`). A draft never wakes the reviewer.
-2. Finish the work in the draft: run the local suite, push, and wait until every CI check passes (rule 12).
-3. **Send it to review**: `gh pr ready <pr>`. Then watch for the verdict (rule 15). Marking the PR ready changes its `draft` field, so take the author baseline after this command.
-4. After **Request changes**, or a **Comment** that needs an answer or a fix:
-   1. `gh pr ready <pr> --undo` (Convert to draft) first.
-   2. Fix the notes, push as often as needed, reply once with what changed, and wait for green CI.
-   3. `gh pr ready <pr>` to send the next round.
-5. **To answer without new commits** (a disagreement or a clarification): reply in a comment, then run `gh pr ready <pr> --undo` and `gh pr ready <pr>`. A comment alone does not wake the reviewer.
-6. After **Approve**, if there are no notes, merge and close the PR. If there are minor notes, create the follow-up with `python3 scripts/issue_claim.py create-review-skip --title "..." --body "..."` so the issue has its review exclusion before it enters the work queue. When its PR exists, run `python3 scripts/issue_claim.py mark-review-skip <issue> --pr <pr>` or claim/sync it to ensure the PR carries the same label before it is made ready. Then merge and close the existing PR, close the developed issue and clean up, and start developing the newly opened issue. Approval only counts on the PR's current head, so any push after approval (including a merge or rebase of `origin/master` to resolve conflicts) makes the approval stale and requires another round: convert the PR to draft, wait for CI, then mark it ready again. The reviewer considers only explicit submissions made after the approval.
+1. Open the PR as a draft (`gh pr create --draft`). Drafts never wake the reviewer.
+2. Finish work in draft: run local tests, push, and wait for green CI (rule 12).
+3. Send for review: `gh pr ready <pr>`, then take the author baseline/watch (rule 15).
+4. After `REQUEST_CHANGES` or an actionable `COMMENT`:
+   - Convert to draft (`gh pr ready <pr> --undo`), fix notes, push, reply once citing the commit, wait for green CI, then `gh pr ready <pr>`.
+   - Reply-only round (disagreement/clarification without commits): post comment, then `gh pr ready <pr> --undo` and `gh pr ready <pr>`.
+5. After `APPROVE`: merge directly (no notes) or open a `review:skip` follow-up issue for minor notes per [pr-author-followup.md](pr-author-followup.md). Any post-approval push (including `origin/master` rebase/merge) invalidates approval and requires a new draft → CI → `gh pr ready` round.
 
-Send only when the round is complete, and do not send again while the reviewer has not answered. A PR that is not finished stays a draft (rule 12). If the user wants to send a round by hand, they press **Ready for review** in the PR's merge box; the agent then does not press it for them.
+Send only when a round is complete; never re-send while awaiting a verdict or when the user sends rounds manually.
 
 ## Reviewer: one round
 
-1. Wait with `python3 scripts/pr_review_watch.py --json`. It wakes only for a PR that is not a draft, has finished CI and has a submission the bot has not answered.
-2. Collect every finding, then **submit exactly one review** with `scripts/review_bot.py review` and one of:
+1. Wake via dispatcher or `python3 scripts/pr_review_watch.py --json` only for non-draft PRs with finished CI and an unanswered submission.
+2. Submit **exactly one** review via [pr-review-bot.md](pr-review-bot.md):
+   - `REQUEST_CHANGES`: blocking notes (author drafts, fixes, re-sends).
+   - `APPROVE`: OK (must include `Minor notes:` with one bullet per note, or `- None`).
+   - `COMMENT`: need author's answer before a verdict.
+3. **Never post while CI is red** (`COMMENT` ends the round so a green rerun won't wake you); restart watcher with `--seen N@SHA:failed`. Stay idle between rounds.
 
-   | Event | Use when | Author's next step |
-   |---|---|---|
-   | `REQUEST_CHANGES` | There are blocking notes | Draft, fix, send again |
-   | `APPROVE` | The changes are OK (minor notes allowed) | If minor notes exist, open a `review:skip` issue covering them and link it in an author PR comment; then merge & close PR, close developed issue, and develop the new issue |
-   | `COMMENT` | No verdict yet: you need an answer from the author | Answer, send again |
+## Queue reason codes
 
-3. All three events end the round. Put line notes in that one review, not in separate comments before it. An approval must include the exact `Minor notes:` heading and one bullet per note, or `- None`. The merge coordinator uses this section to enforce issue creation.
-4. **While CI is red, post nothing**: a `COMMENT` would end the round, and a green rerun would no longer wake you. Restart the watcher with `--seen N@SHA:failed`. The author who has to push a fix converts to draft and sends again.
-5. Restart the watcher and stay idle. Do not read comments or pushes between rounds.
+- `new`: never reviewed by the bot (opened ready or first `gh pr ready`).
+- `new_head`: re-sent with new commits (`git diff <last_reviewed>..<head>`).
+- `requested`: re-sent on the same commit (read author's reply first).
+- `unfinished`: bot's last review on this head was dismissed.
+- `approved`: active approval with no later explicit submission.
+- Skipped `not_submitted`: new commits pushed without sending a round.
 
-## Reasons the queue reports
-
-- `new`: never reviewed by the bot (opened ready, or a draft sent for the first time).
-- `new_head`: sent again with new commits.
-- `requested`: sent again on the same commit. Read the author's reply first.
-- `unfinished`: the bot's last review of this head was dismissed.
-- `approved`: the PR has an active approval and no later explicit author submission; incidental pushes do not reopen it.
-- Skipped as `not_submitted`: new commits since the last review, but the author has not sent them.
-
-A PR opened without a draft counts as sent once. Later rounds still need the button. If an author does not follow this rule (an outside contributor, an older session), run the watcher or queue with `--any-change`, which wakes for every new head and new comment.
+A PR opened non-draft counts as sent once; later rounds need `gh pr ready`. Use `--any-change` only for authors outside this workflow.
