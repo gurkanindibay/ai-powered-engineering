@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import uuid
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LAUNCHERS_PATH = REPO_ROOT / "config" / "engineering-harness" / "launchers.json"
@@ -217,7 +217,7 @@ def _zone(match: "re.Match[str]", base: datetime) -> tzinfo:
     if match.group("tz"):
         try:
             zone = ZoneInfo(match.group("tz"))
-        except Exception:
+        except (ZoneInfoNotFoundError, ValueError):
             pass
     return zone
 
@@ -247,13 +247,17 @@ def _parse_calendar_reset(text: str, base: datetime) -> Optional[str]:
         if month is not None:
             zone = _zone(match, base)
             local_now = base.astimezone(zone)
-            years = [int(match.group("year"))] if match.group("year") else [local_now.year, local_now.year + 1]
+            years = (
+                [int(match.group("year"))]
+                if match.group("year")
+                else range(local_now.year, local_now.year + 5)
+            )
             for year in years:
                 try:
                     candidate = datetime(year, month, int(match.group("day")), _hour_of(match),
                                          int(match.group("min") or 0), tzinfo=zone)
                 except ValueError:
-                    return None
+                    continue
                 if candidate > local_now:
                     return candidate.astimezone(timezone.utc).isoformat()
             return None

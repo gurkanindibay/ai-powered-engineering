@@ -192,6 +192,22 @@ class ReviewDispatcherTests(unittest.TestCase):
         )
         self.assertEqual(target["model"], "claude-opus-5-5")
 
+    def test_healthy_provider_probe_preserves_active_model_quota_reset(self) -> None:
+        target = rd.select_reviewer_target(
+            {
+                "providers": {"claude": {"status": "HEALTHY"}},
+                "models": {
+                    "claude-opus-5-5": {
+                        "status": "EXHAUSTED",
+                        "reset_at": "2099-01-01T00:00:00+00:00",
+                    },
+                },
+            },
+            self.registry,
+            probe=lambda _p: {"status": "HEALTHY"},
+        )
+        self.assertEqual(target["model"], "gpt-6.2-sol")
+
     def test_lazy_probe_all_failed_parks(self) -> None:
         with self.assertRaises(rd.routing.QuotaParkedError):
             rd.select_reviewer_target(

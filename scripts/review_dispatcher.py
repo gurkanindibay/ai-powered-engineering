@@ -385,11 +385,20 @@ def select_reviewer_target(
             status, reset_at = routing.get_provider_health_status(target, health)
         if probe is not None:
             # The probe is the primary source: it re-runs when its cache is
-            # older than the TTL, and its verdict overrides ledger health.
+            # older than the TTL. A provider probe may use a different model,
+            # so it cannot clear an active model-specific quota reset.
             probe_result = probe(provider)
             if isinstance(probe_result, dict) and probe_result.get("reason") != "no_probe_defined":
-                status = str(probe_result.get("status", "HEALTHY")).upper()
-                reset_at = probe_result.get("reset_at") if status != "HEALTHY" else None
+                probe_status = str(probe_result.get("status", "HEALTHY")).upper()
+                model_reset_active = (
+                    isinstance(model_health, dict)
+                    and status == "EXHAUSTED"
+                    and isinstance(reset_at, str)
+                    and _is_future_reset(reset_at)
+                )
+                if not (probe_status == "HEALTHY" and model_reset_active):
+                    status = probe_status
+                    reset_at = probe_result.get("reset_at") if status != "HEALTHY" else None
                 if status not in ("HEALTHY", "EXHAUSTED", "ERROR", "UNAVAILABLE"):
                     status = "ERROR"
         if status in ("EXHAUSTED", "ERROR", "UNAVAILABLE"):
@@ -407,6 +416,17 @@ def select_reviewer_target(
         resume_after=routing.earliest_iso_timestamp(resets),
         exhausted_providers=sorted(set(exhausted)),
     )
+
+
+def _is_future_reset(reset_at: str) -> bool:
+    """Return whether an ISO reset timestamp is still in the future."""
+    try:
+        reset = datetime.fromisoformat(reset_at.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if reset.tzinfo is None:
+        reset = reset.replace(tzinfo=timezone.utc)
+    return reset > datetime.now(timezone.utc)
 
 
 def _default_spawner(argv: list[str], prompt: str) -> tuple[int, str, str]:

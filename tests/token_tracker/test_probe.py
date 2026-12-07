@@ -1,7 +1,7 @@
 """Unit tests for the SQLite-free live canary provider probe."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import io
 import json
 from pathlib import Path
@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from zoneinfo import ZoneInfoNotFoundError
 
 from scripts.token_tracker import main as tracker_main
 from scripts.token_tracker.probe import (
@@ -333,6 +334,35 @@ class TestLiveProbe(unittest.TestCase):
         self.assertEqual(parse_reset_at("Try again at Dec 11th, 2026 3:42 PM (UTC)", now), "2026-12-11T15:42:00+00:00")
         self.assertEqual(parse_reset_at("Try again in 1 day 23 hours 37 minutes.", now), "2026-12-09T19:37:00+00:00")
         self.assertEqual(parse_reset_at("Your quota will reset after 1h2m3s.", now), "2026-12-07T21:02:03+00:00")
+
+    def test_parse_reset_at_leap_day_skips_non_leap_years(self):
+        now = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        self.assertEqual(
+            parse_reset_at("resets Feb 29, 1am (UTC)", now),
+            "2028-02-29T01:00:00+00:00",
+        )
+
+    def test_invalid_reset_zone_falls_back_but_unexpected_errors_surface(self):
+        now = datetime(2026, 12, 7, 20, 0, tzinfo=timezone.utc)
+        local_now = now.astimezone()
+        candidate = local_now.replace(hour=23, minute=0, second=0, microsecond=0)
+        if candidate <= local_now:
+            candidate += timedelta(days=1)
+        expected = candidate.astimezone(timezone.utc).isoformat()
+        with patch(
+            "scripts.token_tracker.probe.ZoneInfo",
+            side_effect=ZoneInfoNotFoundError("Invalid/Zone"),
+        ):
+            self.assertEqual(
+                parse_reset_at("resets 11pm (Invalid/Zone)", now),
+                expected,
+            )
+        with patch(
+            "scripts.token_tracker.probe.ZoneInfo",
+            side_effect=RuntimeError("unexpected zone failure"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "unexpected zone failure"):
+                parse_reset_at("resets 11pm (Invalid/Zone)", now)
 
     def test_quota_probe_records_the_reset_and_the_merge_keeps_it(self):
         def runner(argv, timeout):
