@@ -296,93 +296,91 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             ...controller.duesPeriods.map(
               (period) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(period.periodName),
-                          const SizedBox(height: 2),
-                          Text(
-                            period.accrualProgressLabel,
-                            style: Theme.of(context).textTheme.bodySmall,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(period.periodName),
+                              const SizedBox(height: 2),
+                              Text(
+                                period.accrualProgressLabel,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    testId(
-                      'period_status_${period.id}',
-                      SpStatusBadge(
-                        label: stateLabel(period.periodStatus),
-                        tone: stateTone(period.periodStatus),
-                      ),
-                    ),
-                    if (_pendingReopenPeriodIds.contains(period.id)) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      testId(
-                        'period_reopen_pending_${period.id}',
-                        SpStatusBadge(
-                          key: Key('period_reopen_pending_${period.id}'),
-                          label: 'AÇMA BEKLİYOR',
-                          tone: SpTone.warning,
                         ),
-                      ),
-                    ],
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Wrap(
-                        alignment: WrapAlignment.end,
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: [
-                          _buildPeriodActionButton(
-                            id: 'period_action_accrue_${period.id}',
-                            label: period.accrualActionLabel,
-                            enabled: period.canAccrue,
-                            onPressed: () {
-                              controller.setSelectedDuesMonth(
-                                period.periodName,
-                              );
-                              showAccrueDuesDialog(context, controller);
-                            },
+                        testId(
+                          'period_status_${period.id}',
+                          SpStatusBadge(
+                            label: stateLabel(period.periodStatus),
+                            tone: stateTone(period.periodStatus),
                           ),
-                          _buildPeriodActionButton(
-                            id: 'period_action_close_${period.id}',
-                            label: 'Dönemi kapat',
-                            enabled:
-                                period.periodStatus ==
-                                    DuesPeriodStatus.active &&
-                                !_closeInFlight,
-                            onPressed: () =>
-                                _closeBillingPeriod(context, period),
-                          ),
-                          if (period.periodStatus == DuesPeriodStatus.active &&
-                              controller.duesPeriods.any(
-                                (candidate) =>
-                                    candidate.id != period.id &&
-                                    candidate.periodStatus ==
-                                        DuesPeriodStatus.active,
-                              ))
-                            _buildPeriodActionButton(
-                              id: 'period_action_close_through_${period.id}',
-                              label: 'Kapat: bu ay ve öncesi',
-                              enabled: !_closeInFlight,
-                              onPressed: () =>
-                                  _closeBillingPeriodsThrough(context, period),
+                        ),
+                        if (_pendingReopenPeriodIds.contains(period.id)) ...[
+                          const SizedBox(width: AppSpacing.xs),
+                          testId(
+                            'period_reopen_pending_${period.id}',
+                            SpStatusBadge(
+                              key: Key('period_reopen_pending_${period.id}'),
+                              label: 'AÇMA BEKLİYOR',
+                              tone: SpTone.warning,
                             ),
-                          _buildPeriodActionButton(
-                            id: 'period_action_reopen_${period.id}',
-                            label: 'Yeniden açma iste',
-                            enabled:
-                                period.periodStatus ==
-                                    DuesPeriodStatus.closed &&
-                                !_pendingReopenPeriodIds.contains(period.id),
-                            onPressed: () =>
-                                _requestBillingPeriodReopen(context, period),
                           ),
                         ],
-                      ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      alignment: WrapAlignment.start,
+                      spacing: AppSpacing.xs,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        _buildPeriodActionButton(
+                          id: 'period_action_accrue_${period.id}',
+                          label: period.accrualActionLabel,
+                          enabled: period.canAccrue,
+                          onPressed: () {
+                            controller.setSelectedDuesMonth(period.periodName);
+                            showAccrueDuesDialog(context, controller);
+                          },
+                        ),
+                        _buildPeriodActionButton(
+                          id: 'period_action_close_${period.id}',
+                          label: 'Dönemi kapat',
+                          enabled:
+                              period.periodStatus == DuesPeriodStatus.active &&
+                              !_closeInFlight,
+                          onPressed: () => _closeBillingPeriod(context, period),
+                        ),
+                        if (period.periodStatus == DuesPeriodStatus.active &&
+                            controller.duesPeriods.any(
+                              (candidate) =>
+                                  candidate.id != period.id &&
+                                  candidate.periodStatus ==
+                                      DuesPeriodStatus.active,
+                            ))
+                          _buildPeriodActionButton(
+                            id: 'period_action_close_through_${period.id}',
+                            label: 'Kapat: bu ay ve öncesi',
+                            enabled: !_closeInFlight,
+                            onPressed: () =>
+                                _closeBillingPeriodsThrough(context, period),
+                          ),
+                        _buildPeriodActionButton(
+                          id: 'period_action_reopen_${period.id}',
+                          label: 'Yeniden açma iste',
+                          enabled:
+                              period.periodStatus == DuesPeriodStatus.closed &&
+                              !_pendingReopenPeriodIds.contains(period.id),
+                          onPressed: () =>
+                              _requestBillingPeriodReopen(context, period),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -501,7 +499,12 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       OutlinedButton(
         key: Key(id),
         onPressed: enabled ? onPressed : null,
-        child: Text(label),
+        style: OutlinedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          minimumSize: const Size(0, 40),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        ),
+        child: Text(label, maxLines: 1, softWrap: false),
       ),
       label: label,
       enabled: enabled,
