@@ -19,6 +19,7 @@ Feature: Collections workspace for late payers
     When the collector sends a reminder to the tenant
     Then the reminder is addressed to the tenant and contains only the tenant's overdue balance
     And the tenant's workspace row shows the reminder as the last reminder
+    And repeating the same reminder on the same site day returns the existing notification without another delivery
     And the unit has no reminder to send when nothing is overdue
 
   @SC-11-15-03 @layer:backend @linked

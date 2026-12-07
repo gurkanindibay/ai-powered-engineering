@@ -266,11 +266,17 @@ impl CollectionsWorkspaceService {
             .read(|inner| {
                 let today = site_today(inner, &caller.site_id);
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
-                let owes = site_dues(inner, &caller.site_id).any(|d| {
-                    crate::auth::same_id(&d.unit_id, &unit.id)
-                        && d.debtor_type.as_str() == debtor
-                        && is_open(d)
-                });
+                let calc = crate::services::DuesCalculationService::new();
+                let owes = site_dues(inner, &caller.site_id)
+                    .filter(|d| {
+                        crate::auth::same_id(&d.unit_id, &unit.id)
+                            && d.debtor_type.as_str() == debtor
+                            && is_open(d)
+                    })
+                    .any(|d| {
+                        let current = calc.calculate_delay_penalty(d.clone(), today);
+                        dues_ledger::outstanding(&current) > Decimal::ZERO
+                    });
                 if !owes {
                     return Err(invalid("The debtor has no open debt"));
                 }
