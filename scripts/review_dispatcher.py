@@ -74,6 +74,8 @@ REVIEW_VERIFY_INTERVAL_SECONDS = 1.0
 REVIEW_VERIFY_RETRY_DELAYS_SECONDS = (15, 30, 60, 120, 300)
 REVIEW_STUCK_AFTER_SECONDS = 300
 MAX_REVIEW_REDISPATCHES_PER_ROUND = 1
+REVIEW_RETRY_INITIAL_DELAY_SECONDS = 300
+REVIEW_RETRY_MAX_DELAY_SECONDS = 3600
 REVIEW_DIAGNOSTIC_MAX_CHARS = 1200
 REVIEWER_CLI_TIMEOUT_SECONDS = 600
 
@@ -191,6 +193,22 @@ def _schedule_review_verification(record: dict[str, Any], now: datetime) -> None
     _update_review_stuck_state(record, now)
 
 
+def _schedule_terminal_review_retry(record: dict[str, Any], now: datetime) -> datetime:
+    """Back off failed review rounds, while keeping them eligible for recovery."""
+    attempts = int(record.get("automatic_retry_count") or 0) + 1
+    delay = min(
+        REVIEW_RETRY_INITIAL_DELAY_SECONDS * (2 ** min(attempts - 1, 10)),
+        REVIEW_RETRY_MAX_DELAY_SECONDS,
+    )
+    retry_at = now + timedelta(seconds=delay)
+    record.update({
+        "automatic_retry_count": attempts,
+        "next_auto_retry_at": retry_at.isoformat(),
+        "last_auto_retry_scheduled_at": now.isoformat(),
+    })
+    return retry_at
+
+
 def _verification_is_due(record: dict[str, Any], now: datetime) -> bool:
     next_attempt = _parse_timestamp(record.get("next_verification_at"))
     return next_attempt is None or now >= next_attempt
@@ -263,6 +281,11 @@ def record_dispatch_state(state_path: Path, key: str, record: dict[str, Any]) ->
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
         try:
             current = load_dispatch_state(state_path)
+            prior = current.get(key)
+            if isinstance(prior, dict):
+                for field in ("automatic_retry_count", "retry_history"):
+                    if field not in record and field in prior:
+                        record[field] = prior[field]
             current[key] = record
             write_json_0600(state_path, {"schema_version": 1, "dispatches": current})
         finally:
@@ -579,12 +602,38 @@ def _dispatch_review_round_claimed(
     redispatch_count = int(previous.get("redispatch_count") or 0) if isinstance(previous, dict) else 0
     review_attempt_diagnostics = list(previous.get("review_attempt_diagnostics") or []) if isinstance(previous, dict) else []
     if isinstance(previous, dict) and previous.get("failure_stage") == "review_redispatch_limit":
-        return {
-            "pr": num, "head": head, "ci": ci, "status": "failed",
-            "failure_stage": "review_redispatch_limit", "stuck": True,
-            "needs_attention": True, "redispatch_count": redispatch_count,
+        now = datetime.now(timezone.utc)
+        retry_at = _parse_timestamp(previous.get("next_auto_retry_at"))
+        if retry_at is not None and now < retry_at:
+            return {
+                "pr": num, "head": head, "ci": ci, "status": "failed",
+                "failure_stage": "review_redispatch_limit", "stuck": True,
+                "needs_attention": True, "redispatch_count": redispatch_count,
+                "next_auto_retry_at": retry_at.isoformat(),
+                "detail": previous.get("detail"),
+            }
+        retry_history = list(previous.get("retry_history") or [])
+        retry_history.append({
+            "failed_at": previous.get("last_verified_at"),
             "detail": previous.get("detail"),
-        }
+            "review_attempt_diagnostics": review_attempt_diagnostics,
+        })
+        previous.update({
+            "status": "reconciled_no_review",
+            "failure_stage": None,
+            "review_outcome": "not_posted",
+            "stuck": False,
+            "needs_attention": False,
+            "redispatch_count": 0,
+            "retry_history": retry_history[-10:],
+            "review_attempt_diagnostics": [],
+            "detail": "Automatic recovery is retrying this review round",
+            "last_auto_retry_at": now.isoformat(),
+        })
+        previous.pop("next_auto_retry_at", None)
+        record_dispatch_state(state_path, key, previous)
+        redispatch_count = 0
+        review_attempt_diagnostics = []
     if isinstance(previous, dict) and previous.get("status") in {"dispatched", "verification_pending"}:
         now = datetime.now(timezone.utc)
         prior_state = dict(previous)
@@ -634,19 +683,19 @@ def _dispatch_review_round_claimed(
                     "last_verified_at": now.isoformat(),
                     "stuck": True,
                     "needs_attention": True,
-                    "detail": (
-                        "No review was posted after "
-                        f"{redispatch_count} automatic redispatch(es); operator attention is required"
-                    ),
+                    "detail": "No review was posted after "
+                    f"{redispatch_count} automatic redispatch(es); recovery is scheduled",
                     "review_attempt_diagnostics": review_attempt_diagnostics,
                     "next_verification_at": None,
                     "reconciliation": {"outcome": "no_review", "source": "coordinator_watchdog", "reconciled_at": now.isoformat()},
                 })
+                retry_at = _schedule_terminal_review_retry(previous, now)
                 record_dispatch_state(state_path, key, previous)
                 return {
                     "pr": num, "head": head, "ci": ci, "status": "failed",
                     "failure_stage": "review_redispatch_limit", "stuck": True,
                     "needs_attention": True, "redispatch_count": redispatch_count,
+                    "next_auto_retry_at": retry_at.isoformat(),
                     "detail": previous["detail"],
                 }
             redispatch_count += 1

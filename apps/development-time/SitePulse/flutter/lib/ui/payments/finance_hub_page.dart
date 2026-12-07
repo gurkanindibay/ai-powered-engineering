@@ -116,8 +116,12 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             load: () async => (await _repo.cases(), await _repo.plans(), await _repo.adjustments()),
             build: _collections,
           ),
-        FinanceSection.requests => _Loader<(List<VirmanRequestItem>, List<DisputeItem>)>(
-            load: () async => (await _repo.siteVirmanRequests(), await _repo.siteDisputes()),
+        FinanceSection.requests => _Loader<(List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>)>(
+            load: () async => (
+              await _repo.siteVirmanRequests(),
+              await _repo.siteDisputes(),
+              await _repo.periodReopenRequests(status: 'PENDING'),
+            ),
             build: _requests,
           ),
         FinanceSection.assembly => _Loader<List<DecisionItem>>(load: _repo.decisions, build: _decisions),
@@ -284,11 +288,27 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   // ---- requests ----------------------------------------------------------
 
-  Widget _requests(BuildContext context, (List<VirmanRequestItem>, List<DisputeItem>) data) {
-    final (virman, disputes) = data;
+  Widget _requests(BuildContext context, (List<VirmanRequestItem>, List<DisputeItem>, List<PeriodReopenRequest>) data) {
+    final (virman, disputes, reopens) = data;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _heading(context, 'Dönem yeniden açma talepleri'),
+        if (reopens.isEmpty) _empty(context, 'Bekleyen yeniden açma talebi yok.'),
+        for (final r in reopens)
+          _Row(
+            id: 'reopen_request_${r.id}',
+            title: 'Dönem ${r.periodId} · ${r.requestedBy}',
+            subtitle: r.reason,
+            badge: SpStatusBadge(label: r.status, tone: _tone(r.status)),
+            actions: [
+              if (r.isPending) ...[
+                _Action('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.')),
+                _Action('reopen_reject_${r.id}', 'Reddet', () => _run(() => _repo.decideBillingPeriodReopen(r.id, false), 'Talep reddedildi.')),
+              ],
+            ],
+          ),
+        const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Virman talepleri'),
         if (virman.isEmpty) _empty(context, 'Virman talebi yok.'),
         for (final v in virman)

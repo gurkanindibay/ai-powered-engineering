@@ -1,8 +1,9 @@
 //! STORY-07-12 acceptance tests. Scenarios live in the EPIC-07 feature file.
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::domain::billing_period::BillingPeriod;
+use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
@@ -10,10 +11,20 @@ use sitepulse_backend::services::correction_service::CorrectionService;
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::payment_tracking_service::PaymentTrackingService;
 use sitepulse_backend::state::AppState;
+use std::sync::Arc;
 
 const SITE: &str = "site-1";
 const UNIT: &str = "d-14";
 const PERIOD_ID: &str = "period-oct-2026";
+
+#[derive(Debug)]
+struct FixedClock(DateTime<Utc>);
+
+impl Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
 
 fn d(value: &str) -> Decimal {
     Decimal::from_str_exact(value).unwrap()
@@ -533,7 +544,7 @@ async fn a_backdated_expense_payment_is_booked_in_the_open_month() {
     assert_eq!(payment.date, day(2026, 11, 1));
 }
 
-// covers: SC-07-12-14
+// covers: SC-07-12-20
 #[tokio::test]
 async fn reopening_a_closed_period_does_not_redate_an_expense_already_booked_in_the_open_month() {
     let (state, close, _) = closed_october_with_expense().await;
@@ -587,7 +598,13 @@ async fn reopening_a_closed_period_does_not_redate_an_expense_already_booked_in_
 // covers: SC-07-12-13
 #[tokio::test]
 async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touching_the_snapshot() {
-    let state = fixture(DuesPeriodStatus::Active, "16800.00", "14000.00").await;
+    let state = fixture(DuesPeriodStatus::Active, "16800.00", "14000.00")
+        .await
+        .with_clock(Arc::new(FixedClock(
+            Utc.with_ymd_and_hms(2026, 11, 19, 12, 0, 0)
+                .single()
+                .expect("valid instant"),
+        )));
     let service = BillingPeriodService::new(&state);
     let snapshot = service
         .close(&manager("manager-close"), PERIOD_ID, "close-request")
@@ -602,7 +619,8 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
 
     // The payment is dated a day after the close and on the due date, so no late fee accrues.
     let paid_at = snapshot.closed_at + chrono::Duration::days(1);
-    state.inner.write().await.dues[0].due_date = paid_at.date_naive();
+    let paid_on = sitepulse_backend::scheduler::site_local_date("Europe/Istanbul", paid_at);
+    state.inner.write().await.dues[0].due_date = paid_on;
     PaymentTrackingService::new(state.clone())
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
@@ -632,4 +650,165 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
     assert_eq!(summary.collected, d("14000.00"));
     assert_eq!(summary.outstanding, d("2800.00"));
     assert_eq!(snapshot.collected, d("14000.00"));
+}
+
+fn site_manager_user(user_id: &str) -> User {
+    User {
+        id: user_id.to_string(),
+        site_id: SITE.to_string(),
+        full_name: user_id.to_string(),
+        email: format!("{user_id}@begonya.com"),
+        phone: String::new(),
+        password_hash: None,
+        role: Role::SiteManager,
+        must_change_password: false,
+        auth_provider: AuthProvider::Local,
+        google_sub: None,
+        avatar_url: None,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        person_id: None,
+    }
+}
+
+/// Replaces the site's managers so the sole-manager rule is deterministic.
+async fn set_site_managers(state: &AppState, managers: &[&str]) {
+    let mut inner = state.inner.write().await;
+    inner
+        .users
+        .retain(|user| !(user.site_id == SITE && user.role == Role::SiteManager));
+    for id in managers {
+        inner.users.push(site_manager_user(id));
+    }
+}
+
+async fn closed_period_with_pending_request(
+    state: &AppState,
+    requester: &str,
+) -> DuesPeriodReopenRequest {
+    let service = BillingPeriodService::new(state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-request")
+        .await
+        .unwrap();
+    service
+        .request_reopen(
+            &manager(requester),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "missed invoice".to_string(),
+            },
+            "reopen-request",
+        )
+        .await
+        .unwrap()
+}
+
+// covers: SC-07-12-14
+#[tokio::test]
+async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
+    let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
+    set_site_managers(&state, &["manager-request", "manager-approve"]).await;
+    let service = BillingPeriodService::new(&state);
+    let requested = closed_period_with_pending_request(&state, "manager-request").await;
+
+    let pending = service
+        .list_reopen_requests(&manager("manager-approve"), Some("PENDING"))
+        .await
+        .unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id, requested.id);
+    assert_eq!(pending[0].reason, "missed invoice");
+    assert!(matches!(
+        service
+            .list_reopen_requests(&manager("manager-approve"), Some("bogus"))
+            .await,
+        Err(FinanceError::Invalid(_))
+    ));
+
+    service
+        .decide_reopen(
+            &manager("manager-approve"),
+            &requested.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "reopen-decision",
+        )
+        .await
+        .unwrap();
+    assert!(service
+        .list_reopen_requests(&manager("manager-approve"), Some("PENDING"))
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        service
+            .list_reopen_requests(&manager("manager-approve"), None)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+// covers: SC-07-12-15
+#[tokio::test]
+async fn the_requester_cannot_approve_while_another_manager_exists() {
+    let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
+    set_site_managers(&state, &["manager-request", "manager-other"]).await;
+    let requested = closed_period_with_pending_request(&state, "manager-request").await;
+    let result = BillingPeriodService::new(&state)
+        .decide_reopen(
+            &manager("manager-request"),
+            &requested.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "self-approval",
+        )
+        .await;
+    assert!(matches!(result, Err(FinanceError::Forbidden(_))));
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Closed
+    );
+}
+
+// covers: SC-07-12-16
+#[tokio::test]
+async fn a_sole_manager_may_approve_their_own_reopen_request() {
+    let state = fixture(DuesPeriodStatus::Active, "1000.00", "0.00").await;
+    set_site_managers(&state, &["manager-request"]).await;
+    let requested = closed_period_with_pending_request(&state, "manager-request").await;
+    let mut manager_with_updated_email = manager("manager-request");
+    manager_with_updated_email.email = "updated-manager-email@begonya.com".to_string();
+    let decided = BillingPeriodService::new(&state)
+        .decide_reopen(
+            &manager_with_updated_email,
+            &requested.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: Some("only manager".to_string()),
+            },
+            "self-approval",
+        )
+        .await
+        .unwrap();
+    assert_eq!(decided.status, "APPROVED");
+    assert_eq!(
+        decided.decided_by.as_deref(),
+        Some("user:manager-request <updated-manager-email@begonya.com>")
+    );
+    assert_eq!(
+        decided.requested_by_user_id.as_deref(),
+        Some("manager-request")
+    );
+    assert_eq!(decided.reason, "missed invoice");
+    assert_eq!(decided.decision_note.as_deref(), Some("only manager"));
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].status,
+        DuesPeriodStatus::Active
+    );
 }

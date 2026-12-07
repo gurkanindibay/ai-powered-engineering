@@ -964,6 +964,21 @@ pub async fn request_billing_period_reopen(
     )
 }
 
+#[derive(Debug, Deserialize, Default)]
+pub struct ReopenRequestListQuery {
+    pub status: Option<String>,
+}
+
+pub async fn list_billing_period_reopen_requests(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Query(q): Query<ReopenRequestListQuery>,
+) -> ApiResult<Vec<DuesPeriodReopenRequest>> {
+    ok(BillingPeriodService::new(&state)
+        .list_reopen_requests(&caller(&ctx), q.status.as_deref())
+        .await)
+}
+
 pub async fn decide_billing_period_reopen(
     State(state): State<AppState>,
     ctx: AuthzContext,

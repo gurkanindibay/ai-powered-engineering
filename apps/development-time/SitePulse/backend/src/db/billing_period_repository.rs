@@ -23,6 +23,15 @@ pub enum BillingPeriodRepository {
     Postgres(Pool),
 }
 
+/// The outcome a manager records on a pending reopen request.
+pub struct ReopenDecision<'a> {
+    pub approve: bool,
+    /// The requester decided their own request as the site's sole manager.
+    pub self_approved: bool,
+    pub decided_at: chrono::DateTime<chrono::Utc>,
+    pub decision_note: Option<&'a str>,
+}
+
 impl BillingPeriodRepository {
     pub fn for_pool(pool: Option<&Pool>) -> Self {
         pool.cloned().map_or(Self::Memory, Self::Postgres)
@@ -135,8 +144,8 @@ impl BillingPeriodRepository {
         }
         let row = tx
             .query_one(
-                "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_at,status) VALUES ($1,$2,$3,$4,$5,'PENDING') RETURNING id",
-                &[&site,&period,&request.reason,&caller.actor_display,&requested_at],
+                "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status) VALUES ($1,$2,$3,$4,$5,$6,'PENDING') RETURNING id",
+                &[&site,&period,&request.reason,&caller.actor_display,&caller.user_id,&requested_at],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -157,11 +166,15 @@ impl BillingPeriodRepository {
         &self,
         caller: BillingActor<'_>,
         request: &DuesPeriodReopenRequest,
-        approve: bool,
-        decided_at: chrono::DateTime<chrono::Utc>,
-        decision_note: Option<&str>,
+        decision: ReopenDecision<'_>,
         audit_request_id: &str,
     ) -> FinanceResult<()> {
+        let ReopenDecision {
+            approve,
+            self_approved,
+            decided_at,
+            decision_note,
+        } = decision;
         let Self::Postgres(pool) = self else {
             return Ok(());
         };
@@ -182,11 +195,62 @@ impl BillingPeriodRepository {
         tx_bind_tenant(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if self_approved {
+            tx.query_one(
+                "WITH roster_lock AS MATERIALIZED (\
+                         SELECT pg_advisory_xact_lock(\
+                             hashtextextended('site-manager-roster:' || $1::bigint::text, 0)\
+                         )\
+                     )\
+                     SELECT true FROM roster_lock",
+                &[&site],
+            )
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            let caller_id = require_id("user", caller.user_id)
+                .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+            let roster = tx
+                .query_one(
+                    "SELECT count(*)::BIGINT,
+                            count(*) FILTER (WHERE id = $2)::BIGINT
+                       FROM users
+                      WHERE site_id = $1 AND role = 'SITE_MANAGER' AND is_active",
+                    &[&site, &caller_id],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            let active_managers: i64 = roster.get(0);
+            let caller_memberships: i64 = roster.get(1);
+            if active_managers != 1 || caller_memberships != 1 {
+                return Err(FinanceError::Forbidden(
+                    "The requester cannot approve their own reopen request while the site has another manager"
+                        .to_string(),
+                ));
+            }
+        }
         let status = if approve { "APPROVED" } else { "REJECTED" };
         let row = tx
             .query_opt(
-                "UPDATE dues_period_reopen_requests SET status=$3,decided_by=$4,decided_at=$5,decision_note=$6 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND requested_by<>$4 RETURNING id",
-                &[&id,&site,&status,&caller.actor_display,&decided_at,&decision_note],
+                "UPDATE dues_period_reopen_requests
+                    SET status=$3,decided_by=$4,decided_by_user_id=$5,decided_at=$6,
+                        decision_note=$7,self_approved=$8
+                  WHERE id=$1 AND site_id=$2 AND status='PENDING'
+                    AND (($8 AND (requested_by_user_id=$5 OR
+                                  (requested_by_user_id IS NULL AND requested_by=$4)))
+                      OR (NOT $8 AND
+                          ((requested_by_user_id IS NOT NULL AND requested_by_user_id<>$5)
+                           OR (requested_by_user_id IS NULL AND requested_by<>$4))))
+                  RETURNING id",
+                &[
+                    &id,
+                    &site,
+                    &status,
+                    &caller.actor_display,
+                    &caller.user_id,
+                    &decided_at,
+                    &decision_note,
+                    &self_approved,
+                ],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -206,8 +270,8 @@ impl BillingPeriodRepository {
             }
         }
         tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_DECIDED','dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('approved',$6::boolean,'period_id',$7::text))",
-            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&request.id,&approve,&request.period_id],
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_DECIDED','dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('approved',$6::boolean,'period_id',$7::text,'self_approved',$8::boolean))",
+            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&request.id,&approve,&request.period_id,&self_approved],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

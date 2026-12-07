@@ -559,7 +559,21 @@ class ReviewDispatcherTests(unittest.TestCase):
             review_verifier=no_review,
         )
         self.assertEqual(repeated["status"], "failed")
+        self.assertIn("next_auto_retry_at", repeated)
         self.assertEqual(len(launches), 2)
+
+        stored = rd.load_dispatch_state(state_path)[key]
+        stored["next_auto_retry_at"] = "2020-01-01T00:00:00+00:00"
+        rd.record_dispatch_state(state_path, key, stored)
+        recovered = rd.dispatch_review_round(
+            entry, repo="owner/repo", local_root=self.local, registry=self.registry,
+            launchers=self.launchers, live_probe=False, spawner=never_posts,
+            review_verifier=no_review,
+        )
+        self.assertIn(recovered["status"], {"dispatched", "verification_pending"})
+        self.assertEqual(len(launches), 3)
+        stored = rd.load_dispatch_state(state_path)[key]
+        self.assertEqual(len(stored["retry_history"]), 1)
 
     def test_keeps_unclear_round_pending_when_review_lookup_fails(self) -> None:
         entry = {"number": 560, "head": "630ddac753b3", "ci": "passed", "reason": "new"}

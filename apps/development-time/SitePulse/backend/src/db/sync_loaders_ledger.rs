@@ -149,7 +149,7 @@ pub(crate) async fn load_ledger_tables(
             out.dues_period_snapshots.push(snapshot);
         }
         let rows = client.query(
-            "SELECT id,site_id,period_id,reason,requested_by,requested_at,status,decided_by,decided_at,decision_note FROM dues_period_reopen_requests ORDER BY id",
+            "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note FROM dues_period_reopen_requests ORDER BY id",
             &[],
         ).await?;
         for row in rows {
@@ -160,11 +160,12 @@ pub(crate) async fn load_ledger_tables(
                     period_id: row.get::<_, i64>(2).to_string(),
                     reason: row.get(3),
                     requested_by: row.get(4),
-                    requested_at: row.get(5),
-                    status: row.get(6),
-                    decided_by: row.get(7),
-                    decided_at: row.get(8),
-                    decision_note: row.get(9),
+                    requested_by_user_id: row.get(5),
+                    requested_at: row.get(6),
+                    status: row.get(7),
+                    decided_by: row.get(8),
+                    decided_at: row.get(10),
+                    decision_note: row.get(11),
                 });
         }
     }

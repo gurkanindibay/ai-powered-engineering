@@ -1,0 +1,145 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/payments/finance_hub_page.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+
+/// Only the reopen-inbox calls are implemented; anything else is a test bug.
+class _ReopenRepository implements PaymentsPhase3Repository {
+  _ReopenRepository(this.requests);
+
+  final List<PeriodReopenRequest> requests;
+  final List<({String id, bool approve})> reopenDecisions = [];
+
+  @override
+  Future<List<PeriodReopenRequest>> periodReopenRequests({String? status}) async =>
+      requests.where((r) => status == null || r.status == status).toList();
+
+  @override
+  Future<void> decideBillingPeriodReopen(
+    String requestId,
+    bool approve, {
+    String? note,
+  }) async {
+    reopenDecisions.add((id: requestId, approve: approve));
+    requests.removeWhere((r) => r.id == requestId);
+  }
+
+  @override
+  Future<List<ExpenseItem>> expenses() async => const [];
+
+  @override
+  Future<List<VirmanRequestItem>> siteVirmanRequests() async => const [];
+
+  @override
+  Future<List<DisputeItem>> siteDisputes() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+class _PeriodsController extends DashboardController {
+  _PeriodsController() : super(startAuthenticated: true);
+
+  @override
+  List<DuesPeriodItem> get duesPeriods => [
+    DuesPeriodItem(
+      id: 'p1',
+      siteId: 's1',
+      periodName: 'Eylül 2026',
+      dueDate: DateTime(2026, 9, 30),
+      status: 'CLOSED',
+    ),
+    DuesPeriodItem(
+      id: 'p2',
+      siteId: 's1',
+      periodName: 'Ekim 2026',
+      dueDate: DateTime(2026, 10, 31),
+      status: 'CLOSED',
+    ),
+  ];
+}
+
+PeriodReopenRequest _request(String id, String periodId) => PeriodReopenRequest(
+  id: id,
+  periodId: periodId,
+  reason: 'Eksik fatura',
+  requestedBy: 'user:1 <a@example.com>',
+  status: 'PENDING',
+);
+
+Future<void> _pumpMatrix(WidgetTester tester, _ReopenRepository repo) async {
+  await tester.binding.setSurfaceSize(const Size(1200, 900));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: DuesPeriodMatrix(
+          controller: _PeriodsController(),
+          repository: repo,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  // covers: SC-07-12-17
+  testWidgets('when a period has a pending reopen request then its row shows '
+      'the reopen pending badge and cannot be requested again', (tester) async {
+    await _pumpMatrix(tester, _ReopenRepository([_request('7', 'p1')]));
+
+    expect(find.byKey(const Key('period_reopen_pending_p1')), findsOneWidget);
+    expect(find.byKey(const Key('period_reopen_pending_p2')), findsNothing);
+    final blocked = tester.widget<OutlinedButton>(
+      find.byKey(const Key('period_action_reopen_p1')),
+    );
+    expect(blocked.onPressed, isNull);
+    final open = tester.widget<OutlinedButton>(
+      find.byKey(const Key('period_action_reopen_p2')),
+    );
+    expect(open.onPressed, isNotNull);
+  });
+
+  // covers: SC-07-12-18
+  testWidgets('when the reopen dialog opens then it says late payments and '
+      'corrections need no reopen', (tester) async {
+    await _pumpMatrix(tester, _ReopenRepository([]));
+    await tester.tap(find.byKey(const Key('period_action_reopen_p1')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('period_reopen_hint_p1')), findsOneWidget);
+    expect(find.textContaining('gerekmez'), findsOneWidget);
+  });
+
+  // covers: SC-07-12-19
+  testWidgets('when the finance inbox lists a pending reopen request then the '
+      'manager can approve it', (tester) async {
+    final repo = _ReopenRepository([_request('7', 'p1')]);
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: FinanceHubView(repository: repo)),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('finance_tab_requests')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Dönem p1'), findsOneWidget);
+    expect(find.text('Eksik fatura'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('reopen_approve_7')));
+    await tester.pumpAndSettle();
+
+    expect(repo.reopenDecisions, [(id: '7', approve: true)]);
+    expect(find.textContaining('Dönem p1'), findsNothing);
+  });
+}

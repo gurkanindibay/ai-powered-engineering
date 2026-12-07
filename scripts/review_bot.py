@@ -263,10 +263,16 @@ class Bot:
         data = _check(status, data, "minting an installation token")
         expires = calendar.timegm(time.strptime(data["expires_at"], "%Y-%m-%dT%H:%M:%SZ"))
         if cache:
-            cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            fd = os.open(cache, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as fh:
-                json.dump({"token": data["token"], "expires_epoch": expires}, fh)
+            try:
+                cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                fd = os.open(cache, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as fh:
+                    json.dump({"token": data["token"], "expires_epoch": expires}, fh)
+            except OSError:
+                # Review workers may have a read-only home/cache. The token is
+                # still valid for this process; do not block identity checks or
+                # review posting because its optional cache cannot be updated.
+                pass
         return data["token"]
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, Any]:
