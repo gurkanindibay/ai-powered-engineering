@@ -70,7 +70,7 @@ void main() {
       expect(canAccrueDuesPeriod([period], 'Temmuz 2026'), isFalse);
       expect(
         duesPeriodAccrualActionLabel([period], 'Temmuz 2026'),
-        'Tahakkuk tamamlandı',
+        'Tüm daireler tahakkuk edildi',
       );
     });
 

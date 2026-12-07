@@ -7,7 +7,7 @@ Feature: Monthly dues periodic accrual and duplicate prevention
     Given the site has units and the period "Ekim 2026" is not yet accrued
     When the manager runs the monthly accrual for period "Ekim 2026"
     Then a liability is created for every unit
-    And the period row shows "Tahakkuk tamamlandı" and the accrual action is disabled
+    And the period row shows "Tüm daireler tahakkuk edildi" instead of an accrual button
     And the total number of liabilities is unchanged
 
   @SC-07-07-02 @layer:gui @linked @core
@@ -34,12 +34,12 @@ Feature: Monthly dues periodic accrual and duplicate prevention
   Scenario: Period row explains completed accrual and disables its repeat action
     Given an open billing period with all 12 units already accrued
     When the manager views the period status row
-    Then the row shows "Tahakkuk tamamlandı" and "12/12 daire"
+    Then the row shows "Tahakkuk edildi" and "12/12 daire"
     And the accrual action is disabled
 
   @SC-07-07-06 @layer:unit @linked @role_manager
   Scenario: Skipped units are reported without leaving a completed period actionable
     Given an open billing period with 11 accrued units and 1 skipped unit out of 12
     When the manager views the period status row
-    Then the row shows "Tahakkuk tamamlandı" and "1 daire atlandı"
+    Then the row shows "Tahakkuk edildi" and "1 daire atlandı"
     And the accrual action is disabled

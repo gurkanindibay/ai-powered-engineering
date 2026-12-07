@@ -340,15 +340,29 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                       spacing: AppSpacing.xs,
                       runSpacing: AppSpacing.xs,
                       children: [
-                        _buildPeriodActionButton(
-                          id: 'period_action_accrue_${period.id}',
-                          label: period.accrualActionLabel,
-                          enabled: period.canAccrue,
-                          onPressed: () {
-                            controller.setSelectedDuesMonth(period.periodName);
-                            showAccrueDuesDialog(context, controller);
-                          },
-                        ),
+                        if (period.periodStatus != DuesPeriodStatus.closed &&
+                            period.isFullyAccrued)
+                          testId(
+                            'period_action_accrue_${period.id}',
+                            SpStatusBadge(
+                              key: Key('period_action_accrue_${period.id}'),
+                              label: period.accrualActionLabel,
+                              tone: SpTone.success,
+                            ),
+                            label: period.accrualActionLabel,
+                          )
+                        else
+                          _buildPeriodActionButton(
+                            id: 'period_action_accrue_${period.id}',
+                            label: period.accrualActionLabel,
+                            enabled: period.canAccrue,
+                            onPressed: () {
+                              controller.setSelectedDuesMonth(
+                                period.periodName,
+                              );
+                              showAccrueDuesDialog(context, controller);
+                            },
+                          ),
                         _buildPeriodActionButton(
                           id: 'period_action_close_${period.id}',
                           label: 'Dönemi kapat',

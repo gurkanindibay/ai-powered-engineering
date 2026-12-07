@@ -38,7 +38,7 @@ class DuesPeriodItem {
       !hasNoChargeableUnits;
   String get accrualActionLabel {
     if (periodStatus == DuesPeriodStatus.closed) return 'Dönem kapalı';
-    if (isFullyAccrued) return 'Tahakkuk tamamlandı';
+    if (isFullyAccrued) return 'Tüm daireler tahakkuk edildi';
     if (hasNoChargeableUnits) return 'Tahakkuk yapılamadı';
     if (isPartiallyAccrued) return 'Eksik tahakkuku tamamla';
     return 'Tahakkuk et';
@@ -49,7 +49,7 @@ class DuesPeriodItem {
       return 'Tahakkuk yapılamadı · $skippedUnitsCount daire atlandı';
     }
     if (isFullyAccrued) {
-      return 'Tahakkuk tamamlandı · $accruedUnitsCount/$totalUnitsCount daire${_skippedLabel}';
+      return 'Tahakkuk edildi · $accruedUnitsCount/$totalUnitsCount daire${_skippedLabel}';
     }
     if (isPartiallyAccrued) {
       return 'Kısmi tahakkuk · $accruedUnitsCount/$totalUnitsCount daire${_skippedLabel}';
