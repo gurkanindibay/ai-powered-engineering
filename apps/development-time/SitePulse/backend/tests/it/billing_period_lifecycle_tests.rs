@@ -656,6 +656,7 @@ async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
         .unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id, requested.id);
+    assert_eq!(pending[0].period_name.as_deref(), Some("November 2026"));
     assert_eq!(pending[0].reason, "missed invoice");
     assert!(matches!(
         service

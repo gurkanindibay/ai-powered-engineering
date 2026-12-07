@@ -196,6 +196,7 @@ impl<'a> BillingPeriodService<'a> {
             id: db_id.unwrap_or_else(|| memory_id.to_string()),
             site_id: caller.site_id.clone(),
             period_id: period_id.to_string(),
+            period_name: None,
             reason: reason.to_string(),
             requested_by: caller.actor(),
             requested_by_user_id: Some(caller.user_id.clone()),
@@ -251,6 +252,16 @@ impl<'a> BillingPeriodService<'a> {
             })
             .cloned()
             .collect();
+        for request in &mut requests {
+            request.period_name = inner
+                .dues_periods
+                .iter()
+                .find(|period| {
+                    crate::auth::same_id(&period.site_id, &request.site_id)
+                        && crate::auth::same_id(&period.id, &request.period_id)
+                })
+                .map(|period| period.period_name.clone());
+        }
         requests.sort_by_key(|request| request.requested_at);
         Ok(requests)
     }

@@ -16,6 +16,7 @@ use sitepulse_backend::{
     },
     state::AppState,
 };
+use std::time::Duration;
 
 struct TestDb {
     name: String,
@@ -705,6 +706,148 @@ async fn self_approval_uses_the_database_manager_roster_when_the_cache_is_stale(
             "SELECT count(*) FROM audit_events
               WHERE request_id=$1 AND action='DUES_PERIOD_REOPEN_DECIDED'",
             &[&"stale-cache-decision"],
+        )
+        .await
+        .expect("read absent decision audit")
+        .get(0);
+    assert_eq!(decision_audits, 0);
+    db.drop_db().await;
+}
+
+// covers: SC-07-12-15
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn self_approval_waits_for_a_concurrent_manager_roster_change() {
+    let db = TestDb::create("period_manager_roster_lock").await;
+    let manager_id = replace_site_managers(&db, "requester@sitepulse.test").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+    let caller = Caller {
+        site_id: db.site.to_string(),
+        user_id: manager_id.to_string(),
+        email: "requester@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&caller, &db.period.to_string(), "lock-close")
+        .await
+        .expect("close period");
+    let request = service
+        .request_reopen(
+            &caller,
+            &db.period.to_string(),
+            RequestPeriodReopen {
+                reason: "verify concurrent manager roster change".to_string(),
+            },
+            "lock-request",
+        )
+        .await
+        .expect("create reopen request");
+
+    // This insert's trigger takes the manager-roster advisory lock and retains
+    // it until commit, just as a concurrent production roster update would.
+    let mut roster_client = db.owner.get().await.expect("roster transaction connection");
+    let roster_tx = begin_tenant_tx(&mut roster_client, db.site).await;
+    let second_manager_email = format!("lock-manager-{}@sitepulse.test", db.site);
+    roster_tx
+        .execute(
+            "INSERT INTO users (site_id,email,role,must_change_password,is_active)
+             VALUES ($1,$2,'SITE_MANAGER',true,true)",
+            &[&db.site, &second_manager_email],
+        )
+        .await
+        .expect("insert second manager while holding roster lock");
+
+    let decision_state = state.clone();
+    let decision_caller = caller.clone();
+    let decision_request_id = request.id.clone();
+    let decision = tokio::spawn(async move {
+        BillingPeriodService::new(&decision_state)
+            .decide_reopen(
+                &decision_caller,
+                &decision_request_id,
+                DecidePeriodReopen {
+                    approve: true,
+                    decision_note: None,
+                },
+                "lock-decision",
+            )
+            .await
+    });
+
+    let lock_wait_observed = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if decision.is_finished() {
+                break false;
+            }
+            let client = db
+                .owner
+                .get()
+                .await
+                .expect("lock observation connection");
+            let row = client
+                .query_one(
+                    "WITH expected AS (
+                         SELECT hashtextextended('site-manager-roster:' || $1::bigint::text, 0) AS key
+                     )
+                     SELECT count(*) FILTER (WHERE l.granted),
+                            count(*) FILTER (WHERE NOT l.granted)
+                       FROM pg_locks l, expected e
+                      WHERE l.locktype='advisory'
+                        AND l.database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                        AND l.classid=((e.key >> 32) & 4294967295)::oid
+                        AND l.objid=(e.key & 4294967295)::oid
+                        AND l.objsubid=1",
+                    &[&db.site],
+                )
+                .await
+                .expect("inspect site roster advisory lock");
+            let granted: i64 = row.get(0);
+            let waiting: i64 = row.get(1);
+            if granted == 1 && waiting >= 1 {
+                break true;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap_or(false);
+
+    roster_tx
+        .commit()
+        .await
+        .expect("commit second manager roster change");
+    let decision_result = decision.await.expect("join self-approval task");
+    assert!(
+        lock_wait_observed,
+        "self-approval did not wait behind the site's manager-roster transaction"
+    );
+    assert!(matches!(decision_result, Err(FinanceError::Forbidden(_))));
+
+    let mut client = db.owner.get().await.expect("read locked decision state");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let row = tx
+        .query_one(
+            "SELECT r.status,p.status
+               FROM dues_period_reopen_requests r
+               JOIN dues_periods p ON p.id=r.period_id
+              WHERE r.id=$1",
+            &[&request.id.parse::<i64>().expect("numeric request id")],
+        )
+        .await
+        .expect("read pending request and closed period");
+    assert_eq!(row.get::<_, String>(0), "PENDING");
+    assert_eq!(row.get::<_, String>(1), "CLOSED");
+    tx.commit().await.expect("finish decision state read");
+
+    let audit_client = db.owner.get().await.expect("audit read connection");
+    let decision_audits: i64 = audit_client
+        .query_one(
+            "SELECT count(*) FROM audit_events
+              WHERE request_id=$1 AND action='DUES_PERIOD_REOPEN_DECIDED'",
+            &[&"lock-decision"],
         )
         .await
         .expect("read absent decision audit")

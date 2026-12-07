@@ -535,6 +535,7 @@ class SaleClearance {
 class PeriodReopenRequest {
   final String id;
   final String periodId;
+  final String? periodName;
   final String reason;
   final String requestedBy;
   final DateTime? requestedAt;
@@ -545,6 +546,7 @@ class PeriodReopenRequest {
   const PeriodReopenRequest({
     required this.id,
     required this.periodId,
+    this.periodName,
     required this.reason,
     required this.requestedBy,
     required this.status,
@@ -559,6 +561,7 @@ class PeriodReopenRequest {
       PeriodReopenRequest(
         id: (json['id'] ?? '').toString(),
         periodId: (json['period_id'] ?? '').toString(),
+        periodName: json['period_name']?.toString(),
         reason: (json['reason'] ?? '').toString(),
         requestedBy: (json['requested_by'] ?? '').toString(),
         requestedAt: DateTime.tryParse((json['requested_at'] ?? '').toString()),

@@ -4,7 +4,6 @@ import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
-import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -65,9 +64,10 @@ class _PeriodsController extends DashboardController {
   ];
 }
 
-PeriodReopenRequest _request(String id, String periodId) => PeriodReopenRequest(
+PeriodReopenRequest _request(String id, String periodId, {String? periodName}) => PeriodReopenRequest(
   id: id,
   periodId: periodId,
+  periodName: periodName,
   reason: 'Eksik fatura',
   requestedBy: 'user:1 <a@example.com>',
   status: 'PENDING',
@@ -121,7 +121,7 @@ void main() {
   // covers: SC-07-12-19
   testWidgets('when the finance inbox lists a pending reopen request then the '
       'manager can approve it', (tester) async {
-    final repo = _ReopenRepository([_request('7', 'p1')]);
+    final repo = _ReopenRepository([_request('7', 'p1', periodName: 'Eylül 2026')]);
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -134,12 +134,13 @@ void main() {
     await tester.tap(find.byKey(const Key('finance_tab_requests')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Dönem p1'), findsOneWidget);
+    expect(find.textContaining('Dönem Eylül 2026'), findsOneWidget);
+    expect(find.textContaining('Dönem p1'), findsNothing);
     expect(find.text('Eksik fatura'), findsOneWidget);
     await tester.tap(find.byKey(const Key('reopen_approve_7')));
     await tester.pumpAndSettle();
 
     expect(repo.reopenDecisions, [(id: '7', approve: true)]);
-    expect(find.textContaining('Dönem p1'), findsNothing);
+    expect(find.textContaining('Dönem Eylül 2026'), findsNothing);
   });
 }

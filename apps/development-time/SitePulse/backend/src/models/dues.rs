@@ -208,6 +208,8 @@ pub struct DuesPeriodReopenRequest {
     pub id: String,
     pub site_id: String,
     pub period_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period_name: Option<String>,
     pub reason: String,
     pub requested_by: String,
     #[serde(default, skip_serializing)]

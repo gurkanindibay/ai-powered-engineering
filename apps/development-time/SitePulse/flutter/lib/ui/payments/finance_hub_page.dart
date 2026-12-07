@@ -298,7 +298,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         for (final r in reopens)
           _Row(
             id: 'reopen_request_${r.id}',
-            title: 'Dönem ${r.periodId} · ${r.requestedBy}',
+            title: 'Dönem ${r.periodName ?? r.periodId} · ${r.requestedBy}',
             subtitle: r.reason,
             badge: SpStatusBadge(label: r.status, tone: _tone(r.status)),
             actions: [
