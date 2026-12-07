@@ -14,7 +14,7 @@ Feature: Billing period lifecycle and close
     When the manager closes through period "2026-11"
     Then period "2026-10" closes before period "2026-11"
 
-  @SC-07-12-16 @layer:backend @core @role_manager
+  @SC-07-12-16 @layer:backend @linked @core @role_manager
   Scenario: Automatic close is off by default and follows the configured day
     Given automatic billing period close is disabled for the site
     And period "2026-10" is open
