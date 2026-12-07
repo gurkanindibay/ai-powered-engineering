@@ -4,6 +4,43 @@ use super::*;
 use crate::domain::billing_period::BillingPeriod;
 use crate::services::unit_store::UnitStore;
 
+fn map_accrual_error(error: Box<dyn std::error::Error + Send + Sync>) -> (StatusCode, String) {
+    match error.downcast_ref::<crate::domain::finance_error::AccrualConflict>() {
+        Some(crate::domain::finance_error::AccrualConflict::ClosedPeriod) => (
+            StatusCode::CONFLICT,
+            "Billing period is closed and cannot be accrued".to_string(),
+        ),
+        Some(crate::domain::finance_error::AccrualConflict::EarlierPeriodAfterClosed) => (
+            StatusCode::CONFLICT,
+            "An earlier billing period cannot be accrued after a later period is closed"
+                .to_string(),
+        ),
+        None => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::error::sanitized("Database write failed", &error),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod accrual_error_tests {
+    use super::map_accrual_error;
+    use crate::domain::finance_error::AccrualConflict;
+    use axum::http::StatusCode;
+
+    #[test]
+    fn typed_period_conflicts_map_to_conflict_responses() {
+        let (status, message) = map_accrual_error(Box::new(AccrualConflict::ClosedPeriod));
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(message, "Billing period is closed and cannot be accrued");
+
+        let (status, message) =
+            map_accrual_error(Box::new(AccrualConflict::EarlierPeriodAfterClosed));
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert!(message.contains("earlier billing period"));
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct DuesPeriodsQuery {
     pub site_id: Option<String>,
@@ -148,21 +185,7 @@ pub async fn create_dues_period(
     if let Some(ref pool) = state.pool {
         crate::services::dues_accrual_service::save_dues_period(pool, &new_period)
             .await
-            .map_err(|e| {
-                if e.to_string()
-                    .contains("cannot accrue into a closed billing period")
-                {
-                    (
-                        StatusCode::CONFLICT,
-                        "Billing period is closed and cannot be accrued".to_string(),
-                    )
-                } else {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        crate::error::sanitized("Database write failed", &e),
-                    )
-                }
-            })?;
+            .map_err(map_accrual_error)?;
     }
     let mut inner = state.inner.write().await;
     if !inner.dues_periods.iter().any(|p| {
@@ -568,26 +591,7 @@ pub async fn accrue_monthly_dues(
                 },
             )
             .await
-            .map_err(|e| {
-                let reason = e.to_string();
-                if reason.contains("cannot accrue into a closed billing period") {
-                    (
-                        StatusCode::CONFLICT,
-                        "Billing period is closed and cannot be accrued".to_string(),
-                    )
-                } else if reason.contains("cannot accrue into an earlier billing period") {
-                    (
-                        StatusCode::CONFLICT,
-                        "An earlier billing period cannot be accrued after a later period is closed"
-                            .to_string(),
-                    )
-                } else {
-                    (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        crate::error::sanitized("Database write failed", &e),
-                    )
-                }
-            })?;
+            .map_err(map_accrual_error)?;
             period_opened = committed.period_opened;
             period_db_id = committed.period_id.map(|id| id.to_string());
             joint_owners = committed.joint_owners;
