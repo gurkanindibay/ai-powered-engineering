@@ -1841,6 +1841,8 @@ pub struct CollectionsWorkspaceRow {
     pub accrued_penalty: Decimal,
     pub total_outstanding: Decimal,
     pub overdue_outstanding: Decimal,
+    /// Stored balance used by `PlanService::create_plan` before unposted fees.
+    pub plan_outstanding: Decimal,
     pub last_reminder_on: Option<NaiveDate>,
     pub promise: Option<PaymentPromise>,
     pub plan_id: Option<i64>,

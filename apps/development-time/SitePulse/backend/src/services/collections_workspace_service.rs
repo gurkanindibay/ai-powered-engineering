@@ -140,6 +140,16 @@ pub fn build_workspace(
                 .filter(|d| d.fee_due_date() < today)
                 .map(dues_ledger::outstanding)
                 .sum(),
+            plan_outstanding: inner
+                .dues
+                .iter()
+                .filter(|d| {
+                    crate::auth::same_id(&d.unit_id, &unit_id)
+                        && d.debtor_type == debtor
+                        && is_open(d)
+                })
+                .map(dues_ledger::outstanding)
+                .sum(),
             last_reminder_on: last_reminder(inner, site_id, &unit_id, &recipient_ref),
             promise: latest_promise(inner, site_id, &unit_id, debtor.as_str()),
             plan_id: inner

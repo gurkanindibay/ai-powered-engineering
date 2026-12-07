@@ -24,6 +24,8 @@ const _buckets = <String, String>{
   '31_60': '31-60 gün',
   '60_plus': '60+ gün',
 };
+const _allPeriodFilter = '__all_periods__';
+const _allBlockFilter = '__all_blocks__';
 
 String _debtorLabel(String debtorType) =>
     debtorType == 'TENANT' ? 'Kiracı' : 'Kat Maliki';
@@ -320,24 +322,28 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
         testId(
           'collections_filter_period',
           OutlinedButton.icon(
+            key: const Key('collections_filter_period'),
             icon: const Icon(Icons.event_note_outlined, size: 18),
             label: Text(_period ?? 'Tüm dönemler'),
             onPressed: () async {
-              final picked = await showSpSelection<String?>(
+              final picked = await showSpSelection<String>(
                 context: context,
                 title: 'Dönem',
-                options: [null, ...(_periods.toList()..sort())],
-                labelOf: (p) => p ?? 'Tüm dönemler',
-                selected: _period,
+                options: [_allPeriodFilter, ...(_periods.toList()..sort())],
+                labelOf: (p) => p == _allPeriodFilter ? 'Tüm dönemler' : p,
+                selected: _period ?? _allPeriodFilter,
               );
-              if (!mounted || picked == _period) return;
-              _setFilter(period: picked, blockId: _blockId, bucket: _bucket);
+              if (!mounted || picked == null) return;
+              final period = picked == _allPeriodFilter ? null : picked;
+              if (period == _period) return;
+              _setFilter(period: period, blockId: _blockId, bucket: _bucket);
             },
           ),
         ),
         testId(
           'collections_filter_block',
           OutlinedButton.icon(
+            key: const Key('collections_filter_block'),
             icon: const Icon(Icons.apartment_outlined, size: 18),
             label: Text(
               _blockId == null
@@ -345,15 +351,17 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                   : (_blocks[_blockId] ?? _blockId!),
             ),
             onPressed: () async {
-              final picked = await showSpSelection<String?>(
+              final picked = await showSpSelection<String>(
                 context: context,
                 title: 'Blok',
-                options: [null, ..._blocks.keys],
-                labelOf: (id) => id == null ? 'Tüm bloklar' : _blocks[id]!,
-                selected: _blockId,
+                options: [_allBlockFilter, ..._blocks.keys],
+                labelOf: (id) => id == _allBlockFilter ? 'Tüm bloklar' : _blocks[id]!,
+                selected: _blockId ?? _allBlockFilter,
               );
-              if (!mounted || picked == _blockId) return;
-              _setFilter(period: _period, blockId: picked, bucket: _bucket);
+              if (!mounted || picked == null) return;
+              final blockId = picked == _allBlockFilter ? null : picked;
+              if (blockId == _blockId) return;
+              _setFilter(period: _period, blockId: blockId, bucket: _bucket);
             },
           ),
         ),
@@ -632,7 +640,7 @@ class _PlanPageState extends State<_PlanPage> {
         children: [
           Text(
             '${widget.row.residentName} (${_debtorLabel(widget.row.debtorType)}) için açık borç '
-            '${formatTry(widget.row.totalOutstanding)} eşit taksitlere bölünür. '
+            '${formatTry(widget.row.planOutstanding)} eşit taksitlere bölünür. '
             'Planı oluşturandan farklı ikinci bir yönetici onaylamalıdır.',
           ),
           const SizedBox(height: 12),

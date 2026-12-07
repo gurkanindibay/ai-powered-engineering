@@ -574,6 +574,7 @@ class CollectionsDebtorRow {
   final Decimal accruedPenalty;
   final Decimal totalOutstanding;
   final Decimal overdueOutstanding;
+  final Decimal planOutstanding;
   final String? lastReminderOn;
   final PaymentPromiseItem? promise;
   final int? planId;
@@ -593,6 +594,7 @@ class CollectionsDebtorRow {
     required this.accruedPenalty,
     required this.totalOutstanding,
     required this.overdueOutstanding,
+    required this.planOutstanding,
     this.lastReminderOn,
     this.promise,
     this.planId,
@@ -613,6 +615,7 @@ class CollectionsDebtorRow {
         accruedPenalty: readDecimal(j, 'accrued_penalty'),
         totalOutstanding: readDecimal(j, 'total_outstanding'),
         overdueOutstanding: readDecimal(j, 'overdue_outstanding'),
+        planOutstanding: readDecimal(j, 'plan_outstanding'),
         lastReminderOn: _so(j, 'last_reminder_on'),
         promise: j['promise'] is Map<String, dynamic>
             ? PaymentPromiseItem.fromJson(j['promise'] as Map<String, dynamic>)

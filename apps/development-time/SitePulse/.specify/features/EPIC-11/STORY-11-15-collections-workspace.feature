@@ -43,7 +43,8 @@ Feature: Collections workspace for late payers
   Scenario: Collection actions identify the debtor and their overdue balance
     Given a tenant debtor row with 100 overdue and 900 current
     When the collector confirms a reminder, installment plan or legal handover
-    Then the confirmation names the tenant and shows 100 as the overdue amount
+    Then reminder and legal confirmations name the tenant and show 100 as the overdue amount
+    And the plan confirmation shows the stored open balance of 1000, excluding 50 in unposted fees
     And each request identifies the tenant as its debtor type
 
   @SC-11-15-08 @layer:flutter @linked
@@ -59,3 +60,11 @@ Feature: Collections workspace for late payers
     When a filter change fails to load
     Then the previous rows and their actions are hidden
     And the filter error offers a retry
+
+  @SC-11-15-09 @layer:flutter @linked
+  Scenario: Dismissing a filter picker keeps the current filter and All clears it
+    Given the workspace is filtered by a period and a block
+    When the collector dismisses either picker
+    Then both active filters remain selected without reloading
+    When the collector explicitly selects All for each filter
+    Then each filter is cleared and the workspace reloads

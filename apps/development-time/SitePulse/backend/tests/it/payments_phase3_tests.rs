@@ -2894,7 +2894,7 @@ async fn when_a_promise_is_recorded_then_the_newest_one_shows_and_bad_input_is_r
 }
 
 #[tokio::test]
-// covers: SC-11-15-04
+// covers: SC-11-15-04, SC-11-15-06
 async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
     let state = fixture().await;
     push_due(
@@ -2968,5 +2968,7 @@ async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
     assert_eq!(legal.plan_id, None);
     let planned = rows.rows.iter().find(|r| r.unit_id == "d-15").unwrap();
     assert_eq!(planned.plan_id, Some(plan.plan.id));
+    assert_eq!(planned.plan_outstanding, plan.plan.total_amount);
+    assert!(planned.total_outstanding > planned.plan_outstanding);
     assert_eq!(planned.case_id, None);
 }

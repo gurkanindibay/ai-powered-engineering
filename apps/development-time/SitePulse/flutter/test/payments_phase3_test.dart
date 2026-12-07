@@ -312,7 +312,7 @@ void main() {
             ],
             'bucket': '31_60', 'oldest_days_overdue': 45,
             'principal_outstanding': '3000.00', 'accrued_penalty': '120.00', 'total_outstanding': '3120.00',
-            'overdue_outstanding': '3120.00',
+            'overdue_outstanding': '3120.00', 'plan_outstanding': '3000.00',
             'last_reminder_on': '2026-12-01', 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
           },
           {
@@ -323,7 +323,7 @@ void main() {
             ],
             'bucket': '60_plus', 'oldest_days_overdue': 70,
             'principal_outstanding': '1000.00', 'accrued_penalty': '80.00', 'total_outstanding': '1080.00',
-            'overdue_outstanding': '1080.00',
+            'overdue_outstanding': '1080.00', 'plan_outstanding': '1000.00',
             'last_reminder_on': null, 'promise': null, 'plan_id': 3, 'case_id': 5, 'case_status': 'NOTICE_SENT',
           },
         ],
@@ -362,15 +362,15 @@ void main() {
     // covers: SC-11-15-06, SC-11-15-08
     final actions = <String, Map<String, dynamic>>{};
     final workspaceResponse = {
-      'as_of_date': '2026-12-06', 'total_outstanding': '1000.00',
+      'as_of_date': '2026-12-06', 'total_outstanding': '1050.00',
       'rows': [
         {
           'unit_id': '15', 'debtor_type': 'TENANT', 'unit_label': 'A Blok D:15',
           'block_id': 'A', 'block_label': 'A Blok', 'resident_name': 'Zeynep Kaya',
           'periods': [{'period': 'Kasım 2026', 'outstanding': '1000.00'}],
           'bucket': '1_30', 'oldest_days_overdue': 12,
-          'principal_outstanding': '1000.00', 'accrued_penalty': '0.00', 'total_outstanding': '1000.00',
-          'overdue_outstanding': '100.00',
+          'principal_outstanding': '1000.00', 'accrued_penalty': '50.00', 'total_outstanding': '1050.00',
+          'overdue_outstanding': '100.00', 'plan_outstanding': '1000.00',
           'last_reminder_on': null, 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
         },
       ],
@@ -436,7 +436,7 @@ void main() {
       'periods': [{'period': 'Kasım 2026', 'outstanding': '100.00'}],
       'bucket': '1_30', 'oldest_days_overdue': 12,
       'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
-      'overdue_outstanding': '100.00', 'last_reminder_on': null, 'promise': null,
+      'overdue_outstanding': '100.00', 'plan_outstanding': '100.00', 'last_reminder_on': null, 'promise': null,
       'plan_id': null, 'case_id': null, 'case_status': null,
     };
     Map<String, dynamic>? savedPromise;
@@ -471,6 +471,79 @@ void main() {
     expect(savedPromise?['debtor_type'], 'TENANT');
   });
 
+  testWidgets('filter picker dismissal preserves active period and block filters', (tester) async {
+    // covers: SC-11-15-09
+    final queries = <Map<String, String>>[];
+    ApiClient.transport = MockClient((request) async {
+      queries.add(Map<String, String>.from(request.url.queryParameters));
+      return _json({
+        'as_of_date': '2026-12-06',
+        'total_outstanding': '100.00',
+        'rows': [
+          {
+            'unit_id': '7', 'debtor_type': 'OWNER', 'unit_label': 'A Blok D:7',
+            'block_id': 'A', 'block_label': 'A Blok', 'resident_name': 'Ayşe Kaya',
+            'periods': [{'period': 'Ekim 2026', 'outstanding': '100.00'}],
+            'bucket': '31_60', 'oldest_days_overdue': 45,
+            'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
+            'overdue_outstanding': '100.00', 'plan_outstanding': '100.00',
+            'last_reminder_on': null, 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
+          },
+        ],
+      });
+    });
+    await tester.pumpWidget(_app(CollectionsWorkspacePanel(
+      initialPeriod: 'Ekim 2026',
+      repository: ApiPaymentsPhase3Repository(),
+    )));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('collections_filter_period')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_page_back')));
+    await tester.pumpAndSettle();
+    expect(queries, hasLength(1));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('collections_filter_period')),
+        matching: find.text('Ekim 2026'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('collections_filter_period')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tüm dönemler'));
+    await tester.pumpAndSettle();
+    expect(queries.last, isNot(contains('period')));
+
+    await tester.tap(find.byKey(const Key('collections_filter_block')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A Blok'));
+    await tester.pumpAndSettle();
+    expect(queries.last['block_id'], 'A');
+
+    final queryCount = queries.length;
+    await tester.tap(find.byKey(const Key('collections_filter_block')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('btn_page_back')));
+    await tester.pumpAndSettle();
+    expect(queries, hasLength(queryCount));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('collections_filter_block')),
+        matching: find.text('A Blok'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('collections_filter_block')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tüm bloklar'));
+    await tester.pumpAndSettle();
+    expect(queries.last, isNot(contains('block_id')));
+  });
+
   testWidgets('failed filter reload hides stale debtor actions and shows retry', (tester) async {
     // covers: SC-11-15-07
     var calls = 0;
@@ -486,7 +559,7 @@ void main() {
             'periods': [{'period': 'Ekim 2026', 'outstanding': '100.00'}],
             'bucket': '31_60', 'oldest_days_overdue': 45,
             'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
-            'overdue_outstanding': '100.00',
+            'overdue_outstanding': '100.00', 'plan_outstanding': '100.00',
             'last_reminder_on': null, 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
           },
         ],
