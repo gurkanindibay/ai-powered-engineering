@@ -119,6 +119,8 @@ SitePulse's hard cases are combinations: who is liable (owner, tenant, joint) ×
 | UI shows the right thing | Flutter widget | Shared Rust serde JSON goldens parsed by Dart `fromJson`; exact Decimal values | `contract_golden_test.dart`, 366 existing widget tests |
 | A user can finish the job | Browser E2E | One deep journey per role, plus `smoke` per epic | J-01 to J-19 journeys |
 
+The E2E web bundle includes CanvasKit locally (`--no-web-resources-cdn`) so browser startup does not depend on a third-party CDN being reachable.
+
 **Six techniques for the hard cases:**
 
 1. **Ledger oracle after every journey step.** Journey stages check the detailed ledger invariants in §4. The autouse E2E/API pytest fixture also asserts that `v_integrity_violations` is empty after each test, so invariant regressions surface even outside journey scenarios.

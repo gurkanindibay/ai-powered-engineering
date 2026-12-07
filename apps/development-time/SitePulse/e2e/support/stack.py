@@ -122,6 +122,9 @@ def fake_google_page() -> str:
 def build_web(force: bool = False) -> None:
     """Build the E2E web bundle (semantics on, API pointed at the E2E backend)."""
     digest = hashlib.sha256(api_base().encode())
+    # Browser tests must not depend on fetching CanvasKit from Google's CDN at runtime.
+    # Include the build option in the stamp so existing cached CDN-backed bundles rebuild.
+    digest.update(b"--no-web-resources-cdn")
     fake_page = fake_google_page()
     digest.update(fake_page.encode())
     flutter = SITEPULSE / "flutter"
@@ -139,6 +142,7 @@ def build_web(force: bool = False) -> None:
     bundle_matches = (
         (WEB_BUILD / "index.html").is_file()
         and (WEB_BUILD / "main.dart.js").is_file()
+        and (WEB_BUILD / "canvaskit" / "canvaskit.js").is_file()
         and stamp.is_file()
         and stamp.read_text(encoding="utf-8") == fingerprint
     )
@@ -153,7 +157,8 @@ def build_web(force: bool = False) -> None:
     proc = subprocess.run(
         [str(FLUTTER), "build", "web", "--dart-define=E2E=true",
          f"--dart-define=SITEPULSE_API_BASE_URL={api_base()}",
-         f"--dart-define=GOOGLE_CLIENT_ID={google_client_id}", "--output", str(WEB_BUILD)],
+         f"--dart-define=GOOGLE_CLIENT_ID={google_client_id}", "--no-web-resources-cdn",
+         "--output", str(WEB_BUILD)],
         cwd=SITEPULSE / "flutter", capture_output=True, text=True)
     if proc.returncode != 0:
         raise SetupError("flutter build web failed:\n" + proc.stdout[-2000:] + proc.stderr[-2000:])
