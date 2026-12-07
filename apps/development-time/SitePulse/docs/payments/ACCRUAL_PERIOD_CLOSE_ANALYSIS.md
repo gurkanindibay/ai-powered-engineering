@@ -29,7 +29,7 @@ Recommendation: keep the accounting model as it is, close periods on a regular r
 | Flutter UI | `DuesPeriodMatrix`: name, status badge, buttons "Tahakkuk et", "Dönemi kapat", "Yeniden açma iste" | `dues_period_matrix.dart` |
 | Close dialog | Generic confirm: "Kapanış anlık finansal özeti sabitler." It shows no figures | `dues_period_matrix.dart:125` |
 | Summary endpoint | `GET /dues/periods/{id}/summary` exists but **Flutter never calls it** | `app.rs:174` |
-| Reopen approval | `POST /dues/period-reopen-requests/{id}/decide` exists, but there is **no Flutter client and no screen**, and no endpoint lists pending requests | `app.rs:177` |
+| Reopen approval | `POST /dues/period-reopen-requests/{id}/decide` exists, but there is *(before #926)* there was no Flutter client and no screen, and no endpoint listed pending requests | `app.rs:177` |
 | Debt aging | `DebtAgingWidget` buckets: current / 1-30 / 31-60 / 60+, on payment tracking and dues management | `debt_aging_widget.dart` |
 
 ## 4. Evaluation
@@ -122,7 +122,7 @@ SitePulse's accounting model already follows this pattern. What it lacks is poin
 
 This is where late payers are managed. Period status plays no part.
 
-**S5 – Reopen workflow completion (fixes U5, U6 and U7).**
+**S5 – Reopen workflow completion (fixes U5, U6 and U7).** *Status: implemented (#926): list endpoint, finance-hub inbox, period-row badge, dialog hint, sole-manager self-approval (`V60`, `self_approved`); stable requester and decider identities (`V61`).*
 - Add `GET /dues/period-reopen-requests?status=PENDING` and an approvals inbox. The finance hub already has an approve/reject pattern for adjustments.
 - Show "Yeniden açma bekliyor" on the period row.
 - Approver (decided 2026-12-06): **a manager can reopen.** If the site has another manager, a second manager approves (four-eyes, as today). If the requester is the site's only manager, they may approve their own request. The required reason and the audit record stay. This needs a migration that relaxes `chk_dues_period_reopen_four_eyes` for that case, and the service checks the "only manager" condition when the decision is made.

@@ -529,3 +529,41 @@ class SaleClearance {
         notice: _s(j, 'notice'),
       );
 }
+
+/// A request to reopen a closed billing period, as returned by
+/// `GET /api/v1/dues/period-reopen-requests`.
+class PeriodReopenRequest {
+  final String id;
+  final String periodId;
+  final String reason;
+  final String requestedBy;
+  final DateTime? requestedAt;
+  final String status;
+  final String? decidedBy;
+  final String? decisionNote;
+
+  const PeriodReopenRequest({
+    required this.id,
+    required this.periodId,
+    required this.reason,
+    required this.requestedBy,
+    required this.status,
+    this.requestedAt,
+    this.decidedBy,
+    this.decisionNote,
+  });
+
+  bool get isPending => status == 'PENDING';
+
+  factory PeriodReopenRequest.fromJson(Map<String, dynamic> json) =>
+      PeriodReopenRequest(
+        id: (json['id'] ?? '').toString(),
+        periodId: (json['period_id'] ?? '').toString(),
+        reason: (json['reason'] ?? '').toString(),
+        requestedBy: (json['requested_by'] ?? '').toString(),
+        requestedAt: DateTime.tryParse((json['requested_at'] ?? '').toString()),
+        status: (json['status'] ?? '').toString(),
+        decidedBy: json['decided_by']?.toString(),
+        decisionNote: json['decision_note']?.toString(),
+      );
+}

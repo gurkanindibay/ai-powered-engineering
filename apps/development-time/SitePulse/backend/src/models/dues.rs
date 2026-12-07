@@ -210,6 +210,8 @@ pub struct DuesPeriodReopenRequest {
     pub period_id: String,
     pub reason: String,
     pub requested_by: String,
+    #[serde(default, skip_serializing)]
+    pub requested_by_user_id: Option<String>,
     pub requested_at: chrono::DateTime<chrono::Utc>,
     pub status: String,
     #[serde(default)]
