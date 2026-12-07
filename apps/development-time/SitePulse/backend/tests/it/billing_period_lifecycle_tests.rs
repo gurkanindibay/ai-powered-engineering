@@ -216,13 +216,23 @@ async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
         reason: "missed invoice".to_string(),
     };
     let error = service
-        .request_reopen(&manager("manager-request"), PERIOD_ID, reason(), "reopen-oct")
+        .request_reopen(
+            &manager("manager-request"),
+            PERIOD_ID,
+            reason(),
+            "reopen-oct",
+        )
         .await
         .unwrap_err();
     assert!(
         matches!(error, FinanceError::Conflict(message) if message == "Reopen later billing periods first")
     );
-    assert!(state.inner.read().await.dues_period_reopen_requests.is_empty());
+    assert!(state
+        .inner
+        .read()
+        .await
+        .dues_period_reopen_requests
+        .is_empty());
     let latest = service
         .request_reopen(
             &manager("manager-request"),

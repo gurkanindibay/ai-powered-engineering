@@ -156,6 +156,7 @@ void main() {
         'Ana Sayfa',
         'Aidat Yönetimi',
         'Sakinler & Malikler',
+        'Finans Masası',
       ]);
       expect(bar.selectedFontSize, greaterThanOrEqualTo(12));
 

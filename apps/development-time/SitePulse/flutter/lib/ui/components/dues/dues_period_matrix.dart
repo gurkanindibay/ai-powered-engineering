@@ -20,6 +20,7 @@ import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
+import 'dues_period_pages.dart';
 
 /// Billing periods of the site with their state and open / close actions.
 class DuesPeriodMatrix extends StatefulWidget {
@@ -416,10 +417,13 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
               onPressed: () => _requestBillingPeriodReopen(context, period),
             ),
             if (pendingReopen)
-              TextButton(
-                key: Key('period_open_requests_${period.id}'),
-                onPressed: () => _openReopenRequests(context),
-                child: const Text('Talebi gör'),
+              testId(
+                'period_open_requests_${period.id}',
+                TextButton(
+                  key: Key('period_open_requests_${period.id}'),
+                  onPressed: () => _openReopenRequests(context),
+                  child: const Text('Talebi gör'),
+                ),
               ),
           ],
         ),
@@ -570,7 +574,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     if (!context.mounted) return;
     final confirmed = await showSpPage<bool>(
       context: context,
-      builder: (_) => _ClosePeriodPage(
+      builder: (_) => DuesClosePeriodPage(
         period: period,
         summary: summary,
         earlierOpen: earlierOpen,
@@ -632,7 +636,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   ) async {
     final reason = await showSpPage<String>(
       context: context,
-      builder: (_) => _ReopenReasonPage(periodId: period.id),
+      builder: (_) => DuesReopenReasonPage(periodId: period.id),
     );
     if (reason == null || !context.mounted) return;
     final succeeded = await controller.requestDuesPeriodReopen(
@@ -658,172 +662,5 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         'Yeniden açma isteği gönderilemedi. Lütfen yeniden deneyin.',
       );
     }
-  }
-}
-
-/// Close confirmation that shows what closing does and does not do: the live
-/// period figures, plus the notice that unpaid dues carry forward.
-class _ClosePeriodPage extends StatelessWidget {
-  const _ClosePeriodPage({
-    required this.period,
-    required this.summary,
-    this.earlierOpen = const [],
-  });
-
-  final DuesPeriodItem period;
-  final DuesPeriodSummary? summary;
-
-  /// Earlier open months that are closed first, oldest first.
-  final List<DuesPeriodItem> earlierOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final figures = summary;
-    return SpAlertPage(
-      title: const Text('Aidat dönemini kapat'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${period.periodName} dönemi kapatılsın mı?'),
-          if (earlierOpen.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            testId(
-              'period_close_earlier_${period.id}',
-              Text(
-                'Önceki açık dönemler de eskiden yeniye sırayla kapatılacak: '
-                '${earlierOpen.map((p) => p.periodName).join(', ')}.',
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpacing.sm),
-          if (figures != null)
-            testId(
-              'period_close_summary_${period.id}',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Tahakkuk: ${formatTry(figures.accrued)}'),
-                  Text('Tahsil edilen: ${formatTry(figures.collected)}'),
-                  Text('Kalan borç: ${formatTry(figures.outstanding)}'),
-                  Text('Borcu olan daire sayısı: ${figures.unitsOwing}'),
-                ],
-              ),
-            )
-          else
-            const Text('Dönem özeti şu an yüklenemedi.'),
-          const SizedBox(height: AppSpacing.sm),
-          testId(
-            'period_close_notice_${period.id}',
-            const Text(
-              'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
-              'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
-              'dönemin raporunu sabitler.',
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Vazgeç'),
-        ),
-        testId(
-          'period_close_confirm_${period.id}',
-          ElevatedButton(
-            key: Key('period_close_confirm_${period.id}'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(
-              earlierOpen.isEmpty ? 'Dönemi kapat' : 'Dönemleri kapat',
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Owns the reason controller for the lifetime of the page route, so it is
-/// disposed only after the exit transition finished. Disposing it from the
-/// caller right after `pop` leaves the still-mounted `TextFormField` listening
-/// to a disposed controller (`_dependents.isEmpty` assertion).
-class _ReopenReasonPage extends StatefulWidget {
-  const _ReopenReasonPage({required this.periodId});
-
-  final String periodId;
-
-  @override
-  State<_ReopenReasonPage> createState() => _ReopenReasonPageState();
-}
-
-class _ReopenReasonPageState extends State<_ReopenReasonPage> {
-  final _reasonController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
-
-  @override
-  void dispose() {
-    _reasonController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SpAlertPage(
-      title: const Text('Dönemi yeniden açma isteği'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            testId(
-              'period_reopen_hint_${widget.periodId}',
-              Text(
-                key: Key('period_reopen_hint_${widget.periodId}'),
-                'Geç ödemeler ve düzeltmeler için dönemi yeniden açmanız '
-                'gerekmez; bunlar açık ayda kaydedilir. Yeniden açma yalnızca '
-                'kapanmış dönemin kendisini değiştirmek içindir.',
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            testId(
-              'period_reopen_reason_${widget.periodId}',
-              TextFormField(
-                textInputAction: TextInputAction.newline,
-                key: Key('period_reopen_reason_${widget.periodId}'),
-                controller: _reasonController,
-                autofocus: true,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'İstek nedeni',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) =>
-                    value == null || value.trim().runes.length < 5
-                    ? 'Lütfen en az 5 karakterlik bir neden yazın.'
-                    : null,
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Vazgeç'),
-        ),
-        testId(
-          'period_reopen_submit_${widget.periodId}',
-          ElevatedButton(
-            onPressed: () {
-              if (_formKey.currentState!.validate()) {
-                Navigator.of(context).pop(_reasonController.text.trim());
-              }
-            },
-            child: const Text('İstek gönder'),
-          ),
-        ),
-      ],
-    );
   }
 }
