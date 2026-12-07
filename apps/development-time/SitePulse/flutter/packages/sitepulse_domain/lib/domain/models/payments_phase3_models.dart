@@ -533,12 +533,14 @@ class SaleClearance {
 /// A promise to pay recorded for a unit (`POST /api/v1/collections/promises`).
 class PaymentPromiseItem {
   final int id;
+  final String debtorType;
   final Decimal amount;
   final String promisedOn;
   final String? note;
-  const PaymentPromiseItem({required this.id, required this.amount, required this.promisedOn, this.note});
+  const PaymentPromiseItem({required this.id, required this.debtorType, required this.amount, required this.promisedOn, this.note});
   factory PaymentPromiseItem.fromJson(Map<String, dynamic> j) => PaymentPromiseItem(
         id: _i(j, 'id'),
+        debtorType: _s(j, 'debtor_type'),
         amount: readDecimal(j, 'promised_amount'),
         promisedOn: _s(j, 'promised_on'),
         note: _so(j, 'note'),
@@ -570,6 +572,7 @@ class CollectionsDebtorRow {
   final Decimal principalOutstanding;
   final Decimal accruedPenalty;
   final Decimal totalOutstanding;
+  final Decimal overdueOutstanding;
   final String? lastReminderOn;
   final PaymentPromiseItem? promise;
   final int? planId;
@@ -588,6 +591,7 @@ class CollectionsDebtorRow {
     required this.principalOutstanding,
     required this.accruedPenalty,
     required this.totalOutstanding,
+    required this.overdueOutstanding,
     this.lastReminderOn,
     this.promise,
     this.planId,
@@ -607,6 +611,7 @@ class CollectionsDebtorRow {
         principalOutstanding: readDecimal(j, 'principal_outstanding'),
         accruedPenalty: readDecimal(j, 'accrued_penalty'),
         totalOutstanding: readDecimal(j, 'total_outstanding'),
+        overdueOutstanding: readDecimal(j, 'overdue_outstanding'),
         lastReminderOn: _so(j, 'last_reminder_on'),
         promise: j['promise'] is Map<String, dynamic>
             ? PaymentPromiseItem.fromJson(j['promise'] as Map<String, dynamic>)

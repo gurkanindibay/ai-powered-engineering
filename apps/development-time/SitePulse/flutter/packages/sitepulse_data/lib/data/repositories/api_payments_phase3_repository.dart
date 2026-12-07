@@ -220,11 +220,13 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
     String unitId,
     Decimal amount,
     DateTime promisedOn, {
+    required String debtorType,
     String? note,
   }) => _datasource.recordPaymentPromise(
     unitId,
     amount,
     promisedOn,
+    debtorType: debtorType,
     note: note,
   );
 

@@ -2763,11 +2763,9 @@ async fn when_a_mixed_debtor_reminder_is_sent_then_only_that_debts_total_is_sent
     tenant_due.debtor_type = DebtorType::Tenant;
     push_due(&state, owner_due).await;
     push_due(&state, tenant_due.clone()).await;
-    push_due(
-        &state,
-        oper("wr-2", "d-15", "Kasım", "900.00", today() + Days::new(10)),
-    )
-    .await;
+    let mut tenant_current = oper("wr-2", "d-15", "Kasım", "900.00", today() + Days::new(10));
+    tenant_current.debtor_type = DebtorType::Tenant;
+    push_due(&state, tenant_current).await;
     let service = CollectionsWorkspaceService::new(&state);
     let note = service
         .send_reminder(
@@ -2791,8 +2789,9 @@ async fn when_a_mixed_debtor_reminder_is_sent_then_only_that_debts_total_is_sent
     assert!(note
         .body
         .contains(&sitepulse_backend::services::receipt_document::format_try(
-            tenant_row.total_outstanding
+            tenant_row.overdue_outstanding
         )));
+    assert_ne!(tenant_row.total_outstanding, tenant_row.overdue_outstanding);
     let owner_row = workspace
         .rows
         .iter()
@@ -2827,12 +2826,16 @@ async fn when_a_promise_is_recorded_then_the_newest_one_shows_and_bad_input_is_r
     let state = fixture().await;
     push_due(
         &state,
-        oper("wp-1", "d-14", "Ekim", "1800.00", days_ago(12)),
+        oper("wp-owner", "d-15", "Ekim", "1800.00", days_ago(12)),
     )
     .await;
+    let mut tenant_due = oper("wp-tenant", "d-15", "Kasım", "900.00", days_ago(12));
+    tenant_due.debtor_type = DebtorType::Tenant;
+    push_due(&state, tenant_due).await;
     let service = CollectionsWorkspaceService::new(&state);
-    let promise = |unit: &str, amount: &str, on: NaiveDate| RecordPromiseRequest {
+    let promise = |unit: &str, debtor: &str, amount: &str, on: NaiveDate| RecordPromiseRequest {
         unit_id: unit.into(),
+        debtor_type: debtor.into(),
         promised_amount: d(amount),
         promised_on: on,
         note: Some("Maaş yatınca".into()),
@@ -2840,25 +2843,47 @@ async fn when_a_promise_is_recorded_then_the_newest_one_shows_and_bad_input_is_r
     service
         .record_promise(
             &manager(),
-            promise("d-14", "500.00", today() + Days::new(3)),
+            promise("d-15", "OWNER", "500.00", today() + Days::new(3)),
         )
         .await
         .unwrap();
     let newer = service
         .record_promise(
             &manager(),
-            promise("d-14", "1800.00", today() + Days::new(9)),
+            promise("d-15", "OWNER", "1800.00", today() + Days::new(9)),
+        )
+        .await
+        .unwrap();
+    let tenant_promise = service
+        .record_promise(
+            &manager(),
+            promise("d-15", "TENANT", "700.00", today() + Days::new(5)),
         )
         .await
         .unwrap();
     let rows = workspace(&state, WorkspaceFilter::default()).await;
-    let shown = rows.rows[0].promise.as_ref().unwrap();
-    assert_eq!(shown.id, newer.id);
-    assert_eq!(shown.promised_amount, d("1800.00"));
+    let owner_row = rows
+        .rows
+        .iter()
+        .find(|row| row.unit_id == "d-15" && row.debtor_type == "OWNER")
+        .unwrap();
+    let tenant_row = rows
+        .rows
+        .iter()
+        .find(|row| row.unit_id == "d-15" && row.debtor_type == "TENANT")
+        .unwrap();
+    let owner_shown = owner_row.promise.as_ref().unwrap();
+    let tenant_shown = tenant_row.promise.as_ref().unwrap();
+    assert_eq!(owner_shown.id, newer.id);
+    assert_eq!(owner_shown.debtor_type, "OWNER");
+    assert_eq!(owner_shown.promised_amount, d("1800.00"));
+    assert_eq!(tenant_shown.id, tenant_promise.id);
+    assert_eq!(tenant_shown.debtor_type, "TENANT");
+    assert_eq!(tenant_shown.promised_amount, d("700.00"));
     for bad in [
-        promise("d-14", "100.00", days_ago(1)),
-        promise("d-14", "0.00", today()),
-        promise("d-15", "100.00", today()),
+        promise("d-15", "OWNER", "100.00", days_ago(1)),
+        promise("d-15", "OWNER", "0.00", today()),
+        promise("d-14", "TENANT", "100.00", today()),
     ] {
         let result = service.record_promise(&manager(), bad).await;
         assert!(
@@ -2875,6 +2900,17 @@ async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
     push_due(
         &state,
         oper("wl-1", "d-14", "Ağustos", "1800.00", days_ago(70)),
+    )
+    .await;
+    push_due(
+        &state,
+        oper(
+            "wl-1-current",
+            "d-14",
+            "Haziran",
+            "900.00",
+            today() + Days::new(12),
+        ),
     )
     .await;
     push_due(&state, oper("wl-2", "d-15", "Ekim", "900.00", days_ago(20))).await;
@@ -2895,7 +2931,8 @@ async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
         )
         .await
         .unwrap();
-    let case = CollectionsService::new(&state)
+    let collections = CollectionsService::new(&state);
+    let case = collections
         .open_case(
             &manager(),
             OpenCaseRequest {
@@ -2907,13 +2944,27 @@ async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
         )
         .await
         .unwrap();
+    let notice = collections
+        .advance(
+            &manager(),
+            case.case.id,
+            AdvanceCaseRequest {
+                to_status: "NOTICE_SENT".into(),
+                note: Some("Formal notice sent".into()),
+                occurred_on: None,
+                lawyer_name: None,
+                lawyer_contact: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(notice.case.status, "NOTICE_SENT");
     let rows = workspace(&state, WorkspaceFilter::default()).await;
     let legal = rows.rows.iter().find(|r| r.unit_id == "d-14").unwrap();
     assert_eq!(legal.case_id, Some(case.case.id));
-    assert_eq!(
-        legal.case_status.as_deref(),
-        Some(case.case.status.as_str())
-    );
+    assert_eq!(legal.case_status.as_deref(), Some("NOTICE_SENT"));
+    assert_eq!(notice.case.opened_amount, legal.overdue_outstanding);
+    assert!(legal.total_outstanding > legal.overdue_outstanding);
     assert_eq!(legal.plan_id, None);
     let planned = rows.rows.iter().find(|r| r.unit_id == "d-15").unwrap();
     assert_eq!(planned.plan_id, Some(plan.plan.id));

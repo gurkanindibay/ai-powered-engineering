@@ -1788,6 +1788,7 @@ pub struct PaymentPromise {
     pub id: i64,
     pub site_id: String,
     pub unit_id: String,
+    pub debtor_type: String,
     pub promised_amount: Decimal,
     pub promised_on: NaiveDate,
     pub note: Option<String>,
@@ -1798,10 +1799,16 @@ pub struct PaymentPromise {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordPromiseRequest {
     pub unit_id: String,
+    #[serde(default = "default_promise_debtor_type")]
+    pub debtor_type: String,
     pub promised_amount: Decimal,
     pub promised_on: NaiveDate,
     #[serde(default)]
     pub note: Option<String>,
+}
+
+fn default_promise_debtor_type() -> String {
+    "OWNER".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1833,6 +1840,7 @@ pub struct CollectionsWorkspaceRow {
     pub principal_outstanding: Decimal,
     pub accrued_penalty: Decimal,
     pub total_outstanding: Decimal,
+    pub overdue_outstanding: Decimal,
     pub last_reminder_on: Option<NaiveDate>,
     pub promise: Option<PaymentPromise>,
     pub plan_id: Option<i64>,

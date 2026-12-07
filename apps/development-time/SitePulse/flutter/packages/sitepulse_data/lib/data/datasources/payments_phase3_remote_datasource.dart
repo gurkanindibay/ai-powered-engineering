@@ -320,10 +320,12 @@ class PaymentsPhase3RemoteDatasource {
     String unitId,
     Decimal amount,
     DateTime promisedOn, {
+    required String debtorType,
     String? note,
   }) async => PaymentPromiseItem.fromJson(
     (await _post('/api/v1/collections/promises', {
           'unit_id': unitId,
+          'debtor_type': debtorType,
           'promised_amount': _money(amount),
           'promised_on': _date(promisedOn),
           'note': ?note,

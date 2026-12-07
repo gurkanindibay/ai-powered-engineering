@@ -130,6 +130,7 @@ abstract interface class PaymentsPhase3Repository {
     String unitId,
     Decimal amount,
     DateTime promisedOn, {
+    required String debtorType,
     String? note,
   });
 

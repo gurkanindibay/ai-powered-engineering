@@ -38,11 +38,13 @@ class CollectionsWorkspacePanel extends StatefulWidget {
   /// Period name to filter by when the panel opens (linked from the period table).
   final String? initialPeriod;
   final PaymentsPhase3Repository? repository;
+  final VoidCallback? onLegalCaseSelected;
 
   const CollectionsWorkspacePanel({
     super.key,
     this.initialPeriod,
     this.repository,
+    this.onLegalCaseSelected,
   });
 
   @override
@@ -120,20 +122,22 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
     _load();
   }
 
-  Future<void> _run(Future<void> Function() action, String success) async {
+  Future<bool> _run(Future<void> Function() action, String success) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await action();
-      if (!mounted) return;
+      if (!mounted) return false;
       SpToast.showOn(messenger, success, ToastKind.success);
       await _load();
+      return true;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
       SpToast.showOn(
         messenger,
         AppStrings.userErrorMessage(error),
         ToastKind.error,
       );
+      return false;
     }
   }
 
@@ -143,7 +147,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
       title: 'Hatırlatma gönder',
       message:
           '${row.residentName} (${_debtorLabel(row.debtorType)}) · ${row.unitLabel} için '
-          '${formatTry(row.totalOutstanding)} tutarındaki gecikmiş borç hatırlatılacak.',
+          '${formatTry(row.overdueOutstanding)} tutarındaki gecikmiş borç hatırlatılacak.',
       confirmLabel: 'Gönder',
     );
     if (!ok || !mounted) return;
@@ -183,6 +187,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
         row.unitId,
         result.amount,
         result.date,
+        debtorType: row.debtorType,
         note: result.note,
       ),
       'Ödeme sözü kaydedildi.',
@@ -208,21 +213,26 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
   }
 
   Future<void> _legal(CollectionsDebtorRow row) async {
+    if (row.caseId != null) {
+      widget.onLegalCaseSelected?.call();
+      return;
+    }
     final ok = await showSpConfirmDialog(
       context,
       title: 'İcra sürecini başlat',
       message:
           '${row.residentName} (${_debtorLabel(row.debtorType)}) · ${row.unitLabel} için '
-          '${formatTry(row.totalOutstanding)} tutarındaki borç adına tahsilat dosyası açılacak. '
+          '${formatTry(row.overdueOutstanding)} tutarındaki gecikmiş borç adına tahsilat dosyası açılacak. '
           'Bu işlem dosya geçmişine kaydedilir.',
       confirmLabel: 'Dosya aç',
       destructive: true,
     );
     if (!ok || !mounted) return;
-    await _run(
+    final opened = await _run(
       () => _repo.openCollectionCase(row.unitId, debtorType: row.debtorType),
       'Tahsilat dosyası açıldı.',
     );
+    if (opened && mounted) widget.onLegalCaseSelected?.call();
   }
 
   @override
@@ -465,8 +475,12 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                       key: Key(
                         'btn_collections_legal_${row.unitId}_${row.debtorType.toLowerCase()}',
                       ),
-                      onPressed: row.caseId == null ? () => _legal(row) : null,
-                      child: const Text('İcraya ver'),
+                      onPressed: () => _legal(row),
+                      child: Text(
+                        row.caseId == null
+                            ? 'İcra sürecini aç'
+                            : 'İcra sürecini yönet',
+                      ),
                     ),
                   ),
                 ],

@@ -21,17 +21,17 @@ Feature: Collections workspace for late payers
     And the unit has no reminder to send when nothing is overdue
 
   @SC-11-15-03 @layer:backend @linked
-  Scenario: A promise to pay is recorded and the newest promise is shown
-    Given a unit with an open debt
-    When the collector records a promise to pay and then a newer one
-    Then the workspace shows the newer promise for the unit
-    And a past date, a zero amount or a unit without debt is rejected
+  Scenario: Promises to pay stay with each debtor on a shared unit
+    Given a unit with open owner and tenant debts
+    When the collector records promises for both debtors and a newer owner promise
+    Then each debtor row shows only its own newest promise
+    And a past date, a zero amount or a debtor without debt is rejected
 
   @SC-11-15-04 @layer:backend @linked
-  Scenario: A payment plan and a legal case show on the debtor row
+  Scenario: A case stage appears on its debtor row
     Given a unit with a payment plan and another unit with an open collection case
-    When the collector opens the workspace
-    Then each row shows its plan or the stage of its case
+    When the collector advances the case to the notice stage
+    Then the workspace row shows the case at NOTICE_SENT
 
   @SC-11-15-05 @layer:flutter @linked
   Scenario: The workspace screen lists debtors and offers the four actions
@@ -40,11 +40,18 @@ Feature: Collections workspace for late payers
     Then each debtor row offers reminder, promise, installment plan and legal actions
 
   @SC-11-15-06 @layer:flutter @linked
-  Scenario: Collection actions identify the debtor and its balance
-    Given a tenant debtor row with an overdue balance
-    When the collector confirms an installment plan or legal handover
-    Then the confirmation names the tenant and the tenant's balance
+  Scenario: Collection actions identify the debtor and their overdue balance
+    Given a tenant debtor row with 100 overdue and 900 current
+    When the collector confirms a reminder, installment plan or legal handover
+    Then the confirmation names the tenant and shows 100 as the overdue amount
     And each request identifies the tenant as its debtor type
+
+  @SC-11-15-08 @layer:flutter @linked
+  Scenario: Opening a legal case routes to its staged process
+    Given a tenant debtor row without a legal case
+    When the collector confirms opening the legal process
+    Then a case is created for the tenant
+    And the finance desk opens on its collections stage controls
 
   @SC-11-15-07 @layer:flutter @linked
   Scenario: A failed filter reload cannot leave stale rows actionable

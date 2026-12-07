@@ -26,14 +26,15 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 class FinanceHubPage extends StatelessWidget {
   final String siteName;
   final PaymentsPhase3Repository? repository;
-  const FinanceHubPage({super.key, required this.siteName, this.repository});
+  final FinanceSection initialSection;
+  const FinanceHubPage({super.key, required this.siteName, this.repository, this.initialSection = FinanceSection.expenses});
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
         title: 'Finans Masası',
         subtitle: siteName,
         icon: const Icon(Icons.account_balance_outlined, color: AppColors.accentCyan),
-        child: FinanceHubView(repository: repository),
+        child: FinanceHubView(repository: repository, initialSection: initialSection),
       );
 }
 
@@ -43,7 +44,8 @@ class FinanceHubPage extends StatelessWidget {
 class FinanceHubView extends StatefulWidget {
   final bool readOnly;
   final PaymentsPhase3Repository? repository;
-  const FinanceHubView({super.key, this.readOnly = false, this.repository});
+  final FinanceSection initialSection;
+  const FinanceHubView({super.key, this.readOnly = false, this.repository, this.initialSection = FinanceSection.expenses});
 
   @override
   State<FinanceHubView> createState() => _FinanceHubViewState();
@@ -64,7 +66,7 @@ extension on FinanceSection {
 }
 
 class _FinanceHubViewState extends State<FinanceHubView> {
-  FinanceSection _section = FinanceSection.expenses;
+  late FinanceSection _section = widget.initialSection;
   int _reload = 0;
 
   PaymentsPhase3Repository get _repo =>

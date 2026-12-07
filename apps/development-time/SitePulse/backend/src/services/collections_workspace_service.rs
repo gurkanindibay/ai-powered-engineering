@@ -135,8 +135,13 @@ pub fn build_workspace(
             principal_outstanding: principal,
             accrued_penalty: penalty,
             total_outstanding: principal + penalty,
+            overdue_outstanding: dues
+                .iter()
+                .filter(|d| d.fee_due_date() < today)
+                .map(dues_ledger::outstanding)
+                .sum(),
             last_reminder_on: last_reminder(inner, site_id, &unit_id, &recipient_ref),
-            promise: latest_promise(inner, site_id, &unit_id),
+            promise: latest_promise(inner, site_id, &unit_id, debtor.as_str()),
             plan_id: inner
                 .finance
                 .plans
@@ -185,13 +190,20 @@ fn last_reminder(
         .max()
 }
 
-fn latest_promise(inner: &AppStateInner, site_id: &str, unit_id: &str) -> Option<PaymentPromise> {
+fn latest_promise(
+    inner: &AppStateInner,
+    site_id: &str,
+    unit_id: &str,
+    debtor_type: &str,
+) -> Option<PaymentPromise> {
     inner
         .finance
         .promises
         .iter()
         .filter(|p| {
-            crate::auth::same_id(&p.site_id, site_id) && crate::auth::same_id(&p.unit_id, unit_id)
+            crate::auth::same_id(&p.site_id, site_id)
+                && crate::auth::same_id(&p.unit_id, unit_id)
+                && p.debtor_type == debtor_type
         })
         .max_by_key(|p| (p.created_at, p.id))
         .cloned()
@@ -236,6 +248,7 @@ impl CollectionsWorkspaceService {
         caller: &Caller,
         req: RecordPromiseRequest,
     ) -> FinanceResult<PaymentPromise> {
+        let debtor = parse_debtor(Some(&req.debtor_type))?;
         if req.promised_amount <= Decimal::ZERO {
             return Err(invalid("promised_amount must be positive"));
         }
@@ -256,10 +269,13 @@ impl CollectionsWorkspaceService {
             .read(|inner| {
                 let today = site_today(inner, &caller.site_id);
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
-                let owes = site_dues(inner, &caller.site_id)
-                    .any(|d| crate::auth::same_id(&d.unit_id, &unit.id) && is_open(d));
+                let owes = site_dues(inner, &caller.site_id).any(|d| {
+                    crate::auth::same_id(&d.unit_id, &unit.id)
+                        && d.debtor_type.as_str() == debtor
+                        && is_open(d)
+                });
                 if !owes {
-                    return Err(invalid("The unit has no open debt"));
+                    return Err(invalid("The debtor has no open debt"));
                 }
                 Ok((unit.id, today))
             })
@@ -271,6 +287,7 @@ impl CollectionsWorkspaceService {
             id: 0,
             site_id: caller.site_id.clone(),
             unit_id,
+            debtor_type: debtor.to_string(),
             promised_amount: req.promised_amount,
             promised_on: req.promised_on,
             note,

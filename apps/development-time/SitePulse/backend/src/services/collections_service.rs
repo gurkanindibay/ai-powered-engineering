@@ -160,7 +160,8 @@ impl CollectionsService {
             .read(|inner| {
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
                 let today = site_today(inner, &caller.site_id);
-                let overdue: Vec<&DuesLiability> = inner
+                let calc = crate::services::DuesCalculationService::new();
+                let overdue: Vec<DuesLiability> = inner
                     .dues
                     .iter()
                     .filter(|d| {
@@ -169,8 +170,10 @@ impl CollectionsService {
                             && is_open(d)
                             && d.fee_due_date() < today
                     })
+                    .map(|d| calc.calculate_delay_penalty(d.clone(), today))
+                    .filter(|d| dues_ledger::outstanding(d) > Decimal::ZERO)
                     .collect();
-                let chosen: Vec<&DuesLiability> = if req.due_ids.is_empty() {
+                let chosen: Vec<DuesLiability> = if req.due_ids.is_empty() {
                     overdue
                 } else {
                     req.due_ids
@@ -179,7 +182,7 @@ impl CollectionsService {
                             overdue
                                 .iter()
                                 .find(|d| d.id == *id || crate::auth::same_id(&d.id, id))
-                                .copied()
+                                .cloned()
                                 .ok_or_else(|| {
                                     invalid(format!(
                                         "Liability {} is not an overdue {} item of this unit",
@@ -208,10 +211,7 @@ impl CollectionsService {
                 Ok((
                     unit,
                     chosen.iter().map(|d| d.id.clone()).collect::<Vec<_>>(),
-                    chosen
-                        .iter()
-                        .map(|d| dues_ledger::outstanding(d))
-                        .sum::<Decimal>(),
+                    chosen.iter().map(dues_ledger::outstanding).sum::<Decimal>(),
                     today,
                 ))
             })

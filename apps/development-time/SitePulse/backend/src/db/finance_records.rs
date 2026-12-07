@@ -116,7 +116,7 @@ finance_record!(VirmanRequest, "virman_requests", {
     decision_note: plain, receipt_number: plain, created_at: plain,
 });
 finance_record!(PaymentPromise, "payment_promises", {
-    site_id: id, unit_id: id, promised_amount: plain, promised_on: plain, note: plain,
+    site_id: id, unit_id: id, debtor_type: plain, promised_amount: plain, promised_on: plain, note: plain,
     created_by: plain, created_at: plain,
 });
 finance_record!(LedgerDispute, "ledger_disputes", {

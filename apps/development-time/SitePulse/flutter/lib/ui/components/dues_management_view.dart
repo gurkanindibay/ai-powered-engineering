@@ -20,6 +20,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import '../features/payments/widgets/collections_workspace_panel.dart';
+import '../payments/finance_hub_page.dart';
+import 'app_fullscreen_page.dart';
 import 'dues/dues_accrual_dialog.dart';
 import 'dues/dues_flats_section.dart';
 import 'dues/dues_period_matrix.dart';
@@ -670,6 +672,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 // testid-lint: ignore
                 key: ValueKey('collections_workspace_$_workspacePeriod'),
                 initialPeriod: _workspacePeriod,
+                onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
+                  context: context,
+                  builder: (ctx) => FinanceHubPage(
+                    siteName: widget.controller.currentManagedSite?.name ?? '',
+                    initialSection: FinanceSection.collections,
+                  ),
+                ),
               ),
             ],
           )
