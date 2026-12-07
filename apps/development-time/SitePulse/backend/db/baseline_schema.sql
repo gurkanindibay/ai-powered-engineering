@@ -629,9 +629,9 @@ CREATE TABLE public.dues_periods (
     site_id bigint NOT NULL,
     period_name character varying(50) NOT NULL,
     due_date date NOT NULL,
-    status character varying(20) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    status character varying(20) DEFAULT 'OPEN'::character varying NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT chk_dues_periods_status CHECK (((status)::text = ANY ((ARRAY['DRAFT'::character varying, 'OPEN'::character varying, 'ACTIVE'::character varying, 'ACCRUED'::character varying, 'CLOSED'::character varying])::text[])))
+    CONSTRAINT chk_dues_periods_status CHECK (((status)::text = ANY ((ARRAY['DRAFT'::character varying, 'OPEN'::character varying, 'CLOSED'::character varying])::text[])))
 );
 
 

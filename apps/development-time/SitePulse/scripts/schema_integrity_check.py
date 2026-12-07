@@ -322,6 +322,10 @@ NEGATIVE_CASES += [
 
 # (name, statement, assertion query that must return 't')
 POSITIVE_CASES = [
+    ("dues periods default to OPEN (V66)",
+     "INSERT INTO dues_periods (site_id, period_name, due_date)"
+     " SELECT id, 'V66-default', CURRENT_DATE FROM sites ORDER BY id LIMIT 1",
+     "SELECT status = 'OPEN' FROM dues_periods WHERE period_name = 'V66-default'"),
     ("deleted site slug can be reused (V29)",
      "INSERT INTO sites (name, slug) VALUES ('Deleted tenant', 'reusable-site-slug');"
      " UPDATE sites SET deleted_at = CURRENT_TIMESTAMP, status = 'DELETED' WHERE slug = 'reusable-site-slug';"
