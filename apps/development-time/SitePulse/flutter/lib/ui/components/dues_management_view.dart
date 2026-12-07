@@ -276,22 +276,6 @@ class _DuesManagementViewState extends State<DuesManagementView> {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
-        if (widget.controller.duesPeriods.isNotEmpty) ...[
-          DuesPeriodSummaryStrip(
-            periods: widget.controller.duesPeriods,
-            onManage: () => DuesPeriodManagementPage.open(
-              context,
-              controller: widget.controller,
-              collectionUpdates: widget.controller.paymentsController,
-              onOpenCollections: (periodName) {
-                widget.controller.setSelectedDuesMonth(periodName);
-                _workspacePeriod = periodName;
-                _selectSegment(2);
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
         if (widget.controller.userSession.siteName.isEmpty &&
             widget.controller.currentManagedSite == null) ...[
           Container(
@@ -473,6 +457,21 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                 ],
               ),
             ),
+            if (widget.controller.duesPeriods.isNotEmpty)
+              DuesPeriodQuickActions(
+                periods: widget.controller.duesPeriods,
+                selectedMonth: selectedMonth,
+                onManage: () => DuesPeriodManagementPage.open(
+                  context,
+                  controller: widget.controller,
+                  collectionUpdates: widget.controller.paymentsController,
+                  onOpenCollections: (periodName) {
+                    widget.controller.setSelectedDuesMonth(periodName);
+                    _workspacePeriod = periodName;
+                    _selectSegment(2);
+                  },
+                ),
+              ),
           ],
         ),
 

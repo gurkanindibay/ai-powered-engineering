@@ -41,15 +41,16 @@ class _PeriodsController extends DashboardController {
 
 void main() {
   // covers: SC-07-12-37
-  testWidgets('when the dues screen shows periods then a one-line summary '
-      'opens the full period management page', (tester) async {
+  testWidgets('when a month is selected then its status and the period '
+      'management entry sit beside the month selector', (tester) async {
     final controller = _PeriodsController();
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Builder(
-            builder: (context) => DuesPeriodSummaryStrip(
+            builder: (context) => DuesPeriodQuickActions(
               periods: controller.duesPeriods,
+              selectedMonth: '2026-10',
               onManage: () => DuesPeriodManagementPage.open(
                 context,
                 controller: controller,
@@ -60,8 +61,8 @@ void main() {
       ),
     );
 
-    expect(find.text('2 açık'), findsOneWidget);
-    expect(find.text('1 kapalı'), findsOneWidget);
+    expect(find.text('KAPALI'), findsOneWidget);
+    expect(find.text('2 açık dönem'), findsOneWidget);
     expect(find.byKey(const Key('period_action_close_p2')), findsNothing);
 
     await tester.tap(find.byKey(const Key('btn_open_period_management')));

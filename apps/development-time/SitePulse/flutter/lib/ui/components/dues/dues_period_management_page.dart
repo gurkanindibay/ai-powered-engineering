@@ -6,79 +6,79 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import '../../../testing/test_id.dart';
 
-/// One-line overview of the billing periods on the dues screen. The full
-/// period list and its close / reopen actions live on their own page so they
-/// do not push the dues segments off screen.
-class DuesPeriodSummaryStrip extends StatelessWidget {
-  const DuesPeriodSummaryStrip({
+/// Period controls shown beside the dues month selector: the selected
+/// month's status, a warning when several months are still open, and the
+/// entry to the full period management page.
+class DuesPeriodQuickActions extends StatelessWidget {
+  const DuesPeriodQuickActions({
     super.key,
     required this.periods,
+    required this.selectedMonth,
     required this.onManage,
   });
 
   final List<DuesPeriodItem> periods;
+
+  /// The month chosen in the selector; matched against period names.
+  final String selectedMonth;
 
   /// Opens the full period management page.
   final VoidCallback onManage;
 
   @override
   Widget build(BuildContext context) {
-    int count(DuesPeriodStatus status) =>
-        periods.where((p) => p.periodStatus == status).length;
-    final open = count(DuesPeriodStatus.active);
-    final closed = count(DuesPeriodStatus.closed);
-    final draft = count(DuesPeriodStatus.draft);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.xs,
-          children: [
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                Text(
-                  'Aidat dönemleri',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                testId(
-                  'period_summary_open',
-                  SpStatusBadge(
-                    label: '$open açık',
-                    tone: open > 1 ? SpTone.warning : SpTone.success,
-                  ),
-                ),
-                testId(
-                  'period_summary_closed',
-                  SpStatusBadge(label: '$closed kapalı', tone: SpTone.neutral),
-                ),
-                if (draft > 0)
-                  testId(
-                    'period_summary_draft',
-                    SpStatusBadge(label: '$draft taslak', tone: SpTone.warning),
-                  ),
-              ],
+    DuesPeriodItem? selected;
+    for (final period in periods) {
+      if (period.periodName == selectedMonth) selected = period;
+    }
+    final openCount = periods
+        .where((p) => p.periodStatus == DuesPeriodStatus.active)
+        .length;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
+      children: [
+        if (selected case final period?)
+          testId(
+            'selected_period_status',
+            SpStatusBadge(
+              key: const Key('selected_period_status'),
+              label: switch (period.periodStatus) {
+                DuesPeriodStatus.draft => 'TASLAK',
+                DuesPeriodStatus.active => 'AÇIK',
+                DuesPeriodStatus.closed => 'KAPALI',
+              },
+              tone: switch (period.periodStatus) {
+                DuesPeriodStatus.draft => SpTone.warning,
+                DuesPeriodStatus.active => SpTone.success,
+                DuesPeriodStatus.closed => SpTone.neutral,
+              },
             ),
-            testId(
-              'btn_open_period_management',
-              OutlinedButton.icon(
-                key: const Key('btn_open_period_management'),
-                onPressed: onManage,
-                icon: const Icon(Icons.event_note_outlined, size: 18),
-                label: const Text('Dönemleri yönet'),
-              ),
+          ),
+        if (openCount > 1)
+          testId(
+            'period_summary_open',
+            SpStatusBadge(
+              key: const Key('period_summary_open'),
+              label: '$openCount açık dönem',
+              tone: SpTone.warning,
             ),
-          ],
+          ),
+        testId(
+          'btn_open_period_management',
+          OutlinedButton.icon(
+            key: const Key('btn_open_period_management'),
+            onPressed: onManage,
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              minimumSize: const Size(0, 36),
+            ),
+            icon: const Icon(Icons.event_note_outlined, size: 16),
+            label: const Text('Dönemleri yönet'),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
