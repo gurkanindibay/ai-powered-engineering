@@ -22,8 +22,12 @@ class PrebuiltWebBundleTests(unittest.TestCase):
             bundle.mkdir()
             (bundle / "index.html").touch()
             (bundle / "main.dart.js").touch()
+            canvaskit = bundle / "canvaskit" / "canvaskit.js"
+            canvaskit.parent.mkdir()
+            canvaskit.touch()
             # No Flutter inputs in this temporary checkout.
             digest = hashlib.sha256(stack.api_base().encode())
+            digest.update(b"--no-web-resources-cdn")
             digest.update(stack.fake_google_page().encode())
             fingerprint = digest.hexdigest()
             (bundle / ".source-fingerprint").write_text(fingerprint, encoding="utf-8")
@@ -40,6 +44,10 @@ class PrebuiltWebBundleTests(unittest.TestCase):
                     stack.build_web()
                 (bundle / ".source-fingerprint").write_text(fingerprint, encoding="utf-8")
                 (bundle / "index.html").unlink()
+                with self.assertRaisesRegex(stack.SetupError, "missing or stale"):
+                    stack.build_web()
+                (bundle / "index.html").touch()
+                canvaskit.unlink()
                 with self.assertRaisesRegex(stack.SetupError, "missing or stale"):
                     stack.build_web()
                 run.assert_not_called()
