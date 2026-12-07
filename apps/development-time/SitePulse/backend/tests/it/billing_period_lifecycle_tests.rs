@@ -203,6 +203,7 @@ async fn close_through_closes_open_periods_in_month_order() {
 }
 
 // covers: SC-07-12-22
+// covers: SC-07-12-16
 #[tokio::test]
 async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
