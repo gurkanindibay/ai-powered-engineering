@@ -14,6 +14,8 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../../testing/test_id.dart';
 import '../../dashboard/dashboard_controller.dart';
 import '../../design_system/sp_feedback.dart';
+import '../../payments/finance_hub_page.dart';
+import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
@@ -379,6 +381,13 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                             onPressed: () =>
                                 _requestBillingPeriodReopen(context, period),
                           ),
+                          if (_pendingReopenPeriodIds.contains(period.id))
+                            _buildPeriodActionButton(
+                              id: 'period_action_open_requests_${period.id}',
+                              label: 'Talepleri aç',
+                              enabled: true,
+                              onPressed: () => _openReopenRequests(context),
+                            ),
                         ],
                       ),
                     ),
@@ -582,6 +591,19 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     }
   }
 
+  /// Opens the finance desk on the requests section, where a pending
+  /// reopen request is approved or rejected.
+  Future<void> _openReopenRequests(BuildContext context) async {
+    await AppFullscreenPage.push<Object?>(
+      context: context,
+      builder: (_) => FinanceHubPage(
+        siteName: widget.controller.currentManagedSite?.name ?? '',
+        initialSection: FinanceSection.requests,
+      ),
+    );
+    if (mounted) await _loadPendingReopenRequests();
+  }
+
   Future<void> _requestBillingPeriodReopen(
     BuildContext context,
     DuesPeriodItem period,
@@ -599,9 +621,14 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     if (succeeded) {
       await _loadPendingReopenRequests();
       if (!context.mounted) return;
-      SpToast.success(
+      SpToast.show(
         context,
-        'Yeniden açma isteği finans merkezindeki Talepler sekmesine eklendi.',
+        'Yeniden açma isteği Finans Masası > Talepler bölümüne eklendi.',
+        ToastKind.success,
+        action: SnackBarAction(
+          label: 'Talepleri aç',
+          onPressed: () => _openReopenRequests(context),
+        ),
       );
     } else {
       SpToast.error(
