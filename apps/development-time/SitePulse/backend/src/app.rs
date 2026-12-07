@@ -313,6 +313,9 @@ routes! {
     get "/api/v1/accounting/reserve-fund" => handlers::reserve_fund, Require(FinanceRead);
     get "/api/v1/accounting/account-report" => handlers::account_report, Require(FinanceRead);
     // SPEC-009 R8: collections and legal handover
+    get "/api/v1/collections/workspace" => handlers::collections_workspace, Require(FinanceRead);
+    post "/api/v1/collections/promises" => handlers::record_payment_promise, Require(FinanceManage);
+    post "/api/v1/collections/reminders" => handlers::send_collection_reminder, Require(FinanceManage);
     get "/api/v1/collections/cases" => handlers::list_cases, Require(FinanceRead);
     post "/api/v1/collections/cases" => handlers::open_case, Require(FinanceManage);
     get "/api/v1/collections/cases/{id}" => handlers::get_case, Require(FinanceRead);

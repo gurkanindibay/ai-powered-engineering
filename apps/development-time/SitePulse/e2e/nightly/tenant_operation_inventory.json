@@ -16,7 +16,8 @@
       "reason": "The operation derives its site or account scope from the authenticated caller.",
       "evidence": "backend/src/app.rs: handlers::account_report (Require(FinanceRead))",
       "runtime_tests": [
-        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site",
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
     },
     {
@@ -199,10 +200,30 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/billing-period-close-policy",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::get_billing_period_close_policy (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/accrual-schedule",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
       "evidence": "backend/src/app.rs: handlers::get_accrual_schedule (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/billing-period-close-policy",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::update_billing_period_close_policy (Require(FinanceManage))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
       ]
@@ -707,6 +728,36 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/collections/workspace",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site or account scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::collections_workspace (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/collections/promises",
+      "applicability": "tenant_reference",
+      "reason": "RecordPromiseRequest supplies a unit ID.",
+      "evidence": "backend/src/app.rs: handlers::record_payment_promise (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/collections/reminders",
+      "applicability": "tenant_reference",
+      "reason": "SendReminderRequest supplies a unit ID and debtor type.",
+      "evidence": "backend/src/app.rs: handlers::send_collection_reminder (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/collections/cases",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
@@ -823,6 +874,16 @@
       "evidence": "backend/src/app.rs: handlers::create_dues_period (Require(LedgerManageAll))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/dues/periods/{period_id}/close-through",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts a period ID and closes the caller site's periods through that period.",
+      "evidence": "backend/src/app.rs: handlers::close_billing_periods_through (Require(LedgerManageAll))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
     },
     {

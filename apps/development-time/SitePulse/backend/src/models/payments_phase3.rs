@@ -1781,3 +1781,78 @@ pub struct DecideSellerPaysOverrideRequest {
     #[serde(default)]
     pub note: Option<String>,
 }
+
+/// A promise to pay recorded for a unit by the collector (STORY-11-15).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PaymentPromise {
+    pub id: i64,
+    pub site_id: String,
+    pub unit_id: String,
+    pub debtor_type: String,
+    pub promised_amount: Decimal,
+    pub promised_on: NaiveDate,
+    pub note: Option<String>,
+    pub created_by: String,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecordPromiseRequest {
+    pub unit_id: String,
+    #[serde(default = "default_promise_debtor_type")]
+    pub debtor_type: String,
+    pub promised_amount: Decimal,
+    pub promised_on: NaiveDate,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+fn default_promise_debtor_type() -> String {
+    "OWNER".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SendReminderRequest {
+    pub unit_id: String,
+    pub debtor_type: String,
+}
+
+/// One period's open amount for a debtor row of the collections workspace.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WorkspacePeriodAmount {
+    pub period: String,
+    pub outstanding: Decimal,
+}
+
+/// One unit that owes money, with everything the collector needs on one row (STORY-11-15).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CollectionsWorkspaceRow {
+    pub unit_id: String,
+    pub debtor_type: String,
+    pub unit_label: String,
+    pub block_id: String,
+    pub block_label: String,
+    pub resident_name: String,
+    pub periods: Vec<WorkspacePeriodAmount>,
+    /// `current`, `1_30`, `31_60` or `60_plus`: the age of the oldest open charge.
+    pub bucket: String,
+    pub oldest_days_overdue: i64,
+    pub principal_outstanding: Decimal,
+    pub accrued_penalty: Decimal,
+    pub total_outstanding: Decimal,
+    pub overdue_outstanding: Decimal,
+    /// Stored balance used by `PlanService::create_plan` before unposted fees.
+    pub plan_outstanding: Decimal,
+    pub last_reminder_on: Option<NaiveDate>,
+    pub promise: Option<PaymentPromise>,
+    pub plan_id: Option<i64>,
+    pub case_id: Option<i64>,
+    pub case_status: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct CollectionsWorkspace {
+    pub as_of_date: NaiveDate,
+    pub rows: Vec<CollectionsWorkspaceRow>,
+    pub total_outstanding: Decimal,
+}

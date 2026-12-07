@@ -23,6 +23,9 @@ use crate::services::bank_matching_service::BankMatchingService;
 use crate::services::billing_period_service::BillingPeriodService;
 use crate::services::budget_compliance_service::BudgetComplianceService;
 use crate::services::collections_service::CollectionsService;
+use crate::services::collections_workspace_service::{
+    CollectionsWorkspaceService, WorkspaceFilter,
+};
 use crate::services::correction_service::CorrectionService;
 use crate::services::dunning_service::DunningService;
 use crate::services::finance_common::{Caller, FinanceError};
@@ -1614,4 +1617,51 @@ pub async fn collection_analytics(
             .await
             .map_err(fail)?,
     ))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WorkspaceQuery {
+    pub period: Option<String>,
+    pub block_id: Option<String>,
+    pub bucket: Option<String>,
+}
+
+pub async fn collections_workspace(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Query(query): Query<WorkspaceQuery>,
+) -> ApiResult<CollectionsWorkspace> {
+    let blank = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
+    ok(CollectionsWorkspaceService::new(&state)
+        .workspace(
+            &ctx.claims.site_id,
+            WorkspaceFilter {
+                period: blank(query.period),
+                block_id: blank(query.block_id),
+                bucket: blank(query.bucket),
+            },
+        )
+        .await)
+}
+
+pub async fn record_payment_promise(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(req): Json<RecordPromiseRequest>,
+) -> Result<(StatusCode, Json<PaymentPromise>), ApiError> {
+    created(
+        CollectionsWorkspaceService::new(&state)
+            .record_promise(&caller(&ctx), req)
+            .await,
+    )
+}
+
+pub async fn send_collection_reminder(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(req): Json<SendReminderRequest>,
+) -> ApiResult<Notification> {
+    ok(CollectionsWorkspaceService::new(&state)
+        .send_reminder(&caller(&ctx), req)
+        .await)
 }

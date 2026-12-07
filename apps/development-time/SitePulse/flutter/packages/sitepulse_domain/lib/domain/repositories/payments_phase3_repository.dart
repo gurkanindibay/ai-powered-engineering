@@ -124,6 +124,34 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<List<CaseItem>> cases();
 
+  /// Debtors by debt age; every filter is optional.
+  Future<CollectionsWorkspaceData> collectionsWorkspace({
+    String? period,
+    String? blockId,
+    String? bucket,
+  });
+
+  /// Sends a debt reminder now and returns the delivery status (`SENT`, `BLOCKED`, ...).
+  Future<String> sendCollectionReminder(String unitId, {required String debtorType});
+
+  Future<PaymentPromiseItem> recordPaymentPromise(
+    String unitId,
+    Decimal amount,
+    DateTime promisedOn, {
+    required String debtorType,
+    String? note,
+  });
+
+  Future<void> createPaymentPlan(
+    String unitId, {
+    required String debtorType,
+    required int installmentCount,
+    required DateTime firstDueDate,
+    required String approvedBy,
+  });
+
+  Future<void> openCollectionCase(String unitId, {required String debtorType, String? note});
+
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName});
 
   Future<List<int>> evidencePackPdf(int id);

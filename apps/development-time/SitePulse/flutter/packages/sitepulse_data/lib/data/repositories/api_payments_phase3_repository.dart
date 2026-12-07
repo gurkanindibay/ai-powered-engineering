@@ -224,6 +224,55 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   Future<List<CaseItem>> cases() => _datasource.cases();
 
   @override
+  Future<CollectionsWorkspaceData> collectionsWorkspace({
+    String? period,
+    String? blockId,
+    String? bucket,
+  }) => _datasource.collectionsWorkspace(
+    period: period,
+    blockId: blockId,
+    bucket: bucket,
+  );
+
+  @override
+  Future<String> sendCollectionReminder(String unitId, {required String debtorType}) =>
+      _datasource.sendCollectionReminder(unitId, debtorType: debtorType);
+
+  @override
+  Future<PaymentPromiseItem> recordPaymentPromise(
+    String unitId,
+    Decimal amount,
+    DateTime promisedOn, {
+    required String debtorType,
+    String? note,
+  }) => _datasource.recordPaymentPromise(
+    unitId,
+    amount,
+    promisedOn,
+    debtorType: debtorType,
+    note: note,
+  );
+
+  @override
+  Future<void> createPaymentPlan(
+    String unitId, {
+    required String debtorType,
+    required int installmentCount,
+    required DateTime firstDueDate,
+    required String approvedBy,
+  }) => _datasource.createPaymentPlan(
+    unitId,
+    debtorType: debtorType,
+    installmentCount: installmentCount,
+    firstDueDate: firstDueDate,
+    approvedBy: approvedBy,
+  );
+
+  @override
+  Future<void> openCollectionCase(String unitId, {required String debtorType, String? note}) =>
+      _datasource.openCollectionCase(unitId, debtorType: debtorType, note: note);
+
+  @override
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName}) =>
       _datasource.advanceCase(id, toStatus, lawyerName: lawyerName);
 

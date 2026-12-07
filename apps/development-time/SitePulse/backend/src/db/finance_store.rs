@@ -24,6 +24,7 @@ pub async fn load_finance_book(pool: &Pool) -> DbResult<FinanceBook> {
         dunning_actions: rec::load_all(c).await?,
         virman_requests: rec::load_all(c).await?,
         disputes: rec::load_all(c).await?,
+        promises: rec::load_all(c).await?,
         payment_methods: rec::load_all(c).await?,
         mandates: rec::load_all(c).await?,
         autopay_attempts: rec::load_all(c).await?,

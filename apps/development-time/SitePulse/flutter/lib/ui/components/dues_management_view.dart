@@ -19,6 +19,9 @@ import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
+import '../features/payments/widgets/collections_workspace_panel.dart';
+import '../payments/finance_hub_page.dart';
+import 'app_fullscreen_page.dart';
 import 'dues/dues_accrual_dialog.dart';
 import 'dues/dues_flats_section.dart';
 import 'dues/dues_period_matrix.dart';
@@ -43,6 +46,9 @@ class _DuesManagementViewState extends State<DuesManagementView> {
   // 0: Daire Aidat Durumları, 1: Canlı Kasa & Tahsilat, 2: Borç Yaşlandırma, 3: Eşleşmeyenler
   late int _activeSegment;
   String _searchQuery = '';
+
+  /// Period the collections workspace opens filtered to (set by the period table link).
+  String? _workspacePeriod;
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -274,6 +280,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             controller: widget.controller,
             onOpenCollections: (periodName) {
               widget.controller.setSelectedDuesMonth(periodName);
+              _workspacePeriod = periodName;
               _selectSegment(2);
             },
           ),
@@ -655,7 +662,26 @@ class _DuesManagementViewState extends State<DuesManagementView> {
         else if (_activeSegment == 1)
           PaymentStreamWidget(controller: widget.controller, isEmbedded: true)
         else if (_activeSegment == 2)
-          DebtAgingWidget(controller: widget.controller, isEmbedded: true)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DebtAgingWidget(controller: widget.controller, isEmbedded: true),
+              const SizedBox(height: 16),
+              CollectionsWorkspacePanel(
+                // Rebuilds the panel when a period link changes its filter; not an automation target.
+                // testid-lint: ignore
+                key: ValueKey('collections_workspace_$_workspacePeriod'),
+                initialPeriod: _workspacePeriod,
+                onLegalCaseSelected: () => AppFullscreenPage.push<Object?>(
+                  context: context,
+                  builder: (ctx) => FinanceHubPage(
+                    siteName: widget.controller.currentManagedSite?.name ?? '',
+                    initialSection: FinanceSection.collections,
+                  ),
+                ),
+              ),
+            ],
+          )
         else if (_activeSegment == 3)
           DuesUnmatchedSection(
             controller: widget.controller,

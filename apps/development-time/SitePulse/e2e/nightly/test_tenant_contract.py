@@ -85,6 +85,7 @@ IMPLICIT_READ_CASES = {
     "/api/v1/accounting/vendors": "vendor",
     "/api/v1/accrual-corrections": "correction",
     "/api/v1/accrual-schedule": "schedule",
+    "/api/v1/billing-period-close-policy": "close-policy",
     "/api/v1/adjustments": "adjustment",
     "/api/v1/analytics/collections": None,
     "/api/v1/assembly/decisions": "decision",
@@ -994,6 +995,13 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Same-site close target is not open: site={second.user['site_id']} "
         f"period={ids['period']} summary={summary}"
     )
+    foreign_close_through_status, _ = get_response(
+        api, f"/api/v1/dues/periods/{ids['period']}/close-through", first.token, method="POST",
+    )
+    assert foreign_close_through_status in {403, 404}, (
+        f"Foreign POST /api/v1/dues/periods/{{period_id}}/close-through returned "
+        f"{foreign_close_through_status}"
+    )
     api.close_period(second, ids["period"])
     reopen_body = {"reason": "Nightly tenant-scope reopen"}
     reopen_path = f"/api/v1/dues/periods/{ids['period']}/reopen"
@@ -1047,7 +1055,61 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Foreign POST {reopen_decision_path} returned {foreign_reopen_decision_status}"
     )
     ids["period"] = arrangement_period_id
-    due_id, _ = arrange_open_due(api, stack, ids)
+    due_id, as_of = arrange_open_due(api, stack, ids)
+    workspace_path = "/api/v1/collections/workspace"
+    workspace_status, workspace_body = get_response(api, workspace_path, second.token)
+    assert workspace_status == 200, (
+        f"Same-site GET {workspace_path} returned {workspace_status}"
+    )
+    assert str(ids["unit"]) in field_values(json.loads(workspace_body), "unit_id"), (
+        "Same-site collections workspace is missing the seeded unit"
+    )
+    foreign_workspace_status, foreign_workspace_body = get_response(
+        api, workspace_path, first.token,
+    )
+    assert foreign_workspace_status == 200, (
+        f"Foreign-site GET {workspace_path} returned {foreign_workspace_status}"
+    )
+    assert str(ids["unit"]) not in field_values(
+        json.loads(foreign_workspace_body), "unit_id",
+    ), (
+        "Foreign-site collections workspace exposed another site's unit"
+    )
+
+    promise_path = "/api/v1/collections/promises"
+    promise_body = {
+        "unit_id": ids["unit"],
+        "debtor_type": "OWNER",
+        "promised_amount": "327.41",
+        "promised_on": (as_of + timedelta(days=7)).isoformat(),
+    }
+    promise_status, promise_response = get_response(
+        api, promise_path, second.token, method="POST", body=promise_body,
+    )
+    assert promise_status == 201, (
+        f"Same-site POST {promise_path} returned {promise_status}: {promise_response[:300]}"
+    )
+    foreign_promise_status, _ = get_response(
+        api, promise_path, first.token, method="POST", body=promise_body,
+    )
+    assert foreign_promise_status in {403, 404}, (
+        f"Foreign POST {promise_path} returned {foreign_promise_status}"
+    )
+
+    reminder_path = "/api/v1/collections/reminders"
+    reminder_body = {"unit_id": ids["unit"], "debtor_type": "OWNER"}
+    reminder_status, reminder_response = get_response(
+        api, reminder_path, second.token, method="POST", body=reminder_body,
+    )
+    assert reminder_status == 200, (
+        f"Same-site POST {reminder_path} returned {reminder_status}: {reminder_response[:300]}"
+    )
+    foreign_reminder_status, _ = get_response(
+        api, reminder_path, first.token, method="POST", body=reminder_body,
+    )
+    assert foreign_reminder_status in {403, 404}, (
+        f"Foreign POST {reminder_path} returned {foreign_reminder_status}"
+    )
     vendor = api.call(
         "POST", "/api/v1/accounting/vendors", second.token,
         body={"name": "Nightly Expense Vendor", "tax_id": "0010180009"},
@@ -1376,6 +1438,11 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
     if arrangement in {"audit", "access-log"}:
         api.resident_statement(manager, unit)
         return "site_id", site
+    if arrangement == "close-policy":
+        api.call("PUT", "/api/v1/billing-period-close-policy", manager.token, body={
+            "auto_close_enabled": True, "auto_close_day": 23, "max_open_periods": 3,
+        })
+        return "auto_close_day", "23"
     if arrangement == "schedule":
         api.call("PUT", "/api/v1/accrual-schedule", manager.token, body={
             "accrual_day": 27, "due_day": 29, "grace_days": 13, "catch_up_limit_months": 5,
