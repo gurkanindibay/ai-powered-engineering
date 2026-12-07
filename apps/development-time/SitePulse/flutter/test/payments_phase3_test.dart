@@ -19,6 +19,7 @@ import 'package:sitepulse/ui/features/payments/widgets/collections_workspace_pan
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse/ui/payments/resident_self_service.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -435,15 +436,15 @@ void main() {
       'block_id': 'A', 'block_label': 'A Blok', 'resident_name': name,
       'periods': [{'period': 'Kasım 2026', 'outstanding': '100.00'}],
       'bucket': '1_30', 'oldest_days_overdue': 12,
-      'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
-      'overdue_outstanding': '100.00', 'plan_outstanding': '100.00', 'last_reminder_on': null, 'promise': null,
+      'principal_outstanding': '100.00', 'accrued_penalty': '20.00', 'total_outstanding': '120.00',
+      'overdue_outstanding': '120.00', 'plan_outstanding': '100.00', 'last_reminder_on': null, 'promise': null,
       'plan_id': null, 'case_id': null, 'case_status': null,
     };
     Map<String, dynamic>? savedPromise;
     ApiClient.transport = MockClient((request) async {
       if (request.method == 'GET') {
         return _json({
-          'as_of_date': '2026-12-06', 'total_outstanding': '200.00',
+          'as_of_date': '2026-12-06', 'total_outstanding': '240.00',
           'rows': [row('OWNER', 'Ahmet Kaya'), row('TENANT', 'Zeynep Kaya')],
         });
       }
@@ -464,6 +465,10 @@ void main() {
     await tester.tap(find.byKey(const Key('btn_collections_promise_7_tenant')));
     await tester.pumpAndSettle();
     expect(find.textContaining('A Blok D:7 · Kiracı'), findsOneWidget);
+    expect(
+      tester.widget<SpMoneyFormField>(find.byType(SpMoneyFormField)).controller!.text,
+      '120.00',
+    );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
     await tester.pumpAndSettle();
 
@@ -574,6 +579,41 @@ void main() {
     expect(find.text('Tahsilat listesi yüklenemedi'), findsOneWidget);
     expect(find.byKey(const Key('btn_collections_remind_7_owner')), findsNothing);
     expect(find.text('Tekrar Dene'), findsOneWidget);
+  });
+
+  testWidgets('current-only rows disable overdue actions but keep case management', (tester) async {
+    // covers: SC-11-15-10
+    ApiClient.transport = MockClient((request) async => _json({
+      'as_of_date': '2026-12-06',
+      'total_outstanding': '200.00',
+      'rows': [
+        {
+          'unit_id': '21', 'debtor_type': 'TENANT', 'unit_label': 'A Blok D:21',
+          'block_id': 'A', 'block_label': 'A Blok', 'resident_name': 'Tenant One',
+          'periods': [{'period': 'Kasım 2026', 'outstanding': '100.00'}],
+          'bucket': 'current', 'oldest_days_overdue': 0,
+          'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
+          'overdue_outstanding': '0.00', 'plan_outstanding': '100.00',
+          'last_reminder_on': null, 'promise': null, 'plan_id': null, 'case_id': null, 'case_status': null,
+        },
+        {
+          'unit_id': '22', 'debtor_type': 'TENANT', 'unit_label': 'A Blok D:22',
+          'block_id': 'A', 'block_label': 'A Blok', 'resident_name': 'Tenant Two',
+          'periods': [{'period': 'Kasım 2026', 'outstanding': '100.00'}],
+          'bucket': 'current', 'oldest_days_overdue': 0,
+          'principal_outstanding': '100.00', 'accrued_penalty': '0.00', 'total_outstanding': '100.00',
+          'overdue_outstanding': '0.00', 'plan_outstanding': '100.00',
+          'last_reminder_on': null, 'promise': null, 'plan_id': null, 'case_id': 5, 'case_status': 'REMINDED',
+        },
+      ],
+    }));
+    await tester.pumpWidget(_app(CollectionsWorkspacePanel(repository: ApiPaymentsPhase3Repository())));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_remind_21_tenant'))).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_21_tenant'))).onPressed, isNull);
+    expect(find.text('İcra sürecini yönet'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('btn_collections_legal_22_tenant'))).onPressed, isNotNull);
   });
 
   testWidgets('selecting open items enables a designated card payment', (tester) async {

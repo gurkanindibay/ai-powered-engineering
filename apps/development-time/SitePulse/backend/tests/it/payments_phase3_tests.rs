@@ -2883,6 +2883,7 @@ async fn when_a_promise_is_recorded_then_the_newest_one_shows_and_bad_input_is_r
     for bad in [
         promise("d-15", "OWNER", "100.00", days_ago(1)),
         promise("d-15", "OWNER", "0.00", today()),
+        promise("d-15", "OWNER", "1.001", today()),
         promise("d-14", "TENANT", "100.00", today()),
     ] {
         let result = service.record_promise(&manager(), bad).await;
@@ -2891,6 +2892,29 @@ async fn when_a_promise_is_recorded_then_the_newest_one_shows_and_bad_input_is_r
             "{result:?}"
         );
     }
+}
+
+#[tokio::test]
+// covers: SC-11-15-01
+async fn when_a_tenant_has_no_linked_user_then_the_tenant_row_does_not_show_the_owner_name() {
+    let state = fixture().await;
+    let mut due = oper(
+        "tenant-without-user",
+        "d-14",
+        "Kasım",
+        "900.00",
+        days_ago(12),
+    );
+    due.debtor_type = DebtorType::Tenant;
+    push_due(&state, due).await;
+
+    let rows = workspace(&state, WorkspaceFilter::default()).await;
+    let tenant_row = rows
+        .rows
+        .iter()
+        .find(|row| row.unit_id == "d-14" && row.debtor_type == "TENANT")
+        .unwrap();
+    assert_eq!(tenant_row.resident_name, "Kiracı");
 }
 
 #[tokio::test]

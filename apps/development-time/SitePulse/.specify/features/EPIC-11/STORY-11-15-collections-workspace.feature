@@ -10,6 +10,7 @@ Feature: Collections workspace for late payers
     When the collector opens the workspace and applies the period, block and bucket filters
     Then each debtor shows one amount per period, the bucket of its oldest charge and the accrued late fee
     And owner and tenant liabilities for one unit appear in separate debtor rows
+    And a tenant row without a linked tenant shows a generic tenant label
     And a filter keeps only the matching debtors and an unknown bucket is rejected
 
   @SC-11-15-02 @layer:backend @linked
@@ -26,6 +27,7 @@ Feature: Collections workspace for late payers
     When the collector records promises for both debtors and a newer owner promise
     Then each debtor row shows only its own newest promise
     And a past date, a zero amount or a debtor without debt is rejected
+    And a promise with more than two decimal places is rejected
 
   @SC-11-15-04 @layer:backend @linked
   Scenario: A case stage appears on its debtor row
@@ -68,3 +70,10 @@ Feature: Collections workspace for late payers
     Then both active filters remain selected without reloading
     When the collector explicitly selects All for each filter
     Then each filter is cleared and the workspace reloads
+
+  @SC-11-15-10 @layer:flutter @linked
+  Scenario: Current balances do not offer overdue-only actions
+    Given a tenant row has no overdue balance and another current row has an open case
+    When the collector views their available actions
+    Then reminder and legal-open actions are disabled for the debtor without overdue charges
+    And the existing legal case can still be managed

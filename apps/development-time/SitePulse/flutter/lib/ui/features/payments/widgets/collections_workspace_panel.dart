@@ -453,7 +453,9 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                       key: Key(
                         'btn_collections_remind_${row.unitId}_${row.debtorType.toLowerCase()}',
                       ),
-                      onPressed: () => _remind(row),
+                      onPressed: row.overdueOutstanding > Decimal.zero
+                          ? () => _remind(row)
+                          : null,
                       child: const Text('Hatırlat'),
                     ),
                   ),
@@ -483,7 +485,10 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                       key: Key(
                         'btn_collections_legal_${row.unitId}_${row.debtorType.toLowerCase()}',
                       ),
-                      onPressed: () => _legal(row),
+                      onPressed: row.caseId != null ||
+                              row.overdueOutstanding > Decimal.zero
+                          ? () => _legal(row)
+                          : null,
                       child: Text(
                         row.caseId == null
                             ? 'İcra sürecini aç'
@@ -519,7 +524,7 @@ class _PromisePage extends StatefulWidget {
 class _PromisePageState extends State<_PromisePage> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amount = TextEditingController(
-    text: widget.row.principalOutstanding.toStringAsFixed(2),
+    text: widget.row.totalOutstanding.toStringAsFixed(2),
   );
   final _note = TextEditingController();
   late DateTime _date = DateTime.now().add(const Duration(days: 7));

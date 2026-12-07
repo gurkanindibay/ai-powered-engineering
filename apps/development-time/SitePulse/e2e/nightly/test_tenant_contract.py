@@ -1047,7 +1047,51 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Foreign POST {reopen_decision_path} returned {foreign_reopen_decision_status}"
     )
     ids["period"] = arrangement_period_id
-    due_id, _ = arrange_open_due(api, stack, ids)
+    due_id, as_of = arrange_open_due(api, stack, ids)
+    workspace_path = "/api/v1/collections/workspace"
+    workspace_status, _ = get_response(api, workspace_path, second.token)
+    assert workspace_status == 200, (
+        f"Same-site GET {workspace_path} returned {workspace_status}"
+    )
+    foreign_workspace_status, _ = get_response(api, workspace_path, first.token)
+    assert foreign_workspace_status in {403, 404}, (
+        f"Foreign GET {workspace_path} returned {foreign_workspace_status}"
+    )
+
+    promise_path = "/api/v1/collections/promises"
+    promise_body = {
+        "unit_id": ids["unit"],
+        "debtor_type": "OWNER",
+        "promised_amount": "327.41",
+        "promised_on": (as_of + timedelta(days=7)).isoformat(),
+    }
+    promise_status, promise_response = get_response(
+        api, promise_path, second.token, method="POST", body=promise_body,
+    )
+    assert promise_status == 201, (
+        f"Same-site POST {promise_path} returned {promise_status}: {promise_response[:300]}"
+    )
+    foreign_promise_status, _ = get_response(
+        api, promise_path, first.token, method="POST", body=promise_body,
+    )
+    assert foreign_promise_status in {403, 404}, (
+        f"Foreign POST {promise_path} returned {foreign_promise_status}"
+    )
+
+    reminder_path = "/api/v1/collections/reminders"
+    reminder_body = {"unit_id": ids["unit"], "debtor_type": "OWNER"}
+    reminder_status, reminder_response = get_response(
+        api, reminder_path, second.token, method="POST", body=reminder_body,
+    )
+    assert reminder_status == 200, (
+        f"Same-site POST {reminder_path} returned {reminder_status}: {reminder_response[:300]}"
+    )
+    foreign_reminder_status, _ = get_response(
+        api, reminder_path, first.token, method="POST", body=reminder_body,
+    )
+    assert foreign_reminder_status in {403, 404}, (
+        f"Foreign POST {reminder_path} returned {foreign_reminder_status}"
+    )
     vendor = api.call(
         "POST", "/api/v1/accounting/vendors", second.token,
         body={"name": "Nightly Expense Vendor", "tax_id": "0010180009"},

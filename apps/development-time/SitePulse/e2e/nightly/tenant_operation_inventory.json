@@ -16,7 +16,8 @@
       "reason": "The operation derives its site or account scope from the authenticated caller.",
       "evidence": "backend/src/app.rs: handlers::account_report (Require(FinanceRead))",
       "runtime_tests": [
-        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site",
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
     },
     {

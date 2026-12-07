@@ -44,17 +44,6 @@ pub struct WorkspaceFilter {
     pub bucket: Option<String>,
 }
 
-fn resident_name(inner: &AppStateInner, unit: &IndependentUnit, debtor: DebtorType) -> String {
-    let user_id = match debtor {
-        DebtorType::Tenant => unit.tenant_user_id.as_ref().or(unit.owner_user_id.as_ref()),
-        _ => unit.owner_user_id.as_ref(),
-    };
-    user_id
-        .and_then(|id| inner.users.iter().find(|u| &u.id == id))
-        .map(|u| u.full_name.clone())
-        .unwrap_or_else(|| "Daire Sakini".to_string())
-}
-
 /// Builds the debtor list as of `today`.
 pub fn build_workspace(
     inner: &AppStateInner,
@@ -122,7 +111,7 @@ pub fn build_workspace(
             debtor_type: debtor.as_str().to_string(),
             block_id: unit.block_id.clone(),
             block_label: inner.block_label(&unit.block_id),
-            resident_name: resident_name(inner, unit, debtor),
+            resident_name: debtor_name(inner, unit, debtor.as_str()),
             periods: per_period
                 .into_iter()
                 .map(|(period, outstanding)| WorkspacePeriodAmount {
@@ -259,9 +248,7 @@ impl CollectionsWorkspaceService {
         req: RecordPromiseRequest,
     ) -> FinanceResult<PaymentPromise> {
         let debtor = parse_debtor(Some(&req.debtor_type))?;
-        if req.promised_amount <= Decimal::ZERO {
-            return Err(invalid("promised_amount must be positive"));
-        }
+        money(req.promised_amount, "promised_amount")?;
         let note = req
             .note
             .map(|n| n.trim().to_string())
