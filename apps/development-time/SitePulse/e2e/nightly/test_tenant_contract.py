@@ -85,6 +85,7 @@ IMPLICIT_READ_CASES = {
     "/api/v1/accounting/vendors": "vendor",
     "/api/v1/accrual-corrections": "correction",
     "/api/v1/accrual-schedule": "schedule",
+    "/api/v1/billing-period-close-policy": "close-policy",
     "/api/v1/adjustments": "adjustment",
     "/api/v1/analytics/collections": None,
     "/api/v1/assembly/decisions": "decision",
@@ -994,6 +995,13 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Same-site close target is not open: site={second.user['site_id']} "
         f"period={ids['period']} summary={summary}"
     )
+    foreign_close_through_status, _ = get_response(
+        api, f"/api/v1/dues/periods/{ids['period']}/close-through", first.token, method="POST",
+    )
+    assert foreign_close_through_status in {403, 404}, (
+        f"Foreign POST /api/v1/dues/periods/{{period_id}}/close-through returned "
+        f"{foreign_close_through_status}"
+    )
     api.close_period(second, ids["period"])
     reopen_body = {"reason": "Nightly tenant-scope reopen"}
     reopen_path = f"/api/v1/dues/periods/{ids['period']}/reopen"
@@ -1430,6 +1438,11 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
     if arrangement in {"audit", "access-log"}:
         api.resident_statement(manager, unit)
         return "site_id", site
+    if arrangement == "close-policy":
+        api.call("PUT", "/api/v1/billing-period-close-policy", manager.token, body={
+            "auto_close_enabled": True, "auto_close_day": 23, "max_open_periods": 3,
+        })
+        return "auto_close_day", "23"
     if arrangement == "schedule":
         api.call("PUT", "/api/v1/accrual-schedule", manager.token, body={
             "accrual_day": 27, "due_day": 29, "grace_days": 13, "catch_up_limit_months": 5,
