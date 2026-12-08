@@ -7,7 +7,7 @@ standards, designs, test plans and reports are easy to find.
 |---|---|
 | [architecture/](architecture/) | Backend and domain architecture: role-based auth and audit, owners and residents design, unit state transitions, compact unit directory, backend flaws. |
 | [database/](database/) | Schema evaluations, design reviews and the database fix plan. |
-| [payments/](payments/) | Payments management structure, product owner evaluation, regulatory and market evaluation, and accrual period close analysis. |
+| [payments/](payments/) | Payments management structure, product owner evaluation, regulatory and market evaluation, accrual period close analysis, and the [billing period and fiscal year close analysis](payments/PERIOD_AND_YEAR_CLOSE_ANALYSIS.md) (month and year close, auditor and accountant roles, issue reference). |
 | [quality/](quality/) | Code and database flaw reports, product throughput and cost, product action observability. |
 | [reusability/](reusability/) | Flutter and Rust reuse reports that feed the reuse gates. |
 | [standards/](standards/) | Normative standards: [RUST_STANDARDS.md](standards/RUST_STANDARDS.md), [LOGGING_STANDARDS.md](standards/LOGGING_STANDARDS.md) and [UX_USABILITY_STANDARDS.md](standards/UX_USABILITY_STANDARDS.md). |
