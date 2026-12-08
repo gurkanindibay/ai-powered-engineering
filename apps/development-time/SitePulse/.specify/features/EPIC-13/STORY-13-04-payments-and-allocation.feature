@@ -168,3 +168,24 @@ Feature: Paying, allocation and advance across periods
     When the site manager records a manual payment of 1800.00 for unit A-2
     Then the dashboard overview marks unit A-2 as paid
     And the paid unit total increases to 1
+
+  @SC-13-04-18 @layer:backend @core @role_manager @linked
+  Scenario: Exact collection settles only the selected November debt
+    Given a unit has a November owner liability of 1800.00 with 1400.00 paid and other open liabilities
+    When the manager records 400.00 for its exact liability ID
+    Then the receipt allocates 400.00 to that November liability and it is paid
+    And a wrong role, a different month's ID, an excess amount or a stale repeat creates no receipt
+
+  @SC-13-04-19 @layer:backend @core @role_manager @linked
+  Scenario: A bank transfer naming a month does not pay other months
+    Given October and November each have an open liability
+    When the payer sends a transfer naming November in its description
+    Then only November is settled and any surplus is credited as an advance
+    And a transfer naming a month with no eligible debt is recorded as an advance
+
+  @SC-13-04-20 @layer:flutter @core @role_manager @linked
+  Scenario: The November dues row records and refreshes the exact owner debt
+    Given the November dues row shows a 400.00 remaining owner balance
+    When the manager chooses to collect from that row and saves the prefilled amount
+    Then the request identifies the unit, November and its exact owner debt ID
+    And the refreshed row shows that the November debt is paid

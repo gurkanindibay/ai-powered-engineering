@@ -53,8 +53,11 @@ pub(crate) fn format_resident_transaction_display(m: &ReconciliationMatch) -> (S
         return (title, subtitle);
     }
 
-    // Case 1: Advance top-up (pure advance when no debt exists)
-    if note.contains("No outstanding debt")
+    // Case 1: Advance top-up (no eligible debt for the transfer).
+    let named_period_advance =
+        note.ends_with("için uygun borç bulunamadı • Avans bakiyenize aktarıldı");
+    if named_period_advance
+        || note.contains("No outstanding debt")
         || note.contains("Aktif aidat borcu bulunmuyor")
         || note.contains("Aktif borç bulunmuyor")
         || (m.matched_due_id.is_none()
@@ -66,7 +69,12 @@ pub(crate) fn format_resident_transaction_display(m: &ReconciliationMatch) -> (S
         } else {
             "FAST ile Avans Yükleme".to_string()
         };
-        let subtitle = "Aktif borç bulunmuyor • Avans bakiyenize aktarıldı".to_string();
+        let subtitle = if named_period_advance {
+            note
+        } else {
+            "Aktif borç bulunmuyor • Avans bakiyenize aktarıldı"
+        }
+        .to_string();
         return (title, subtitle);
     }
 
@@ -721,6 +729,13 @@ pub async fn get_site_overview(
             }
         };
 
+        let mut collectable_due_ids = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for due in unit_dues.iter().filter(|due| due.status.is_collectable()) {
+            collectable_due_ids
+                .entry(due.debtor_type.as_str().to_string())
+                .or_default()
+                .push(due.id.clone());
+        }
         flats.push(crate::models::SiteFlatStatusDto {
             id: unit.id.clone(),
             block: effective_block,
@@ -738,6 +753,7 @@ pub async fn get_site_overview(
                 .cloned()
                 .unwrap_or_default(),
             house_type: unit.house_type.clone(),
+            collectable_due_ids,
         });
     }
 

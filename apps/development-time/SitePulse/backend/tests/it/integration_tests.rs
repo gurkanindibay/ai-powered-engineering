@@ -1856,7 +1856,7 @@ async fn when_excess_or_multiple_payments_delivered_then_credited_as_advance_pay
     assert_eq!(adv_tx.title, "FAST ile Avans Yükleme");
     assert_eq!(
         adv_tx.subtitle,
-        "Aktif borç bulunmuyor • Avans bakiyenize aktarıldı"
+        "Ekim 2026 için uygun borç bulunamadı • Avans bakiyenize aktarıldı"
     );
 
     let due_tx = dash

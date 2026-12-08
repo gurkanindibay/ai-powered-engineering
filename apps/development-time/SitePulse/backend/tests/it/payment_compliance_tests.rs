@@ -337,6 +337,235 @@ async fn when_payer_designates_a_period_then_that_due_is_settled_before_older_du
     );
 }
 
+// covers: SC-13-04-18
+#[tokio::test]
+async fn exact_owner_payment_finishes_the_selected_november_debt() {
+    let due_date = today() + Days::new(1);
+    let mut november = liability(
+        "nov-owner",
+        "Kasım 2026",
+        "1800.00",
+        due_date,
+        "OWNER",
+        "OPERATIONAL_DUES",
+    );
+    november.paid_principal = d("1400.00");
+    november.total_amount = d("400.00");
+    let state = state_with(vec![
+        november,
+        liability(
+            "nov-other",
+            "Kasım 2026",
+            "1800.00",
+            due_date,
+            "OWNER",
+            "OPERATIONAL_DUES",
+        ),
+        liability(
+            "oct",
+            "Ekim 2026",
+            "1800.00",
+            due_date,
+            "OWNER",
+            "OPERATIONAL_DUES",
+        ),
+    ])
+    .await;
+    let target = PaymentDesignation {
+        due_ids: vec!["nov-owner".into()],
+        periods: vec!["November 2026".into()],
+        exact: true,
+        ..Default::default()
+    };
+    let service = PaymentTrackingService::new(state.clone());
+
+    let request = |amount, role, designation| RecordManualPaymentRequest {
+        payer_role: role,
+        designation: Some(designation),
+        ..manual(amount)
+    };
+    for invalid in [
+        request("400.00", DebtorType::Tenant, target.clone()),
+        request(
+            "400.00",
+            DebtorType::Owner,
+            PaymentDesignation {
+                due_ids: vec!["oct".into()],
+                ..target.clone()
+            },
+        ),
+        request("400.01", DebtorType::Owner, target.clone()),
+    ] {
+        assert!(matches!(
+            service.record_and_allocate_payment(invalid).await,
+            Err(PaymentError::Conflict(_) | PaymentError::Invalid(_))
+        ));
+    }
+    {
+        let inner = state.inner.read().await;
+        assert!(inner.payment_receipts.is_empty());
+        assert!(inner.payment_entries.is_empty());
+        assert_eq!(inner.advance_total(UNIT), Decimal::ZERO);
+    }
+
+    let receipt = service
+        .record_and_allocate_payment(request("400.00", DebtorType::Owner, target.clone()))
+        .await
+        .expect("the exact payment settles the debt");
+    assert_eq!(receipt.allocated_advance, Decimal::ZERO);
+    assert_eq!(receipt.allocated_principal, d("400.00"));
+    assert_eq!(receipt.allocation_breakdown.len(), 1);
+    let line = &receipt.allocation_breakdown[0];
+    assert_eq!(line.period, "Kasım 2026");
+    assert_eq!(line.due_id.as_deref(), Some("nov-owner"));
+
+    assert!(matches!(
+        service
+            .record_and_allocate_payment(request("400.00", DebtorType::Owner, target))
+            .await,
+        Err(PaymentError::Conflict(_))
+    ));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.payment_receipts.len(), 1);
+    assert_eq!(inner.dues[0].status, DebtStatus::Paid);
+    assert_eq!(inner.dues[0].paid_principal, d("1800.00"));
+    assert_eq!(inner.dues[1].paid_principal, Decimal::ZERO);
+    assert_eq!(inner.dues[2].paid_principal, Decimal::ZERO);
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn exact_collection_persists_only_the_selected_november_allocation() {
+    let db = crate::test_db::create("exact_collection").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    {
+        let mut inner = state.inner.write().await;
+        sitepulse_backend::services::state_sync::load_all_from_db(&db.pool, &mut inner)
+            .await
+            .expect("load seeded site and units");
+    }
+    let unit = state.inner.read().await.units[0].clone();
+    let unit_id = unit.id.parse::<i64>().expect("numeric unit ID");
+    let due_date = today() + Days::new(1);
+    let owner = db.owner.get().await.expect("schema owner");
+    let insert = |period: &'static str| {
+        let owner = &owner;
+        async move {
+            owner
+                .query_one(
+                    "INSERT INTO dues_liabilities
+                       (unit_id, period, debtor_type, expense_type, principal_amount, due_date)
+                     VALUES ($1, $2, 'OWNER', 'OPERATIONAL_DUES', 1800.00, $3)
+                     RETURNING id",
+                    &[&unit_id, &period, &due_date],
+                )
+                .await
+                .expect("insert test liability")
+                .get::<_, i64>(0)
+        }
+    };
+    let october = insert("Ekim 2098").await;
+    let november = insert("Kasım 2098").await;
+    let service = PaymentTrackingService::new(state);
+    let request = |amount| RecordManualPaymentRequest {
+        site_id: Some(unit.site_id.clone()),
+        unit_id: unit.id.clone(),
+        payer_role: DebtorType::Owner,
+        designation: Some(PaymentDesignation {
+            due_ids: vec![november.to_string()],
+            periods: vec!["Kasım 2098".into()],
+            exact: true,
+            ..Default::default()
+        }),
+        ..manual(amount)
+    };
+    let partial = service
+        .record_and_allocate_payment(request("1400.00"))
+        .await
+        .expect("record November partial payment");
+    assert_eq!(partial.allocated_principal, d("1400.00"));
+    let final_receipt = service
+        .record_and_allocate_payment(request("400.00"))
+        .await
+        .expect("close the November balance");
+    assert_eq!(final_receipt.allocated_advance, Decimal::ZERO);
+    let actual = owner
+        .query_one(
+            "SELECT a.dues_liability_id, a.principal_amount, d.status
+             FROM payment_entries p
+             JOIN payment_allocations a ON a.payment_entry_id = p.id
+             JOIN dues_liabilities d ON d.id = a.dues_liability_id
+             WHERE p.receipt_id = $1",
+            &[&final_receipt.id],
+        )
+        .await
+        .expect("read the receipt's only persisted allocation");
+    assert_eq!(actual.get::<_, i64>(0), november);
+    assert_eq!(actual.get::<_, Decimal>(1), d("400.00"));
+    assert_eq!(actual.get::<_, String>(2), "PAID");
+    let other = owner
+        .query_one(
+            "SELECT paid_principal FROM dues_liabilities WHERE id = $1",
+            &[&october],
+        )
+        .await
+        .expect("read October's balance");
+    assert_eq!(other.get::<_, Decimal>(0), Decimal::ZERO);
+    drop(owner);
+    drop(service);
+    db.drop_db().await;
+}
+
+// covers: SC-13-04-19
+#[tokio::test]
+async fn named_bank_transfer_does_not_spill_to_other_months() {
+    let due_date = today() + Days::new(1);
+    let state = state_with(vec![
+        liability(
+            "oct",
+            "Ekim 2026",
+            "1800.00",
+            due_date,
+            "TENANT",
+            "OPERATIONAL_DUES",
+        ),
+        liability(
+            "nov",
+            "Kasım 2026",
+            "1800.00",
+            due_date,
+            "TENANT",
+            "OPERATIONAL_DUES",
+        ),
+    ])
+    .await;
+    let service = PaymentTrackingService::new(state.clone());
+    for (description, allocated, advance) in [
+        ("A Blok D:14 / December 2026", "0.00", "2000.00"),
+        ("A Blok D:14 / KASIM 2026 (Aidat)", "1800.00", "200.00"),
+    ] {
+        let receipt = service
+            .record_and_allocate_payment(RecordManualPaymentRequest {
+                description: Some(description.into()),
+                payment_channel: PaymentChannel::BankStatement,
+                designate_from_description: true,
+                ..manual("2000.00")
+            })
+            .await
+            .expect("transfer is recorded");
+        assert_eq!(receipt.allocated_principal, d(allocated));
+        assert_eq!(receipt.allocated_advance, d(advance));
+        assert!(receipt
+            .allocation_breakdown
+            .iter()
+            .all(|line| line.due_id.as_deref() == Some("nov")));
+    }
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues[0].paid_principal, Decimal::ZERO);
+    assert_eq!(inner.dues[1].status, DebtStatus::Paid);
+    assert_eq!(inner.advance_total(UNIT), d("2200.00"));
+}
+
 /// R4: without a designation, FIFO applies (oldest first).
 #[tokio::test]
 async fn when_no_designation_is_given_then_the_oldest_due_is_settled_first() {

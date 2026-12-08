@@ -292,7 +292,7 @@ void main() {
         await tester.enterText(
           find.byWidgetPredicate(
             (widget) =>
-                widget is TextField && widget.decoration?.hintText == '1400,00',
+                widget is TextField && widget.decoration?.labelText == 'Tahsil Edilen Tutar (₺)',
           ),
           '1600,75',
         );
@@ -690,6 +690,121 @@ void main() {
         expect(networkController.currentMonthSummary.paidUnitsCount, 1);
       },
     );
+
+    // covers: SC-13-04-20
+    testWidgets('November row pays the exact owner debt and refreshes', (
+      tester,
+    ) async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() {
+        ApiClient.clearSession();
+        ApiClient.transport = originalTransport;
+      });
+      ApiClient.clearSession();
+      Map<String, dynamic>? posted;
+
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/login') {
+          return _siteManagerLoginResponse();
+        }
+        if (request.url.path == '/api/v1/site-admin/overview') {
+          return _siteManagerOverviewResponse(
+            selectedPeriod: 'Kasım 2026',
+            isPaid: posted != null,
+            amountDue: posted == null ? '400.00' : '0.00',
+            collectableDueIds: posted == null
+                ? {
+                    'OWNER': ['67'],
+                  }
+                : {},
+          );
+        }
+        if (request.url.path == '/api/v1/payments/record-manual') {
+          posted = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response(
+            jsonEncode({
+              'id': 14,
+              'site_id': '1',
+              'unit_id': '2',
+              'receipt_number': 'TAH-2026-000014',
+              'sequence_number': 14,
+              'payer_name': 'Daire Sakini',
+              'payer_role': 'OWNER',
+              'total_amount': '400.00',
+              'payment_channel': 'MANUAL_CASH',
+              'allocated_principal': '400.00',
+              'allocated_penalty': '0.00',
+              'allocated_advance': '0.00',
+                'allocation_breakdown': [
+                  {
+                    'due_id': '67',
+                    'period': 'Kasım 2026',
+                    'principal_paid': '400.00',
+                    'penalty_paid': '0.00',
+                  },
+                ],
+              'is_rent_offset_eligible': false,
+              'verification_hash': 'test',
+              'issued_at': '2026-11-15T10:00:00Z',
+            }),
+            201,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/payments/stream') {
+          return _paymentStreamResponse(totalCount: 1);
+        }
+        if (request.url.path == '/api/v1/payments/debt-aging') {
+          return _emptyDebtAgingResponse();
+        }
+        return http.Response('[]', 200);
+      });
+      final network = (await tester.runAsync(() async {
+        final controller = await _loggedInNetworkSiteManager();
+        await controller.fetchSiteManagerOverview(
+          siteId: '1',
+          period: 'Kasım 2026',
+          includeAncillaryData: false,
+        );
+        return controller;
+      }))!;
+      addTearDown(network.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: network,
+              builder: (_, _) => SingleChildScrollView(
+                child: DuesManagementView(controller: network),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final collect = find.byKey(const Key('dues_collect_2'));
+      await tester.ensureVisible(collect);
+      await tester.tap(collect);
+      await tester.pumpAndSettle();
+      expect(find.text('Kasım 2026 · A Blok D:2'), findsOneWidget);
+      expect(find.text('Kat Maliki'), findsOneWidget);
+      expect(find.text('400,00'), findsOneWidget);
+
+      await tester.tap(find.text('Tahsilatı Kaydet & Makbuz Üret'));
+      await tester.pumpAndSettle();
+
+      expect(posted?['unit_id'], '2');
+      expect(posted?['amount'], '400.00');
+      expect(posted?['payer_role'], 'OWNER');
+      expect(posted?['designation'], {
+        'periods': ['Kasım 2026'],
+        'due_ids': ['67'],
+        'exact': true,
+      });
+      expect(network.currentMonthFlats.single.amountDue, Decimal.zero);
+      expect(network.currentMonthFlats.single.isPaid, isTrue);
+      expect(collect, findsNothing);
+    });
 
     // covers: SC-09-01-05
     test(
@@ -1281,6 +1396,8 @@ http.Response _siteManagerLoginResponse() => http.Response(
 http.Response _siteManagerOverviewResponse({
   bool isPaid = false,
   String advanceBalance = '0.00',
+  String amountDue = '1800.00',
+  Map<String, List<String>> collectableDueIds = const {},
   String selectedPeriod = 'Aralık 2026',
   String siteId = '1',
 }) => http.Response(
@@ -1295,7 +1412,8 @@ http.Response _siteManagerOverviewResponse({
         'block': 'A',
         'unit_no': 2,
         'resident_name': 'Ali Avaz',
-        'amount_due': '1800.00',
+        'amount_due': amountDue,
+        'collectable_due_ids': collectableDueIds,
         'advance_balance': advanceBalance,
         'days_overdue': 0,
         'is_paid': isPaid,

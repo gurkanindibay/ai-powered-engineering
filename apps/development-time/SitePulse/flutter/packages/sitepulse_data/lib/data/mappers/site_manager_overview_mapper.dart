@@ -112,6 +112,14 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
         isPaid: item['is_paid'] as bool? ?? false,
         paidDateStr: item['paid_date_str'] as String?,
         houseType: item['house_type'] as String?,
+        collectableDueIds: {
+          for (final entry
+              in (item['collectable_due_ids'] as Map<String, dynamic>? ?? {})
+                  .entries)
+            entry.key: (entry.value as List<dynamic>)
+                .whereType<String>()
+                .toList(),
+        },
         registeredPayerNames:
             (item['registered_payer_names'] as List<dynamic>?)
                 ?.map((name) => name.toString())

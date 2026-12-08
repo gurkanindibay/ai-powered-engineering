@@ -27,7 +27,6 @@ pub async fn confirm_reconciliation(
         payer_role: DebtorType,
         payer_name: String,
         payer_person_id: Option<i64>,
-        request_designation: Option<crate::models::PaymentDesignation>,
         settles_owner_capital_dues: bool,
         item: ReconciliationMatch,
     }
@@ -143,34 +142,16 @@ pub async fn confirm_reconciliation(
                 m.transaction.sender_name.as_deref(),
                 assigned.as_ref(),
             )?;
-            // A due id is only trusted when it names a real due of the matched unit;
-            // client-built rows may carry placeholders, which fall back to oldest-first.
-            let matched_due_id = m.matched_due_id.clone().filter(|due_id| {
-                inner
-                    .dues
-                    .iter()
-                    .any(|due| &due.id == due_id && due.unit_id == unit.id)
-            });
-            let request_designation =
-                matched_due_id
-                    .clone()
-                    .map(|due_id| crate::models::PaymentDesignation {
-                        due_ids: vec![due_id],
-                        ..Default::default()
-                    });
             lines.push(Line {
                 match_id: match_id.clone(),
                 unit,
                 payer_role,
                 payer_name,
                 payer_person_id,
-                request_designation,
                 settles_owner_capital_dues: payload.owner_capital_match_ids.contains(match_id),
-                item: {
-                    let mut item = m.clone();
-                    item.site_id = payload.site_id.clone();
-                    item.matched_due_id = matched_due_id;
-                    item
+                item: ReconciliationMatch {
+                    site_id: payload.site_id.clone(),
+                    ..m.clone()
                 },
             });
         }
@@ -202,7 +183,7 @@ pub async fn confirm_reconciliation(
                 // The money arrived on the statement date; penalties stop accruing there.
                 payment_date: txn.date.and_hms_opt(0, 0, 0).map(|d| d.and_utc()),
                 idempotency_key: Some(format!("STMT:{}", key)),
-                designation: line.request_designation.clone(),
+                designation: None,
                 settles_owner_capital_dues: line.settles_owner_capital_dues,
                 settles_tenant_joint_liability: false,
                 external_reference: txn.reference_no.clone().or_else(|| Some(key.clone())),
@@ -235,6 +216,10 @@ pub async fn confirm_reconciliation(
             .iter_mut()
             .find(|m| m.match_id == line.match_id)
         {
+            m.matched_due_id = receipt
+                .allocation_breakdown
+                .first()
+                .and_then(|line| line.due_id.clone());
             m.status = ReconciliationStatus::Approved;
             m.status_code = ReconciliationStatus::Approved.as_str().to_string();
             m.notes = Some(format!(
@@ -246,6 +231,10 @@ pub async fn confirm_reconciliation(
             confirmed_matches.push(m.clone());
         } else {
             let mut m = line.item.clone();
+            m.matched_due_id = receipt
+                .allocation_breakdown
+                .first()
+                .and_then(|line| line.due_id.clone());
             m.status = ReconciliationStatus::Approved;
             m.status_code = ReconciliationStatus::Approved.as_str().to_string();
             m.notes = Some(format!(

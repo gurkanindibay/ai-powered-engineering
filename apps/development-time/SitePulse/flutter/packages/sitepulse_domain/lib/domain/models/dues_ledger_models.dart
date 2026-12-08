@@ -269,6 +269,7 @@ class FlatPaymentStatus {
   final String? paidDateStr;
   final String? houseType;
   final List<String> registeredPayerNames;
+  final Map<String, List<String>> collectableDueIds;
 
   FlatPaymentStatus({
     required this.id,
@@ -282,6 +283,7 @@ class FlatPaymentStatus {
     this.paidDateStr,
     this.houseType,
     this.registeredPayerNames = const [],
+    this.collectableDueIds = const {},
   }) : advanceBalance = advanceBalance ?? Decimal.zero;
 
   bool get hasAdvanceBalance => advanceBalance > Decimal.zero;
@@ -322,6 +324,7 @@ class FlatPaymentStatus {
       paidDateStr: paidDateStr ?? this.paidDateStr,
       houseType: houseType ?? this.houseType,
       registeredPayerNames: registeredPayerNames ?? this.registeredPayerNames,
+      collectableDueIds: collectableDueIds,
     );
   }
 }

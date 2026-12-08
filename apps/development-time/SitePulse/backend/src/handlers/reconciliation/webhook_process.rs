@@ -445,6 +445,8 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
             format!("Site Ana Hesabı FAST Transferi: {}", payload.virtual_iban)
         }
     });
+    let named_period = crate::services::dues_ledger::transfer_period_designation(&txn_desc)
+        .map(|designation| designation.periods.join(", "));
     let receipt = crate::services::PaymentTrackingService::new(state.clone())
         .record_and_allocate_payment(crate::models::RecordManualPaymentRequest {
             site_id: Some(unit.site_id.clone()),
@@ -491,6 +493,14 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
 
     let unit_block_desc = inner.block_label(&unit.block_id);
 
+    let allocations_still_open = receipt.allocation_breakdown.iter().any(|line| {
+        line.due_id.as_ref().is_some_and(|id| {
+            inner
+                .dues
+                .iter()
+                .any(|due| crate::auth::same_id(&due.id, id) && due.status.is_collectable())
+        })
+    });
     let message = if let Some(ref period) = cleared_period {
         if surplus > Decimal::ZERO {
             format!(
@@ -503,6 +513,11 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
                 cleared_amount, unit_block_desc, unit.unit_number, match_mechanism, receipt.receipt_number
             )
         }
+    } else if let Some(period) = named_period.as_deref() {
+        format!(
+            "No eligible dues for {}. Full payment of ₺{} credited as advance payment. Receipt {}.",
+            period, payload.amount, receipt.receipt_number
+        )
     } else {
         format!(
             "No outstanding dues for unit {} D:{}. Full payment of ₺{} credited as advance payment (Avans Bakiye: ₺{}) via {}. Receipt {}.",
@@ -511,7 +526,12 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
     };
 
     let notes = if let Some(ref period) = cleared_period {
-        if surplus > Decimal::ZERO {
+        if allocations_still_open {
+            format!(
+                "{} aidatına ödeme işlendi • Borç bakiyesi devam ediyor",
+                period
+            )
+        } else if surplus > Decimal::ZERO {
             let surplus_str = format!("{:.2}", surplus).replace('.', ",");
             format!(
                 "{} aidatı ödendi • ₺{} avans bakiyenize aktarıldı",
@@ -520,6 +540,11 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         } else {
             format!("{} aidat borcu kapatıldı", period)
         }
+    } else if let Some(period) = named_period.as_deref() {
+        format!(
+            "{} için uygun borç bulunamadı • Avans bakiyenize aktarıldı",
+            period
+        )
     } else {
         "Aktif borç bulunmuyor • Avans bakiyenize aktarıldı".to_string()
     };

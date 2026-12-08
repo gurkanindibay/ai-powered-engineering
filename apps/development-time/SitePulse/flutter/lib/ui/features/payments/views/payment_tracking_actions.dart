@@ -5,29 +5,75 @@ class PaymentTrackingActions {
     BuildContext context, {
     required DashboardController controller,
     String? initialUnitId,
+    String? targetPeriod,
+    List<FlatPaymentStatus> periodFlats = const [],
     VoidCallback? onSaved,
   }) async {
-    await controller.fetchHomeOwners(siteId: controller.currentManagedSite?.id);
+    final siteId = controller.currentManagedSite?.id;
+    final targeted = targetPeriod != null;
+    if (!targeted) await controller.fetchHomeOwners(siteId: siteId);
     if (!context.mounted) return;
-    final units = controller.homeOwners;
-    if (units.isEmpty) return;
+    final eligibleFlats = periodFlats.where(
+      (flat) => flat.collectableDueIds.isNotEmpty,
+    );
+    final unitNumbers = <String, int>{
+      if (targeted)
+        for (final flat in eligibleFlats) flat.id: flat.unitNo
+      else
+        for (final unit in controller.homeOwners) unit.unitId: unit.unitNo,
+    };
+    final units = <String, String>{
+      if (targeted)
+        for (final flat in eligibleFlats) flat.id: flat.flatDesc
+      else
+        for (final unit in controller.homeOwners)
+          unit.unitId:
+              '${unit.block}${unit.block.toUpperCase().contains('BLOK') ? '' : ' Blok'} D:${unit.unitNo}',
+    };
+    if (units.isEmpty ||
+        (targeted &&
+            initialUnitId != null &&
+            !units.containsKey(initialUnitId))) {
+      if (targeted) {
+        SpToast.error(context, 'Bu dönemde tahsil edilecek borç bulunamadı.');
+      }
+      return;
+    }
+
     final amountCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
-    String unitId = units.any((unit) => unit.unitId == initialUnitId)
+    final flatsById = {for (final flat in eligibleFlats) flat.id: flat};
+    String unitId = units.containsKey(initialUnitId)
         ? initialUnitId!
-        : units.first.unitId;
-    String role = 'TENANT';
+        : units.keys.first;
+    String? role;
     String channel = 'MANUAL_CASH';
     bool settlesOwnerCapitalDues = false;
+    bool saving = false;
 
-    await AppFullscreenPage.push<Object?>(
-      context: context,
+    void selectDebtor() {
+      final flat = flatsById[unitId];
+      final roles = flat?.collectableDueIds.keys.toList() ?? const [];
+      role = targeted ? (roles.length == 1 ? roles.single : null) : 'TENANT';
+      if (flat != null) {
+        amountCtrl.text = role == null
+            ? ''
+            : flat.amountDue.toStringAsFixed(2).replaceAll('.', ',');
+      }
+    }
+
+    selectDebtor();
+
+    final route = MaterialPageRoute<void>(
+      fullscreenDialog: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           return AppFullscreenPage(
             title: 'Manuel Tahsilat Girişi',
-            subtitle: 'Elden Nakit veya Havale Tahsilatı Kaydet',
+            subtitle: targeted
+                ? '$targetPeriod · ${units[unitId]}'
+                : 'Genel tahsilat · Açık borçlara, varsa kalan tutar avansa',
             bottomBar: AppFullscreenPage.buildBottomBar(
               context: ctx,
               children: [
@@ -37,250 +83,265 @@ class PaymentTrackingActions {
                     backgroundColor: AppColors.primaryFill,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () async {
-                    final amountError = validateMoneyInput(amountCtrl.text);
-                    final amt = MoneyInput.parse(amountCtrl.text).amount;
-                    if (amountError != null || amt == null) {
-                      SpToast.error(
-                        ctx,
-                        amountError ?? MoneyInputMessages.invalid,
-                      );
-                      return;
-                    }
+                  onPressed: saving || role == null
+                      ? null
+                      : () async {
+                          final amountError = validateMoneyInput(
+                            amountCtrl.text,
+                          );
+                          final amt = MoneyInput.parse(amountCtrl.text).amount;
+                          if (amountError != null || amt == null) {
+                            SpToast.error(
+                              ctx,
+                              amountError ?? MoneyInputMessages.invalid,
+                            );
+                            return;
+                          }
 
-                    final receipt = await controller.recordManualPayment(
-                      unitId: unitId,
-                      amount: amt,
-                      payerName: nameCtrl.text.trim().isEmpty
-                          ? 'Daire Sakini'
-                          : nameCtrl.text.trim(),
-                      payerRole: role,
-                      paymentChannel: channel,
-                      description: descCtrl.text.trim().isEmpty
-                          ? null
-                          : descCtrl.text.trim(),
-                      settlesOwnerCapitalDues: settlesOwnerCapitalDues,
-                    );
+                          setDialogState(() => saving = true);
+                          final receipt = await controller.paymentsController
+                              .recordManualPayment(
+                                unitId: unitId,
+                                amount: amt,
+                                payerName: nameCtrl.text.trim().isEmpty
+                                    ? 'Daire Sakini'
+                                    : nameCtrl.text.trim(),
+                                payerRole: role!,
+                                siteId: siteId,
+                                targetPeriod: targetPeriod,
+                                targetDueIds:
+                                    flatsById[unitId]
+                                        ?.collectableDueIds[role] ??
+                                    const [],
+                                paymentChannel: channel,
+                                description: descCtrl.text.trim().isEmpty
+                                    ? null
+                                    : descCtrl.text.trim(),
+                                settlesOwnerCapitalDues:
+                                    settlesOwnerCapitalDues,
+                              );
 
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    if (receipt != null && context.mounted) {
-                      onSaved?.call();
-                      PaymentTrackingReceiptActions.openReceiptViewer(
-                        context,
-                        controller: controller,
-                        identifier: receipt.receiptNumber,
-                      );
-                    }
-                  },
-                  child: const Text('Tahsilatı Kaydet & Makbuz Üret'),
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (!context.mounted) return;
+                          if (receipt == null) {
+                            SpToast.error(
+                              context,
+                              'Tahsilat doğrulanamadı. Tekrar denemeden önce borcu ve makbuzları kontrol edin.',
+                            );
+                            return;
+                          }
+                          onSaved?.call();
+                          await PaymentTrackingReceiptActions.openReceiptViewer(
+                            context,
+                            controller: controller,
+                            identifier: receipt.receiptNumber,
+                            confirmedReceipt: receipt,
+                          );
+                        },
+                  child: Text(
+                    saving ? 'Kaydediliyor…' : 'Tahsilatı Kaydet & Makbuz Üret',
+                  ),
                 ),
               ],
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Daire Seçimi',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  testId(
-                    'payment_manual_unit',
-                    DropdownButtonFormField<String>(
-                      key: const Key('payment_manual_unit'),
-                      value: unitId,
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
+            child: AbsorbPointer(
+              absorbing: saving,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!targeted || initialUnitId == null) ...[
+                      const Text(
+                        'Daire Seçimi',
+                        style: TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      items: units
-                          .map(
-                            (unit) => DropdownMenuItem(
-                              value: unit.unitId,
-                              child: testId(
-                                'payment_manual_unit_option_${unit.unitNo}',
-                                Text(
-                                  '${unit.block}${unit.block.toUpperCase().contains('BLOK') ? '' : ' Blok'} D:${unit.unitNo}',
+                      const SizedBox(height: 6),
+                      testId(
+                        'payment_manual_unit',
+                        DropdownButtonFormField<String>(
+                          key: const Key('payment_manual_unit'),
+                          initialValue: unitId,
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                          ),
+                          items: units.entries
+                              .map(
+                                (unit) => DropdownMenuItem(
+                                  value: unit.key,
+                                  child: testId(
+                                    'payment_manual_unit_option_${unitNumbers[unit.key]}',
+                                    Text(unit.value),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (value) => setDialogState(() {
+                            unitId = value ?? unitId;
+                            selectDebtor();
+                          }),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    testId(
+                      'payment_manual_amount',
+                      SpMoneyFormField(
+                        controller: amountCtrl,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        restrictInput: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Tahsil Edilen Tutar (₺)',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          prefixText: '₺ ',
+                          hintText: '0,00',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    testId(
+                      'payment_manual_payer_name',
+                      TextFormField(
+                        textInputAction: TextInputAction.next,
+                        controller: nameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Ödeyen Kişi Adı',
+                          floatingLabelBehavior: FloatingLabelBehavior.always,
+                          hintText: 'Örn: Kerem Yılmaz',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                targeted ? 'Borçlu Rolü' : 'Ödeyen Rolü',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 6),
+                              KeyedSubtree(
+                                key: ValueKey(unitId),
+                                child: testId(
+                                  'payment_manual_role',
+                                  DropdownButtonFormField<String>(
+                                    key: const Key('payment_manual_role'),
+                                    initialValue: role,
+                                    hint: const Text('Rol seçin'),
+                                    decoration: const InputDecoration(
+                                      border: OutlineInputBorder(),
+                                    ),
+                                    items: [
+                                      if (!targeted ||
+                                          flatsById[unitId]!.collectableDueIds
+                                              .containsKey('TENANT'))
+                                        DropdownMenuItem(
+                                          value: 'TENANT',
+                                          child: testId(
+                                            'payment_manual_role_option_tenant',
+                                            const Text('Kiracı'),
+                                          ),
+                                        ),
+                                      if (!targeted ||
+                                          flatsById[unitId]!.collectableDueIds
+                                              .containsKey('OWNER'))
+                                        DropdownMenuItem(
+                                          value: 'OWNER',
+                                          child: testId(
+                                            'payment_manual_role_option_owner',
+                                            const Text('Kat Maliki'),
+                                          ),
+                                        ),
+                                    ],
+                                    onChanged:
+                                        targeted &&
+                                            flatsById[unitId]!
+                                                    .collectableDueIds
+                                                    .length ==
+                                                1
+                                        ? null
+                                        : (v) => setDialogState(() => role = v),
+                                  ),
                                 ),
                               ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) =>
-                          setDialogState(() => unitId = value ?? unitId),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  testId(
-                    'payment_manual_amount',
-                    SpMoneyFormField(
-                      controller: amountCtrl,
-                      autovalidateMode: AutovalidateMode.onUserInteraction,
-                      restrictInput: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Tahsil Edilen Tutar (₺)',
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                        prefixText: '₺ ',
-                        hintText: '1400,00',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  testId(
-                    'payment_manual_payer_name',
-                    TextFormField(
-                      textInputAction: TextInputAction.next,
-                      controller: nameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Ödeyen Kişi Adı',
-                        floatingLabelBehavior: FloatingLabelBehavior.always,
-                        hintText: 'Örn: Kerem Yılmaz',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Ödeyen Rolü',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 6),
-                            testId(
-                              'payment_manual_role',
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Kanal',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 6),
                               DropdownButtonFormField<String>(
-                                key: const Key('payment_manual_role'),
-                                value: role,
+                                initialValue: channel,
                                 decoration: const InputDecoration(
                                   border: OutlineInputBorder(),
                                 ),
-                                items: [
+                                items: const [
                                   DropdownMenuItem(
-                                    value: 'TENANT',
-                                    child: testId(
-                                      'payment_manual_role_option_tenant',
-                                      const Text('Kiracı'),
-                                    ),
+                                    value: 'MANUAL_CASH',
+                                    child: Text('Elden Nakit'),
                                   ),
                                   DropdownMenuItem(
-                                    value: 'OWNER',
-                                    child: testId(
-                                      'payment_manual_role_option_owner',
-                                      const Text('Kat Maliki'),
-                                    ),
+                                    value: 'BANK_STATEMENT',
+                                    child: Text('Banka Havalesi'),
                                   ),
                                 ],
-                                onChanged: (v) =>
-                                    setDialogState(() => role = v ?? 'TENANT'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Kanal',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 6),
-                            DropdownButtonFormField<String>(
-                              value: channel,
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'MANUAL_CASH',
-                                  child: Text('Elden Nakit'),
+                                onChanged: (v) => setDialogState(
+                                  () => channel = v ?? 'MANUAL_CASH',
                                 ),
-                                DropdownMenuItem(
-                                  value: 'BANK_STATEMENT',
-                                  child: Text('Banka Havalesi'),
-                                ),
-                              ],
-                              onChanged: (v) => setDialogState(
-                                () => channel = v ?? 'MANUAL_CASH',
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    textInputAction: TextInputAction.done,
-                    controller: descCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Açıklama / Dekont Notu',
-                      floatingLabelBehavior: FloatingLabelBehavior.always,
-                      hintText: 'Örn: Asansör ve Demirbaş Harcaması Payı',
-                      border: OutlineInputBorder(),
+                      ],
                     ),
-                  ),
-                  if (role == 'TENANT')
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: settlesOwnerCapitalDues,
-                      title: const Text('Malik adına demirbaş borcuna işle'),
-                      subtitle: const Text(
-                        'Açıklama tek başına bu işlemi seçmez.',
-                      ),
-                      onChanged: (value) => setDialogState(
-                        () => settlesOwnerCapitalDues = value ?? false,
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      textInputAction: TextInputAction.done,
+                      controller: descCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Açıklama / Dekont Notu',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        hintText: 'Örn: Asansör ve Demirbaş Harcaması Payı',
+                        border: OutlineInputBorder(),
                       ),
                     ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      ActionChip(
-                        label: const Text(
-                          'Eylül Aidatı',
-                          style: TextStyle(fontSize: 12),
+                    if (!targeted && role == 'TENANT')
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: settlesOwnerCapitalDues,
+                        title: const Text('Malik adına demirbaş borcuna işle'),
+                        subtitle: const Text(
+                          'Açıklama tek başına bu işlemi seçmez.',
                         ),
-                        onPressed: () => setDialogState(
-                          () => descCtrl.text = 'Eylül 2026 Aidat Ödemesi',
-                        ),
-                      ),
-                      ActionChip(
-                        label: const Text(
-                          'Demirbaş - Asansör',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        onPressed: () => setDialogState(
-                          () => descCtrl.text =
-                              'Demirbaş - Asansör Revizyon Payı',
+                        onChanged: (value) => setDialogState(
+                          () => settlesOwnerCapitalDues = value ?? false,
                         ),
                       ),
-                      ActionChip(
-                        label: const Text(
-                          'Çatı Onarımı',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        onPressed: () => setDialogState(
-                          () => descCtrl.text = 'Çatı Onarım Demirbaş Katkısı',
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
         },
       ),
     );
+    await Navigator.of(context).push(route);
+    await route.completed;
+    amountCtrl.dispose();
+    nameCtrl.dispose();
+    descCtrl.dispose();
   }
 
   static Future<void> openInterLedgerTransfer(

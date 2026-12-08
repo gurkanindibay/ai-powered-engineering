@@ -660,6 +660,13 @@ pub async fn record_manual_payment(
     if let Some(key) = headers.get("idempotency-key").and_then(|v| v.to_str().ok()) {
         payload.idempotency_key = Some(key.to_string());
     }
+    payload.designate_from_description |= matches!(
+        payload.payment_channel,
+        crate::models::PaymentChannel::BankStatement
+            | crate::models::PaymentChannel::BankTransfer
+            | crate::models::PaymentChannel::Fast
+            | crate::models::PaymentChannel::VirtualIban
+    );
     let service = crate::services::PaymentTrackingService::new(state);
     service
         .record_and_allocate_payment(payload)

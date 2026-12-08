@@ -562,7 +562,11 @@ async fn automatic_close_catches_up_earlier_open_periods_before_target() {
 async fn a_closed_period_still_accepts_payment_and_books_it_on_its_receipt_date() {
     let state = fixture(DuesPeriodStatus::Active, "1400.00", "0.00").await;
     let receipt_date = NaiveDate::from_ymd_opt(2026, 11, 3).unwrap();
-    state.inner.write().await.dues[0].due_date = receipt_date;
+    let due_id = {
+        let mut inner = state.inner.write().await;
+        inner.dues[0].due_date = receipt_date;
+        inner.dues[0].id.clone()
+    };
     let service = BillingPeriodService::new(&state);
     service
         .close(&manager("manager-close"), PERIOD_ID, "close-request")
@@ -578,6 +582,12 @@ async fn a_closed_period_still_accepts_payment_and_books_it_on_its_receipt_date(
             payer_role: DebtorType::Owner,
             payment_channel: PaymentChannel::VirtualIban,
             payment_date: Some(receipt_date.and_hms_opt(12, 0, 0).unwrap().and_utc()),
+            designation: Some(PaymentDesignation {
+                due_ids: vec![due_id],
+                periods: vec!["Ekim 2026".into()],
+                exact: true,
+                ..Default::default()
+            }),
             ..Default::default()
         })
         .await

@@ -189,14 +189,24 @@ impl ReconciliationService {
 
         let is_already_processed = false;
 
+        use crate::services::dues_ledger;
+        let target = dues_ledger::transfer_period_designation(desc);
         if let Some(unit) = matched_unit {
-            // Find pending or overdue dues for this unit
-            let unit_dues: Vec<&DuesLiability> = dues
+            let mut unit_dues: Vec<_> = dues
                 .iter()
-                .filter(|d| d.unit_id == unit.id && d.status.is_collectable())
+                .filter(|due| due.unit_id == unit.id && due.status.is_collectable())
+                .cloned()
                 .collect();
-
-            if let Some(first_due) = unit_dues.first() {
+            unit_dues.sort_by_key(|due| (due.due_date, due.id.clone()));
+            let first_due = if let Some(target) = target.as_ref() {
+                let candidates: Vec<_> = (0..unit_dues.len()).collect();
+                dues_ledger::designated_dues(&unit_dues, &candidates, Some(target), None)
+                    .first()
+                    .and_then(|&index| unit_dues.get(index))
+            } else {
+                unit_dues.first()
+            };
+            if let Some(first_due) = first_due {
                 // Calculate dynamic KMK penalty up to evaluation date
                 let evaluated = self
                     .dues_service
@@ -252,32 +262,18 @@ impl ReconciliationService {
             (
                 ReconciliationStatus::PendingApproval,
                 if is_advance_match {
-                    Some(format!(
-                        "Aktif aidat borcu bulunmuyor • ₺{} tutarındaki ödeme avans bakiyesi (Avans Bakiye) olarak eşleştirildi.",
-                        txn.amount
-                    ))
+                    let scope = target.as_ref().map_or_else(
+                        || "Bu daire".to_string(),
+                        |designation| designation.periods.join(", "),
+                    );
+                    Some(format!("{} için uygun aidat borcu bulunamadı.", scope))
                 } else if matched_by_virtual_iban {
-                    if txn.amount > outstanding_balance.unwrap_or(Decimal::ZERO) {
-                        let surplus = txn.amount - outstanding_balance.unwrap_or(Decimal::ZERO);
-                        Some(format!(
-                            "100% Match via Virtual IBAN. Settled; ₺{} surplus credited to advance payment.",
-                            surplus
-                        ))
-                    } else {
-                        Some("100% Match via Flat-Specific Virtual IBAN (Sanal IBAN). Zero manual narrative entry required.".to_string())
-                    }
+                    Some("100% Match via Flat-Specific Virtual IBAN (Sanal IBAN). Zero manual narrative entry required.".to_string())
                 } else if amount_matches {
                     Some(
                         "Exact amount matches outstanding dues balance (including KMK penalty)"
                             .to_string(),
                     )
-                } else if txn.amount > outstanding_balance.unwrap_or(Decimal::ZERO) {
-                    let surplus = txn.amount - outstanding_balance.unwrap_or(Decimal::ZERO);
-                    Some(format!(
-                        "₺{} aidat borcu kapatılacak, artan ₺{} avans bakiyesine aktarılacak.",
-                        outstanding_balance.unwrap_or(Decimal::ZERO),
-                        surplus
-                    ))
                 } else if has_unit {
                     Some("Unit identified from transfer narrative".to_string())
                 } else {

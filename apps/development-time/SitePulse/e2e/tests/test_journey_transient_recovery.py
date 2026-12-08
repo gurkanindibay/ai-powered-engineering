@@ -245,7 +245,7 @@ def test_lost_payment_confirmation_recovers_committed_payment_without_duplicate(
         unit_id = fixture.unit_ids[2]  # A-3 is owed exactly TRY 1,675.00.
         sign_in_manager(page, login_page, fixture)
         ManagerCockpit(page).wait()
-        DuesManagement(page).open()
+        DuesManagement(page).open().segment(1)
         by_id(page, "btn_dues_more_actions").click()
         by_id(page, "menu_item_manual_cash").click()
 
