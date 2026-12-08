@@ -29,7 +29,7 @@ impl PaymentTrackingService {
             idempotency_key,
             unmatched_entry,
             designation,
-            description_hint,
+            transfer_designation,
             on_behalf_of_owner,
             on_behalf_of_tenant,
             settling_role,
@@ -244,24 +244,28 @@ impl PaymentTrackingService {
             let designated = dues_ledger::designated_dues(
                 dues,
                 &candidates,
-                designation.as_ref(),
-                description_hint.as_deref(),
+                designation.as_ref().or(transfer_designation.as_ref()),
+                None,
             );
             if !on_behalf_of_owner && !on_behalf_of_tenant {
+                let payer_designated = designation
+                    .as_ref()
+                    .map_or(&[][..], |_| designated.as_slice());
                 candidates = dues_ledger::filter_candidates_by_payer(
                     dues,
                     &candidates,
-                    &designated,
+                    payer_designated,
                     resolved_payer_person_id,
                 );
             }
-            let (lines, surplus) = dues_ledger::allocate_with_designation(
+            super::payment_input::allocate_payment(
                 dues,
                 &candidates,
                 &designated,
                 payment_amount,
-            );
-            (lines, surplus, !designated.is_empty())
+                designation.as_ref(),
+                transfer_designation.is_some(),
+            )
         };
 
         let calc = crate::services::DuesCalculationService::new();
@@ -433,7 +437,7 @@ impl PaymentTrackingService {
                 );
             }
             let rewinds = rewind_penalties(&calc, &mut dues, &histories, today);
-            let (lines, surplus, designated_any) = allocate(&mut dues);
+            let (lines, surplus, designated_any) = allocate(&mut dues)?;
             let reevaluations =
                 finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
 
@@ -448,7 +452,7 @@ impl PaymentTrackingService {
             let mut entry = build_entry(&ctx, &receipt);
             entry.description = entry_description(
                 req.description.as_deref(),
-                designation.as_ref(),
+                designation.as_ref().or(transfer_designation.as_ref()),
                 designated_any,
             );
             entry.id = match unmatched_entry.as_deref() {
@@ -631,7 +635,7 @@ impl PaymentTrackingService {
                 + 1;
             drop(inner);
             let rewinds = rewind_penalties(&calc, &mut dues, &histories, today);
-            let (lines, surplus, designated_any) = allocate(&mut dues);
+            let (lines, surplus, designated_any) = allocate(&mut dues)?;
             let reevaluations =
                 finish_penalty_reevaluation(&calc, &mut dues, rewinds, &lines, today);
             let mut receipt = build_receipt(&ctx, &dues, &lines, surplus, next_seq);
@@ -669,7 +673,7 @@ impl PaymentTrackingService {
                 .unwrap_or(next_entry_id);
             entry.description = entry_description(
                 req.description.as_deref(),
-                designation.as_ref(),
+                designation.as_ref().or(transfer_designation.as_ref()),
                 designated_any,
             );
             let touched: Vec<DuesLiability> =

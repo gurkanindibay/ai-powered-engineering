@@ -358,6 +358,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           context,
           controller: widget.controller,
           initialUnitId: flat.id,
+          targetPeriod: widget.controller.selectedDuesMonth,
+          periodFlats: [flat],
           onSaved: () => widget.onChanged(),
         );
       },

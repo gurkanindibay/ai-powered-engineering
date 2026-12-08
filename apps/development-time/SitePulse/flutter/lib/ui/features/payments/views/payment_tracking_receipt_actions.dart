@@ -5,11 +5,23 @@ class PaymentTrackingReceiptActions {
     BuildContext context, {
     required DashboardController controller,
     required String identifier,
+    PaymentReceiptDto? confirmedReceipt,
   }) async {
-    final receipt = await controller.fetchReceipt(identifier);
+    final receipt =
+        confirmedReceipt ?? await controller.fetchReceipt(identifier);
     if (!context.mounted || receipt == null) return;
 
-    AppFullscreenPage.push<Object?>(
+    final byPeriod = <String, Decimal>{};
+    for (final line in receipt.allocationBreakdown) {
+      if (line.period.isEmpty || line.dueId == null) continue;
+      byPeriod.update(
+        line.period,
+        (total) => total + line.principalPaid + line.penaltyPaid,
+        ifAbsent: () => line.principalPaid + line.penaltyPaid,
+      );
+    }
+
+    await AppFullscreenPage.push<Object?>(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Dijital Tahsilat Makbuzu',
@@ -234,6 +246,12 @@ class PaymentTrackingReceiptActions {
                         formatTry(receipt.allocatedPenalty),
                       ),
                     ),
+                    for (final period in byPeriod.entries)
+                      _buildReceiptRowStatic(
+                        ctx,
+                        period.key,
+                        formatTry(period.value),
+                      ),
                     if (receipt.allocatedAdvance > Decimal.zero)
                       testId(
                         'receipt_allocated_advance',

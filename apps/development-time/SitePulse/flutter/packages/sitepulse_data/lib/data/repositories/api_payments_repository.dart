@@ -126,6 +126,8 @@ class ApiPaymentsRepository implements PaymentsRepository {
     required String payerRole,
     required String paymentChannel,
     String? description,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
     required bool settlesOwnerCapitalDues,
   }) async {
     final response = await _client.postIdempotent(
@@ -139,6 +141,12 @@ class ApiPaymentsRepository implements PaymentsRepository {
         'payment_channel': paymentChannel,
         'description': description,
         'settles_owner_capital_dues': settlesOwnerCapitalDues,
+        if (targetPeriod != null)
+          'designation': {
+            'periods': [targetPeriod],
+            'due_ids': targetDueIds,
+            'exact': true,
+          },
       }),
     );
     _throwApiError(response);

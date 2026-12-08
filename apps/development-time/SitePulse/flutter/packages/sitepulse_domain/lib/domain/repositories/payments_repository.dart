@@ -38,6 +38,8 @@ abstract interface class PaymentsRepository {
     required String payerRole,
     required String paymentChannel,
     String? description,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
     required bool settlesOwnerCapitalDues,
   });
 

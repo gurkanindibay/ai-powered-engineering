@@ -441,6 +441,8 @@ class PaymentsController extends ChangeNotifier {
     required String payerRole,
     required String paymentChannel,
     String? description,
+    String? targetPeriod,
+    List<String> targetDueIds = const [],
     bool settlesOwnerCapitalDues = false,
     String? siteId,
   }) async {
@@ -455,6 +457,8 @@ class PaymentsController extends ChangeNotifier {
           payerRole: payerRole,
           paymentChannel: paymentChannel,
           description: description,
+          targetPeriod: targetPeriod,
+          targetDueIds: targetDueIds,
           settlesOwnerCapitalDues: settlesOwnerCapitalDues,
         );
         if (receipt != null) {

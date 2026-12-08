@@ -73,6 +73,7 @@ Still authoritative and aligned to this strategy: `AGENTS.md` rules 3, 12 and 13
 Ten rules govern every test, gate and report. Each is enforceable by a gate, a lint or a review checklist, and the enforcement is named.
 
 1. **A scenario is verified only by evidence.** Evidence means a named test that runs in CI, asserts the rule, and passed on the commit. A `covers:` line alone is a claim. *Enforced by the evidence-based traceability check.*
+   For monthly dues collection, the Flutter test checks the exact IDs and period sent from the row and verifies the refreshed paid status. Backend tests check those IDs against stored receipt allocations, reject stale or mismatched selections, and verify that a bank transfer naming a month leaves the other month's balance intact.
 2. **Real toolchains, no silent passes.** A missing tool, database or env var fails or skips loudly; it never returns early as PASS. Skipped gates are reported, never counted. *Enforced by the test-quality lint and `run_tests.py` reporting.*
 3. **Exact money, everywhere.** Decimal to the kuruş, half away from zero, the same cases in Rust and Dart from `harness/fixtures/financial_cases.json`. *Enforced by the `money-fixtures` gate and the Financial Precision Gate in the constitution.*
 4. **Test each rule at the cheapest layer that can prove it.** Browser tests prove journeys, not arithmetic. *Enforced by review and by the levels table below.*

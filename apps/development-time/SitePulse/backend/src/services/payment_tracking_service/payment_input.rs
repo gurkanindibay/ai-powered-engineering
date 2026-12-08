@@ -9,7 +9,7 @@ pub(super) struct PreparedManualPayment {
     pub(super) idempotency_key: Option<String>,
     pub(super) unmatched_entry: Option<String>,
     pub(super) designation: Option<crate::models::PaymentDesignation>,
-    pub(super) description_hint: Option<String>,
+    pub(super) transfer_designation: Option<crate::models::PaymentDesignation>,
     pub(super) on_behalf_of_owner: bool,
     pub(super) on_behalf_of_tenant: bool,
     pub(super) settling_role: DebtorType,
@@ -62,8 +62,17 @@ pub(super) fn prepare_manual_payment(
         .filter(|key| !key.is_empty())
         .map(str::to_string);
     let designation = req.designation.clone().filter(|value| !value.is_empty());
-    let description_hint = if designation.is_none() && req.designate_from_description {
-        req.description.clone()
+    if designation.as_ref().is_some_and(|target| {
+        target.exact && (target.due_ids.is_empty() || target.periods.len() != 1)
+    }) {
+        return Err(PaymentError::Invalid(
+            "Select the billing period and debts to pay".to_string(),
+        ));
+    }
+    let transfer_designation = if designation.is_none() && req.designate_from_description {
+        req.description
+            .as_deref()
+            .and_then(dues_ledger::transfer_period_designation)
     } else {
         None
     };
@@ -90,10 +99,57 @@ pub(super) fn prepare_manual_payment(
         idempotency_key,
         unmatched_entry,
         designation,
-        description_hint,
+        transfer_designation,
         on_behalf_of_owner,
         on_behalf_of_tenant,
         settling_role,
         credit_debtor,
     })
+}
+
+/// Allocate only to the selected debts when the payer named a bank period or
+/// the manager is collecting an exact dues row. General collection uses the
+/// default waterfall for any amount left after a preferred designation.
+pub(super) fn allocate_payment(
+    dues: &mut [DuesLiability],
+    candidates: &[usize],
+    designated: &[usize],
+    amount: Decimal,
+    designation: Option<&crate::models::PaymentDesignation>,
+    named_transfer: bool,
+) -> PaymentResult<(Vec<dues_ledger::AllocationLine>, Decimal, bool)> {
+    if let Some(target) = designation.filter(|target| target.exact) {
+        if !target.due_ids.iter().all(|id| {
+            designated
+                .iter()
+                .any(|&index| crate::auth::same_id(id, &dues[index].id))
+        }) {
+            return Err(PaymentError::Conflict(
+                "The selected debts are no longer payable. Refresh the dues and try again."
+                    .to_string(),
+            ));
+        }
+        let (lines, remainder) = dues_ledger::allocate_waterfall(dues, designated, amount);
+        if remainder > Decimal::ZERO {
+            return Err(PaymentError::Invalid(
+                "The payment exceeds the selected outstanding balance".to_string(),
+            ));
+        }
+        return Ok((lines, remainder, true));
+    }
+
+    // A transfer already arrived. Retain any amount that does not fit its
+    // named debts as advance for the payer.
+    if named_transfer {
+        let eligible: Vec<_> = designated
+            .iter()
+            .copied()
+            .filter(|index| candidates.contains(index))
+            .collect();
+        let (lines, remainder) = dues_ledger::allocate_waterfall(dues, &eligible, amount);
+        return Ok((lines, remainder, !eligible.is_empty()));
+    }
+    let (lines, remainder) =
+        dues_ledger::allocate_with_designation(dues, candidates, designated, amount);
+    Ok((lines, remainder, !designated.is_empty()))
 }

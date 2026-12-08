@@ -48,8 +48,10 @@ When match-all settles an `UNMATCHED` `payment_entries` row, that row becomes th
 ### R4 — Payer designation (TBK 101–102)
 - `RecordManualPaymentRequest.designation` may name `due_ids`, `periods` and/or an `expense_type`.
 - The designated liabilities that the payer may settle are allocated first, with the TBK 100 waterfall: penalty first, then principal.
-- Any remainder goes to the payer's other open liabilities, oldest due date first (TBK 102 default order), and then to the advance ledger.
-- With no explicit designation, bank channels derive one from the description, matching a liability's `period` text case-insensitively. This keeps the old webhook behaviour ("Eylül 2026 aidatı").
+- A standard designation gives its liabilities priority, with any remainder handled by normal allocation.
+- A collection from a monthly dues row supplies exact liability IDs for the displayed unit, period and role. Every ID must still be payable. The entire amount must fit those debts, otherwise the request fails before a receipt is issued.
+- Without an explicit designation, a bank narrative naming a month and year (for example, "Kasım 2026 Aidatı") restricts allocation to those named months. Money already received that cannot settle those debts is credited as an advance. A statement's suggested debt is a preview and does not replace the payer's instructions.
+- An undesignated payment clears accrued late fees on the payer's eligible debts, then principal in the existing oldest-first order within each debt class. Remaining money becomes an advance. This reduces outstanding fees and principal that can accrue new fees without spending against a different payer's debt.
 - The designation is recorded in the payment entry's description.
 
 ### R5 — Data-quality fixes

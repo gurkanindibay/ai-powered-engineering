@@ -79,6 +79,8 @@ pub struct SiteFlatStatusDto {
     pub registered_payer_names: Vec<String>,
     #[serde(default)]
     pub house_type: Option<String>,
+    #[serde(default)]
+    pub collectable_due_ids: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -401,11 +403,17 @@ pub struct PaymentDesignation {
     pub periods: Vec<String>,
     #[serde(default)]
     pub expense_type: Option<String>,
+    /// Allocate the entire payment only to the selected open debts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exact: bool,
 }
 
 impl PaymentDesignation {
     pub fn is_empty(&self) -> bool {
-        self.due_ids.is_empty() && self.periods.is_empty() && self.expense_type.is_none()
+        !self.exact
+            && self.due_ids.is_empty()
+            && self.periods.is_empty()
+            && self.expense_type.is_none()
     }
 
     /// Human-readable form recorded on the ledger entry.

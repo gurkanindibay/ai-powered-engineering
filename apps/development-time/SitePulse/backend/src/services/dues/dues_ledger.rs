@@ -211,10 +211,7 @@ pub fn designated_dues(
                         .iter()
                         .any(|id| crate::domain::same_id(id, &d.id)))
                     && (des.periods.is_empty()
-                        || des
-                            .periods
-                            .iter()
-                            .any(|p| fold_turkish(p.trim()) == fold_turkish(d.period.trim())))
+                        || des.periods.iter().any(|p| period_matches(p, &d.period)))
                     && des
                         .expense_type
                         .as_deref()
@@ -236,6 +233,40 @@ pub fn designated_dues(
             !period.is_empty() && hint.contains(&period)
         })
         .collect()
+}
+
+fn period_matches(target: &str, stored: &str) -> bool {
+    use crate::domain::billing_period::BillingPeriod;
+
+    match (BillingPeriod::parse(target), BillingPeriod::parse(stored)) {
+        (Ok(target), Ok(stored)) => target == stored,
+        _ => fold_turkish(target.trim()) == fold_turkish(stored.trim()),
+    }
+}
+
+/// Recognize month names with an explicit year, without treating numeric
+/// transaction references or bank statement dates as a payer designation.
+pub(crate) fn transfer_period_designation(
+    description: &str,
+) -> Option<crate::models::PaymentDesignation> {
+    use crate::domain::billing_period::BillingPeriod;
+
+    let words: Vec<_> = description
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let mut periods: Vec<_> = words
+        .windows(2)
+        .filter(|pair| pair[1].len() == 4 && pair[1].bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|pair| BillingPeriod::parse(&pair.join(" ")).ok())
+        .map(|period| period.label())
+        .collect();
+    periods.sort();
+    periods.dedup();
+    (!periods.is_empty()).then_some(crate::models::PaymentDesignation {
+        periods,
+        ..Default::default()
+    })
 }
 
 /// Re-exported so existing callers keep working; the rule lives in
