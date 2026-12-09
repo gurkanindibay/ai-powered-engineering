@@ -177,6 +177,7 @@ pub async fn create_dues_period(
         period_name: payload.period_name.clone(),
         due_date: payload.due_date,
         status: DuesPeriodStatus::Draft,
+        review_status: Default::default(),
         created_at: Some(chrono::Utc::now()),
     };
 
@@ -430,9 +431,10 @@ pub async fn accrue_monthly_dues(
         (
             existing.is_some_and(|period| {
                 period.status == DuesPeriodStatus::Active
+                    || period.status == DuesPeriodStatus::Reopened
                     || period.status == DuesPeriodStatus::Closed
             }),
-            existing.is_some_and(|period| period.status == DuesPeriodStatus::Active),
+            existing.is_some_and(|period| period.status.is_open()),
         )
     };
 
@@ -636,6 +638,7 @@ pub async fn accrue_monthly_dues(
                 period_name: period_label.clone(),
                 due_date: payload.due_date,
                 status: DuesPeriodStatus::Active,
+                review_status: Default::default(),
                 created_at: Some(chrono::Utc::now()),
             });
         } else if let Some(period) = inner.dues_periods.iter_mut().find(|period| {

@@ -171,6 +171,10 @@ class AppStrings {
         'Güvenlik hizmetine şu anda ulaşılamıyor.',
       'request conflicts with current state' =>
         'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
+      'only an auditor can review a closed period' =>
+        'Kapalı dönemi yalnızca denetçi inceleyebilir.',
+      'only the requester can withdraw a reopen request' =>
+        'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',
       'invalid email or password (kullanıcı adı veya şifre hatalı).' =>
         'E-posta veya parola geçersiz.',

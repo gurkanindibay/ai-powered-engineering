@@ -107,6 +107,8 @@ pub enum Permission {
     PlatformIntegrationConfigure,
     /// SPEC-009: read the books, reports, collections and analytics.
     FinanceRead,
+    /// Review a closed billing month as the site's auditor.
+    PeriodReview,
     /// SPEC-009: expenses, journal, dunning, plans, cases, leases, heat-share, KVKK settings.
     FinanceManage,
     /// SPEC-009: approve an expense invoice (four-eyes; the auditor above the limit).
@@ -158,6 +160,7 @@ impl Permission {
             Permission::SupportAccess => "Request and approve support access",
             Permission::PlatformIntegrationConfigure => "Configure platform bank integration",
             Permission::FinanceRead => "Read the general ledger, reports, collections and analytics",
+            Permission::PeriodReview => "Review closed billing months",
             Permission::FinanceManage => {
                 "Manage expenses, journal entries, dunning, payment plans, collection cases and leases"
             }
@@ -221,6 +224,7 @@ impl Permission {
             Role::HomeResident => vec![Permission::UnitRead, Permission::UnitPay],
             Role::Auditor => vec![
                 Permission::FinanceRead,
+                Permission::PeriodReview,
                 Permission::ExpenseApprove,
                 Permission::AuditLogRead,
             ],
@@ -384,14 +388,44 @@ pub enum DuesPeriodStatus {
     Active,
     Closed,
     Draft,
+    Reopened,
+    Locked,
 }
 
 impl DuesPeriodStatus {
+    pub const fn is_open(self) -> bool {
+        matches!(self, Self::Active | Self::Reopened)
+    }
+
+    pub fn transition(
+        self,
+        command: sitepulse_domain::domain::PeriodTransition,
+    ) -> Result<Self, sitepulse_domain::domain::TransitionError> {
+        use sitepulse_domain::domain::PeriodState;
+        let state = match self {
+            Self::Draft => PeriodState::Draft,
+            Self::Active => PeriodState::Open,
+            Self::Closed => PeriodState::Closed,
+            Self::Reopened => PeriodState::Reopened,
+            Self::Locked => PeriodState::Locked,
+        };
+        let next = state.transition(command)?;
+        Ok(match next {
+            PeriodState::Draft => Self::Draft,
+            PeriodState::Open => Self::Active,
+            PeriodState::Closed => Self::Closed,
+            PeriodState::Reopened => Self::Reopened,
+            PeriodState::Locked => Self::Locked,
+        })
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             DuesPeriodStatus::Active => "OPEN",
             DuesPeriodStatus::Closed => "CLOSED",
             DuesPeriodStatus::Draft => "DRAFT",
+            DuesPeriodStatus::Reopened => "REOPENED",
+            DuesPeriodStatus::Locked => "LOCKED",
         }
     }
 
@@ -399,6 +433,8 @@ impl DuesPeriodStatus {
         match s.to_uppercase().as_str() {
             "CLOSED" => DuesPeriodStatus::Closed,
             "DRAFT" => DuesPeriodStatus::Draft,
+            "REOPENED" => DuesPeriodStatus::Reopened,
+            "LOCKED" => DuesPeriodStatus::Locked,
             "OPEN" | "ACTIVE" => DuesPeriodStatus::Active,
             _ => DuesPeriodStatus::Active,
         }

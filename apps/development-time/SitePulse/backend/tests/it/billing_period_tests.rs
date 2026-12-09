@@ -92,6 +92,7 @@ async fn manual_accrual_warns_when_it_opens_a_month_over_the_open_period_limit()
             period_name: "2026-09".to_string(),
             due_date: day(2026, 9, 15),
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
         inner
@@ -131,6 +132,7 @@ async fn manual_top_up_to_an_open_period_does_not_send_an_opening_warning() {
                 period_name: "2026-09".to_string(),
                 due_date: day(2026, 9, 15),
                 status: DuesPeriodStatus::Active,
+                review_status: Default::default(),
                 created_at: None,
             },
             DuesPeriod {
@@ -139,6 +141,7 @@ async fn manual_top_up_to_an_open_period_does_not_send_an_opening_warning() {
                 period_name: "2026-10".to_string(),
                 due_date: day(2026, 10, 15),
                 status: DuesPeriodStatus::Active,
+                review_status: Default::default(),
                 created_at: None,
             },
         ]);

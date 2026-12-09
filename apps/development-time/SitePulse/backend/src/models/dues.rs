@@ -103,6 +103,8 @@ pub struct DuesPeriod {
     pub period_name: String,
     pub due_date: NaiveDate,
     pub status: DuesPeriodStatus,
+    #[serde(default)]
+    pub review_status: sitepulse_domain::domain::PeriodReviewStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -159,11 +161,20 @@ pub struct DuesPeriodSummary {
     pub period_id: String,
     pub period_key: String,
     pub status: DuesPeriodStatus,
+    #[serde(default)]
+    pub review_status: sitepulse_domain::domain::PeriodReviewStatus,
     pub accrued: Decimal,
     pub collected: Decimal,
     pub outstanding: Decimal,
     pub corrections: Decimal,
     pub per_unit: Vec<DuesPeriodUnitSnapshot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReviewDuesPeriodRequest {
+    pub status: sitepulse_domain::domain::PeriodReviewStatus,
+    #[serde(default)]
+    pub comment: Option<String>,
 }
 
 /// Live collection figures of one billing period. Unlike the close snapshot, these move when a

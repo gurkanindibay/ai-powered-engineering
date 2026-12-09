@@ -100,10 +100,48 @@ impl<'a> BillingPeriodService<'a> {
                     .map_err(FinanceError::Unavailable)?;
             }
         }
+        let actor_display = if caller.kind() == CallerKind::System {
+            "system".to_string()
+        } else {
+            caller.actor()
+        };
+        let actor = BillingActor {
+            actor_kind: if caller.kind() == CallerKind::System {
+                "SERVICE"
+            } else {
+                "USER"
+            },
+            site_id: &caller.site_id,
+            user_id: &caller.user_id,
+            role_str: caller.role.as_str(),
+            actor_display: &actor_display,
+        };
         let summary = self.summary(&caller.site_id, period_id).await?;
-        if summary.status != DuesPeriodStatus::Active {
+        if !summary.status.is_open() {
+            if let Some(tx) = tx {
+                BillingPeriodRepository::close_blocked_in_transaction(
+                    &tx,
+                    actor,
+                    period_id,
+                    &["PERIOD_NOT_OPEN"],
+                    request_id,
+                )
+                .await?;
+                tx.commit()
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            }
             return Err(conflict("Only an open period can be closed"));
         }
+        let command = if summary.status == DuesPeriodStatus::Reopened {
+            sitepulse_domain::domain::PeriodTransition::Reclose
+        } else {
+            sitepulse_domain::domain::PeriodTransition::Close
+        };
+        summary
+            .status
+            .transition(command)
+            .map_err(|_| conflict("Only an open period can be closed"))?;
         let period = {
             let inner = self.state.inner.read().await;
             find_period(&inner, &caller.site_id, period_id)
@@ -116,10 +154,24 @@ impl<'a> BillingPeriodService<'a> {
             let inner = self.state.inner.read().await;
             if inner.dues_periods.iter().any(|earlier| {
                 crate::auth::same_id(&earlier.site_id, &caller.site_id)
-                    && earlier.status == DuesPeriodStatus::Active
+                    && earlier.status.is_open()
                     && BillingPeriod::parse(&earlier.period_name)
                         .is_ok_and(|candidate| candidate < billing_period)
             }) {
+                drop(inner);
+                if let Some(tx) = tx {
+                    BillingPeriodRepository::close_blocked_in_transaction(
+                        &tx,
+                        actor,
+                        period_id,
+                        &["EARLIER_PERIOD_OPEN"],
+                        request_id,
+                    )
+                    .await?;
+                    tx.commit()
+                        .await
+                        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+                }
                 return Err(conflict("Close earlier billing periods first"));
             }
         }
@@ -133,6 +185,9 @@ impl<'a> BillingPeriodService<'a> {
             .await;
         let mut report_snapshot = summary.clone();
         report_snapshot.status = DuesPeriodStatus::Closed;
+        if command == sitepulse_domain::domain::PeriodTransition::Reclose {
+            report_snapshot.review_status = Default::default();
+        }
         let snapshot = {
             let inner = self.state.inner.read().await;
             let version = inner
@@ -168,22 +223,6 @@ impl<'a> BillingPeriodService<'a> {
             }
         };
 
-        let actor_display = if caller.kind() == CallerKind::System {
-            "system".to_string()
-        } else {
-            caller.actor()
-        };
-        let actor = BillingActor {
-            actor_kind: if caller.kind() == CallerKind::System {
-                "SERVICE"
-            } else {
-                "USER"
-            },
-            site_id: &caller.site_id,
-            user_id: &caller.user_id,
-            role_str: caller.role.as_str(),
-            actor_display: &actor_display,
-        };
         if let Some(tx) = tx {
             BillingPeriodRepository::close_in_transaction(&tx, actor, &snapshot, request_id)
                 .await?;
@@ -199,10 +238,16 @@ impl<'a> BillingPeriodService<'a> {
             crate::auth::same_id(&p.site_id, &caller.site_id)
                 && crate::auth::same_id(&p.id, period_id)
         }) {
-            if period.status != DuesPeriodStatus::Active {
+            if !period.status.is_open() {
                 return Err(conflict("The period is no longer open"));
             }
-            period.status = DuesPeriodStatus::Closed;
+            period.status = period
+                .status
+                .transition(command)
+                .map_err(|_| conflict("The period transition is not allowed"))?;
+            if command == sitepulse_domain::domain::PeriodTransition::Reclose {
+                period.review_status = Default::default();
+            }
         } else {
             return Err(not_found("Billing period was not found"));
         }
@@ -233,7 +278,7 @@ impl<'a> BillingPeriodService<'a> {
                 .iter()
                 .filter_map(|period| {
                     if !crate::auth::same_id(&period.site_id, &caller.site_id)
-                        || period.status != DuesPeriodStatus::Active
+                        || !period.status.is_open()
                     {
                         return None;
                     }
@@ -265,14 +310,20 @@ impl<'a> BillingPeriodService<'a> {
     ) -> FinanceResult<DuesPeriodReopenRequest> {
         require_manager(caller)?;
         let reason = req.reason.trim();
-        if reason.chars().count() < 5 {
-            return Err(invalid("A reason of at least five characters is required"));
+        if reason.chars().count() < 20 {
+            return Err(invalid(
+                "A reason of at least twenty characters is required",
+            ));
         }
         {
             let inner = self.state.inner.read().await;
             let period = find_period(&inner, &caller.site_id, period_id)
                 .ok_or_else(|| not_found("Billing period was not found"))?;
-            if period.status != DuesPeriodStatus::Closed {
+            if period
+                .status
+                .transition(sitepulse_domain::domain::PeriodTransition::RequestReopen)
+                .is_err()
+            {
                 return Err(conflict("Only a closed period can be reopened"));
             }
             if has_later_closed_period(&inner, &caller.site_id, period) {
@@ -335,7 +386,11 @@ impl<'a> BillingPeriodService<'a> {
         let mut inner = self.state.inner.write().await;
         let period = find_period(&inner, &caller.site_id, period_id)
             .ok_or_else(|| not_found("Billing period was not found"))?;
-        if period.status != DuesPeriodStatus::Closed {
+        if period
+            .status
+            .transition(sitepulse_domain::domain::PeriodTransition::RequestReopen)
+            .is_err()
+        {
             return Err(conflict("Only a closed period can be reopened"));
         }
         if inner.dues_period_reopen_requests.iter().any(|existing| {
@@ -360,8 +415,13 @@ impl<'a> BillingPeriodService<'a> {
             None => None,
             Some(value) => {
                 let upper = value.to_ascii_uppercase();
-                if !matches!(upper.as_str(), "PENDING" | "APPROVED" | "REJECTED") {
-                    return Err(invalid("status must be PENDING, APPROVED or REJECTED"));
+                if !matches!(
+                    upper.as_str(),
+                    "PENDING" | "APPROVED" | "REJECTED" | "WITHDRAWN"
+                ) {
+                    return Err(invalid(
+                        "status must be PENDING, APPROVED, REJECTED or WITHDRAWN",
+                    ));
                 }
                 Some(upper)
             }
@@ -486,7 +546,10 @@ impl<'a> BillingPeriodService<'a> {
                         && crate::auth::same_id(&period.id, &current.period_id)
                 })
                 .ok_or_else(|| not_found("Billing period was not found"))?;
-            period.status = DuesPeriodStatus::Active;
+            period.status = period
+                .status
+                .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
+                .map_err(|_| conflict("Only a closed period can be reopened"))?;
         }
         Ok(response)
     }
@@ -569,6 +632,9 @@ fn summary_for_live(
         period_id: period_id.to_string(),
         period_key: key.key(),
         status,
+        review_status: find_period(inner, site_id, period_id)
+            .map(|period| period.review_status)
+            .unwrap_or_default(),
         accrued,
         collected,
         outstanding,
@@ -687,7 +753,10 @@ fn has_later_closed_period(inner: &AppStateInner, site_id: &str, period: &DuesPe
     };
     inner.dues_periods.iter().any(|later| {
         crate::auth::same_id(&later.site_id, site_id)
-            && later.status == DuesPeriodStatus::Closed
+            && matches!(
+                later.status,
+                DuesPeriodStatus::Closed | DuesPeriodStatus::Locked | DuesPeriodStatus::Reopened
+            )
             && BillingPeriod::parse(&later.period_name).is_ok_and(|candidate| candidate > month)
     })
 }

@@ -5,6 +5,7 @@ pub mod advance_offset_service;
 pub mod auth_service;
 pub mod auth_store;
 pub mod bank_statement_parser;
+pub mod billing_period_review_service;
 pub mod billing_period_service;
 pub mod capital_project_service;
 pub mod card_payment_service;

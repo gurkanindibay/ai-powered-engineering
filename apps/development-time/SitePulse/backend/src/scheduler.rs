@@ -512,6 +512,7 @@ pub async fn run_accrual_with_report(
                     period_name: batch.period.clone(),
                     due_date: batch.due_date,
                     status: crate::models::DuesPeriodStatus::Active,
+                    review_status: Default::default(),
                     created_at: Some(Utc::now()),
                 });
             } else if let Some(period) = inner.dues_periods.iter_mut().find(|period| {

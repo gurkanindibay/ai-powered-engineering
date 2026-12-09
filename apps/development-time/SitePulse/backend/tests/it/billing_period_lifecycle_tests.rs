@@ -90,6 +90,7 @@ fn period(status: DuesPeriodStatus) -> DuesPeriod {
         period_name: "2026-10".to_string(),
         due_date: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
         status,
+        review_status: Default::default(),
         created_at: None,
     }
 }
@@ -175,6 +176,7 @@ async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
         period_name: "2026-11".to_string(),
         due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
         status: DuesPeriodStatus::Active,
+        review_status: Default::default(),
         created_at: None,
     });
     let service = BillingPeriodService::new(&state);
@@ -201,6 +203,7 @@ async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
         period_name: "2026-11".to_string(),
         due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
         status: DuesPeriodStatus::Active,
+        review_status: Default::default(),
         created_at: None,
     });
     let service = BillingPeriodService::new(&state);
@@ -213,7 +216,7 @@ async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
         .await
         .unwrap();
     let reason = || RequestPeriodReopen {
-        reason: "missed invoice".to_string(),
+        reason: "Missed supplier invoice discovered".to_string(),
     };
     let error = service
         .request_reopen(
@@ -255,6 +258,7 @@ async fn close_through_closes_open_periods_in_month_order() {
         period_name: "2026-11".to_string(),
         due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
         status: DuesPeriodStatus::Active,
+        review_status: Default::default(),
         created_at: None,
     });
     let snapshots = BillingPeriodService::new(&state)
@@ -430,6 +434,7 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
 }
 
 // covers: SC-07-12-17
+// covers: SC-07-12-39
 #[tokio::test]
 async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
@@ -467,7 +472,7 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
             &manager("manager-requester"),
             PERIOD_ID,
             RequestPeriodReopen {
-                reason: "Correct missed invoice".to_string(),
+                reason: "Correct the missed supplier invoice".to_string(),
             },
             "reopen-request",
         )
@@ -495,7 +500,102 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
     );
     assert_eq!(
         state.inner.read().await.dues_periods[0].status,
-        DuesPeriodStatus::Active
+        DuesPeriodStatus::Reopened
+    );
+}
+
+// covers: SC-07-12-40
+#[tokio::test]
+async fn auditor_review_updates_review_status_without_changing_month_state() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-1".to_string(),
+        email: "auditor@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let reviewed = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: sitepulse_domain::domain::PeriodReviewStatus::Reviewed,
+            comment: Some("Reconciled to bank statement".to_string()),
+        },
+        "period-review",
+    )
+    .await
+    .unwrap();
+    assert_eq!(reviewed.status, DuesPeriodStatus::Closed);
+    assert_eq!(
+        reviewed.review_status,
+        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+    );
+}
+
+// covers: SC-07-12-41
+#[tokio::test]
+async fn only_the_requester_can_withdraw_a_pending_reopen_request() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    let request = service
+        .request_reopen(
+            &manager("manager-request"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "reopen-request",
+        )
+        .await
+        .unwrap();
+
+    let error = sitepulse_backend::services::billing_period_review_service::withdraw_reopen(
+        &state,
+        &manager("manager-other"),
+        &request.id,
+        "other-withdrawal",
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(error, FinanceError::Forbidden(_)));
+    assert_eq!(
+        service
+            .list_reopen_requests(&manager("manager-request"), Some("PENDING"))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let withdrawn = sitepulse_backend::services::billing_period_review_service::withdraw_reopen(
+        &state,
+        &manager("manager-request"),
+        &request.id,
+        "requester-withdrawal",
+    )
+    .await
+    .unwrap();
+    assert_eq!(withdrawn.status, "WITHDRAWN");
+}
+
+// covers: SC-07-12-38
+#[test]
+fn lifecycle_model_rejects_transitions_outside_t1_through_t7() {
+    use sitepulse_domain::domain::{PeriodState, PeriodTransition};
+
+    assert_eq!(
+        PeriodState::Draft.transition(PeriodTransition::Accrue),
+        Ok(PeriodState::Open)
+    );
+    assert_eq!(
+        PeriodState::Closed.transition(PeriodTransition::ApproveReopen),
+        Ok(PeriodState::Reopened)
+    );
+    assert_eq!(
+        PeriodState::Locked.transition(PeriodTransition::Close),
+        Err(sitepulse_domain::domain::TransitionError)
     );
 }
 
@@ -528,6 +628,7 @@ async fn automatic_close_catches_up_earlier_open_periods_before_target() {
             period_name: "2026-11".to_string(),
             due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
     }
@@ -620,6 +721,7 @@ async fn a_correction_to_a_closed_period_posts_later_and_preserves_the_close_rep
         period_name: "2026-11".to_string(),
         due_date: NaiveDate::from_ymd_opt(2026, 11, 15).unwrap(),
         status: DuesPeriodStatus::Active,
+        review_status: Default::default(),
         created_at: None,
     });
     let close = BillingPeriodService::new(&state)
@@ -636,7 +738,7 @@ async fn a_correction_to_a_closed_period_posts_later_and_preserves_the_close_rep
                 amount: Some(d("300.00")),
                 due_date: None,
                 debtor_type: None,
-                reason: "approved invoice correction".to_string(),
+                reason: "Approved supplier invoice correction".to_string(),
                 replacement_shares: Vec::new(),
             },
         )
@@ -800,7 +902,7 @@ async fn reopening_requires_a_second_manager_and_keeps_an_audit_record() {
             &manager("manager-request"),
             PERIOD_ID,
             RequestPeriodReopen {
-                reason: "missed invoice".to_string(),
+                reason: "Missed supplier invoice discovered".to_string(),
             },
             "reopen-request",
         )
@@ -848,7 +950,7 @@ async fn reopening_requires_a_second_manager_and_keeps_an_audit_record() {
     assert_eq!(decided.status, "APPROVED");
     assert_eq!(
         state.inner.read().await.dues_periods[0].status,
-        DuesPeriodStatus::Active
+        DuesPeriodStatus::Reopened
     );
     assert_eq!(
         state.inner.read().await.dues_period_reopen_requests.len(),
@@ -858,7 +960,7 @@ async fn reopening_requires_a_second_manager_and_keeps_an_audit_record() {
         decided.requested_by,
         decided.decided_by.as_deref().unwrap_or_default()
     );
-    assert_eq!(decided.reason, "missed invoice");
+    assert_eq!(decided.reason, "Missed supplier invoice discovered");
     assert_eq!(state.inner.read().await.dues.len(), 1);
     assert_eq!(state.inner.read().await.payment_receipts.len(), 1);
     assert_eq!(state.inner.read().await.payment_receipts[0].id, receipt.id);
@@ -879,6 +981,7 @@ async fn closed_october_with_expense() -> (AppState, DuesPeriodSnapshot, i64) {
         period_name: "2026-11".to_string(),
         due_date: day(2026, 11, 15),
         status: DuesPeriodStatus::Active,
+        review_status: Default::default(),
         created_at: None,
     });
     let close = BillingPeriodService::new(&state)
@@ -1004,7 +1107,7 @@ async fn reopening_a_closed_period_does_not_redate_an_expense_already_booked_in_
             &manager("manager-reopen-request"),
             PERIOD_ID,
             RequestPeriodReopen {
-                reason: "Attach the missed October invoice".to_string(),
+                reason: "Attach the missed October supplier invoice".to_string(),
             },
             "expense-reopen-request",
         )
@@ -1109,7 +1212,7 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
             ReversePaymentRequest {
                 site_id: Some(SITE.to_string()),
                 receipt: payment.receipt_number,
-                reason: "Payment was recorded in error".to_string(),
+                reason: "Payment was incorrectly recorded".to_string(),
             },
             &manager_authz("manager-reverse"),
         )
@@ -1198,7 +1301,7 @@ async fn closed_period_with_pending_request(
             &manager(requester),
             PERIOD_ID,
             RequestPeriodReopen {
-                reason: "missed invoice".to_string(),
+                reason: "Missed supplier invoice discovered".to_string(),
             },
             "reopen-request",
         )
@@ -1221,7 +1324,7 @@ async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id, requested.id);
     assert_eq!(pending[0].period_name.as_deref(), Some("2026-10"));
-    assert_eq!(pending[0].reason, "missed invoice");
+    assert_eq!(pending[0].reason, "Missed supplier invoice discovered");
     assert!(matches!(
         service
             .list_reopen_requests(&manager("manager-approve"), Some("bogus"))
@@ -1309,10 +1412,10 @@ async fn a_sole_manager_may_approve_their_own_reopen_request() {
         decided.requested_by_user_id.as_deref(),
         Some("manager-request")
     );
-    assert_eq!(decided.reason, "missed invoice");
+    assert_eq!(decided.reason, "Missed supplier invoice discovered");
     assert_eq!(decided.decision_note.as_deref(), Some("only manager"));
     assert_eq!(
         state.inner.read().await.dues_periods[0].status,
-        DuesPeriodStatus::Active
+        DuesPeriodStatus::Reopened
     );
 }

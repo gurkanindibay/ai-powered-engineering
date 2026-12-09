@@ -297,6 +297,7 @@ async fn when_a_paid_month_is_split_then_approval_reissues_both_roles_and_credit
             period_name: "2026-10".to_string(),
             due_date: NaiveDate::from_ymd_opt(2026, 10, 15).expect("fixture date"),
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
         inner.unit_occupancies.insert(
@@ -411,6 +412,7 @@ async fn when_tenant_leaves_without_notice_then_split_and_later_accrual_correcti
             period_name: "2026-11".to_string(),
             due_date: nov_date,
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
         inner.dues_periods.push(DuesPeriod {
@@ -419,6 +421,7 @@ async fn when_tenant_leaves_without_notice_then_split_and_later_accrual_correcti
             period_name: "2026-12".to_string(),
             due_date: dec_date,
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
         inner.unit_occupancies.insert(

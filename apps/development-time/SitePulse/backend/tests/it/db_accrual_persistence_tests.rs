@@ -619,7 +619,7 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
         .query_one(
             "SELECT action,changes->>'approved',changes->>'self_approved'
                FROM audit_events
-              WHERE request_id=$1 AND action='DUES_PERIOD_REOPEN_DECIDED'
+              WHERE request_id=$1 AND action='DUES_PERIOD_REOPENED'
               ORDER BY event_id DESC LIMIT 1",
             &[&"self-decision"],
         )
@@ -628,7 +628,7 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
     let action: String = audit.get(0);
     let approved: Option<String> = audit.get(1);
     let audited_self_approved: Option<String> = audit.get(2);
-    assert_eq!(action, "DUES_PERIOD_REOPEN_DECIDED");
+    assert_eq!(action, "DUES_PERIOD_REOPENED");
     assert_eq!(approved.as_deref(), Some("true"));
     assert_eq!(audited_self_approved.as_deref(), Some("true"));
     db.drop_db().await;
@@ -967,7 +967,7 @@ async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard(
             &requester,
             &db.period.to_string(),
             RequestPeriodReopen {
-                reason: "Reopen during later close".to_string(),
+                reason: "Reopen during a later month close".to_string(),
             },
             "race-reopen-request",
         )
