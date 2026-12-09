@@ -54,8 +54,7 @@ pub(crate) fn format_resident_transaction_display(m: &ReconciliationMatch) -> (S
     }
 
     // Case 1: Advance top-up (no eligible debt for the transfer).
-    let named_period_advance =
-        note.ends_with("için uygun borç bulunamadı • Avans bakiyenize aktarıldı");
+    let named_period_advance = note.ends_with(NAMED_PERIOD_ADVANCE_NOTE_SUFFIX);
     if named_period_advance
         || note.contains("No outstanding debt")
         || note.contains("Aktif aidat borcu bulunmuyor")

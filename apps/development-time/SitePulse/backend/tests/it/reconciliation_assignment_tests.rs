@@ -374,3 +374,87 @@ fn when_the_assignment_route_is_looked_up_then_it_requires_reconciliation_confir
         Some(RoutePolicy::Require(Permission::ReconciliationConfirm))
     ));
 }
+
+#[tokio::test]
+async fn when_confirm_reconciliation_runs_then_suggested_matched_due_id_is_overwritten_by_allocation(
+) {
+    let mut earlier_due = due("due-1", DebtorType::Owner, "500.00");
+    earlier_due.due_date = chrono::NaiveDate::from_ymd_opt(2027, 1, 10).unwrap();
+    earlier_due.period = "2027-01".to_string();
+    let mut later_due = due("due-2", DebtorType::Owner, "500.00");
+    later_due.due_date = chrono::NaiveDate::from_ymd_opt(2027, 2, 10).unwrap();
+    later_due.period = "2027-02".to_string();
+
+    let state = state_with(vec![earlier_due, later_due]).await;
+    let match_id = import_unmatched(&state, "TXN-SUGGEST-1", "500.00").await;
+    assign(&state, &match_id, SITE, UNIT, DebtorType::Owner)
+        .await
+        .expect("assignment succeeds");
+    {
+        let mut inner = state.inner.write().await;
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|m| m.match_id == match_id)
+            .expect("the fixture item exists");
+        // Simulate a stale or changed suggestion on the statement row.
+        item.matched_due_id = Some("due-2".to_string());
+    }
+
+    let response = confirm(&state, &match_id).await.expect("confirm succeeds");
+    assert_eq!(response.confirmed_count, 1);
+    assert_eq!(paid_principal(&state, "due-1").await, d("500.00"));
+    assert_eq!(paid_principal(&state, "due-2").await, d("0.00"));
+    let inner = state.inner.read().await;
+    let item = inner
+        .reconciliation_queue
+        .iter()
+        .find(|m| m.match_id == match_id)
+        .expect("the fixture item exists");
+    assert_eq!(item.matched_due_id.as_deref(), Some("due-1"));
+}
+
+#[tokio::test]
+async fn when_transfer_exceeds_named_period_balance_then_preview_notes_show_scoped_surplus() {
+    let mut oct_due = due("due-oct", DebtorType::Owner, "500.00");
+    oct_due.due_date = chrono::NaiveDate::from_ymd_opt(2026, 10, 10).unwrap();
+    oct_due.period = "2026-10".to_string();
+    let mut nov_due = due("due-nov", DebtorType::Owner, "500.00");
+    nov_due.due_date = chrono::NaiveDate::from_ymd_opt(2026, 11, 10).unwrap();
+    nov_due.period = "2026-11".to_string();
+
+    let state = AppState::new();
+    let unit = state
+        .inner
+        .read()
+        .await
+        .units
+        .iter()
+        .find(|u| u.id == UNIT)
+        .expect("fixture unit exists")
+        .clone();
+    let txn = BankTransactionItem {
+        transaction_id: "TXN-PREVIEW-1".to_string(),
+        date: chrono::NaiveDate::from_ymd_opt(2026, 10, 5).unwrap(),
+        amount: d("650.00"),
+        currency: "TRY".to_string(),
+        description: format!("Daire {} Ekim 2026 aidatı", unit.unit_number),
+        sender_name: None,
+        sender_iban: None,
+        reference_no: None,
+    };
+
+    let svc = sitepulse_backend::services::ReconciliationService::new();
+    let matched = svc.match_single_transaction(
+        &txn,
+        &[unit],
+        &[],
+        &[oct_due, nov_due],
+        chrono::NaiveDate::from_ymd_opt(2026, 10, 5).unwrap(),
+    );
+    let notes = matched.notes.as_deref().unwrap_or("");
+    assert!(
+        notes.contains("500.00") && notes.contains("150.00"),
+        "expected named-period-scoped surplus hint, got: {notes}"
+    );
+}

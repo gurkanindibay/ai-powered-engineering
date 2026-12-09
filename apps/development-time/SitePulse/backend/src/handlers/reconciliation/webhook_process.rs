@@ -542,8 +542,9 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
         }
     } else if let Some(period) = named_period.as_deref() {
         format!(
-            "{} için uygun borç bulunamadı • Avans bakiyenize aktarıldı",
-            period
+            "{} {}",
+            period,
+            crate::handlers::NAMED_PERIOD_ADVANCE_NOTE_SUFFIX
         )
     } else {
         "Aktif borç bulunmuyor • Avans bakiyenize aktarıldı".to_string()
