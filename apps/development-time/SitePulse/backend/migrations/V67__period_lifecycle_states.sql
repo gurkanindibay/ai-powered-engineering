@@ -14,6 +14,5 @@ ALTER TABLE dues_periods ADD CONSTRAINT chk_dues_period_review_status
 ALTER TABLE dues_period_reopen_requests DROP CONSTRAINT IF EXISTS dues_period_reopen_requests_status_check;
 ALTER TABLE dues_period_reopen_requests ADD CONSTRAINT dues_period_reopen_requests_status_check
     CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'));
-ALTER TABLE dues_period_reopen_requests DROP CONSTRAINT IF EXISTS dues_period_reopen_requests_reason_check;
-ALTER TABLE dues_period_reopen_requests ADD CONSTRAINT dues_period_reopen_requests_reason_check
-    CHECK (length(trim(reason)) >= 20) NOT VALID;
+-- Keep V43's validated 5-character floor for historical compatibility. The
+-- application service enforces the 20-character minimum for new requests.

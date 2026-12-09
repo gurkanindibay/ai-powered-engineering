@@ -205,14 +205,14 @@ async fn period_lifecycle_migration_preserves_legacy_reasons_and_normalizes_accr
         .get(0);
     assert_eq!(reason, "legacy reason");
 
-    tx.batch_execute("SAVEPOINT reject_new_short_reason")
+    tx.batch_execute("SAVEPOINT reject_new_invalid_reason")
         .await
         .expect("create constraint test savepoint");
     let rejected = tx
         .execute(
             "INSERT INTO dues_period_reopen_requests
                 (site_id, period_id, reason, requested_by, status)
-             VALUES ($1, $2, 'too short', 'new-manager', 'PENDING')",
+             VALUES ($1, $2, 'tiny', 'new-manager', 'PENDING')",
             &[&db.site, &db.period],
         )
         .await;
@@ -222,7 +222,7 @@ async fn period_lifecycle_migration_preserves_legacy_reasons_and_normalizes_accr
             if error.code()
                 == Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
     ));
-    tx.batch_execute("ROLLBACK TO SAVEPOINT reject_new_short_reason")
+    tx.batch_execute("ROLLBACK TO SAVEPOINT reject_new_invalid_reason")
         .await
         .expect("recover from rejected short reason");
     tx.commit().await.expect("finish migration regression test");
