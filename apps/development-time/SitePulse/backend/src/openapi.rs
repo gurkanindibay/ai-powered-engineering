@@ -105,6 +105,13 @@ fn add_route_to_paths(paths_map: &mut BTreeMap<String, serde_json::Value>, route
         "responses": standard_responses(&method, route.path, route.policy)
     });
 
+    if route.path == "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" {
+        operation["description"] = serde_json::json!(format!(
+            "{}\n\n**Authorization Policy**: {}\n\nWhen the request status is `WITHDRAWN`, `decided_by` and `decided_at` identify the requester and time of withdrawal. These fields are reused for the withdrawal decision.",
+            summary, policy_description
+        ));
+    }
+
     if method == "post" || method == "put" || method == "patch" {
         if let Some(req_body) = request_body_for_route(route.path) {
             if let Some(op_map) = operation.as_object_mut() {
@@ -361,6 +368,10 @@ fn request_body_for_route(path: &str) -> Option<serde_json::Value> {
         "AssignReconciliationMatchRequest"
     } else if path == "/api/v1/payments/record" || path == "/api/v1/payments/record-manual" {
         "RecordPaymentRequest"
+    } else if path == "/api/v1/dues/periods/:period_id/review"
+        || path == "/api/v1/dues/periods/{period_id}/review"
+    {
+        "ReviewDuesPeriodRequest"
     } else if path == "/api/v1/capital-projects" {
         "CreateCapitalProjectRequest"
     } else if path == "/api/v1/operating-budgets" {
@@ -934,6 +945,21 @@ fn component_schemas() -> serde_json::Value {
                 "total_amount": { "type": "string", "example": "480000.00" }
             }
         },
+        "ReviewDuesPeriodRequest": {
+            "type": "object",
+            "required": ["status"],
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": ["REVIEWED", "FINDING_RAISED", "FINDING_RESOLVED"]
+                },
+                "comment": {
+                    "type": ["string", "null"],
+                    "maxLength": 500,
+                    "description": "Optional audit note, limited to 500 characters. Do not include personal or financial identifiers; the note is retained in the period audit event."
+                }
+            }
+        },
         "SaasStats": {
             "type": "object",
             "required": ["site_count", "unit_count", "resident_count", "active_session_count"],
@@ -1144,5 +1170,25 @@ mod tests {
                 "missing OpenAPI component schema {schema_name}"
             );
         }
+    }
+
+    #[test]
+    fn period_lifecycle_openapi_documents_review_notes_and_withdrawal_fields() {
+        let spec = build_openapi_spec();
+        let comment = spec
+            .pointer("/components/schemas/ReviewDuesPeriodRequest/properties/comment")
+            .expect("review comment schema");
+        assert_eq!(comment["maxLength"].as_u64(), Some(500));
+        assert!(comment["description"]
+            .as_str()
+            .expect("review comment description")
+            .contains("Do not include personal or financial identifiers"));
+
+        let withdraw_description = spec
+            .pointer("/paths/~1api~1v1~1dues~1period-reopen-requests~1{request_id}~1withdraw/post/description")
+            .and_then(serde_json::Value::as_str)
+            .expect("withdrawal operation description");
+        assert!(withdraw_description.contains("`decided_by` and `decided_at`"));
+        assert!(withdraw_description.contains("`WITHDRAWN`"));
     }
 }

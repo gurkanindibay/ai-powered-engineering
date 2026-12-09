@@ -230,6 +230,140 @@ async fn period_lifecycle_migration_preserves_legacy_reasons_and_normalizes_accr
     db.drop_db().await;
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-07-12-44
+async fn auditor_review_waits_for_lifecycle_lock_and_keeps_compare_and_set() {
+    let db = TestDb::create("period_review_lifecycle_lock").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+    let manager = Caller {
+        site_id: db.site.to_string(),
+        user_id: "period-manager".to_string(),
+        email: "manager@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    BillingPeriodService::new(&state)
+        .close(&manager, &db.period.to_string(), "review-lock-close")
+        .await
+        .expect("close period before audit review");
+    let auditor = Caller {
+        site_id: db.site.to_string(),
+        user_id: "period-auditor".to_string(),
+        email: "auditor@sitepulse.test".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+
+    let mut guard_client = db.owner.get().await.expect("lifecycle guard connection");
+    let guard_tx = guard_client
+        .transaction()
+        .await
+        .expect("begin lifecycle guard transaction");
+    db::tx_bind_tenant(&guard_tx, db.site)
+        .await
+        .expect("bind lifecycle guard tenant");
+    db::billing_period_repository::lock_site_period_lifecycle(&guard_tx, db.site)
+        .await
+        .expect("hold site lifecycle lock");
+
+    let review_state = state.clone();
+    let review_auditor = auditor.clone();
+    let period_id = db.period.to_string();
+    let review_task = tokio::spawn(async move {
+        sitepulse_backend::services::billing_period_review_service::review(
+            &review_state,
+            &review_auditor,
+            &period_id,
+            sitepulse_backend::models::ReviewDuesPeriodRequest {
+                status: sitepulse_domain::domain::PeriodReviewStatus::Reviewed,
+                comment: Some("Reviewed against the monthly statement".to_string()),
+            },
+            "review-lock-update",
+        )
+        .await
+    });
+
+    let lock_wait_observed = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if review_task.is_finished() {
+                break false;
+            }
+            let client = db
+                .owner
+                .get()
+                .await
+                .expect("lock observation connection");
+            let row = client
+                .query_one(
+                    "WITH expected AS (
+                         SELECT hashtext($1::bigint::text)::bigint AS key
+                     )
+                     SELECT count(*) FILTER (WHERE l.granted),
+                            count(*) FILTER (WHERE NOT l.granted)
+                       FROM pg_locks l, expected e
+                      WHERE l.locktype='advisory'
+                        AND l.database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                        AND l.classid=7708::oid
+                        AND l.objid=((e.key & 4294967295)::oid)
+                        AND l.objsubid=2",
+                    &[&db.site],
+                )
+                .await
+                .expect("inspect period lifecycle advisory lock");
+            let granted: i64 = row.get(0);
+            let waiting: i64 = row.get(1);
+            if granted == 1 && waiting >= 1 {
+                break true;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap_or(false);
+
+    guard_tx
+        .commit()
+        .await
+        .expect("release site lifecycle lock");
+    let result = review_task.await.expect("join auditor review task");
+    assert!(
+        lock_wait_observed,
+        "review did not wait behind the site's lifecycle transaction"
+    );
+    result.expect("review succeeds after lifecycle lock is released");
+
+    // Model a concurrent review write after this AppState snapshot was loaded.
+    // The repository's expected-status predicate must reject the stale update.
+    let mut client = db.owner.get().await.expect("concurrent review connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    tx.execute(
+        "UPDATE dues_periods SET review_status='FINDING_RAISED' WHERE id=$1",
+        &[&db.period],
+    )
+    .await
+    .expect("simulate a concurrent review status change");
+    tx.commit().await.expect("commit concurrent review status");
+    let stale_result = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        &db.period.to_string(),
+        sitepulse_backend::models::ReviewDuesPeriodRequest {
+            status: sitepulse_domain::domain::PeriodReviewStatus::FindingRaised,
+            comment: None,
+        },
+        "review-lock-stale-cas",
+    )
+    .await;
+    assert!(matches!(stale_result, Err(FinanceError::Conflict(_))));
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].review_status,
+        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+    );
+    db.drop_db().await;
+}
+
 impl TestDb {
     async fn create(tag: &str) -> Self {
         let crate::test_db::TestDatabase {
