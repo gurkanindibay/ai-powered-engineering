@@ -170,11 +170,11 @@ Three people touch a period: the **site manager** runs operations, the **account
 | Site manager (yönetici) | Elected manager or a management company employee | Accrues dues, records and allocates payments, raises corrections. Closes months only when the site has no accountant. | Approve their own corrections or reopen requests. |
 | **Accountant (muhasebeci)**, new | Often an external mali müşavir serving several sites | Bank reconciliation, adjustments, the close checklist, closing months, the closing pack, the fiscal-year pack. | Change site setup, people or tariffs. Reverse payments. |
 | Auditor (denetçi, KMK 41) | One owner or a three-person board elected by the assembly | Reviews each closed month, records findings, approves reopen requests and large expenses, signs the year-end audit report. | Post, correct or close anything. |
-| Owners and residents | Everyone with a unit | Receive the monthly statement after close and the year-end pack before the assembly. | — |
+| Owners and residents | Everyone with a unit | Receive the monthly statement for the debts they owe after close (NT-2), and the year-end pack before the assembly. | — |
 
 **Accountant role in detail**
 
-- **Access:** finance data for each site they are assigned to, through a portfolio switcher like the existing `PortfolioRead`. Resident contact data only where a task needs it (KVKK minimum).
+- **Access:** finance data for each site they are assigned to, through a portfolio switcher like the existing `PortfolioRead`. Resident names and units only (RL-4). Contact data is hidden unless the manager grants a time-limited, per-case permission for debt collection.
 - **New permissions:** `PeriodClose`, `AdjustmentPost` (prior-period adjustments), `ReconciliationConfirm`, `FinanceRead`, `FinanceExport`.
 - **Workspace:** a cross-site close board showing every site's current month, its checklist status and its next deadline.
 
@@ -297,6 +297,7 @@ A mistake in a closed month is fixed by a prior-period adjustment in the current
 4. RO-4 A reopened month must be re-closed before any later month can close. The reopen does not expire. The closer gets a daily reminder.
 5. RO-5 Re-closing creates a new snapshot version. Earlier versions stay readable, and the history shows the difference.
 6. RO-6 The auditor's earlier review no longer applies after a reopen. The month goes back to `Awaiting review`.
+7. RO-7 The reopen request shows an impact preview: units whose already-sent statements would change. Above the site's threshold N (default 10 units) the preview warns, requires a written reason and suggests a prior-period adjustment instead. It never blocks the request. On re-close, corrected statements are regenerated and sent to the affected units automatically (T6).
 
 ## Fiscal year close
 
@@ -358,7 +359,7 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 | YC2 | No reopen request is pending for a month of the year. | Blocking |
 | YC3 | The year-end bank balance in the ledger equals the bank statement balance for every site account. | Blocking |
 | YC4 | Reserve fund and capital project balances agree with the ledger. | Blocking |
-| YC5 | Every quarter has been reviewed by the auditor (KMK 41: every 3 months unless the plan says otherwise) and no finding is open. | Warning, reason required |
+| YC5 | Every review interval of the year has an auditor review and no finding is open. The interval is a site setting (RL-6): quarterly by default (KMK 41: every 3 months unless the plan says otherwise), monthly recommended. Each missing review is listed as a finding in the year-end pack. It warns and never blocks, because only the auditor can clear it. | Warning, reason required |
 | YC6 | The next year's operating budget (işletme projesi) draft exists. | Warning |
 
 **Year-end pack (genel kurul dosyası)**
@@ -384,7 +385,7 @@ The manager is re-appointed every year at the legal annual meeting (KMK 34: "Yö
 
 | Article | Rule | Effect in SitePulse |
 | --- | --- | --- |
-| KMK 29 | The owners' assembly meets at least once a year at the time in the management plan, otherwise in the first month of each calendar year. In a toplu yapı the councils meet at least once every two years, otherwise in the first month of the second calendar year. | Default year = calendar year, assembly in January. Term length is a site setting: 1 year, or up to 2 years for a toplu yapı whose plan says so (TM-12). |
+| KMK 29 | The owners' assembly meets at least once a year at the time in the management plan, otherwise in the first month of each calendar year. In a toplu yapı the councils meet at least once every two years, otherwise in the first month of the second calendar year. | Default year = calendar year, assembly in January (FY-7, TM-13). Term length is a site setting: 1 year, or up to 2 years for a toplu yapı whose plan says so (TM-12). |
 | KMK 30 | Quorum: more than half of owners by number and land share. A failed first meeting is followed by a second within 15 days, decided by simple majority of those present. | Y4 and Y6 record which meeting decided (first or second). |
 | KMK 34 | The manager is re-appointed every year at the legal annual meeting and can be re-appointed. Without an appointment, the magistrates' court (sulh mahkemesi) appoints one, who cannot be replaced for 6 months. | TM-2, TM-7, TM-10. A court-appointed manager is recorded with the court decision and a 6-month lock. |
 | KMK 36 | The decision book must be closed at a notary within one month after each calendar year ends. | Year-end checklist item and reminder in January. |
@@ -408,6 +409,7 @@ The manager is re-appointed every year at the legal annual meeting (KMK 34: "Yö
 | TM-10 | If no valid assembly is held, the outgoing management stays in office in SitePulse, and the manager and auditor see a daily "Genel kurul yapılmadı" warning. |
 | TM-11 | Until the assembly approves a new budget, dues accrue under a provisional budget (KMK 37). Its amount may not exceed the current budget increased by the official revaluation rate from 1 January; SitePulse refuses a higher provisional amount. The provisional budget shows a 3-month deadline for the assembly decision. The approved budget applies from the month the decision names; earlier months are corrected only if the decision says so, through adjustments in the open month. |
 | TM-12 | Term length is a site setting taken from the management plan: 1 year by default (KMK 34), up to 2 years for a toplu yapı whose councils meet every two years (KMK 29). The fiscal year stays one year; a 2-year term covers two fiscal years, each closed and audited, and the assembly approves both. |
+| TM-13 | The assembly deadline defaults to the KMK rule: the first month after the fiscal year ends, or of the second year for a toplu yapı (KMK 29). A manager can override it with the month the management plan sets, citing the plan article; the legal default applies until they do. Escalation warnings (the second meeting under KMK 29 and 30, the 3-month provisional budget deadline under KMK 37) count from whichever date applies. |
 
 **Year-end calendar** (default: calendar year, assembly in the first month after it when the management plan names no month)
 
@@ -543,10 +545,10 @@ Every rule in this document has one ID. Issues and Gherkin scenarios cite these 
 | DP-1–DP-7 | Debt and payment rules | Debts and payments in a period |
 | OC-1–OC-7 | Occupancy and sale events | Moves, tenancy and sale |
 | CR-1–CR-7 | Correction paths | Corrections and reopening |
-| RO-1–RO-6 | Reopen rules | Corrections and reopening |
+| RO-1–RO-7 | Reopen rules | Corrections and reopening |
 | EC-1–EC-16 | Edge cases | Edge cases |
 
-TM-1–TM-12 (management term and handover) are defined in the Management term and handover section.
+TM-1–TM-13 (management term and handover) are defined in the Management term and handover section.
 
 **IDs defined here**
 
@@ -581,9 +583,13 @@ TM-1–TM-12 (management term and handover) are defined in the Management term a
 | FY-4 | Unpaid debts are never moved at year end. They appear as the new year's opening balance. |
 | FY-5 | `LOCKED` is final. Corrections to a locked year are adjustments in an open month. |
 | FY-6 | Month and year are tracked together: every month shows its year's state, and the year shows all 12 months. |
+| FY-7 | The fiscal year is the calendar year by default. A site can set another start month at setup. The start month can change only at a year boundary when no year is `OPEN` or `CLOSING`; the first year after a change is a short year. The fiscal year is independent of the management term. |
 | RL-1 | The accountant role: finance access to assigned sites, `PeriodClose`, `AdjustmentPost`, `ReconciliationConfirm`, `FinanceRead`, `FinanceExport`. |
 | RL-2 | The auditor gains `PeriodRead`, `PeriodReview`, `PeriodReopenApprove`, `YearAuditSign`. |
 | RL-3 | A site without an auditor is flagged "no independent review" in the year-end pack. |
+| RL-4 | An accountant sees resident names and units only (KVKK Art 4, data minimisation) and works under a data processing agreement. Phone, email, national ID (TCKN) and address are hidden. For legal debt collection (icra) the manager can grant contact-data access per case, time-limited and written to the audit log. |
+| RL-5 | A three-person audit board signs off reviews, findings and the year's audit report by majority. Each member's approval or dissent is recorded, and dissent notes are printed in the year-end pack. A site setting can require every member's signature. |
+| RL-6 | The auditor review interval is a site setting: quarterly by default (KMK 41), monthly recommended. The inbox shows the recommended monthly review; YC5 checks the configured interval. |
 | PM-1 | The permissions table is the complete access rule for period and year actions. |
 | UX-1 | Every month and every year shows its state, its one next action, and the owner of that action. |
 | UX-2 | Unavailable actions stay visible, disabled, with the blocking rule and the allowed alternative. |
@@ -595,6 +601,7 @@ TM-1–TM-12 (management term and handover) are defined in the Management term a
 | UX-8 | Debt and payment screens show each debt's month and state. |
 | UX-9 | Year close wizard and year page. |
 | NT-1 | The notifications table is the complete list of period and year notifications. |
+| NT-2 | Monthly statements go by default to each debtor: the owner for owner-responsible debts, the tenant for tenant-responsible ones, in the app with a push notification. The owner of a rented unit gets only a short notice when the tenant's debt becomes overdue (KMK 22 joint liability). Email and SMS delivery are opt-in. |
 
 ## Issue breakdown
 
@@ -605,7 +612,7 @@ Every issue: cites its rule IDs in the description; adds `@SC-xx-yy-nn` Gherkin 
 | # | Issue | Slice | Rules | Done when | Depends on |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Month state model: add `REOPENED`, `LOCKED`, review status, `WITHDRAWN` requests; one transition service for T1–T7 | 1 Foundation | LC-1–LC-4, T1–T7 | Any transition outside T1–T7 is refused by the backend. Each transition writes its audit event. | — |
-| 2 | Fiscal year model: states, Y1–Y6 transition service, Y1 scheduler, fiscal year start setting | 1 Foundation | FY-1, FY-2, FY-5, Y1–Y6 | Year state follows month states; Y5 fires on every approved reopen. | 1 |
+| 2 | Fiscal year model: states, Y1–Y6 transition service, Y1 scheduler, fiscal year start setting | 1 Foundation | FY-1, FY-2, FY-5, FY-7, Y1–Y6 | Year state follows month states; Y5 fires on every approved reopen. | 1 |
 | 3 | Close checks C1–C10 and YC1–YC6 as one evaluation endpoint; accepted warnings with reasons; auto-close on the same checks | 1 Foundation | C1–C10, YC1–YC6, CL-4–CL-8, LC-4, EC-10, EC-13 | The wizard, auto-close and API return identical check results for the same month. | 1 |
 | 4 | Closed-month enforcement for payments and accruals: back-dated payment refusal with value-date reference; refusal messages | 1 Foundation | CL-1, CL-2, DP-2, EC-1, EC-2, EC-4, EC-5, EC-11, EC-16 | Every refused action returns the rule ID and the allowed alternative. | 1 |
 | 5 | Period timeline grouped by year, state badges, next action, disabled actions with reasons | 2 Month UX | UX-1–UX-3, UX-8, FY-6 | Every month and year shows state, next action and owner. | 1, 2 |
@@ -614,29 +621,33 @@ Every issue: cites its rule IDs in the description; adds `@SC-xx-yy-nn` Gherkin 
 | 8 | Year close wizard and year page | 3 Year close | UX-9, Y2, YC1–YC6 | A site can close all open months and the year in one session. | 2, 3, 6 |
 | 9 | Year-end pack PDF (8 parts) and final per-unit year statements | 3 Year close | FY-3, FY-4, Y2, Y4 | The pack is generated from the year snapshot only. | 8 |
 | 10 | Assembly decision capture: approval (Y4) and rejection (Y6), linked to the decisions book; year lock cascades to months | 3 Year close | Y4, Y6, T7, FY-5 | A locked year refuses every reopen; a rejected year stays `AUDITED` with its flag. | 2, 9 |
-| 11 | Auditor permissions and reopen approval moves to the auditor; manager fallback with step-up | 4 Auditor | RL-2, RL-3, PM-1, T4, T5, RO-1–RO-4, EC-9, EC-12 | On a site with an auditor, only the auditor can approve a reopen. | 1 |
-| 12 | Auditor inbox, monthly review and findings | 4 Auditor | UX-6, T3, LC-2, RO-6 | Every closed month appears in the inbox until reviewed. | 11 |
-| 13 | Audit report signature for the year (Y3) | 4 Auditor | Y3, YC5 | The year cannot reach `AUDITED` without a signature or the "no independent review" flag. | 9, 11 |
+| 11 | Auditor permissions and reopen approval moves to the auditor; manager fallback with step-up | 4 Auditor | RL-2, RL-3, PM-1, T4, T5, RO-1–RO-4, RO-7, EC-9, EC-12 | On a site with an auditor, only the auditor can approve a reopen. | 1 |
+| 12 | Auditor inbox, monthly review and findings | 4 Auditor | UX-6, T3, LC-2, RO-6, RL-6 | Every closed month appears in the inbox until reviewed. | 11 |
+| 13 | Audit report signature for the year (Y3) | 4 Auditor | Y3, YC5, RL-5 | The year cannot reach `AUDITED` without a signature or the "no independent review" flag. | 9, 11 |
 | 14 | Closing pack PDF per month, revised pack with v1–v2 diff after re-close | 5 Outputs | T2, T6, CL-8 | Every close produces a pack with no manual step. | 6 |
-| 15 | Monthly per-unit statements, revised only for changed units; notifications for every row of both tables | 5 Outputs | NT-1, T2, T6 | Each notification in the tables is sent to exactly the listed roles. | 14 |
+| 15 | Monthly per-unit statements, revised only for changed units; notifications for every row of both tables | 5 Outputs | NT-1, NT-2, T2, T6 | Each notification in the tables is sent to exactly the listed roles. | 14 |
 | 16 | Responsibility transfer adjustment | 6 Corrections | RT-1, CR-3, OC-2, OC-4, OC-6, EC-7, EC-8, RS-1, RS-2 | Back-dated moves and sales into a closed month never change its snapshot. | 1 |
 | 17 | Correction path guidance in the UI and bulk tariff correction | 6 Corrections | CR-1–CR-7, EC-6 | From any closed-month debt the UI offers only the paths allowed for it. | 16 |
 | 18 | Payment reversal and reassignment across months | 6 Corrections | DP-3–DP-6, PY-1, PY-2, CR-5, EC-3, LV-3 | Reversals reduce "since close" figures and never touch snapshots. | 4 |
-| 19 | Accountant role, site assignments, permissions | 7 Accountant | RL-1, PM-1, CL-3 | An external accountant closes months and the year on 3 sites without a manager login. | 1, 3 |
+| 19 | Accountant role, site assignments, permissions | 7 Accountant | RL-1, RL-4, PM-1, CL-3 | An external accountant closes months and the year on 3 sites without a manager login. | 1, 3 |
 | 20 | Accountant board across sites | 7 Accountant | UX-7 | Filters for blocked, ready to close, waiting for auditor, year-end due. | 19 |
 | 21 | Management terms: time-bound manager and auditor assignments from the assembly record; outgoing manager keeps access to their year | 3 Year close | TM-1–TM-4, TM-7, TM-10 | Role access starts and ends on the recorded term dates with no manual step. | 2, 10 |
-| 22 | Assembly record extension: ibra per manager, elections, adopted budget and dues continuity | 3 Year close | TM-5, TM-9, TM-11, Y4, Y6 | One assembly record drives the year lock, the new term and the new dues. | 10 |
+| 22 | Assembly record extension: ibra per manager, elections, adopted budget and dues continuity | 3 Year close | TM-5, TM-9, TM-11, TM-13, Y4, Y6 | One assembly record drives the year lock, the new term and the new dues. | 10 |
 | 23 | Handover pack, acknowledgements and interim handover | 3 Year close | TM-6, TM-8 | Every term change, at year end or mid-term, produces a handover pack acknowledged by both managers. | 9, 21 |
 
-**Open questions**
+**Decisions (formerly open questions)**
 
-- [ ] Confirm the fiscal year default: calendar year, with a site setting for a management-plan year.
-- [ ] Should owners receive the monthly statement by default, or only on request?
-- [ ] Can an accountant firm user see residents' contact data, or only names and units (KVKK)?
-- [ ] Is a three-person audit board's sign-off by majority or by every member?
-- [ ] Should the reopen impact preview block the request when it would change already-sent statements for more than N units?
-- [ ] Auditor review: offer monthly review as recommended and enforce only the legal quarterly minimum (KMK 41)? Should YC5 then block instead of warn?
-- [ ] Should the assembly deadline be taken from the management plan, or default to the first month after the year (KMK)?
+Agreed with the product owner on 2026-12-09.
+
+| # | Question | Decision | Rule |
+| --- | --- | --- | --- |
+| D-1 | Fiscal year default | Calendar year, with a start-month setting chosen at setup and changeable only at a year boundary. Independent of the management term. | FY-7 |
+| D-2 | Owner statements | Sent by default to the debtor of each debt, in the app. Owners of rented units get only an overdue notice for the tenant's debt. Email and SMS are opt-in. | NT-2 |
+| D-3 | Accountant firm and KVKK | Names and units only. Contact data by per-case, time-limited grant for debt collection, audit-logged. | RL-4 |
+| D-4 | Three-person audit board | Majority, with each member's vote and dissent recorded. Unanimity is a site setting. | RL-5 |
+| D-5 | Reopen impact preview | Warns above N units (default 10), requires a reason and suggests an adjustment. Never blocks; corrected statements are resent on re-close. | RO-7 |
+| D-6 | Auditor review frequency | Quarterly enforced as the default interval, monthly recommended. YC5 stays a warning; missing reviews are listed in the year-end pack. | YC5, RL-6 |
+| D-7 | Assembly deadline | KMK default (January after the year, second year for a toplu yapı), overridable from the management plan with the article cited. | TM-13 |
 
 ## Sources
 
