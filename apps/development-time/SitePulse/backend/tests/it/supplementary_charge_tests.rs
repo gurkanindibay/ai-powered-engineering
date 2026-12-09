@@ -27,6 +27,7 @@ fn period_row(id: &str, name: &str, due: &str, status: DuesPeriodStatus) -> Dues
         period_name: name.to_string(),
         due_date: date(due),
         status,
+        review_status: Default::default(),
         created_at: None,
     }
 }
@@ -328,6 +329,7 @@ async fn when_no_period_can_take_the_charge_then_the_handler_refuses_before_the_
             period_name: month.label(),
             due_date: month.last_day(),
             status: DuesPeriodStatus::Closed,
+            review_status: Default::default(),
             created_at: None,
         }],
     )

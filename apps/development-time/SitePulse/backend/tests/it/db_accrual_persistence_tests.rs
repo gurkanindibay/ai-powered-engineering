@@ -138,6 +138,98 @@ async fn stable_actor_id_migration_preserves_legacy_completed_decisions() {
     db.drop_db().await;
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn period_lifecycle_migration_preserves_legacy_reasons_and_normalizes_accrued() {
+    let db = TestDb::create("period_lifecycle_legacy_rows").await;
+
+    // Rewind the disposable clone to the relevant V66 constraints, then seed
+    // rows that were valid before V67 but would fail its unguarded CHECKs.
+    let client = db.owner.get().await.expect("migration setup connection");
+    client
+        .batch_execute(
+            "ALTER TABLE dues_periods DROP CONSTRAINT chk_dues_periods_status;
+             ALTER TABLE dues_periods ADD CONSTRAINT chk_dues_periods_status
+                 CHECK (status IN ('DRAFT', 'OPEN', 'ACTIVE', 'ACCRUED', 'CLOSED'));
+             ALTER TABLE dues_period_reopen_requests
+                 DROP CONSTRAINT dues_period_reopen_requests_reason_check;
+             ALTER TABLE dues_period_reopen_requests
+                 ADD CONSTRAINT dues_period_reopen_requests_reason_check
+                 CHECK (length(trim(reason)) >= 5);
+             DELETE FROM schema_migrations WHERE version = 67;",
+        )
+        .await
+        .expect("restore V66 constraints");
+    drop(client);
+
+    let mut client = db.owner.get().await.expect("legacy data connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    tx.execute(
+        "UPDATE dues_periods SET status='ACCRUED' WHERE id=$1",
+        &[&db.period],
+    )
+    .await
+    .expect("seed legacy accrued status");
+    let request_id: i64 = tx
+        .query_one(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status)
+             VALUES ($1, $2, 'legacy reason', 'legacy-manager', 'PENDING') RETURNING id",
+            &[&db.site, &db.period],
+        )
+        .await
+        .expect("seed V66-compatible short reason")
+        .get(0);
+    tx.commit().await.expect("commit legacy data");
+    drop(client);
+
+    migrations::run(&db.owner)
+        .await
+        .expect("apply V67 over legacy rows");
+
+    let mut client = db.owner.get().await.expect("migrated rows connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let status: String = tx
+        .query_one("SELECT status FROM dues_periods WHERE id=$1", &[&db.period])
+        .await
+        .expect("read normalized period")
+        .get(0);
+    assert_eq!(status, "OPEN");
+    let reason: String = tx
+        .query_one(
+            "SELECT reason FROM dues_period_reopen_requests WHERE id=$1",
+            &[&request_id],
+        )
+        .await
+        .expect("read preserved legacy request")
+        .get(0);
+    assert_eq!(reason, "legacy reason");
+
+    tx.batch_execute("SAVEPOINT reject_new_invalid_reason")
+        .await
+        .expect("create constraint test savepoint");
+    let rejected = tx
+        .execute(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status)
+             VALUES ($1, $2, 'tiny', 'new-manager', 'PENDING')",
+            &[&db.site, &db.period],
+        )
+        .await;
+    assert!(matches!(
+        rejected,
+        Err(error)
+            if error.code()
+                == Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
+    ));
+    tx.batch_execute("ROLLBACK TO SAVEPOINT reject_new_invalid_reason")
+        .await
+        .expect("recover from rejected short reason");
+    tx.commit().await.expect("finish migration regression test");
+
+    db.drop_db().await;
+}
+
 impl TestDb {
     async fn create(tag: &str) -> Self {
         let crate::test_db::TestDatabase {
@@ -431,6 +523,7 @@ async fn v40_late_fee_rows_and_v42_schedule_survive_database_reload() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-07-12-42
 async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
     let db = TestDb::create("period").await;
     let state = AppState::with_pool(Some(db.pool.clone()));
@@ -477,13 +570,69 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         .await
         .expect("approve reopen");
 
+    {
+        let mut client = db.owner.get().await.expect("site connection");
+        let tx = begin_tenant_tx(&mut client, db.site).await;
+        tx.execute(
+            "UPDATE dues_periods SET review_status='REVIEWED' WHERE id=$1",
+            &[&db.period],
+        )
+        .await
+        .expect("set review status");
+        tx.commit().await.expect("persist review status");
+    }
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .iter_mut()
+        .find(|period| period.id == db.period.to_string())
+        .expect("period remains loaded")
+        .review_status = sitepulse_domain::domain::PeriodReviewStatus::Reviewed;
+
+    let (accrual_status, _) = sitepulse_backend::handlers::accrue_monthly_dues(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::site(db.site.to_string()),
+        axum::Json(sitepulse_backend::models::AccrueDuesPeriodRequest {
+            site_id: db.site.to_string(),
+            period: "2026-11".to_string(),
+            amount: None,
+            due_date: NaiveDate::from_ymd_opt(2026, 11, 15).expect("November due date"),
+        }),
+    )
+    .await
+    .expect("manual accrual after reopen");
+    assert_eq!(accrual_status, axum::http::StatusCode::OK);
+    let in_memory_period_state = {
+        let inner = state.inner.read().await;
+        let period = inner
+            .dues_periods
+            .iter()
+            .find(|period| period.id == db.period.to_string())
+            .expect("period remains loaded");
+        (period.status, period.review_status)
+    };
+    assert_eq!(
+        in_memory_period_state.0,
+        sitepulse_backend::models::DuesPeriodStatus::Reopened
+    );
+    assert_eq!(
+        in_memory_period_state.1,
+        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+    );
+
     let mut client = db.owner.get().await.expect("site read connection");
     let tx = begin_tenant_tx(&mut client, db.site).await;
-    let status: String = tx
-        .query_one("SELECT status FROM dues_periods WHERE id=$1", &[&db.period])
+    let period_row = tx
+        .query_one(
+            "SELECT status,review_status FROM dues_periods WHERE id=$1",
+            &[&db.period],
+        )
         .await
-        .expect("read reopened period")
-        .get(0);
+        .expect("read reopened period");
+    let status: String = period_row.get(0);
+    let review_status: String = period_row.get(1);
     let snapshot_count: i64 = tx
         .query_one(
             "SELECT count(*) FROM dues_period_snapshots WHERE period_id=$1",
@@ -500,7 +649,8 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         .await
         .expect("read decision")
         .get(0);
-    assert_eq!(status, "OPEN");
+    assert_eq!(status, "REOPENED");
+    assert_eq!(review_status, "REVIEWED");
     assert_eq!(snapshot_count, 1);
     assert_eq!(reopen_status, "APPROVED");
     tx.commit().await.expect("finish site read");
@@ -619,7 +769,7 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
         .query_one(
             "SELECT action,changes->>'approved',changes->>'self_approved'
                FROM audit_events
-              WHERE request_id=$1 AND action='DUES_PERIOD_REOPEN_DECIDED'
+              WHERE request_id=$1 AND action='DUES_PERIOD_REOPENED'
               ORDER BY event_id DESC LIMIT 1",
             &[&"self-decision"],
         )
@@ -628,7 +778,7 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
     let action: String = audit.get(0);
     let approved: Option<String> = audit.get(1);
     let audited_self_approved: Option<String> = audit.get(2);
-    assert_eq!(action, "DUES_PERIOD_REOPEN_DECIDED");
+    assert_eq!(action, "DUES_PERIOD_REOPENED");
     assert_eq!(approved.as_deref(), Some("true"));
     assert_eq!(audited_self_approved.as_deref(), Some("true"));
     db.drop_db().await;
@@ -967,7 +1117,7 @@ async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard(
             &requester,
             &db.period.to_string(),
             RequestPeriodReopen {
-                reason: "Reopen during later close".to_string(),
+                reason: "Reopen during a later month close".to_string(),
             },
             "race-reopen-request",
         )

@@ -331,6 +331,7 @@ async fn when_catch_up_runs_after_close_then_fee_is_booked_open_and_balances_mat
             period_name: period_key.clone(),
             due_date,
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
         inner.dues_periods.push(DuesPeriod {
@@ -339,6 +340,7 @@ async fn when_catch_up_runs_after_close_then_fee_is_booked_open_and_balances_mat
             period_name: format!("{:04}-{:02}", today.year(), today.month()),
             due_date: today,
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
     }

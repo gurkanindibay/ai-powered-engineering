@@ -139,6 +139,7 @@ async fn when_backdated_payment_reverses_fee_from_closed_month_then_adjustment_i
             period_name: closed_key,
             due_date,
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
         inner.dues_periods.push(DuesPeriod {
@@ -147,6 +148,7 @@ async fn when_backdated_payment_reverses_fee_from_closed_month_then_adjustment_i
             period_name: format!("{:04}-{:02}", today.year(), today.month()),
             due_date: today,
             status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
             created_at: None,
         });
     }

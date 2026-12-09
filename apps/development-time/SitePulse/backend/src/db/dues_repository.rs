@@ -77,7 +77,7 @@ pub async fn save_dues_period(
         super::billing_period_repository::lock_site_period_lifecycle(&client, site_id_num).await?;
         let closed: bool = client
             .query_one(
-                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND period_key=$2 AND status='CLOSED')",
+                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND period_key=$2 AND status IN ('CLOSED','LOCKED'))",
                 &[&site_id_num, &period_key],
             )
             .await?
@@ -162,7 +162,7 @@ pub async fn get_dues_periods_for_site_from_db(
     let client = super::tenant_guard::begin_tenant_read(&mut conn, site_id_num).await?;
     let rows = client
         .query(
-            "SELECT id, site_id, period_name, due_date, status, created_at FROM dues_periods WHERE site_id = $1 ORDER BY due_date ASC",
+            "SELECT id, site_id, period_name, due_date, status, review_status, created_at FROM dues_periods WHERE site_id = $1 ORDER BY due_date ASC",
             &[&site_id_num],
         )
         .await?;
@@ -174,13 +174,17 @@ pub async fn get_dues_periods_for_site_from_db(
         let period_name: String = row.get(2);
         let due_date: NaiveDate = row.get(3);
         let status: DuesPeriodStatus = row.get(4);
-        let created_at: Option<DateTime<Utc>> = row.get(5);
+        let review_status =
+            sitepulse_domain::domain::PeriodReviewStatus::parse(&row.get::<_, String>(5))
+                .unwrap_or_default();
+        let created_at: Option<DateTime<Utc>> = row.get(6);
         list.push(crate::models::DuesPeriod {
             id: id.to_string(),
             site_id: s_id.to_string(),
             period_name,
             due_date,
             status,
+            review_status,
             created_at,
         });
     }
@@ -543,7 +547,7 @@ pub async fn commit_accrual_batch(
     super::billing_period_repository::lock_site_period_lifecycle(&tx, site).await?;
     let later_closed: bool = tx
         .query_one(
-            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status='CLOSED' AND period_key > $2)",
+            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status IN ('CLOSED','LOCKED','REOPENED') AND period_key > $2)",
             &[&site, &batch.period_key],
         )
         .await?
@@ -584,7 +588,7 @@ pub async fn commit_accrual_batch(
         .await?;
     if existing
         .as_ref()
-        .is_some_and(|row| row.get::<_, String>(1) == "CLOSED")
+        .is_some_and(|row| matches!(row.get::<_, String>(1).as_str(), "CLOSED" | "LOCKED"))
     {
         return Err(Box::new(AccrualConflict::ClosedPeriod));
     }
@@ -592,17 +596,18 @@ pub async fn commit_accrual_batch(
         Some(row) => {
             let id: i64 = row.get(0);
             let status: String = row.get(1);
-            // A duplicate accrual must stay a true no-op: rewriting an already OPEN
-            // period would fire the audit_domain_change trigger and log an event for
-            // a request that changed nothing.
-            if status != "OPEN" {
+            // T1 is the only opening transition. Reopened periods accept corrections
+            // without losing their distinct state; OPEN rows stay a true no-op.
+            if status == "DRAFT" {
                 tx.execute(
-                    "UPDATE dues_periods SET status='OPEN' WHERE id=$1 AND site_id=$2",
+                    "UPDATE dues_periods SET status='OPEN' WHERE id=$1 AND site_id=$2 AND status='DRAFT'",
                     &[&id, &site],
                 )
                 .await?;
+            } else if status != "OPEN" && status != "REOPENED" {
+                return Err(Box::new(AccrualConflict::ClosedPeriod));
             }
-            (id, status != "OPEN")
+            (id, status == "DRAFT")
         }
         None => {
             // The period may exist without a period_key (a legacy seed or a period
@@ -613,8 +618,8 @@ pub async fn commit_accrual_batch(
                 .query_opt(
                     r#"
             INSERT INTO dues_periods (site_id, period_name, period_key, due_date, status)
-            VALUES ($1, $2, $3, $4, 'OPEN')
-            ON CONFLICT (site_id, period_name) DO UPDATE SET period_key = EXCLUDED.period_key, status = 'OPEN'
+            VALUES ($1, $2, $3, $4, 'DRAFT')
+            ON CONFLICT (site_id, period_name) DO UPDATE SET period_key = EXCLUDED.period_key, status = 'DRAFT'
             WHERE dues_periods.status = 'DRAFT'
             RETURNING id
             "#,
@@ -627,7 +632,11 @@ pub async fn commit_accrual_batch(
                 )
                 .await?;
             match opened {
-                Some(row) => (row.get(0), true),
+                Some(row) => {
+                    let id: i64 = row.get(0);
+                    tx.execute("UPDATE dues_periods SET status='OPEN' WHERE id=$1 AND site_id=$2 AND status='DRAFT'", &[&id, &site]).await?;
+                    (id, true)
+                }
                 None => {
                     let row = tx
                         .query_one(
@@ -636,14 +645,28 @@ pub async fn commit_accrual_batch(
                         )
                         .await?;
                     let status: String = row.get(1);
-                    if status == "CLOSED" {
+                    if status == "CLOSED" || status == "LOCKED" {
                         return Err(Box::new(AccrualConflict::ClosedPeriod));
                     }
-                    (row.get(0), status != "OPEN")
+                    let id: i64 = row.get(0);
+                    if status == "DRAFT" {
+                        tx.execute("UPDATE dues_periods SET status='OPEN' WHERE id=$1 AND site_id=$2 AND status='DRAFT'", &[&id, &site]).await?;
+                    } else if status != "OPEN" && status != "REOPENED" {
+                        return Err(Box::new(AccrualConflict::ClosedPeriod));
+                    }
+                    (id, status == "DRAFT")
                 }
             }
         }
     };
+    if period_opened {
+        let request_id = format!("period-open:{site}:{}", batch.period_key);
+        let period_resource_id = period_id.to_string();
+        tx.execute(
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'SERVICE','dues-accrual',$2,$3,'DUES_PERIOD_OPENED','dues_period',$4,'SUCCESS',jsonb_build_object('period_key',$5::text,'source',$2::text))",
+            &[&request_id, &batch.source, &site, &period_resource_id, &batch.period_key],
+        ).await?;
+    }
     let mut due_ids = Vec::with_capacity(batch.dues.len());
     let mut liable_person_ids = Vec::with_capacity(batch.dues.len());
     let mut joint_owners = std::collections::HashMap::new();

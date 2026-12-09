@@ -33,6 +33,14 @@ pub struct ReopenDecision<'a> {
     pub decision_note: Option<&'a str>,
 }
 
+pub struct PeriodReviewUpdate<'a> {
+    pub status: sitepulse_domain::domain::PeriodReviewStatus,
+    pub expected_status: sitepulse_domain::domain::PeriodReviewStatus,
+    pub comment: Option<&'a str>,
+    pub reviewed_at: chrono::DateTime<chrono::Utc>,
+    pub request_id: &'a str,
+}
+
 /// Serializes every transaction that can change a site's open/closed period set.
 /// Accrual, close and reopen approval must use the same transaction-scoped lock
 /// before validating chronological order or changing period status.
@@ -49,6 +57,24 @@ pub async fn lock_site_period_lifecycle(
 }
 
 impl BillingPeriodRepository {
+    pub async fn close_blocked_in_transaction(
+        tx: &deadpool_postgres::Transaction<'_>,
+        caller: BillingActor<'_>,
+        period_id: &str,
+        checks: &[&str],
+        request_id: &str,
+    ) -> FinanceResult<()> {
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let checks =
+            serde_json::to_value(checks).map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,$2,$3,$4,$5,'DUES_PERIOD_CLOSE_BLOCKED','dues_period',$6,'DENIED',jsonb_build_object('checks',$7::jsonb))",
+            &[&request_id, &caller.actor_kind, &caller.user_id, &caller.role_str, &site, &period_id, &checks],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        Ok(())
+    }
+
     pub fn for_pool(pool: Option<&Pool>) -> Self {
         pool.cloned().map_or(Self::Memory, Self::Postgres)
     }
@@ -82,7 +108,7 @@ impl BillingPeriodRepository {
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         let earlier_open: bool = tx
             .query_one(
-                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status = 'OPEN' AND period_key < $2)",
+                "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status IN ('OPEN','REOPENED') AND period_key < $2)",
                 &[&site, &snapshot.period_key],
             )
             .await
@@ -93,7 +119,7 @@ impl BillingPeriodRepository {
         }
         let row = tx
             .query_opt(
-                "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status = 'OPEN' RETURNING id",
+                "UPDATE dues_periods SET status='CLOSED',review_status=CASE WHEN status='REOPENED' THEN 'AWAITING_REVIEW' ELSE review_status END WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','REOPENED') RETURNING id",
                 &[&id, &site],
             )
             .await
@@ -123,6 +149,54 @@ impl BillingPeriodRepository {
         Ok(())
     }
 
+    pub async fn review(
+        &self,
+        caller: BillingActor<'_>,
+        period_id: &str,
+        update: PeriodReviewUpdate<'_>,
+    ) -> FinanceResult<()> {
+        let PeriodReviewUpdate {
+            status,
+            expected_status,
+            comment,
+            reviewed_at,
+            request_id,
+        } = update;
+        let Self::Postgres(pool) = self else {
+            return Ok(());
+        };
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let period = require_id("billing period", period_id)
+            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let mut client = pool
+            .get()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        let tx = client
+            .transaction()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx_bind_tenant(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        let changed = tx.execute(
+            "UPDATE dues_periods SET review_status=$3 WHERE id=$1 AND site_id=$2 AND status='CLOSED' AND review_status=$4",
+            &[&period, &site, &status.as_str(), &expected_status.as_str()],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if changed != 1 {
+            return Err(conflict("Only a closed period can be reviewed"));
+        }
+        tx.execute(
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEWED','dues_period',$5,'SUCCESS',jsonb_build_object('review_status',$6::text,'comment',$7::text,'reviewed_at',$8::timestamptz))",
+            &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &status.as_str(), &comment, &reviewed_at],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx.commit()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        Ok(())
+    }
+
     /// Persists a snapshot while the caller holds this transaction's site lifecycle lock.
     pub async fn close_in_transaction(
         tx: &deadpool_postgres::Transaction<'_>,
@@ -135,14 +209,14 @@ impl BillingPeriodRepository {
         let id = require_id("billing period", &snapshot.period_id)
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let earlier_open: bool = tx.query_one(
-            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status = 'OPEN' AND period_key < $2)",
+            "SELECT EXISTS (SELECT 1 FROM dues_periods WHERE site_id=$1 AND status IN ('OPEN','REOPENED') AND period_key < $2)",
             &[&site, &snapshot.period_key],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?.get(0);
         if earlier_open {
             return Err(conflict("Close earlier billing periods first"));
         }
         let row = tx.query_opt(
-            "UPDATE dues_periods SET status='CLOSED' WHERE id=$1 AND site_id=$2 AND status = 'OPEN' RETURNING id",
+            "UPDATE dues_periods SET status='CLOSED',review_status=CASE WHEN status='REOPENED' THEN 'AWAITING_REVIEW' ELSE review_status END WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','REOPENED') RETURNING id",
             &[&id, &site],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         if row.is_none() {
@@ -210,7 +284,7 @@ impl BillingPeriodRepository {
         // could never be granted; refuse it up front instead of parking it.
         let later_closed: bool = tx
             .query_one(
-                "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status='CLOSED')",
+                "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status IN ('CLOSED','LOCKED','REOPENED'))",
                 &[&period, &site],
             )
             .await
@@ -311,7 +385,7 @@ impl BillingPeriodRepository {
         if approve {
             let later_closed: bool = tx
                 .query_one(
-                    "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status='CLOSED')",
+                    "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status IN ('CLOSED','LOCKED','REOPENED'))",
                     &[&period, &site],
                 )
                 .await
@@ -353,7 +427,7 @@ impl BillingPeriodRepository {
         if approve {
             let changed = tx
                 .execute(
-                    "UPDATE dues_periods SET status='OPEN' WHERE id=$1 AND site_id=$2 AND status='CLOSED'",
+                    "UPDATE dues_periods SET status='REOPENED' WHERE id=$1 AND site_id=$2 AND status='CLOSED'",
                     &[&period, &site],
                 )
                 .await
@@ -362,12 +436,61 @@ impl BillingPeriodRepository {
                 return Err(conflict("The period is no longer closed"));
             }
         }
+        let action = if approve {
+            "DUES_PERIOD_REOPENED"
+        } else {
+            "DUES_PERIOD_REOPEN_DECIDED"
+        };
         tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_DECIDED','dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('approved',$6::boolean,'period_id',$7::text,'self_approved',$8::boolean))",
-            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&request.id,&approve,&request.period_id,&self_approved],
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,$9,'dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('approved',$6::boolean,'period_id',$7::text,'self_approved',$8::boolean))",
+            &[&audit_request_id,&caller.user_id,&caller.role_str,&site,&request.id,&approve,&request.period_id,&self_approved,&action],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx.commit()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        Ok(())
+    }
+
+    pub async fn withdraw_reopen(
+        &self,
+        caller: BillingActor<'_>,
+        request: &DuesPeriodReopenRequest,
+        withdrawn_at: chrono::DateTime<chrono::Utc>,
+        audit_request_id: &str,
+    ) -> FinanceResult<()> {
+        let Self::Postgres(pool) = self else {
+            return Ok(());
+        };
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let id = require_id("reopen request", &request.id)
+            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let mut client = pool
+            .get()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        let tx = client
+            .transaction()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx_bind_tenant(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        let changed = tx.execute(
+            "UPDATE dues_period_reopen_requests SET status='WITHDRAWN',decided_by=$3,decided_by_user_id=$4,decided_at=$5 WHERE id=$1 AND site_id=$2 AND status='PENDING' AND ((requested_by_user_id IS NOT NULL AND requested_by_user_id=$4) OR (requested_by_user_id IS NULL AND requested_by=$3))",
+            &[&id, &site, &caller.actor_display, &caller.user_id, &withdrawn_at],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if changed != 1 {
+            return Err(conflict(
+                "Only the requester can withdraw a pending reopen request",
+            ));
+        }
+        tx.execute(
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REOPEN_WITHDRAWN','dues_period_reopen_request',$5,'SUCCESS',jsonb_build_object('period_id',$6::text))",
+            &[&audit_request_id, &caller.user_id, &caller.role_str, &site, &request.id, &request.period_id],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx.commit()
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

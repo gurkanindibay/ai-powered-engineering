@@ -964,6 +964,22 @@ pub async fn close_billing_periods_through(
         .await)
 }
 
+pub async fn review_billing_period(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+    Json(req): Json<ReviewDuesPeriodRequest>,
+) -> ApiResult<DuesPeriod> {
+    ok(crate::services::billing_period_review_service::review(
+        &state,
+        &caller(&ctx),
+        &period_id,
+        req,
+        &ctx.request_id,
+    )
+    .await)
+}
+
 pub async fn request_billing_period_reopen(
     State(state): State<AppState>,
     ctx: AuthzContext,
@@ -1001,6 +1017,22 @@ pub async fn decide_billing_period_reopen(
     ok(BillingPeriodService::new(&state)
         .decide_reopen(&caller(&ctx), &request_id, req, &ctx.request_id)
         .await)
+}
+
+pub async fn withdraw_billing_period_reopen(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(request_id): Path<String>,
+) -> ApiResult<DuesPeriodReopenRequest> {
+    ok(
+        crate::services::billing_period_review_service::withdraw_reopen(
+            &state,
+            &caller(&ctx),
+            &request_id,
+            &ctx.request_id,
+        )
+        .await,
+    )
 }
 
 pub async fn chart_of_accounts() -> Json<Vec<serde_json::Value>> {

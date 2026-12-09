@@ -2,6 +2,43 @@
 Feature: Billing period lifecycle and close
   A closed period's figures never change; later corrections go to the open period.
 
+  @SC-07-12-38 @layer:backend @linked @core @role_manager
+  Scenario: Only the documented T1 through T7 month transitions are allowed
+    Given a month is in any lifecycle state
+    When one of the T1 through T7 transition commands is applied
+    Then its documented destination state is returned
+    And every other command is refused
+
+  @SC-07-12-39 @layer:backend @linked @core @role_manager
+  Scenario: Auditor approval moves a closed month to REOPENED
+    Given a closed month has a pending reopen request
+    When an authorized auditor approves the request
+    Then the month state is REOPENED
+    And the reopened month keeps its prior snapshot
+
+  @SC-07-12-40 @layer:backend @linked @core @role_auditor
+  Scenario: Review status changes without changing the closed month state
+    Given a closed month is awaiting review
+    When the auditor marks the month Reviewed
+    Then its review status is Reviewed
+    And its month state remains CLOSED
+
+  @SC-07-12-41 @layer:backend @linked @core @role_manager
+  Scenario: Only the requester can withdraw a pending reopen request
+    Given a manager requested to reopen a closed month
+    When another manager attempts to withdraw the request
+    Then the request remains PENDING
+    When the requester withdraws the request
+    Then its status is WITHDRAWN
+
+  @SC-07-12-42 @layer:backend @linked @core @role_manager
+  Scenario: Manual accrual preserves an approved reopened month
+    Given a closed month has been reopened by an approved request
+    And its review status is Reviewed
+    When a manager manually accrues that month
+    Then its month state remains REOPENED in memory and PostgreSQL
+    And its review status remains Reviewed
+
   @SC-07-12-14 @layer:backend @linked @core @role_manager
   Scenario: Closing a month is blocked while an earlier period remains open
     Given period "2026-10" and period "2026-11" are open

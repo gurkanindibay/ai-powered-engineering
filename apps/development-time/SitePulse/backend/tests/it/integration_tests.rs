@@ -3226,6 +3226,7 @@ async fn when_period_is_loaded_with_legacy_site_copy_then_list_returns_it_once()
                     period_name: "Aralık 2026".to_string(),
                     due_date: chrono::NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
                     status: DuesPeriodStatus::Active,
+                    review_status: Default::default(),
                     created_at: None,
                 });
         }
@@ -3270,6 +3271,7 @@ async fn when_listing_dues_periods_then_returns_accrued_and_total_unit_counts() 
         period_name: "Aralık 2026".to_string(),
         due_date: NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
         status: DuesPeriodStatus::Active,
+        review_status: Default::default(),
         created_at: None,
     });
     inner.dues.push(DuesLiability {

@@ -15,6 +15,7 @@ pub mod fingerprint;
 pub mod household_relationship;
 pub mod iban;
 pub mod ids;
+pub mod period_lifecycle;
 pub mod person_matching;
 pub mod phone;
 pub mod text;
@@ -25,6 +26,7 @@ pub use email::{EmailError, NormalizedEmail};
 pub use finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
 pub use iban::{IbanError, TrIban};
 pub use ids::{parse_id_to_i64, same_id};
+pub use period_lifecycle::{PeriodReviewStatus, PeriodState, PeriodTransition, TransitionError};
 pub use person_matching::{
     clean_email, clean_name, clean_phone, match_reasons, name_key, national_id_digits, phone_key,
     DuplicateMatch, DuplicateReason, PersonApiError, PersonKeys,

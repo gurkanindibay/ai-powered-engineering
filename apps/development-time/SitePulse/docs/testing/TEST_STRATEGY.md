@@ -123,14 +123,15 @@ SitePulse's hard cases are combinations: who is liable (owner, tenant, joint) ×
 
 The E2E web bundle includes CanvasKit locally (`--no-web-resources-cdn`) so browser startup does not depend on a third-party CDN being reachable.
 
-**Six techniques for the hard cases:**
+**Seven techniques for the hard cases:**
 
 1. **Ledger oracle after every journey step.** Journey stages check the detailed ledger invariants in §4. The autouse E2E/API pytest fixture also asserts that `v_integrity_violations` is empty after each test, so invariant regressions surface even outside journey scenarios.
-2. **Calendar matrix on the injectable clock.** Run accrual, due-day, late-fee and period-close rules over frozen dates: the 28th to 31st, February in leap and non-leap years, 23:30 and 00:30 at UTC+3, back-dated entries just inside and outside the window. The `e2e` clock already supports this; use it at the API layer, not the browser.
-3. **Model-based occupancy and ownership.** Generate sequences of move-in, move-out, handover, sale and reversal, including same-day handovers. Assert no gap or overlap in liable periods and that a split never gains or loses a kuruş. This covers SC-13-03-07 and -09 once the product gaps close (SC-13-03-06 is automated).
-4. **Concurrency and idempotency.** Two PostgreSQL connections with a barrier: two payments on one unit (SC-05-02-01), double approval of one statement line (SC-13-09-07), concurrent accrual of one period. Assert one committed result and one clean rejection.
-5. **Fault injection at the persistence boundary.** A failing repository or pool wrapper (or the `fail` crate's failpoints) in DB tests. Assert full rollback of occupancy, household and settlement (SC-13-03-14).
-6. **Volume and tenancy at scale, nightly.** Seed 50 sites × 200 units with the 88-unit onboarding fixture as the template. Time key API calls against a stated SLO, and run the cross-tenant id fuzz from the API row above.
+2. **Refusal audit is separate from financial mutation.** A refused period close leaves the period and ledger unchanged while recording `DUES_PERIOD_CLOSE_BLOCKED` with outcome `DENIED`; assert both properties independently in the period status matrix.
+3. **Calendar matrix on the injectable clock.** Run accrual, due-day, late-fee and period-close rules over frozen dates: the 28th to 31st, February in leap and non-leap years, 23:30 and 00:30 at UTC+3, back-dated entries just inside and outside the window. The `e2e` clock already supports this; use it at the API layer, not the browser.
+4. **Model-based occupancy and ownership.** Generate sequences of move-in, move-out, handover, sale and reversal, including same-day handovers. Assert no gap or overlap in liable periods and that a split never gains or loses a kuruş. This covers SC-13-03-07 and -09 once the product gaps close (SC-13-03-06 is automated).
+5. **Concurrency and idempotency.** Two PostgreSQL connections with a barrier: two payments on one unit (SC-05-02-01), double approval of one statement line (SC-13-09-07), concurrent accrual of one period. Assert one committed result and one clean rejection.
+6. **Fault injection at the persistence boundary.** A failing repository or pool wrapper (or the `fail` crate's failpoints) in DB tests. Assert full rollback of occupancy, household and settlement (SC-13-03-14).
+7. **Volume and tenancy at scale, nightly.** Seed 50 sites × 200 units with the 88-unit onboarding fixture as the template. Time key API calls against a stated SLO, and run the cross-tenant id fuzz from the API row above.
 
 ## Test data, fixtures and environments
 

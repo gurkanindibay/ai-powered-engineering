@@ -93,7 +93,7 @@ pub(crate) async fn load_ledger_tables(
 
     // 4b. Load Dues Periods
     {
-        let rows = client.query("SELECT id, site_id, period_name, due_date, status, created_at FROM dues_periods ORDER BY due_date ASC",
+        let rows = client.query("SELECT id, site_id, period_name, due_date, status, review_status, created_at FROM dues_periods ORDER BY due_date ASC",
             &[],).await?;
         for row in rows {
             let id: i64 = row.get(0);
@@ -101,7 +101,10 @@ pub(crate) async fn load_ledger_tables(
             let period_name: String = row.get(2);
             let due_date: NaiveDate = row.get(3);
             let status: DuesPeriodStatus = row.get(4);
-            let created_at: Option<DateTime<Utc>> = row.get(5);
+            let review_status =
+                sitepulse_domain::domain::PeriodReviewStatus::parse(&row.get::<_, String>(5))
+                    .unwrap_or_default();
+            let created_at: Option<DateTime<Utc>> = row.get(6);
 
             let period_item = crate::models::DuesPeriod {
                 id: id.to_string(),
@@ -109,6 +112,7 @@ pub(crate) async fn load_ledger_tables(
                 period_name: period_name.clone(),
                 due_date,
                 status,
+                review_status,
                 created_at,
             };
             out.dues_periods.push(period_item);
