@@ -138,6 +138,98 @@ async fn stable_actor_id_migration_preserves_legacy_completed_decisions() {
     db.drop_db().await;
 }
 
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn period_lifecycle_migration_preserves_legacy_reasons_and_normalizes_accrued() {
+    let db = TestDb::create("period_lifecycle_legacy_rows").await;
+
+    // Rewind the disposable clone to the relevant V66 constraints, then seed
+    // rows that were valid before V67 but would fail its unguarded CHECKs.
+    let client = db.owner.get().await.expect("migration setup connection");
+    client
+        .batch_execute(
+            "ALTER TABLE dues_periods DROP CONSTRAINT chk_dues_periods_status;
+             ALTER TABLE dues_periods ADD CONSTRAINT chk_dues_periods_status
+                 CHECK (status IN ('DRAFT', 'OPEN', 'ACTIVE', 'ACCRUED', 'CLOSED'));
+             ALTER TABLE dues_period_reopen_requests
+                 DROP CONSTRAINT dues_period_reopen_requests_reason_check;
+             ALTER TABLE dues_period_reopen_requests
+                 ADD CONSTRAINT dues_period_reopen_requests_reason_check
+                 CHECK (length(trim(reason)) >= 5);
+             DELETE FROM schema_migrations WHERE version = 67;",
+        )
+        .await
+        .expect("restore V66 constraints");
+    drop(client);
+
+    let mut client = db.owner.get().await.expect("legacy data connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    tx.execute(
+        "UPDATE dues_periods SET status='ACCRUED' WHERE id=$1",
+        &[&db.period],
+    )
+    .await
+    .expect("seed legacy accrued status");
+    let request_id: i64 = tx
+        .query_one(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status)
+             VALUES ($1, $2, 'legacy reason', 'legacy-manager', 'PENDING') RETURNING id",
+            &[&db.site, &db.period],
+        )
+        .await
+        .expect("seed V66-compatible short reason")
+        .get(0);
+    tx.commit().await.expect("commit legacy data");
+    drop(client);
+
+    migrations::run(&db.owner)
+        .await
+        .expect("apply V67 over legacy rows");
+
+    let mut client = db.owner.get().await.expect("migrated rows connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let status: String = tx
+        .query_one("SELECT status FROM dues_periods WHERE id=$1", &[&db.period])
+        .await
+        .expect("read normalized period")
+        .get(0);
+    assert_eq!(status, "OPEN");
+    let reason: String = tx
+        .query_one(
+            "SELECT reason FROM dues_period_reopen_requests WHERE id=$1",
+            &[&request_id],
+        )
+        .await
+        .expect("read preserved legacy request")
+        .get(0);
+    assert_eq!(reason, "legacy reason");
+
+    tx.batch_execute("SAVEPOINT reject_new_short_reason")
+        .await
+        .expect("create constraint test savepoint");
+    let rejected = tx
+        .execute(
+            "INSERT INTO dues_period_reopen_requests
+                (site_id, period_id, reason, requested_by, status)
+             VALUES ($1, $2, 'too short', 'new-manager', 'PENDING')",
+            &[&db.site, &db.period],
+        )
+        .await;
+    assert!(matches!(
+        rejected,
+        Err(error)
+            if error.code()
+                == Some(&tokio_postgres::error::SqlState::CHECK_VIOLATION)
+    ));
+    tx.batch_execute("ROLLBACK TO SAVEPOINT reject_new_short_reason")
+        .await
+        .expect("recover from rejected short reason");
+    tx.commit().await.expect("finish migration regression test");
+
+    db.drop_db().await;
+}
+
 impl TestDb {
     async fn create(tag: &str) -> Self {
         let crate::test_db::TestDatabase {
