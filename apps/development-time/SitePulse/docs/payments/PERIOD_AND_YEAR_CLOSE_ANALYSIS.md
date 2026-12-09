@@ -13,11 +13,11 @@ This analysis proposes:
 - **Two finance roles:** a new **Accountant** (muhasebeci, often an external mali müşavir) who runs the close, and the existing **Auditor** (denetçi, KMK 41) who reviews closed months and approves reopening.
 - **Outputs:** a closing pack per month, owner statements, a fiscal-year pack for the general assembly, and a handover pack between outgoing and incoming management.
 - **Corrections without reopening** as the default path. Reopening becomes the exception, with auditor approval.
-- **Simple mode by default for small sites:** auto-close, three plain state labels, the year card as the main screen, and a friction budget every issue must meet. Daily work such as recording payments does not change.
+- **Simple mode by default for small sites:** auto-close, three main state labels (plus `Düzeltiliyor` while a month is reopened), the year card as the main screen, and a friction budget every issue must meet. Daily work such as recording payments does not change.
 
 It also defines how debts and payments belong to a period, because a period is nothing more than the debts accrued in it and the payments that settle them.
 
-The decision asked for: approve the lifecycle and rules below as the target, then create the 26 issues in the Issue breakdown section.
+The decision asked for: approve the lifecycle and rules below as the target, then create the 27 issues in the Issue breakdown section.
 
 **How to use this document.** It is the reference for every issue in this feature. Each rule has a stable ID (listed in the Rule catalogue). An issue cites the IDs it implements, and its Gherkin scenarios carry the same IDs in their names. A change to a rule is made here first, then in the issues.
 
@@ -99,7 +99,7 @@ Closing a month freezes the debts under it. Payments, allocations, advances and 
 1. DP-1 **A debt's month never changes.** Corrections cancel it and re-issue a new debt, or lower it with a credit note. The original row stays.
 2. DP-2 **A payment's month is its arrival date** in the site's time zone. Recording a payment with a date inside a closed month is refused. It is dated today instead, with the bank's value date kept as a reference.
 3. DP-3 **Allocation order:** the payer's chosen debts first, if they picked any. Otherwise oldest month first (FIFO), and within a debt the late fee before the principal (TBK 100). Allocations can cross into closed months. That is how old debt is collected.
-4. **DP-4 Debtor types never mix.** A tenant's payment settles tenant debts and a tenant advance. An owner's payment settles owner debts and an owner advance. KMK 22 joint liability is the only bridge (see below).
+4. DP-4 **Debtor types never mix.** A tenant's payment settles tenant debts and a tenant advance. An owner's payment settles owner debts and an owner advance. KMK 22 joint liability is the only bridge (see below).
 5. DP-5 **Overpayment** goes to the payer's advance, never to another person's debt.
 6. DP-6 **Reversing a payment** removes its allocations, dated today. The debts it settled become open again. If they belong to closed months, those months' "collected after close" figure goes down, and the closing snapshot stays as it was.
 7. DP-7 **Late fees** accrue daily on unpaid principal in the month they arise. A closed month's debt keeps earning late fees, and they are posted into the current open month.
@@ -226,9 +226,9 @@ The only way back from `CLOSED` is through an approved reopen, and nothing leave
 | T2 | `OPEN` → `CLOSED` | Close: accountant, manager as fallback, or auto-close | Checks C1–C10. Accepted warnings need a reason. | Snapshot v1. Close record: closer, time, accepted warnings. Audit `DUES_PERIOD_CLOSED`. Review task for the auditor. | Closing pack PDF. Monthly statement per unit. | Auditor: "review November". Owners and tenants: statement. Closer: confirmation. |
 | T3 | `CLOSED` review | Auditor marks Reviewed or raises a finding | Month is `CLOSED`. | Review record with comment. Finding, if raised. Audit `DUES_PERIOD_REVIEWED`. | Findings appear in the closing pack and the year-end pack. | Finding: closer and manager are notified. |
 | T4 | Reopen requested | Accountant or manager | Month is `CLOSED`, not `LOCKED`. No later month closed. No other pending request. Reason of at least 20 characters. | Reopen request `PENDING`. Audit `DUES_PERIOD_REOPEN_REQUESTED`. | Impact preview: figures and units that would change. | Auditor (or the other manager): approval task. Later months: closing blocked (C4). |
-| T5 | `CLOSED` → `REOPENED` | Auditor approves. Without an auditor: another manager with step-up. | Approver is not the requester. Request is `PENDING`. | Decision record. Snapshot v1 marked superseded, kept. Audit `DUES_PERIOD_REOPENED`. Fiscal year back to `OPEN` if it was `CLOSED or AUDITED (Y5)`. | None. | Requester and closer: approved. Rejection: requester, with the reason, month stays `CLOSED`. |
+| T5 | `CLOSED` → `REOPENED` | Auditor approves. Without an auditor: another manager with step-up, or the only manager on a site with no accountant and no auditor (SM-5, EC-12). | Approver is not the requester, except in the SM-5 single-manager case, which needs step-up and a reason. Request is `PENDING`. | Decision record. Snapshot v1 marked superseded, kept. Audit `DUES_PERIOD_REOPENED`. Fiscal year back to `OPEN` if it was `CLOSED` or `AUDITED` (Y5). | None. | Requester and closer: approved. Rejection: requester, with the reason, month stays `CLOSED`. |
 | T6 | `REOPENED` → `CLOSED` | Re-close: accountant or manager fallback | Checks C1–C10, plus a "what changed" note. | Snapshot v2. Close record. Audit `DUES_PERIOD_CLOSED` with version 2. New review task. | Revised closing pack marked "Revize v2" with a v1-to-v2 diff. Revised statements only for units whose figures changed. | Auditor: re-review. Affected owners and tenants: revised statement. |
-| T7 | `CLOSED` → `LOCKED` | Only as part of the year lock Y4 | `The month's fiscal year goes from AUDITED to LOCKED`. | Year lock record linked to the decisions book entry. Audit `FISCAL_YEAR_LOCKED`. | Final year-end pack, archived and read-only. | Everyone with finance access: year locked. |
+| T7 | `CLOSED` → `LOCKED` | Only as part of the year lock Y4 | The month's fiscal year goes from `AUDITED` to `LOCKED`. | Year lock record linked to the decisions book entry. Audit `FISCAL_YEAR_LOCKED`. | Final year-end pack, archived and read-only. | Everyone with finance access: year locked. |
 
 An auto-close that fails a guard creates no records except an audit `DUES_PERIOD_CLOSE_BLOCKED` entry with the failing checks, and notifies the closer.
 
@@ -409,7 +409,7 @@ The manager is re-appointed every year at the legal annual meeting (KMK 34: "Yö
 | TM-9 | When the assembly refuses ibra (Y6), the outgoing manager is not released. The new management still takes over operations. The year stays `AUDITED` and flagged, and its pack and findings stay available for any legal steps outside SitePulse. |
 | TM-10 | If no valid assembly is held, the outgoing management stays in office in SitePulse, and the manager and auditor see a daily "Genel kurul yapılmadı" warning. |
 | TM-11 | Until the assembly approves a new budget, dues accrue under a provisional budget (KMK 37). Its amount may not exceed the current budget increased by the official revaluation rate from 1 January; SitePulse refuses a higher provisional amount. The provisional budget shows a 3-month deadline for the assembly decision. The approved budget applies from the month the decision names; earlier months are corrected only if the decision says so, through adjustments in the open month. |
-| TM-12 | Term length is a site setting taken from the management plan: 1 year by default (KMK 34), up to 2 years for a toplu yapı whose councils meet every two years (KMK 29). The fiscal year stays one year; a 2-year term covers two fiscal years, each closed and audited, and the assembly approves both. |
+| TM-12 | Term length is a site setting taken from the management plan: 1 year by default (KMK 34), up to 2 years for a toplu yapı whose councils meet every two years (KMK 29), with representatives and managers appointed under KMK 70. The fiscal year stays one year; a 2-year term covers two fiscal years, each closed and audited, and the assembly approves both. |
 | TM-13 | The assembly deadline defaults to the KMK rule: the first month after the fiscal year ends, or of the second year for a toplu yapı (KMK 29). A manager can override it with the month the management plan sets, citing the plan article; the legal default applies until they do. Escalation warnings (the second meeting under KMK 29 and 30, the 3-month provisional budget deadline under KMK 37) count from whichever date applies. |
 
 **Year-end calendar** (default: calendar year, assembly in the first month after it when the management plan names no month)
@@ -447,7 +447,8 @@ Every action on a period has one role that does it and, where money changes, a d
 | Record the assembly approval (locks the year) | Yes | No | No | No |
 | Change auto-close and open-month limit | Yes | Yes | No | No |
 | Switch site mode (simple or standard) | Yes | No | No | No |
-| Self-approve a correction, waiver or reopen (one-manager site, SM-5) | Yes, with step-up and reason | No | No | No |
+| Self-approve a correction or waiver (one manager, no accountant, SM-5) | Yes, with step-up and reason | No | No | No |
+| Self-approve a reopen (one manager, no accountant and no auditor, SM-5, EC-12) | Yes, with step-up and reason | No | No | No |
 
 ## UX per role
 
@@ -535,7 +536,7 @@ Every site runs in one of two modes. The mode changes defaults and presentation 
 | Main period screen | The year card on the dashboard and the year page. Months appear as a 12-month strip inside it. | The period timeline and the accountant board. |
 | State labels | Three: `Açık`, `Kapalı`, `Kilitli`. `DRAFT` is hidden; `REOPENED` shows as `Düzeltiliyor`. | All five states. |
 | Close wizard | Shows only failing and warning checks; passed checks are collapsed into one line. | All checks, with passed ones collapsed by default. |
-| Four-eyes with one manager | The manager approves their own correction with step-up authentication and a reason. It is flagged in the year-end pack (EC-12). | A second manager or the accountant approves. |
+| Four-eyes with one manager | The manager approves their own correction or waiver with step-up authentication and a reason, flagged in the year-end pack. A reopen still needs the auditor; only a site with no auditor self-approves it (SM-5, EC-12). | A second manager or the accountant approves. |
 
 **Simple mode rules**
 
@@ -545,7 +546,7 @@ Every site runs in one of two modes. The mode changes defaults and presentation 
 | SM-2 | The mode never changes a lock, a check result, a correction path or a year transition. It only changes the defaults and presentation listed in the Site modes table. |
 | SM-3 | In simple mode auto-close is on by default, and at auto-close C7 and C8 warnings are accepted with the system reason, which the closing pack prints. C9 and every blocking check still stop the close. |
 | SM-4 | In simple mode the manager-facing state labels are `Açık`, `Kapalı`, `Kilitli`, with `Düzeltiliyor` for `REOPENED` and `DRAFT` hidden. The underlying states and audit events are unchanged. |
-| SM-5 | On a site with exactly one active manager and no accountant, the manager may approve their own correction, waiver or reopen request with step-up authentication and a written reason. Every such approval is listed in the year-end pack as "self-approved". |
+| SM-5 | On a site with exactly one active manager and no accountant, the manager may approve their own correction or waiver with step-up authentication and a written reason. A reopen request can be self-approved only when the site also has no auditor (EC-12); with an auditor, only the auditor approves a reopen. Every self-approval is listed in the year-end pack as "self-approved". |
 
 **Friction budget**
 
@@ -577,12 +578,14 @@ Each refusal is written once, here, and used by the backend error code and the F
 | RC-9 | Close when an earlier month is open | C2 | "Önce Ekim kapanmalı. İkisini birlikte kapatabilirsiniz." | Close-through (CL-4). |
 | RC-10 | Close blocked by a failing check | C1–C10 | "{n} engel var: {checks}." Each check links to its fix screen. | The fix screen for each failing check. |
 
-**Usability test before Slice 2 ships**
+**Usability tests before release**
 
 | ID | Rule |
 | --- | --- |
-| UT-1 | Before Slice 2 is released, at least three managers of small sites (no accountant) and one accountant run three tasks on a staging site: record a late cash payment for a closed month; report a move-out that happened in a closed month; close the year. |
-| UT-2 | Pass: each participant finishes each task without help, within the friction budget. A failed task becomes an issue against the rule or screen that caused it, and Slice 2 waits for it. |
+| UT-1 | Before Slice 2 is released, at least three managers of small sites (no accountant) and one accountant run two tasks on a staging site, both built in Slices 1 and 2: record a late cash payment for a closed month (RC-1); resolve a blocked auto-close and close the month through the wizard. |
+| UT-2 | Pass: each participant finishes each task without help, within the friction budget. A failed task becomes an issue against the rule or screen that caused it, and the slice under test waits for it. |
+| UT-3 | Before Slice 3 is released, the same group closes a year through to the recorded assembly approval. UT-2 applies. |
+| UT-4 | Before Slice 6 is released, the same group reports a move-out that happened in a closed month and completes the responsibility transfer (RC-5). UT-2 applies. |
 
 ## Edge cases
 
@@ -591,14 +594,14 @@ Each case has exactly one outcome. Where the user is refused, the message names 
 | Case | Outcome |
 | --- | --- |
 | EC-1 Bank line arrives today with a value date in a closed month | Recorded today. Value date kept as a reference. Allocated by the normal order, so it can settle the closed month's debt. |
-| EC-2 Manager enters a cash payment back-dated into a closed month | Refused: "Bu ay kapalı; tahsilat bugünün tarihiyle kaydedilir." |
+| EC-2 Manager enters a cash payment back-dated into a closed month | Refused with RC-1; the payment is offered with today's date and the value date kept. |
 | EC-3 Payment from a closed month is reversed | Reversal dated today. Debts it settled reopen. The closed month's "since close" figure drops. Snapshot unchanged. |
 | EC-4 Accrual is run for a closed month | Refused with the month's state and a link to request a correction. |
 | EC-5 Accrual is run for a month earlier than a closed month | Refused. Missing charges for earlier months go in as adjustments. |
 | EC-6 Wrong tariff was used for a whole closed month | Bulk correction: credit notes plus re-issued debts, posted in the current month, four-eyes. Reopen only if the auditor asks for it. |
 | EC-7 Tenant move-in back-dated into a closed month | Responsibility transfer, as defined above. |
 | EC-8 Sale recorded late, transfer date in a closed month | The seller keeps closed-month debts. Capital installments accrued after the transfer date and billed to the seller move to the buyer by responsibility transfer, unless a seller-pays override was approved. |
-| EC-9 Reopen requested while a later month is closed | A single-month request is refused: "Önce sonraki ayları yeniden açın." The form offers one request covering that month and every later closed month. |
+| EC-9 Reopen requested while a later month is closed | A single-month request is refused with RC-7. The form offers one request covering that month and every later closed month. |
 | EC-10 Someone tries to close a later month while a reopen request is pending on an earlier one | Refused by check C4. |
 | EC-11 Reopen requested on a month in a `LOCKED` year | Refused. Only a prior-period adjustment is possible. |
 | EC-12 Site has one manager and no auditor | The manager closes. Reopen needs step-up authentication and a reason, and is flagged in the year-end pack. |
@@ -627,7 +630,7 @@ Every rule in this document has one ID. Issues and Gherkin scenarios cite these 
 | SM-1–SM-5 | Simple mode | Usability and simple mode |
 | FB-1–FB-6 | Friction budget | Usability and simple mode |
 | RC-1–RC-10 | Refusal messages | Usability and simple mode |
-| UT-1–UT-2 | Usability test | Usability and simple mode |
+| UT-1–UT-4 | Usability tests | Usability and simple mode |
 
 TM-1–TM-13 (management term and handover) are defined in the Management term and handover section.
 
@@ -659,7 +662,7 @@ TM-1–TM-13 (management term and handover) are defined in the Management term a
 | PY-2 | Moving a payment to another account is a reversal and a new payment, dated today. |
 | RT-1 | Responsibility transfer: four-eyes; credit and new debt in the open month, both linked to the closed month; paid parts go to the original debtor's advance. |
 | FY-1 | A fiscal year has the states `OPEN`, `CLOSING`, `CLOSED`, `AUDITED`, `LOCKED`. Any transition other than Y1–Y6 is refused. |
-| FY-2 | Reopening a month of a year that is not `OPEN` returns the year to `OPEN` and voids its pack and audit signature. |
+| FY-2 | Reopening a month of a year that is `CLOSED` or `AUDITED` returns the year to `OPEN` (Y5) and voids its pack and audit signature. A year in `CLOSING` stays `CLOSING`; YC1 fails until the month is re-closed. A `LOCKED` year refuses the reopen (FY-5). |
 | FY-3 | The year-end pack holds the parts listed under Fiscal year close. |
 | FY-4 | Unpaid debts are never moved at year end. They appear as the new year's opening balance. |
 | FY-5 | `LOCKED` is final. Corrections to a locked year are adjustments in an open month. |
@@ -686,7 +689,9 @@ TM-1–TM-13 (management term and handover) are defined in the Management term a
 
 ## Issue breakdown
 
-Twenty-six issues in seven slices. Each slice ships on its own and leaves the feature consistent. Slices 1–3 remove the half-finished feel and deliver the year close; the rest add roles and outputs.
+Twenty-seven issues in seven slices. Each slice ships on its own and leaves the feature consistent. Slices 1–3 remove the half-finished feel and deliver the year close; the rest add roles and outputs.
+
+Rules already met by existing behaviour and cited by no issue: DP-1, DP-7, RS-3, RS-4, LV-1, LV-2, OC-1, OC-3, OC-5, OC-7 (`correction_service.rs`, late fee accrual, `occupancy_proration.rs`, `sale_clearance.rs`, `joint_liability.rs`, `advance_exit_settlement_service.rs`). Any issue that changes that code adds Gherkin scenarios for the rules it touches.
 
 Every issue: cites its rule IDs in the description; adds `@SC-xx-yy-nn` Gherkin scenarios whose names start with those IDs (one per transition, check and edge case it covers); updates `TEST_STRATEGY.md` when it adds a test layer; links back to this document.
 
@@ -694,30 +699,31 @@ Every issue: cites its rule IDs in the description; adds `@SC-xx-yy-nn` Gherkin 
 | --- | --- | --- | --- | --- | --- |
 | 1 | Month state model: add `REOPENED`, `LOCKED`, review status, `WITHDRAWN` requests; one transition service for T1–T7 | 1 Foundation | LC-1–LC-4, T1–T7 | Any transition outside T1–T7 is refused by the backend. Each transition writes its audit event. | — |
 | 2 | Fiscal year model: states, Y1–Y6 transition service, Y1 scheduler, fiscal year start setting | 1 Foundation | FY-1, FY-2, FY-5, FY-7, Y1–Y6 | Year state follows month states; Y5 fires on every approved reopen. | 1 |
-| 3 | Close checks C1–C10 and YC1–YC6 as one evaluation endpoint; accepted warnings with reasons; auto-close on the same checks | 1 Foundation | C1–C10, YC1–YC6, CL-4–CL-8, LC-4, SM-3, EC-10, EC-13 | The wizard, auto-close and API return identical check results for the same month. | 1 |
-| 4 | Closed-month enforcement for payments and accruals: back-dated payment refusal with value-date reference; refusal messages | 1 Foundation | CL-1, CL-2, DP-2, EC-1, EC-2, EC-4, EC-5, EC-11, EC-16, RC-1–RC-6, FB-3 | Every refused action returns the rule ID and the allowed alternative. Each refusal returns its RC code and the prefilled alternative. | 1 |
-| 5 | Period timeline grouped by year, state badges, next action, disabled actions with reasons | 2 Month UX | UX-1–UX-3, UX-8, FY-6, SM-4, FB-6 | Every month and year shows state, next action and owner. Simple-mode sites see the three plain labels. | 1, 2 |
+| 3 | Close checks C1–C10 and YC1–YC6 as one evaluation endpoint; accepted warnings with reasons; auto-close on the same checks | 1 Foundation | C1–C10, YC1–YC6, CL-4–CL-8, LC-4, SM-3, EC-10, EC-13, EC-14 | The wizard, auto-close and API return identical check results for the same month. | 1 |
+| 4 | Closed-month enforcement for payments and accruals: back-dated payment refusal with value-date reference; refusal messages | 1 Foundation | CL-1, CL-2, DP-2, EC-1, EC-2, EC-4, EC-5, EC-11, EC-16, RC-1–RC-6, FB-3, EC-15 | Every refused action returns the rule ID and the allowed alternative. Each refusal returns its RC code and the prefilled alternative. | 1 |
+| 5 | Period timeline grouped by year, state badges, next action, disabled actions with reasons | 2 Month UX | UX-1–UX-3, UX-8, FY-6, SM-4, FB-6 | Every month and year shows state, next action and owner. Simple-mode sites see the three main labels, plus `Düzeltiliyor` while reopened. | 1, 2 |
 | 6 | Month close wizard | 2 Month UX | UX-4, CL-3, CL-4, CL-8, FB-2 | Close and close-through run from the UI with all checks shown. A clean month closes in at most 3 taps from the dashboard. | 3, 5 |
 | 7 | Closed month page: closing record, since close, review, history with version diff | 2 Month UX | UX-5, DP-8, RO-5 | Frozen and live figures never appear in the same column. | 1 |
 | 8 | Year close wizard and year page | 3 Year close | UX-9, Y2, YC1–YC6, FB-4 | A site can close all open months and the year in one session. | 2, 3, 6 |
 | 9 | Year-end pack PDF (8 parts) and final per-unit year statements | 3 Year close | FY-3, FY-4, Y2, Y4 | The pack is generated from the year snapshot only. | 8 |
-| 10 | Assembly decision capture: approval (Y4) and rejection (Y6), linked to the decisions book; year lock cascades to months | 3 Year close | Y4, Y6, T7, FY-5 | A locked year refuses every reopen; a rejected year stays `AUDITED` with its flag. | 2, 9 |
-| 11 | Auditor permissions and reopen approval moves to the auditor; manager fallback with step-up | 4 Auditor | RL-2, RL-3, PM-1, T4, T5, RO-1–RO-4, RO-7, EC-9, EC-12, SM-5, RC-7, RC-8 | On a site with an auditor, only the auditor can approve a reopen. A one-manager site self-approves with step-up, and the approval appears in the year-end pack. | 1 |
+| 10 | Assembly decision capture: approval (Y4) and rejection (Y6), linked to the decisions book; year lock cascades to months | 3 Year close | Y4, Y6, T7, FY-5 | A locked year refuses every reopen; a rejected year stays `AUDITED` with its flag. | 2, 9, 13 |
+| 11 | Auditor permissions and reopen approval moves to the auditor; manager fallback with step-up | 1 Foundation | RL-2, RL-3, PM-1, T4, T5, RO-1–RO-4, RO-7, EC-9, EC-12, SM-5, RC-7, RC-8 | On a site with an auditor, only the auditor can approve a reopen. A one-manager site self-approves with step-up, and the approval appears in the year-end pack. | 1 |
 | 12 | Auditor inbox, monthly review and findings | 4 Auditor | UX-6, T3, LC-2, RO-6, RL-6, FB-5 | Every closed month appears in the inbox until reviewed. A clean month is reviewed in one tap. | 11 |
-| 13 | Audit report signature for the year (Y3) | 4 Auditor | Y3, YC5, RL-5 | The year cannot reach `AUDITED` without a signature or the "no independent review" flag. | 9, 11 |
+| 13 | Audit report signature for the year (Y3) | 3 Year close | Y3, YC5, RL-5 | The year cannot reach `AUDITED` without a signature or the "no independent review" flag. | 9, 11 |
 | 14 | Closing pack PDF per month, revised pack with v1–v2 diff after re-close | 5 Outputs | T2, T6, CL-8 | Every close produces a pack with no manual step. | 6 |
 | 15 | Monthly per-unit statements, revised only for changed units; notifications for every row of both tables | 5 Outputs | NT-1, NT-2, T2, T6 | Each notification in the tables is sent to exactly the listed roles. | 14 |
 | 16 | Responsibility transfer adjustment | 6 Corrections | RT-1, CR-3, OC-2, OC-4, OC-6, EC-7, EC-8, RS-1, RS-2 | Back-dated moves and sales into a closed month never change its snapshot. | 1 |
-| 17 | Correction path guidance in the UI and bulk tariff correction | 6 Corrections | CR-1–CR-7, EC-6, RC-5 | From any closed-month debt the UI offers only the paths allowed for it. | 16 |
+| 17 | Correction path guidance in the UI and bulk tariff correction | 6 Corrections | CR-1–CR-7, EC-6, RC-5, UT-4 | From any closed-month debt the UI offers only the paths allowed for it. Slice 6 is released after the UT-4 usability test passes. | 16 |
 | 18 | Payment reversal and reassignment across months | 6 Corrections | DP-3–DP-6, PY-1, PY-2, CR-5, EC-3, LV-3, RC-6 | Reversals reduce "since close" figures and never touch snapshots. | 4 |
 | 19 | Accountant role, site assignments, permissions | 7 Accountant | RL-1, RL-4, PM-1, CL-3 | An external accountant closes months and the year on 3 sites without a manager login. | 1, 3 |
 | 20 | Accountant board across sites | 7 Accountant | UX-7 | Filters for blocked, ready to close, waiting for auditor, year-end due. | 19 |
-| 21 | Management terms: time-bound manager and auditor assignments from the assembly record; outgoing manager keeps access to their year | 3 Year close | TM-1–TM-4, TM-7, TM-10 | Role access starts and ends on the recorded term dates with no manual step. | 2, 10 |
+| 21 | Management terms: time-bound manager and auditor assignments from the assembly record; outgoing manager keeps access to their year | 3 Year close | TM-1–TM-4, TM-7, TM-10, TM-12 | Role access starts and ends on the recorded term dates with no manual step. | 2, 10 |
 | 22 | Assembly record extension: ibra per manager, elections, adopted budget and dues continuity | 3 Year close | TM-5, TM-9, TM-11, TM-13, Y4, Y6 | One assembly record drives the year lock, the new term and the new dues. | 10 |
 | 23 | Handover pack, acknowledgements and interim handover | 3 Year close | TM-6, TM-8 | Every term change, at year end or mid-term, produces a handover pack acknowledged by both managers. | 9, 21 |
 | 24 | Site mode: simple and standard, automatic switch on accountant assignment, mode-driven defaults and presentation | 2 Month UX | SM-1–SM-4, FB-1, PM-1 | A simple-mode manager has no period task in a month whose auto-close passes. Switching mode changes no check result. | 3, 5 |
 | 25 | Refusal message catalogue: RC codes in backend errors, Turkish strings in Flutter, a gate that fails on period refusals without an RC code | 2 Month UX | RC-1–RC-10, UX-2, FB-3 | Every period refusal in the API carries an RC code with a matching UI string and alternative action. | 4 |
-| 26 | Usability test of Slice 2 with small-site managers and an accountant | 2 Month UX | UT-1, UT-2, FB-1–FB-6 | Three managers and one accountant finish all three tasks unaided; findings are filed as issues. | 6, 24, 25 |
+| 26 | Usability test of Slices 1–2 (UT-1) with small-site managers and an accountant | 2 Month UX | UT-1, UT-2, FB-1–FB-3, FB-6 | Three managers and one accountant finish both UT-1 tasks unaided; findings are filed as issues. | 6, 24, 25 |
+| 27 | Usability test of the year close (UT-3) | 3 Year close | UT-2, UT-3, FB-4, FB-6 | The same group closes a year unaided; Slice 3 is released only after it passes. | 10 |
 
 **Development order and parallel work**
 
@@ -756,27 +762,30 @@ flowchart LR
   I2 --> I10[10 Assembly decision]
   I9 --> I10
   I9 --> I13[13 Audit report signature]
+  I13 --> I10
   I11 --> I13
   I2 --> I21[21 Management terms]
   I10 --> I21
   I10 --> I22[22 Assembly record extension]
   I9 --> I23[23 Handover pack]
   I21 --> I23
+  I10 --> I27[27 Usability test UT-3]
 ```
 
 | Wave | Issues, in parallel | Starts when merged | Notes |
 | --- | --- | --- | --- |
 | W0 | 1 | — | Alone. Every other issue builds on the month state model and its transition service. |
-| W1 | 2, 3, 4, 7, 11, 16 | 1 | Widest wave: up to six developers. 2 and 3 are on the critical path and get the first slots. |
+| W1 | 2, 3, 4, 7, 11, 16 | 1 | Widest wave: up to six developers. 2 and 3 are on the critical path and get the first slots; 11 is needed by 13 in W6. |
 | W2 | 5, 12, 17, 18, 19, 25 | 5: 2 · 12: 11 · 17: 16 · 18: 4 · 19: 3 · 25: 4 | 5 is on the critical path. |
 | W3 | 6, 20, 24 | 6 and 24: 3, 5 · 20: 19 | 6 is on the critical path. |
-| W4 | 8, 14, 26 | 8: 6 · 14: 6 · 26: 6, 24, 25 | 26 is a usability test, not code: Slice 2 is released only after it passes (UT-2). It does not block W5. |
+| W4 | 8, 14, 26 | 8: 6 · 14: 6 · 26: 6, 24, 25 | 26 is the UT-1 usability test, not code: Slice 2 is released only after it passes (UT-2). It does not block W5. |
 | W5 | 9, 15 | 9: 8 · 15: 14 | |
-| W6 | 10, 13 | 9 (and 2, 11, already merged) | |
-| W7 | 21, 22 | 10 | |
-| W8 | 23 | 21 | Last issue. |
+| W6 | 13 | 9, 11 | 13 moved into Slice 3: the year reaches `AUDITED` only through it. |
+| W7 | 10 | 2, 9, 13 | |
+| W8 | 21, 22, 27 | 21: 2, 10 · 22: 10 · 27: 10 | 27 is the UT-3 usability test; Slice 3 is released after it passes. |
+| W9 | 23 | 9, 21 | Last issue. |
 
-**Critical path.** 1 → 2 → 5 → 6 → 8 → 9 → 10 → 21 → 23, nine waves; 3 runs alongside 2 and must also be merged before 6. This is the year close, the part the assembly depends on, so these issues are picked first in every wave and are not held for side work. Everything off the path (auditor, corrections, accountant, outputs) has slack and can slip by a wave without delaying the year close.
+**Critical path.** 1 → 2 → 5 → 6 → 8 → 9 → 13 → 10 → 21 → 23, ten waves; 3 runs alongside 2 and must also be merged before 6. This is the year close, the part the assembly depends on, so these issues are picked first in every wave and are not held for side work. Everything off the path (auditor, corrections, accountant, outputs) has slack and can slip by a wave without delaying the year close.
 
 **Parallel issues that touch the same code.** These pairs may run in parallel, but the first one listed merges first and the second rebases on it:
 
@@ -790,7 +799,7 @@ flowchart LR
 | 15 and 9 | Per-unit statements (`resident_statement.rs`) | 15, then 9's final year statements |
 | 21 and 22 | The assembly record | 22, then 21 |
 
-**Suggested lanes for a team of three.** Lane A takes the critical path (1, 2, 5, 6, 8, 9, 10, 21, 23). Lane B takes checks, enforcement and month UX (3, 4, 25, 24, then 14, 15). Lane C takes roles and corrections (11, 16, 7, 12, 17, 18, 19, 20, 13, 22). 26 is run by whoever owns product, as soon as 6, 24 and 25 are merged.
+**Suggested lanes for a team of three.** Lane A takes the critical path (1, 2, 5, 6, 8, 9, 13, 10, 21, 23). Lane B takes checks, enforcement and month UX (3, 4, 25, 24, then 14, 15). Lane C takes roles and corrections (11, 16, 7, 12, 17, 18, 19, 20, 22). The usability tests 26 and 27 are run by whoever owns product, as soon as their dependencies are merged.
 
 **Decisions (formerly open questions)**
 
@@ -803,7 +812,7 @@ Agreed with the product owner on 2026-12-09.
 | D-3 | Accountant firm and KVKK | Names and units only. Contact data by per-case, time-limited grant for debt collection, audit-logged. | RL-4 |
 | D-4 | Three-person audit board | Majority, with each member's vote and dissent recorded. Unanimity is a site setting. | RL-5 |
 | D-5 | Reopen impact preview | Warns above N units (default 10), requires a reason and suggests an adjustment. Never blocks; corrected statements are resent on re-close. | RO-7 |
-| D-6 | Auditor review frequency | Quarterly enforced as the default interval, monthly recommended. YC5 stays a warning; missing reviews are listed in the year-end pack. | YC5, RL-6 |
+| D-6 | Auditor review frequency | Quarterly checked as the default interval, monthly recommended. YC5 stays a warning; missing reviews are listed in the year-end pack. | YC5, RL-6 |
 | D-7 | Assembly deadline | KMK default (January after the year, second year for a toplu yapı), overridable from the management plan with the article cited. | TM-13 |
 
 ## Sources
