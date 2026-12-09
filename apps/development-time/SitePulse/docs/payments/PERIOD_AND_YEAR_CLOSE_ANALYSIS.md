@@ -719,6 +719,79 @@ Every issue: cites its rule IDs in the description; adds `@SC-xx-yy-nn` Gherkin 
 | 25 | Refusal message catalogue: RC codes in backend errors, Turkish strings in Flutter, a gate that fails on period refusals without an RC code | 2 Month UX | RC-1–RC-10, UX-2, FB-3 | Every period refusal in the API carries an RC code with a matching UI string and alternative action. | 4 |
 | 26 | Usability test of Slice 2 with small-site managers and an accountant | 2 Month UX | UT-1, UT-2, FB-1–FB-6 | Three managers and one accountant finish all three tasks unaided; findings are filed as issues. | 6, 24, 25 |
 
+**Development order and parallel work**
+
+The order follows the "Depends on" column. Issues in the same wave have no dependency on each other and can be developed in parallel, each on its own branch and worktree. An issue starts only when every issue it depends on is merged to `master`.
+
+```mermaid
+flowchart LR
+  I1[1 Month state model] --> I2[2 Fiscal year model]
+  I1 --> I3[3 Close checks]
+  I1 --> I4[4 Closed-month enforcement]
+  I1 --> I7[7 Closed month page]
+  I1 --> I11[11 Auditor permissions]
+  I1 --> I16[16 Responsibility transfer]
+  I2 --> I5[5 Period timeline]
+  I1 --> I5
+  I11 --> I12[12 Auditor inbox]
+  I16 --> I17[17 Correction guidance]
+  I4 --> I18[18 Payment reversal]
+  I1 --> I19[19 Accountant role]
+  I3 --> I19
+  I4 --> I25[25 Refusal catalogue]
+  I3 --> I6[6 Month close wizard]
+  I5 --> I6
+  I3 --> I24[24 Site mode]
+  I5 --> I24
+  I19 --> I20[20 Accountant board]
+  I2 --> I8[8 Year close wizard]
+  I3 --> I8
+  I6 --> I8
+  I6 --> I14[14 Closing pack PDF]
+  I6 --> I26[26 Usability test]
+  I24 --> I26
+  I25 --> I26
+  I8 --> I9[9 Year-end pack]
+  I14 --> I15[15 Statements and notifications]
+  I2 --> I10[10 Assembly decision]
+  I9 --> I10
+  I9 --> I13[13 Audit report signature]
+  I11 --> I13
+  I2 --> I21[21 Management terms]
+  I10 --> I21
+  I10 --> I22[22 Assembly record extension]
+  I9 --> I23[23 Handover pack]
+  I21 --> I23
+```
+
+| Wave | Issues, in parallel | Starts when merged | Notes |
+| --- | --- | --- | --- |
+| W0 | 1 | — | Alone. Every other issue builds on the month state model and its transition service. |
+| W1 | 2, 3, 4, 7, 11, 16 | 1 | Widest wave: up to six developers. 2 and 3 are on the critical path and get the first slots. |
+| W2 | 5, 12, 17, 18, 19, 25 | 5: 2 · 12: 11 · 17: 16 · 18: 4 · 19: 3 · 25: 4 | 5 is on the critical path. |
+| W3 | 6, 20, 24 | 6 and 24: 3, 5 · 20: 19 | 6 is on the critical path. |
+| W4 | 8, 14, 26 | 8: 6 · 14: 6 · 26: 6, 24, 25 | 26 is a usability test, not code: Slice 2 is released only after it passes (UT-2). It does not block W5. |
+| W5 | 9, 15 | 9: 8 · 15: 14 | |
+| W6 | 10, 13 | 9 (and 2, 11, already merged) | |
+| W7 | 21, 22 | 10 | |
+| W8 | 23 | 21 | Last issue. |
+
+**Critical path.** 1 → 2 → 5 → 6 → 8 → 9 → 10 → 21 → 23, nine waves; 3 runs alongside 2 and must also be merged before 6. This is the year close, the part the assembly depends on, so these issues are picked first in every wave and are not held for side work. Everything off the path (auditor, corrections, accountant, outputs) has slack and can slip by a wave without delaying the year close.
+
+**Parallel issues that touch the same code.** These pairs may run in parallel, but the first one listed merges first and the second rebases on it:
+
+| Pair | Shared area | Merge order |
+| --- | --- | --- |
+| 2 and 3 | Period services and the scheduler (Y1 and auto-close) | 2, then 3 |
+| 3 and 4 | `billing_period_repository.rs` and closed-month guards | 3, then 4 |
+| 6 and 24 | The close wizard and timeline screens (simple-mode presentation) | 6, then 24 |
+| 12 and 17 | Closed month and debt screens in Flutter | 12, then 17 |
+| 14 and 9 | PDF generation (closing pack first, year-end pack reuses it) | 14, then 9 |
+| 15 and 9 | Per-unit statements (`resident_statement.rs`) | 15, then 9's final year statements |
+| 21 and 22 | The assembly record | 22, then 21 |
+
+**Suggested lanes for a team of three.** Lane A takes the critical path (1, 2, 5, 6, 8, 9, 10, 21, 23). Lane B takes checks, enforcement and month UX (3, 4, 25, 24, then 14, 15). Lane C takes roles and corrections (11, 16, 7, 12, 17, 18, 19, 20, 13, 22). 26 is run by whoever owns product, as soon as 6, 24 and 25 are merged.
+
 **Decisions (formerly open questions)**
 
 Agreed with the product owner on 2026-12-09.
