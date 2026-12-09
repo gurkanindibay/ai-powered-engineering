@@ -4,7 +4,8 @@ Covers:
 - SC-13-11-04: Each period status allows only its own commands
 
 Every row builds its own F2 site, brings the period "Ekim 2026" to the row's status through the API
-and runs one command. A refusal must leave the period, its liabilities and the audit log unchanged.
+and runs one command. A refusal leaves the period and liabilities unchanged. A refused close also
+records its denial in the audit log; refused accrual does not.
 """
 from __future__ import annotations
 
@@ -110,7 +111,16 @@ def test_each_period_status_allows_only_its_own_commands(request, api, actors, s
             assert code == 409
             assert _status(stack, site) == status
             assert financial_snapshot(stack, site) == before
-            assert audit_event_count(stack, site) == audit_before, new_audit_rows(stack, site, audit_before_id)
+            if command == "close":
+                assert int(audit_event_count(stack, site)) == int(audit_before) + 1, new_audit_rows(stack, site, audit_before_id)
+                assert stack.sql(
+                    "SELECT COUNT(*) FROM audit_events "
+                    f"WHERE site_id = {int(site)} AND event_id > {int(audit_before_id)} "
+                    f"AND resource_id = '{period_id}' "
+                    "AND action = 'DUES_PERIOD_CLOSE_BLOCKED' AND outcome = 'DENIED';"
+                ) == "1"
+            else:
+                assert audit_event_count(stack, site) == audit_before, new_audit_rows(stack, site, audit_before_id)
 
 
 @pytest.mark.covers("SC-13-11-05")

@@ -82,7 +82,7 @@ def reconciliation_queue_count(stack: E2EStack, site_id: str) -> int:
 
 
 def audit_event_count(stack: E2EStack, site_id: str) -> str:
-    """The number of audit rows for a site; a refusal or duplicate must not add one."""
+    """The current number of audit rows for a site."""
     return stack.sql(f"SELECT COUNT(*) FROM audit_events WHERE site_id = {int(site_id)};")
 
 

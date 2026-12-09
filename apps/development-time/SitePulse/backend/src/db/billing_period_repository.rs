@@ -69,7 +69,7 @@ impl BillingPeriodRepository {
         let checks =
             serde_json::to_value(checks).map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,$2,$3,$4,$5,'DUES_PERIOD_CLOSE_BLOCKED','dues_period',$6,'REFUSED',jsonb_build_object('checks',$7::jsonb))",
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,$2,$3,$4,$5,'DUES_PERIOD_CLOSE_BLOCKED','dues_period',$6,'DENIED',jsonb_build_object('checks',$7::jsonb))",
             &[&request_id, &caller.actor_kind, &caller.user_id, &caller.role_str, &site, &period_id, &checks],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         Ok(())
