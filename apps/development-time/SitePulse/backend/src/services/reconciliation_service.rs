@@ -191,6 +191,7 @@ impl ReconciliationService {
 
         use crate::services::dues_ledger;
         let target = dues_ledger::transfer_period_designation(desc);
+        let mut scoped_balance = Decimal::ZERO;
         if let Some(unit) = matched_unit {
             let mut unit_dues: Vec<_> = dues
                 .iter()
@@ -198,19 +199,23 @@ impl ReconciliationService {
                 .cloned()
                 .collect();
             unit_dues.sort_by_key(|due| (due.due_date, due.id.clone()));
-            let first_due = if let Some(target) = target.as_ref() {
+            let scoped_indices: Vec<usize> = if let Some(target) = target.as_ref() {
                 let candidates: Vec<_> = (0..unit_dues.len()).collect();
                 dues_ledger::designated_dues(&unit_dues, &candidates, Some(target), None)
-                    .first()
-                    .and_then(|&index| unit_dues.get(index))
             } else {
-                unit_dues.first()
+                (0..unit_dues.len()).collect()
             };
-            if let Some(first_due) = first_due {
+            for &idx in &scoped_indices {
+                let evaluated = self
+                    .dues_service
+                    .calculate_delay_penalty(unit_dues[idx].clone(), evaluation_date);
+                scoped_balance += evaluated.total_amount;
+            }
+            if let Some(&first_idx) = scoped_indices.first() {
                 // Calculate dynamic KMK penalty up to evaluation date
                 let evaluated = self
                     .dues_service
-                    .calculate_delay_penalty((*first_due).clone(), evaluation_date);
+                    .calculate_delay_penalty(unit_dues[first_idx].clone(), evaluation_date);
                 let balance = evaluated.total_amount;
                 outstanding_balance = Some(balance);
                 matched_due = Some(evaluated);
@@ -268,12 +273,26 @@ impl ReconciliationService {
                     );
                     Some(format!("{} için uygun aidat borcu bulunamadı.", scope))
                 } else if matched_by_virtual_iban {
-                    Some("100% Match via Flat-Specific Virtual IBAN (Sanal IBAN). Zero manual narrative entry required.".to_string())
+                    if txn.amount > scoped_balance {
+                        let surplus = txn.amount - scoped_balance;
+                        Some(format!(
+                            "100% Match via Virtual IBAN. Settled; ₺{} surplus credited to advance payment.",
+                            surplus
+                        ))
+                    } else {
+                        Some("100% Match via Flat-Specific Virtual IBAN (Sanal IBAN). Zero manual narrative entry required.".to_string())
+                    }
                 } else if amount_matches {
                     Some(
                         "Exact amount matches outstanding dues balance (including KMK penalty)"
                             .to_string(),
                     )
+                } else if txn.amount > scoped_balance {
+                    let surplus = txn.amount - scoped_balance;
+                    Some(format!(
+                        "₺{} aidat borcu kapatılacak, artan ₺{} avans bakiyesine aktarılacak.",
+                        scoped_balance, surplus
+                    ))
                 } else if has_unit {
                     Some("Unit identified from transfer narrative".to_string())
                 } else {

@@ -77,3 +77,6 @@ pub use e2e_control::*;
 
 pub use crate::services::advance_offset_service::{settle_advances, OffsetScope};
 pub use crate::services::ledger_application::apply_advance_payments_offset;
+
+pub(crate) const NAMED_PERIOD_ADVANCE_NOTE_SUFFIX: &str =
+    "için uygun borç bulunamadı • Avans bakiyenize aktarıldı";

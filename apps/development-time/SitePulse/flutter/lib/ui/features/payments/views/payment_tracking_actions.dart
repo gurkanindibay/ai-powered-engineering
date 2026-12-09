@@ -229,43 +229,52 @@ class PaymentTrackingActions {
                                 key: ValueKey(unitId),
                                 child: testId(
                                   'payment_manual_role',
-                                  DropdownButtonFormField<String>(
-                                    key: const Key('payment_manual_role'),
-                                    initialValue: role,
-                                    hint: const Text('Rol seçin'),
-                                    decoration: const InputDecoration(
-                                      border: OutlineInputBorder(),
-                                    ),
-                                    items: [
-                                      if (!targeted ||
-                                          flatsById[unitId]!.collectableDueIds
-                                              .containsKey('TENANT'))
-                                        DropdownMenuItem(
-                                          value: 'TENANT',
-                                          child: testId(
-                                            'payment_manual_role_option_tenant',
-                                            const Text('Kiracı'),
-                                          ),
+                                  Builder(
+                                    builder: (context) {
+                                      final collectableDueIds =
+                                          flatsById[unitId]
+                                              ?.collectableDueIds ??
+                                          const {};
+                                      return DropdownButtonFormField<String>(
+                                        key: const Key('payment_manual_role'),
+                                        initialValue: role,
+                                        hint: const Text('Rol seçin'),
+                                        decoration: const InputDecoration(
+                                          border: OutlineInputBorder(),
                                         ),
-                                      if (!targeted ||
-                                          flatsById[unitId]!.collectableDueIds
-                                              .containsKey('OWNER'))
-                                        DropdownMenuItem(
-                                          value: 'OWNER',
-                                          child: testId(
-                                            'payment_manual_role_option_owner',
-                                            const Text('Kat Maliki'),
-                                          ),
-                                        ),
-                                    ],
-                                    onChanged:
-                                        targeted &&
-                                            flatsById[unitId]!
-                                                    .collectableDueIds
-                                                    .length ==
-                                                1
-                                        ? null
-                                        : (v) => setDialogState(() => role = v),
+                                        items: [
+                                          if (!targeted ||
+                                              collectableDueIds.containsKey(
+                                                'TENANT',
+                                              ))
+                                            DropdownMenuItem(
+                                              value: 'TENANT',
+                                              child: testId(
+                                                'payment_manual_role_option_tenant',
+                                                const Text('Kiracı'),
+                                              ),
+                                            ),
+                                          if (!targeted ||
+                                              collectableDueIds.containsKey(
+                                                'OWNER',
+                                              ))
+                                            DropdownMenuItem(
+                                              value: 'OWNER',
+                                              child: testId(
+                                                'payment_manual_role_option_owner',
+                                                const Text('Kat Maliki'),
+                                              ),
+                                            ),
+                                        ],
+                                        onChanged:
+                                            targeted &&
+                                                collectableDueIds.length == 1
+                                            ? null
+                                            : (v) => setDialogState(
+                                                () => role = v,
+                                              ),
+                                      );
+                                    },
                                   ),
                                 ),
                               ),
