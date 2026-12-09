@@ -500,7 +500,7 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         .await
         .expect("read decision")
         .get(0);
-    assert_eq!(status, "OPEN");
+    assert_eq!(status, "REOPENED");
     assert_eq!(snapshot_count, 1);
     assert_eq!(reopen_status, "APPROVED");
     tx.commit().await.expect("finish site read");

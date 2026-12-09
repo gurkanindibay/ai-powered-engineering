@@ -909,7 +909,7 @@ def check_billing_period_lifecycle_http(ctx: Context) -> Tuple[bool, str]:
     ok = (snapshot.get("period_key") == ctx.accrual_check_period_key and accrual_status == 409
           and request_status == 201 and stayed_closed and self_approval == 403
           and approve_status == 200 and approved.get("status") == "APPROVED"
-          and ctx.psql.run(db, f"SELECT status FROM dues_periods WHERE id={period};") == "OPEN"
+          and ctx.psql.run(db, f"SELECT status FROM dues_periods WHERE id={period};") == "REOPENED"
           and resident_close == 403 and resident_reopen == 403 and resident_decide == 403
           and resident_accrual == 403)
     return ok, (f"close {close_status}, accrual while closed {accrual_status}, reopen requested {request_status}, "

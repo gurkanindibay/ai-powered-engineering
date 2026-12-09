@@ -406,7 +406,7 @@ pub async fn run_accrual_with_report(
                 crate::auth::same_id(&period.site_id, &batch.site_id)
                     && BillingPeriod::parse(&period.period_name).ok()
                         == BillingPeriod::parse(&batch.period_key).ok()
-                    && period.status == crate::models::DuesPeriodStatus::Active
+                    && period.status.is_open()
             })
         };
         let mut joint_owners = std::collections::HashMap::new();
@@ -520,7 +520,9 @@ pub async fn run_accrual_with_report(
                     && BillingPeriod::parse(&period.period_name).ok()
                         == BillingPeriod::parse(&batch.period_key).ok()
             }) {
-                period.status = crate::models::DuesPeriodStatus::Active;
+                if period.status == crate::models::DuesPeriodStatus::Draft {
+                    period.status = crate::models::DuesPeriodStatus::Active;
+                }
             }
             for (mut due, basis) in batch.dues {
                 if due.id.is_empty() {
@@ -678,7 +680,7 @@ pub async fn emit_open_period_warning(state: &AppState, site_id: &str, period: B
         };
         let opened = inner.dues_periods.iter().any(|candidate| {
             crate::auth::same_id(&candidate.site_id, site_id)
-                && candidate.status == crate::models::DuesPeriodStatus::Active
+                && candidate.status.is_open()
                 && BillingPeriod::parse(&candidate.period_name).ok() == Some(period)
         });
         if !opened {
@@ -688,8 +690,7 @@ pub async fn emit_open_period_warning(state: &AppState, site_id: &str, period: B
             .dues_periods
             .iter()
             .filter(|candidate| {
-                crate::auth::same_id(&candidate.site_id, site_id)
-                    && candidate.status == crate::models::DuesPeriodStatus::Active
+                crate::auth::same_id(&candidate.site_id, site_id) && candidate.status.is_open()
             })
             .count();
         if open_count > usize::from(site.max_open_periods) {
@@ -745,7 +746,7 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                 .find(|period| {
                     crate::auth::same_id(&period.site_id, &site_id)
                         && BillingPeriod::parse(&period.period_name).ok() == Some(target)
-                        && period.status == crate::models::DuesPeriodStatus::Active
+                        && period.status.is_open()
                 })
                 .map(|period| period.id.clone())
         };
@@ -806,7 +807,7 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                     let inner = state.inner.read().await;
                     !inner.dues_periods.iter().any(|candidate| {
                         if !crate::auth::same_id(&candidate.site_id, &site_id)
-                            || candidate.status != crate::models::DuesPeriodStatus::Active
+                            || !candidate.status.is_open()
                             || !BillingPeriod::parse(&candidate.period_name)
                                 .is_ok_and(|month| month <= target)
                         {

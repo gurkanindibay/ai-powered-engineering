@@ -54,7 +54,7 @@ fn manager_authz(user_id: &str) -> sitepulse_backend::authorization::AuthzContex
     }
 }
 
-async fn add_successful_close_notice(state: &AppState, date: &str) {
+async fn add_successful_close_notice(state: &AppState, period_key: &str, date: &str) {
     let sent_at = chrono::DateTime::parse_from_rfc3339(&format!("{date}T12:00:00+00:00"))
         .unwrap()
         .to_utc();
@@ -77,7 +77,7 @@ async fn add_successful_close_notice(state: &AppState, date: &str) {
             status: NOTIFY_SENT.to_string(),
             block_reason: None,
             provider_ref: Some("test-provider".to_string()),
-            dedupe_key: format!("period-close-reminder:{SITE}:2026-10:{date}:manager-notice"),
+            dedupe_key: format!("period-close-reminder:{SITE}:{period_key}:{date}:manager-notice"),
             created_at: sent_at,
             sent_at: Some(sent_at),
         });
@@ -404,7 +404,7 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
             tax_office: None,
         });
     }
-    add_successful_close_notice(&state, "2026-11-10").await;
+    add_successful_close_notice(&state, "2026-10", "2026-11-10").await;
 
     for day in [10, 12] {
         let tick =
@@ -438,7 +438,7 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
 #[tokio::test]
 async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
-    add_successful_close_notice(&state, "2026-11-07").await;
+    add_successful_close_notice(&state, "2026-10", "2026-11-07").await;
     {
         let mut inner = state.inner.write().await;
         inner.sites.retain(|site| site.id != SITE);
@@ -603,6 +603,7 @@ fn lifecycle_model_rejects_transitions_outside_t1_through_t7() {
 #[tokio::test]
 async fn automatic_close_catches_up_earlier_open_periods_before_target() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    add_successful_close_notice(&state, "2026-11", "2026-12-09").await;
     {
         let mut inner = state.inner.write().await;
         inner.sites.retain(|site| site.id != SITE);

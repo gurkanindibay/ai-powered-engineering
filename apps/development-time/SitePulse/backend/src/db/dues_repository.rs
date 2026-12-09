@@ -661,9 +661,10 @@ pub async fn commit_accrual_batch(
     };
     if period_opened {
         let request_id = format!("period-open:{site}:{}", batch.period_key);
+        let period_resource_id = period_id.to_string();
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'SERVICE','dues-accrual',$2,$3,'DUES_PERIOD_OPENED','dues_period',$4,'SUCCESS',jsonb_build_object('period_key',$5::text,'source',$2::text))",
-            &[&request_id, &batch.source, &site, &period_id, &batch.period_key],
+            &[&request_id, &batch.source, &site, &period_resource_id, &batch.period_key],
         ).await?;
     }
     let mut due_ids = Vec::with_capacity(batch.dues.len());
