@@ -431,6 +431,7 @@ async fn v40_late_fee_rows_and_v42_schedule_survive_database_reload() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+// covers: SC-07-12-42
 async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
     let db = TestDb::create("period").await;
     let state = AppState::with_pool(Some(db.pool.clone()));
@@ -477,13 +478,69 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         .await
         .expect("approve reopen");
 
+    {
+        let mut client = db.owner.get().await.expect("site connection");
+        let tx = begin_tenant_tx(&mut client, db.site).await;
+        tx.execute(
+            "UPDATE dues_periods SET review_status='REVIEWED' WHERE id=$1",
+            &[&db.period],
+        )
+        .await
+        .expect("set review status");
+        tx.commit().await.expect("persist review status");
+    }
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .iter_mut()
+        .find(|period| period.id == db.period.to_string())
+        .expect("period remains loaded")
+        .review_status = sitepulse_domain::domain::PeriodReviewStatus::Reviewed;
+
+    let (accrual_status, _) = sitepulse_backend::handlers::accrue_monthly_dues(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::site(db.site.to_string()),
+        axum::Json(sitepulse_backend::models::AccrueDuesPeriodRequest {
+            site_id: db.site.to_string(),
+            period: "2026-11".to_string(),
+            amount: None,
+            due_date: NaiveDate::from_ymd_opt(2026, 11, 15).expect("November due date"),
+        }),
+    )
+    .await
+    .expect("manual accrual after reopen");
+    assert_eq!(accrual_status, axum::http::StatusCode::OK);
+    let in_memory_period_state = {
+        let inner = state.inner.read().await;
+        let period = inner
+            .dues_periods
+            .iter()
+            .find(|period| period.id == db.period.to_string())
+            .expect("period remains loaded");
+        (period.status, period.review_status)
+    };
+    assert_eq!(
+        in_memory_period_state.0,
+        sitepulse_backend::models::DuesPeriodStatus::Reopened
+    );
+    assert_eq!(
+        in_memory_period_state.1,
+        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+    );
+
     let mut client = db.owner.get().await.expect("site read connection");
     let tx = begin_tenant_tx(&mut client, db.site).await;
-    let status: String = tx
-        .query_one("SELECT status FROM dues_periods WHERE id=$1", &[&db.period])
+    let period_row = tx
+        .query_one(
+            "SELECT status,review_status FROM dues_periods WHERE id=$1",
+            &[&db.period],
+        )
         .await
-        .expect("read reopened period")
-        .get(0);
+        .expect("read reopened period");
+    let status: String = period_row.get(0);
+    let review_status: String = period_row.get(1);
     let snapshot_count: i64 = tx
         .query_one(
             "SELECT count(*) FROM dues_period_snapshots WHERE period_id=$1",
@@ -501,6 +558,7 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         .expect("read decision")
         .get(0);
     assert_eq!(status, "REOPENED");
+    assert_eq!(review_status, "REVIEWED");
     assert_eq!(snapshot_count, 1);
     assert_eq!(reopen_status, "APPROVED");
     tx.commit().await.expect("finish site read");

@@ -31,6 +31,14 @@ Feature: Billing period lifecycle and close
     When the requester withdraws the request
     Then its status is WITHDRAWN
 
+  @SC-07-12-42 @layer:backend @linked @core @role_manager
+  Scenario: Manual accrual preserves an approved reopened month
+    Given a closed month has been reopened by an approved request
+    And its review status is Reviewed
+    When a manager manually accrues that month
+    Then its month state remains REOPENED in memory and PostgreSQL
+    And its review status remains Reviewed
+
   @SC-07-12-14 @layer:backend @linked @core @role_manager
   Scenario: Closing a month is blocked while an earlier period remains open
     Given period "2026-10" and period "2026-11" are open

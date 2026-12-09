@@ -11,6 +11,7 @@ use sitepulse_backend::services::correction_service::CorrectionService;
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
 use sitepulse_backend::services::payment_tracking_service::PaymentTrackingService;
 use sitepulse_backend::state::AppState;
+use sitepulse_domain::domain::PeriodReviewStatus;
 use std::sync::Arc;
 
 const SITE: &str = "site-1";
@@ -127,6 +128,34 @@ async fn fixture(status: DuesPeriodStatus, amount: &str, paid: &str) -> AppState
     }
     drop(inner);
     state
+}
+
+// covers: SC-07-12-42
+#[tokio::test]
+async fn manual_accrual_preserves_reopened_period_and_review_state() {
+    let state = fixture(DuesPeriodStatus::Reopened, "100.00", "0.00").await;
+    state.inner.write().await.dues_periods[0].review_status = PeriodReviewStatus::Reviewed;
+
+    let (status, _) = sitepulse_backend::handlers::accrue_monthly_dues(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::site(SITE),
+        axum::Json(AccrueDuesPeriodRequest {
+            site_id: SITE.to_string(),
+            period: "2026-10".to_string(),
+            amount: None,
+            due_date: day(2026, 10, 15),
+        }),
+    )
+    .await
+    .expect("manual accrual for a reopened period succeeds");
+
+    assert_eq!(status, axum::http::StatusCode::OK);
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues_periods[0].status, DuesPeriodStatus::Reopened);
+    assert_eq!(
+        inner.dues_periods[0].review_status,
+        PeriodReviewStatus::Reviewed
+    );
 }
 
 // covers: SC-07-12-01

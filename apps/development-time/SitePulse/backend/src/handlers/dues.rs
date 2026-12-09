@@ -645,7 +645,9 @@ pub async fn accrue_monthly_dues(
             crate::auth::same_id(&period.site_id, &payload.site_id)
                 && BillingPeriod::parse(&period.period_name).ok() == Some(billing_period)
         }) {
-            period.status = DuesPeriodStatus::Active;
+            if period.status == DuesPeriodStatus::Draft {
+                period.status = DuesPeriodStatus::Active;
+            }
         }
     }
 
