@@ -40,13 +40,15 @@ pub async fn review(
     let next_review = current_review
         .transition(request.status)
         .map_err(|_| conflict("The review status transition is not allowed"))?;
-    if request
-        .comment
-        .as_deref()
-        .is_some_and(|comment| comment.trim().is_empty())
-    {
+    let comment = request.comment.as_deref().map(str::trim);
+    if comment.is_some_and(str::is_empty) {
         return Err(crate::domain::finance_error::invalid(
             "A review comment cannot be blank",
+        ));
+    }
+    if comment.is_some_and(|value| value.chars().count() > 500) {
+        return Err(crate::domain::finance_error::invalid(
+            "A review comment cannot exceed 500 characters",
         ));
     }
     let actor_display = caller.actor();
@@ -63,7 +65,7 @@ pub async fn review(
             PeriodReviewUpdate {
                 status: next_review,
                 expected_status: current_review,
-                comment: request.comment.as_deref(),
+                comment,
                 reviewed_at: state.now(),
                 request_id,
             },

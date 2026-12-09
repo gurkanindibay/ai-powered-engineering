@@ -39,6 +39,20 @@ Feature: Billing period lifecycle and close
     Then its month state remains REOPENED in memory and PostgreSQL
     And its review status remains Reviewed
 
+  @SC-07-12-43 @layer:backend @linked @edge @role_auditor
+  Scenario: Auditor review notes are limited to 500 characters
+    Given a closed month is awaiting review
+    When an auditor submits a review note longer than 500 characters
+    Then the review is rejected as invalid
+    And the month remains awaiting review
+
+  @SC-07-12-44 @layer:backend @linked @core @role_auditor
+  Scenario: Period review serializes with lifecycle mutations
+    Given a transaction holds the site's period lifecycle lock
+    When an auditor reviews a closed month
+    Then the review waits for the lifecycle transaction to finish
+    And the review status compare-and-set remains enforced
+
   @SC-07-12-14 @layer:backend @linked @core @role_manager
   Scenario: Closing a month is blocked while an earlier period remains open
     Given period "2026-10" and period "2026-11" are open

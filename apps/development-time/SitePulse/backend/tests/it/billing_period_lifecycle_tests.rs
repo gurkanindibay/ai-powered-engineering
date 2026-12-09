@@ -563,6 +563,35 @@ async fn auditor_review_updates_review_status_without_changing_month_state() {
     );
 }
 
+// covers: SC-07-12-43
+#[tokio::test]
+async fn auditor_review_rejects_comments_over_500_characters() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-limit".to_string(),
+        email: "auditor-limit@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let result = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: Some("x".repeat(501)),
+        },
+        "period-review-too-long",
+    )
+    .await;
+    assert!(matches!(result, Err(FinanceError::Invalid(_))));
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].review_status,
+        PeriodReviewStatus::AwaitingReview
+    );
+}
+
 // covers: SC-07-12-41
 #[tokio::test]
 async fn only_the_requester_can_withdraw_a_pending_reopen_request() {
@@ -872,6 +901,7 @@ fn active_periods_use_the_open_contract_while_accepting_legacy_active_values() {
         serde_json::from_str::<DuesPeriodStatus>("\"ACTIVE\"").unwrap(),
         DuesPeriodStatus::Active
     );
+    assert_eq!(DuesPeriodStatus::parse("FUTURE_STATE"), None);
 }
 
 /// Liability identities with principal and paid amounts, plus receipt identities with totals.

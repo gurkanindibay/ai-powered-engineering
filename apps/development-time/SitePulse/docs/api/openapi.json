@@ -1093,6 +1093,30 @@
         ],
         "type": "object"
       },
+      "ReviewDuesPeriodRequest": {
+        "properties": {
+          "comment": {
+            "description": "Optional audit note, limited to 500 characters. Do not include personal or financial identifiers; the note is retained in the period audit event.",
+            "maxLength": 500,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "REVIEWED",
+              "FINDING_RAISED",
+              "FINDING_RESOLVED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "SaasStats": {
         "properties": {
           "active_session_count": {
@@ -7831,7 +7855,7 @@
     },
     "/api/v1/dues/period-reopen-requests/{request_id}/withdraw": {
       "post": {
-        "description": "POST dues period-reopen-requests {request_id} withdraw\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "POST dues period-reopen-requests {request_id} withdraw\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.\n\nWhen the request status is `WITHDRAWN`, `decided_by` and `decided_at` identify the requester and time of withdrawal. These fields are reused for the withdrawal decision.",
         "parameters": [
           {
             "description": "Identifier parameter `request_id`",
@@ -8414,7 +8438,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/ReviewDuesPeriodRequest"
               }
             }
           },

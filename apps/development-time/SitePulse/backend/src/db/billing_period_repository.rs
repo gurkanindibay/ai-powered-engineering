@@ -42,8 +42,8 @@ pub struct PeriodReviewUpdate<'a> {
 }
 
 /// Serializes every transaction that can change a site's open/closed period set.
-/// Accrual, close and reopen approval must use the same transaction-scoped lock
-/// before validating chronological order or changing period status.
+/// Accrual, close, reopen approval and auditor review use the same transaction-scoped
+/// lock before validating lifecycle state or changing period status/review status.
 pub async fn lock_site_period_lifecycle(
     tx: &deadpool_postgres::Transaction<'_>,
     site_id: i64,
@@ -178,6 +178,9 @@ impl BillingPeriodRepository {
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx_bind_tenant(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        lock_site_period_lifecycle(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         let changed = tx.execute(

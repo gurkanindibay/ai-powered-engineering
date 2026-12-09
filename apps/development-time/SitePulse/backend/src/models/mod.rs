@@ -429,15 +429,22 @@ impl DuesPeriodStatus {
         }
     }
 
-    pub fn from_str_loose(s: &str) -> Self {
+    pub fn parse(s: &str) -> Option<Self> {
         match s.to_uppercase().as_str() {
-            "CLOSED" => DuesPeriodStatus::Closed,
-            "DRAFT" => DuesPeriodStatus::Draft,
-            "REOPENED" => DuesPeriodStatus::Reopened,
-            "LOCKED" => DuesPeriodStatus::Locked,
-            "OPEN" | "ACTIVE" => DuesPeriodStatus::Active,
-            _ => DuesPeriodStatus::Active,
+            "CLOSED" => Some(DuesPeriodStatus::Closed),
+            "DRAFT" => Some(DuesPeriodStatus::Draft),
+            "REOPENED" => Some(DuesPeriodStatus::Reopened),
+            "LOCKED" => Some(DuesPeriodStatus::Locked),
+            "OPEN" | "ACTIVE" => Some(DuesPeriodStatus::Active),
+            _ => None,
         }
+    }
+
+    pub fn from_str_loose(s: &str) -> Self {
+        Self::parse(s).unwrap_or_else(|| {
+            tracing::warn!("Unrecognized billing period status; using OPEN fallback");
+            DuesPeriodStatus::Active
+        })
     }
 }
 
