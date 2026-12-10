@@ -30,6 +30,9 @@ mod remembered_sender_store_pg_tests;
 #[path = "it/billing_period_lifecycle_tests.rs"]
 mod billing_period_lifecycle_tests;
 
+#[path = "it/billing_period_closing_pack_tests.rs"]
+mod billing_period_closing_pack_tests;
+
 #[path = "it/billing_period_tests.rs"]
 mod billing_period_tests;
 
@@ -64,6 +67,9 @@ mod db_person_api_tests;
 
 #[path = "it/db_person_merge_tests.rs"]
 mod db_person_merge_tests;
+
+#[path = "it/db_period_snapshot_tests.rs"]
+mod db_period_snapshot_tests;
 
 #[path = "it/db_scheduler_owner_tests.rs"]
 mod db_scheduler_owner_tests;

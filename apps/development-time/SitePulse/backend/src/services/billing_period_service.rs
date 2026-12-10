@@ -2,6 +2,7 @@
 
 #[path = "billing_period_close_evaluation.rs"]
 mod close_evaluation;
+mod closing_pack;
 mod history;
 
 use crate::{

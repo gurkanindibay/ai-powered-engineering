@@ -1066,6 +1066,22 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"{foreign_close_through_status}"
     )
     api.close_period(second, ids["period"])
+    pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
+    pack_path = pack_template.format(period_id=ids["period"])
+    assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
+    pack_status, pack_body = get_response(api, pack_path, second.token)
+    assert pack_status == 200, f"Same-site GET {pack_path} returned {pack_status}"
+    assert pack_body.startswith(b"%PDF"), "Same-site closing pack is not a PDF"
+    foreign_pack_status, foreign_pack_body = get_response(api, pack_path, first.token)
+    assert foreign_pack_status in {403, 404}, (
+        f"Foreign GET {pack_path} returned {foreign_pack_status}"
+    )
+    assert not foreign_pack_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
+    assert_read_is_site_scoped(
+        api, api.call("GET", "/api/v1/openapi.json")["paths"],
+        "/api/v1/dues/periods/{period_id}/snapshots",
+        f"/api/v1/dues/periods/{ids['period']}/snapshots", second, first,
+    )
     review_path = f"/api/v1/dues/periods/{ids['period']}/review"
     review_body = {"status": "REVIEWED", "comment": "Nightly tenant-scope review"}
     same_site_review_status, _ = get_response(
@@ -1795,3 +1811,64 @@ def test_bank_matching_suggestions_follow_manager_site(api, two_sites):
         for candidate in suggestion["candidates"]
     }
     assert ids["unit"] not in foreign_units, "First-site suggestions exposed a second-site unit"
+
+
+def test_payment_reassignment_is_site_scoped(api, stack, two_sites):
+    """Reassignment request, list, decision and the in-place edit check stay in one site."""
+    first, second, ids = two_sites
+    # Four-eyes: the decision comes from a second manager of the same site.
+    approver_email = f"nightly-reassignment-approver-{ids['site']}@example.test"
+    stack.sql(
+        "INSERT INTO users (site_id, email, password_hash, role, is_active, must_change_password) "
+        f"SELECT site_id, '{approver_email}', password_hash, 'SITE_MANAGER', TRUE, FALSE "
+        f"FROM users WHERE id = {int(second.user['id'])};"
+    )
+    stack.restart_backend()
+    approver = api.login(approver_email, "Nightly-Manager-2026!")
+    api.call(
+        "POST", "/api/v1/auth/step-up", approver.token,
+        body={"password": "Nightly-Manager-2026!"},
+    )
+    api.create_units(second, "A", unit_number=2)
+    api.register_home_owner(second, "A", 2, "Nightly Target Owner", "target-owner@example.test")
+    target = next(
+        str(item["id"]) for item in api.get_units(second) if str(item["id"]) != str(ids["unit"])
+    )
+
+    validate_path = f"/api/v1/payments/receipts/{ids['receipt']}/validate-edit"
+    assert_write_is_site_scoped(api, validate_path, second, first, None, success={204})
+
+    body = {
+        "receipt": str(ids["receipt"]),
+        "target_unit_id": target,
+        "reason": "Nightly tenant-scope reassignment",
+    }
+    foreign_named_status, _ = get_response(
+        api, "/api/v1/payments/reassignments", first.token,
+        method="POST", body={**body, "site_id": ids["site"]},
+    )
+    assert foreign_named_status in {403, 404}
+    foreign_status, _ = get_response(
+        api, "/api/v1/payments/reassignments", first.token, method="POST", body=body,
+    )
+    assert foreign_status in {403, 404}
+    owner_status, owner_body = get_response(
+        api, "/api/v1/payments/reassignments", second.token, method="POST", body=body,
+    )
+    assert owner_status == 201, f"Same-site reassignment returned {owner_status}: {owner_body[:300]}"
+    reassignment_id = str(json.loads(owner_body)["id"])
+
+    own_list = api.call("GET", "/api/v1/payments/reassignments", second.token)
+    assert reassignment_id in {str(item["id"]) for item in own_list}
+    foreign_list = api.call("GET", "/api/v1/payments/reassignments", first.token)
+    assert reassignment_id not in {str(item["id"]) for item in foreign_list}
+
+    decide_path = f"/api/v1/payments/reassignments/{reassignment_id}/decide"
+    foreign_decide_status, _ = get_response(
+        api, decide_path, first.token, method="POST", body={"approve": True},
+    )
+    assert foreign_decide_status in {403, 404}
+    decide_status, decide_body = get_response(
+        api, decide_path, approver.token, method="POST", body={"approve": True},
+    )
+    assert decide_status == 200, f"Same-site decision returned {decide_status}: {decide_body[:300]}"
