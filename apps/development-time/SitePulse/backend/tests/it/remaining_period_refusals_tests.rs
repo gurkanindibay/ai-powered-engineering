@@ -1,6 +1,8 @@
+use axum::response::IntoResponse;
 use chrono::{NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::domain::period_refusal::{PeriodRefusal, PeriodRefusalCode};
+use sitepulse_backend::error::AppError;
 use sitepulse_backend::handlers::process_bank_incoming_webhook;
 use sitepulse_backend::models::{
     BankIncomingWebhookRequest, CreateExpenseRequest, DebtStatus, DebtorType, DuesLiability,
@@ -157,7 +159,7 @@ async fn closed_month_allows_late_fee_accrual_and_reading_without_changing_snaps
     assert_eq!(summary.status, DuesPeriodStatus::Closed);
 }
 
-// covers: SC-07-12-99
+// covers: SC-07-12-21
 #[tokio::test]
 async fn expense_dated_in_closed_month_is_refused_with_rc_2_unless_posted_in_open_month() {
     let state = setup_closed_nov_open_dec().await;
@@ -326,4 +328,8 @@ fn structured_period_refusal_formats_rule_and_alternative() {
     );
     assert!(msg.contains("CL-1"));
     assert!(msg.contains("Alternative: post_in_open_month true"));
+
+    let err = AppError::from(FinanceError::Conflict(msg));
+    let response = err.into_response();
+    assert_eq!(response.status(), axum::http::StatusCode::CONFLICT);
 }

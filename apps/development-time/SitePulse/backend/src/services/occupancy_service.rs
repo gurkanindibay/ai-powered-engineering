@@ -616,7 +616,9 @@ impl OccupancyService {
         crate::services::finance_common::site_today(&inner, site_id)
     }
 
-    /// Runs one occupancy command atomically.
+    /// Runs one occupancy command atomically. Closed-month effective dates
+    /// never rewrite closed snapshots; callers route them through
+    /// `request_occupancy_corrections` (RC-5 / CR-3 responsibility transfer).
     pub async fn transition(
         &self,
         site_id: &str,
