@@ -29,6 +29,7 @@ def test_closed_month_page_downloads_the_closing_pack(
             by_id(page, "closing_pack_download_v1").click()
         download = download_info.value
 
+        assert download.suggested_filename.startswith("kapanis-paketi-")
         assert download.suggested_filename.endswith("-v1.pdf")
         saved = tmp_path / "closing-pack.pdf"
         download.save_as(saved)
