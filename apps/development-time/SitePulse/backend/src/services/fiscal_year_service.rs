@@ -105,6 +105,13 @@ pub fn apply_period_reopen(
         }
     }
     if let Some(year_num) = reopened_year {
+        for snapshot in inner.fiscal_year_snapshots.iter_mut().filter(|snapshot| {
+            crate::auth::same_id(&snapshot.site_id, &caller.site_id)
+                && snapshot.fiscal_year == year_num
+                && snapshot.snapshot_status != crate::models::FiscalYearSnapshotStatus::Voided
+        }) {
+            snapshot.snapshot_status = crate::models::FiscalYearSnapshotStatus::Voided;
+        }
         let ref_key = format!("{}:{}", year_num, reopen_request_id);
         planned.extend(
             super::period_notification_service::prepare_role_notifications(

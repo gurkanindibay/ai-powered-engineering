@@ -77,6 +77,9 @@ pub use residents::*;
 mod openapi;
 pub use openapi::*;
 
+mod fiscal_year_pack;
+pub use fiscal_year_pack::*;
+
 #[cfg(feature = "e2e")]
 pub mod e2e_control;
 #[cfg(feature = "e2e")]

@@ -906,7 +906,9 @@ async fn scope_request(
         || template.starts_with("/api/v1/site-admin/home-owners/:id")
         || template.starts_with("/api/v1/site-admin/home-owners/{id}")
     {
-        let idx = if matches!(parts.get(2), Some(&"site-admin" | &"home-residents")) {
+        let idx = if matches!(parts.get(2), Some(&"fiscal-years")) {
+            5
+        } else if matches!(parts.get(2), Some(&"site-admin" | &"home-residents")) {
             4
         } else {
             3

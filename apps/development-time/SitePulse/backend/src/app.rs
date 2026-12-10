@@ -367,6 +367,10 @@ routes! {
     post "/api/v1/fiscal-years/{year}/close" => handlers::close_fiscal_year, Require(PeriodClose);
     get "/api/v1/fiscal-year-settings" => handlers::get_fiscal_year_settings, Require(FinanceRead);
     put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, Require(FinanceManage);
+    get "/api/v1/fiscal-years/{fiscal_year}/year-end-pack" => handlers::fiscal_year_end_pack, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    get "/api/v1/fiscal-years/{fiscal_year}/unit-statements" => handlers::fiscal_year_unit_statements, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement" => handlers::fiscal_year_unit_statement, Require(UnitRead);
+    get "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf" => handlers::fiscal_year_unit_statement_pdf, Require(UnitRead);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
     post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);

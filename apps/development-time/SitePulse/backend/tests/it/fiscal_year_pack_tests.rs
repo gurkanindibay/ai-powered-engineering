@@ -1,0 +1,372 @@
+//! STORY-07-20 year-end pack (FY-3, Y2, Y4, SM-5, EC-12) and final per-unit year statements (FY-4).
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use sitepulse_backend::domain::fiscal_year::FiscalYearState;
+use sitepulse_backend::models::*;
+use sitepulse_backend::services::fiscal_year_pack_service::{
+    capture_year_snapshot, finalize_year_snapshot, unit_year_statement, unit_year_statement_pdf,
+    unit_year_statements, year_end_pack,
+};
+use sitepulse_backend::services::receipt_document::render_text_document;
+use sitepulse_backend::state::AppState;
+use tower::ServiceExt;
+
+use crate::billing_period_lifecycle_tests::{fixture, manager, PERIOD_ID, SITE, UNIT};
+
+async fn bearer(state: &AppState, user_id: &str, role: Role, unit_id: Option<&str>) -> String {
+    let token = crate::support::token(state, user_id, role, SITE, unit_id).await;
+    format!("Bearer {token}")
+}
+
+async fn year_fixture() -> AppState {
+    let state = fixture(DuesPeriodStatus::Closed, "250.00", "50.00").await;
+    let now = state.now();
+    let mut inner = state.inner.write().await;
+    inner.fiscal_years.push(FiscalYearRecord {
+        id: "fy-2026".to_string(),
+        site_id: SITE.to_string(),
+        year: 2026,
+        start_month: 1,
+        start_date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+        end_date: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+        state: FiscalYearState::Closing,
+        snapshot_voided: false,
+        audit_signature_voided: false,
+        rejection_flag: false,
+    });
+    // Prior-year unpaid liability (FY-4): must stay attached to 2025-12 and show as opening_balance.
+    inner.dues.push(DuesLiability {
+        id: "due-2025-12".to_string(),
+        unit_id: UNIT.to_string(),
+        period: "2025-12".to_string(),
+        principal_amount: Decimal::new(15000, 2),
+        delay_penalty: Decimal::ZERO,
+        total_amount: Decimal::new(15000, 2),
+        due_date: NaiveDate::from_ymd_opt(2025, 12, 15).unwrap(),
+        status: DebtStatus::Overdue,
+        paid_principal: Decimal::ZERO,
+        paid_penalty: Decimal::ZERO,
+        debtor_type: DebtorType::Owner,
+        expense_type: ExpenseType::OperationalDues,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    });
+    // Next year's operating budget draft (Part 7).
+    inner.operating_budgets.push(OperatingBudget {
+        id: "budget-2027".to_string(),
+        site_id: SITE.to_string(),
+        fiscal_year: 2027,
+        period_start: NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+        period_end: NaiveDate::from_ymd_opt(2027, 12, 31).unwrap(),
+        status: "DRAFT".to_string(),
+        previous_budget_id: None,
+        baseline_annual_amount: Decimal::new(120000, 2),
+        total_annual_amount: Decimal::new(132000, 2),
+        increase_rate: Some(Decimal::new(10, 0)),
+        cap_rate: None,
+        assembly_decision_ref: None,
+        assembly_decision_date: None,
+        interim_issued_on: None,
+        interim_deadline: None,
+        objection_deadline: None,
+        notes: None,
+        created_by: "manager@begonya.com".to_string(),
+        created_at: now,
+        lines: vec![OperatingBudgetLine {
+            id: "line-1".to_string(),
+            category: "MAINTENANCE".to_string(),
+            description: Some("Ortak alan bakımı".to_string()),
+            annual_amount: Decimal::new(132000, 2),
+            allocation_key: "EQUAL".to_string(),
+            unit_weights: Vec::new(),
+        }],
+        unit_shares: Vec::new(),
+        service_records: Vec::new(),
+        objections: Vec::new(),
+    });
+    // Self-approved reopen (SM-5, EC-12) and self-approved adjustment (Part 5).
+    inner
+        .dues_period_reopen_requests
+        .push(DuesPeriodReopenRequest {
+            id: "reopen-self-1".to_string(),
+            site_id: SITE.to_string(),
+            period_id: PERIOD_ID.to_string(),
+            period_name: Some("2026-10".to_string()),
+            reason: "Fatura düzeltmesi".to_string(),
+            requested_by: "solo-manager@begonya.com".to_string(),
+            requested_by_user_id: Some("solo-manager".to_string()),
+            requested_at: now,
+            status: "APPROVED".to_string(),
+            decided_by: Some("solo-manager@begonya.com".to_string()),
+            decided_at: Some(now),
+            decision_note: Some("Tek yönetici step-up onayı".to_string()),
+            self_approved: true,
+        });
+    inner.finance.adjustments.push(LedgerAdjustment {
+        id: 77,
+        site_id: SITE.to_string(),
+        unit_id: UNIT.to_string(),
+        due_id: "due-oct".to_string(),
+        kind: "WAIVER".to_string(),
+        amount: Decimal::new(-2000, 2),
+        reason: "Yönetici feragati".to_string(),
+        source: "MANUAL".to_string(),
+        requested_by: "solo-manager@begonya.com".to_string(),
+        requested_at: now,
+        status: "APPROVED".to_string(),
+        decided_by: Some("solo-manager@begonya.com".to_string()),
+        decided_at: Some(now),
+        decision_note: Some("SM-5 self-approval".to_string()),
+        principal_before: None,
+        penalty_before: None,
+        booked_on: Some(NaiveDate::from_ymd_opt(2026, 10, 20).unwrap()),
+    });
+    drop(inner);
+    state
+}
+
+// covers: SC-07-20-01
+#[tokio::test]
+async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
+    let state = year_fixture().await;
+    let closed_at = state.now();
+    let actor = manager("accountant-1").actor();
+    let snap = capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        &actor,
+        closed_at,
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(snap.snapshot_status, FiscalYearSnapshotStatus::Draft);
+    let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
+    assert_eq!(pack.filename, "yil-sonu-paketi-2026-v1");
+    assert!(pack.document.title.contains("Denetim için taslak"));
+
+    let headings: Vec<&str> = pack
+        .document
+        .sections
+        .iter()
+        .filter_map(|s| s.heading.as_deref())
+        .collect();
+    assert_eq!(headings.len(), 8);
+    assert!(headings[0].starts_with("1. "));
+    assert!(headings[1].starts_with("2. "));
+    assert!(headings[2].starts_with("3. "));
+    assert!(headings[3].starts_with("4. "));
+    assert!(headings[4].starts_with("5. "));
+    assert!(headings[5].starts_with("6. "));
+    assert!(headings[6].starts_with("7. "));
+    assert!(headings[7].starts_with("8. "));
+
+    assert!(pack.document.sections[5]
+        .paragraphs
+        .iter()
+        .any(|p| p.contains("no independent review")));
+    let pdf_bytes = render_text_document(&pack.document).unwrap();
+    assert!(pdf_bytes.starts_with(b"%PDF-"));
+}
+
+// covers: SC-07-20-02
+#[tokio::test]
+async fn year_end_pack_lists_every_self_approval_sm5_ec12() {
+    let state = year_fixture().await;
+    let closed_at = state.now();
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "solo-manager@begonya.com",
+        closed_at,
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+
+    let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
+    let part5 = &pack.document.sections[4];
+    assert!(part5
+        .paragraphs
+        .iter()
+        .any(|p| p.contains("REOPEN") && p.contains("[self-approved]")));
+    assert!(part5
+        .paragraphs
+        .iter()
+        .any(|p| p.contains("ADJUSTMENT (WAIVER)") && p.contains("[self-approved]")));
+}
+
+// covers: SC-07-20-03
+#[tokio::test]
+async fn fy4_unpaid_prior_year_debt_stays_attached_and_appears_as_opening_balance() {
+    let state = year_fixture().await;
+    let closed_at = state.now();
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "accountant@begonya.com",
+        closed_at,
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+
+    let view = unit_year_statement(&state, SITE, 2026, UNIT).await.unwrap();
+    assert_eq!(view.statement.opening_balance, Decimal::new(15000, 2));
+    assert_eq!(view.statement.carried_forward_debts.len(), 1);
+    assert_eq!(
+        view.statement.carried_forward_debts[0].due_id,
+        "due-2025-12"
+    );
+    assert_eq!(
+        view.statement.carried_forward_debts[0].period_key,
+        "2025-12"
+    );
+
+    // Original liability in `inner.dues` was never moved or re-created.
+    let inner = state.inner.read().await;
+    let orig = inner.dues.iter().find(|d| d.id == "due-2025-12").unwrap();
+    assert_eq!(orig.period, "2025-12");
+    assert_eq!(
+        orig.due_date,
+        NaiveDate::from_ymd_opt(2025, 12, 15).unwrap()
+    );
+}
+
+// covers: SC-07-20-04
+#[tokio::test]
+async fn y4_final_pack_and_statements_read_only_from_snapshot_ignoring_live_mutations() {
+    let state = year_fixture().await;
+    let closed_at = state.now();
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "accountant@begonya.com",
+        closed_at,
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+
+    let finalized = finalize_year_snapshot(&state, SITE, 2026, "manager@begonya.com", state.now())
+        .await
+        .unwrap();
+    assert_eq!(finalized.snapshot_status, FiscalYearSnapshotStatus::Final);
+
+    let before_statements = unit_year_statements(&state, SITE, 2026).await.unwrap();
+    let before_pdf = unit_year_statement_pdf(&state, SITE, 2026, UNIT)
+        .await
+        .unwrap();
+    assert!(before_pdf.document.title.contains("Kesinleşmiş"));
+
+    // Mutate live dues & budgets after snapshot finalization.
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.clear();
+        inner.operating_budgets.clear();
+        inner.finance.adjustments.clear();
+    }
+
+    let after_pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
+    assert!(after_pack.document.title.contains("Kesinleşmiş"));
+    assert!(after_pack.document.sections[6].table.is_some());
+
+    let after_statements = unit_year_statements(&state, SITE, 2026).await.unwrap();
+    assert_eq!(
+        before_statements[0].statement,
+        after_statements[0].statement
+    );
+    assert!(after_statements[0].is_final);
+}
+
+// covers: SC-07-20-05
+#[tokio::test]
+async fn fiscal_year_pack_and_statement_http_endpoints_enforce_snapshot_and_auth() {
+    let state = year_fixture().await;
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let auth = bearer(&state, "mgr-1", Role::SiteManager, None).await;
+
+    // Before snapshot: 404 Not Found.
+    let res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/fiscal-years/2026/year-end-pack")
+                .header("Authorization", &auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+
+    // Capture snapshot and query endpoints.
+    capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "mgr@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Final,
+    )
+    .await
+    .unwrap();
+
+    let pack_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/fiscal-years/2026/year-end-pack")
+                .header("Authorization", &auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pack_res.status(), StatusCode::OK);
+    assert_eq!(
+        pack_res.headers().get("content-type").unwrap(),
+        "application/pdf"
+    );
+
+    let stmt_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/v1/fiscal-years/2026/units/{UNIT}/statement"))
+                .header("Authorization", &auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stmt_res.status(), StatusCode::OK);
+
+    let stmt_pdf_res = app
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/v1/fiscal-years/2026/units/{UNIT}/statement/pdf"
+                ))
+                .header("Authorization", &auth)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stmt_pdf_res.status(), StatusCode::OK);
+    assert_eq!(
+        stmt_pdf_res.headers().get("content-type").unwrap(),
+        "application/pdf"
+    );
+}

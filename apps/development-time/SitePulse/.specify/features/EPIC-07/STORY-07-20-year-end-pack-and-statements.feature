@@ -1,0 +1,36 @@
+@EPIC-07 @STORY-07-20
+Feature: Year-end pack PDF and final per-unit year statements
+  Rules FY-3, FY-4, Y2, Y4, SM-5, EC-12:
+  The 8-part year-end pack and per-unit year statements are generated solely
+  from the immutable fiscal year snapshot. Unpaid prior-year debts stay
+  attached to their original months and appear as the opening balance.
+
+  @SC-07-20-01 @layer:backend @linked
+  Scenario: FY-3 and Y2 draft year-end pack contains all eight parts and renders PDF
+    Given a fiscal year closing with closed months, reserve balances, and a next-year budget draft
+    When the Y2 draft year snapshot is captured
+    Then the year-end pack PDF is marked "Denetim için taslak" and includes all 8 required parts
+
+  @SC-07-20-02 @layer:backend @linked
+  Scenario: SM-5 and EC-12 self-approvals are listed as self-approved in the year-end pack
+    Given a site with a self-approved reopen request and a self-approved ledger adjustment
+    When the year-end pack is generated from the year snapshot
+    Then Part 5 lists each self-approved action tagged with "self-approved"
+
+  @SC-07-20-03 @layer:backend @linked
+  Scenario: FY-4 unpaid prior-year debts stay attached to their original month as opening balance
+    Given a unit with an unpaid liability from the prior fiscal year
+    When the new year snapshot is captured
+    Then the prior-year debt appears in opening_balance and carried_forward_debts without moving the original due
+
+  @SC-07-20-04 @layer:backend @linked
+  Scenario: Y4 final year-end pack and unit statements are read only from the immutable snapshot
+    Given a finalized Y4 year snapshot
+    When live dues, adjustments, and operating budgets are later modified
+    Then the year-end pack and final per-unit year statements remain unchanged
+
+  @SC-07-20-05 @layer:backend @linked
+  Scenario: Year-end pack and unit statement HTTP endpoints return snapshot PDFs and JSON
+    Given a captured fiscal year snapshot for a site
+    When an authorized caller requests the year-end pack PDF and unit year statements
+    Then the endpoints return HTTP 200 with PDF and JSON payloads
