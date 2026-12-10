@@ -148,7 +148,7 @@ pub fn guard_unit_delete_or_merge(
     });
     if let Some(due) = blocking_due {
         return Err(conflict(
-            crate::domain::period_refusal::ec_16_unit_delete_or_merge(
+            sitepulse_domain::domain::period_refusal::ec_16_unit_delete_or_merge(
                 unit_id,
                 &due.id,
                 &due.period,

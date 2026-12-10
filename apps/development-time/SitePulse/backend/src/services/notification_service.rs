@@ -265,7 +265,14 @@ impl Message {
     fn carries_debt(&self) -> bool {
         matches!(
             self.category,
-            "DEBT_REMINDER" | "DEBT_NOTICE" | "COLLECTION" | "AUTOPAY" | "PLAN"
+            "DEBT_REMINDER"
+                | "DEBT_NOTICE"
+                | "COLLECTION"
+                | "AUTOPAY"
+                | "PLAN"
+                | "PERIOD_CLOSED_STATEMENT"
+                | "PERIOD_RECLOSED_REVISED_STATEMENT"
+                | "KMK22_TENANT_OVERDUE_NOTICE"
         )
     }
 }
