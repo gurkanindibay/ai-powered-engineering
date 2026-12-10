@@ -947,7 +947,8 @@ impl AppState {
             security: Arc::default(),
             inner: Arc::new(RwLock::new(inner)),
             pool,
-            clock: Arc::new(crate::domain::clock::SystemClock),
+            // The process clock, so the E2E fixture date reaches the services too.
+            clock: Arc::new(crate::e2e_clock::PROCESS_CLOCK),
             settings: AppSettings::from_env(),
             #[cfg(feature = "e2e")]
             e2e_clock: None,
