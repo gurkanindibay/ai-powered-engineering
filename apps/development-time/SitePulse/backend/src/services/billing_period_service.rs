@@ -178,6 +178,21 @@ impl<'a> BillingPeriodService<'a> {
             return Err(conflict("A reopen request is already pending"));
         }
         inner.dues_period_reopen_requests.push(request.clone());
+        let planned = super::period_notification_service::prepare_role_notifications(
+            &inner,
+            &caller.site_id,
+            super::period_notification_service::PeriodNotificationEvent::ReopenRequested,
+            super::period_notification_service::RoleNotificationPayload {
+                reference_key: &request.id,
+                subject: &format!("Yeniden açma talebi: {}", period_id),
+                body: &request.reason,
+                requester_ref: Some(&caller.user_id),
+                closer_ref: None,
+            },
+        );
+        drop(inner);
+        super::period_notification_service::deliver_prepared_notifications(self.state, planned)
+            .await;
         Ok(request)
     }
 
@@ -321,13 +336,60 @@ impl<'a> BillingPeriodService<'a> {
         request.decided_at = Some(now);
         request.decision_note = req.decision_note;
         let response = request.clone();
-        super::fiscal_year_service::approve_billing_period_reopen(
+        let mut planned = super::fiscal_year_service::approve_billing_period_reopen(
             &mut inner,
             caller,
             &current,
             req.approve,
             affected_fiscal_year.as_ref(),
         )?;
+        let event = if req.approve {
+            super::period_notification_service::PeriodNotificationEvent::ReopenApproved
+        } else {
+            super::period_notification_service::PeriodNotificationEvent::ReopenRejected
+        };
+        let requester_ref = response
+            .requested_by_user_id
+            .as_deref()
+            .unwrap_or(&response.requested_by);
+        let superseded_closer = req
+            .approve
+            .then(|| {
+                inner
+                    .dues_period_snapshots
+                    .iter()
+                    .filter(|s| {
+                        crate::auth::same_id(&s.site_id, &caller.site_id)
+                            && crate::auth::same_id(&s.period_id, &current.period_id)
+                    })
+                    .max_by_key(|s| s.snapshot_version)
+                    .map(|s| s.closed_by.clone())
+            })
+            .flatten();
+        planned.extend(
+            super::period_notification_service::prepare_role_notifications(
+                &inner,
+                &caller.site_id,
+                event,
+                super::period_notification_service::RoleNotificationPayload {
+                    reference_key: &response.id,
+                    subject: if req.approve {
+                        "Yeniden açma talebi onaylandı"
+                    } else {
+                        "Yeniden açma talebi reddedildi"
+                    },
+                    body: response
+                        .decision_note
+                        .as_deref()
+                        .unwrap_or(&response.reason),
+                    requester_ref: Some(requester_ref),
+                    closer_ref: superseded_closer.as_deref(),
+                },
+            ),
+        );
+        drop(inner);
+        super::period_notification_service::deliver_prepared_notifications(self.state, planned)
+            .await;
         Ok(response)
     }
 }
