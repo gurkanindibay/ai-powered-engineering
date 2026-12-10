@@ -973,19 +973,19 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
     arrangement_period_id = ids["period"]
     assert_write_is_site_scoped(
         api, "/api/v1/dues/accrue-period", second, first,
-        {"site_id": ids["site"], "period": "2027-01", "amount": "1.00", "due_date": "2027-01-31"},
+        {"site_id": ids["site"], "period": "2026-11", "amount": "1.00", "due_date": "2026-11-30"},
         success={200},
     )
     active_period = next(
         (
             item for item in api.list_periods(second, site_id=ids["site"])
             if str(item.get("site_id")) == str(second.user["site_id"])
-            and item.get("period_name") == "Ocak 2027"
+            and item.get("period_name") == "Kasım 2026"
             and item.get("status") in {"OPEN", "ACTIVE"}
         ),
         None,
     )
-    assert active_period is not None, "Accruing 2027-01 should open its dues period"
+    assert active_period is not None, "Accruing 2026-11 should open its dues period"
     ids["period"] = active_period["id"]
 
     summary = api.call(
