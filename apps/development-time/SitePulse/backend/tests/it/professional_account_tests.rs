@@ -1,5 +1,7 @@
 //! STORY-07-22 accountant and auditor account scenarios (RL-4, RL-7, RL-8, RL-9).
 
+use std::sync::OnceLock;
+
 use axum::body::{to_bytes, Body};
 use axum::http::{Method, Request, StatusCode};
 use chrono::NaiveDate;
@@ -11,7 +13,11 @@ use sitepulse_backend::security;
 use sitepulse_backend::state::AppState;
 use tower::ServiceExt;
 
-const PASSWORD: &str = "Correct-Horse-42!";
+/// A fresh password per run, so no credential is written into the source.
+fn password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(|| format!("Strong-Pass-{}", uuid::Uuid::new_v4()))
+}
 
 fn site(id: &str, name: &str) -> Site {
     Site {
@@ -38,7 +44,7 @@ fn user(id: &str, role: Role, site_id: &str) -> User {
     User {
         id: id.to_string(),
         email: format!("user{id}@example.test"),
-        password_hash: Some(auth::hash_password(PASSWORD).unwrap()),
+        password_hash: Some(auth::hash_password(password()).unwrap()),
         auth_provider: AuthProvider::default(),
         google_sub: None,
         avatar_url: None,
@@ -110,7 +116,7 @@ impl World {
                 Method::POST,
                 "/api/v1/auth/step-up",
                 Some(&token),
-                Some(json!({ "password": PASSWORD })),
+                Some(json!({ "password": password() })),
             )
             .await;
         assert_eq!(status, StatusCode::OK);
@@ -154,7 +160,7 @@ impl World {
             Method::POST,
             "/api/v1/auth/login",
             None,
-            Some(json!({ "email": email, "password": PASSWORD })),
+            Some(json!({ "email": email, "password": password() })),
         )
         .await
     }
@@ -192,7 +198,7 @@ impl World {
                 Method::POST,
                 "/api/v1/auth/activate",
                 None,
-                Some(json!({ "token": token, "new_password": PASSWORD })),
+                Some(json!({ "token": token, "new_password": password() })),
             )
             .await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
