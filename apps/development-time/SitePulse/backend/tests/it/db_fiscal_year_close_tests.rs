@@ -167,7 +167,7 @@ async fn y5_reopen_persists_voided_snapshot_and_reloads_through_sync() {
     };
     let manager_caller = Caller {
         site_id: site_id.clone(),
-        user_id: "manager-close".to_string(),
+        user_id: "101".to_string(),
         email: "manager-close@begonya.com".to_string(),
         role: Role::SiteManager,
         unit_id: None,
@@ -193,7 +193,7 @@ async fn y5_reopen_persists_voided_snapshot_and_reloads_through_sync() {
 
     let second_manager = Caller {
         site_id: site_id.clone(),
-        user_id: "manager-approve".to_string(),
+        user_id: "102".to_string(),
         email: "manager-approve@begonya.com".to_string(),
         role: Role::SiteManager,
         unit_id: None,
