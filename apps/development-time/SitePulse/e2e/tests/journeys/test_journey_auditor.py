@@ -4,17 +4,21 @@ import pytest
 from support.api import ApiError
 from support.flutter import by_id, by_id_prefix
 from support.journey import Account, push_route, wait_route
+from support.professionals import activate, invite, manager_session
 
 AUDITOR_EMAIL = "denetci.journey@e2e.test"
-AUDITOR_TEMPORARY = "mehmet123"  # SQL arrange reuses the seed manager's password hash
+AUDITOR_TEMPORARY = "mehmet123"  # the arrange copies the seed manager's password hash
 
 
-def _create_auditor(stack) -> None:
-    """SQL arrange: no API issues auditor accounts yet (role grants cover owners and residents only)."""
+def _create_auditor(api, stack) -> None:
+    """The manager invites the auditor; the forced first password change is then arranged in SQL."""
+    manager = manager_session(api, "mehmet.demir@begonya.com", "mehmet123")
+    invite(api, manager, AUDITOR_EMAIL, "AUDITOR")
+    activate(api, stack, AUDITOR_EMAIL, "Journey-Invite-5")
     stack.sql(
-        "INSERT INTO users (site_id, email, password_hash, role, must_change_password) "
-        "SELECT site_id, '" + AUDITOR_EMAIL + "', password_hash, 'AUDITOR', true "
-        "FROM users WHERE email = 'mehmet.demir@begonya.com';")
+        "UPDATE users SET must_change_password = true, password_hash = "
+        "(SELECT password_hash FROM users WHERE email = 'mehmet.demir@begonya.com') "
+        f"WHERE email = '{AUDITOR_EMAIL}';")
     stack.restart_backend()
 
 
@@ -24,7 +28,7 @@ def _create_auditor(stack) -> None:
 @pytest.mark.gui_id("GUI-J-05")
 def test_auditor_journey(journey, first_sign_in, sign_in_again, page, api, stack):
     j = journey("auditor")
-    _create_auditor(stack)
+    _create_auditor(api, stack)
     account = Account(AUDITOR_EMAIL, AUDITOR_TEMPORARY, "Journey-Auditor-5")
     desk = lambda: by_id(page, "finance_tab_ledger").wait_for(timeout=20_000)  # noqa: E731
 

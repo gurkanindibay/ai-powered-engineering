@@ -21,6 +21,7 @@ pub mod payment_repository;
 pub mod person_directory_repository;
 pub mod person_merge_repository;
 pub mod person_repository;
+pub mod professional_repository;
 pub mod reconciliation_repository;
 pub mod registration_repository;
 pub mod sale_clearance_repository;

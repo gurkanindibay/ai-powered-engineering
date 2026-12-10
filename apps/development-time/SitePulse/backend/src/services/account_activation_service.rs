@@ -247,6 +247,34 @@ impl AccountActivationService {
         }
     }
 
+    /// Tell an existing account that a site gave it another role. Returns the
+    /// delivery status, `SENT` or `DELIVERY_FAILED`.
+    pub fn notify_access_granted(&self, reference: &str, name: &str, email: &str) -> String {
+        let recipient = Recipient {
+            reference: reference.to_string(),
+            name: name.to_string(),
+            email: Some(email.to_string()),
+            phone: None,
+            has_app: false,
+        };
+        let body = "Bir site yönetimi SitePulse hesabınıza yeni bir görev tanımladı. Mevcut şifrenizle giriş yapıp görevler arasında geçiş yapabilirsiniz.";
+        match crate::services::notification_service::configured_sender_for(&self.state.settings)
+            .and_then(|sender| {
+                sender.send(
+                    DeliveryChannel::Email,
+                    &recipient,
+                    "SitePulse'ta yeni göreviniz",
+                    body,
+                )
+            }) {
+            Ok(_) => "SENT".to_string(),
+            Err(e) => {
+                tracing::warn!(recipient = %reference, error = %e, "Access notice could not be delivered");
+                "DELIVERY_FAILED".to_string()
+            }
+        }
+    }
+
     /// Tell the previous address that the login email is being changed.
     pub fn notify_previous_email(&self, reference: &str, name: &str, previous_email: &str) {
         if previous_email.trim().is_empty() {

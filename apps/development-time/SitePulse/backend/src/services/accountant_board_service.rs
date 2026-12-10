@@ -28,7 +28,19 @@ impl<'a> AccountantBoardService<'a> {
     /// # Errors
     /// Refuses every other role; reports unreadable assignments or checks.
     pub async fn board(&self, user: &User) -> FinanceResult<Vec<AccountantBoardRow>> {
-        if user.role != Role::Accountant {
+        // An owner chosen as accountant too holds the role in a row (#1056).
+        let holds_role = user.role == Role::Accountant
+            || self
+                .state
+                .inner
+                .read()
+                .await
+                .user_site_roles
+                .iter()
+                .any(|row| {
+                    row.role == Role::Accountant && crate::auth::same_id(&row.user_id, &user.id)
+                });
+        if !holds_role {
             return Err(FinanceError::Forbidden(
                 "Only an accountant has a board across sites".to_string(),
             ));

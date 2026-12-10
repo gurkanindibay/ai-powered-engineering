@@ -176,6 +176,32 @@ class AppStrings {
       'only the requester can withdraw a reopen request' =>
         'Yeniden açma talebini yalnızca talebi oluşturan kişi geri çekebilir.',
       'email and password are required.' => 'E-posta ve parola zorunludur.',
+      'a site manager cannot also be the auditor of the same site.' =>
+        'Aynı sitenin yöneticisi, o sitenin denetçisi olamaz.',
+      'this e-mail address cannot be invited.' =>
+        'Bu e-posta adresi davet edilemez.',
+      'you cannot invite your own account.' =>
+        'Kendi hesabınızı davet edemezsiniz.',
+      'this account does not hold that role on this site.' =>
+        'Bu hesabın bu sitede böyle bir görevi yok.',
+      'this account is already active.' =>
+        'Bu hesap zaten etkin.',
+      'enter the reference of the signed data processing agreement.' =>
+        'İmzalanan veri işleme sözleşmesinin numarasını girin.',
+      'the agreement date cannot be in the future.' =>
+        'Sözleşme tarihi ileri bir tarih olamaz.',
+      'the role must be accountant or auditor.' =>
+        'Görev muhasebeci veya denetçi olmalıdır.',
+      'enter a valid e-mail address.' =>
+        'Geçerli bir e-posta adresi girin.',
+      "enter the person's full name." =>
+        'Kişinin adını ve soyadını girin.',
+      'only an accountant has a data processing agreement.' =>
+        'Veri işleme sözleşmesi yalnızca muhasebeci için kaydedilir.',
+      'unknown site.' =>
+        'Site bulunamadı.',
+      'no site has given this account access yet. ask the site manager to add you or to record the data processing agreement.' =>
+        'Henüz hiçbir site bu hesaba erişim vermedi. Site yöneticisinden sizi eklemesini veya veri işleme sözleşmesini kaydetmesini isteyin.',
       'invalid email or password (kullanıcı adı veya şifre hatalı).' =>
         'E-posta veya parola geçersiz.',
       _ => null,

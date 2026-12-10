@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/repositories/api_accountant_repository.dart';
+import 'package:sitepulse_data/data/repositories/api_professional_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_capital_projects_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_fiscal_year_repository.dart';
@@ -40,6 +41,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
 
   final fiscalYearRepo = ApiFiscalYearRepository(client: resolvedClient);
   final accountantRepo = ApiAccountantRepository(client: resolvedClient);
+  final professionalRepo = ApiProfessionalRepository(client: resolvedClient);
   RepositoryRegistry.register(
     person: () => personRepo,
     personDirectory: () => personRepo,
@@ -52,6 +54,7 @@ void registerDataRepositories({SitePulseApiClient? client}) {
     residents: () => residentsRepo,
     fiscalYears: () => fiscalYearRepo,
     accountant: () => accountantRepo,
+    professionals: () => professionalRepo,
   );
   _dataRepositoriesRegistered = true;
 }

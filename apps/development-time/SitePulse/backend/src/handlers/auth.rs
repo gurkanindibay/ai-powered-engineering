@@ -66,7 +66,7 @@ pub async fn get_profile(
 ) -> Result<Json<UserProfileResponse>, AppError> {
     let service = AuthService::new(state);
     service
-        .get_current_profile(&claims.sub)
+        .get_current_profile(&claims)
         .await
         .map(Json)
         .map_err(AppError::from)

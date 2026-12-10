@@ -635,15 +635,18 @@ fn authorize_reopen(
         _ => ReopenApprover::Other,
     };
     let has_accountant =
-        crate::services::accountant_service::site_has_accountant_in_memory(inner, &caller.site_id)
-            || users
-                .iter()
-                .any(|user| user.role == crate::models::Role::Accountant);
+        crate::services::accountant_service::site_has_accountant_in_memory(inner, &caller.site_id);
+    let has_auditor = inner.users.iter().any(|user| {
+        crate::services::profile_service::holds_site_role(
+            inner,
+            user,
+            &caller.site_id,
+            crate::models::Role::Auditor,
+        )
+    });
     authorize_reopen_approval(ReopenApprovalContext {
         approver,
-        has_auditor: users
-            .iter()
-            .any(|user| user.role == crate::models::Role::Auditor),
+        has_auditor,
         has_accountant,
         active_managers: users
             .iter()

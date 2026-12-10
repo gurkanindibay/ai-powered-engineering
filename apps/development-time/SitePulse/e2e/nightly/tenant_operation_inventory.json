@@ -199,6 +199,26 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/auth/profiles",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Lists only the roles and sites the authenticated account holds.",
+      "evidence": "backend/src/app.rs: security::list_profiles (SelfOnly)",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/switch-profile",
+      "applicability": "tenant_reference",
+      "reason": "The body names the site and role; both must be held by the account.",
+      "evidence": "backend/src/app.rs: security::switch_profile (SelfOnly)",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/billing-periods/{id}/bulk-tariff-correction",
       "applicability": "tenant_reference",
@@ -1050,6 +1070,46 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/unit-statements",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statements (RequireAny(LedgerManageAll, FinanceRead, PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement",
+      "applicability": "tenant_reference",
+      "reason": "The path names a unit, which must belong to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement (Require(UnitRead); authorization::statement_unit)",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf",
+      "applicability": "tenant_reference",
+      "reason": "The path names a unit, which must belong to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement_pdf (Require(UnitRead); authorization::statement_unit)",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/year-end-pack",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_end_pack (RequireAny(LedgerManageAll, FinanceRead, PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/fiscal-years/{year}",
       "applicability": "implicit_tenant_scope",
       "reason": "The path holds a calendar year, resolved inside the caller's site.",
@@ -1113,6 +1173,106 @@
       "reason": "Public service readiness metadata.",
       "evidence": "backend/src/app.rs: handlers::readiness_check (Public)",
       "runtime_tests": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/saas/sites/{site_id}/professionals",
+      "applicability": "tenant_reference",
+      "reason": "The path names the site; only the platform administrator may use it.",
+      "evidence": "backend/src/app.rs: handlers::professionals (TenantManage); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/saas/sites/{site_id}/professionals",
+      "applicability": "tenant_reference",
+      "reason": "The path names the site; only the platform administrator may use it.",
+      "evidence": "backend/src/app.rs: handlers::professionals (TenantManage); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/saas/sites/{site_id}/professionals/{user_id}/agreement",
+      "applicability": "tenant_reference",
+      "reason": "The path names the site; only the platform administrator may use it.",
+      "evidence": "backend/src/app.rs: handlers::professionals (TenantManage); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/saas/sites/{site_id}/professionals/{user_id}/{role}",
+      "applicability": "tenant_reference",
+      "reason": "The path names the site; only the platform administrator may use it.",
+      "evidence": "backend/src/app.rs: handlers::professionals (TenantManage); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/saas/sites/{site_id}/professionals/{user_id}/{role}/resend",
+      "applicability": "tenant_reference",
+      "reason": "The path names the site; only the platform administrator may use it.",
+      "evidence": "backend/src/app.rs: handlers::professionals (TenantManage); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/site-admin/professionals",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated manager.",
+      "evidence": "backend/src/app.rs: handlers::professionals (SiteManage); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/site-admin/professionals",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated manager.",
+      "evidence": "backend/src/app.rs: handlers::professionals (RoleGrant); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/site-admin/professionals/{user_id}/agreement",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated manager.",
+      "evidence": "backend/src/app.rs: handlers::professionals (RoleGrant); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/site-admin/professionals/{user_id}/{role}",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated manager.",
+      "evidence": "backend/src/app.rs: handlers::professionals (RoleGrant); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/site-admin/professionals/{user_id}/{role}/resend",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated manager.",
+      "evidence": "backend/src/app.rs: handlers::professionals (RoleGrant); services/professional_service.rs",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_professional_accounts_are_site_scoped"
+      ]
     },
     {
       "method": "GET",

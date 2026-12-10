@@ -391,51 +391,13 @@ extension DashboardControllerAuth on DashboardController {
     if (userData == null || userData.isEmpty) {
       throw const FormatException('Missing server profile');
     }
-    final roleStr = userData['role']?.toString() ?? '';
-    final siteId = userData['site_id']?.toString() ?? '';
-    final unitId = userData['unit_id']?.toString() ?? '';
-    final rawName = userData['full_name']?.toString().trim() ?? '';
-    final fullName = rawName.isNotEmpty ? rawName : email;
-    final phone = userData['phone']?.toString() ?? '';
-
-    final resolvedRole = UserRole.fromApi(roleStr);
-    final serverPermissions = (userData['permissions'] as List<dynamic>? ?? const [])
-        .map((p) => PermissionScope(
-              code: p as String,
-              title: p,
-              isGranted: true,
-              isolationNote: 'Server-authorized scope',
-            ))
-        .toList(growable: false);
     ApiClient.setSession(data);
 
     if (adminPath != null) {
       _siteAdminPath = adminPath;
     }
 
-    // A temporary password unlocks nothing but the password change
-    // screen: business data is loaded only once it is changed.
-    final mustChangePassword = userData['must_change_password'] == true;
-    if (!mustChangePassword) {
-      await _loadRoleData(
-        role: resolvedRole,
-        email: email,
-        siteId: siteId,
-        unitId: unitId,
-      );
-    }
-
-    _userSession = _createSession(
-      resolvedRole,
-      AuthProvider.local,
-      customName: fullName,
-      customEmail: email,
-      customPhone: phone,
-      mustChangePassword: mustChangePassword,
-    ).copyWith(
-      id: userData['id']?.toString(),
-      permissions: serverPermissions,
-    );
+    final resolvedRole = await _openServerUser(userData, email, AuthProvider.local);
     _isAuthenticated = true;
     final prefix = successMessagePrefix ?? 'Giriş yapıldı';
     _authMessage = '$prefix (${resolvedRole.displayName}).';
@@ -478,6 +440,70 @@ extension DashboardControllerAuth on DashboardController {
       notify();
       return false;
     }
+  }
+
+  /// Acts as another role or site this account holds, without signing in again.
+  /// Everything loaded for the previous profile is dropped first.
+  Future<bool> switchProfile(
+    String siteId,
+    UserRole role, {
+    ProfessionalRepository? repository,
+  }) async {
+    final repo = repository ?? RepositoryRegistry.professionals();
+    try {
+      await repo.switchProfile(siteId, role);
+      final user = await repo.currentUser();
+      final provider = _userSession.authProvider;
+      final email = user['email']?.toString() ?? _userSession.email;
+      ResidentDashboardCache.clear();
+      _clearSessionAndSiteData();
+      _siteAdminPath = SiteAdminActivePath.managerCockpit;
+      final resolvedRole = await _openServerUser(user, email, provider);
+      _authMessage = '${resolvedRole.displayName} olarak devam ediyorsunuz.';
+      notify();
+      return true;
+    } catch (error, stackTrace) {
+      AppLogger.warn('Profile switch failed', tag: 'Auth', error: error, stackTrace: stackTrace);
+      return false;
+    }
+  }
+
+  /// Loads what the server's `user` may see and makes it the session.
+  Future<UserRole> _openServerUser(
+    Map<String, dynamic> user,
+    String email,
+    AuthProvider provider,
+  ) async {
+    final role = UserRole.fromApi(user['role']?.toString() ?? '');
+    final rawName = user['full_name']?.toString().trim() ?? '';
+    final permissions = (user['permissions'] as List<dynamic>? ?? const [])
+        .map((p) => PermissionScope(
+              code: p as String,
+              title: p,
+              isGranted: true,
+              isolationNote: 'Server-authorized scope',
+            ))
+        .toList(growable: false);
+    // A temporary password unlocks nothing but the password change
+    // screen: business data is loaded only once it is changed.
+    final mustChangePassword = user['must_change_password'] == true;
+    if (!mustChangePassword) {
+      await _loadRoleData(
+        role: role,
+        email: email,
+        siteId: user['site_id']?.toString() ?? '',
+        unitId: user['unit_id']?.toString() ?? '',
+      );
+    }
+    _userSession = _createSession(
+      role,
+      provider,
+      customName: rawName.isNotEmpty ? rawName : email,
+      customEmail: email,
+      customPhone: user['phone']?.toString() ?? '',
+      mustChangePassword: mustChangePassword,
+    ).copyWith(id: user['id']?.toString(), permissions: permissions);
+    return role;
   }
 
   Future<bool> loginWithPassword(
