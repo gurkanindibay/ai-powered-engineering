@@ -69,7 +69,7 @@ impl PaymentTrackingService {
         } else {
             tenant_name.clone().unwrap_or_else(|| "Kiracı".to_string())
         };
-        let now = crate::e2e_clock::now_utc();
+        let now = self.state.clock.now();
         let today = {
             let inner = self.state.inner.read().await;
             crate::services::finance_common::local_date(&inner, &site_id, now)

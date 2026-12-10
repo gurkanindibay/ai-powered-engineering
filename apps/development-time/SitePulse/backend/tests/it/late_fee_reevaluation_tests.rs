@@ -1,7 +1,8 @@
 //! #187: a backdated payment re-evaluates late fee charged past its value date.
 
-use chrono::{Datelike, Days, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
+use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::*;
 use sitepulse_backend::scheduler::site_local_date;
 use sitepulse_backend::services::accounting_service::AccountingService;
@@ -9,6 +10,16 @@ use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::Caller;
 use sitepulse_backend::services::*;
 use sitepulse_backend::state::AppState;
+use std::sync::Arc;
+
+#[derive(Debug)]
+struct FixedClock(DateTime<Utc>);
+
+impl Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
 
 fn money(s: &str) -> Decimal {
     Decimal::from_str_exact(s).unwrap()
@@ -132,14 +143,17 @@ async fn when_a_payment_is_backdated_then_late_fee_is_recalculated_and_the_exces
 // covers: SC-07-12-07
 #[tokio::test]
 async fn when_backdated_payment_reverses_fee_from_closed_month_then_adjustment_is_booked_today() {
-    let today = site_local_date("Europe/Istanbul", Utc::now());
+    let now = Utc::now();
+    let today = site_local_date("Europe/Istanbul", now);
     // A month-end due date puts the payment, five days later, after the closed month on any
     // calendar day; inside it CL-1 would refuse the backdated date.
     let due_date = (today - chrono::Months::new(2))
         .with_day(1)
         .and_then(|first| first.pred_opt())
         .unwrap();
-    let state = state_with_late_fee_due(due_date, "0.00").await;
+    let mut state = state_with_late_fee_due(due_date, "0.00").await;
+    // The booking date must come from the same instant as `today`, even across local midnight.
+    state.clock = Arc::new(FixedClock(now));
     let closed_start = due_date.with_day(1).unwrap();
     let closed_key = format!("{:04}-{:02}", closed_start.year(), closed_start.month());
     {
