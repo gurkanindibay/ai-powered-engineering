@@ -910,7 +910,7 @@ async fn auditor_review_rejects_comments_over_500_characters() {
     );
 }
 
-// covers: SC-07-15-01
+// covers: SC-07-17-01
 #[tokio::test]
 async fn auditor_can_list_only_their_sites_reopen_requests() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -959,7 +959,7 @@ async fn auditor_can_list_only_their_sites_reopen_requests() {
     ));
 }
 
-// covers: SC-07-15-02
+// covers: SC-07-17-02
 #[tokio::test]
 async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -1007,7 +1007,7 @@ async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
     );
 }
 
-// covers: SC-07-15-03
+// covers: SC-07-17-03
 #[tokio::test]
 async fn sole_manager_reopen_requires_step_up() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -2115,7 +2115,7 @@ fn fiscal_year_record(
     }
 }
 
-// covers: SC-07-15-04
+// covers: SC-07-17-04
 #[tokio::test]
 async fn locked_fiscal_year_refuses_reopen_request() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -2150,7 +2150,7 @@ async fn locked_fiscal_year_refuses_reopen_request() {
         .is_empty());
 }
 
-// covers: SC-07-15-05
+// covers: SC-07-17-05
 #[tokio::test]
 async fn only_one_reopen_request_can_be_pending_per_site() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;

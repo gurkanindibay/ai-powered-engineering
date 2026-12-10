@@ -1392,6 +1392,19 @@ pub async fn decide_correction(
         .await)
 }
 
+pub async fn request_bulk_tariff_correction(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+    Json(req): Json<BulkTariffCorrectionRequest>,
+) -> Result<(StatusCode, Json<BulkTariffCorrectionResult>), ApiError> {
+    created(
+        CorrectionService::new(&state)
+            .request_bulk_tariff_correction(&caller(&ctx), &period_id, req)
+            .await,
+    )
+}
+
 // ---------------------------------------------------------------------------
 // R9: bank matching
 // ---------------------------------------------------------------------------

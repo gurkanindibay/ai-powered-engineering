@@ -104,7 +104,7 @@ Passwords are never written into test files. `e2e/fixtures/actors.example.json` 
 | — | 12-05 | — | — | — | **Excluded:** REST and persistence contract with no GUI surface yet; covered by `backend/tests/db_person_api_tests.rs` and `scripts/api_system_check.py`. | | |
 | — | 08-12, 12-10 | — | — | — | **Excluded:** repeated unit and person actions are checked against the API and the database; covered by `backend/tests/db_unit_person_action_cycles_tests.rs`. | | |
 | — | 07-08, 07-09, 07-10, 07-11, 07-12, 07-13 | — | — | — | **Partial (confirmed gap):** accrual integrity stories (canonical period, atomic batch, proration, catch-up and grace, corrections, period close, late-fee consistency) are specified with `@pending` scenarios and not implemented yet; browser coverage follows with each implementation. | | |
-| — | 07-15 | — | — | — | **Excluded:** auditor role permissions and period reopen approval controls are specified and verified at the backend and API layer (`backend/tests/it/billing_period_lifecycle_tests.rs`, `backend/tests/it/period_refusal_tests.rs`, `e2e/nightly/test_tenant_contract.py`); GUI coverage follows with the period management UI. | | |
+| — | 07-17 | — | — | — | **Excluded:** auditor role permissions and period reopen approval controls are specified and verified at the backend and API layer (`backend/tests/it/billing_period_lifecycle_tests.rs`, `backend/tests/it/period_refusal_tests.rs`, `e2e/nightly/test_tenant_contract.py`); GUI coverage follows with the period management UI. | | |
 | — | 12-06 | — | — | — | **Partial (confirmed gap):** unit action pages choose people through the shared person field; covered by Flutter widget tests (`owners_residents_module_test.dart`, `responsible_contact_selection_test.dart`, `unit_registration_person_refs_test.dart`); browser coverage follows with the picker flow. | | |
 
 ### EPIC-04 Invitation & Approval Workflow
@@ -134,6 +134,7 @@ Passwords are never written into test files. `e2e/fixtures/actors.example.json` 
 | GUI-07-09 | 07-05 | Homeowner | P1 | api:`overdue_dues(1400.00)` + `webhook_transfer(2860.67)` | Hero card shows "+₺1.460,67" in the advance style, a pill saying an advance is available, and a "FAST ile Avans Yükleme" movement | `hero_balance_amount`, NEW:`hero_advance_pill` | ✅ "Avans" |
 | GUI-07-10 | 07-07 | Manager | P0 | seed | Dues management → accrue the "Ekim 2026" period → confirm → N liabilities created; accrue the same period again → duplicate-blocked message and the count is unchanged. DB check | NEW:`btn_accrue_period`, `btn_confirm_accrual_dialog` | ✅ |
 | GUI-07-11 | 07-14 | Manager | P1 | api:`F7` | Dues management → period management → open the closed "Eylül 2026" month → download the closing pack; a PDF named after the month and version is saved | `period_details_*`, `closing_pack_download_v*` | ✅ |
+| GUI-07-12 | 07-15 | Manager | P0 | api:`F5` | Dashboard → close the finished "Eylül 2026" month → continue → confirm; the wizard reports the month closed. DB check | `cockpit_close_month`, `period_close_next_*`, `period_close_confirm_*`, `period_close_result_*` | ✅ |
 
 ### EPIC-08 Occupancy Lifecycle & Dual Ledger
 | ID | Story | Role | Pri | Arrange | Steps → Expected | Selectors | UI |

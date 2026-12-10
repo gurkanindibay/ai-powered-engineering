@@ -11,6 +11,8 @@ import '../payments/operating_budget_page.dart';
 import '../payments/finance_hub_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'app_fullscreen_page.dart';
+import 'dues/close_month_card.dart';
+import 'dues/dues_close_wizard.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import '../../l10n/app_strings.dart';
@@ -90,6 +92,14 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
+        CloseMonthCard(
+          periods: controller.duesPeriods,
+          host: CloseWizardHost(
+            loadSummary: controller.fetchDuesPeriodSummary,
+            loadPeriods: controller.fetchDuesPeriods,
+            loadOverview: controller.fetchSiteManagerOverview,
+          ),
+        ),
         // 1. Tahsilat Özeti Card
         Container(
           decoration: BoxDecoration(
