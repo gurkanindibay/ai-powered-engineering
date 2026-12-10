@@ -202,7 +202,7 @@ async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_pre
 
     assert_eq!(
         reversal.reversal_receipt.issued_at.date_naive(),
-        Utc::now().date_naive()
+        reverse_at.date_naive()
     );
 
     let inner = state.inner.read().await;
