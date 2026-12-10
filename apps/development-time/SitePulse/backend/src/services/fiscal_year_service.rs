@@ -77,6 +77,19 @@ pub fn apply_period_reopen(
                     .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
                 year.snapshot_voided = true;
                 year.audit_signature_voided = true;
+                let year_num = year.year;
+                super::period_notification_service::dispatch_role_notifications(
+                    inner,
+                    &caller.site_id,
+                    super::period_notification_service::PeriodNotificationEvent::YearReopened,
+                    super::period_notification_service::RoleNotificationPayload {
+                        reference_key: &year_num.to_string(),
+                        subject: &format!("{} yeniden açıldı", year_num),
+                        body: "Dönem yeniden açıldığı için mali yıl yeniden açıldı (Y5).",
+                        actor_override: None,
+                        now: chrono::Utc::now(),
+                    },
+                );
             }
             FiscalYearState::Open | FiscalYearState::Closing => {}
             FiscalYearState::Locked => {

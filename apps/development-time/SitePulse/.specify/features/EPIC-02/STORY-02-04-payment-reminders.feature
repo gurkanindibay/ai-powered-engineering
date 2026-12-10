@@ -13,3 +13,28 @@ Feature: Targeted payment reminder and resident direct messaging
     Given an overdue flat A Blok D:14 in the manager ledger
     When the reminder is delivered through the configured notification gateway
     Then the gateway receives the message once and a gateway failure is logged as FAILED
+
+  @SC-02-04-03 @layer:backend @linked @core @role_manager
+  Scenario: NT-1 Period and fiscal-year notification tables map every event to its exact target roles
+    Given all 15 period and fiscal-year notification events across both tables
+    When the expected roles for each event are queried
+    Then every row of both tables maps to the exact listed roles
+
+  @SC-02-04-04 @layer:backend @linked @core @role_manager
+  Scenario: T2 NT-2 Initial period close sends monthly per-unit statements to each debtor and KMK 22 overdue notice to rented-unit owner
+    Given an open billing period with owner and tenant liabilities including an overdue tenant debt
+    When the period is closed for the first time
+    Then the auditor receives a review notice and the closer receives a confirmation
+    And each debtor receives their own statement while the rented-unit owner receives only a short KMK 22 overdue notice
+
+  @SC-02-04-05 @layer:backend @linked @core @role_manager
+  Scenario: T6 Re-closing a reopened period sends revised statements only for units whose snapshot figures changed
+    Given a closed period reopened and re-closed after modifying only one unit
+    When snapshot v2 is created
+    Then revised statements are sent only to the changed unit and not to unchanged units
+
+  @SC-02-04-06 @layer:backend @linked @core @role_manager
+  Scenario: NT-1 Reopen request, approval, and fiscal year reopen Y5 notify the exact listed roles
+    Given a closed period in a closed fiscal year
+    When a reopen is requested and approved
+    Then reopen request, approval, and Y5 fiscal-year reopen notifications are dispatched to the listed roles

@@ -177,6 +177,18 @@ impl<'a> BillingPeriodService<'a> {
             return Err(conflict("A reopen request is already pending"));
         }
         inner.dues_period_reopen_requests.push(request.clone());
+        super::period_notification_service::dispatch_role_notifications(
+            &mut inner,
+            &caller.site_id,
+            super::period_notification_service::PeriodNotificationEvent::ReopenRequested,
+            super::period_notification_service::RoleNotificationPayload {
+                reference_key: &request.id,
+                subject: &format!("Yeniden açma talebi: {}", period_id),
+                body: &request.reason,
+                actor_override: Some(&caller.user_id),
+                now,
+            },
+        );
         Ok(request)
     }
 
@@ -327,6 +339,34 @@ impl<'a> BillingPeriodService<'a> {
             req.approve,
             affected_fiscal_year.as_ref(),
         )?;
+        let event = if req.approve {
+            super::period_notification_service::PeriodNotificationEvent::ReopenApproved
+        } else {
+            super::period_notification_service::PeriodNotificationEvent::ReopenRejected
+        };
+        let requester_ref = response
+            .requested_by_user_id
+            .as_deref()
+            .unwrap_or(&response.requested_by);
+        super::period_notification_service::dispatch_role_notifications(
+            &mut inner,
+            &caller.site_id,
+            event,
+            super::period_notification_service::RoleNotificationPayload {
+                reference_key: &response.id,
+                subject: if req.approve {
+                    "Yeniden açma talebi onaylandı"
+                } else {
+                    "Yeniden açma talebi reddedildi"
+                },
+                body: response
+                    .decision_note
+                    .as_deref()
+                    .unwrap_or(&response.reason),
+                actor_override: Some(requester_ref),
+                now,
+            },
+        );
         Ok(response)
     }
 }

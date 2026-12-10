@@ -21,6 +21,7 @@ pub mod occupancy_service;
 pub mod operating_budget_service;
 pub mod payment_queries;
 pub mod payment_tracking_service;
+pub mod period_notification_service;
 pub mod receipt_document;
 pub mod reconciliation_service;
 pub mod registration_approval_service;
