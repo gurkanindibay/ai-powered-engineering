@@ -68,10 +68,18 @@ pub fn apply_period_reopen(
     inner: &mut AppStateInner,
     caller: &Caller,
     target: Option<&(String, i32)>,
-) -> FinanceResult<()> {
+    reopen_request_id: &str,
+) -> FinanceResult<
+    Vec<(
+        crate::services::notification_service::Recipient,
+        crate::services::notification_service::Message,
+    )>,
+> {
     let Some((year_id, year_number)) = target else {
-        return Ok(());
+        return Ok(Vec::new());
     };
+    let mut planned = Vec::new();
+    let mut reopened_year: Option<i32> = None;
     if let Some(year) = inner.fiscal_years.iter_mut().find(|year| {
         crate::auth::same_id(&year.site_id, &caller.site_id)
             && year.year == *year_number
@@ -85,6 +93,7 @@ pub fn apply_period_reopen(
                     .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
                 year.snapshot_voided = true;
                 year.audit_signature_voided = true;
+                reopened_year = Some(year.year);
             }
             FiscalYearState::Open | FiscalYearState::Closing => {}
             FiscalYearState::Locked => {
@@ -95,7 +104,24 @@ pub fn apply_period_reopen(
             }
         }
     }
-    Ok(())
+    if let Some(year_num) = reopened_year {
+        let ref_key = format!("{}:{}", year_num, reopen_request_id);
+        planned.extend(
+            super::period_notification_service::prepare_role_notifications(
+                inner,
+                &caller.site_id,
+                super::period_notification_service::PeriodNotificationEvent::YearReopened,
+                super::period_notification_service::RoleNotificationPayload {
+                    reference_key: &ref_key,
+                    subject: &format!("{} yeniden açıldı", year_num),
+                    body: "Dönem yeniden açıldığı için mali yıl yeniden açıldı (Y5).",
+                    requester_ref: None,
+                    closer_ref: None,
+                },
+            ),
+        );
+    }
+    Ok(planned)
 }
 
 pub fn approve_billing_period_reopen(
@@ -104,9 +130,14 @@ pub fn approve_billing_period_reopen(
     request: &DuesPeriodReopenRequest,
     approve: bool,
     target: Option<&(String, i32)>,
-) -> FinanceResult<()> {
+) -> FinanceResult<
+    Vec<(
+        crate::services::notification_service::Recipient,
+        crate::services::notification_service::Message,
+    )>,
+> {
     if !approve {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let period = inner
         .dues_periods
@@ -120,7 +151,7 @@ pub fn approve_billing_period_reopen(
         .status
         .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
         .map_err(|_| conflict("Only a closed period can be reopened"))?;
-    apply_period_reopen(inner, caller, target)
+    apply_period_reopen(inner, caller, target, &request.id)
 }
 
 pub async fn save_settings(
@@ -153,9 +184,9 @@ pub async fn save_settings(
             .ok_or_else(|| not_found("Site was not found"))?;
         site.fiscal_year_start_month = settings.start_month;
         site.fiscal_year_start_effective_on = saved.effective_on;
-        if let Some(start) = saved.y1_start {
-            upsert_y1_record(&mut inner, site_id, start);
-        }
+        let y1_planned = apply_y1_start_notifications(&mut inner, site_id, saved.y1_start);
+        drop(inner);
+        super::period_notification_service::deliver_prepared_notifications(state, y1_planned).await;
         return Ok(());
     }
 
@@ -255,10 +286,37 @@ pub async fn save_settings(
     site.fiscal_year_start_month = settings.start_month;
     site.fiscal_year_start_effective_on =
         matches!(change, StartMonthChange::EndsYear { .. }).then_some(local_date);
-    if let Some(start) = y1_start {
-        upsert_y1_record(&mut inner, site_id, start);
-    }
+    let y1_planned = apply_y1_start_notifications(&mut inner, site_id, y1_start);
+    drop(inner);
+    super::period_notification_service::deliver_prepared_notifications(state, y1_planned).await;
     Ok(())
+}
+
+fn apply_y1_start_notifications(
+    inner: &mut AppStateInner,
+    site_id: &str,
+    y1_start: Option<crate::db::fiscal_year_repository::FiscalYearStart>,
+) -> Vec<(
+    crate::services::notification_service::Recipient,
+    crate::services::notification_service::Message,
+)> {
+    let Some(start) = y1_start else {
+        return Vec::new();
+    };
+    let year_num = start.year.year;
+    upsert_y1_record(inner, site_id, start);
+    super::period_notification_service::prepare_role_notifications(
+        inner,
+        site_id,
+        super::period_notification_service::PeriodNotificationEvent::YearClosingStarted,
+        super::period_notification_service::RoleNotificationPayload {
+            reference_key: &year_num.to_string(),
+            subject: &format!("{} mali yılı kapanış sürecine girdi", year_num),
+            body: "Mali yıl başlangıç ayı güncellendi ve kapanış süreci başlatıldı (Y1).",
+            requester_ref: None,
+            closer_ref: None,
+        },
+    )
 }
 
 fn upsert_y1_record(

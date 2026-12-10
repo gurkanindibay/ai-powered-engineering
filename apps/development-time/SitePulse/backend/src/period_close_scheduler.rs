@@ -109,7 +109,14 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                 if notified_at.is_none() {
                     let key = format!("{}{}", prefix, local);
                     match crate::services::notification_service::NotificationService::new(state)
-                        .notify_staff(&site_id, "SYSTEM", "Billing period closes soon", "The previous billing period is scheduled to close in three days. Review it before the automatic close.", &key).await
+                        .notify_staff(
+                            &site_id,
+                            crate::services::period_notification_service::PeriodNotificationEvent::CloseDeadline.category(),
+                            "Billing period closes soon",
+                            "The previous billing period is scheduled to close in three days. Review it before the automatic close.",
+                            &key,
+                        )
+                        .await
                     {
                         Ok(notices) if !notices.is_empty() && notices.iter().all(|n| n.status == crate::models::NOTIFY_SENT) => {}
                         Ok(_) => {}
@@ -190,7 +197,30 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                 {
                     Ok(snapshots) => closed += snapshots.len(),
                     Err(error) => {
-                        tracing::error!(site_id, period_id, error = %error, "Automatic billing period close failed")
+                        tracing::error!(site_id, period_id, error = %error, "Automatic billing period close failed");
+                        let planned = {
+                            let inner = state.inner.read().await;
+                            let ref_key = format!("{}:{}", period_id, local);
+                            crate::services::period_notification_service::prepare_role_notifications(
+                                &inner,
+                                &site_id,
+                                crate::services::period_notification_service::PeriodNotificationEvent::AutoCloseFailed,
+                                crate::services::period_notification_service::RoleNotificationPayload {
+                                    reference_key: &ref_key,
+                                    subject: "Otomatik dönem kapanışı başarısız",
+                                    body: &format!(
+                                        "{} dönemi otomatik kapatılamadı. Lütfen dönem kapanış koşullarını kontrol edin.",
+                                        target.key()
+                                    ),
+                                    requester_ref: None,
+                                    closer_ref: None,
+                                },
+                            )
+                        };
+                        crate::services::period_notification_service::deliver_prepared_notifications(
+                            state, planned,
+                        )
+                        .await;
                     }
                 }
             }

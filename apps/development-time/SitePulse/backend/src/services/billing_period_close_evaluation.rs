@@ -466,7 +466,35 @@ impl<'a> BillingPeriodService<'a> {
         } else {
             return Err(not_found("Billing period was not found"));
         }
+        let prev_snapshot = (snapshot.snapshot_version > 1)
+            .then(|| {
+                inner
+                    .dues_period_snapshots
+                    .iter()
+                    .filter(|s| {
+                        crate::auth::same_id(&s.site_id, &caller.site_id)
+                            && crate::auth::same_id(&s.period_id, period_id)
+                            && s.snapshot_version < snapshot.snapshot_version
+                    })
+                    .max_by_key(|s| s.snapshot_version)
+                    .cloned()
+            })
+            .flatten();
         inner.dues_period_snapshots.push(snapshot.clone());
+        let planned_notifications =
+            crate::services::period_notification_service::prepare_period_close_notifications(
+                &inner,
+                &caller.site_id,
+                prev_snapshot.as_ref(),
+                &snapshot,
+                &caller.user_id,
+            );
+        drop(inner);
+        crate::services::period_notification_service::deliver_prepared_notifications(
+            self.state,
+            planned_notifications,
+        )
+        .await;
         Ok(snapshot)
     }
 

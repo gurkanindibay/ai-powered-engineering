@@ -3,7 +3,7 @@
 //! The pack is rendered from the immutable closing records, so every close has
 //! one without a manual step, whichever path closed the month.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use rust_decimal::Decimal;
 
@@ -58,7 +58,7 @@ impl BillingPeriodService<'_> {
         let reopen = previous.and_then(|previous| reopen_between(&inner, previous, snapshot));
         Ok(ClosingPack {
             filename: format!(
-                "closing-pack-{}-v{}",
+                "kapanis-paketi-{}-v{}",
                 snapshot.period_key, snapshot.snapshot_version
             ),
             document: document(&inner, snapshot, previous, reopen),
@@ -296,18 +296,32 @@ fn journal_changes<'a>(
     previous: &'a DuesPeriodSnapshot,
     current: &'a DuesPeriodSnapshot,
 ) -> (Vec<&'a JournalEntryView>, Vec<&'a JournalEntryView>) {
-    let mut removed: Vec<&JournalEntryView> = previous.journal_entries.iter().collect();
-    let mut added = Vec::new();
-    for entry in &current.journal_entries {
-        let line = journal_line(entry);
-        match removed.iter().position(|old| journal_line(old) == line) {
-            Some(index) => {
-                removed.remove(index);
-            }
-            None => added.push(entry),
-        }
+    // Identical lines are matched one to one, so each side keeps its surplus copies.
+    let mut unmatched: HashMap<String, usize> = HashMap::new();
+    for entry in &previous.journal_entries {
+        *unmatched.entry(journal_line(entry)).or_default() += 1;
     }
+    let added = current
+        .journal_entries
+        .iter()
+        .filter(|entry| !take_one(&mut unmatched, &journal_line(entry)))
+        .collect();
+    let removed = previous
+        .journal_entries
+        .iter()
+        .filter(|entry| take_one(&mut unmatched, &journal_line(entry)))
+        .collect();
     (added, removed)
+}
+
+fn take_one(counts: &mut HashMap<String, usize>, line: &str) -> bool {
+    match counts.get_mut(line) {
+        Some(count) if *count > 0 => {
+            *count -= 1;
+            true
+        }
+        _ => false,
+    }
 }
 
 fn journal_line(entry: &JournalEntryView) -> String {
@@ -339,7 +353,8 @@ fn warnings_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
     paragraphs_section(
         "Kabul edilen uyarılar".into(),
         paragraphs,
-        "Bu kapanışta kabul edilen uyarı yok.",
+        // Older records lost their reasons, so only the record's content is stated.
+        "Bu kapanış kaydında yazılı uyarı gerekçesi bulunmuyor.",
     )
 }
 
@@ -419,4 +434,75 @@ fn journal_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
         snapshot.journal_entries.iter().map(journal_line).collect(),
         "Bu ay yevmiye kaydı yok.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{DuesPeriodStatus, DuesPeriodSummary, TrialBalance};
+
+    fn entry(reference: &str) -> JournalEntryView {
+        JournalEntryView {
+            date: chrono::NaiveDate::default(),
+            source: "ACCRUAL".to_string(),
+            reference: reference.to_string(),
+            description: "Monthly due".to_string(),
+            lines: Vec::new(),
+        }
+    }
+
+    fn snapshot(references: &[&str]) -> DuesPeriodSnapshot {
+        DuesPeriodSnapshot {
+            site_id: "site-1".to_string(),
+            period_id: "period-1".to_string(),
+            period_key: "2026-10".to_string(),
+            accrued: Decimal::ZERO,
+            collected: Decimal::ZERO,
+            outstanding: Decimal::ZERO,
+            corrections: Decimal::ZERO,
+            per_unit: Vec::new(),
+            trial_balance: TrialBalance {
+                site_id: "site-1".to_string(),
+                from: None,
+                to: None,
+                rows: Vec::new(),
+                total_debit: Decimal::ZERO,
+                total_credit: Decimal::ZERO,
+                balanced: true,
+            },
+            account_report: DuesPeriodSummary {
+                period_id: "period-1".to_string(),
+                period_key: "2026-10".to_string(),
+                status: DuesPeriodStatus::Closed,
+                review_status: Default::default(),
+                accrued: Decimal::ZERO,
+                collected: Decimal::ZERO,
+                outstanding: Decimal::ZERO,
+                corrections: Decimal::ZERO,
+                per_unit: Vec::new(),
+            },
+            journal_entries: references.iter().map(|value| entry(value)).collect(),
+            snapshot_version: 1,
+            closed_by: "system".to_string(),
+            closed_at: Default::default(),
+            accepted_warnings: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn repeated_journal_lines_are_matched_one_to_one() {
+        let previous = snapshot(&["a", "a", "b"]);
+        let current = snapshot(&["a", "c", "c"]);
+
+        let (added, removed) = journal_changes(&previous, &current);
+
+        let references = |entries: Vec<&JournalEntryView>| {
+            entries
+                .into_iter()
+                .map(|entry| entry.reference.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(references(added), ["c", "c"]);
+        assert_eq!(references(removed), ["a", "b"]);
+    }
 }

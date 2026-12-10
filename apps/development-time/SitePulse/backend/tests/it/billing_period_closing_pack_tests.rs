@@ -77,7 +77,7 @@ async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
 
     let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
 
-    assert_eq!(pack.filename, "closing-pack-2026-10-v1");
+    assert_eq!(pack.filename, "kapanis-paketi-2026-10-v1");
     assert_eq!(pack.document.title, "2026-10 AY KAPANIŞ PAKETİ");
     assert!(pack.document.issuer_lines[1].contains("manager-close@begonya.com"));
     let warnings = section(&pack.document, "Kabul edilen uyarılar");
@@ -147,7 +147,7 @@ async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_
 
     let revised = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
 
-    assert_eq!(revised.filename, "closing-pack-2026-10-v2");
+    assert_eq!(revised.filename, "kapanis-paketi-2026-10-v2");
     assert!(revised.document.title.ends_with("Revize v2"));
     let reopen = section(&revised.document, "Yeniden açma gerekçesi");
     assert_eq!(reopen.paragraphs[0], "Gerekçe: Missed supplier invoice");
@@ -203,4 +203,22 @@ async fn a_pack_exists_only_for_a_closing_record_of_the_callers_site() {
     assert!(matches!(unknown_version, Err(FinanceError::NotFound(_))));
     let other_site = service.closing_pack("site-2", PERIOD_ID, None).await;
     assert!(matches!(other_site, Err(FinanceError::NotFound(_))));
+}
+
+// covers: SC-07-14-07
+#[tokio::test]
+async fn a_record_without_a_stored_reason_does_not_claim_there_were_no_warnings() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-v1")
+        .await
+        .unwrap();
+
+    let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+
+    assert_eq!(
+        section(&pack.document, "Kabul edilen uyarılar").paragraphs,
+        ["Bu kapanış kaydında yazılı uyarı gerekçesi bulunmuyor."]
+    );
 }
