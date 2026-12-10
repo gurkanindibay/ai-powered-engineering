@@ -2,18 +2,19 @@
 //!
 //! Covers every row of the Period Notifications table and the Fiscal Year
 //! Y1-Y6 transitions table in `docs/payments/PERIOD_AND_YEAR_CLOSE_ANALYSIS.md`.
+//!
+//! All deliveries are routed through [`NotificationService::deliver`] so they
+//! respect KVKK consent/opt-out rules and persist to PostgreSQL as well as the
+//! in-memory cache.
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 
 use crate::domain::kvkk::DeliveryChannel;
-use crate::models::{
-    DebtStatus, DebtorType, DuesPeriodSnapshot, IndependentUnit, Notification, Role, User,
-    NOTIFY_SENT,
-};
-use crate::state::AppStateInner;
+use crate::models::{DebtStatus, DebtorType, DuesPeriodSnapshot, IndependentUnit, Role, User};
+use crate::services::notification_service::{Message, NotificationService, Recipient};
+use crate::state::{AppState, AppStateInner};
 
 /// Complete list of period and fiscal-year notification events (NT-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -145,58 +146,20 @@ pub fn changed_unit_ids(
     out
 }
 
-struct DedupedNotification<'a> {
-    site_id: &'a str,
-    unit_id: Option<String>,
-    recipient_ref: &'a str,
-    recipient_name: &'a str,
-    category: &'a str,
-    subject: &'a str,
-    body: &'a str,
-    dedupe_key: String,
-    now: DateTime<Utc>,
+fn user_to_recipient(user: &User) -> Recipient {
+    Recipient {
+        reference: user.id.clone(),
+        name: user.full_name.clone(),
+        email: Some(user.email.clone()),
+        phone: Some(user.phone.clone()).filter(|p| !p.is_empty()),
+        has_app: true,
+    }
 }
 
-fn push_deduped_notification(inner: &mut AppStateInner, draft: DedupedNotification<'_>) {
-    if inner.finance.notifications.iter().any(|n| {
-        crate::auth::same_id(&n.site_id, draft.site_id) && n.dedupe_key == draft.dedupe_key
-    }) {
-        return;
-    }
-    let next_id = inner
-        .finance
-        .notifications
-        .iter()
-        .map(|n| n.id)
-        .max()
-        .unwrap_or(0)
-        + 1;
-    let site_id = draft.site_id;
-    let unit_id = draft.unit_id;
-    let recipient_ref = draft.recipient_ref;
-    let recipient_name = draft.recipient_name;
-    let category = draft.category;
-    let subject = draft.subject;
-    let body = draft.body;
-    let dedupe_key = draft.dedupe_key;
-    let now = draft.now;
-    inner.finance.notifications.push(Notification {
-        id: next_id,
-        site_id: site_id.to_string(),
-        unit_id,
-        recipient_ref: recipient_ref.to_string(),
-        recipient_name: recipient_name.to_string(),
-        channel: DeliveryChannel::Push.as_str().to_string(),
-        category: category.to_string(),
-        subject: subject.to_string(),
-        body: body.to_string(),
-        status: NOTIFY_SENT.to_string(),
-        block_reason: None,
-        provider_ref: Some("in-app-push".to_string()),
-        dedupe_key,
-        created_at: now,
-        sent_at: Some(now),
-    });
+fn find_user<'a>(inner: &'a AppStateInner, site_id: &str, user_ref: &str) -> Option<&'a User> {
+    inner.users.iter().find(|u| {
+        crate::auth::same_id(&u.site_id, site_id) && (u.id == user_ref || u.email == user_ref)
+    })
 }
 
 fn site_users_by_role(inner: &AppStateInner, site_id: &str, role: Role) -> Vec<User> {
@@ -236,20 +199,21 @@ fn unit_debt_totals(
     (total, has_overdue)
 }
 
-/// Dispatches T2 (initial close) or T6 (re-close) notifications:
+/// Plans T2 (initial close) or T6 (re-close) notifications without holding
+/// any lock during delivery:
 /// - Auditor (review / re-review)
-/// - Closer (confirmation)
+/// - Closer confirmation (only when `closer_ref` resolves to a real user; skipped for system auto-close)
 /// - Owners and Tenants (NT-2: monthly statement to each debtor, and on T6
 ///   revised statements only for units whose snapshot figures changed; owner of
 ///   a rented unit receives only an overdue notice if the tenant's debt is overdue).
-pub fn dispatch_period_close_notifications(
-    inner: &mut AppStateInner,
+pub fn prepare_period_close_notifications(
+    inner: &AppStateInner,
     site_id: &str,
     prev_snapshot: Option<&DuesPeriodSnapshot>,
     current_snapshot: &DuesPeriodSnapshot,
     closer_ref: &str,
-    now: DateTime<Utc>,
-) {
+) -> Vec<(Recipient, Message)> {
+    let mut out = Vec::new();
     let is_reclose = current_snapshot.snapshot_version > 1;
     let event = if is_reclose {
         PeriodNotificationEvent::MonthReclosed
@@ -263,22 +227,21 @@ pub fn dispatch_period_close_notifications(
     for auditor in site_users_by_role(inner, site_id, Role::Auditor) {
         let subject = if is_reclose {
             format!(
-                "{} dönemini yeniden inceleyin (Revize v{})",
+                "{} dönemi yeniden kapatıldı (v{}) — yeniden inceleme gerekli",
                 period_key, version
             )
         } else {
             format!("{} dönemini inceleyin", period_key)
         };
-        push_deduped_notification(
-            inner,
-            DedupedNotification {
-                site_id,
+        out.push((
+            user_to_recipient(&auditor),
+            Message {
+                site_id: site_id.to_string(),
                 unit_id: None,
-                recipient_ref: &auditor.id,
-                recipient_name: &auditor.full_name,
+                channel: DeliveryChannel::Push,
                 category: event.category(),
-                subject: &subject,
-                body: &subject,
+                subject: subject.clone(),
+                body: subject,
                 dedupe_key: format!(
                     "{}:{}:v{}:auditor:{}",
                     event.category(),
@@ -286,38 +249,33 @@ pub fn dispatch_period_close_notifications(
                     version,
                     auditor.id
                 ),
-                now,
+                mandatory: true,
             },
-        );
+        ));
     }
 
-    // 2. Closer confirmation
-    let closer_name = inner
-        .users
-        .iter()
-        .find(|u| u.id == closer_ref || u.email == closer_ref)
-        .map(|u| u.full_name.clone())
-        .unwrap_or_else(|| closer_ref.to_string());
-    push_deduped_notification(
-        inner,
-        DedupedNotification {
-            site_id,
-            unit_id: None,
-            recipient_ref: closer_ref,
-            recipient_name: &closer_name,
-            category: event.category(),
-            subject: &format!("{} dönemi kapatıldı (v{})", period_key, version),
-            body: &format!("{} dönem kapanışı tamamlandı.", period_key),
-            dedupe_key: format!(
-                "{}:{}:v{}:closer:{}",
-                event.category(),
-                period_key,
-                version,
-                closer_ref
-            ),
-            now,
-        },
-    );
+    // 2. Closer confirmation (only for real user actors, not system auto-close)
+    if let Some(closer) = find_user(inner, site_id, closer_ref) {
+        out.push((
+            user_to_recipient(closer),
+            Message {
+                site_id: site_id.to_string(),
+                unit_id: None,
+                channel: DeliveryChannel::Push,
+                category: event.category(),
+                subject: format!("{} dönemi kapatıldı (v{})", period_key, version),
+                body: format!("{} dönem kapanışı tamamlandı.", period_key),
+                dedupe_key: format!(
+                    "{}:{}:v{}:closer:{}",
+                    event.category(),
+                    period_key,
+                    version,
+                    closer.id
+                ),
+                mandatory: true,
+            },
+        ));
+    }
 
     // 3. Monthly per-unit statements (NT-2, T2, T6)
     let target_units = changed_unit_ids(prev_snapshot, current_snapshot);
@@ -338,25 +296,23 @@ pub fn dispatch_period_close_notifications(
             unit_debt_totals(inner, &unit.id, period_key, DebtorType::Owner);
         let (tenant_outstanding, tenant_overdue) =
             unit_debt_totals(inner, &unit.id, period_key, DebtorType::Tenant);
-        let has_tenant = unit.tenant_user_id.is_some();
 
         if let Some(owner) = unit_user(inner, unit.owner_user_id.as_ref()) {
-            if owner_outstanding > Decimal::ZERO || !has_tenant {
+            if owner_outstanding > Decimal::ZERO {
                 let subject = if is_reclose {
                     format!("{} dönemi revize hesap özeti (v{})", period_key, version)
                 } else {
                     format!("{} dönemi aylık hesap özeti", period_key)
                 };
-                push_deduped_notification(
-                    inner,
-                    DedupedNotification {
-                        site_id,
+                out.push((
+                    user_to_recipient(&owner),
+                    Message {
+                        site_id: site_id.to_string(),
                         unit_id: Some(unit.id.clone()),
-                        recipient_ref: &owner.id,
-                        recipient_name: &owner.full_name,
+                        channel: DeliveryChannel::Push,
                         category: event.category(),
-                        subject: &subject,
-                        body: &format!(
+                        subject,
+                        body: format!(
                             "Daire {} için açık bakiye: ₺{:.2}",
                             unit.unit_number, owner_outstanding
                         ),
@@ -367,21 +323,20 @@ pub fn dispatch_period_close_notifications(
                             version,
                             unit.id
                         ),
-                        now,
+                        mandatory: false,
                     },
-                );
+                ));
             } else if tenant_overdue {
                 // NT-2: owner of a rented unit gets only a short overdue notice (KMK 22).
-                push_deduped_notification(
-                    inner,
-                    DedupedNotification {
-                        site_id,
+                out.push((
+                    user_to_recipient(&owner),
+                    Message {
+                        site_id: site_id.to_string(),
                         unit_id: Some(unit.id.clone()),
-                        recipient_ref: &owner.id,
-                        recipient_name: &owner.full_name,
+                        channel: DeliveryChannel::Push,
                         category: "KMK22_TENANT_OVERDUE_NOTICE",
-                        subject: &format!("{} dönemi kiracı gecikmiş borç bildirimi", period_key),
-                        body: &format!(
+                        subject: format!("{} dönemi kiracı gecikmiş borç bildirimi", period_key),
+                        body: format!(
                             "Daire {} kiracı borcu gecikmededir (KMK 22).",
                             unit.unit_number
                         ),
@@ -389,9 +344,9 @@ pub fn dispatch_period_close_notifications(
                             "KMK22_TENANT_OVERDUE_NOTICE:{}:v{}:owner:{}",
                             period_key, version, unit.id
                         ),
-                        now,
+                        mandatory: false,
                     },
-                );
+                ));
             }
         }
 
@@ -402,16 +357,15 @@ pub fn dispatch_period_close_notifications(
                 } else {
                     format!("{} dönemi kiracı aylık hesap özeti", period_key)
                 };
-                push_deduped_notification(
-                    inner,
-                    DedupedNotification {
-                        site_id,
+                out.push((
+                    user_to_recipient(&tenant),
+                    Message {
+                        site_id: site_id.to_string(),
                         unit_id: Some(unit.id.clone()),
-                        recipient_ref: &tenant.id,
-                        recipient_name: &tenant.full_name,
+                        channel: DeliveryChannel::Push,
                         category: event.category(),
-                        subject: &subject,
-                        body: &format!(
+                        subject,
+                        body: format!(
                             "Daire {} için kiracı açık bakiye: ₺{:.2}",
                             unit.unit_number, tenant_outstanding
                         ),
@@ -422,12 +376,14 @@ pub fn dispatch_period_close_notifications(
                             version,
                             unit.id
                         ),
-                        now,
+                        mandatory: false,
                     },
-                );
+                ));
             }
         }
     }
+
+    out
 }
 
 /// Payload for role-targeted period or fiscal-year notifications.
@@ -435,70 +391,132 @@ pub struct RoleNotificationPayload<'a> {
     pub reference_key: &'a str,
     pub subject: &'a str,
     pub body: &'a str,
-    pub actor_override: Option<&'a str>,
-    pub now: DateTime<Utc>,
+    pub requester_ref: Option<&'a str>,
+    pub closer_ref: Option<&'a str>,
 }
 
-/// Dispatches role-targeted notifications for any period or fiscal-year event
-/// in the NT-1 tables.
-pub fn dispatch_role_notifications(
-    inner: &mut AppStateInner,
+/// Plans role-targeted notifications for any period or fiscal-year event in the
+/// NT-1 tables.
+///
+/// Note on role mapping: SitePulse's `Role` enum does not yet have a separate
+/// `Accountant` variant, so `Accountant` (and `Closer` when no specific closer
+/// actor is known) map to `Role::SiteManager`. For `ReopenApproved`, when
+/// `closer_ref` resolves to the user who closed the superseded snapshot, only
+/// that closer is targeted. For `ReopenRequested`, `requester_ref` is excluded
+/// so only the Auditor or the other manager receives the alert.
+pub fn prepare_role_notifications(
+    inner: &AppStateInner,
     site_id: &str,
     event: PeriodNotificationEvent,
     payload: RoleNotificationPayload<'_>,
-) {
+) -> Vec<(Recipient, Message)> {
+    let mut out = Vec::new();
     let mut notified: HashSet<String> = HashSet::new();
+    let exclude_requester = event == PeriodNotificationEvent::ReopenRequested;
+
     for target_role in event.expected_roles() {
-        let recipients: Vec<(String, String)> = match target_role {
+        let recipients: Vec<Recipient> = match target_role {
             PeriodNotificationRole::Auditor => site_users_by_role(inner, site_id, Role::Auditor)
                 .into_iter()
-                .map(|u| (u.id, u.full_name))
+                .map(|u| user_to_recipient(&u))
                 .collect(),
-            PeriodNotificationRole::SiteManager
-            | PeriodNotificationRole::Accountant
-            | PeriodNotificationRole::Closer => {
+            PeriodNotificationRole::Closer => {
+                if let Some(user) = payload
+                    .closer_ref
+                    .and_then(|c| find_user(inner, site_id, c))
+                {
+                    vec![user_to_recipient(user)]
+                } else {
+                    site_users_by_role(inner, site_id, Role::SiteManager)
+                        .into_iter()
+                        .map(|u| user_to_recipient(&u))
+                        .collect()
+                }
+            }
+            PeriodNotificationRole::SiteManager | PeriodNotificationRole::Accountant => {
                 site_users_by_role(inner, site_id, Role::SiteManager)
                     .into_iter()
-                    .map(|u| (u.id, u.full_name))
+                    .map(|u| user_to_recipient(&u))
                     .collect()
             }
             PeriodNotificationRole::Owner => site_users_by_role(inner, site_id, Role::HomeOwner)
                 .into_iter()
-                .map(|u| (u.id, u.full_name))
+                .map(|u| user_to_recipient(&u))
                 .collect(),
             PeriodNotificationRole::Tenant => {
                 site_users_by_role(inner, site_id, Role::HomeResident)
                     .into_iter()
-                    .map(|u| (u.id, u.full_name))
+                    .map(|u| user_to_recipient(&u))
                     .collect()
             }
             PeriodNotificationRole::Requester => payload
-                .actor_override
-                .map(|actor| vec![(actor.to_string(), actor.to_string())])
-                .unwrap_or_default(),
+                .requester_ref
+                .map(|actor| {
+                    find_user(inner, site_id, actor)
+                        .map(user_to_recipient)
+                        .unwrap_or_else(|| Recipient {
+                            reference: actor.to_string(),
+                            name: actor.to_string(),
+                            email: None,
+                            phone: None,
+                            has_app: true,
+                        })
+                })
+                .into_iter()
+                .collect(),
         };
-        for (recipient_ref, recipient_name) in recipients {
-            if !notified.insert(recipient_ref.clone()) {
+
+        for recipient in recipients {
+            if exclude_requester
+                && payload
+                    .requester_ref
+                    .is_some_and(|req| req == recipient.reference)
+            {
                 continue;
             }
-            push_deduped_notification(
-                inner,
-                DedupedNotification {
-                    site_id,
+            if !notified.insert(recipient.reference.clone()) {
+                continue;
+            }
+            let dedupe_key = format!(
+                "{}:{}:{}",
+                event.category(),
+                payload.reference_key,
+                recipient.reference
+            );
+            out.push((
+                recipient,
+                Message {
+                    site_id: site_id.to_string(),
                     unit_id: None,
-                    recipient_ref: &recipient_ref,
-                    recipient_name: &recipient_name,
+                    channel: DeliveryChannel::Push,
                     category: event.category(),
-                    subject: payload.subject,
-                    body: payload.body,
-                    dedupe_key: format!(
-                        "{}:{}:{}",
-                        event.category(),
-                        payload.reference_key,
-                        recipient_ref
-                    ),
-                    now: payload.now,
+                    subject: payload.subject.to_string(),
+                    body: payload.body.to_string(),
+                    dedupe_key,
+                    mandatory: true,
                 },
+            ));
+        }
+    }
+    out
+}
+
+/// Delivers prepared notifications through [`NotificationService::deliver`]
+/// so they are persisted to PostgreSQL (when configured) and checked against
+/// KVKK consent rules.
+pub async fn deliver_prepared_notifications(state: &AppState, items: Vec<(Recipient, Message)>) {
+    if items.is_empty() {
+        return;
+    }
+    let service = NotificationService::new(state);
+    for (recipient, message) in items {
+        let dedupe_key = message.dedupe_key.clone();
+        if let Err(error) = service.deliver(message, &recipient).await {
+            tracing::warn!(
+                dedupe_key = %dedupe_key,
+                recipient = %recipient.reference,
+                error = %error,
+                "Period notification delivery failed"
             );
         }
     }

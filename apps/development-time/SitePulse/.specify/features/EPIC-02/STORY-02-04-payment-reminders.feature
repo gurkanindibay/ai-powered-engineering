@@ -38,3 +38,10 @@ Feature: Targeted payment reminder and resident direct messaging
     Given a closed period in a closed fiscal year
     When a reopen is requested and approved
     Then reopen request, approval, and Y5 fiscal-year reopen notifications are dispatched to the listed roles
+
+  # Pending: Fiscal year Y2-Y4/Y6, finding-raised, and year-end pack endpoints are not implemented yet
+  @SC-02-04-07 @pending @layer:backend @core @role_manager
+  Scenario: NT-1 Remaining fiscal year and audit finding notifications Y2-Y4, Y6, finding raised, year-end pack ready
+    Given fiscal-year close, audit, lock, assembly rejection, finding raised, and year-end pack transitions
+    When those transitions are triggered
+    Then each transition dispatches its NT-1 notification to the listed roles

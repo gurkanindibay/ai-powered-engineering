@@ -481,14 +481,20 @@ impl<'a> BillingPeriodService<'a> {
             })
             .flatten();
         inner.dues_period_snapshots.push(snapshot.clone());
-        crate::services::period_notification_service::dispatch_period_close_notifications(
-            &mut inner,
-            &caller.site_id,
-            prev_snapshot.as_ref(),
-            &snapshot,
-            &caller.user_id,
-            snapshot.closed_at,
-        );
+        let planned_notifications =
+            crate::services::period_notification_service::prepare_period_close_notifications(
+                &inner,
+                &caller.site_id,
+                prev_snapshot.as_ref(),
+                &snapshot,
+                &caller.user_id,
+            );
+        drop(inner);
+        crate::services::period_notification_service::deliver_prepared_notifications(
+            self.state,
+            planned_notifications,
+        )
+        .await;
         Ok(snapshot)
     }
 

@@ -5,11 +5,13 @@ use rust_decimal::Decimal;
 use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::models::{
-    DebtStatus, DebtorType, DecidePeriodReopen, DuesLiability, DuesPeriod, DuesPeriodStatus,
-    ExpenseType, FiscalYearRecord, RequestPeriodReopen, Role,
+    CommunicationConsent, DebtStatus, DebtorType, DecidePeriodReopen, DuesLiability, DuesPeriod,
+    DuesPeriodStatus, ExpenseType, FiscalYearRecord, FiscalYearSettings, RequestPeriodReopen, Role,
+    NOTIFY_BLOCKED, NOTIFY_SENT,
 };
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::Caller;
+use sitepulse_backend::services::fiscal_year_service;
 use sitepulse_backend::services::period_notification_service::{
     PeriodNotificationEvent, PeriodNotificationRole,
 };
@@ -179,9 +181,58 @@ async fn t2_close_sends_monthly_statements_per_debtor_and_kmk22_overdue_notice()
     assert!(notes.iter().any(|n| {
         n.unit_id.as_deref() == Some(UNIT_A) && n.category == "KMK22_TENANT_OVERDUE_NOTICE"
     }));
+    // Negative assertion: unit A's owner must NOT receive a PERIOD_CLOSED_STATEMENT for unit A.
+    assert!(!notes.iter().any(|n| {
+        n.unit_id.as_deref() == Some(UNIT_A)
+            && n.recipient_ref == "usr-home-owner-1"
+            && n.category == "PERIOD_CLOSED_STATEMENT"
+    }));
+    // Negative assertion: unit B's tenant (none / usr-tenant-14) receives nothing for unit B.
+    assert!(!notes
+        .iter()
+        .any(|n| { n.unit_id.as_deref() == Some(UNIT_B) && n.recipient_ref == "usr-tenant-14" }));
     assert!(notes.iter().any(|n| {
         n.unit_id.as_deref() == Some(UNIT_B) && n.category == "PERIOD_CLOSED_STATEMENT"
     }));
+    assert!(notes
+        .iter()
+        .filter(|n| n.category == "PERIOD_CLOSED_STATEMENT"
+            || n.category == "KMK22_TENANT_OVERDUE_NOTICE")
+        .all(|n| n.status == NOTIFY_SENT));
+}
+
+// covers: SC-02-04-04
+#[tokio::test]
+async fn t2_close_blocks_debt_carrying_statement_when_recipient_opted_out() {
+    let state = setup_close_fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.consents.push(CommunicationConsent {
+            id: 1,
+            site_id: SITE.to_string(),
+            user_ref: "usr-tenant-14".to_string(),
+            channel: "PUSH".to_string(),
+            granted: false,
+            updated_at: Utc.with_ymd_and_hms(2026, 11, 1, 9, 0, 0).unwrap(),
+        });
+    }
+    let svc = BillingPeriodService::new(&state);
+    svc.close(
+        &manager("usr-site-manager-1"),
+        "per-2026-11",
+        "req-close-optout",
+    )
+    .await
+    .unwrap();
+
+    let inner = state.inner.read().await;
+    let tenant_note = inner
+        .finance
+        .notifications
+        .iter()
+        .find(|n| n.unit_id.as_deref() == Some(UNIT_A) && n.recipient_ref == "usr-tenant-14")
+        .expect("tenant notification row should be recorded as BLOCKED");
+    assert_eq!(tenant_note.status, NOTIFY_BLOCKED);
 }
 
 // covers: SC-02-04-05
@@ -287,13 +338,106 @@ async fn nt1_reopen_and_y5_year_reopen_notify_listed_roles() {
     .unwrap();
 
     let inner = state.inner.read().await;
-    let categories: Vec<&str> = inner
-        .finance
-        .notifications
-        .iter()
-        .map(|n| n.category.as_str())
-        .collect();
+    let notes = &inner.finance.notifications;
+    let categories: Vec<&str> = notes.iter().map(|n| n.category.as_str()).collect();
     assert!(categories.contains(&"PERIOD_REOPEN_REQUESTED"));
     assert!(categories.contains(&"PERIOD_REOPEN_APPROVED"));
     assert!(categories.contains(&"FISCAL_YEAR_REOPENED"));
+    // Negative assertion: requester must not receive REOPEN_REQUESTED ("Auditor, or the other manager").
+    assert!(!notes.iter().any(|n| {
+        n.category == "PERIOD_REOPEN_REQUESTED" && n.recipient_ref == "usr-site-manager-1"
+    }));
+    assert!(notes.iter().any(|n| {
+        n.category == "PERIOD_REOPEN_REQUESTED" && n.recipient_ref == "usr-auditor-1"
+    }));
+    // Requester notification uses resolved full_name rather than raw id.
+    let approved_requester = notes
+        .iter()
+        .find(|n| n.category == "PERIOD_REOPEN_APPROVED" && n.recipient_ref == "usr-site-manager-1")
+        .expect("requester approval notice");
+    assert_ne!(approved_requester.recipient_name, "usr-site-manager-1");
+    drop(inner);
+
+    // Re-close, reset fiscal year to Closed, and reopen a second time in the same year -> Y5 notice must not be deduped away.
+    svc.close(
+        &manager("usr-site-manager-1"),
+        "per-2026-11",
+        "req-close-y5-2",
+    )
+    .await
+    .unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(fy) = inner.fiscal_years.iter_mut().find(|f| f.year == 2026) {
+            fy.state = FiscalYearState::Closed;
+        }
+    }
+    let req2 = svc
+        .request_reopen(
+            &manager("usr-site-manager-1"),
+            "per-2026-11",
+            RequestPeriodReopen {
+                reason: "Second reopen in same year".to_string(),
+            },
+            "req-reopen-3",
+        )
+        .await
+        .unwrap();
+    svc.decide_reopen(
+        &manager("usr-site-manager-2"),
+        &req2.id,
+        DecidePeriodReopen {
+            approve: true,
+            decision_note: None,
+        },
+        "req-decide-3",
+    )
+    .await
+    .unwrap();
+
+    let inner = state.inner.read().await;
+    let y5_count = inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| n.category == "FISCAL_YEAR_REOPENED" && n.recipient_ref == "usr-auditor-1")
+        .count();
+    assert_eq!(y5_count, 2, "each Y5 reopen must emit a distinct notice");
+}
+
+// covers: SC-02-04-06
+#[tokio::test]
+async fn y1_save_settings_sends_closing_started_notification() {
+    let mut state = setup_close_fixture().await;
+    state.clock = Arc::new(FixedClock(
+        Utc.with_ymd_and_hms(2027, 1, 1, 9, 0, 0).unwrap(),
+    ));
+    {
+        let mut inner = state.inner.write().await;
+        inner.fiscal_years.clear();
+        if let Some(site) = inner.sites.iter_mut().find(|s| s.id == SITE) {
+            site.fiscal_year_start_month = 1;
+            site.fiscal_year_start_effective_on = None;
+        }
+    }
+    fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 3,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let inner = state.inner.read().await;
+    assert!(inner
+        .finance
+        .notifications
+        .iter()
+        .any(|n| n.category == "FISCAL_YEAR_CLOSING_STARTED"));
+    assert!(!inner.finance.notifications.iter().any(|n| {
+        n.category == "FISCAL_YEAR_CLOSING_STARTED" && n.recipient_ref == "usr-home-owner-1"
+    }));
 }
