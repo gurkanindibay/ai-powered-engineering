@@ -88,6 +88,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   final AuthSessionStore authSessionStore = AuthSessionStore();
+  final residentDashboardLoad = ResidentDashboardLoad();
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
   final ReconciliationRepository? _reconciliationRepositoryOverride;
   final ResidentsRepository? _residentsRepositoryOverride;
@@ -1455,8 +1456,6 @@ class DashboardController extends ChangeNotifier {
     notifyListeners();
     return true;
   }
-
-  final residentDashboardLoad = ResidentDashboardLoad();
 
   Future<void> fetchResidentDashboard([String? unitId]) async {
     final effectiveUnitId =
