@@ -370,3 +370,32 @@ async fn closing_again_after_a_reopen_stores_the_next_version() {
     assert_eq!(second.snapshot_version, 2);
     assert_eq!(state.inner.read().await.fiscal_year_snapshots.len(), 2);
 }
+
+// covers: SC-07-21-04
+#[tokio::test]
+async fn the_timeline_adds_the_running_year_that_has_no_record_yet() {
+    let state = closing_year().await;
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        status: DuesPeriodStatus::Active,
+        ..closed_month(2027, 1)
+    });
+    let service = FiscalYearCloseService::new(&state);
+
+    let stored = service.list(SITE).await;
+    let timeline = service.timeline(SITE).await;
+
+    assert_eq!(stored.len(), 1);
+    let years: Vec<_> = timeline
+        .iter()
+        .map(|year| (year.fiscal_year, year.state))
+        .collect();
+    assert_eq!(
+        years,
+        vec![
+            (2027, FiscalYearState::Open),
+            (2026, FiscalYearState::Closing)
+        ],
+        "newest first"
+    );
+    assert_eq!(timeline[0].months.len(), 12);
+}

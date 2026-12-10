@@ -1,6 +1,8 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:intl/intl.dart';
 
@@ -131,6 +133,14 @@ class _ResidentStatementPageState extends State<ResidentStatementPage> {
   }
 }
 
+/// The debt's month with its state, in the same labels as the period list.
+String _periodTitle(StatementOpenItem item) {
+  final code = item.periodStatus;
+  if (code == null) return item.period;
+  final label = DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.fromCode(code));
+  return label == null ? item.period : '${item.period} · $label';
+}
+
 class _DebtorCard extends StatelessWidget {
   final StatementDebtor debtor;
   final String unitLabel;
@@ -218,7 +228,7 @@ class _DebtorCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(i.period, style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body)),
+                          Text(_periodTitle(i), style: TextStyle(color: AppColors.textPrimary(context), fontSize: SpFontSize.body)),
                           Text(
                             [
                               i.expenseType == 'CAPITAL_DUES' ? 'Demirbaş' : 'Aidat',

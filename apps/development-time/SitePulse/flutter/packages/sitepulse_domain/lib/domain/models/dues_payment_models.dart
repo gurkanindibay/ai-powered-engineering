@@ -9,6 +9,9 @@ class DuesPeriodItem {
   final String reviewStatus;
   final DateTime? createdAt;
   final int accruedUnitsCount;
+
+  /// CL-3: an accountant is assigned, so the site manager cannot close.
+  final bool accountantCloses;
   final int totalUnitsCount;
   final int skippedUnitsCount;
 
@@ -21,6 +24,7 @@ class DuesPeriodItem {
     this.reviewStatus = 'AWAITING_REVIEW',
     this.createdAt,
     this.accruedUnitsCount = 0,
+    this.accountantCloses = false,
     this.totalUnitsCount = 0,
     this.skippedUnitsCount = 0,
   });
@@ -87,6 +91,7 @@ class DuesPeriodItem {
           int.tryParse(json['total_units_count']?.toString() ?? '') ?? 0,
       skippedUnitsCount:
           int.tryParse(json['skipped_units_count']?.toString() ?? '') ?? 0,
+      accountantCloses: json['accountant_closes'] == true,
     );
   }
 
@@ -98,6 +103,7 @@ class DuesPeriodItem {
     'status': status,
     'review_status': reviewStatus,
     'skipped_units_count': skippedUnitsCount,
+    'accountant_closes': accountantCloses,
   };
 }
 

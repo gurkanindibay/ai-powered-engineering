@@ -94,6 +94,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
         CloseMonthCard(
           periods: _periods,
           repository: widget.periodRepository,
+          viewerIsAccountant: true,
           host: CloseWizardHost(
             loadSummary: widget.repository.periodSummary,
             loadPeriods: _load,

@@ -46,6 +46,11 @@ pub struct DuesPeriodsQuery {
     pub site_id: Option<String>,
 }
 
+fn unavailable(public: &str, error: &dyn std::fmt::Display) -> (StatusCode, String) {
+    let message = crate::error::sanitized(public, error);
+    (StatusCode::SERVICE_UNAVAILABLE, message)
+}
+
 /// Returns the defined billing periods for a site from the separate dues_periods table
 pub async fn list_dues_periods(
     State(state): State<AppState>,
@@ -58,24 +63,17 @@ pub async fn list_dues_periods(
         .site_id
         .ok_or((StatusCode::BAD_REQUEST, "site_id is required".to_string()))?;
     let skipped_units_by_period = if let Some(pool) = state.pool.as_ref() {
-        let runs = crate::services::dues_accrual_service::list_accrual_runs(pool, &site_id, 1000)
+        crate::services::dues_accrual_service::skipped_units_by_period(pool, &site_id)
             .await
-            .map_err(|error| {
-                (
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    crate::error::sanitized("Accrual history could not be read", &error),
-                )
-            })?;
-        let mut counts = std::collections::HashMap::new();
-        for run in runs {
-            counts
-                .entry(run.period_key)
-                .or_insert(run.skipped_units.len());
-        }
-        counts
+            .map_err(|error| unavailable("Accrual history could not be read", &error))?
     } else {
         std::collections::HashMap::new()
     };
+    // Read before the state lock below: the lookup takes it in memory mode.
+    let accountant_closes =
+        crate::services::accountant_service::site_has_accountant(&state, &site_id)
+            .await
+            .map_err(|error| unavailable("Accountant assignment could not be read", &error))?;
     let inner = state.inner.read().await;
     // Accept numeric and legacy site IDs, and list each period ID once if mixed state remains.
     let mut seen_ids = std::collections::HashSet::new();
@@ -125,6 +123,7 @@ pub async fn list_dues_periods(
                 accrued_units_count,
                 total_units_count: site_units.len(),
                 skipped_units_count,
+                accountant_closes,
             }
         })
         .collect();
