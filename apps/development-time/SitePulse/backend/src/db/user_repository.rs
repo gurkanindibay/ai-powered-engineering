@@ -62,6 +62,7 @@ pub async fn save_user(
                 Role::SaasAdmin => "SAAS_ADMIN",
                 Role::SiteManager => "SITE_MANAGER",
                 Role::Auditor => "AUDITOR",
+                Role::Accountant => "ACCOUNTANT",
             };
             Some(if let Some(site_id) = site_id_num {
                 super::person_repository::resolve_new_site_person(

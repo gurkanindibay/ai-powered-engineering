@@ -3,6 +3,9 @@
 #[path = "it/aaa_security_tests.rs"]
 mod aaa_security_tests;
 
+#[path = "it/accountant_role_tests.rs"]
+mod accountant_role_tests;
+
 #[path = "it/accrual_corrections_tests.rs"]
 mod accrual_corrections_tests;
 

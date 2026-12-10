@@ -187,6 +187,10 @@ pub struct AppStateInner {
     /// Activation and email-confirmation tokens by SHA-256 digest (no-database mode).
     pub account_activations:
         HashMap<String, crate::services::account_activation_service::MemoryActivation>,
+    /// Multi-site role assignments (mirroring `user_site_roles`, RL-1).
+    pub user_site_roles: Vec<crate::models::UserSiteRoleRecord>,
+    /// Time-limited, per-case accountant contact grants (mirroring `accountant_contact_grants`, RL-4).
+    pub accountant_contact_grants: Vec<crate::models::AccountantContactGrant>,
 }
 
 impl Default for AppStateInner {
@@ -250,6 +254,8 @@ impl AppStateInner {
             site_accrual_schedules: HashMap::new(),
             payment_intents: Vec::new(),
             account_activations: HashMap::new(),
+            user_site_roles: Vec::new(),
+            accountant_contact_grants: Vec::new(),
             finance: crate::finance_book::FinanceBook::default(),
         }
     }

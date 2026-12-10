@@ -1,3 +1,4 @@
+pub mod accountant_repository;
 pub mod activation_repository;
 pub mod advance_exit_settlement_repository;
 pub mod advance_offset_repository;

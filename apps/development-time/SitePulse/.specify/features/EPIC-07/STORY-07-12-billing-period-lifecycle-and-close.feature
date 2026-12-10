@@ -504,32 +504,28 @@ Feature: Billing period lifecycle and close
     Then the manager is told that some periods may have closed
     And the manager is asked to reopen the close page to review new warnings
 
-  # Pending: accountant authentication, site assignments and site switching are not implemented.
-  @SC-07-12-89 @layer:backend @pending @role_manager
+  @SC-07-12-89 @layer:backend @linked @role_manager
   Scenario: RL-1 an accountant accesses only assigned sites
     Given an accountant is assigned to three sites
     When the accountant switches between assigned sites
     Then finance access is available at each assigned site
     And finance access to an unassigned site is refused
 
-  # Pending: accountant contact redaction and audited case grants are not implemented.
-  @SC-07-12-90 @layer:backend @pending @role_manager
+  @SC-07-12-90 @layer:backend @linked @role_manager
   Scenario: RL-4 contact data requires a current case-specific grant
     Given an accountant has finance access to a site
     When the accountant reads resident information without a case grant
     Then names and units are visible and contact data is hidden
     And a current audited case grant permits contact data only for that case
 
-  # Pending: accountant close permissions and manager fallback are not implemented.
-  @SC-07-12-91 @layer:backend @pending @role_manager
+  @SC-07-12-91 @layer:backend @linked @role_manager
   Scenario: CL-3 the accountant closes periods and managers are fallback
     Given a site has an assigned accountant
     When a monthly close is requested
     Then the accountant can close the month
     And the manager can close only when no accountant is assigned
 
-  # Pending: the accountant period and fiscal-year permissions are not implemented.
-  @SC-07-12-92 @layer:backend @pending @role_manager
+  @SC-07-12-92 @layer:backend @linked @role_manager
   Scenario: PM-1 accountant period and year actions follow the permissions table
     Given an accountant is assigned to a site
     When the accountant closes a month and a fiscal year
