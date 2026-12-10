@@ -45,6 +45,14 @@ class _Repository implements PaymentsPhase3Repository {
         collectedPercent: Decimal.zero,
       );
 
+  final List<int> downloadedVersions = [];
+
+  @override
+  Future<List<int>> closingPackPdf(String periodId, int version) async {
+    downloadedVersions.add(version);
+    return const [37, 80, 68, 70];
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -80,4 +88,31 @@ void main() {
       expect(find.textContaining('Tahsil: ₺7,00'), findsOneWidget);
     },
   );
+
+  // covers: SC-07-12-57
+  testWidgets('offers the closing pack of every closing record', (
+    tester,
+  ) async {
+    final repository = _Repository();
+    final period = DuesPeriodItem(
+      id: 'p1',
+      siteId: 's1',
+      periodName: '2026-01',
+      dueDate: DateTime(2026),
+      status: 'CLOSED',
+      reviewStatus: 'REVIEWED',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClosedPeriodPage(period: period, repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kapanış paketi v2 (PDF)'), findsOneWidget);
+    final first = find.text('Kapanış paketi v1 (PDF)');
+    await tester.ensureVisible(first);
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(repository.downloadedVersions, [1]);
+  });
 }

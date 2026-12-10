@@ -1066,6 +1066,22 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"{foreign_close_through_status}"
     )
     api.close_period(second, ids["period"])
+    pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
+    pack_path = pack_template.format(period_id=ids["period"])
+    assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
+    pack_status, pack_body = get_response(api, pack_path, second.token)
+    assert pack_status == 200, f"Same-site GET {pack_path} returned {pack_status}"
+    assert pack_body.startswith(b"%PDF"), "Same-site closing pack is not a PDF"
+    foreign_pack_status, foreign_pack_body = get_response(api, pack_path, first.token)
+    assert foreign_pack_status in {403, 404}, (
+        f"Foreign GET {pack_path} returned {foreign_pack_status}"
+    )
+    assert not foreign_pack_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
+    assert_read_is_site_scoped(
+        api, api.call("GET", "/api/v1/openapi.json")["paths"],
+        "/api/v1/dues/periods/{period_id}/snapshots",
+        f"/api/v1/dues/periods/{ids['period']}/snapshots", second, first,
+    )
     review_path = f"/api/v1/dues/periods/{ids['period']}/review"
     review_body = {"status": "REVIEWED", "comment": "Nightly tenant-scope review"}
     same_site_review_status, _ = get_response(

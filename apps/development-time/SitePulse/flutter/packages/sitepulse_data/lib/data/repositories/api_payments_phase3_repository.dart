@@ -28,6 +28,10 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
       _datasource.billingPeriodCollection(periodId);
 
   @override
+  Future<List<int>> closingPackPdf(String periodId, int version) =>
+      _datasource.closingPackPdf(periodId, version);
+
+  @override
   Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],

@@ -1,0 +1,201 @@
+//! STORY-07-12 closing pack scenarios (T2, T6, CL-8).
+
+use rust_decimal::Decimal;
+use sitepulse_backend::models::*;
+use sitepulse_backend::services::billing_period_service::BillingPeriodService;
+use sitepulse_backend::services::finance_common::FinanceError;
+use sitepulse_backend::services::receipt_document::{
+    render_text_document, DocSection, TextDocument,
+};
+use sitepulse_backend::state::AppState;
+
+use crate::billing_period_lifecycle_tests::{fixture, liability, manager, PERIOD_ID, SITE, UNIT};
+
+fn section<'a>(document: &'a TextDocument, heading: &str) -> &'a DocSection {
+    document
+        .sections
+        .iter()
+        .find(|section| {
+            section
+                .heading
+                .as_deref()
+                .is_some_and(|value| value.starts_with(heading))
+        })
+        .unwrap_or_else(|| panic!("missing section {heading}"))
+}
+
+async fn disputed_fixture() -> AppState {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let created_at = state.now();
+    state
+        .inner
+        .write()
+        .await
+        .finance
+        .disputes
+        .push(LedgerDispute {
+            id: 1,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            due_id: "due-oct".to_string(),
+            debtor_type: "OWNER".to_string(),
+            reason: "Charge is disputed".to_string(),
+            raised_by: "resident-1".to_string(),
+            status: "OPEN".to_string(),
+            resolution_note: None,
+            resolved_by: None,
+            resolved_at: None,
+            created_at,
+        });
+    state
+}
+
+fn accept_dispute(reason: &str) -> ClosePeriodRequest {
+    ClosePeriodRequest {
+        accepted_warnings: vec![AcceptedCloseWarning {
+            period_id: PERIOD_ID.to_string(),
+            check_id: "C9".to_string(),
+            reason: reason.to_string(),
+        }],
+    }
+}
+
+// covers: SC-07-12-52
+#[tokio::test]
+async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
+    let state = disputed_fixture().await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-with-warning",
+            &accept_dispute("Reviewed with the resident"),
+        )
+        .await
+        .unwrap();
+
+    let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+
+    assert_eq!(pack.filename, "closing-pack-2026-10-v1");
+    assert_eq!(pack.document.title, "2026-10 AY KAPANIŞ PAKETİ");
+    assert!(pack.document.issuer_lines[1].contains("manager-close@begonya.com"));
+    let warnings = section(&pack.document, "Kabul edilen uyarılar");
+    assert!(warnings.paragraphs[0].starts_with("C9"));
+    assert!(warnings.paragraphs[0].ends_with("Gerekçe: Reviewed with the resident"));
+    let summary = section(&pack.document, "Kapanış özeti");
+    assert!(summary
+        .rows
+        .contains(&("Tahakkuk".to_string(), "₺100,00".to_string())));
+    let units = section(&pack.document, "Daire bazında")
+        .table
+        .as_ref()
+        .unwrap();
+    assert_eq!(units.rows.len(), 1);
+    assert!(render_text_document(&pack.document)
+        .unwrap()
+        .starts_with(b"%PDF"));
+}
+
+// covers: SC-07-12-54
+#[tokio::test]
+async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_version() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-v1")
+        .await
+        .unwrap();
+    let request = service
+        .request_reopen(
+            &manager("manager-requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missed supplier invoice".to_string(),
+            },
+            "reopen-request",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &manager("manager-approver"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            "reopen-approval",
+        )
+        .await
+        .unwrap();
+    state
+        .inner
+        .write()
+        .await
+        .dues
+        .push(liability("due-oct-late", "25.00", "0.00"));
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-v2")
+        .await
+        .unwrap();
+
+    let revised = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+
+    assert_eq!(revised.filename, "closing-pack-2026-10-v2");
+    assert!(revised.document.title.ends_with("Revize v2"));
+    let reopen = section(&revised.document, "Yeniden açma gerekçesi");
+    assert_eq!(reopen.paragraphs[0], "Gerekçe: Missed supplier invoice");
+    let totals = section(&revised.document, "Toplam farkları (v1 → v2)")
+        .table
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        totals.rows[0],
+        ["Toplam", "Tahakkuk", "₺100,00", "₺125,00", "₺25,00"]
+    );
+    let units = section(&revised.document, "Daire farkları")
+        .table
+        .as_ref()
+        .unwrap();
+    assert_eq!(units.rows.len(), 2, "accrued and outstanding changed");
+    let journal = section(&revised.document, "Yevmiye farkları");
+    assert!(journal
+        .paragraphs
+        .iter()
+        .any(|line| line.starts_with("Eklendi") && line.contains("₺25,00")));
+    assert!(render_text_document(&revised.document)
+        .unwrap()
+        .starts_with(b"%PDF"));
+
+    let original = service
+        .closing_pack(SITE, PERIOD_ID, Some(1))
+        .await
+        .unwrap();
+    assert_eq!(original.document.title, "2026-10 AY KAPANIŞ PAKETİ");
+    assert!(section(&original.document, "Kapanış özeti")
+        .rows
+        .contains(&(
+            "Tahakkuk".to_string(),
+            sitepulse_backend::services::receipt_document::try_amount(Decimal::new(100, 0))
+        )));
+}
+
+// covers: SC-07-12-55
+#[tokio::test]
+async fn a_pack_exists_only_for_a_closing_record_of_the_callers_site() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    let never_closed = service.closing_pack(SITE, PERIOD_ID, None).await;
+    assert!(matches!(never_closed, Err(FinanceError::NotFound(_))));
+
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-v1")
+        .await
+        .unwrap();
+
+    let unknown_version = service.closing_pack(SITE, PERIOD_ID, Some(2)).await;
+    assert!(matches!(unknown_version, Err(FinanceError::NotFound(_))));
+    let other_site = service.closing_pack("site-2", PERIOD_ID, None).await;
+    assert!(matches!(other_site, Err(FinanceError::NotFound(_))));
+}

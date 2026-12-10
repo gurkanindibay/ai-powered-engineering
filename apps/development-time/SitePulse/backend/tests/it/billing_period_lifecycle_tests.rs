@@ -14,9 +14,9 @@ use sitepulse_backend::state::AppState;
 use sitepulse_domain::domain::PeriodReviewStatus;
 use std::sync::Arc;
 
-const SITE: &str = "site-1";
-const UNIT: &str = "d-14";
-const PERIOD_ID: &str = "period-oct-2026";
+pub(crate) const SITE: &str = "site-1";
+pub(crate) const UNIT: &str = "d-14";
+pub(crate) const PERIOD_ID: &str = "period-oct-2026";
 
 #[derive(Debug)]
 struct FixedClock(DateTime<Utc>);
@@ -31,7 +31,7 @@ fn d(value: &str) -> Decimal {
     Decimal::from_str_exact(value).unwrap()
 }
 
-fn manager(user_id: &str) -> Caller {
+pub(crate) fn manager(user_id: &str) -> Caller {
     Caller {
         site_id: SITE.to_string(),
         user_id: user_id.to_string(),
@@ -96,7 +96,7 @@ fn period(status: DuesPeriodStatus) -> DuesPeriod {
     }
 }
 
-fn liability(id: &str, amount: &str, paid: &str) -> DuesLiability {
+pub(crate) fn liability(id: &str, amount: &str, paid: &str) -> DuesLiability {
     DuesLiability {
         id: id.to_string(),
         unit_id: UNIT.to_string(),
@@ -117,7 +117,7 @@ fn liability(id: &str, amount: &str, paid: &str) -> DuesLiability {
     }
 }
 
-async fn fixture(status: DuesPeriodStatus, amount: &str, paid: &str) -> AppState {
+pub(crate) async fn fixture(status: DuesPeriodStatus, amount: &str, paid: &str) -> AppState {
     let state = AppState::new_with_test_fixtures();
     let mut inner = state.inner.write().await;
     inner.dues.clear();
@@ -775,7 +775,7 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
 }
 
 // covers: SC-07-12-17
-// covers: SC-07-12-39
+// covers: SC-07-12-39, SC-07-12-53
 #[tokio::test]
 async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
@@ -810,6 +810,9 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
         sitepulse_backend::scheduler::run_automatic_period_closes(&state, close_tick).await,
         1
     );
+    // The automatic close needs no extra step before its pack can be read.
+    let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+    assert!(pack.document.issuer_lines[1].contains("otomatik kapanış"));
     let request = service
         .request_reopen(
             &manager("manager-requester"),
