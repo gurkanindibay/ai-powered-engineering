@@ -370,3 +370,69 @@ async fn fiscal_year_pack_and_statement_http_endpoints_enforce_snapshot_and_auth
         "application/pdf"
     );
 }
+
+// covers: SC-07-20-06
+#[tokio::test]
+async fn y5_reopen_voids_snapshot_across_state_reload() {
+    let state = year_fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.fiscal_years[0].state = FiscalYearState::Closed;
+    }
+    let snap = capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        "accountant@begonya.com",
+        state.now(),
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+    assert_eq!(snap.snapshot_status, FiscalYearSnapshotStatus::Draft);
+
+    // Trigger Y5 reopen on the closed fiscal year.
+    {
+        let mut inner = state.inner.write().await;
+        let caller = manager("auditor-1");
+        let target = ("fy-2026".to_string(), 2026);
+        sitepulse_backend::services::fiscal_year_service::apply_period_reopen(
+            &mut inner,
+            &caller,
+            Some(&target),
+            "reopen-y5-1",
+        )
+        .unwrap();
+    }
+
+    // Reload into a fresh AppState from the persisted FiscalYearRecord and JSON-deserialized snapshot.
+    let (persisted_site, persisted_year, persisted_json) = {
+        let inner = state.inner.read().await;
+        let site = inner.sites.iter().find(|s| s.id == SITE).cloned().unwrap();
+        let year = inner.fiscal_years[0].clone();
+        let json = serde_json::to_value(&inner.fiscal_year_snapshots[0]).unwrap();
+        (site, year, json)
+    };
+
+    let reloaded = AppState::new();
+    {
+        let mut inner = reloaded.inner.write().await;
+        inner.sites.push(persisted_site);
+        inner.fiscal_years.push(persisted_year);
+        let loaded_snap: FiscalYearSnapshot = serde_json::from_value(persisted_json).unwrap();
+        inner.fiscal_year_snapshots.push(loaded_snap);
+    }
+
+    let pack = year_end_pack(&reloaded, SITE, 2026, None).await.unwrap();
+    assert!(
+        pack.document.title.contains("Geçersiz (Y5)"),
+        "expected voided Y5 title after reload, got: {}",
+        pack.document.title
+    );
+    let statements = unit_year_statements(&reloaded, SITE, 2026).await.unwrap();
+    assert_eq!(
+        statements[0].snapshot_status,
+        FiscalYearSnapshotStatus::Voided
+    );
+    assert!(!statements[0].is_final);
+}

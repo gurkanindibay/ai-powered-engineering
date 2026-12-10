@@ -34,3 +34,9 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a captured fiscal year snapshot for a site
     When an authorized caller requests the year-end pack PDF and unit year statements
     Then the endpoints return HTTP 200 with PDF and JSON payloads
+
+  @SC-07-20-06 @layer:backend @linked
+  Scenario: Y5 reopen voids the year snapshot even after reloading state from persistence
+    Given a closed fiscal year with a captured draft snapshot
+    When a month in that year is reopened (Y5) and state is reloaded from persistence
+    Then the year-end pack is labelled "Geçersiz (Y5)" and unit statements report VOIDED

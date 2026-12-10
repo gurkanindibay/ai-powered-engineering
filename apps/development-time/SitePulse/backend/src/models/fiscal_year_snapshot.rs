@@ -34,8 +34,8 @@ impl FiscalYearSnapshotStatus {
     }
 }
 
-/// A prior-year unpaid debt carried into the year's opening balance without
-/// moving or re-creating the liability (FY-4).
+/// A prior-year unpaid debt still unpaid at year close, carried into the year's
+/// opening balance without moving or re-creating the liability (FY-4).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct CarriedForwardDebt {
     pub due_id: String,

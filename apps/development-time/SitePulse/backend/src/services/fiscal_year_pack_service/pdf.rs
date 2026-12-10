@@ -5,7 +5,7 @@ use crate::services::finance_common::{local_date, site_name, FinanceResult};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
 
-use super::{select_snapshot, unit_year_statement};
+use super::{effective_snapshot_status, select_snapshot, unit_year_statement};
 
 /// A year-end pack or unit year statement ready to render as PDF.
 pub struct YearEndPack {
@@ -23,7 +23,7 @@ pub async fn year_end_pack(
     let inner = state.inner.read().await;
     let snapshot = select_snapshot(&inner, site_id, fiscal_year, version)?;
     let local_closed = local_date(&inner, site_id, snapshot.closed_at).format("%d.%m.%Y");
-    let suffix = match snapshot.snapshot_status {
+    let suffix = match effective_snapshot_status(&inner, snapshot) {
         FiscalYearSnapshotStatus::Draft => " – Denetim için taslak",
         FiscalYearSnapshotStatus::Final => " – Kesinleşmiş",
         FiscalYearSnapshotStatus::Voided => " – Geçersiz (Y5)",
@@ -115,10 +115,13 @@ pub async fn unit_year_statement_pdf(
     }];
     if !carried_rows.is_empty() {
         sections.push(DocSection {
-            heading: Some("Önceki dönemlerden devreden borçlar (orijinal vadesiyle)".to_string()),
+            heading: Some(
+                "Önceki dönemlerden devreden ve kapanışta hâlâ ödenmemiş borçlar (orijinal vadesiyle)"
+                    .to_string(),
+            ),
             rows: Vec::new(),
             paragraphs: vec![
-                "Ödenmemiş borçlar yıl sonunda taşınmaz veya yeniden oluşturulmaz; orijinal dönemine bağlı kalır (FY-4)."
+                "Kapanış itibarıyla hâlâ ödenmemiş olan önceki dönem borçlarıdır; yıl sonunda taşınmaz veya yeniden oluşturulmaz, orijinal dönemine bağlı kalır (FY-4)."
                     .to_string(),
             ],
             table: Some(DocTable {

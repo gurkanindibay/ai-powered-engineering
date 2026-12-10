@@ -23,7 +23,10 @@ use crate::services::finance_common::{local_date, not_found, site_name, FinanceR
 use crate::services::fiscal_year_snapshot::year_figures;
 use crate::state::{AppState, AppStateInner};
 
-/// Captures an immutable 8-part `FiscalYearSnapshot` for `fiscal_year` (Y2 / Y4).
+/// Captures an immutable 8-part `FiscalYearSnapshot` for `fiscal_year`.
+///
+/// Shared helper for tests and future Y4/year-close callers; production Y2 closes
+/// go through `FiscalYearCloseService::close`.
 pub async fn capture_year_snapshot(
     state: &AppState,
     site_id: &str,
@@ -46,15 +49,7 @@ pub async fn capture_year_snapshot(
                 y.audit_signature_voided,
             )
         })
-        .unwrap_or_else(|| {
-            (
-                format!("{site_id}:{fiscal_year}"),
-                NaiveDate::from_ymd_opt(fiscal_year, 1, 1).unwrap_or(NaiveDate::MIN),
-                NaiveDate::from_ymd_opt(fiscal_year, 12, 31).unwrap_or(NaiveDate::MAX),
-                FiscalYearState::Closed,
-                false,
-            )
-        });
+        .ok_or_else(|| not_found("Fiscal year record was not found"))?;
 
     let next_version = inner
         .fiscal_year_snapshots
@@ -102,7 +97,7 @@ pub async fn capture_year_snapshot(
     Ok(snapshot)
 }
 
-/// Finalizes the latest non-voided `Draft` snapshot for `fiscal_year` (Y4).
+/// Finalizes the latest non-voided `Draft` snapshot for `fiscal_year` (Y4 helper).
 pub async fn finalize_year_snapshot(
     state: &AppState,
     site_id: &str,
@@ -137,12 +132,13 @@ pub async fn unit_year_statements(
 ) -> FinanceResult<Vec<FiscalYearUnitStatementView>> {
     let inner = state.inner.read().await;
     let snapshot = select_snapshot(&inner, site_id, fiscal_year, None)?;
+    let status = effective_snapshot_status(&inner, snapshot);
     let sname = site_name(&inner, site_id);
     Ok(snapshot
         .units
         .iter()
         .cloned()
-        .map(|statement| to_statement_view(&sname, snapshot, statement))
+        .map(|statement| to_statement_view(&sname, snapshot, status, statement))
         .collect())
 }
 
@@ -155,6 +151,7 @@ pub async fn unit_year_statement(
 ) -> FinanceResult<FiscalYearUnitStatementView> {
     let inner = state.inner.read().await;
     let snapshot = select_snapshot(&inner, site_id, fiscal_year, None)?;
+    let status = effective_snapshot_status(&inner, snapshot);
     let sname = site_name(&inner, site_id);
     let statement = snapshot
         .units
@@ -162,7 +159,27 @@ pub async fn unit_year_statement(
         .find(|u| crate::auth::same_id(&u.unit_id, unit_id))
         .cloned()
         .ok_or_else(|| not_found("Unit statement was not found in this year snapshot"))?;
-    Ok(to_statement_view(&sname, snapshot, statement))
+    Ok(to_statement_view(&sname, snapshot, status, statement))
+}
+
+/// Derives the effective snapshot status, honoring both the persisted
+/// `snapshot_status` and the persisted `FiscalYearRecord.snapshot_voided` flag (Y5).
+pub(super) fn effective_snapshot_status(
+    inner: &AppStateInner,
+    snapshot: &FiscalYearSnapshot,
+) -> FiscalYearSnapshotStatus {
+    if snapshot.snapshot_status == FiscalYearSnapshotStatus::Voided {
+        return FiscalYearSnapshotStatus::Voided;
+    }
+    let year_voided = inner.fiscal_years.iter().any(|y| {
+        crate::auth::same_id(&y.site_id, &snapshot.site_id)
+            && y.year == snapshot.fiscal_year
+            && y.snapshot_voided
+    });
+    if year_voided {
+        return FiscalYearSnapshotStatus::Voided;
+    }
+    snapshot.snapshot_status
 }
 
 pub(super) fn select_snapshot<'a>(
@@ -185,7 +202,7 @@ pub(super) fn select_snapshot<'a>(
         None => matching
             .iter()
             .rev()
-            .find(|s| s.snapshot_status != FiscalYearSnapshotStatus::Voided)
+            .find(|s| effective_snapshot_status(inner, s) != FiscalYearSnapshotStatus::Voided)
             .copied()
             .or_else(|| matching.last().copied())
             .ok_or_else(|| not_found("No year snapshot was found for this fiscal year")),
@@ -195,6 +212,7 @@ pub(super) fn select_snapshot<'a>(
 fn to_statement_view(
     site_name: &str,
     snapshot: &FiscalYearSnapshot,
+    snapshot_status: FiscalYearSnapshotStatus,
     statement: crate::models::FiscalYearUnitBalance,
 ) -> FiscalYearUnitStatementView {
     FiscalYearUnitStatementView {
@@ -204,8 +222,8 @@ fn to_statement_view(
         period_start: snapshot.start_date,
         period_end: snapshot.end_date,
         snapshot_version: snapshot.snapshot_version,
-        snapshot_status: snapshot.snapshot_status,
-        is_final: snapshot.snapshot_status == FiscalYearSnapshotStatus::Final,
+        snapshot_status,
+        is_final: snapshot_status == FiscalYearSnapshotStatus::Final,
         statement,
     }
 }
@@ -228,7 +246,7 @@ pub(crate) fn build_governance_events(
             let self_approved = adj
                 .decided_by
                 .as_deref()
-                .is_some_and(|d| d == adj.requested_by);
+                .is_some_and(|d| d.trim().eq_ignore_ascii_case(adj.requested_by.trim()));
             events.push(YearGovernanceEventSnapshot {
                 event_kind: format!("ADJUSTMENT ({})", adj.kind),
                 reference_id: adj.id.to_string(),
@@ -265,7 +283,7 @@ pub(crate) fn build_governance_events(
             let self_approved = corr
                 .decided_by
                 .as_deref()
-                .is_some_and(|d| d == corr.requested_by);
+                .is_some_and(|d| d.trim().eq_ignore_ascii_case(corr.requested_by.trim()));
             events.push(YearGovernanceEventSnapshot {
                 event_kind: format!("{kind} ({})", corr.kind),
                 reference_id: corr.id.to_string(),
