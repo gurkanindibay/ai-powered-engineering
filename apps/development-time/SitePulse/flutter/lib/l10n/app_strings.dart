@@ -296,9 +296,7 @@ class AppStrings {
     )) {
       return 'Ödeme iadesini yapan kullanıcı doğrulanamadı.';
     }
-    if (normalized.contains(
-      'accountants cannot run person duplicate checks',
-    )) {
+    if (normalized.contains('accountants cannot run person duplicate checks')) {
       return 'Muhasebeciler kişi mükerrerlik kontrolü çalıştıramaz.';
     }
     if (normalized.contains(
@@ -336,6 +334,14 @@ class AppStrings {
     }
     if (normalized.contains('the signed-in user could not be loaded')) {
       return 'Oturumdaki kullanıcı bilgisi alınamadı. Lütfen tekrar giriş yapın.';
+    }
+    if (normalized.contains(
+      'only a site manager can record no independent review when no auditor is assigned',
+    )) {
+      return 'Denetçi atanmamışken bağımsız inceleme yok kaydını yalnızca site yöneticisi girebilir.';
+    }
+    if (normalized.contains('only an auditor can sign the audit report')) {
+      return 'Denetim raporunu yalnızca denetçi imzalayabilir.';
     }
     return message;
   }
