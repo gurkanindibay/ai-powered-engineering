@@ -169,9 +169,9 @@ def test_tenant_inventory_matches_live_openapi(api, record_property):
     record_property("tenant_operations_with_runtime_evidence", covered)
 
 
-def test_fiscal_year_settings_follow_manager_site(api, two_sites):
+def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
     """Fiscal-year settings reads and writes use the authenticated manager's site."""
-    first, second, _ = two_sites
+    first, second = fresh_two_sites
     first_status, first_body = get_response(
         api, "/api/v1/fiscal-year-settings", first.token,
     )
@@ -197,6 +197,20 @@ def test_fiscal_year_settings_follow_manager_site(api, two_sites):
     )
     assert first_status == 200
     assert json.loads(first_body)["start_month"] == first_month
+
+
+@pytest.fixture
+def fresh_two_sites(api, actors):
+    """Create a second site without fiscal activity so its setting can transition."""
+    platform = api.login(**actors["saas"])
+    first = api.login(**actors["manager"])
+
+    email = "nightly-fiscal-year-manager@example.test"
+    site = api.create_site(platform, "Nightly fiscal-year site", email, blocks=("A",))
+    password = "Nightly-Manager-2026!"
+    api.change_password(email, site["temporary_password"], password)
+    second = api.login(email, password)
+    return first, second
 
 
 @pytest.fixture
