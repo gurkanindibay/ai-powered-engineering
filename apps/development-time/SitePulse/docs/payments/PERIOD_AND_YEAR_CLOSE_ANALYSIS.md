@@ -441,7 +441,7 @@ Every action on a period has one role that does it and, where money changes, a d
 | Accept a warning when closing | Fallback, with reason | Yes, with reason | No | No |
 | Review a closed month and raise findings | No | No | Yes | No |
 | Request a reopen | Yes | Yes | No | No |
-| Approve a reopen | No | No | Yes. Without an auditor: another manager, with step-up | No |
+| Approve a reopen | No | No | Yes. Without an auditor: another manager with step-up; with one manager, the manager approves the accountant's request (EC-17) or self-approves when there is no accountant (SM-5) | No |
 | Close a year (generates the year-end pack) | Fallback | Yes | No | No |
 | Sign the audit report | No | No | Yes | No |
 | Record the assembly approval (locks the year) | Yes | No | No | No |
@@ -604,7 +604,8 @@ Each case has exactly one outcome. Where the user is refused, the message names 
 | EC-9 Reopen requested while a later month is closed | A single-month request is refused with RC-7. The form offers one request covering that month and every later closed month. |
 | EC-10 Someone tries to close a later month while a reopen request is pending on an earlier one | Refused by check C4. |
 | EC-11 Reopen requested on a month in a `LOCKED` year | Refused. Only a prior-period adjustment is possible. |
-| EC-12 Site has one manager and no auditor | The manager closes. Reopen needs step-up authentication and a reason, and is flagged in the year-end pack. |
+| EC-12 Site has one manager, no accountant and no auditor | The manager closes. The manager self-approves a reopen with step-up authentication and a reason (SM-5); it is recorded as self-approved and listed in the year-end pack. |
+| EC-17 Site has one manager and an accountant, but no auditor | The accountant raises reopen requests and the manager approves them with step-up authentication. The manager cannot raise and approve the same request. |
 | EC-13 Auto-close day arrives with a blocking check | Month stays open. Closer is notified daily until resolved. |
 | EC-14 A reopened month is not re-closed | It counts as open for the open-month limit and blocks closing later months. Daily reminder to the closer. |
 | EC-15 Late fee policy changes after a month closed | Applies from the change date only. Closed snapshots are never recalculated. |
@@ -626,7 +627,7 @@ Every rule in this document has one ID. Issues and Gherkin scenarios cite these 
 | OC-1–OC-7 | Occupancy and sale events | Moves, tenancy and sale |
 | CR-1–CR-7 | Correction paths | Corrections and reopening |
 | RO-1–RO-7 | Reopen rules | Corrections and reopening |
-| EC-1–EC-16 | Edge cases | Edge cases |
+| EC-1–EC-17 | Edge cases | Edge cases |
 | SM-1–SM-5 | Simple mode | Usability and simple mode |
 | FB-1–FB-6 | Friction budget | Usability and simple mode |
 | RC-1–RC-10 | Refusal messages | Usability and simple mode |
@@ -695,111 +696,109 @@ Rules already met by existing behaviour and cited by no issue: DP-1, DP-7, RS-3,
 
 Every issue: cites its rule IDs in the description; adds `@SC-xx-yy-nn` Gherkin scenarios whose names start with those IDs (one per transition, check and edge case it covers); updates `TEST_STRATEGY.md` when it adds a test layer; links back to this document.
 
-| # | Issue | Slice | Rules | Done when | Depends on |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Month state model: add `REOPENED`, `LOCKED`, review status, `WITHDRAWN` requests; one transition service for T1–T7 | 1 Foundation | LC-1–LC-4, T1–T7 | Any transition outside T1–T7 is refused by the backend. Each transition writes its audit event. | — |
-| 2 | Fiscal year model: states, Y1–Y6 transition service, Y1 scheduler, fiscal year start setting | 1 Foundation | FY-1, FY-2, FY-5, FY-7, Y1–Y6 | Year state follows month states; Y5 fires on every approved reopen. | 1 |
-| 3 | Close checks C1–C10 and YC1–YC6 as one evaluation endpoint; accepted warnings with reasons; auto-close on the same checks | 1 Foundation | C1–C10, YC1–YC6, CL-4–CL-8, LC-4, SM-3, EC-10, EC-13, EC-14 | The wizard, auto-close and API return identical check results for the same month. | 1 |
-| 4 | Closed-month enforcement for payments and accruals: back-dated payment refusal with value-date reference; refusal messages | 1 Foundation | CL-1, CL-2, DP-2, EC-1, EC-2, EC-4, EC-5, EC-11, EC-16, RC-1–RC-6, FB-3, EC-15 | Every refused action returns the rule ID and the allowed alternative. Each refusal returns its RC code and the prefilled alternative. | 1 |
-| 5 | Period timeline grouped by year, state badges, next action, disabled actions with reasons | 2 Month UX | UX-1–UX-3, UX-8, FY-6, SM-4, FB-6 | Every month and year shows state, next action and owner. Simple-mode sites see the three main labels, plus `Düzeltiliyor` while reopened. | 1, 2 |
-| 6 | Month close wizard | 2 Month UX | UX-4, CL-3, CL-4, CL-8, FB-2 | Close and close-through run from the UI with all checks shown. A clean month closes in at most 3 taps from the dashboard. | 3, 5 |
-| 7 | Closed month page: closing record, since close, review, history with version diff | 2 Month UX | UX-5, DP-8, RO-5 | Frozen and live figures never appear in the same column. | 1 |
-| 8 | Year close wizard and year page | 3 Year close | UX-9, Y2, YC1–YC6, FB-4 | A site can close all open months and the year in one session. | 2, 3, 6 |
-| 9 | Year-end pack PDF (8 parts) and final per-unit year statements | 3 Year close | FY-3, FY-4, Y2, Y4 | The pack is generated from the year snapshot only. | 8 |
-| 10 | Assembly decision capture: approval (Y4) and rejection (Y6), linked to the decisions book; year lock cascades to months | 3 Year close | Y4, Y6, T7, FY-5 | A locked year refuses every reopen; a rejected year stays `AUDITED` with its flag. | 2, 9, 13 |
-| 11 | Auditor permissions and reopen approval moves to the auditor; manager fallback with step-up | 1 Foundation | RL-2, RL-3, PM-1, T4, T5, RO-1–RO-4, RO-7, EC-9, EC-12, SM-5, RC-7, RC-8 | On a site with an auditor, only the auditor can approve a reopen. A one-manager site self-approves with step-up, and the approval appears in the year-end pack. | 1 |
-| 12 | Auditor inbox, monthly review and findings | 4 Auditor | UX-6, T3, LC-2, RO-6, RL-6, FB-5 | Every closed month appears in the inbox until reviewed. A clean month is reviewed in one tap. | 11 |
-| 13 | Audit report signature for the year (Y3) | 3 Year close | Y3, YC5, RL-5 | The year cannot reach `AUDITED` without a signature or the "no independent review" flag. | 9, 11 |
-| 14 | Closing pack PDF per month, revised pack with v1–v2 diff after re-close | 5 Outputs | T2, T6, CL-8 | Every close produces a pack with no manual step. | 6 |
-| 15 | Monthly per-unit statements, revised only for changed units; notifications for every row of both tables | 5 Outputs | NT-1, NT-2, T2, T6 | Each notification in the tables is sent to exactly the listed roles. | 14 |
-| 16 | Responsibility transfer adjustment | 6 Corrections | RT-1, CR-3, OC-2, OC-4, OC-6, EC-7, EC-8, RS-1, RS-2 | Back-dated moves and sales into a closed month never change its snapshot. | 1 |
-| 17 | Correction path guidance in the UI and bulk tariff correction | 6 Corrections | CR-1–CR-7, EC-6, RC-5, UT-4 | From any closed-month debt the UI offers only the paths allowed for it. Slice 6 is released after the UT-4 usability test passes. | 16 |
-| 18 | Payment reversal and reassignment across months | 6 Corrections | DP-3–DP-6, PY-1, PY-2, CR-5, EC-3, LV-3, RC-6 | Reversals reduce "since close" figures and never touch snapshots. | 4 |
-| 19 | Accountant role, site assignments, permissions | 7 Accountant | RL-1, RL-4, PM-1, CL-3 | An external accountant closes months and the year on 3 sites without a manager login. | 1, 3 |
-| 20 | Accountant board across sites | 7 Accountant | UX-7 | Filters for blocked, ready to close, waiting for auditor, year-end due. | 19 |
-| 21 | Management terms: time-bound manager and auditor assignments from the assembly record; outgoing manager keeps access to their year | 3 Year close | TM-1–TM-4, TM-7, TM-10, TM-12 | Role access starts and ends on the recorded term dates with no manual step. | 2, 10 |
-| 22 | Assembly record extension: ibra per manager, elections, adopted budget and dues continuity | 3 Year close | TM-5, TM-9, TM-11, TM-13, Y4, Y6 | One assembly record drives the year lock, the new term and the new dues. | 10 |
-| 23 | Handover pack, acknowledgements and interim handover | 3 Year close | TM-6, TM-8 | Every term change, at year end or mid-term, produces a handover pack acknowledged by both managers. | 9, 21 |
-| 24 | Site mode: simple and standard, automatic switch on accountant assignment, mode-driven defaults and presentation | 2 Month UX | SM-1–SM-4, FB-1, PM-1 | A simple-mode manager has no period task in a month whose auto-close passes. Switching mode changes no check result. | 3, 5 |
-| 25 | Refusal message catalogue: RC codes in backend errors, Turkish strings in Flutter, a gate that fails on period refusals without an RC code | 2 Month UX | RC-1–RC-10, UX-2, FB-3 | Every period refusal in the API carries an RC code with a matching UI string and alternative action. | 4 |
-| 26 | Usability test of Slices 1–2 (UT-1) with small-site managers and an accountant | 2 Month UX | UT-1, UT-2, FB-1–FB-3, FB-6 | Three managers and one accountant finish both UT-1 tasks unaided; findings are filed as issues. | 6, 24, 25 |
-| 27 | Usability test of the year close (UT-3) | 3 Year close | UT-2, UT-3, FB-4, FB-6 | The same group closes a year unaided; Slice 3 is released only after it passes. | 10 |
+| # | GitHub | Issue | Slice | Rules | Done when | Starts after | Merges after |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | #984 | Month state model: add `REOPENED`, `LOCKED`, review status, `WITHDRAWN` requests; one transition service for T1–T7 | 1 Foundation | LC-1–LC-4, T1–T7 | Any transition outside T1–T7 is refused by the backend. Each transition writes its audit event. | — | — |
+| 2 | #985 | Fiscal year model: states, Y1–Y6 transition service, Y1 scheduler, fiscal year start setting | 1 Foundation | FY-1, FY-2, FY-5, FY-7, Y1–Y6 | Year state follows month states; Y5 fires on every approved reopen. | — | 1 |
+| 3 | #986 | Close checks C1–C10 and YC1–YC6 as one evaluation endpoint; accepted warnings with reasons; auto-close on the same checks | 1 Foundation | C1–C10, YC1–YC6, CL-4–CL-8, LC-4, SM-3, EC-10, EC-13, EC-14 | The wizard, auto-close and API return identical check results for the same month. | — | 1, 2 |
+| 4 | #987 | Closed-month enforcement for payments and accruals: back-dated payment refusal with value-date reference; refusal messages | 1 Foundation | CL-1, CL-2, DP-2, EC-1, EC-2, EC-4, EC-5, EC-16, RC-1–RC-6, FB-3, EC-15 | Every refused action returns the rule ID and the allowed alternative. Each refusal returns its RC code and the prefilled alternative. | — | 1, 3 |
+| 5 | #988 | Period timeline grouped by year, state badges, next action, disabled actions with reasons | 2 Month UX | UX-1–UX-3, UX-8, FY-6, SM-4, FB-6 | Every month and year shows state, next action and owner. Simple-mode sites see the three main labels, plus `Düzeltiliyor` while reopened. | 1, 2 | — |
+| 6 | #989 | Month close wizard | 2 Month UX | UX-4, CL-3, CL-4, CL-8, FB-2 | Close and close-through run from the UI with all checks shown. A clean month closes in at most 3 taps from the dashboard. | 3 | 5 |
+| 7 | #990 | Closed month page: closing record, since close, review, history with version diff | 2 Month UX | UX-5, DP-8, RO-5 | Frozen and live figures never appear in the same column. | — | 1 |
+| 8 | #991 | Year close wizard and year page | 3 Year close | UX-9, Y2, YC1–YC6, FB-4 | A site can close all open months and the year in one session. | 2, 3 | 6 |
+| 9 | #992 | Year-end pack PDF (8 parts) and final per-unit year statements | 3 Year close | FY-3, FY-4, Y2, Y4 | The pack is generated from the year snapshot only. It lists every self-approval (SM-5, EC-12). | 2 | 14 |
+| 10 | #1006 | Assembly decision capture: approval (Y4) and rejection (Y6), linked to the decisions book; year lock cascades to months | 3 Year close | Y4, Y6, T7, FY-5 | A locked year refuses every reopen; a rejected year stays `AUDITED` with its flag. | 2, 13 | 9 |
+| 11 | #993 | Auditor permissions and reopen approval moves to the auditor; manager fallback with step-up | 1 Foundation | RL-2, RL-3, PM-1, T4, T5, RO-1–RO-4, RO-7, EC-9, EC-12, EC-17, SM-5, RC-7, RC-8 | On a site with an auditor, only the auditor can approve a reopen. A one-manager site self-approves with step-up, and the approval is recorded as self-approved. | — | 1 |
+| 12 | #995 | Auditor inbox, monthly review and findings | 4 Auditor | UX-6, T3, LC-2, RO-6, RL-6, FB-5 | Every closed month appears in the inbox until reviewed. A clean month is reviewed in one tap. | 11 | — |
+| 13 | #1005 | Audit report signature for the year (Y3) | 3 Year close | Y3, YC5, RL-5 | The year cannot reach `AUDITED` without a signature or the "no independent review" flag. | 2, 11 | 9 |
+| 14 | #1002 | Closing pack PDF per month, revised pack with v1–v2 diff after re-close | 5 Outputs | T2, T6, CL-8 | Every close produces a pack with no manual step. | — | 1 |
+| 15 | #1004 | Monthly per-unit statements, revised only for changed units; notifications for every row of both tables | 5 Outputs | NT-1, NT-2, T2, T6 | Each notification in the tables is sent to exactly the listed roles. | — | 1, 2, 9 |
+| 16 | #994 | Responsibility transfer adjustment | 6 Corrections | RT-1, CR-3, OC-2, OC-4, OC-6, EC-7, EC-8, RS-1, RS-2 | Back-dated moves and sales into a closed month never change its snapshot. | — | 1 |
+| 17 | #996 | Correction path guidance in the UI and bulk tariff correction | 6 Corrections | CR-1–CR-7, EC-6, RC-5, UT-4 | From any closed-month debt the UI offers only the paths allowed for it. Slice 6 is released after the UT-4 usability test passes. | 16 | 12 |
+| 18 | #997 | Payment reversal and reassignment across months | 6 Corrections | DP-3–DP-6, PY-1, PY-2, CR-5, EC-3, LV-3, RC-6 | Reversals reduce "since close" figures and never touch snapshots. | — | 4 |
+| 19 | #998 | Accountant role, site assignments, permissions | 7 Accountant | RL-1, RL-4, PM-1, CL-3 | An external accountant closes months and the year on 3 sites without a manager login. | — | 3 |
+| 20 | #1000 | Accountant board across sites | 7 Accountant | UX-7 | Filters for blocked, ready to close, waiting for auditor, year-end due. | 19 | — |
+| 21 | #1007 | Management terms: time-bound manager and auditor assignments from the assembly record; outgoing manager keeps access to their year | 3 Year close | TM-1–TM-4, TM-7, TM-10, TM-12 | Role access starts and ends on the recorded term dates with no manual step. | 2 | 10, 22 |
+| 22 | #1008 | Assembly record extension: ibra per manager, elections, adopted budget and dues continuity | 3 Year close | TM-5, TM-9, TM-11, TM-13, Y4, Y6 | One assembly record drives the year lock, the new term and the new dues. | 10 | — |
+| 23 | #1010 | Handover pack, acknowledgements and interim handover | 3 Year close | TM-6, TM-8 | Every term change, at year end or mid-term, produces a handover pack acknowledged by both managers. | 9, 21 | — |
+| 24 | #1001 | Site mode: simple and standard, automatic switch on accountant assignment, mode-driven defaults and presentation | 2 Month UX | SM-1–SM-4, FB-1, PM-1 | A simple-mode manager has no period task in a month whose auto-close passes. Switching mode changes no check result. | 5 | 6 |
+| 25 | #999 | Refusal message catalogue: RC codes in backend errors, Turkish strings in Flutter, a gate that fails on period refusals without an RC code | 2 Month UX | RC-1–RC-10, UX-2, FB-3 | Every period refusal in the API carries an RC code with a matching UI string and alternative action. | — | 4 |
+| 26 | #1003 | Usability test of Slices 1–2 (UT-1) with small-site managers and an accountant | 2 Month UX | UT-1, UT-2, FB-1–FB-3, FB-6 | Three managers and one accountant finish both UT-1 tasks unaided; findings are filed as issues. | 6, 24, 25 | — |
+| 27 | #1009 | Usability test of the year close (UT-3) | 3 Year close | UT-2, UT-3, FB-4, FB-6 | The same group closes a year unaided; Slice 3 is released only after it passes. | 10 | — |
 
 **Development order and parallel work**
 
-The order follows the "Depends on" column. Issues in the same wave have no dependency on each other and can be developed in parallel, each on its own branch and worktree. An issue starts only when every issue it depends on is merged to `master`.
+Each issue has two kinds of dependency:
+
+- **Starts after:** the issue needs that issue's code to be built and cannot start until it is merged. Only these are GitHub "blocked by" links, and only these put the `blocked` label on an issue.
+- **Merges after:** the issue can be developed in parallel, but must merge after that issue and rebase on it, because they touch the same code or the second wires into the first. Before then, a developer builds against the existing behaviour on `master` (for example, the existing `CLOSED` state and snapshots) and adds the integration when rebasing.
 
 ```mermaid
 flowchart LR
-  I1[1 Month state model] --> I2[2 Fiscal year model]
-  I1 --> I3[3 Close checks]
-  I1 --> I4[4 Closed-month enforcement]
-  I1 --> I7[7 Closed month page]
-  I1 --> I11[11 Auditor permissions]
-  I1 --> I16[16 Responsibility transfer]
-  I2 --> I5[5 Period timeline]
-  I1 --> I5
-  I11 --> I12[12 Auditor inbox]
-  I16 --> I17[17 Correction guidance]
-  I4 --> I18[18 Payment reversal]
-  I1 --> I19[19 Accountant role]
-  I3 --> I19
-  I4 --> I25[25 Refusal catalogue]
-  I3 --> I6[6 Month close wizard]
-  I5 --> I6
-  I3 --> I24[24 Site mode]
-  I5 --> I24
-  I19 --> I20[20 Accountant board]
-  I2 --> I8[8 Year close wizard]
-  I3 --> I8
-  I6 --> I8
-  I6 --> I14[14 Closing pack PDF]
-  I6 --> I26[26 Usability test]
-  I24 --> I26
-  I25 --> I26
-  I8 --> I9[9 Year-end pack]
-  I14 --> I15[15 Statements and notifications]
-  I2 --> I10[10 Assembly decision]
-  I9 --> I10
-  I9 --> I13[13 Audit report signature]
-  I13 --> I10
-  I11 --> I13
-  I2 --> I21[21 Management terms]
-  I10 --> I21
-  I10 --> I22[22 Assembly record extension]
-  I9 --> I23[23 Handover pack]
-  I21 --> I23
-  I10 --> I27[27 Usability test UT-3]
+  I1[1 Month state model] --> I5[5 Period timeline]
+  I2[2 Fiscal year model] --> I5[5 Period timeline]
+  I3[3 Close checks] --> I6[6 Month close wizard]
+  I2[2 Fiscal year model] --> I8[8 Year close wizard]
+  I3[3 Close checks] --> I8[8 Year close wizard]
+  I2[2 Fiscal year model] --> I9[9 Year-end pack]
+  I2[2 Fiscal year model] --> I10[10 Assembly decision]
+  I13[13 Audit report signature] --> I10[10 Assembly decision]
+  I11[11 Auditor permissions] --> I12[12 Auditor inbox]
+  I2[2 Fiscal year model] --> I13[13 Audit report signature]
+  I11[11 Auditor permissions] --> I13[13 Audit report signature]
+  I16[16 Responsibility transfer] --> I17[17 Correction guidance]
+  I19[19 Accountant role] --> I20[20 Accountant board]
+  I2[2 Fiscal year model] --> I21[21 Management terms]
+  I10[10 Assembly decision] --> I22[22 Assembly record extension]
+  I9[9 Year-end pack] --> I23[23 Handover pack]
+  I21[21 Management terms] --> I23[23 Handover pack]
+  I5[5 Period timeline] --> I24[24 Site mode]
+  I6[6 Month close wizard] --> I26[26 Usability test UT-1]
+  I24[24 Site mode] --> I26[26 Usability test UT-1]
+  I25[25 Refusal catalogue] --> I26[26 Usability test UT-1]
+  I10[10 Assembly decision] --> I27[27 Usability test UT-3]
+  I1[1 Month state model] -.-> I2[2 Fiscal year model]
+  I1[1 Month state model] -.-> I3[3 Close checks]
+  I2[2 Fiscal year model] -.-> I3[3 Close checks]
+  I1[1 Month state model] -.-> I4[4 Closed-month enforcement]
+  I3[3 Close checks] -.-> I4[4 Closed-month enforcement]
+  I5[5 Period timeline] -.-> I6[6 Month close wizard]
+  I1[1 Month state model] -.-> I7[7 Closed month page]
+  I6[6 Month close wizard] -.-> I8[8 Year close wizard]
+  I14[14 Closing pack PDF] -.-> I9[9 Year-end pack]
+  I9[9 Year-end pack] -.-> I10[10 Assembly decision]
+  I1[1 Month state model] -.-> I11[11 Auditor permissions]
+  I9[9 Year-end pack] -.-> I13[13 Audit report signature]
+  I1[1 Month state model] -.-> I14[14 Closing pack PDF]
+  I1[1 Month state model] -.-> I15[15 Statements and notifications]
+  I2[2 Fiscal year model] -.-> I15[15 Statements and notifications]
+  I9[9 Year-end pack] -.-> I15[15 Statements and notifications]
+  I1[1 Month state model] -.-> I16[16 Responsibility transfer]
+  I12[12 Auditor inbox] -.-> I17[17 Correction guidance]
+  I4[4 Closed-month enforcement] -.-> I18[18 Payment reversal]
+  I3[3 Close checks] -.-> I19[19 Accountant role]
+  I10[10 Assembly decision] -.-> I21[21 Management terms]
+  I22[22 Assembly record extension] -.-> I21[21 Management terms]
+  I6[6 Month close wizard] -.-> I24[24 Site mode]
+  I4[4 Closed-month enforcement] -.-> I25[25 Refusal catalogue]
 ```
 
-| Wave | Issues, in parallel | Starts when merged | Notes |
-| --- | --- | --- | --- |
-| W0 | 1 | — | Alone. Every other issue builds on the month state model and its transition service. |
-| W1 | 2, 3, 4, 7, 11, 16 | 1 | Widest wave: up to six developers. 2 and 3 are on the critical path and get the first slots; 11 is needed by 13 in W6. |
-| W2 | 5, 12, 17, 18, 19, 25 | 5: 2 · 12: 11 · 17: 16 · 18: 4 · 19: 3 · 25: 4 | 5 is on the critical path. |
-| W3 | 6, 20, 24 | 6 and 24: 3, 5 · 20: 19 | 6 is on the critical path. |
-| W4 | 8, 14, 26 | 8: 6 · 14: 6 · 26: 6, 24, 25 | 26 is the UT-1 usability test, not code: Slice 2 is released only after it passes (UT-2). It does not block W5. |
-| W5 | 9, 15 | 9: 8 · 15: 14 | |
-| W6 | 13 | 9, 11 | 13 moved into Slice 3: the year reaches `AUDITED` only through it. |
-| W7 | 10 | 2, 9, 13 | |
-| W8 | 21, 22, 27 | 21: 2, 10 · 22: 10 · 27: 10 | 27 is the UT-3 usability test; Slice 3 is released after it passes. |
-| W9 | 23 | 9, 21 | Last issue. |
+Solid arrows: starts after. Dashed arrows: merges after.
 
-**Critical path.** 1 → 2 → 5 → 6 → 8 → 9 → 13 → 10 → 21 → 23, ten waves; 3 runs alongside 2 and must also be merged before 6. This is the year close, the part the assembly depends on, so these issues are picked first in every wave and are not held for side work. Everything off the path (auditor, corrections, accountant, outputs) has slack and can slip by a wave without delaying the year close.
+**Start waves.** Issues in the same wave can be developed at the same time. The `wave:S0`–`wave:S3` labels on GitHub show the wave.
 
-**Parallel issues that touch the same code.** These pairs may run in parallel, but the first one listed merges first and the second rebases on it:
-
-| Pair | Shared area | Merge order |
+| Wave | Issues | Can start when |
 | --- | --- | --- |
-| 2 and 3 | Period services and the scheduler (Y1 and auto-close) | 2, then 3 |
-| 3 and 4 | `billing_period_repository.rs` and closed-month guards | 3, then 4 |
-| 6 and 24 | The close wizard and timeline screens (simple-mode presentation) | 6, then 24 |
-| 12 and 17 | Closed month and debt screens in Flutter | 12, then 17 |
-| 14 and 9 | PDF generation (closing pack first, year-end pack reuses it) | 14, then 9 |
-| 15 and 9 | Per-unit statements (`resident_statement.rs`) | 15, then 9's final year statements |
-| 21 and 22 | The assembly record | 22, then 21 |
+| S0 | 1 (#984, merged), 2 (#985), 3 (#986), 4 (#987), 7 (#990), 11 (#993), 14 (#1002), 15 (#1004), 16 (#994), 18 (#997), 19 (#998), 25 (#999) | — |
+| S1 | 5 (#988), 6 (#989), 8 (#991), 9 (#992), 12 (#995), 13 (#1005), 17 (#996), 20 (#1000), 21 (#1007) | Its start dependencies |
+| S2 | 10 (#1006), 23 (#1010), 24 (#1001) | Its start dependencies |
+| S3 | 22 (#1008), 26 (#1003), 27 (#1009) | Its start dependencies |
 
-**Suggested lanes for a team of three.** Lane A takes the critical path (1, 2, 5, 6, 8, 9, 13, 10, 21, 23). Lane B takes checks, enforcement and month UX (3, 4, 25, 24, then 14, 15). Lane C takes roles and corrections (11, 16, 7, 12, 17, 18, 19, 20, 22). The usability tests 26 and 27 are run by whoever owns product, as soon as their dependencies are merged.
+**Critical path.** 1 → 2 → 9 → 13 → 10 → 22 → 21 → 23, counting both kinds of dependency. This is the year close: these issues are picked first and never held for side work. Every other issue has slack.
+
+**Keeping the labels current.** When an issue merges, remove `blocked` from every issue whose "Starts after" issues are now all merged. "Merges after" never blocks a start.
+
+**Suggested lanes for a team of three.** Issue 1 is merged. Lane A: 2, 9, 13, 10, 22, 21, 23 (the critical path). Lane B: 3, 4, 25, 6, 5, 24, 8, 14, 15. Lane C: 11, 16, 7, 18, 19, 12, 17, 20. The usability tests 26 and 27 are run by whoever owns product, as soon as their dependencies are merged.
 
 **Decisions (formerly open questions)**
 
