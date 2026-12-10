@@ -5,8 +5,8 @@ use rust_decimal::Decimal;
 use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::models::{
     BulkTariffCorrectionRequest, DebtStatus, DebtorType, DecideRequest, DuesLiability, DuesPeriod,
-    DuesPeriodStatus, ExpenseType, Role, CORRECTION_CREDIT_NOTE, CORRECTION_REISSUE,
-    REQUEST_APPROVED, REQUEST_PENDING,
+    DuesPeriodStatus, ExpenseType, RequestCorrectionRequest, Role, CORRECTION_CREDIT_NOTE,
+    CORRECTION_REISSUE, REQUEST_APPROVED, REQUEST_PENDING,
 };
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::correction_service::CorrectionService;
@@ -70,10 +70,12 @@ async fn setup_bulk_tariff_fixture() -> AppState {
             created_at: Some(Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap()),
         },
     ];
-    if let Some(mut unit_b) = inner.units.iter().find(|u| u.id == "d-14").cloned() {
-        unit_b.id = "d-15".to_string();
-        unit_b.unit_number = 15;
-        inner.units.push(unit_b);
+    for (idx, uid) in [(15, "d-15"), (16, "d-16"), (17, "d-17")] {
+        if let Some(mut unit) = inner.units.iter().find(|u| u.id == "d-14").cloned() {
+            unit.id = uid.to_string();
+            unit.unit_number = idx;
+            inner.units.push(unit);
+        }
     }
     inner.dues.push(DuesLiability {
         id: "due-nov-14".to_string(),
@@ -111,12 +113,66 @@ async fn setup_bulk_tariff_fixture() -> AppState {
         effective_due_date: None,
         liable_person_id: None,
     });
+    // Paid liability: must be skipped cleanly rather than creating an un-approvable REISSUE.
+    inner.dues.push(DuesLiability {
+        id: "due-nov-16-paid".to_string(),
+        unit_id: "d-16".to_string(),
+        period: "2026-11".to_string(),
+        principal_amount: d("1200.00"),
+        delay_penalty: Decimal::ZERO,
+        total_amount: d("1200.00"),
+        paid_principal: d("1200.00"),
+        paid_penalty: Decimal::ZERO,
+        due_date: date("2026-11-15"),
+        status: DebtStatus::Paid,
+        expense_type: ExpenseType::OperationalDues,
+        debtor_type: DebtorType::Owner,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    });
+    // Pre-existing pending correction liability: must be skipped without aborting the batch.
+    inner.dues.push(DuesLiability {
+        id: "due-nov-17-pending".to_string(),
+        unit_id: "d-17".to_string(),
+        period: "2026-11".to_string(),
+        principal_amount: d("1200.00"),
+        delay_penalty: Decimal::ZERO,
+        total_amount: d("1200.00"),
+        paid_principal: Decimal::ZERO,
+        paid_penalty: Decimal::ZERO,
+        due_date: date("2026-11-15"),
+        status: DebtStatus::Pending,
+        expense_type: ExpenseType::OperationalDues,
+        debtor_type: DebtorType::Owner,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    });
     drop(inner);
     BillingPeriodService::new(&state)
         .close(
             &manager("usr-site-manager-1"),
             "per-2026-11",
             "req-close-nov",
+        )
+        .await
+        .unwrap();
+    // Create a pending correction on due-nov-17-pending before the bulk run.
+    CorrectionService::new(&state)
+        .request(
+            &manager("usr-site-manager-1"),
+            RequestCorrectionRequest {
+                due_id: "due-nov-17-pending".to_string(),
+                kind: CORRECTION_CREDIT_NOTE.to_string(),
+                amount: Some(d("100.00")),
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: Vec::new(),
+                reason: "Existing pending correction".to_string(),
+            },
         )
         .await
         .unwrap();
@@ -144,16 +200,25 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
 
     assert_eq!(result.period_key, "2026-11");
     assert_eq!(result.created_count, 2);
+    assert_eq!(result.skipped_count, 2);
+    assert!(result
+        .skipped
+        .iter()
+        .any(|s| s.due_id == "due-nov-16-paid" && s.reason.contains("PAID")));
+    assert!(result
+        .skipped
+        .iter()
+        .any(|s| s.due_id == "due-nov-17-pending" && s.reason.contains("waiting for approval")));
     assert!(result
         .corrections
         .iter()
         .all(|c| c.status == REQUEST_PENDING));
-    assert!(result.corrections.iter().any(|c| c.due_id == "due-nov-14"
-        && c.kind == CORRECTION_CREDIT_NOTE
-        && c.amount == d("200.00")));
-    assert!(result.corrections.iter().any(|c| c.due_id == "due-nov-15"
-        && c.kind == CORRECTION_REISSUE
-        && c.amount == d("1000.00")));
+    assert!(result.corrections.iter().any(|c| {
+        c.due_id == "due-nov-14" && c.kind == CORRECTION_CREDIT_NOTE && c.amount == d("200.00")
+    }));
+    assert!(result.corrections.iter().any(|c| {
+        c.due_id == "due-nov-15" && c.kind == CORRECTION_REISSUE && c.amount == d("1000.00")
+    }));
 
     // Second manager approves both (four-eyes).
     for corr in &result.corrections {
@@ -172,11 +237,16 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
     }
 
     let inner = state.inner.read().await;
-    // Closed snapshot stays untouched; replacement due posts in current open month (2026-12).
+    // Closed snapshot stays untouched.
     assert_eq!(inner.dues_period_snapshots.len(), 1);
-    assert!(inner.dues.iter().any(|due| due.unit_id == "d-15"
-        && due.principal_amount == d("1000.00")
-        && due.period.contains("2026")));
+    // Original Nov liability is CANCELLED with its closed period ("2026-11") unchanged.
+    let orig_15 = inner.dues.iter().find(|d| d.id == "due-nov-15").unwrap();
+    assert_eq!(orig_15.status, DebtStatus::Cancelled);
+    assert_eq!(orig_15.period, "2026-11");
+    // Re-issued replacement posts in the current open month ("Aralık 2026").
+    assert!(inner.dues.iter().any(|due| {
+        due.unit_id == "d-15" && due.principal_amount == d("1000.00") && due.period == "Aralık 2026"
+    }));
 }
 
 // covers: SC-07-11-06

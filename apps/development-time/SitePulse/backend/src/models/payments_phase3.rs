@@ -1277,10 +1277,18 @@ pub struct BulkTariffCorrectionRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BulkTariffSkippedItem {
+    pub due_id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BulkTariffCorrectionResult {
     pub period_key: String,
     pub created_count: usize,
+    pub skipped_count: usize,
     pub corrections: Vec<AccrualCorrection>,
+    pub skipped: Vec<BulkTariffSkippedItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

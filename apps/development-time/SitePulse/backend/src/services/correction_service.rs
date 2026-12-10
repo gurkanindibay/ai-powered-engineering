@@ -475,11 +475,20 @@ impl CorrectionService {
                     let current =
                         crate::domain::billing_period::BillingPeriod::of_date(approved_on);
                     if is_closed(current) {
-                        return Err(conflict(format!(
-                            "RC-5: Billing period {} is closed; open a period before posting the responsibility transfer for {}",
-                            current.key(),
-                            source.key()
-                        )));
+                        let msg = if correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER {
+                            format!(
+                                "RC-5: Billing period {} is closed; open a period before posting the responsibility transfer for {}",
+                                current.key(),
+                                source.key()
+                            )
+                        } else {
+                            format!(
+                                "RC-3: Billing period {} is closed; open a period before posting the re-issue for {}",
+                                current.key(),
+                                source.key()
+                            )
+                        };
+                        return Err(conflict(msg));
                     }
                     (
                         approved_on,
