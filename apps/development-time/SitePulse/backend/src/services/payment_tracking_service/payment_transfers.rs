@@ -101,6 +101,7 @@ impl PaymentTrackingService {
             payment_channel: PaymentChannel::InterLedger,
             amount: Decimal::ZERO,
             issued_at: now,
+            value_date: None,
             on_behalf_of_owner: source == dues_ledger::DEBTOR_TENANT
                 && target == dues_ledger::DEBTOR_OWNER,
             owner_name,

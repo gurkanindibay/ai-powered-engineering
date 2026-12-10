@@ -1061,6 +1061,7 @@ async fn successor_owner_payment_does_not_settle_predecessor_charges() {
             payment_channel: PaymentChannel::ManualCash,
             description: Some("Mart 2027 kısmi ödeme".to_string()),
             payment_date: Some(Utc::now()),
+            value_date: None,
             idempotency_key: Some("ben-pay-mar".to_string()),
             designation: None,
             settles_owner_capital_dues: false,

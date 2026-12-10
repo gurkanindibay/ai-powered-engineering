@@ -9,7 +9,7 @@ use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::correction_service::CorrectionService;
 use sitepulse_backend::services::finance_common::{Caller, FinanceError};
-use sitepulse_backend::services::payment_tracking_service::PaymentTrackingService;
+use sitepulse_backend::services::payment_tracking_service::{PaymentError, PaymentTrackingService};
 use sitepulse_backend::state::AppState;
 use sitepulse_domain::domain::PeriodReviewStatus;
 use std::sync::Arc;
@@ -457,6 +457,7 @@ async fn close_evaluation_blocks_earlier_open_periods_and_unsettled_payments() {
             reverses_entry_id: None,
             reversal_reason: None,
             recorded_by: None,
+            value_date: None,
         });
     let blocked_by_payment = BillingPeriodService::new(&state)
         .evaluate_close(SITE, PERIOD_ID)
@@ -1052,15 +1053,17 @@ async fn a_closed_period_still_accepts_payment_and_books_it_on_its_receipt_date(
         .await
         .unwrap();
 
-    PaymentTrackingService::new(state.clone())
+    let value_date = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
+    let receipt = PaymentTrackingService::new(state.clone())
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
             unit_id: UNIT.to_string(),
             amount: d("1400.00"),
             payer_name: "A-14 owner".to_string(),
             payer_role: DebtorType::Owner,
-            payment_channel: PaymentChannel::VirtualIban,
+            payment_channel: PaymentChannel::BankStatement,
             payment_date: Some(receipt_date.and_hms_opt(12, 0, 0).unwrap().and_utc()),
+            value_date: Some(value_date),
             designation: Some(PaymentDesignation {
                 due_ids: vec![due_id],
                 periods: vec!["Ekim 2026".into()],
@@ -1071,6 +1074,14 @@ async fn a_closed_period_still_accepts_payment_and_books_it_on_its_receipt_date(
         })
         .await
         .unwrap();
+    assert_eq!(receipt.value_date, Some(value_date));
+    assert!(state
+        .inner
+        .read()
+        .await
+        .payment_entries
+        .iter()
+        .any(|entry| entry.value_date == Some(value_date)));
     assert_eq!(
         state.inner.read().await.dues[0].paid_principal,
         d("1400.00")
@@ -1086,6 +1097,48 @@ async fn a_closed_period_still_accepts_payment_and_books_it_on_its_receipt_date(
         service.summary(SITE, PERIOD_ID).await.unwrap().outstanding,
         d("1400.00")
     );
+}
+
+// covers: SC-07-12-95
+#[tokio::test]
+async fn a_manual_payment_backdated_into_a_closed_period_returns_rc1_and_stays_unposted() {
+    let state = fixture(DuesPeriodStatus::Active, "1400.00", "0.00").await;
+    let due_id = state.inner.read().await.dues[0].id.clone();
+    BillingPeriodService::new(&state)
+        .close(&manager("manager-close"), PERIOD_ID, "close-request")
+        .await
+        .unwrap();
+    let backdated = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
+
+    let result = PaymentTrackingService::new(state.clone())
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT.to_string(),
+            amount: d("1400.00"),
+            payer_name: "A-14 owner".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::Cash,
+            payment_date: Some(backdated.and_hms_opt(12, 0, 0).unwrap().and_utc()),
+            value_date: Some(backdated),
+            designation: Some(PaymentDesignation {
+                due_ids: vec![due_id],
+                periods: vec!["Ekim 2026".into()],
+                exact: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await;
+
+    let Err(PaymentError::Conflict(message)) = result else {
+        panic!("expected a closed-period RC-1 refusal");
+    };
+    assert!(message.contains("RC-1 (CL-1)"));
+    assert!(message.contains(&backdated.to_string()));
+    assert!(message.contains("payment_date today"));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues[0].paid_principal, d("0.00"));
+    assert!(inner.payment_entries.is_empty());
 }
 
 // covers: SC-07-12-03
@@ -1203,7 +1256,24 @@ fn accrual_into_a_closed_period_is_rejected_as_a_conflict() {
         SITE,
         BillingPeriod::parse("2026-10").unwrap(),
     );
-    assert!(matches!(result, Err(FinanceError::Conflict(_))));
+    assert!(
+        matches!(result, Err(FinanceError::Conflict(message)) if message.contains("RC-3 (CL-1)") && message.contains("supplementary charge"))
+    );
+}
+
+// covers: SC-07-12-96
+#[test]
+fn accrual_before_a_later_closed_period_returns_rc3_with_an_open_period_alternative() {
+    let mut inner = sitepulse_backend::state::AppStateInner::blank();
+    inner.dues_periods.push(period(DuesPeriodStatus::Closed));
+    let result = sitepulse_backend::services::billing_period_service::ensure_open_for_accrual(
+        &inner,
+        SITE,
+        BillingPeriod::parse("2026-09").unwrap(),
+    );
+    assert!(
+        matches!(result, Err(FinanceError::Conflict(message)) if message.contains("RC-3 (CL-1)") && message.contains("earlier billing period") && message.contains("supplementary charge"))
+    );
 }
 
 #[test]

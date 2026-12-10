@@ -165,6 +165,19 @@ pub async fn confirm_reconciliation(
     let mut failure: Option<(StatusCode, String)> = None;
     for line in lines {
         let txn = &line.item.transaction;
+        let payment_date = {
+            let inner = state.inner.read().await;
+            let arrival_date = crate::services::finance_common::payment_arrival_date(
+                &inner,
+                &line.unit.site_id,
+                txn.date,
+            );
+            crate::services::finance_common::site_local_noon_utc(
+                &inner,
+                &line.unit.site_id,
+                arrival_date,
+            )
+        };
         let key = if txn.transaction_id.trim().is_empty() {
             line.match_id.clone()
         } else {
@@ -180,8 +193,10 @@ pub async fn confirm_reconciliation(
                 payer_person_id: line.payer_person_id,
                 payment_channel: PaymentChannel::BankStatement,
                 description: Some(txn.description.clone()),
-                // The money arrived on the statement date; penalties stop accruing there.
-                payment_date: txn.date.and_hms_opt(0, 0, 0).map(|d| d.and_utc()),
+                // Keep an open month's arrival date for penalty calculation. A
+                // closed-month bank value date is booked in the current open period.
+                payment_date: Some(payment_date),
+                value_date: Some(txn.date),
                 idempotency_key: Some(format!("STMT:{}", key)),
                 designation: None,
                 settles_owner_capital_dues: line.settles_owner_capital_dues,
