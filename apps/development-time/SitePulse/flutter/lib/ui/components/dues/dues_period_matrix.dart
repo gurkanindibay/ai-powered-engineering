@@ -461,7 +461,8 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
                   child: const Text('Kapanış kaydını gör'),
                 ),
               ),
-            if (period.periodStatus != DuesPeriodStatus.closed &&
+            if ((period.periodStatus == DuesPeriodStatus.draft ||
+                    period.isActive) &&
                 period.isFullyAccrued)
               testId(
                 'period_action_accrue_${period.id}',
@@ -516,12 +517,18 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     DuesPeriodStatus.draft => 'TASLAK',
     DuesPeriodStatus.active => 'AÇIK',
     DuesPeriodStatus.closed => 'KAPALI',
+    DuesPeriodStatus.reopened => 'DÜZELTİLİYOR',
+    DuesPeriodStatus.locked => 'KİLİTLİ',
+    DuesPeriodStatus.unknown => 'BİLİNMİYOR',
   };
 
   static SpTone _stateTone(DuesPeriodStatus status) => switch (status) {
     DuesPeriodStatus.draft => SpTone.warning,
     DuesPeriodStatus.active => SpTone.success,
     DuesPeriodStatus.closed => SpTone.neutral,
+    DuesPeriodStatus.reopened => SpTone.warning,
+    DuesPeriodStatus.locked => SpTone.neutral,
+    DuesPeriodStatus.unknown => SpTone.danger,
   };
 
   /// The period's collection figures as labelled values. A closed period

@@ -106,12 +106,18 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
     DuesPeriodStatus.draft => 'TASLAK',
     DuesPeriodStatus.active => 'AÇIK',
     DuesPeriodStatus.closed => 'KAPALI',
+    DuesPeriodStatus.reopened => 'DÜZELTİLİYOR',
+    DuesPeriodStatus.locked => 'KİLİTLİ',
+    DuesPeriodStatus.unknown => 'BİLİNMİYOR',
   };
 
   static SpTone _statusTone(DuesPeriodStatus status) => switch (status) {
     DuesPeriodStatus.draft => SpTone.warning,
     DuesPeriodStatus.active => SpTone.success,
     DuesPeriodStatus.closed => SpTone.neutral,
+    DuesPeriodStatus.reopened => SpTone.warning,
+    DuesPeriodStatus.locked => SpTone.neutral,
+    DuesPeriodStatus.unknown => SpTone.danger,
   };
 
   static Color _statusColor(BuildContext context, DuesPeriodStatus status) =>
@@ -119,6 +125,9 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
         DuesPeriodStatus.draft => AppColors.accentOrange,
         DuesPeriodStatus.active => AppColors.accentGreen,
         DuesPeriodStatus.closed => Theme.of(context).colorScheme.outline,
+        DuesPeriodStatus.reopened => AppColors.accentOrange,
+        DuesPeriodStatus.locked => Theme.of(context).colorScheme.outline,
+        DuesPeriodStatus.unknown => Theme.of(context).colorScheme.error,
       };
 
   @override
