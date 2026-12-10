@@ -8593,7 +8593,43 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "items": {
+                    "properties": {
+                      "accrued": {
+                        "type": "string"
+                      },
+                      "closed_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "closed_by": {
+                        "type": "string"
+                      },
+                      "collected": {
+                        "type": "string"
+                      },
+                      "corrections": {
+                        "type": "string"
+                      },
+                      "outstanding": {
+                        "type": "string"
+                      },
+                      "snapshot_version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "snapshot_version",
+                      "closed_by",
+                      "closed_at",
+                      "accrued",
+                      "collected",
+                      "outstanding",
+                      "corrections"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 }
               }
             },

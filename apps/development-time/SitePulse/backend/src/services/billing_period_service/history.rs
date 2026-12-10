@@ -2,8 +2,10 @@
 
 use super::{
     collection_for, find_period, not_found, BillingPeriodService, DuesPeriodCollection,
-    DuesPeriodSnapshot, FinanceResult,
+    FinanceResult,
 };
+
+use crate::models::PeriodSnapshotHistory;
 
 impl BillingPeriodService<'_> {
     /// Live collection figures; the close snapshot itself is never changed.
@@ -21,7 +23,7 @@ impl BillingPeriodService<'_> {
         &self,
         site_id: &str,
         period_id: &str,
-    ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
+    ) -> FinanceResult<Vec<PeriodSnapshotHistory>> {
         let inner = self.state.inner.read().await;
         find_period(&inner, site_id, period_id)
             .ok_or_else(|| not_found("Billing period was not found"))?;
@@ -32,7 +34,15 @@ impl BillingPeriodService<'_> {
                 crate::auth::same_id(&snapshot.site_id, site_id)
                     && crate::auth::same_id(&snapshot.period_id, period_id)
             })
-            .cloned()
+            .map(|snapshot| PeriodSnapshotHistory {
+                snapshot_version: snapshot.snapshot_version,
+                closed_by: snapshot.closed_by.clone(),
+                closed_at: snapshot.closed_at,
+                accrued: snapshot.accrued,
+                collected: snapshot.collected,
+                outstanding: snapshot.outstanding,
+                corrections: snapshot.corrections,
+            })
             .collect();
         snapshots.sort_by_key(|snapshot| snapshot.snapshot_version);
         Ok(snapshots)
