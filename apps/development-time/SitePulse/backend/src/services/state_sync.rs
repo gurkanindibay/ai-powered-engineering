@@ -204,17 +204,19 @@ mod detach_tests {
 
     #[test]
     fn a_removed_auditor_is_not_counted_on_the_site_after_a_reload() {
-        let mut state = AppStateInner::default();
-        state.users = vec![
-            user("kept", Role::Auditor),
-            user("removed", Role::Auditor),
-            user("manager", Role::SiteManager),
-        ];
-        state.user_site_roles = vec![UserSiteRoleRecord {
-            user_id: "kept".to_string(),
-            site_id: "1".to_string(),
-            role: Role::Auditor,
-        }];
+        let mut state = AppStateInner {
+            users: vec![
+                user("kept", Role::Auditor),
+                user("removed", Role::Auditor),
+                user("manager", Role::SiteManager),
+            ],
+            user_site_roles: vec![UserSiteRoleRecord {
+                user_id: "kept".to_string(),
+                site_id: "1".to_string(),
+                role: Role::Auditor,
+            }],
+            ..AppStateInner::default()
+        };
 
         detach_removed_professionals(&mut state);
 
