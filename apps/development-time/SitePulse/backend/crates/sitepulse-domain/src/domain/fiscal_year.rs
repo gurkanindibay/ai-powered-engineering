@@ -206,10 +206,7 @@ mod tests {
                 {
                     assert_eq!(state.transition(transition), Ok(*expected));
                 } else {
-                    assert_eq!(
-                        state.transition(transition),
-                        Err(FiscalYearTransitionError)
-                    );
+                    assert_eq!(state.transition(transition), Err(FiscalYearTransitionError));
                 }
             }
         }
