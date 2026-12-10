@@ -199,6 +199,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/billing-periods/{id}/bulk-tariff-correction",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::request_bulk_tariff_correction (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/billing-period-close-policy",
       "applicability": "implicit_tenant_scope",
@@ -2827,6 +2837,80 @@
       "reason": "Public API metadata.",
       "evidence": "backend/src/app.rs: handlers::openapi_spec (Public)",
       "runtime_tests": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/sites",
+      "applicability": "outside_scope",
+      "reason": "Identity or session operation lists sites assigned to the authenticated caller.",
+      "evidence": "backend/src/app.rs: security::list_assigned_sites (SelfOnly)",
+      "runtime_tests": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/switch-site",
+      "applicability": "outside_scope",
+      "reason": "Session site switch verifies accountant assignment before binding the session site.",
+      "evidence": "backend/src/app.rs: security::switch_site (SelfOnly)",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_accountant_access_and_grants_follow_tenant_scope"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/saas/accountants/assignments",
+      "applicability": "outside_scope",
+      "reason": "Platform SaaS admin operation assigns an accountant across sites.",
+      "evidence": "backend/src/app.rs: handlers::saas_assign_accountant (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/saas/accountants/assignments",
+      "applicability": "outside_scope",
+      "reason": "Platform SaaS admin operation unassigns an accountant from a site.",
+      "evidence": "backend/src/app.rs: handlers::saas_unassign_accountant (Require(TenantManage))",
+      "runtime_tests": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/site-admin/accountants",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Assigns an accountant to the caller's own site.",
+      "evidence": "backend/src/app.rs: handlers::assign_site_accountant (Require(RoleGrant))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_accountant_access_and_grants_follow_tenant_scope"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/site-admin/accountants/{user_id}",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Removes an accountant assignment from the caller's own site.",
+      "evidence": "backend/src/app.rs: handlers::unassign_site_accountant (Require(RoleGrant))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_accountant_access_and_grants_follow_tenant_scope"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/collections/cases/{id}/accountant-contact-access",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts collection case path parameter id scoped to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::grant_accountant_contact_access (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_accountant_access_and_grants_follow_tenant_scope"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/collections/cases/{id}/accountant-contact-access/{grant_id}",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts collection case and grant path parameters scoped to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::revoke_accountant_contact_access (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_accountant_access_and_grants_follow_tenant_scope"
+      ]
     },
     {
       "method": "GET",

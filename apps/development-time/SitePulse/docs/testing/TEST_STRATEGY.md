@@ -2,6 +2,8 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
+The finance test area includes the accountant site and contact access policy.
+
 ## Executive summary
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.

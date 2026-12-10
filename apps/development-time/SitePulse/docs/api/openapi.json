@@ -2530,7 +2530,7 @@
         ]
       },
       "post": {
-        "description": "POST accrual-corrections\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "description": "POST accrual-corrections\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, AdjustmentPost`.",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -2901,7 +2901,7 @@
         ]
       },
       "post": {
-        "description": "POST adjustments\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "description": "POST adjustments\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, AdjustmentPost`.",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -4656,6 +4656,73 @@
         ]
       }
     },
+    "/api/v1/auth/sites": {
+      "get": {
+        "description": "GET auth sites\n\n**Authorization Policy**: Caller-bound session (SelfOnly). Access limited to the authenticated user's own profile and resources.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET auth sites",
+        "tags": [
+          "Authentication & Profile"
+        ]
+      }
+    },
     "/api/v1/auth/step-up": {
       "post": {
         "description": "POST auth step-up\n\n**Authorization Policy**: Caller-bound session (SelfOnly). Access limited to the authenticated user's own profile and resources.",
@@ -4728,6 +4795,83 @@
           }
         ],
         "summary": "POST auth step-up",
+        "tags": [
+          "Authentication & Profile"
+        ]
+      }
+    },
+    "/api/v1/auth/switch-site": {
+      "post": {
+        "description": "POST auth switch-site\n\n**Authorization Policy**: Caller-bound session (SelfOnly). Access limited to the authenticated user's own profile and resources.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST auth switch-site",
         "tags": [
           "Authentication & Profile"
         ]
@@ -6071,7 +6215,7 @@
         ]
       },
       "put": {
-        "description": "PUT billing-period-close-policy\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "description": "PUT billing-period-close-policy\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, PeriodClose`.",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -7074,6 +7218,179 @@
         ]
       }
     },
+    "/api/v1/collections/cases/{id}/accountant-contact-access": {
+      "post": {
+        "description": "POST collections cases {id} accountant-contact-access\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST collections cases {id} accountant-contact-access",
+        "tags": [
+          "Collections & Legal"
+        ]
+      }
+    },
+    "/api/v1/collections/cases/{id}/accountant-contact-access/{grant_id}": {
+      "delete": {
+        "description": "DELETE collections cases {id} accountant-contact-access {grant_id}\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `id`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Identifier parameter `grant_id`",
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource deleted or removed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE collections cases {id} accountant-contact-access {grant_id}",
+        "tags": [
+          "Collections & Legal"
+        ]
+      }
+    },
     "/api/v1/collections/cases/{id}/advance": {
       "post": {
         "description": "POST collections cases {id} advance\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
@@ -7788,7 +8105,7 @@
     },
     "/api/v1/dues/close-checks": {
       "get": {
-        "description": "GET dues close-checks\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET dues close-checks\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [],
         "responses": {
           "200": {
@@ -7855,7 +8172,7 @@
     },
     "/api/v1/dues/period-reopen-requests": {
       "get": {
-        "description": "GET dues period-reopen-requests\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET dues period-reopen-requests\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [],
         "responses": {
           "200": {
@@ -8009,7 +8326,7 @@
     },
     "/api/v1/dues/period-reopen-requests/{request_id}/withdraw": {
       "post": {
-        "description": "POST dues period-reopen-requests {request_id} withdraw\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.\n\nWhen the request status is `WITHDRAWN`, `decided_by` and `decided_at` identify the requester and time of withdrawal. These fields are reused for the withdrawal decision.",
+        "description": "POST dues period-reopen-requests {request_id} withdraw\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, PeriodClose`.\n\nWhen the request status is `WITHDRAWN`, `decided_by` and `decided_at` identify the requester and time of withdrawal. These fields are reused for the withdrawal decision.",
         "parameters": [
           {
             "description": "Identifier parameter `request_id`",
@@ -8096,7 +8413,7 @@
     },
     "/api/v1/dues/periods": {
       "get": {
-        "description": "GET dues periods\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET dues periods\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [],
         "responses": {
           "200": {
@@ -8238,7 +8555,7 @@
     },
     "/api/v1/dues/periods/{period_id}/close": {
       "post": {
-        "description": "POST dues periods {period_id} close\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "POST dues periods {period_id} close\n\n**Authorization Policy**: Requires explicit permission `PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
@@ -8325,7 +8642,7 @@
     },
     "/api/v1/dues/periods/{period_id}/close-through": {
       "post": {
-        "description": "POST dues periods {period_id} close-through\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "POST dues periods {period_id} close-through\n\n**Authorization Policy**: Requires explicit permission `PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
@@ -8412,7 +8729,7 @@
     },
     "/api/v1/dues/periods/{period_id}/closing-pack": {
       "get": {
-        "description": "GET dues periods {period_id} closing-pack\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET dues periods {period_id} closing-pack\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
@@ -8489,7 +8806,7 @@
     },
     "/api/v1/dues/periods/{period_id}/collection": {
       "get": {
-        "description": "GET dues periods {period_id} collection\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET dues periods {period_id} collection\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
@@ -8566,7 +8883,7 @@
     },
     "/api/v1/dues/periods/{period_id}/reopen": {
       "post": {
-        "description": "POST dues periods {period_id} reopen\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "POST dues periods {period_id} reopen\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
@@ -8740,7 +9057,7 @@
     },
     "/api/v1/dues/periods/{period_id}/snapshots": {
       "get": {
-        "description": "GET dues periods {period_id} snapshots\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET dues periods {period_id} snapshots\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
@@ -8853,7 +9170,7 @@
     },
     "/api/v1/dues/periods/{period_id}/summary": {
       "get": {
-        "description": "GET dues periods {period_id} summary\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "description": "GET dues periods {period_id} summary\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
@@ -16769,6 +17086,148 @@
         ]
       }
     },
+    "/api/v1/saas/accountants/assignments": {
+      "delete": {
+        "description": "DELETE saas accountants assignments\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource deleted or removed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE saas accountants assignments",
+        "tags": [
+          "SaaS Administration"
+        ]
+      },
+      "post": {
+        "description": "POST saas accountants assignments\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST saas accountants assignments",
+        "tags": [
+          "SaaS Administration"
+        ]
+      }
+    },
     "/api/v1/saas/companies": {
       "get": {
         "description": "GET saas companies\n\n**Authorization Policy**: Requires explicit permission `TenantManage`.",
@@ -17856,6 +18315,160 @@
         "summary": "GET saas stats",
         "tags": [
           "SaaS Administration"
+        ]
+      }
+    },
+    "/api/v1/site-admin/accountants": {
+      "post": {
+        "description": "POST site-admin accountants\n\n**Authorization Policy**: Requires explicit permission `RoleGrant`.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST site-admin accountants",
+        "tags": [
+          "Site Administration"
+        ]
+      }
+    },
+    "/api/v1/site-admin/accountants/{user_id}": {
+      "delete": {
+        "description": "DELETE site-admin accountants {user_id}\n\n**Authorization Policy**: Requires explicit permission `RoleGrant`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `user_id`",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource deleted or removed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "DELETE site-admin accountants {user_id}",
+        "tags": [
+          "Site Administration"
         ]
       }
     },

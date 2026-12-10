@@ -22,6 +22,7 @@ pub struct Session {
     pub expires_at: DateTime<Utc>,
     pub revoked: bool,
     pub stepped_up_at: Option<DateTime<Utc>>,
+    pub site_id: String,
 }
 #[derive(Default)]
 pub struct MemorySecurity {
@@ -152,6 +153,7 @@ pub async fn create(
         expires_at: Utc::now() + Duration::seconds(REFRESH_SECONDS),
         revoked: false,
         stepped_up_at: None,
+        site_id: user.site_id.clone(),
     };
     let result = mint(user, &session, unit_id)?;
     crate::audit::identify(&user.id, user.role.as_str(), &session.id, &user.site_id);
@@ -212,11 +214,23 @@ pub async fn validate(
     let user = user(state, &claims.sub).await?;
     let current_version = version(state, &user).await?;
     site_active(state, &user).await?;
-    let step_up = if let Some(client) = crate::db::security_connection(state.db_pool()).await? {
+    let (step_up, session_site_id) = if let Some(client) =
+        crate::db::security_connection(state.db_pool()).await?
+    {
         let id =
             crate::db::require_id("user", &user.id).map_err(|_| SecurityError::Unauthenticated)?;
-        let row=client.query_opt("SELECT stepped_up_at FROM auth_sessions WHERE id=$1 AND user_id=$2 AND auth_version=$3 AND revoked_at IS NULL AND expires_at>now()",&[&claims.sid,&id,&current_version]).await.map_err(|_|SecurityError::Unavailable)?.ok_or(SecurityError::Unauthenticated)?;
-        row.get::<_, Option<DateTime<Utc>>>(0)
+        let row = client
+                .query_opt(
+                    "SELECT stepped_up_at, site_id::text FROM auth_sessions WHERE id=$1 AND user_id=$2 AND auth_version=$3 AND revoked_at IS NULL AND expires_at>now()",
+                    &[&claims.sid, &id, &current_version],
+                )
+                .await
+                .map_err(|_| SecurityError::Unavailable)?
+                .ok_or(SecurityError::Unauthenticated)?;
+        (
+            row.get::<_, Option<DateTime<Utc>>>(0),
+            row.get::<_, Option<String>>(1),
+        )
     } else {
         let store = state.security.lock().await;
         let s = store
@@ -229,7 +243,7 @@ pub async fn validate(
                     && s.fingerprint == fingerprint(&user)
             })
             .ok_or(SecurityError::Unauthenticated)?;
-        s.stepped_up_at
+        (s.stepped_up_at, Some(s.site_id.clone()))
     };
     if current_version != claims.ver {
         return Err(SecurityError::Unauthenticated);
@@ -239,6 +253,17 @@ pub async fn validate(
     claims.role = user.role;
     claims.site_id = if user.role == Role::SaasAdmin {
         String::new()
+    } else if user.role == Role::Accountant {
+        let target_site = session_site_id
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| user.site_id.clone());
+        let assigned =
+            crate::services::accountant_service::assigned_sites_for_user(state, &user).await?;
+        let refs: Vec<&str> = assigned.iter().map(String::as_str).collect();
+        if !sitepulse_domain::domain::accountant_access::may_access_site(&refs, &target_site) {
+            return Err(SecurityError::Forbidden);
+        }
+        target_site
     } else {
         user.site_id.clone()
     };
@@ -501,4 +526,118 @@ pub async fn link_google(
         .await
         .map(Json)
         .map_err(|_| SecurityError::BadRequest)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwitchSiteRequest {
+    pub site_id: String,
+}
+
+#[derive(Serialize)]
+pub struct SwitchSiteResponse {
+    pub site_id: String,
+}
+
+#[derive(Serialize)]
+pub struct AssignedSiteSummary {
+    pub site_id: String,
+    pub site_name: String,
+    pub active: bool,
+}
+
+/// Lists active sites assigned to the authenticated user (RL-1).
+pub async fn list_assigned_sites(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+) -> Result<Json<Vec<AssignedSiteSummary>>, SecurityError> {
+    let user = user(&state, &claims.sub).await?;
+    let site_ids = if user.role == Role::Accountant {
+        crate::services::accountant_service::assigned_sites_for_user(&state, &user).await?
+    } else if user.site_id.is_empty() {
+        Vec::new()
+    } else {
+        vec![user.site_id.clone()]
+    };
+    let inner = state.inner.read().await;
+    let sites = site_ids
+        .into_iter()
+        .map(|sid| {
+            let site_name = inner
+                .sites
+                .iter()
+                .find(|s| crate::authorization::same_site(&s.id, &sid))
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| sid.clone());
+            let active = crate::authorization::same_site(&claims.site_id, &sid);
+            AssignedSiteSummary {
+                site_id: sid,
+                site_name,
+                active,
+            }
+        })
+        .collect();
+    Ok(Json(sites))
+}
+
+/// Switches the active site for an authenticated accountant's session (RL-1).
+///
+/// # Errors
+/// Rejects non-accountants or sites not assigned to the accountant.
+pub async fn switch_site(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+    Json(input): Json<SwitchSiteRequest>,
+) -> Result<Json<SwitchSiteResponse>, SecurityError> {
+    if claims.role != Role::Accountant {
+        return Err(SecurityError::Forbidden);
+    }
+    let target_sid = crate::authorization::SiteId::parse(&input.site_id)?;
+    let target_site_id = target_sid.as_i64().to_string();
+    let user = user(&state, &claims.sub).await?;
+    let assigned =
+        crate::services::accountant_service::assigned_sites_for_user(&state, &user).await?;
+    let refs: Vec<&str> = assigned.iter().map(String::as_str).collect();
+    if !sitepulse_domain::domain::accountant_access::may_access_site(&refs, &target_site_id) {
+        return Err(SecurityError::Forbidden);
+    }
+    if let Some(mut client) = crate::db::security_connection(state.db_pool()).await? {
+        let uid =
+            crate::db::require_id("user", &user.id).map_err(|_| SecurityError::Unauthenticated)?;
+        let tx = client
+            .transaction()
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        // tenant-guard: platform — updates the session's active site_id for a multi-site accountant.
+        crate::db::tx_bind_platform(&tx)
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        let updated = tx
+            .execute(
+                "UPDATE auth_sessions SET site_id = $1 WHERE id = $2 AND user_id = $3 AND revoked_at IS NULL AND expires_at > now()",
+                &[&target_sid.as_i64(), &claims.sid, &uid],
+            )
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        if updated != 1 {
+            return Err(SecurityError::Unauthenticated);
+        }
+        tx.commit().await.map_err(|_| SecurityError::Unavailable)?;
+    } else {
+        let mut store = state.security.lock().await;
+        let session = store
+            .sessions
+            .get_mut(&claims.sid)
+            .filter(|s| s.user_id == user.id && !s.revoked && s.expires_at > Utc::now())
+            .ok_or(SecurityError::Unauthenticated)?;
+        session.site_id = target_site_id.clone();
+    }
+    tracing::info!(
+        user_id = %user.id,
+        site_id = %target_site_id,
+        "ACCOUNTANT_SITE_SWITCHED"
+    );
+    Ok(Json(SwitchSiteResponse {
+        site_id: target_site_id,
+    }))
 }

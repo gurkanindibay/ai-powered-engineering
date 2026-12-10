@@ -28,6 +28,9 @@ use crate::state::AppState;
 mod accrual_schedule;
 pub use accrual_schedule::*;
 
+mod accountant;
+pub use accountant::*;
+
 mod dashboard;
 pub use dashboard::*;
 

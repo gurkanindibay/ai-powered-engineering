@@ -273,6 +273,41 @@ class AppStrings {
     )) {
       return 'Ödeme iadesini yapan kullanıcı doğrulanamadı.';
     }
+    if (normalized.contains(
+      'accountants cannot run person duplicate checks',
+    )) {
+      return 'Muhasebeciler kişi mükerrerlik kontrolü çalıştıramaz.';
+    }
+    if (normalized.contains(
+      'an accountant is assigned to this site; only the accountant can close periods or years',
+    )) {
+      return 'Bu siteye atanmış bir muhasebeci var; dönem veya yıl kapatma işlemini yalnızca muhasebeci yapabilir.';
+    }
+    if (normalized.contains(
+      'only a site manager can grant accountant contact access',
+    )) {
+      return 'Muhasebeci iletişim erişimi iznini yalnızca site yöneticisi verebilir.';
+    }
+    if (normalized.contains(
+      'only a site manager can revoke accountant contact access',
+    )) {
+      return 'Muhasebeci iletişim erişimi iznini yalnızca site yöneticisi iptal edebilir.';
+    }
+    if (normalized.contains(
+      'only a site manager or assigned accountant can perform this period action',
+    )) {
+      return 'Bu dönem işlemini yalnızca site yöneticisi veya atanmış muhasebeci yapabilir.';
+    }
+    if (normalized.contains(
+      'only an assigned accountant or fallback site manager can close periods or years',
+    )) {
+      return 'Dönem veya yıl kapatma işlemini yalnızca atanmış muhasebeci ya da muhasebeci yoksa site yöneticisi yapabilir.';
+    }
+    if (normalized.contains(
+      'only site finance roles can view reopen requests',
+    )) {
+      return 'Yeniden açma taleplerini yalnızca sitenin finans rolleri görüntüleyebilir.';
+    }
     return message;
   }
 }

@@ -77,7 +77,7 @@ impl<'a> BillingPeriodService<'a> {
         req: RequestPeriodReopen,
         request_id: &str,
     ) -> FinanceResult<DuesPeriodReopenRequest> {
-        require_manager(caller)?;
+        require_manager_or_accountant(caller)?;
         let reason = req.reason.trim();
         if reason.chars().count() < 20 {
             return Err(invalid(
@@ -202,7 +202,14 @@ impl<'a> BillingPeriodService<'a> {
         caller: &Caller,
         status: Option<&str>,
     ) -> FinanceResult<Vec<DuesPeriodReopenRequest>> {
-        require_manager(caller)?;
+        if !caller.is_staff()
+            && caller.role != crate::models::Role::Accountant
+            && !caller.is_auditor()
+        {
+            return Err(FinanceError::Forbidden(
+                "Only site finance roles can view reopen requests".to_string(),
+            ));
+        }
         let status = match status.map(str::trim).filter(|value| !value.is_empty()) {
             None => None,
             Some(value) => {
@@ -617,4 +624,40 @@ fn require_manager(caller: &Caller) -> FinanceResult<()> {
             "Only a site manager can change the billing period lifecycle".to_string(),
         ))
     }
+}
+fn require_manager_or_accountant(caller: &Caller) -> FinanceResult<()> {
+    if caller.is_staff() || caller.role == crate::models::Role::Accountant {
+        Ok(())
+    } else {
+        Err(FinanceError::Forbidden(
+            "Only a site manager or assigned accountant can perform this period action".to_string(),
+        ))
+    }
+}
+
+/// Enforces CL-3: system auto-close always runs; otherwise the accountant closes when assigned,
+/// and the site manager is fallback.
+pub async fn require_close_authority(state: &AppState, caller: &Caller) -> FinanceResult<()> {
+    if caller.kind() == crate::services::finance_common::CallerKind::System
+        || caller.role == crate::models::Role::Accountant
+    {
+        return Ok(());
+    }
+    if caller.is_staff() {
+        let has_accountant =
+            crate::services::accountant_service::site_has_accountant(state, &caller.site_id)
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if has_accountant {
+            return Err(FinanceError::Forbidden(
+                "An accountant is assigned to this site; only the accountant can close periods or years"
+                    .to_string(),
+            ));
+        }
+        return Ok(());
+    }
+    Err(FinanceError::Forbidden(
+        "Only an assigned accountant or fallback site manager can close periods or years"
+            .to_string(),
+    ))
 }
