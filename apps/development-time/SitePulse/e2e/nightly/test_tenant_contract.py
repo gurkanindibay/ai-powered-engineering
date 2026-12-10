@@ -1126,17 +1126,29 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         api, reopen_decision_path, second.token, method="POST", body=reopen_decision_body,
     )
     assert same_site_reopen_status == 403, (
-        f"Same-site reopen decision should enforce four-eyes approval, got "
+        f"The manager must not decide when an auditor is assigned, got "
         f"{same_site_reopen_status}: {same_site_reopen_body[:300]}"
     )
-    assert b"cannot approve their own" in same_site_reopen_body.lower(), (
-        "Same-site reopen decision was rejected for a reason other than the four-eyes control"
+    assert b"only the site auditor" in same_site_reopen_body.lower(), (
+        "Same-site reopen decision did not enforce the auditor approval rule"
     )
     foreign_reopen_decision_status, _ = get_response(
         api, reopen_decision_path, first.token, method="POST", body=reopen_decision_body,
     )
     assert foreign_reopen_decision_status in {403, 404}, (
         f"Foreign POST {reopen_decision_path} returned {foreign_reopen_decision_status}"
+    )
+    foreign_auditor_status, _ = get_response(
+        api, reopen_decision_path, first_auditor.token, method="POST", body=reopen_decision_body,
+    )
+    assert foreign_auditor_status in {403, 404}, (
+        f"Foreign auditor POST {reopen_decision_path} returned {foreign_auditor_status}"
+    )
+    same_site_auditor_status, _ = get_response(
+        api, reopen_decision_path, second_auditor.token, method="POST", body=reopen_decision_body,
+    )
+    assert same_site_auditor_status == 200, (
+        f"Same-site auditor POST {reopen_decision_path} returned {same_site_auditor_status}"
     )
     ids["period"] = arrangement_period_id
     due_id, as_of = arrange_open_due(api, stack, ids)
