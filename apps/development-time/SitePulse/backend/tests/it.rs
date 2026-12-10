@@ -163,3 +163,9 @@ mod money_rules_proptest;
 
 #[path = "it/reconciliation_store_consistency_tests.rs"]
 mod reconciliation_store_consistency_tests;
+
+#[path = "it/responsibility_transfer_tests.rs"]
+mod responsibility_transfer_tests;
+
+#[path = "it/payment_reassignment_tests.rs"]
+mod payment_reassignment_tests;

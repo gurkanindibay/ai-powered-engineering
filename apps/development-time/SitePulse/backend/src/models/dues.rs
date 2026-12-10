@@ -129,6 +129,18 @@ impl std::ops::Deref for DuesPeriodListItem {
     }
 }
 
+/// Headline figures for one immutable closing record.
+#[derive(Debug, Clone, Serialize)]
+pub struct PeriodSnapshotHistory {
+    pub snapshot_version: i32,
+    pub closed_by: String,
+    pub closed_at: chrono::DateTime<chrono::Utc>,
+    pub accrued: Decimal,
+    pub collected: Decimal,
+    pub outstanding: Decimal,
+    pub corrections: Decimal,
+}
+
 /// Immutable financial figures captured when a billing period is closed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuesPeriodSnapshot {

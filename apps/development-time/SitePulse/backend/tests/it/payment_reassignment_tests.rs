@@ -1,0 +1,594 @@
+use std::sync::Arc;
+
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use rust_decimal::Decimal;
+use sitepulse_backend::authorization::AuthzContext;
+use sitepulse_backend::domain::clock::Clock;
+use sitepulse_backend::models::{
+    DebtStatus, DebtorType, DecidePaymentReassignmentRequest, DuesLiability, DuesPeriod,
+    DuesPeriodSnapshot, DuesPeriodStatus, DuesPeriodSummary, DuesPeriodUnitSnapshot, ExpenseType,
+    PaymentChannel, PaymentDesignation, Permission, RecordManualPaymentRequest,
+    RequestPaymentReassignmentRequest, ReversePaymentRequest, Role, TrialBalance, REQUEST_APPROVED,
+};
+use sitepulse_backend::services::billing_period_service::BillingPeriodService;
+use sitepulse_backend::services::payment_tracking_service::{PaymentError, PaymentTrackingService};
+use sitepulse_backend::state::AppState;
+
+const SITE: &str = "site-1";
+const UNIT_A: &str = "d-14";
+const UNIT_B: &str = "d-15";
+
+#[derive(Debug)]
+struct FixedClock(DateTime<Utc>);
+
+impl Clock for FixedClock {
+    fn now(&self) -> DateTime<Utc> {
+        self.0
+    }
+}
+
+fn d(s: &str) -> Decimal {
+    Decimal::from_str_exact(s).unwrap()
+}
+
+fn date(s: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+}
+
+fn manager_authz(user_id: &str) -> AuthzContext {
+    let token =
+        sitepulse_backend::auth::issue_token(user_id, "", Role::SiteManager, SITE, None).unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.role = Role::SiteManager;
+    claims.site_id = SITE.to_string();
+    AuthzContext {
+        claims,
+        permissions: Permission::permissions_for_role(Role::SiteManager),
+        request_id: "payment-reassignment-test".to_string(),
+        stepped_up: false,
+    }
+}
+
+async fn setup_two_period_fixture(clock_at: DateTime<Utc>) -> AppState {
+    let mut state = AppState::new_with_test_fixtures();
+    state.clock = Arc::new(FixedClock(clock_at));
+    let mut inner = state.inner.write().await;
+    inner.dues.clear();
+    inner.payment_entries.clear();
+    inner.payment_receipts.clear();
+    inner.advance_balances.clear();
+    if let Some(mut unit_b) = inner.units.iter().find(|u| u.id == UNIT_A).cloned() {
+        unit_b.id = UNIT_B.to_string();
+        unit_b.unit_number = 15;
+        inner.units.push(unit_b);
+    }
+    inner.dues_periods = vec![
+        DuesPeriod {
+            id: "per-2026-11".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-11".to_string(),
+            due_date: date("2026-11-25"),
+            status: DuesPeriodStatus::Closed,
+            review_status: Default::default(),
+            created_at: Some(Utc.with_ymd_and_hms(2026, 11, 1, 9, 0, 0).unwrap()),
+        },
+        DuesPeriod {
+            id: "per-2026-12".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-12".to_string(),
+            due_date: date("2026-12-25"),
+            status: DuesPeriodStatus::Active,
+            review_status: Default::default(),
+            created_at: Some(Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap()),
+        },
+    ];
+    let closed_at = Utc.with_ymd_and_hms(2026, 12, 2, 12, 0, 0).unwrap();
+    inner.dues_period_snapshots = vec![DuesPeriodSnapshot {
+        site_id: SITE.to_string(),
+        period_id: "per-2026-11".to_string(),
+        period_key: "2026-11".to_string(),
+        accrued: d("1500.00"),
+        collected: d("1500.00"),
+        outstanding: Decimal::ZERO,
+        corrections: Decimal::ZERO,
+        per_unit: vec![DuesPeriodUnitSnapshot {
+            unit_id: UNIT_A.to_string(),
+            accrued: d("1500.00"),
+            collected: d("1500.00"),
+            outstanding: Decimal::ZERO,
+        }],
+        trial_balance: TrialBalance {
+            site_id: SITE.to_string(),
+            from: None,
+            to: None,
+            rows: Vec::new(),
+            total_debit: Decimal::ZERO,
+            total_credit: Decimal::ZERO,
+            balanced: true,
+        },
+        account_report: DuesPeriodSummary {
+            period_id: "per-2026-11".to_string(),
+            period_key: "2026-11".to_string(),
+            status: DuesPeriodStatus::Closed,
+            review_status: Default::default(),
+            accrued: d("1500.00"),
+            collected: d("1500.00"),
+            outstanding: Decimal::ZERO,
+            corrections: Decimal::ZERO,
+            per_unit: Vec::new(),
+        },
+        journal_entries: Vec::new(),
+        snapshot_version: 1,
+        closed_by: "usr-site-manager-1".to_string(),
+        closed_at,
+        accepted_warnings: Vec::new(),
+    }];
+    inner.dues.push(DuesLiability {
+        id: "due-nov-a".to_string(),
+        unit_id: UNIT_A.to_string(),
+        period: "2026-11".to_string(),
+        principal_amount: d("1500.00"),
+        delay_penalty: Decimal::ZERO,
+        total_amount: d("1500.00"),
+        paid_principal: Decimal::ZERO,
+        paid_penalty: Decimal::ZERO,
+        due_date: date("2026-11-25"),
+        status: DebtStatus::Pending,
+        expense_type: ExpenseType::OperationalDues,
+        debtor_type: DebtorType::Owner,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    });
+    inner.dues.push(DuesLiability {
+        id: "due-dec-b".to_string(),
+        unit_id: UNIT_B.to_string(),
+        period: "2026-12".to_string(),
+        principal_amount: d("1500.00"),
+        delay_penalty: Decimal::ZERO,
+        total_amount: d("1500.00"),
+        paid_principal: Decimal::ZERO,
+        paid_penalty: Decimal::ZERO,
+        due_date: date("2026-12-25"),
+        status: DebtStatus::Pending,
+        expense_type: ExpenseType::OperationalDues,
+        debtor_type: DebtorType::Owner,
+        penalty_accrued_through: None,
+        grace_days: 0,
+        effective_due_date: None,
+        liable_person_id: None,
+    });
+    drop(inner);
+    state
+}
+
+// covers: SC-07-12-89
+#[tokio::test]
+async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_preserves_snapshot() {
+    let paid_before_close = Utc.with_ymd_and_hms(2026, 11, 20, 12, 0, 0).unwrap();
+    let mut state = setup_two_period_fixture(paid_before_close).await;
+    let payments = PaymentTrackingService::new(state.clone());
+
+    let receipt = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("1500.00"),
+            payer_name: "Owner A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(paid_before_close),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    // Advance clock to December (after 2026-11 close on 2026-12-02) and reverse.
+    let reverse_at = Utc.with_ymd_and_hms(2026, 12, 10, 10, 0, 0).unwrap();
+    state.clock = Arc::new(FixedClock(reverse_at));
+    let payments = PaymentTrackingService::new(state.clone());
+    let reversal = payments
+        .reverse_payment(
+            ReversePaymentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: receipt.receipt_number.clone(),
+                reason: "Reversed in open December".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        reversal.reversal_receipt.issued_at.date_naive(),
+        Utc::now().date_naive()
+    );
+
+    let inner = state.inner.read().await;
+    let due_nov = inner.dues.iter().find(|d| d.id == "due-nov-a").unwrap();
+    assert_eq!(due_nov.paid_principal, Decimal::ZERO);
+    assert_ne!(due_nov.status, DebtStatus::Paid);
+    assert_eq!(inner.dues_period_snapshots[0].collected, d("1500.00"));
+    drop(inner);
+
+    let collection = BillingPeriodService::new(&state)
+        .collection(SITE, "per-2026-11")
+        .await
+        .unwrap();
+    assert_eq!(collection.collected_by_close, d("1500.00"));
+    assert_eq!(collection.collected_after_close, d("-1500.00"));
+    assert_eq!(collection.current_outstanding, d("1500.00"));
+}
+
+// covers: SC-07-12-90
+#[tokio::test]
+async fn payment_reassignment_requires_four_eyes_and_posts_reversal_and_new_payment_today() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let payments = PaymentTrackingService::new(state.clone());
+
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("1500.00"),
+            payer_name: "Owner B mistakenly posted to A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let req = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: Some("Owner B".to_string()),
+                target_due_ids: vec![],
+                reason: "Bank payment belonged to unit B".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap();
+
+    let self_approve = payments
+        .decide_payment_reassignment(
+            SITE,
+            &req.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                approve: true,
+                decision_note: None,
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(self_approve, PaymentError::Conflict(_)));
+
+    let approved = payments
+        .decide_payment_reassignment(
+            SITE,
+            &req.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                approve: true,
+                decision_note: Some("Verified bank slip".to_string()),
+            },
+            &manager_authz("usr-site-manager-2"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(approved.status, REQUEST_APPROVED);
+    assert!(approved.reversal_receipt_number.is_some());
+    assert!(approved.replacement_receipt_number.is_some());
+
+    let inner = state.inner.read().await;
+    let due_a = inner.dues.iter().find(|d| d.id == "due-nov-a").unwrap();
+    let due_b = inner.dues.iter().find(|d| d.id == "due-dec-b").unwrap();
+    assert_eq!(due_a.paid_principal, Decimal::ZERO);
+    assert_eq!(due_b.paid_principal, d("1500.00"));
+    assert_eq!(due_b.status, DebtStatus::Paid);
+}
+
+// covers: SC-07-12-91
+#[tokio::test]
+async fn reassignment_settles_chosen_debts_first_then_fifo_late_fee_before_principal_across_closed_months(
+) {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues.push(DuesLiability {
+            id: "due-nov-b".to_string(),
+            unit_id: UNIT_B.to_string(),
+            period: "2026-11".to_string(),
+            principal_amount: d("1000.00"),
+            delay_penalty: d("100.00"),
+            total_amount: d("1100.00"),
+            paid_principal: Decimal::ZERO,
+            paid_penalty: Decimal::ZERO,
+            due_date: date("2026-11-15"),
+            status: DebtStatus::Overdue,
+            expense_type: ExpenseType::OperationalDues,
+            debtor_type: DebtorType::Owner,
+            penalty_accrued_through: Some(now.date_naive()),
+            grace_days: 0,
+            effective_due_date: None,
+            liable_person_id: None,
+        });
+    }
+    let payments = PaymentTrackingService::new(state.clone());
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("500.00"),
+            payer_name: "Owner A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    // Without designated due_ids: FIFO settles oldest closed-month debt (due-nov-b) with penalty first.
+    let req = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: None,
+                target_due_ids: vec![],
+                reason: "FIFO across closed month".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap();
+    payments
+        .decide_payment_reassignment(
+            SITE,
+            &req.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                approve: true,
+                decision_note: None,
+            },
+            &manager_authz("usr-site-manager-2"),
+        )
+        .await
+        .unwrap();
+
+    let inner = state.inner.read().await;
+    let nov_b = inner.dues.iter().find(|d| d.id == "due-nov-b").unwrap();
+    assert_eq!(nov_b.paid_penalty, d("100.00"));
+    assert_eq!(nov_b.paid_principal, d("400.00"));
+    drop(inner);
+
+    // With designated due_id: chosen debt (due-dec-b) is settled even if older debt exists.
+    let second = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("300.00"),
+            payer_name: "Owner A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            designation: Some(PaymentDesignation {
+                due_ids: vec!["due-nov-a".to_string()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let req2 = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: second.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: None,
+                target_due_ids: vec!["due-dec-b".to_string()],
+                reason: "Chosen debt".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap();
+    payments
+        .decide_payment_reassignment(
+            SITE,
+            &req2.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                approve: true,
+                decision_note: None,
+            },
+            &manager_authz("usr-site-manager-2"),
+        )
+        .await
+        .unwrap();
+
+    let inner = state.inner.read().await;
+    let dec_b = inner.dues.iter().find(|d| d.id == "due-dec-b").unwrap();
+    assert_eq!(dec_b.paid_principal, d("300.00"));
+}
+
+// covers: SC-07-12-92
+#[tokio::test]
+async fn reassignment_enforces_single_debtor_type_and_credits_overpayment_to_target_advance() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let payments = PaymentTrackingService::new(state.clone());
+
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("2000.00"),
+            payer_name: "Owner A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    // DP-4: mixing Tenant target role with an Owner due_id is refused.
+    let mixed = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Tenant,
+                target_payer_name: Some("Tenant B".to_string()),
+                target_due_ids: vec!["due-dec-b".to_string()],
+                reason: "Wrong debtor type".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap_err();
+    assert!(mixed.to_string().contains("DP-4"));
+
+    // DP-5 / PY-1: reassigning 2000.00 to Unit B (which owes 1500.00) credits 500.00 to Unit B Owner advance.
+    let valid = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: Some("Owner B".to_string()),
+                target_due_ids: vec![],
+                reason: "Overpayment stays with target owner".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap();
+    payments
+        .decide_payment_reassignment(
+            SITE,
+            &valid.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                approve: true,
+                decision_note: None,
+            },
+            &manager_authz("usr-site-manager-2"),
+        )
+        .await
+        .unwrap();
+
+    let inner = state.inner.read().await;
+    assert_eq!(inner.available_advance_of(UNIT_B, "OWNER"), d("500.00"));
+    assert_eq!(inner.available_advance_of(UNIT_B, "TENANT"), Decimal::ZERO);
+}
+
+// covers: SC-07-12-93
+#[tokio::test]
+async fn editing_payment_dated_in_closed_month_is_refused_with_rc_6() {
+    let closed_date = Utc.with_ymd_and_hms(2026, 11, 20, 12, 0, 0).unwrap();
+    let state = setup_two_period_fixture(closed_date).await;
+    let payments = PaymentTrackingService::new(state.clone());
+
+    let receipt = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("500.00"),
+            payer_name: "Owner A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::Cash,
+            payment_date: Some(closed_date),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let err = payments
+        .reject_closed_month_payment_edit(SITE, &receipt.receipt_number)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "RC-6: Bu ödeme kapalı bir aya ait. Ters kayıt ve bugünün tarihiyle yeni ödeme oluşturulabilir."
+    );
+}
+
+// covers: SC-07-12-94
+#[tokio::test]
+async fn reversal_is_blocked_while_leaver_advance_is_reserved_for_exit_settlement() {
+    let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
+    let state = setup_two_period_fixture(now).await;
+    let payments = PaymentTrackingService::new(state.clone());
+
+    let receipt = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("2000.00"),
+            payer_name: "Owner A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            payment_date: Some(now),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    // Reserve the 500.00 leaver advance for a pending four-eyes exit settlement (LV-3).
+    state
+        .inner
+        .write()
+        .await
+        .reserve_exit_advance(UNIT_A, "OWNER", d("500.00"));
+
+    let blocked = payments
+        .reverse_payment(
+            ReversePaymentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: receipt.receipt_number.clone(),
+                reason: "Attempt reverse while exit settlement pending".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(blocked, PaymentError::Conflict(_)));
+
+    // Once reservation is released, reversal succeeds.
+    state
+        .inner
+        .write()
+        .await
+        .release_exit_advance_reservation(UNIT_A, "OWNER", d("500.00"));
+    payments
+        .reverse_payment(
+            ReversePaymentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: receipt.receipt_number,
+                reason: "Exit settlement rejected, now reverse".to_string(),
+            },
+            &manager_authz("usr-site-manager-1"),
+        )
+        .await
+        .unwrap();
+}

@@ -43,6 +43,22 @@ fn round2(value: Decimal) -> Decimal {
     value.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
 }
 
+fn credit_note_plan(due: &DuesLiability, amount: Decimal) -> CorrectionPlan {
+    let principal = due.principal_amount - amount;
+    let penalty = round2(due.delay_penalty * principal / due.principal_amount);
+    let paid_principal = due.paid_principal.min(principal);
+    let paid_penalty = due.paid_penalty.min(penalty);
+    CorrectionPlan {
+        cancel: false,
+        principal,
+        penalty,
+        paid_principal,
+        paid_penalty,
+        penalty_reversed: due.delay_penalty - penalty,
+        advance_credit: (due.paid_principal - paid_principal) + (due.paid_penalty - paid_penalty),
+    }
+}
+
 /// Computes the effect of a correction on `due` (pure, so it can be tested alone).
 ///
 /// * Cancel and re-issue: the liability keeps its amounts, is marked cancelled,
@@ -51,6 +67,9 @@ fn round2(value: Decimal) -> Decimal {
 /// * Credit note of `amount`: the principal drops by `amount`, the late fee is
 ///   scaled to the new principal (rounded half away from zero), and whatever was
 ///   paid beyond the new amounts moves to the advance balance.
+/// * Responsibility transfer of `amount`: credits `amount` off the original
+///   liability (cancelling it when `amount == principal`, otherwise applying a
+///   credit note) and moves any paid excess to the original debtor's advance.
 pub fn plan_correction(
     due: &DuesLiability,
     kind: &str,
@@ -59,8 +78,34 @@ pub fn plan_correction(
     if due.status == DebtStatus::Cancelled {
         return Err(conflict("The liability is already CANCELLED"));
     }
-    if due.status == DebtStatus::Paid && kind != CORRECTION_SPLIT_REISSUE {
+    if due.status == DebtStatus::Paid
+        && kind != CORRECTION_SPLIT_REISSUE
+        && kind != CORRECTION_RESPONSIBILITY_TRANSFER
+    {
         return Err(conflict("The liability is already PAID"));
+    }
+    if kind == CORRECTION_RESPONSIBILITY_TRANSFER {
+        if amount <= Decimal::ZERO {
+            return Err(invalid("Transfer amount must be positive"));
+        }
+        if amount > due.principal_amount {
+            return Err(conflict(format!(
+                "Transfer amount cannot exceed the principal of ₺{:.2}",
+                due.principal_amount
+            )));
+        }
+        if amount == due.principal_amount {
+            return Ok(CorrectionPlan {
+                cancel: true,
+                principal: due.principal_amount,
+                penalty: due.delay_penalty,
+                paid_principal: due.paid_principal,
+                paid_penalty: due.paid_penalty,
+                penalty_reversed: due.delay_penalty,
+                advance_credit: due.paid_principal + due.paid_penalty,
+            });
+        }
+        return Ok(credit_note_plan(due, amount));
     }
     if kind != CORRECTION_CREDIT_NOTE {
         return Ok(CorrectionPlan {
@@ -79,19 +124,7 @@ pub fn plan_correction(
             due.principal_amount
         )));
     }
-    let principal = due.principal_amount - amount;
-    let penalty = round2(due.delay_penalty * principal / due.principal_amount);
-    let paid_principal = due.paid_principal.min(principal);
-    let paid_penalty = due.paid_penalty.min(penalty);
-    Ok(CorrectionPlan {
-        cancel: false,
-        principal,
-        penalty,
-        paid_principal,
-        paid_penalty,
-        penalty_reversed: due.delay_penalty - penalty,
-        advance_credit: (due.paid_principal - paid_principal) + (due.paid_penalty - paid_penalty),
-    })
+    Ok(credit_note_plan(due, amount))
 }
 
 /// Applies a plan to the in-memory liability.
@@ -154,6 +187,7 @@ impl CorrectionService {
             CORRECTION_REISSUE => CORRECTION_REISSUE,
             CORRECTION_SPLIT_REISSUE => CORRECTION_SPLIT_REISSUE,
             CORRECTION_CREDIT_NOTE => CORRECTION_CREDIT_NOTE,
+            CORRECTION_RESPONSIBILITY_TRANSFER => CORRECTION_RESPONSIBILITY_TRANSFER,
             other => return Err(invalid(format!("Unknown correction kind '{}'", other))),
         };
         let (due, pending_exists) = self
@@ -177,16 +211,24 @@ impl CorrectionService {
         {
             return Err(conflict("The liability is already PAID"));
         }
-        if kind == CORRECTION_SPLIT_REISSUE {
-            if due.expense_type != ExpenseType::OperationalDues {
+        if kind == CORRECTION_SPLIT_REISSUE || kind == CORRECTION_RESPONSIBILITY_TRANSFER {
+            if kind == CORRECTION_SPLIT_REISSUE && due.expense_type != ExpenseType::OperationalDues
+            {
                 return Err(conflict(
                     "Only an operational dues liability can be split and re-issued",
                 ));
             }
-            if req.replacement_shares.len() < 2 {
-                return Err(invalid(
-                    "A split re-issue must include at least two replacement shares",
-                ));
+            let min_shares = if kind == CORRECTION_SPLIT_REISSUE {
+                2
+            } else {
+                1
+            };
+            if req.replacement_shares.len() < min_shares {
+                return Err(invalid(if kind == CORRECTION_SPLIT_REISSUE {
+                    "A split re-issue must include at least two replacement shares"
+                } else {
+                    "A responsibility transfer must include at least one replacement share"
+                }));
             }
             // A share is told apart by its role and, when multiple persons share a role, by person.
             let mut keys = std::collections::HashSet::new();
@@ -210,7 +252,7 @@ impl CorrectionService {
                 }
                 if !keys.insert((share.debtor_type, share.liable_person_id)) {
                     return Err(invalid(
-                        "A split re-issue must contain distinct shares: distinct roles or distinct persons of the same role",
+                        "Replacement shares must be distinct: distinct roles or distinct persons of the same role",
                     ));
                 }
                 total += share.amount;
@@ -222,7 +264,7 @@ impl CorrectionService {
             }
         } else if !req.replacement_shares.is_empty() {
             return Err(invalid(
-                "replacement_shares is only allowed for a split re-issue",
+                "replacement_shares is only allowed for a split re-issue or responsibility transfer",
             ));
         }
         if pending_exists {
@@ -232,7 +274,7 @@ impl CorrectionService {
         }
         let (amount, new_due_date, new_debtor_type) = match kind {
             CORRECTION_CANCEL => (due.principal_amount, None, None),
-            CORRECTION_SPLIT_REISSUE => (
+            CORRECTION_SPLIT_REISSUE | CORRECTION_RESPONSIBILITY_TRANSFER => (
                 req.replacement_shares
                     .iter()
                     .map(|share| share.amount)
@@ -381,23 +423,63 @@ impl CorrectionService {
             .read(|inner| find_due(inner, &correction.site_id, &correction.due_id).cloned())
             .await?;
         let plan = plan_correction(&due, &correction.kind, correction.amount)?;
-        // A charge created by an approved correction counts as created on the approval date.
-        let approved_on = {
+        let (approved_on, owner_id, posting_period_key, source_period_key, posting_label) = {
             let inner = self.state.inner.read().await;
-            site_today(&inner, &correction.site_id)
+            let approved_on = site_today(&inner, &correction.site_id);
+            let owner_id = inner
+                .units
+                .iter()
+                .find(|u| crate::auth::same_id(&u.id, &due.unit_id))
+                .and_then(|u| u.owner_user_id.as_deref())
+                .and_then(|s| s.strip_prefix("person-").unwrap_or(s).parse::<i64>().ok());
+            if correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER {
+                let source = inner
+                    .dues_source_period
+                    .get(&due.id)
+                    .and_then(|s| crate::domain::billing_period::BillingPeriod::parse(s).ok())
+                    .or_else(|| {
+                        crate::domain::billing_period::BillingPeriod::parse(&due.period).ok()
+                    })
+                    .ok_or_else(|| invalid("The liability does not have a valid billing period"))?;
+                let is_closed = |period: crate::domain::billing_period::BillingPeriod| {
+                    inner.dues_periods.iter().any(|row| {
+                        crate::auth::same_id(&row.site_id, &correction.site_id)
+                            && crate::domain::billing_period::BillingPeriod::parse(&row.period_name)
+                                .ok()
+                                == Some(period)
+                            && matches!(
+                                row.status,
+                                DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+                            )
+                    })
+                };
+                if is_closed(source) {
+                    let current =
+                        crate::domain::billing_period::BillingPeriod::of_date(approved_on);
+                    if is_closed(current) {
+                        return Err(conflict(format!(
+                            "RC-5: Billing period {} is closed; open a period before posting the responsibility transfer for {}",
+                            current.key(),
+                            source.key()
+                        )));
+                    }
+                    (
+                        approved_on,
+                        owner_id,
+                        Some(current.key()),
+                        Some(source.key()),
+                        Some(current.label()),
+                    )
+                } else {
+                    (approved_on, owner_id, None, None, Some(source.label()))
+                }
+            } else {
+                (approved_on, owner_id, None, None, None)
+            }
         };
-        let owner_id = self
-            .store
-            .read(|inner| {
-                inner
-                    .units
-                    .iter()
-                    .find(|u| crate::auth::same_id(&u.id, &due.unit_id))
-                    .and_then(|u| u.owner_user_id.as_deref())
-                    .and_then(|s| s.strip_prefix("person-").unwrap_or(s).parse::<i64>().ok())
-            })
-            .await;
-        let replacements: Vec<DuesLiability> = if correction.kind == CORRECTION_SPLIT_REISSUE {
+        let replacements: Vec<DuesLiability> = if correction.kind == CORRECTION_SPLIT_REISSUE
+            || correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER
+        {
             correction
                 .replacement_shares
                 .iter()
@@ -436,7 +518,11 @@ impl CorrectionService {
                     } else {
                         next.liable_person_id = share.liable_person_id;
                     }
-                    if share.debtor_type == due.debtor_type
+                    if let Some(label) = posting_label.as_ref() {
+                        next.period = label.clone();
+                    }
+                    if correction.kind == CORRECTION_SPLIT_REISSUE
+                        && share.debtor_type == due.debtor_type
                         && share.amount < due.principal_amount
                         && correction.new_due_date.is_none()
                         && share.due_date.is_none()
@@ -510,6 +596,8 @@ impl CorrectionService {
                 reference: &reference,
                 description: &description,
                 replacements: &replacements,
+                posting_period_key: posting_period_key.as_deref(),
+                source_period_key: source_period_key.as_deref(),
                 correction,
             };
             replacement_ids = match apply_accrual_correction(pool, &write).await? {
@@ -558,6 +646,11 @@ impl CorrectionService {
                         .collect();
                     inner.joint_liability_owners.insert(next.id.clone(), joint);
                 }
+            }
+            if let Some(src) = source_period_key.as_ref() {
+                inner
+                    .dues_source_period
+                    .insert(next.id.clone(), src.clone());
             }
             inner.dues.push(next.clone());
         }

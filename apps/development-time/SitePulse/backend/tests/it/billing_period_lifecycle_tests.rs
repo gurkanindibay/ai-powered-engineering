@@ -230,6 +230,62 @@ async fn snapshot_history_is_ordered_immutable_and_scoped_to_the_site() {
     ));
 }
 
+#[tokio::test]
+async fn snapshot_history_http_requires_permission_and_scopes_results() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    BillingPeriodService::new(&state)
+        .close(&manager("closer"), PERIOD_ID, "close")
+        .await
+        .unwrap();
+    let manager_token =
+        crate::support::token(&state, "history-manager", Role::SiteManager, SITE, None).await;
+    let other_token =
+        crate::support::token(&state, "other-manager", Role::SiteManager, "site-2", None).await;
+    let resident_token = crate::support::token(
+        &state,
+        "history-resident",
+        Role::HomeResident,
+        SITE,
+        Some(UNIT),
+    )
+    .await;
+    let app = sitepulse_backend::app::build_router(state);
+    for (token, expected) in [
+        (&manager_token, StatusCode::OK),
+        (&other_token, StatusCode::NOT_FOUND),
+        (&resident_token, StatusCode::FORBIDDEN),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/dues/periods/{PERIOD_ID}/snapshots"))
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            let rows: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let row = rows[0].as_object().unwrap();
+            assert_eq!(row.len(), 7);
+            assert_eq!(row["snapshot_version"], 1);
+            assert!(!row.contains_key("journal_entries"));
+        }
+    }
+}
+
 // covers: SC-07-12-62
 #[tokio::test]
 async fn a_close_warning_requires_and_records_the_closers_reason() {
@@ -850,7 +906,7 @@ async fn auditor_review_rejects_comments_over_500_characters() {
     );
 }
 
-// covers: SC-07-12-82
+// covers: SC-07-12-95
 #[tokio::test]
 async fn auditor_can_list_only_their_sites_reopen_requests() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -899,7 +955,7 @@ async fn auditor_can_list_only_their_sites_reopen_requests() {
     ));
 }
 
-// covers: SC-07-12-83
+// covers: SC-07-12-96
 #[tokio::test]
 async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -947,7 +1003,7 @@ async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
     );
 }
 
-// covers: SC-07-12-84
+// covers: SC-07-12-97
 #[tokio::test]
 async fn sole_manager_reopen_requires_step_up() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -1982,7 +2038,7 @@ fn fiscal_year_record(
     }
 }
 
-// covers: SC-07-12-85
+// covers: SC-07-12-98
 #[tokio::test]
 async fn locked_fiscal_year_refuses_reopen_request() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -2017,7 +2073,7 @@ async fn locked_fiscal_year_refuses_reopen_request() {
         .is_empty());
 }
 
-// covers: SC-07-12-86
+// covers: SC-07-12-99
 #[tokio::test]
 async fn only_one_reopen_request_can_be_pending_per_site() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;

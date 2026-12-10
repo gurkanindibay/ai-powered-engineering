@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -114,7 +115,9 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
               'Kapanış kaydı · v${latest.version}',
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            Text('Kapatan: ${latest.closedBy} · ${latest.closedAt.toLocal()}'),
+            Text(
+              'Kapatan: ${latest.closedBy} · ${DateFormat('dd.MM.yyyy HH:mm').format(latest.closedAt.toLocal())}',
+            ),
             const SizedBox(height: 16),
             Wrap(
               spacing: 32,
@@ -162,7 +165,7 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        'v${current.version} · ${current.closedBy} · ${current.closedAt.toLocal()}',
+        'v${current.version} · ${current.closedBy} · ${DateFormat('dd.MM.yyyy HH:mm').format(current.closedAt.toLocal())}',
       ),
       Text(
         'Tahakkuk: ${formatTry(current.accrued)} · Tahsil: ${formatTry(current.collected)} · Açık: ${formatTry(current.outstanding)} · Düzeltme: ${formatTry(current.corrections)}',

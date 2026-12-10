@@ -90,6 +90,7 @@ pub const CORRECTION_CANCEL: &str = "CANCEL";
 pub const CORRECTION_REISSUE: &str = "REISSUE";
 pub const CORRECTION_SPLIT_REISSUE: &str = "SPLIT_REISSUE";
 pub const CORRECTION_CREDIT_NOTE: &str = "CREDIT_NOTE";
+pub const CORRECTION_RESPONSIBILITY_TRANSFER: &str = "RESPONSIBILITY_TRANSFER";
 
 // ---------------------------------------------------------------------------
 // R2: KVKK

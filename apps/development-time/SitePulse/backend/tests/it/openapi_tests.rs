@@ -41,6 +41,13 @@ async fn when_openapi_json_is_requested_then_valid_spec_is_returned() {
     assert!(json["paths"].as_object().unwrap().len() > 50);
     assert!(json["components"]["securitySchemes"]["bearerAuth"].is_object());
     assert!(json["components"]["schemas"]["ErrorEnvelope"].is_object());
+    let history_schema = &json["paths"]["/api/v1/dues/periods/{period_id}/snapshots"]["get"]
+        ["responses"]["200"]["content"]["application/json"]["schema"];
+    assert_eq!(history_schema["type"], "array");
+    assert_eq!(
+        history_schema["items"]["properties"]["snapshot_version"]["type"],
+        "integer"
+    );
     let committed: serde_json::Value =
         serde_json::from_str(include_str!("../../../docs/api/openapi.json"))
             .expect("committed OpenAPI document must be valid JSON");
