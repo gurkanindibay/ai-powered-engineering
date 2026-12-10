@@ -243,7 +243,7 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
       unpaidLateFee: live?.lateFeesAfterClose ?? Decimal.zero,
       isOperationalDues: true,
     );
-    await showSpPage<void>(
+    await AppFullscreenPage.push<void>(
       context: context,
       builder: (_) => AppFullscreenPage(
         title: '${widget.period.periodName} · Düzeltme yolları',
