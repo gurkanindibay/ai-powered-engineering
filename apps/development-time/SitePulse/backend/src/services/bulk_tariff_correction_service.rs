@@ -32,7 +32,7 @@ pub async fn request_bulk_tariff_correction(
         .filter(|s| !s.is_empty())
         .map(str::to_ascii_lowercase);
 
-    let (period_key, candidates, skipped) = {
+    let (period_key, open_due_date, candidates, mut skipped) = {
         let inner = state.inner.read().await;
         let period = inner
             .dues_periods
@@ -65,17 +65,21 @@ pub async fn request_bulk_tariff_correction(
                     DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
                 )
         });
-        let has_open_period = inner
+        let open_period = inner
             .dues_periods
             .iter()
-            .any(|p| crate::auth::same_id(&p.site_id, &caller.site_id) && p.status.is_open());
-        if !has_open_period || current_month_closed {
+            .filter(|p| crate::auth::same_id(&p.site_id, &caller.site_id) && p.status.is_open())
+            .max_by_key(|p| p.period_name.clone())
+            .cloned()
+            .filter(|_| !current_month_closed);
+        let Some(open_period) = open_period else {
             return Err(conflict(
                 sitepulse_domain::domain::PeriodRefusalCode::Rc3.format_conflict(
                     "An open billing period is required to post bulk tariff corrections",
                 ),
             ));
-        }
+        };
+        let open_due_date = open_period.due_date;
 
         let mut items: Vec<(DuesLiability, Decimal)> = Vec::new();
         let mut skipped_items: Vec<BulkTariffSkippedItem> = Vec::new();
@@ -132,7 +136,7 @@ pub async fn request_bulk_tariff_correction(
             items.push((due.clone(), target_amount));
         }
 
-        (period.period_name, items, skipped_items)
+        (period.period_name, open_due_date, items, skipped_items)
     };
 
     if candidates.is_empty() && skipped.is_empty() {
@@ -144,9 +148,10 @@ pub async fn request_bulk_tariff_correction(
     let svc = CorrectionService::new(state);
     let mut created = Vec::with_capacity(candidates.len());
     for (due, target_amount) in candidates {
+        let due_id = due.id;
         let req_item = if target_amount < due.principal_amount {
             RequestCorrectionRequest {
-                due_id: due.id,
+                due_id: due_id.clone(),
                 kind: CORRECTION_CREDIT_NOTE.to_string(),
                 amount: Some(due.principal_amount - target_amount),
                 due_date: None,
@@ -156,16 +161,22 @@ pub async fn request_bulk_tariff_correction(
             }
         } else {
             RequestCorrectionRequest {
-                due_id: due.id,
+                due_id: due_id.clone(),
                 kind: CORRECTION_REISSUE.to_string(),
                 amount: Some(target_amount),
-                due_date: None,
+                due_date: Some(open_due_date),
                 debtor_type: None,
                 replacement_shares: Vec::new(),
                 reason: reason.clone(),
             }
         };
-        created.push(svc.request(caller, req_item).await?);
+        match svc.request(caller, req_item).await {
+            Ok(correction) => created.push(correction),
+            Err(error) => skipped.push(BulkTariffSkippedItem {
+                due_id,
+                reason: error.to_string(),
+            }),
+        }
     }
 
     Ok(BulkTariffCorrectionResult {

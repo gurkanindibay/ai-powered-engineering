@@ -65,9 +65,11 @@ class ClosedPeriodPage extends StatefulWidget {
     super.key,
     required this.period,
     required this.repository,
+    this.fiscalYearLocked = false,
   });
   final DuesPeriodItem period;
   final PaymentsPhase3Repository repository;
+  final bool fiscalYearLocked;
 
   @override
   State<ClosedPeriodPage> createState() => _ClosedPeriodPageState();
@@ -236,7 +238,9 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
     final live = controller.collection;
     final ctx = ClosedDebtContext(
       periodClosed: true,
-      fiscalYearLocked: widget.period.status.toUpperCase() == 'LOCKED',
+      fiscalYearLocked:
+          widget.fiscalYearLocked ||
+          widget.period.status.toUpperCase() == 'LOCKED',
       hasOpenMonth: true,
       debtStatus: ClosedDebtStatus.pending,
       paidTotal: live?.collectedAfterClose ?? Decimal.zero,
