@@ -3,6 +3,7 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../datasources/payments_phase3_remote_datasource.dart';
@@ -17,6 +18,14 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
     PaymentsPhase3RemoteDatasource? datasource,
   }) : _datasource =
            datasource ?? PaymentsPhase3RemoteDatasource(client: client);
+
+  @override
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) =>
+      _datasource.billingPeriodSnapshots(periodId);
+
+  @override
+  Future<DuesPeriodCollection> billingPeriodCollection(String periodId) =>
+      _datasource.billingPeriodCollection(periodId);
 
   @override
   Future<void> closeBillingPeriod(String periodId) =>

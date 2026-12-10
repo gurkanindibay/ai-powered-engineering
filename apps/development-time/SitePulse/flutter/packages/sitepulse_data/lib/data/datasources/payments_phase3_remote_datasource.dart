@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 
 import 'sitepulse_api_client.dart';
 
@@ -98,6 +99,10 @@ class PaymentsPhase3RemoteDatasource {
         (await _get('/api/v1/dues/periods/$periodId/collection'))
             as Map<String, dynamic>,
       );
+
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) async =>
+      _rows(await _get('/api/v1/dues/periods/$periodId/snapshots'))
+          .map(PeriodSnapshot.fromJson).toList();
 
   Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,

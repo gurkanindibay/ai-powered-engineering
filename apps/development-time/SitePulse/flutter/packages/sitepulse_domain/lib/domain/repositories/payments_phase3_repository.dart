@@ -2,10 +2,15 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 
 /// Repository contract for SPEC-009 finance desk, resident self-service,
 /// sale clearance, advance exit settlements, collections, and KVKK actions.
 abstract interface class PaymentsPhase3Repository {
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId);
+
+  Future<DuesPeriodCollection> billingPeriodCollection(String periodId);
+
   Future<void> closeBillingPeriod(String periodId);
 
   Future<void> closeBillingPeriodsThrough(String periodId);

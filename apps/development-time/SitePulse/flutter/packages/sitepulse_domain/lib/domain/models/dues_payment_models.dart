@@ -6,6 +6,7 @@ class DuesPeriodItem {
   final String periodName;
   final DateTime dueDate;
   final String status;
+  final String reviewStatus;
   final DateTime? createdAt;
   final int accruedUnitsCount;
   final int totalUnitsCount;
@@ -17,6 +18,7 @@ class DuesPeriodItem {
     required this.periodName,
     required this.dueDate,
     this.status = 'ACTIVE',
+    this.reviewStatus = 'AWAITING_REVIEW',
     this.createdAt,
     this.accruedUnitsCount = 0,
     this.totalUnitsCount = 0,
@@ -69,6 +71,7 @@ class DuesPeriodItem {
           ? DateTime.tryParse(json['due_date'].toString()) ?? DateTime.now()
           : DateTime.now(),
       status: json['status']?.toString() ?? 'ACTIVE',
+      reviewStatus: json['review_status']?.toString() ?? 'AWAITING_REVIEW',
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
           : null,
@@ -87,6 +90,7 @@ class DuesPeriodItem {
     'period_name': periodName,
     'due_date': dueDate.toIso8601String().split('T').first,
     'status': status,
+    'review_status': reviewStatus,
     'skipped_units_count': skippedUnitsCount,
   };
 }
