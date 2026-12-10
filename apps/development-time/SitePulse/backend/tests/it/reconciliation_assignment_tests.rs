@@ -60,6 +60,7 @@ async fn import_unmatched(state: &AppState, transaction_id: &str, amount: &str) 
         sender_name: None,
         sender_iban: None,
         description: Some(String::new()),
+        value_date: None,
         signature: None,
     };
     let (_, axum::Json(res)) =

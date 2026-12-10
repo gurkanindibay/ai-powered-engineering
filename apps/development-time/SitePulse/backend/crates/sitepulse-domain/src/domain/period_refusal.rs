@@ -117,6 +117,41 @@ impl fmt::Display for PeriodRefusalCode {
     }
 }
 
+/// Structured period refusal payload carrying the RC code, rule ID, message,
+/// and prefilled alternative action (FB-3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeriodRefusal {
+    pub code: PeriodRefusalCode,
+    pub rule_id: String,
+    pub message: String,
+    pub alternative_action: String,
+}
+
+impl PeriodRefusal {
+    pub fn new(
+        code: PeriodRefusalCode,
+        message: impl Into<String>,
+        alternative_action: impl Into<String>,
+    ) -> Self {
+        Self {
+            code,
+            rule_id: code.rule_id().to_string(),
+            message: message.into(),
+            alternative_action: alternative_action.into(),
+        }
+    }
+
+    pub fn to_conflict_message(&self) -> String {
+        format!(
+            "{} ({}): {} Alternative: {}.",
+            self.code.code(),
+            self.rule_id,
+            self.message,
+            self.alternative_action
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::PeriodRefusalCode;

@@ -178,3 +178,6 @@ mod payment_reassignment_tests;
 
 #[path = "it/period_refusal_tests.rs"]
 mod period_refusal_tests;
+
+#[path = "it/remaining_period_refusals_tests.rs"]
+mod remaining_period_refusals_tests;
