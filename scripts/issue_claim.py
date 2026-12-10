@@ -553,6 +553,7 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
                     claim_guards.sessions_dir_for(state, env),
                     to_harness, to_session, model=model, agent_name=agent_name,
                     issue=args.number, worktree=wt_root, branch=branch, pr=args.pr,
+                    unfence=True,
                 )
                 if args.pr is not None:
                     sync_pr(run, repo, args.number, args.pr, True)

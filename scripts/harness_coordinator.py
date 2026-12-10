@@ -225,7 +225,7 @@ def handover(args: argparse.Namespace) -> int:
         if record.get("dispatch"):
             print(f"  dispatch: {record['dispatch'].get('status')} "
                   f"{record['dispatch'].get('pickup_path') or record['dispatch'].get('payload_path') or ''}".rstrip())
-    if decision.action == "park" or record["status"] in ("transfer_failed", "failed"):
+    if decision.action == "park" or record["status"] in ("transfer_failed", "preflight_failed", "failed"):
         return 1
     return 0
 
@@ -255,6 +255,17 @@ def execute(signal: coordinator.Signal, envelope: dict, path: Path | None,
             # not move the claim to a session that cannot start.
             options.worktree = incoming_worktree(args, envelope, local, create=False)
             record["incoming_worktree"] = str(options.worktree)
+            failure = coordinator.preflight_cli(decision, options)
+            if failure:
+                record["status"] = "preflight_failed"
+                record["escalation"] = coordinator.escalation(
+                    coordinator.DISPATCH_FAILED,
+                    f"{envelope['handover_id']}: the {decision.transport} replacement "
+                    f"({identity['model']}) cannot start, so the claim was not moved: {failure}."
+                    + RETRY_SENTENCE,
+                    issue=signal.issue, pr=signal.pr, handover_id=envelope["handover_id"])
+                coordinator.write_escalation(local, record["escalation"], key=envelope["handover_id"])
+                return record
         # Transfer before creating a worktree: a failed transfer must not leave a
         # coordinator-owned worktree behind for the retry to trip over.
         transfer_args = ["transfer", str(signal.issue), "--harness", signal.from_harness,
@@ -496,7 +507,7 @@ def handle_pending(item: dict, *, args: argparse.Namespace, local: Path, repo: P
                         )
             finally:
                 cstore_ack.close()
-    escalate = decision.action == "park" or record["status"] in ("transfer_failed", "failed")
+    escalate = decision.action == "park" or record["status"] in ("transfer_failed", "preflight_failed", "failed")
     if escalate and not args.dry_run:
         status = "parked" if decision.action == "park" else str(record["status"])
         coordinator.record_parked(local, envelope["handover_id"], status,
@@ -529,6 +540,17 @@ def capture_exhausted_workers(local: Path, health: dict, *, sessions_root: Path,
         if coordinator.is_parked(local, key):  # already escalated; do not repeat every pass
             continue
         worktree = Path(lease.worktree) if lease.worktree else None
+        if lease.transport == "interactive":
+            detail = (f"Interactive session {lease.harness}/{lease.session} runs on {provider} "
+                      f"({item['status']}). The coordinator cannot verify or stop it, so nothing was "
+                      "changed. If it is blocked, capture it with `scripts/handover.py capture`.")
+            record = coordinator.escalation(coordinator.STALE_LEASE, detail, issue=lease.issue, pr=lease.pr)
+            entry.update(action="escalate", escalation=record)
+            if not dry_run:
+                coordinator.write_escalation(local, record, key=key)
+                coordinator.record_parked(local, key, "quota_escalated", retry=False)
+            actions.append(entry)
+            continue
         if coordinator.is_t3_lease(lease):
             detail = (f"T3 attempt {lease.harness}/{lease.session} runs on {provider} "
                       f"({item['status']}). task_cancel the child first, then export the candidate "

@@ -1,6 +1,7 @@
 """Deterministic auto-handover decisions, dispatch and watchdog recovery (Phase 4)."""
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -316,6 +317,23 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(len(coordinator.exhausted_leases(
             [lease], health(copilot={"status": "EXHAUSTED"}))), 1)
 
+    def test_a_usage_estimate_never_takes_work_from_a_live_session(self):
+        from scripts.engineering_harness import leases as lease_mod
+
+        lease = lease_mod.Lease(harness="codex", session="a", transport="cli", issue=549)
+        estimate = health(codex={"status": "EXHAUSTED", "status_basis": "usage_estimate"})
+        self.assertEqual(coordinator.exhausted_leases([lease], estimate), [])
+        for basis in ("snapshot", "probe"):
+            reported = health(codex={"status": "EXHAUSTED", "status_basis": basis})
+            self.assertEqual(len(coordinator.exhausted_leases([lease], reported)), 1)
+
+    def test_preflight_reports_a_model_that_cannot_start(self):
+        def runner(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, 1, "", 'Model "x" is not available.')
+
+        options = coordinator.DispatchOptions(**{**self.options.__dict__, "runner": runner})
+        self.assertIn("not available", coordinator.preflight_cli(self.decision("cli"), options))
+
     def test_pickup_brief_is_ready_to_paste(self):
         decision = self.decision("pickup")
         record = coordinator.dispatch(decision, self.envelope, self.options)
@@ -446,6 +464,25 @@ class RecoveryTests(unittest.TestCase):
         self.assertTrue(worktree.is_dir())  # never removed
         escalation = json.loads(next((self.local / "coordinator" / "escalations").glob("*.json")).read_text())
         self.assertEqual(escalation["reason"], coordinator.DIRTY_WORKTREE_PRESERVED)
+
+    def test_silent_interactive_session_is_escalated_once_and_never_captured(self):
+        worktree = git_repo(self.root / "worktree")
+        (worktree / "app.py").write_text("VALUE = 2\n")
+        self.expired(transport="interactive")
+        report = coordinator.recover(self.local, now=moment())
+        self.assertEqual([action["action"] for action in report["actions"]], ["escalate"])
+        self.assertNotEqual(subprocess.run(["git", "status", "--porcelain"], cwd=worktree,
+                                           capture_output=True, text=True).stdout, "")
+        self.assertFalse((self.local / "handovers").exists())
+        self.assertEqual(len(self.store.all()), 1)
+        self.assertEqual(coordinator.recover(self.local, now=moment(60))["actions"], [])
+
+    def test_a_running_worker_process_is_never_treated_as_expired(self):
+        worktree = git_repo(self.root / "worktree")
+        (worktree / "app.py").write_text("VALUE = 2\n")
+        self.expired(transport="cli", pid=os.getpid(),
+                     pid_start_ticks=leases.process_start_ticks(os.getpid()))
+        self.assertEqual(coordinator.recover(self.local, now=moment())["actions"], [])
 
     def test_capture_failure_escalates_and_keeps_the_lease_and_worktree(self):
         worktree = git_repo(self.root / "worktree")

@@ -228,6 +228,48 @@ def sessions_dir(cwd: str) -> Path:
     return directory
 
 
+LEASE_REFRESH_SECONDS = 60
+
+
+def refresh_leases(cwd: str, session: str | None) -> Optional[str]:
+    """Keep this worker's lease alive; return a deny reason if its work now belongs to another session."""
+    try:
+        from engineering_harness import leases
+
+        store = leases.LeaseStore(sessions_dir(cwd))
+        if not store.root.is_dir():
+            return None
+        everything = store.all()
+        mine = [lease for lease in everything if session and lease.session == session]
+        if not mine:
+            # Claims may record a generated session id; fall back to this task worktree.
+            linked = claim_guards.is_linked_task_worktree(Path(cwd))
+            if linked:
+                here = [lease for lease in everything
+                        if lease.worktree == linked[0] and not lease.handed_over]
+                mine = [max(here, key=lambda lease: lease.updated_at)] if here else []
+        for lease in mine:
+            if not lease.handed_over:
+                if lease.age_seconds() >= LEASE_REFRESH_SECONDS:
+                    store.heartbeat(lease)
+                continue
+            claim = claim_guards.read_claim(agent_names.default_state_path(os.environ), lease.issue or 0)
+            if claim and str(claim.get("session") or "") != lease.session:
+                return (f"#{lease.issue} was handed over as {lease.handed_over} and is now claimed by "
+                        f"{claim.get('harness')}/{claim.get('session')}. Stop working on it and do not "
+                        "commit or push to its branch.")
+    except Exception as exc:  # lease bookkeeping must never break the session
+        print(f"warning: lease refresh failed: {exc}", file=sys.stderr)
+    return None
+
+
+def _writes_work(tool_name: str, tool_input: dict) -> bool:
+    if tool_name in EDIT_TOOLS:
+        return True
+    return tool_name == "Bash" and bool(
+        re.search(r"\bgit\b[^|;&]*\b(commit|push)\b", str(tool_input.get("command", ""))))
+
+
 def lease_percentages(cwd: str, session: str | None):
     """(context_pct, quota_pct) recorded by the newest lease for this session."""
     if not session:
@@ -336,7 +378,10 @@ def evaluate(event: dict, max_file_bytes: int = MAX_FILE_BYTES, max_output_chars
 
     if hook == "PreToolUse":
         reason = None
-        if tool_name == "Bash":
+        fenced = refresh_leases(cwd, event.get("session_id"))
+        if fenced and _writes_work(tool_name, tool_input):
+            reason = fenced
+        elif tool_name == "Bash":
             reason = check_bash(str(tool_input.get("command", "")), cwd, max_file_bytes)
         elif tool_name == "Read":
             reason = check_read(tool_input, cwd, max_file_bytes)
