@@ -1814,7 +1814,7 @@ async fn y5_reopen_invalidates_year_snapshot_and_signature_on_every_approved_reo
 // covers: SC-07-12-49
 #[tokio::test]
 async fn fiscal_year_start_month_cannot_change_midyear_after_billing_activity_without_year_rows() {
-    let state = fixture(DuesPeriodStatus::Closed, "", "").await;
+    let mut state = fixture(DuesPeriodStatus::Closed, "", "").await;
     state.clock = Arc::new(FixedClock(
         chrono::DateTime::parse_from_rfc3339("2026-10-15T12:00:00+00:00")
             .unwrap()
