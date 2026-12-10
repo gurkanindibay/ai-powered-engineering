@@ -147,7 +147,7 @@ pub fn approve_billing_period_reopen(
 }
 
 /// Enforces CL-3 / PM-1 for closing a fiscal year: accountant closes, manager is fallback.
-/// Wired here as the shared service hook for the fiscal-year close endpoint (tracked in a separate breakdown issue).
+/// Used by the year close (Y2).
 pub async fn authorize_fiscal_year_close(
     state: &AppState,
     caller: &crate::services::finance_common::Caller,

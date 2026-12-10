@@ -603,6 +603,8 @@ impl_sql_for_enum!(DisbursementMethod);
 
 mod dues;
 pub use dues::*;
+mod fiscal_year_close;
+pub use fiscal_year_close::*;
 mod occupancy;
 pub use occupancy::*;
 mod bank_reconciliation;

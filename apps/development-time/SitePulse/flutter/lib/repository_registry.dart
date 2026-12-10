@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
@@ -24,6 +25,7 @@ class RepositoryRegistry {
   static CapitalProjectsRepository Function()? _capitalProjects;
   static ReconciliationRepository Function()? _reconciliation;
   static ResidentsRepository Function()? _residents;
+  static FiscalYearRepository Function()? _fiscalYears;
 
   static void register({
     required PersonRepository Function() person,
@@ -35,6 +37,7 @@ class RepositoryRegistry {
     required CapitalProjectsRepository Function() capitalProjects,
     ReconciliationRepository Function()? reconciliation,
     ResidentsRepository Function()? residents,
+    FiscalYearRepository Function()? fiscalYears,
   }) {
     _person = person;
     _personDirectory = personDirectory;
@@ -45,6 +48,7 @@ class RepositoryRegistry {
     _capitalProjects = capitalProjects;
     _reconciliation = reconciliation;
     _residents = residents;
+    _fiscalYears = fiscalYears;
   }
 
   @visibleForTesting
@@ -58,6 +62,7 @@ class RepositoryRegistry {
     _capitalProjects = null;
     _reconciliation = null;
     _residents = null;
+    _fiscalYears = null;
   }
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
@@ -85,6 +90,9 @@ class RepositoryRegistry {
 
   static ResidentsRepository residents() =>
       _require(_residents, 'ResidentsRepository')();
+
+  static FiscalYearRepository fiscalYears() =>
+      _require(_fiscalYears, 'FiscalYearRepository')();
 
   static T _require<T>(T? value, String name) {
     if (value == null) {

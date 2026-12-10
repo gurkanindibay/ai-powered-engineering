@@ -1,0 +1,178 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+
+CloseCheckResult _check(String id, String status) => CloseCheckResult(
+  checkId: id,
+  severity: status == 'WARNING' ? 'WARNING' : 'BLOCKING',
+  status: status,
+  message: id,
+  reasonRequired: status == 'WARNING',
+);
+
+/// A year with one open month that the wizard closes before the year.
+class _Site {
+  bool monthClosed = false;
+  bool yearClosed = false;
+  List<AcceptedCloseWarning>? monthWarnings;
+  Map<String, String>? yearReasons;
+}
+
+class _Years implements FiscalYearRepository {
+  _Years(this.site);
+  final _Site site;
+
+  FiscalYearSnapshot get _figures => FiscalYearSnapshot(
+    year: 2026,
+    version: 1,
+    totalIncome: Decimal.parse('1200'),
+    totalExpense: Decimal.parse('900'),
+    reserveBalance: Decimal.parse('100'),
+    debtors: [
+      FiscalYearDebtor(
+        unitLabel: 'A-1',
+        balance: Decimal.parse('60'),
+        daysOverdue: 77,
+      ),
+    ],
+  );
+
+  @override
+  Future<List<FiscalYearOverview>> fiscalYears() async => [
+    FiscalYearOverview(
+      year: 2026,
+      state: site.yearClosed ? 'CLOSED' : 'CLOSING',
+      closedMonthCount: site.monthClosed ? 2 : 1,
+      snapshotVersion: site.yearClosed ? 1 : null,
+      months: [
+        const FiscalYearMonth(
+          periodKey: '2026-11',
+          periodId: '11',
+          status: 'CLOSED',
+        ),
+        FiscalYearMonth(
+          periodKey: '2026-12',
+          periodId: '12',
+          status: site.monthClosed ? 'CLOSED' : 'OPEN',
+        ),
+      ],
+    ),
+  ];
+
+  @override
+  Future<CloseEvaluation> yearCloseChecks(int year) async => CloseEvaluation(
+    periodId: 'fiscal-year-$year',
+    periodKey: '$year',
+    canClose: site.monthClosed,
+    checks: [
+      _check('YC1', site.monthClosed ? 'PASSED' : 'BLOCKED'),
+      _check('YC6', 'WARNING'),
+    ],
+  );
+
+  @override
+  Future<FiscalYearSnapshot> yearClosePreview(int year) async => _figures;
+
+  @override
+  Future<FiscalYearSnapshot?> fiscalYearSnapshot(int year) async =>
+      site.yearClosed ? _figures : null;
+
+  @override
+  Future<void> closeFiscalYear(int year, Map<String, String> reasons) async {
+    site.yearReasons = reasons;
+    site.yearClosed = true;
+  }
+}
+
+class _Periods extends Fake implements PaymentsPhase3Repository {
+  _Periods(this.site);
+  final _Site site;
+
+  @override
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async =>
+      CloseEvaluation(
+        periodId: periodId,
+        periodKey: '2026-12',
+        canClose: true,
+        checks: [_check('C9', 'WARNING')],
+      );
+
+  @override
+  Future<void> closeBillingPeriodsThrough(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) async {
+    site.monthWarnings = acceptedWarnings;
+    site.monthClosed = true;
+  }
+}
+
+Future<void> _tap(WidgetTester tester, String key) async {
+  final target = find.byKey(Key(key));
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _write(WidgetTester tester, String key, String text) async {
+  final target = find.byKey(Key(key));
+  await tester.ensureVisible(target);
+  await tester.enterText(target, text);
+  await tester.pumpAndSettle();
+}
+
+bool _enabled(WidgetTester tester, String key) =>
+    tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
+
+void main() {
+  // covers: SC-07-17-09
+  testWidgets('closes the open month and the year in one wizard session', (
+    tester,
+  ) async {
+    final site = _Site();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _Years(site),
+          periods: _Periods(site),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1/2 ay kapalı'), findsOneWidget);
+
+    await _tap(tester, 'year_close_start');
+    expect(_enabled(tester, 'year_close_to_preview'), isFalse);
+    expect(_enabled(tester, 'year_close_close_months'), isFalse);
+
+    await _write(tester, 'year_close_reason_2026-12_C9', 'İtiraz inceleniyor');
+    await _tap(tester, 'year_close_close_months');
+    expect(site.monthWarnings!.single.periodId, '12');
+    expect(site.monthWarnings!.single.reason, 'İtiraz inceleniyor');
+
+    await _tap(tester, 'year_close_to_preview');
+    expect(find.textContaining('Denetim için taslak'), findsOneWidget);
+    await _tap(tester, 'year_close_to_warnings');
+    expect(_enabled(tester, 'year_close_to_confirm'), isFalse);
+    await _write(tester, 'year_close_reason_YC6', 'Taslak ocakta hazırlanacak');
+    await _tap(tester, 'year_close_to_confirm');
+    expect(
+      find.text('2026 kapanacak ve denetime gönderilecek.'),
+      findsOneWidget,
+    );
+
+    await _tap(tester, 'year_close_confirm');
+    expect(site.yearReasons, {'YC6': 'Taslak ocakta hazırlanacak'});
+    expect(find.text('2026 hesapları denetime hazır.'), findsOneWidget);
+
+    await _tap(tester, 'year_close_done');
+    expect(find.textContaining('Yıl kapandı'), findsOneWidget);
+    expect(find.text('Yıl sonu özeti · v1'), findsOneWidget);
+    expect(find.byKey(const Key('year_close_start')), findsNothing);
+  });
+}

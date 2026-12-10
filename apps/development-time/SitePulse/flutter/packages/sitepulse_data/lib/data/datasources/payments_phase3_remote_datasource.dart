@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
@@ -94,6 +95,33 @@ class PaymentsPhase3RemoteDatasource {
         (await _get('/api/v1/dues/close-checks', {'period_id': periodId}))
             as Map<String, dynamic>,
       );
+
+  Future<List<FiscalYearOverview>> fiscalYears() async =>
+      _rows(await _get('/api/v1/fiscal-years'))
+          .map(FiscalYearOverview.fromJson)
+          .toList();
+
+  Future<FiscalYearSnapshot?> fiscalYearSnapshot(int year) async {
+    final detail =
+        (await _get('/api/v1/fiscal-years/$year')) as Map<String, dynamic>;
+    final snapshot = detail['snapshot'] as Map<String, dynamic>?;
+    return snapshot == null ? null : FiscalYearSnapshot.fromJson(snapshot);
+  }
+
+  Future<FiscalYearSnapshot> yearClosePreview(int year) async =>
+      FiscalYearSnapshot.fromJson(
+        (await _get('/api/v1/fiscal-years/$year/close-preview'))
+            as Map<String, dynamic>,
+      );
+
+  Future<void> closeFiscalYear(int year, Map<String, String> reasons) async {
+    await _post('/api/v1/fiscal-years/$year/close', {
+      'accepted_warnings': [
+        for (final entry in reasons.entries)
+          {'check_id': entry.key, 'reason': entry.value},
+      ],
+    });
+  }
 
   Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear) async =>
       CloseEvaluation.fromJson(

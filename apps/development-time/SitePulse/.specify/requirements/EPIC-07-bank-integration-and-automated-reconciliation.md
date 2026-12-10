@@ -342,6 +342,19 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-16-accountant-role-and-permissions.feature`](../features/EPIC-07/STORY-07-16-accountant-role-and-permissions.feature).
 
+### STORY-07-17: Fiscal Year Close
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site Manager
+- **Gap today:** A fiscal year moves to `CLOSING`, but nothing closes it, freezes the year's figures
+  or shows the year with its months.
+- **Requirements:**
+  1. A year page shows the month strip, the year state and the YC1–YC6 status (UX-9, FY-6).
+  2. One wizard session closes the remaining months and then the year (FB-4).
+  3. The year close (Y2) stores an immutable, versioned snapshot of income, expense, per-unit
+     balances, debtors, reserve and project balances.
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-17-year-close.feature`](../features/EPIC-07/STORY-07-17-year-close.feature).
+
 ---
 
 ## 3. Harness Verification Gates

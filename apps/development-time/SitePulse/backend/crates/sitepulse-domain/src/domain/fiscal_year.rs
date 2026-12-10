@@ -3,6 +3,8 @@
 use chrono::{Datelike, NaiveDate};
 use thiserror::Error;
 
+use super::billing_period::BillingPeriod;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum FiscalYearState {
@@ -134,6 +136,24 @@ impl FiscalYear {
     /// Y1 runs the day after the fiscal year ends, independent of scheduler cadence.
     pub fn y1_due_on(self) -> Option<NaiveDate> {
         self.end.succ_opt()
+    }
+}
+
+impl FiscalYear {
+    /// The billing months of this fiscal year, oldest first (FY-7). A short first
+    /// year starts with the month that holds its start date.
+    pub fn months_between(start: NaiveDate, end: NaiveDate) -> Vec<BillingPeriod> {
+        let last = BillingPeriod::of_date(end);
+        let mut months = Vec::with_capacity(12);
+        let mut month = BillingPeriod::of_date(start);
+        while month <= last {
+            months.push(month);
+            let Some(next) = month.last_day().succ_opt() else {
+                break;
+            };
+            month = BillingPeriod::of_date(next);
+        }
+        months
     }
 }
 
@@ -375,5 +395,19 @@ mod tests {
         assert_eq!(short.start, NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
         assert_eq!(short.end, NaiveDate::from_ymd_opt(2027, 3, 31).unwrap());
         assert!(FiscalYear::new(2026, 13).is_none());
+    }
+
+    #[test]
+    fn months_between_follows_the_fiscal_window() {
+        let year = FiscalYear::new(2027, 7).expect("fiscal year");
+        let keys: Vec<String> = FiscalYear::months_between(year.start, year.end)
+            .iter()
+            .map(BillingPeriod::key)
+            .collect();
+        assert_eq!(keys.len(), 12);
+        assert_eq!(keys.first().map(String::as_str), Some("2026-07"));
+        assert_eq!(keys.last().map(String::as_str), Some("2027-06"));
+        let short = NaiveDate::from_ymd_opt(2027, 3, 15).expect("date");
+        assert_eq!(FiscalYear::months_between(short, year.end).len(), 4);
     }
 }

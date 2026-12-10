@@ -199,6 +199,21 @@ def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
     assert json.loads(first_body)["start_month"] == first_month
 
 
+def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
+    """Year page reads and the year close act on the authenticated manager's site."""
+    _, second = fresh_two_sites
+    status, body = get_response(api, "/api/v1/fiscal-years", second.token)
+    assert status == 200, f"Second-site list returned {status}: {body[:300]}"
+    assert json.loads(body) == [], "A new site must not see another site's fiscal years"
+    for path, method in (
+        ("/api/v1/fiscal-years/2026", "GET"),
+        ("/api/v1/fiscal-years/2026/close-preview", "GET"),
+        ("/api/v1/fiscal-years/2026/close", "POST"),
+    ):
+        status, body = get_response(api, path, second.token, method=method)
+        assert status == 404, f"{method} {path} returned {status}: {body[:300]}"
+
+
 @pytest.fixture
 def fresh_two_sites(api, actors):
     """Create a second site without fiscal activity so its setting can transition."""

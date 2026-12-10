@@ -1,0 +1,372 @@
+//! STORY-07-17 year close scenarios (Y2, YC1–YC6, FY-4, FY-7, UX-9).
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+use sitepulse_backend::models::*;
+use sitepulse_backend::services::finance_common::{Caller, FinanceError};
+use sitepulse_backend::services::fiscal_year_close_service::FiscalYearCloseService;
+use sitepulse_backend::state::AppState;
+use sitepulse_domain::domain::{FiscalYearState, PeriodReviewStatus};
+
+use crate::billing_period_lifecycle_tests::{fixture, liability, manager, PERIOD_ID, SITE, UNIT};
+
+fn d(value: &str) -> Decimal {
+    Decimal::from_str_exact(value).unwrap()
+}
+
+fn date(year: i32, month: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(year, month, day).unwrap()
+}
+
+fn closed_month(year: i32, month: u32) -> DuesPeriod {
+    DuesPeriod {
+        id: format!("period-{year}-{month:02}"),
+        site_id: SITE.to_string(),
+        period_name: format!("{year}-{month:02}"),
+        due_date: date(year, month, 15),
+        status: DuesPeriodStatus::Closed,
+        review_status: PeriodReviewStatus::Reviewed,
+        created_at: None,
+    }
+}
+
+/// Fiscal year 2026 waiting for Y2: every month closed and reviewed, one debt of
+/// 100.00 with 40.00 settled from an advance.
+async fn closing_year() -> AppState {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "40.00").await;
+    let mut inner = state.inner.write().await;
+    inner.payment_receipts.clear();
+    inner.site_bank_accounts.clear();
+    inner.capital_projects.clear();
+    inner.dues_periods.retain(|period| period.id == PERIOD_ID);
+    inner.dues_periods[0].review_status = PeriodReviewStatus::Reviewed;
+    for month in (1..=12).filter(|month| *month != 10) {
+        inner.dues_periods.push(closed_month(2026, month));
+    }
+    inner.fiscal_years.clear();
+    inner.fiscal_years.push(FiscalYearRecord {
+        id: "year-2026".to_string(),
+        site_id: SITE.to_string(),
+        year: 2026,
+        start_month: 1,
+        start_date: date(2026, 1, 1),
+        end_date: date(2026, 12, 31),
+        state: FiscalYearState::Closing,
+        snapshot_voided: false,
+        audit_signature_voided: false,
+        rejection_flag: false,
+    });
+    drop(inner);
+    state
+}
+
+/// A written reason for every warning the year currently raises.
+async fn reasons_for_warnings(state: &AppState, year: i32) -> CloseFiscalYearRequest {
+    let evaluation =
+        sitepulse_backend::services::billing_period_service::BillingPeriodService::new(state)
+            .evaluate_year_close(SITE, year)
+            .await
+            .unwrap();
+    CloseFiscalYearRequest {
+        accepted_warnings: evaluation
+            .checks
+            .iter()
+            .filter(|check| check.status == CloseCheckStatus::Warning)
+            .map(|check| AcceptedYearWarning {
+                check_id: check.check_id.clone(),
+                reason: "Agreed at the board meeting".to_string(),
+            })
+            .collect(),
+    }
+}
+
+fn unit_row(snapshot: &FiscalYearSnapshot) -> &FiscalYearUnitBalance {
+    snapshot
+        .units
+        .iter()
+        .find(|unit| unit.unit_id == UNIT)
+        .expect("the unit has a row")
+}
+
+async fn year_state(state: &AppState) -> FiscalYearState {
+    state.inner.read().await.fiscal_years[0].state
+}
+
+// covers: SC-07-17-01
+#[tokio::test]
+async fn closing_the_year_freezes_the_figures_and_marks_the_year_closed() {
+    let state = closing_year().await;
+    let service = FiscalYearCloseService::new(&state);
+    let request = reasons_for_warnings(&state, 2026).await;
+    assert!(
+        !request.accepted_warnings.is_empty(),
+        "no budget draft: YC6 warns"
+    );
+
+    let snapshot = service
+        .close(&manager("manager-close"), 2026, &request, "year-close")
+        .await
+        .unwrap();
+
+    assert_eq!(snapshot.snapshot_version, 1);
+    assert_eq!(snapshot.accepted_warnings, request.accepted_warnings);
+    assert_eq!(snapshot.months.len(), 12);
+    let unit = unit_row(&snapshot);
+    assert_eq!(unit.accrued, d("100.00"));
+    assert_eq!(unit.paid, d("40.00"));
+    assert_eq!(
+        unit.closing_balance,
+        unit.accrued + unit.late_fees - unit.paid
+    );
+    assert!(snapshot
+        .debtors
+        .iter()
+        .any(|debtor| debtor.unit_id == UNIT && debtor.balance == unit.closing_balance));
+    assert!(snapshot
+        .income
+        .iter()
+        .any(|line| line.account_code == "600" && line.amount == d("100.00")));
+    assert_eq!(year_state(&state).await, FiscalYearState::Closed);
+
+    // A later change to the live rows cannot rewrite the closed year.
+    state.inner.write().await.dues[0].principal_amount = d("1.00");
+    let detail = service.detail(SITE, 2026).await.unwrap();
+    assert_eq!(detail.overview.snapshot_version, Some(1));
+    assert_eq!(detail.overview.closed_month_count, 12);
+    let stored = detail.snapshot.expect("stored snapshot");
+    assert_eq!(unit_row(&stored).accrued, d("100.00"));
+}
+
+// covers: SC-07-17-02
+#[tokio::test]
+async fn an_open_month_blocks_the_year_close_with_rc10() {
+    let state = closing_year().await;
+    state.inner.write().await.dues_periods[1].status = DuesPeriodStatus::Active;
+
+    let error = FiscalYearCloseService::new(&state)
+        .close(
+            &manager("manager-close"),
+            2026,
+            &CloseFiscalYearRequest::default(),
+            "year-close",
+        )
+        .await
+        .unwrap_err();
+
+    assert!(matches!(&error, FinanceError::Conflict(message)
+        if message.contains("RC-10") && message.contains("YC1")));
+    assert_eq!(year_state(&state).await, FiscalYearState::Closing);
+    assert!(state.inner.read().await.fiscal_year_snapshots.is_empty());
+}
+
+// covers: SC-07-17-03
+#[tokio::test]
+async fn every_warning_needs_its_own_reason() {
+    let state = closing_year().await;
+    let service = FiscalYearCloseService::new(&state);
+    let manager = manager("manager-close");
+
+    let missing = service
+        .close(&manager, 2026, &CloseFiscalYearRequest::default(), "r1")
+        .await
+        .unwrap_err();
+    assert!(matches!(missing, FinanceError::Conflict(_)));
+
+    let mut blank = reasons_for_warnings(&state, 2026).await;
+    blank.accepted_warnings[0].reason = "  ".to_string();
+    let blank = service
+        .close(&manager, 2026, &blank, "r2")
+        .await
+        .unwrap_err();
+    assert!(matches!(blank, FinanceError::Invalid(_)));
+
+    let mut unrelated = reasons_for_warnings(&state, 2026).await;
+    unrelated.accepted_warnings.push(AcceptedYearWarning {
+        check_id: "YC1".to_string(),
+        reason: "Not a warning".to_string(),
+    });
+    let unrelated = service
+        .close(&manager, 2026, &unrelated, "r3")
+        .await
+        .unwrap_err();
+    assert!(matches!(unrelated, FinanceError::Invalid(_)));
+    assert_eq!(year_state(&state).await, FiscalYearState::Closing);
+}
+
+// covers: SC-07-17-04
+#[tokio::test]
+async fn a_year_starting_in_july_checks_its_own_twelve_months() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        for month in 1..=6 {
+            inner.dues_periods.push(closed_month(2027, month));
+        }
+        let year = &mut inner.fiscal_years[0];
+        year.year = 2027;
+        year.start_month = 7;
+        year.start_date = date(2026, 7, 1);
+        year.end_date = date(2027, 6, 30);
+        // An open month before the window belongs to the previous year.
+        inner
+            .dues_periods
+            .iter_mut()
+            .find(|period| period.period_name == "2026-03")
+            .unwrap()
+            .status = DuesPeriodStatus::Active;
+    }
+    let service = FiscalYearCloseService::new(&state);
+    let request = reasons_for_warnings(&state, 2027).await;
+
+    let snapshot = service
+        .close(&manager("manager-close"), 2027, &request, "year-close")
+        .await
+        .unwrap();
+
+    let months: Vec<_> = snapshot
+        .months
+        .iter()
+        .map(|month| month.period_key.as_str())
+        .collect();
+    assert_eq!(months.len(), 12);
+    assert_eq!(months.first(), Some(&"2026-07"));
+    assert_eq!(months.last(), Some(&"2027-06"));
+}
+
+// covers: SC-07-17-05
+#[tokio::test]
+async fn an_unpaid_debt_of_an_earlier_year_is_the_opening_balance() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut old = liability("due-2025", "30.00", "0.00");
+        old.period = "2025-12".to_string();
+        old.due_date = date(2025, 12, 15);
+        old.penalty_accrued_through = Some(date(2025, 12, 31));
+        inner.dues.push(old);
+    }
+
+    let preview = FiscalYearCloseService::new(&state)
+        .preview(&manager("manager-close"), 2026)
+        .await
+        .unwrap();
+
+    let unit = unit_row(&preview);
+    assert_eq!(unit.opening_balance, d("30.00"));
+    assert_eq!(
+        unit.closing_balance,
+        unit.opening_balance + unit.accrued + unit.late_fees + unit.adjustments - unit.paid
+    );
+    let debtor = preview
+        .debtors
+        .iter()
+        .find(|debtor| debtor.unit_id == UNIT)
+        .expect("debtor");
+    assert_eq!(debtor.oldest_due_date, Some(date(2025, 12, 15)));
+    assert_eq!(debtor.days_overdue, 381);
+    // The preview stores nothing.
+    assert_eq!(year_state(&state).await, FiscalYearState::Closing);
+    assert!(state.inner.read().await.fiscal_year_snapshots.is_empty());
+}
+
+// covers: SC-07-17-06
+#[tokio::test]
+async fn only_staff_close_a_closing_year_and_only_once() {
+    let state = closing_year().await;
+    let service = FiscalYearCloseService::new(&state);
+    let request = reasons_for_warnings(&state, 2026).await;
+    let owner = Caller {
+        role: Role::HomeOwner,
+        ..manager("owner-1")
+    };
+
+    let forbidden = service
+        .close(&owner, 2026, &request, "r1")
+        .await
+        .unwrap_err();
+    assert!(matches!(forbidden, FinanceError::Forbidden(_)));
+
+    service
+        .close(&manager("manager-close"), 2026, &request, "r2")
+        .await
+        .unwrap();
+    let again = service
+        .close(&manager("manager-close"), 2026, &request, "r3")
+        .await
+        .unwrap_err();
+    assert!(matches!(again, FinanceError::Conflict(_)));
+    assert_eq!(state.inner.read().await.fiscal_year_snapshots.len(), 1);
+}
+
+// covers: SC-07-17-11
+#[tokio::test]
+async fn with_an_assigned_accountant_only_the_accountant_closes_the_year() {
+    let state = closing_year().await;
+    let accountant = Caller {
+        role: Role::Accountant,
+        ..manager("accountant-close")
+    };
+    state.inner.write().await.users.push(User {
+        id: accountant.user_id.clone(),
+        email: accountant.email.clone(),
+        password_hash: None,
+        auth_provider: AuthProvider::default(),
+        google_sub: None,
+        avatar_url: None,
+        full_name: "Year Accountant".to_string(),
+        phone: "5550000000".to_string(),
+        role: Role::Accountant,
+        site_id: SITE.to_string(),
+        must_change_password: false,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        person_id: None,
+    });
+    let service = FiscalYearCloseService::new(&state);
+    let request = reasons_for_warnings(&state, 2026).await;
+
+    service
+        .preview(&manager("manager-close"), 2026)
+        .await
+        .unwrap();
+    let refused = service
+        .close(&manager("manager-close"), 2026, &request, "r1")
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, FinanceError::Forbidden(_)));
+    assert_eq!(year_state(&state).await, FiscalYearState::Closing);
+
+    service
+        .close(&accountant, 2026, &request, "r2")
+        .await
+        .unwrap();
+    assert_eq!(year_state(&state).await, FiscalYearState::Closed);
+}
+
+// covers: SC-07-17-07
+#[tokio::test]
+async fn closing_again_after_a_reopen_stores_the_next_version() {
+    let state = closing_year().await;
+    let service = FiscalYearCloseService::new(&state);
+    let request = reasons_for_warnings(&state, 2026).await;
+    service
+        .close(&manager("manager-close"), 2026, &request, "r1")
+        .await
+        .unwrap();
+    {
+        // Y5 voids the snapshot; Y1 sends the ended year back to CLOSING.
+        let mut inner = state.inner.write().await;
+        inner.fiscal_years[0].state = FiscalYearState::Closing;
+        inner.fiscal_years[0].snapshot_voided = true;
+    }
+    let voided = service.detail(SITE, 2026).await.unwrap();
+    assert_eq!(voided.overview.snapshot_version, None);
+    assert!(voided.snapshot.is_none());
+
+    let second = service
+        .close(&manager("manager-close"), 2026, &request, "r2")
+        .await
+        .unwrap();
+
+    assert_eq!(second.snapshot_version, 2);
+    assert_eq!(state.inner.read().await.fiscal_year_snapshots.len(), 2);
+}

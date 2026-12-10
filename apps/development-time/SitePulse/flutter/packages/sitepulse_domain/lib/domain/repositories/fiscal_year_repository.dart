@@ -1,0 +1,19 @@
+import '../models/dues_models.dart';
+import '../models/fiscal_year_models.dart';
+
+/// Year page and year close wizard (UX-9, Y2).
+abstract class FiscalYearRepository {
+  /// The site's fiscal years, newest first.
+  Future<List<FiscalYearOverview>> fiscalYears();
+
+  /// The stored year snapshot; null before the year close.
+  Future<FiscalYearSnapshot?> fiscalYearSnapshot(int year);
+
+  /// YC1–YC6 for one fiscal year.
+  Future<CloseEvaluation> yearCloseChecks(int year);
+
+  Future<FiscalYearSnapshot> yearClosePreview(int year);
+
+  /// [reasons] maps each warning check id to the reason the closer wrote.
+  Future<void> closeFiscalYear(int year, Map<String, String> reasons);
+}

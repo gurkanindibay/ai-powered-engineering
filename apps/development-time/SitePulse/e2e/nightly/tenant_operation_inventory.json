@@ -1040,6 +1040,46 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/fiscal-years",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Lists the fiscal years of the site selected by the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::list_fiscal_years (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{year}",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The path holds a calendar year, resolved inside the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::get_fiscal_year (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{year}/close-preview",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Computes the year figures of the caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::preview_fiscal_year_close (Require(PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/fiscal-years/{year}/close",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Closes the named year of the caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::close_fiscal_year (Require(PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/fiscal-year-settings",
       "applicability": "implicit_tenant_scope",
       "reason": "Reads fiscal-year settings for the site selected by the authenticated caller.",

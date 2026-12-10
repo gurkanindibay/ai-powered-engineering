@@ -1,0 +1,122 @@
+//! Year close (Y2): the frozen year snapshot and the year page read models.
+
+use chrono::{DateTime, NaiveDate, Utc};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use super::DuesPeriodStatus;
+use sitepulse_domain::domain::{FiscalYearState, PeriodReviewStatus};
+
+/// One billing month of a fiscal year, with the closing record that froze it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearMonth {
+    pub period_key: String,
+    /// Absent when no billing period exists for the month yet.
+    pub period_id: Option<String>,
+    pub status: Option<DuesPeriodStatus>,
+    pub review_status: Option<PeriodReviewStatus>,
+    pub snapshot_version: Option<i32>,
+    pub closed_by: Option<String>,
+    pub closed_at: Option<DateTime<Utc>>,
+}
+
+/// The year's movement on one income or expense account.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearAccountLine {
+    pub account_code: String,
+    pub account_name: String,
+    pub amount: Decimal,
+}
+
+/// `opening + accrued + late_fees + adjustments - paid = closing`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearUnitBalance {
+    pub unit_id: String,
+    pub unit_label: String,
+    pub opening_balance: Decimal,
+    pub accrued: Decimal,
+    pub late_fees: Decimal,
+    /// Waivers, write-offs and corrections; negative when they reduce the debt.
+    pub adjustments: Decimal,
+    pub paid: Decimal,
+    pub closing_balance: Decimal,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearDebtor {
+    pub unit_id: String,
+    pub unit_label: String,
+    pub balance: Decimal,
+    pub oldest_due_date: Option<NaiveDate>,
+    /// Age of the oldest unpaid debt on the last day of the fiscal year.
+    pub days_overdue: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearProjectBalance {
+    pub project_id: String,
+    pub name: String,
+    pub collected: Decimal,
+    pub disbursed: Decimal,
+    pub remaining: Decimal,
+}
+
+/// A warning check the closer accepted, with the written reason.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AcceptedYearWarning {
+    pub check_id: String,
+    pub reason: String,
+}
+
+/// Immutable figures of a closed fiscal year (Y2). Version 1 is the first close;
+/// a reopen voids it and the next close stores the following version.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearSnapshot {
+    pub site_id: String,
+    pub fiscal_year_id: String,
+    pub fiscal_year: i32,
+    pub snapshot_version: i32,
+    pub start_date: NaiveDate,
+    pub end_date: NaiveDate,
+    pub total_income: Decimal,
+    pub total_expense: Decimal,
+    pub income: Vec<FiscalYearAccountLine>,
+    pub expense: Vec<FiscalYearAccountLine>,
+    pub units: Vec<FiscalYearUnitBalance>,
+    /// Receivables in the books that no unit carries, such as opening entries.
+    pub unassigned_receivables: Decimal,
+    pub debtors: Vec<FiscalYearDebtor>,
+    pub reserve_balance: Decimal,
+    pub projects: Vec<FiscalYearProjectBalance>,
+    pub months: Vec<FiscalYearMonth>,
+    pub accepted_warnings: Vec<AcceptedYearWarning>,
+    pub closed_by: String,
+    pub closed_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct CloseFiscalYearRequest {
+    #[serde(default)]
+    pub accepted_warnings: Vec<AcceptedYearWarning>,
+}
+
+/// A fiscal year as the year page and the dashboard card show it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearOverview {
+    pub fiscal_year: i32,
+    pub start_date: NaiveDate,
+    pub end_date: NaiveDate,
+    pub state: FiscalYearState,
+    pub closed_month_count: u32,
+    pub month_count: u32,
+    pub months: Vec<FiscalYearMonth>,
+    /// The valid year snapshot version; absent before Y2 and after a reopen.
+    pub snapshot_version: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearDetail {
+    #[serde(flatten)]
+    pub overview: FiscalYearOverview,
+    pub snapshot: Option<FiscalYearSnapshot>,
+}

@@ -19,6 +19,7 @@ import '../../design_system/sp_feedback.dart';
 import '../../payments/finance_hub_page.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
+import '../year_close/fiscal_year_page.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
 import 'dues_close_wizard.dart';
@@ -60,6 +61,7 @@ class DuesPeriodManagementPage extends StatelessWidget {
       title: 'Aidat dönemleri',
       subtitle: 'Tahakkuk, kapatma ve yeniden açma',
       maxWidth: 960,
+      actions: [FiscalYearPage.entryButton(context)],
       leading: testId(
         'period_management_back',
         IconButton(

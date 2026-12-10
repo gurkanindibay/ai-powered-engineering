@@ -4,10 +4,11 @@
 mod close_evaluation;
 mod closing_pack;
 mod history;
+mod year_checks;
 
 use crate::{
     db::billing_period_repository::{BillingActor, BillingPeriodRepository, ReopenDecision},
-    domain::billing_period::BillingPeriod,
+    domain::{billing_period::BillingPeriod, fiscal_year::FiscalYear},
     models::{
         AcceptedCloseWarning, CloseCheckResult, CloseCheckSeverity, CloseCheckStatus,
         CloseEvaluation, DecidePeriodReopen, DuesPeriod, DuesPeriodCollection,
@@ -625,7 +626,7 @@ fn require_manager(caller: &Caller) -> FinanceResult<()> {
         ))
     }
 }
-fn require_manager_or_accountant(caller: &Caller) -> FinanceResult<()> {
+pub(crate) fn require_manager_or_accountant(caller: &Caller) -> FinanceResult<()> {
     if caller.is_staff() || caller.role == crate::models::Role::Accountant {
         Ok(())
     } else {

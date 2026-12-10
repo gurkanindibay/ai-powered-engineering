@@ -1,0 +1,119 @@
+import 'package:decimal/decimal.dart';
+
+import '../formatting/json_decimal.dart';
+
+/// One billing month of a fiscal year as the year page shows it.
+class FiscalYearMonth {
+  const FiscalYearMonth({
+    required this.periodKey,
+    this.periodId,
+    this.status,
+    this.reviewStatus,
+  });
+
+  final String periodKey;
+
+  /// Null when no billing period exists for the month.
+  final String? periodId;
+  final String? status;
+  final String? reviewStatus;
+
+  bool get isClosed => status == 'CLOSED' || status == 'LOCKED';
+
+  /// A month the wizard can still close.
+  bool get isClosable => periodId != null && !isClosed;
+
+  factory FiscalYearMonth.fromJson(Map<String, dynamic> json) =>
+      FiscalYearMonth(
+        periodKey: json['period_key'] as String,
+        periodId: json['period_id'] as String?,
+        status: json['status'] as String?,
+        reviewStatus: json['review_status'] as String?,
+      );
+}
+
+class FiscalYearOverview {
+  const FiscalYearOverview({
+    required this.year,
+    required this.state,
+    required this.closedMonthCount,
+    required this.months,
+    this.snapshotVersion,
+  });
+
+  final int year;
+
+  /// OPEN, CLOSING, CLOSED, AUDITED or LOCKED.
+  final String state;
+  final int closedMonthCount;
+  final List<FiscalYearMonth> months;
+
+  /// Null before the year close and after a reopen voided it.
+  final int? snapshotVersion;
+
+  bool get isClosing => state == 'CLOSING';
+
+  factory FiscalYearOverview.fromJson(Map<String, dynamic> json) =>
+      FiscalYearOverview(
+        year: (json['fiscal_year'] as num).toInt(),
+        state: json['state'] as String,
+        closedMonthCount: (json['closed_month_count'] as num).toInt(),
+        months: (json['months'] as List<dynamic>)
+            .map((e) => FiscalYearMonth.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        snapshotVersion: (json['snapshot_version'] as num?)?.toInt(),
+      );
+}
+
+class FiscalYearDebtor {
+  const FiscalYearDebtor({
+    required this.unitLabel,
+    required this.balance,
+    required this.daysOverdue,
+  });
+
+  final String unitLabel;
+  final Decimal balance;
+  final int daysOverdue;
+
+  factory FiscalYearDebtor.fromJson(Map<String, dynamic> json) =>
+      FiscalYearDebtor(
+        unitLabel: json['unit_label'] as String,
+        balance: readDecimal(json, 'balance'),
+        daysOverdue: (json['days_overdue'] as num).toInt(),
+      );
+}
+
+/// The figures a year close freezes, or would freeze (preview).
+class FiscalYearSnapshot {
+  const FiscalYearSnapshot({
+    required this.year,
+    required this.version,
+    required this.totalIncome,
+    required this.totalExpense,
+    required this.reserveBalance,
+    required this.debtors,
+  });
+
+  final int year;
+  final int version;
+  final Decimal totalIncome;
+  final Decimal totalExpense;
+  final Decimal reserveBalance;
+  final List<FiscalYearDebtor> debtors;
+
+  Decimal get totalDebt =>
+      debtors.fold(Decimal.zero, (sum, debtor) => sum + debtor.balance);
+
+  factory FiscalYearSnapshot.fromJson(Map<String, dynamic> json) =>
+      FiscalYearSnapshot(
+        year: (json['fiscal_year'] as num).toInt(),
+        version: (json['snapshot_version'] as num).toInt(),
+        totalIncome: readDecimal(json, 'total_income'),
+        totalExpense: readDecimal(json, 'total_expense'),
+        reserveBalance: readDecimal(json, 'reserve_balance'),
+        debtors: (json['debtors'] as List<dynamic>)
+            .map((e) => FiscalYearDebtor.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
