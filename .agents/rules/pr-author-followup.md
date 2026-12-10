@@ -9,7 +9,7 @@ Operationalizes AGENTS.md rule 15 (extends rules 11–12). A task is **not** com
 
 ## PR Merge Coordinator
 
-`harness_stack.py up` starts the **PR Merge Coordinator** in dry-run mode (auto-restarted by `harness_coordinator.py serve`; Cockpit stop respected until next `up`). It only merges claimed PRs with: a current-head approval from an allowed approver (default `local-reviewer-agent[bot]`, override `PR_MERGE_COORDINATOR_APPROVER_LOGINS`), ≥1 reported check with all checks green, GitHub reporting mergeable, and—when the approval lists actionable minor notes—an author comment `Minor notes follow-up: #<issue>` whose issue has `review:skip`. Apply mode requires `--apply`, `PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE`, and `PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS=<pr>` (CLI: `harness_coordinator.py pr-merge once|serve [--pr <pr>] [--apply]`). Even when active, the author still handles review fixes and post-merge cleanup.
+`harness_stack.py up` starts the **PR Merge Coordinator** in dry-run mode (auto-restarted by `harness_coordinator.py serve`; Cockpit stop respected until next `up`). It only merges claimed PRs with: a current-head approval from an allowed approver (default `local-reviewer-agent[bot]`, override `PR_MERGE_COORDINATOR_APPROVER_LOGINS`), ≥1 reported check with all checks green, GitHub reporting mergeable, and—when the approval lists actionable minor notes—an author comment `Minor notes follow-up: this session`. Apply mode requires `--apply`, `PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE`, and `PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS=<pr>` (CLI: `harness_coordinator.py pr-merge once|serve [--pr <pr>] [--apply]`). Even when active, the author still handles review fixes and post-merge cleanup.
 
 ## Event-driven watch loop
 
@@ -26,7 +26,7 @@ Keep claim labels intact while waiting. Prefer a host-native event watch; never 
   python3 scripts/pr_review_watch.py --author-pr <pr> --after "$review_baseline" --json > "$review_wake"
   ```
   Advance the baseline to each handled wake-up (keep across pushes/CI waits so feedback during fixes is not missed).
-- **After green CI**: recheck live `gh pr checks <pr>`. Ordinary PRs run `gh pr ready <pr>` and enter review wait. An eligible `review:skip` follow-up PR may go straight to Merge once label, linked parent current-head approval, and strict minor-notes scope are verified.
+- **After green CI**: recheck live `gh pr checks <pr>`. Ordinary PRs run `gh pr ready <pr>` and enter review wait. An eligible `review:skip` follow-up PR may go straight to Merge once label, linked parent approval, and strict minor-notes scope are verified.
 - **Compact before every wake-up**: carry `(PR, issue, branch, worktree, harness/claim session id, author snapshot path, blocking-note fix count)`. Verify live head and CI on GitHub before acting.
 
 ### Act on exactly one case
@@ -34,11 +34,9 @@ Keep claim labels intact while waiting. Prefer a host-native event watch; never 
 1. **Nothing new**: resume watching (minimal tokens, no re-reading diffs—rule 9).
 2. **Review notes to fix** (`CHANGES_REQUESTED` or problem notes): run `gh pr ready <pr> --undo`, fix every note on your worktree/branch, run local tests (rule 3), push, reply once citing the commit, wait for green CI (rule 12), run `gh pr ready <pr>`, and resume from the last handled baseline (advance past your own `draft` wake-up). For disagreements, reply with reasoning and re-send the round. Delegated review-fix subagents MUST use Sonnet 5.5 (`claude-sonnet-5-5`; `model: "sonnet"`).
 3. **Approved with no notes**: go to [Merge](#merge).
-4. **Approved with minor notes**: do **not** push new commits to this PR.
-   - Create a self-contained follow-up issue quoting **every** minor note verbatim (no trivial-nit exception) and linking the review + original issue:
-     `python3 scripts/issue_claim.py create-review-skip --title "..." --body "..."` (never plain `gh issue create`).
-   - Comment on the PR in the exact form: `Minor notes follow-up: #<issue>`.
-   - Go to [Merge](#merge), finish cleanup, then develop the follow-up issue from latest `origin/master`. Ensure the follow-up PR carries `review:skip` (`issue_claim.py mark-review-skip <issue> --pr <pr>` or `claim`/`sync`) before `gh pr ready` and links the parent PR + approval.
+4. **Approved with minor notes**: do **not** push new commits to this PR, and do **not** open an issue. This session owns the notes end to end.
+   - Comment on the PR in the exact form: `Minor notes follow-up: this session`.
+   - Go to [Merge](#merge), then run [Minor-notes follow-up PR](#minor-notes-follow-up-pr) before cleanup and before any other work.
 5. **Merge conflict or `master` broke CI**: merge/rebase `origin/master`, rerun local tests, push, wait for CI, and resume watching.
 
 ## How to check approval
@@ -66,14 +64,29 @@ Merge only when approved, every check passed (or none ran), no unresolved `CHANG
   PR_MERGE_COORDINATOR_CONFIRM=I_UNDERSTAND_MERGE PR_MERGE_COORDINATOR_ALLOW_PR_NUMBERS=<pr> \
     python3 scripts/harness_coordinator.py pr-merge once --pr <pr> --apply
   ```
-- **`review:skip` follow-up PR exception only** (after verifying `review:skip` label, green checks, strict minor-notes scope, and current linked parent approval; record parent approval link in merge record):
+- **`review:skip` follow-up PR exception only** (after verifying `review:skip` label, green checks, strict minor-notes scope, and linked parent approval; record parent approval link in merge record):
   ```bash
   gh pr merge <pr> --squash --delete-branch --match-head-commit <sha>
   ```
 
 If `--delete-branch` leaves the remote branch behind, run `git push origin --delete <branch>`.
 
+## Minor-notes follow-up PR
+
+Same session, no issue, no review round. Run it right after the original PR merges.
+
+1. In the same worktree, branch from the merged result: `git fetch origin && git switch -c <branch>-notes origin/master`.
+2. Fix **every** minor note (no trivial-nit exception), nothing else. Run the local tests (rule 3), commit, push.
+3. Open it ready for review (not draft, so it can be merged) with the label applied at creation, so no reviewer wakes:
+   `gh pr create --label review:skip --title "..." --body-file <file>`. The body links the parent PR and its approval review and quotes every note verbatim.
+4. Claim it (`issue_claim.py claim <follow-up-pr> --harness <name> --session <id>`) and comment `Minor notes fixed in #<follow-up-pr>` on the parent PR.
+5. Wait for green CI (the CI wait above), fixing failures on the same branch, then merge with the `review:skip` command in [Merge](#merge).
+6. Release the claim on the follow-up PR, then run cleanup once, covering both branches.
+
+If a note needs more than a minor change, or you disagree with it, say so on the parent PR and ask the user; do not widen the `review:skip` PR.
+
 ## Close and clean up (in order)
+
 
 1. **Stop watchers first** (`unwatch_pull_request` in T3 Code, stop Python watcher task, cancel any legacy timers) on **every** exit (merge, close, stop, handoff).
 2. **Close issue**: verify closed (`Closes #<n>`), else `gh issue close <issue> --comment "Delivered in #<pr>"`.
@@ -86,7 +99,6 @@ If `--delete-branch` leaves the remote branch behind, run `git push origin --del
    - Inspect `python3 scripts/harness_stack.py status --json` and the harness checkout (`repo_root` in `.agents/local/harness_stack.json`, else main checkout); fast-forward it if clean on `master` (otherwise leave untouched and warn).
    - If `status` is `running` or `degraded` and the checkout synced, restart that verified checkout: `python3 scripts/harness_stack.py restart --repo <harness-repo> --json` (or `harness_console.py harness restart --repo <harness-repo> --json` with `HARNESS_ALLOW_LIFECYCLE_CONTROL=1`). The `harness` MCP restart accepts only an `action` argument and acts on the repository configured on its server; use it only after verifying that configured repository is `<harness-repo>`. Leave `stopped` stopped.
 9. **Report**: merge commit, closed issue, cleanup done, and any harness restart or checkout warning.
-10. **Follow-up**: if a minor-notes issue was opened (case 4), start developing it now.
 
 ## Stop conditions
 

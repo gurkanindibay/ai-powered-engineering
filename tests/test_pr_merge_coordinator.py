@@ -92,16 +92,12 @@ class MergeEligibilityTests(unittest.TestCase):
         }
         self.assertFalse(coordinator.has_actionable_minor_notes([approval, later], "abc123"))
 
-    def test_minor_notes_follow_up_requires_author_and_review_skip_label(self):
-        comments = [
-            {"user": {"login": "reviewer"}, "body": "Minor notes follow-up: #10"},
-            {"user": {"login": "author"}, "body": "Minor notes follow-up: #10"},
-        ]
-        labels = {10: set()}
-        self.assertFalse(coordinator.minor_notes_followed_up(comments[:1], "author", lambda n: labels[n]))
-        self.assertFalse(coordinator.minor_notes_followed_up(comments, "author", lambda n: labels[n]))
-        labels[10] = {"review:skip"}
-        self.assertTrue(coordinator.minor_notes_followed_up(comments, "author", lambda n: labels[n]))
+    def test_minor_notes_acknowledgement_requires_author_and_exact_line(self):
+        line = "Minor notes follow-up: this session"
+        ack = coordinator.minor_notes_acknowledged
+        self.assertFalse(ack([{"user": {"login": "reviewer"}, "body": line}], "author"))
+        self.assertFalse(ack([{"user": {"login": "author"}, "body": "Minor notes follow-up: #10"}], "author"))
+        self.assertTrue(ack([{"user": {"login": "author"}, "body": line}], "author"))
 
     def test_process_pr_skips_actionable_notes_without_follow_up(self):
         import json
@@ -119,13 +115,13 @@ class MergeEligibilityTests(unittest.TestCase):
 
         result = coordinator.process_pr(7, runner, apply=False)
         self.assertEqual(result["status"], "skipped")
-        self.assertIn("follow-up issue", result["reason"])
+        self.assertIn("Minor notes follow-up: this session", result["reason"])
 
-    def test_process_pr_merges_when_actionable_notes_have_labeled_follow_up(self):
+    def test_process_pr_merges_when_actionable_notes_are_acknowledged(self):
         import json
 
         review = {**self.reviews[0], "body": "Minor notes:\n- Rename this helper"}
-        comments = [{"user": {"login": "author"}, "body": "Minor notes follow-up: #42"}]
+        comments = [{"user": {"login": "author"}, "body": "Minor notes follow-up: this session"}]
         calls = []
 
         def runner(args):
@@ -136,8 +132,6 @@ class MergeEligibilityTests(unittest.TestCase):
                 return json.dumps(review)
             if args[0] == "api":
                 return json.dumps(comments[0])
-            if args[:2] == ["issue", "view"]:
-                return json.dumps({"labels": [{"name": "review:skip"}]})
             return ""
 
         with patch.dict("os.environ", {
@@ -147,27 +141,6 @@ class MergeEligibilityTests(unittest.TestCase):
             result = coordinator.process_pr(7, runner, apply=True)
         self.assertEqual(result["status"], "merge_requested")
         self.assertTrue(any(call[:2] == ["pr", "merge"] for call in calls))
-
-    def test_process_pr_reports_unverifiable_follow_up_issue_as_skipped(self):
-        import json
-
-        review = {**self.reviews[0], "body": "Minor notes:\n- Rename this helper"}
-        comments = [{"user": {"login": "author"}, "body": "Minor notes follow-up: #42"}]
-
-        def runner(args):
-            if args[:2] == ["pr", "view"]:
-                return json.dumps(self.pr)
-            if args[0] == "api" and "/pulls/" in args[2]:
-                return json.dumps(review)
-            if args[0] == "api":
-                return json.dumps(comments[0])
-            if args[:2] == ["issue", "view"]:
-                raise coordinator.MergeCoordinatorError("issue not found")
-            return ""
-
-        result = coordinator.process_pr(7, runner, apply=False)
-        self.assertEqual(result["status"], "skipped")
-        self.assertIn("follow-up issue #42 could not be verified", result["reason"])
 
     def test_apply_requires_runtime_confirmation_and_per_pr_allowlist(self):
         import json

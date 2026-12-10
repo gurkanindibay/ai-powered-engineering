@@ -24,7 +24,7 @@ Operationalizes AGENTS.md rules 15–16. Defines **when** the reviewer wakes; [p
 4. After `REQUEST_CHANGES` or an actionable `COMMENT`:
    - Convert to draft (`gh pr ready <pr> --undo`), fix notes, push, reply once citing the commit, wait for green CI, then `gh pr ready <pr>`.
    - Reply-only round (disagreement/clarification without commits): post comment, then `gh pr ready <pr> --undo` and `gh pr ready <pr>`.
-5. After `APPROVE`: merge directly (no notes) or open a `review:skip` follow-up issue for minor notes per [pr-author-followup.md](pr-author-followup.md). Any post-approval push (including `origin/master` rebase/merge) invalidates approval and requires a new draft → CI → `gh pr ready` round.
+5. After `APPROVE`: merge directly (no notes), or merge and then fix the minor notes in a `review:skip` follow-up PR in the same session (no issue) per [pr-author-followup.md](pr-author-followup.md). Any post-approval push (including `origin/master` rebase/merge) invalidates approval and requires a new draft → CI → `gh pr ready` round.
 
 Send only when a round is complete; never re-send while awaiting a verdict or when the user sends rounds manually.
 

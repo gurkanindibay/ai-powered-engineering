@@ -206,24 +206,6 @@ class IssueClaimTests(unittest.TestCase):
             ic.ensure_label(bad, "o/r", "claim:x/y")
 
 class PullRequestLabelTests(unittest.TestCase):
-    def test_create_review_skip_provisions_label_and_creates_issue_with_label(self):
-        calls = []
-
-        def fake(args):
-            calls.append(args)
-            if args[:2] == ["repo", "view"]:
-                return "o/r\n"
-            if args[:3] == ["issue", "create", "--title"]:
-                return "https://github.com/o/r/issues/42\n"
-            return ""
-
-        code, out = run_cli(fake, "create-review-skip", "--title", "Follow-up", "--body", "Approved minor notes")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(out["issue"], 42)
-        create_call = next(call for call in calls if call[:2] == ["issue", "create"])
-        self.assertEqual(create_call[-2:], ["--label", ic.REVIEW_SKIP_LABEL])
-        self.assertTrue(any("/labels" in " ".join(call) for call in calls))
-
     def test_mark_review_skip_creates_and_applies_label_before_claim(self):
         repo = self.repo()
         code, out = run_cli(repo, "mark-review-skip", "10")

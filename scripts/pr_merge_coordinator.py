@@ -18,8 +18,7 @@ from typing import Any, Callable
 
 Runner = Callable[[list[str]], str]
 DEFAULT_APPROVER_LOGINS = {"local-reviewer-agent[bot]"}
-REVIEW_SKIP_LABEL = "review:skip"
-FOLLOW_UP_COMMENT = re.compile(r"(?im)^[ \t]*Minor notes follow-up:[ \t]*#(\d+)[ \t]*$")
+FOLLOW_UP_COMMENT = re.compile(r"(?im)^[ \t]*Minor notes follow-up:[ \t]*this session[ \t]*$")
 MINOR_NOTES_HEADING = re.compile(
     r"(?i)^\s*(?:#{1,6}\s*)?(?:\*\*)?Minor notes(?:\s*\([^)]*\))?:?(?:\*\*)?:?\s*$"
 )
@@ -28,14 +27,6 @@ MINOR_NOTE_ITEM = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)(.+?)\s*$")
 
 class MergeCoordinatorError(RuntimeError):
     """GitHub query or merge operation failed."""
-
-
-class FollowUpIssueLookupError(MergeCoordinatorError):
-    """A referenced follow-up issue could not be checked for its label."""
-
-    def __init__(self, issue_number: int, detail: str) -> None:
-        self.issue_number = issue_number
-        super().__init__(f"follow-up issue #{issue_number} could not be verified: {detail}")
 
 
 def gh(args: list[str]) -> str:
@@ -115,17 +106,13 @@ def has_actionable_minor_notes(reviews: list[dict[str, Any]], head: str) -> bool
     return False
 
 
-def minor_notes_followed_up(
-    comments: list[dict[str, Any]], author: str, issue_labels: Callable[[int], set[str]],
-) -> bool:
-    """Require the PR author to link a follow-up issue carrying review:skip."""
-    for comment in comments:
-        if str((comment.get("user") or {}).get("login") or "").lower() != author.lower():
-            continue
-        match = FOLLOW_UP_COMMENT.search(str(comment.get("body") or ""))
-        if match and REVIEW_SKIP_LABEL in issue_labels(int(match.group(1))):
-            return True
-    return False
+def minor_notes_acknowledged(comments: list[dict[str, Any]], author: str) -> bool:
+    """Require the PR author to commit to fixing the notes in the same session."""
+    return any(
+        str((comment.get("user") or {}).get("login") or "").lower() == author.lower()
+        and FOLLOW_UP_COMMENT.search(str(comment.get("body") or ""))
+        for comment in comments
+    )
 
 
 def eligible(pr: dict[str, Any], reviews: list[dict[str, Any]]) -> tuple[bool, str]:
@@ -167,19 +154,8 @@ def process_pr(number: int, run: Runner, *, apply: bool) -> dict[str, Any]:
 
         author = str((pr.get("author") or {}).get("login") or "")
 
-        def issue_labels(issue_number: int) -> set[str]:
-            try:
-                issue = json.loads(run(["issue", "view", str(issue_number), "--json", "labels"]))
-            except (MergeCoordinatorError, json.JSONDecodeError, ValueError) as exc:
-                raise FollowUpIssueLookupError(issue_number, str(exc)) from exc
-            return {str(label.get("name") or "") for label in issue.get("labels", [])}
-
-        try:
-            valid_follow_up = bool(author) and minor_notes_followed_up(comments, author, issue_labels)
-        except FollowUpIssueLookupError as exc:
-            return {"number": number, "status": "skipped", "reason": str(exc)[:400]}
-        if not valid_follow_up:
-            return {"number": number, "status": "skipped", "reason": "approved minor notes need a follow-up issue: add an author comment `Minor notes follow-up: #<issue>` linking an issue labeled review:skip"}
+        if not author or not minor_notes_acknowledged(comments, author):
+            return {"number": number, "status": "skipped", "reason": "approved minor notes need an author comment `Minor notes follow-up: this session`"}
     if not apply:
         return {"number": number, "status": "would_merge", "head": pr["headRefOid"]}
     if os.environ.get("PR_MERGE_COORDINATOR_CONFIRM") != "I_UNDERSTAND_MERGE":

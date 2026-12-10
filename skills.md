@@ -472,7 +472,7 @@ python3 -m unittest discover -s tests/token_guard
 
 ```bash
 python3 scripts/issue_claim.py claim 123 --harness claude --session <id> --model claude-sonnet-5-5
-python3 scripts/issue_claim.py mark-review-skip 123 # create/apply review-skip before claiming minor-note follow-up
+python3 scripts/issue_claim.py mark-review-skip 123 # create/apply the review:skip label on an issue or PR
 python3 scripts/issue_claim.py sync 123 --pr 130   # copy claim and review-skip labels to its PR
 python3 scripts/issue_claim.py claim 123 --harness claude --session <id> --model opus --pr 130   # claim + label PR
 python3 scripts/issue_claim.py status 123 --json

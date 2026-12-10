@@ -17,7 +17,6 @@ Usage:
     python3 scripts/issue_claim.py claim 123 --harness claude --session <id> --model <model-id>
     python3 scripts/issue_claim.py sync 123 --pr 130      # copy the issue's labels to its PR
     python3 scripts/issue_claim.py mark-review-skip 123 [--pr 130] # label issue and optional PR
-    python3 scripts/issue_claim.py create-review-skip --title "..." --body "..."
     python3 scripts/issue_claim.py status 123 [--json]
     python3 scripts/issue_claim.py release 123 --harness claude --session <id>
     python3 scripts/issue_claim.py claim 123 --harness codex --model gpt-6.2-sol
@@ -403,7 +402,7 @@ def release(run: Runner, repo: str, number: int, harness: str, session: str, for
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("action", choices=["claim", "status", "release", "sync", "mark-review-skip", "create-review-skip", "transfer", "accept", "doctor"])
+    parser.add_argument("action", choices=["claim", "status", "release", "sync", "mark-review-skip", "transfer", "accept", "doctor"])
     parser.add_argument("number", nargs="?", type=int, help="issue or PR number (omitted for doctor)")
     parser.add_argument("--harness", help=f"harness name, e.g. {', '.join(KNOWN_HARNESSES)}")
     parser.add_argument("--session", help="harness session id (default: env or generated)")
@@ -418,8 +417,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--to-session", help="transfer: session id of the incoming owner")
     parser.add_argument("--to-model", help="transfer: model id of the incoming owner (picks its agent name)")
     parser.add_argument("--repo", help="owner/name (default: current repo)")
-    parser.add_argument("--title", help="title for create-review-skip")
-    parser.add_argument("--body", help="body for create-review-skip")
     parser.add_argument("--force", action="store_true", help="take over / release another owner's claim")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
@@ -454,19 +451,6 @@ def main(argv: list[str] | None = None, run: Runner = gh, env: dict[str, str] | 
     target_cwd = Path(args.worktree or cwd or env.get("AGENT_WORKTREE") or os.getcwd())
     skip_git = env.get(claim_guards.SKIP_GIT_ENV, "").lower() in {"1", "true", "yes"}
     try:
-        if args.action == "create-review-skip":
-            if not args.title or not args.body:
-                raise ClaimError("--title and --body are required for create-review-skip")
-            repo = args.repo or repo_slug(run)
-            ensure_label(run, repo, REVIEW_SKIP_LABEL)
-            url = run(["issue", "create", "--title", args.title, "--body", args.body,
-                       "--label", REVIEW_SKIP_LABEL]).strip()
-            match = re.search(r"/issues/(\d+)(?:\D|$)", url)
-            if not match:
-                raise ClaimError(f"gh issue create returned an unrecognized issue URL: {url[:200]}")
-            payload = {"ok": True, "issue": int(match.group(1)), "url": url}
-            print(json.dumps(payload) if args.json else url)
-            return 0
         if args.action == "doctor":
             state = agent_names.default_state_path(env)
             reservations = [e for e in agent_names.read_state(state) if agent_names.alive(e, agent_names.now_utc())]
