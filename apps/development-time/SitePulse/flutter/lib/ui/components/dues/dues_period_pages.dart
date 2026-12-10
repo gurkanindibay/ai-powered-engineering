@@ -8,44 +8,127 @@ import '../sp_dialog_pages.dart';
 
 /// Close confirmation that shows what closing does and does not do: the live
 /// period figures, plus the notice that unpaid dues carry forward.
-class DuesClosePeriodPage extends StatelessWidget {
+class DuesClosePeriodPage extends StatefulWidget {
   const DuesClosePeriodPage({
     super.key,
     required this.period,
     required this.summary,
+    required this.evaluations,
+    required this.periodsToClose,
     this.earlierOpen = const [],
   });
 
   final DuesPeriodItem period;
   final DuesPeriodSummary? summary;
+  final Map<String, CloseEvaluation?> evaluations;
+  final List<DuesPeriodItem> periodsToClose;
 
   /// Earlier open months that are closed first, oldest first.
   final List<DuesPeriodItem> earlierOpen;
 
   @override
+  State<DuesClosePeriodPage> createState() => _DuesClosePeriodPageState();
+}
+
+class _DuesClosePeriodPageState extends State<DuesClosePeriodPage> {
+  final _formKey = GlobalKey<FormState>();
+  final Map<String, TextEditingController> _reasons = {};
+
+  @override
+  void initState() {
+    super.initState();
+    for (final period in widget.periodsToClose) {
+      for (final check
+          in widget.evaluations[period.id]?.checks ??
+              const <CloseCheckResult>[]) {
+        if (check.needsReason) {
+          _reasons[_reasonKey(period.id, check.checkId)] =
+              TextEditingController();
+        }
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _reasons.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _checkMessage(String id) => switch (id) {
+    'C1' => 'Ayın son günü geçmeden dönem kapatılamaz.',
+    'C2' => 'Önceki dönemlerin tamamı kapalı olmalı.',
+    'C3' => 'Aktif dairelerin bu ayki tahakkukları tamamlanmalı.',
+    'C4' => 'Önceki dönemlerde bekleyen yeniden açma isteği olmamalı.',
+    'C5' => 'Banka hareketleri eşleştirilmeli veya beklemeye alınmalı.',
+    'C6' => 'Bu ayın ödemeleri dağıtılmalı.',
+    'C7' => 'Bekleyen düzeltme veya feragat işlemi var.',
+    'C8' => 'Onay bekleyen gider var.',
+    'C9' => 'Açık itiraz var.',
+    'C10' => 'Deneme mizanı dengede değil.',
+    _ => id,
+  };
+
+  String _reasonKey(String periodId, String checkId) => '$periodId::$checkId';
+
+  List<AcceptedCloseWarning> _acceptedWarnings() => [
+    for (final period in widget.periodsToClose)
+      for (final check
+          in widget.evaluations[period.id]?.checks ??
+              const <CloseCheckResult>[])
+        if (check.needsReason)
+          AcceptedCloseWarning(
+            periodId: period.id,
+            checkId: check.checkId,
+            reason: _reasons[_reasonKey(period.id, check.checkId)]!.text.trim(),
+          ),
+  ];
+
+  bool _isDeferredEarlierMonthBlock(int periodIndex, CloseCheckResult check) =>
+      periodIndex > 0 && check.checkId == 'C2' && check.isBlocked;
+
+  bool _canClose() {
+    for (var index = 0; index < widget.periodsToClose.length; index++) {
+      final evaluation = widget.evaluations[widget.periodsToClose[index].id];
+      if (evaluation == null ||
+          evaluation.checks.any(
+            (check) =>
+                !_isDeferredEarlierMonthBlock(index, check) && check.isBlocked,
+          )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final figures = summary;
+    final figures = widget.summary;
+    final evaluations = widget.evaluations;
+    final blocked = !_canClose();
     return SpAlertPage(
       title: const Text('Aidat dönemini kapat'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${period.periodName} dönemi kapatılsın mı?'),
-          if (earlierOpen.isNotEmpty) ...[
+          Text('${widget.period.periodName} dönemi kapatılsın mı?'),
+          if (widget.earlierOpen.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             testId(
-              'period_close_earlier_${period.id}',
+              'period_close_earlier_${widget.period.id}',
               Text(
                 'Önceki açık dönemler de eskiden yeniye sırayla kapatılacak: '
-                '${earlierOpen.map((p) => p.periodName).join(', ')}.',
+                '${widget.earlierOpen.map((p) => p.periodName).join(', ')}.',
               ),
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
           if (figures != null)
             testId(
-              'period_close_summary_${period.id}',
+              'period_close_summary_${widget.period.id}',
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -60,27 +143,121 @@ class DuesClosePeriodPage extends StatelessWidget {
             const Text('Dönem özeti şu an yüklenemedi.'),
           const SizedBox(height: AppSpacing.sm),
           testId(
-            'period_close_notice_${period.id}',
+            'period_close_notice_${widget.period.id}',
             const Text(
               'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
               'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
               'dönemin raporunu sabitler.',
             ),
           ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Kapatma kontrolleri',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          if (widget.periodsToClose.any(
+            (period) => evaluations[period.id] == null,
+          ))
+            const Text(
+              'Kontroller yüklenemedi. Dönem güvenli biçimde kapatılamaz.',
+            )
+          else
+            Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (
+                    var periodIndex = 0;
+                    periodIndex < widget.periodsToClose.length;
+                    periodIndex++
+                  ) ...[
+                    Text(
+                      widget.periodsToClose[periodIndex].periodName,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    ...(evaluations[widget.periodsToClose[periodIndex].id]!.checks).map((
+                      check,
+                    ) {
+                      final deferred = _isDeferredEarlierMonthBlock(
+                        periodIndex,
+                        check,
+                      );
+                      final passed = check.status == 'PASSED' || deferred;
+                      final color = passed
+                          ? Theme.of(context).colorScheme.primary
+                          : check.isBlocked
+                          ? Theme.of(context).colorScheme.error
+                          : Theme.of(context).colorScheme.tertiary;
+                      final reasonKey = _reasonKey(
+                        widget.periodsToClose[periodIndex].id,
+                        check.checkId,
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${check.checkId} · ${_checkMessage(check.checkId)}${deferred ? ' (önceki ay kapatılınca yeniden kontrol edilir)' : ''}',
+                              style: TextStyle(color: color),
+                            ),
+                            if (check.needsReason)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.xs,
+                                ),
+                                child: testId(
+                                  'period_close_reason_${widget.periodsToClose[periodIndex].id}_${check.checkId}',
+                                  TextFormField(
+                                    key: Key(
+                                      'period_close_reason_${widget.periodsToClose[periodIndex].id}_${check.checkId}',
+                                    ),
+                                    controller: _reasons[reasonKey],
+                                    minLines: 1,
+                                    maxLines: 3,
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          '${check.checkId} için kabul nedeni',
+                                      border: const OutlineInputBorder(),
+                                    ),
+                                    validator: (value) =>
+                                        value == null ||
+                                            value.trim().runes.length < 5
+                                        ? 'En az 5 karakter yazın.'
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ],
+              ),
+            ),
         ],
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
+          onPressed: () => Navigator.of(context).pop(),
           child: const Text('Vazgeç'),
         ),
         testId(
-          'period_close_confirm_${period.id}',
+          'period_close_confirm_${widget.period.id}',
           ElevatedButton(
-            key: Key('period_close_confirm_${period.id}'),
-            onPressed: () => Navigator.of(context).pop(true),
+            key: Key('period_close_confirm_${widget.period.id}'),
+            onPressed: blocked
+                ? null
+                : () {
+                    if (_formKey.currentState?.validate() ?? false) {
+                      Navigator.of(context).pop(_acceptedWarnings());
+                    }
+                  },
             child: Text(
-              earlierOpen.isEmpty ? 'Dönemi kapat' : 'Dönemleri kapat',
+              widget.earlierOpen.isEmpty ? 'Dönemi kapat' : 'Dönemleri kapat',
             ),
           ),
         ),

@@ -47,9 +47,50 @@ class BillingPeriodCloseController extends ChangeNotifier {
     }
   }
 
-  Future<bool> closeThrough(String periodId) async {
+  Future<CloseEvaluation?> evaluateClose(String periodId) async {
     try {
-      await _repo.closeBillingPeriodsThrough(periodId);
+      return await _repo.billingPeriodCloseChecks(periodId);
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing period close checks request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  Future<bool> closePeriod(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) async {
+    try {
+      await _repo.closeBillingPeriod(
+        periodId,
+        acceptedWarnings: acceptedWarnings,
+      );
+      return true;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing period close request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> closeThrough(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) async {
+    try {
+      await _repo.closeBillingPeriodsThrough(
+        periodId,
+        acceptedWarnings: acceptedWarnings,
+      );
       return true;
     } catch (error, stackTrace) {
       AppLogger.warn(

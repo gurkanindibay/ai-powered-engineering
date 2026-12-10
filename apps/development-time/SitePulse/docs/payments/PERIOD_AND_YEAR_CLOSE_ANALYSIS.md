@@ -363,6 +363,8 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 | YC5 | Every review interval of the year has an auditor review and no finding is open. The interval is a site setting (RL-6): quarterly by default (KMK 41: every 3 months unless the plan says otherwise), monthly recommended. Each missing review is listed as a finding in the year-end pack. It warns and never blocks, because only the auditor can clear it. | Warning, reason required |
 | YC6 | The next year's operating budget (işletme projesi) draft exists. | Warning |
 
+**Current implementation limits (PR #1018).** YC4 currently checks that the reserve balance is nonnegative, active capital-project balances match their collected-minus-disbursed formula, and the trial balance is balanced. It does not yet reconcile the reserve balance to reserve ledger entries. YC5 currently checks that quarterly months have `Reviewed` status; there is no auditor-finding model available to check for open findings. These are provisional approximations, not changes to the normative YC4/YC5 requirements above. Replace them when reserve-ledger reconciliation and auditor findings are modeled.
+
 **Year-end pack (genel kurul dosyası)**
 
 1. Income and expense report for the year, built from the year snapshot.

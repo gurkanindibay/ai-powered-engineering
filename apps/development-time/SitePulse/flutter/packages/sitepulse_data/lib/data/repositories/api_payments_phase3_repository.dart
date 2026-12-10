@@ -19,12 +19,30 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
            datasource ?? PaymentsPhase3RemoteDatasource(client: client);
 
   @override
-  Future<void> closeBillingPeriod(String periodId) =>
-      _datasource.closeBillingPeriod(periodId);
+  Future<void> closeBillingPeriod(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) => _datasource.closeBillingPeriod(
+    periodId,
+    acceptedWarnings: acceptedWarnings,
+  );
 
   @override
-  Future<void> closeBillingPeriodsThrough(String periodId) =>
-      _datasource.closeBillingPeriodsThrough(periodId);
+  Future<void> closeBillingPeriodsThrough(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) => _datasource.closeBillingPeriodsThrough(
+    periodId,
+    acceptedWarnings: acceptedWarnings,
+  );
+
+  @override
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) =>
+      _datasource.billingPeriodCloseChecks(periodId);
+
+  @override
+  Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear) =>
+      _datasource.billingYearCloseChecks(fiscalYear);
 
   @override
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() =>

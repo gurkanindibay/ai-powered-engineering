@@ -6,9 +6,19 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 /// Repository contract for SPEC-009 finance desk, resident self-service,
 /// sale clearance, advance exit settlements, collections, and KVKK actions.
 abstract interface class PaymentsPhase3Repository {
-  Future<void> closeBillingPeriod(String periodId);
+  Future<void> closeBillingPeriod(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  });
 
-  Future<void> closeBillingPeriodsThrough(String periodId);
+  Future<void> closeBillingPeriodsThrough(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  });
+
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId);
+
+  Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear);
 
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy();
 
@@ -132,7 +142,10 @@ abstract interface class PaymentsPhase3Repository {
   });
 
   /// Sends a debt reminder now and returns the delivery status (`SENT`, `BLOCKED`, ...).
-  Future<String> sendCollectionReminder(String unitId, {required String debtorType});
+  Future<String> sendCollectionReminder(
+    String unitId, {
+    required String debtorType,
+  });
 
   Future<PaymentPromiseItem> recordPaymentPromise(
     String unitId,
@@ -150,7 +163,11 @@ abstract interface class PaymentsPhase3Repository {
     required String approvedBy,
   });
 
-  Future<void> openCollectionCase(String unitId, {required String debtorType, String? note});
+  Future<void> openCollectionCase(
+    String unitId, {
+    required String debtorType,
+    String? note,
+  });
 
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName});
 

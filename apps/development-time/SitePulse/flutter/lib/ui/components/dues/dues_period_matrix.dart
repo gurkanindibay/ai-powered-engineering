@@ -111,7 +111,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   /// Set while a close request loads its summary, so a second tap cannot open
   /// the close page twice.
   bool _closeInFlight = false;
-  final _closeController = BillingPeriodCloseController();
+  late final BillingPeriodCloseController _closeController;
 
   /// Live collection figures per period id; a period without an entry shows none.
   Map<String, DuesPeriodCollection> _collections = {};
@@ -126,6 +126,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   @override
   void initState() {
     super.initState();
+    _closeController = BillingPeriodCloseController(
+      repository: widget.repository,
+    );
     controller.addListener(_reloadCollectionsIfPeriodsChanged);
     widget.collectionUpdates?.addListener(_reloadCollectionsAfterPaymentChange);
     _reloadCollectionsIfPeriodsChanged();
@@ -623,28 +626,52 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   ) async {
     setState(() => _closeInFlight = true);
     final DuesPeriodSummary? summary;
+    final Map<String, CloseEvaluation?> evaluations;
+    final periodsToClose = [...earlierOpen, period];
     try {
-      summary = await controller.fetchDuesPeriodSummary(period.id);
+      final results = await Future.wait([
+        controller.fetchDuesPeriodSummary(period.id),
+        ...periodsToClose.map(
+          (item) => _closeController.evaluateClose(item.id),
+        ),
+      ]);
+      summary = results.first as DuesPeriodSummary?;
+      evaluations = {
+        for (var index = 0; index < periodsToClose.length; index++)
+          periodsToClose[index].id: results[index + 1] as CloseEvaluation?,
+      };
     } finally {
       if (mounted) setState(() => _closeInFlight = false);
     }
     if (!context.mounted) return;
-    final confirmed = await showSpPage<bool>(
+    final acceptedWarnings = await showSpPage<List<AcceptedCloseWarning>>(
       context: context,
       builder: (_) => DuesClosePeriodPage(
         period: period,
         summary: summary,
+        evaluations: evaluations,
+        periodsToClose: periodsToClose,
         earlierOpen: earlierOpen,
       ),
     );
-    if (confirmed != true || !context.mounted) return;
+    if (acceptedWarnings == null || !context.mounted) return;
     setState(() => _closeInFlight = true);
     final bool succeeded;
     try {
       if (earlierOpen.isEmpty) {
-        succeeded = await controller.closeDuesPeriod(period.id);
+        succeeded = await _closeController.closePeriod(
+          period.id,
+          acceptedWarnings: acceptedWarnings,
+        );
+        if (succeeded) {
+          await controller.fetchDuesPeriods();
+          await controller.fetchSiteManagerOverview();
+        }
       } else {
-        succeeded = await _closeController.closeThrough(period.id);
+        succeeded = await _closeController.closeThrough(
+          period.id,
+          acceptedWarnings: acceptedWarnings,
+        );
         if (succeeded) {
           await controller.fetchDuesPeriods();
           await controller.fetchSiteManagerOverview();

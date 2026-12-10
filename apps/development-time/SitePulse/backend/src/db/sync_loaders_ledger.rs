@@ -126,7 +126,7 @@ pub(crate) async fn load_ledger_tables(
     // 4c. Frozen close reports and pending four-eyes reopen requests.
     {
         let rows = client.query(
-            "SELECT site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at FROM dues_period_snapshots ORDER BY period_id,snapshot_version",
+            "SELECT site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at,accepted_warnings FROM dues_period_snapshots ORDER BY period_id,snapshot_version",
             &[],
         ).await?;
         for row in rows {
@@ -134,6 +134,7 @@ pub(crate) async fn load_ledger_tables(
             let trial_balance: tokio_postgres::types::Json<serde_json::Value> = row.get(8);
             let account_report: tokio_postgres::types::Json<serde_json::Value> = row.get(9);
             let journal_entries: tokio_postgres::types::Json<serde_json::Value> = row.get(10);
+            let accepted_warnings: tokio_postgres::types::Json<serde_json::Value> = row.get(14);
             let snapshot = crate::models::DuesPeriodSnapshot {
                 site_id: row.get::<_, i64>(0).to_string(),
                 period_id: row.get::<_, i64>(1).to_string(),
@@ -149,6 +150,7 @@ pub(crate) async fn load_ledger_tables(
                 snapshot_version: row.get(11),
                 closed_by: row.get(12),
                 closed_at: row.get(13),
+                accepted_warnings: serde_json::from_value(accepted_warnings.0)?,
             };
             out.dues_period_snapshots.push(snapshot);
         }

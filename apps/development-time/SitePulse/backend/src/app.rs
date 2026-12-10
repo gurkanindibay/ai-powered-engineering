@@ -173,6 +173,7 @@ routes! {
     post "/api/v1/dues/periods" => handlers::create_dues_period, Require(LedgerManageAll);
     get "/api/v1/dues/periods/{period_id}/summary" => handlers::billing_period_summary, Require(LedgerManageAll);
     get "/api/v1/dues/periods/{period_id}/collection" => handlers::billing_period_collection, Require(LedgerManageAll);
+    get "/api/v1/dues/close-checks" => handlers::billing_period_close_checks, Require(LedgerManageAll);
     post "/api/v1/dues/periods/{period_id}/close" => handlers::close_billing_period, Require(LedgerManageAll);
     post "/api/v1/dues/periods/{period_id}/review" => handlers::review_billing_period, Require(PeriodReview);
     post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(LedgerManageAll);
