@@ -374,7 +374,7 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 7. The next year's operating budget draft, from the existing budget feature.
 8. Month-by-month close history: close date, closer, versions, review status.
 
-**Fiscal year definition.** Calendar year by default. A site whose management plan (yönetim planı) sets another year picks its first month in settings; that choice is locked once the first year closes.
+**Fiscal year definition.** Calendar year by default. A site whose management plan (yönetim planı) sets another year picks its first month in settings; that choice is locked once the first year closes. Fiscal years are named for the calendar year in which they end. If the start month changes at a year boundary, the interval from that boundary to the next configured start month is the first short year.
 
 **Opening balances.** Unpaid debts are never moved or re-created at year end. They stay attached to their original month, so ageing and late fees stay correct. The new year's statement shows them as the opening balance (FY-4).
 

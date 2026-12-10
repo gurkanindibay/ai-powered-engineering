@@ -53,6 +53,39 @@ Feature: Billing period lifecycle and close
     Then the review waits for the lifecycle transaction to finish
     And the review status compare-and-set remains enforced
 
+  @SC-07-12-45 @layer:backend @linked @core @role_manager
+  Scenario: FY-1 allows only the documented Y1 through Y6 year transitions
+    Given a fiscal year is in any lifecycle state
+    When one of the Y1 through Y6 transition commands is applied
+    Then its documented destination state is returned
+    And every other transition is refused
+
+  @SC-07-12-46 @layer:backend @linked @core @role_manager
+  Scenario: FY-7 defaults to calendar years and schedules Y1 at the configured boundary
+    Given a site uses the default January fiscal year start
+    When the fiscal year ends on December 31
+    Then Y1 starts on January 1
+    When a site uses April as its fiscal year start
+    Then its year runs from April 1 through March 31
+
+  @SC-07-12-48 @layer:backend @linked @edge @role_manager
+  Scenario: FY-7 fiscal year start changes only at a boundary without an active year
+    Given a fiscal year is OPEN or CLOSING
+    When the manager changes the fiscal year start month
+    Then the setting change is refused
+    Given no fiscal year is OPEN or CLOSING
+    And the site is at its current fiscal year boundary
+    When the manager changes the fiscal year start month
+    Then the setting is saved for the next fiscal year
+
+  @SC-07-12-47 @layer:backend @linked @core @role_manager
+  Scenario: FY-2 Y5 voids the year snapshot and audit signature on approved reopen
+    Given a fiscal year is CLOSED or AUDITED with a closed month
+    When an approved reopen is recorded for that month
+    Then the fiscal year returns to OPEN
+    And its snapshot and audit signature are marked void
+    And a LOCKED fiscal year refuses the reopen
+
   @SC-07-12-14 @layer:backend @linked @core @role_manager
   Scenario: Closing a month is blocked while an earlier period remains open
     Given period "2026-10" and period "2026-11" are open

@@ -152,6 +152,29 @@ pub(crate) async fn load_ledger_tables(
             };
             out.dues_period_snapshots.push(snapshot);
         }
+        let rows = client
+            .query(
+                "SELECT id,site_id,fiscal_year,start_month,start_date,end_date,status,snapshot_voided,audit_signature_voided,rejection_flag FROM fiscal_years ORDER BY site_id,fiscal_year",
+                &[],
+            )
+            .await?;
+        for row in rows {
+            let status: String = row.get(6);
+            let state = sitepulse_domain::domain::FiscalYearState::parse(&status)
+                .ok_or_else(|| format!("Unknown fiscal year state: {status}"))?;
+            out.fiscal_years.push(crate::models::FiscalYearRecord {
+                id: row.get::<_, i64>(0).to_string(),
+                site_id: row.get::<_, i64>(1).to_string(),
+                year: row.get(2),
+                start_month: u8::try_from(row.get::<_, i16>(3)).unwrap_or(1),
+                start_date: row.get(4),
+                end_date: row.get(5),
+                state,
+                snapshot_voided: row.get(7),
+                audit_signature_voided: row.get(8),
+                rejection_flag: row.get(9),
+            });
+        }
         let rows = client.query(
             "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note FROM dues_period_reopen_requests ORDER BY id",
             &[],

@@ -428,6 +428,39 @@ impl BillingPeriodRepository {
             return Err(conflict("The reopen request is no longer pending"));
         }
         if approve {
+            let fiscal_year = tx
+                .query_opt(
+                    "SELECT fy.id,fy.status FROM fiscal_years fy JOIN dues_periods p ON p.site_id=fy.site_id \
+                     AND to_date(p.period_key || '-01','YYYY-MM-DD') BETWEEN fy.start_date AND fy.end_date \
+                     WHERE p.id=$1 AND p.site_id=$2 FOR UPDATE OF fy",
+                    &[&period, &site],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            if let Some(year_row) = fiscal_year {
+                let fiscal_year_id: i64 = year_row.get(0);
+                let year_status: String = year_row.get(1);
+                if year_status == "LOCKED" {
+                    return Err(conflict("A locked fiscal year cannot be reopened"));
+                }
+                if matches!(year_status.as_str(), "OPEN" | "CLOSED" | "AUDITED") {
+                    tx.execute(
+                        "UPDATE fiscal_years SET status=CASE WHEN status IN ('CLOSED','AUDITED') THEN 'OPEN' ELSE status END, \
+                         snapshot_voided=TRUE, \
+                         audit_signature_voided=TRUE,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND site_id=$2",
+                        &[&fiscal_year_id, &site],
+                    )
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+                    tx.execute(
+                        "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) \
+                         VALUES ($1,'USER',$2,$3,$4,'FISCAL_YEAR_REOPENED','fiscal_year',$5,'SUCCESS',jsonb_build_object('period_id',$6::text,'previous_status',$7::text))",
+                        &[&audit_request_id, &caller.user_id, &caller.role_str, &site, &fiscal_year_id.to_string(), &request.period_id, &year_status],
+                    )
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+                }
+            }
             let changed = tx
                 .execute(
                     "UPDATE dues_periods SET status='REOPENED' WHERE id=$1 AND site_id=$2 AND status='CLOSED'",

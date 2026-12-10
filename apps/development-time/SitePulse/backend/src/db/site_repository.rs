@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
 use tracing::info;
@@ -637,5 +637,61 @@ pub async fn save_site_billing_period_close_policy(
         return Err(format!("Site {} not found", site_id).into());
     }
     client.commit().await?;
+    Ok(())
+}
+
+pub async fn save_fiscal_year_settings(
+    pool: &Pool,
+    site_id: &str,
+    settings: crate::models::FiscalYearSettings,
+    local_date: NaiveDate,
+) -> DbResult<()> {
+    let id = require_id("site", site_id)?;
+    let mut conn = pool.get().await?;
+    let tx = super::tenant_guard::begin_tenant_tx(&mut conn, id).await?;
+    let row = tx
+        .query_opt(
+            "SELECT fiscal_year_start_month FROM sites WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
+            &[&id],
+        )
+        .await?;
+    let Some(row) = row else {
+        return Err(format!("Site {} not found", site_id).into());
+    };
+    let current_month = u8::try_from(row.get::<_, i16>(0)).unwrap_or(1);
+    if current_month != settings.start_month {
+        let active_year_exists: bool = tx
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM fiscal_years WHERE site_id=$1 AND status IN ('OPEN','CLOSING'))",
+                &[&id],
+            )
+            .await?
+            .get(0);
+        if active_year_exists {
+            return Err(
+                "Fiscal year start month cannot change while a year is OPEN or CLOSING".into(),
+            );
+        }
+        let any_year_exists: bool = tx
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM fiscal_years WHERE site_id=$1)",
+                &[&id],
+            )
+            .await?
+            .get(0);
+        if any_year_exists
+            && (local_date.day() != 1 || local_date.month() != u32::from(current_month))
+        {
+            return Err("Fiscal year start month can change only at a fiscal year boundary".into());
+        }
+        let new_month = i16::from(settings.start_month);
+        let effective_on = any_year_exists.then_some(local_date);
+        tx.execute(
+            "UPDATE sites SET fiscal_year_start_month=$2,fiscal_year_start_effective_on=$3 WHERE id=$1 AND deleted_at IS NULL",
+            &[&id, &new_month, &effective_on],
+        )
+        .await?;
+    }
+    tx.commit().await?;
     Ok(())
 }

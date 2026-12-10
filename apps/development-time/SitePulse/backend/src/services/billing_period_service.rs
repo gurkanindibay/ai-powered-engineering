@@ -502,6 +502,35 @@ impl<'a> BillingPeriodService<'a> {
                 ));
             }
         }
+        let affected_fiscal_year = if req.approve {
+            let inner = self.state.inner.read().await;
+            let period = find_period(&inner, &caller.site_id, &current.period_id)
+                .ok_or_else(|| not_found("Billing period was not found"))?;
+            let month = BillingPeriod::parse(&period.period_name)
+                .map_err(|_| invalid("The billing period does not have a valid month key"))?;
+            let site = inner
+                .sites
+                .iter()
+                .find(|site| crate::auth::same_id(&site.id, &caller.site_id))
+                .ok_or_else(|| not_found("Site was not found"))?;
+            let fiscal_year = sitepulse_domain::domain::FiscalYear::containing(
+                month.first_day(),
+                site.fiscal_year_start_month,
+            )
+            .ok_or_else(|| invalid("The site's fiscal year start month is invalid"))?;
+            let record = inner.fiscal_years.iter().find(|year| {
+                crate::auth::same_id(&year.site_id, &caller.site_id)
+                    && year.year == fiscal_year.year
+            });
+            if record
+                .is_some_and(|year| year.state == sitepulse_domain::domain::FiscalYearState::Locked)
+            {
+                return Err(conflict("A locked fiscal year cannot be reopened"));
+            }
+            record.map(|year| (year.id.clone(), year.year))
+        } else {
+            None
+        };
         let now = self.state.now();
         let actor_display = caller.actor();
         self.repository
@@ -550,6 +579,28 @@ impl<'a> BillingPeriodService<'a> {
                 .status
                 .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
                 .map_err(|_| conflict("Only a closed period can be reopened"))?;
+            if let Some((year_id, year_number)) = affected_fiscal_year {
+                if let Some(year) = inner.fiscal_years.iter_mut().find(|year| {
+                    crate::auth::same_id(&year.site_id, &caller.site_id)
+                        && year.year == year_number
+                        && year.id == year_id
+                }) {
+                    if matches!(
+                        year.state,
+                        sitepulse_domain::domain::FiscalYearState::Closed
+                            | sitepulse_domain::domain::FiscalYearState::Audited
+                    ) {
+                        year.state = year
+                            .state
+                            .transition(sitepulse_domain::domain::FiscalYearTransition::Y5Reopen)
+                            .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
+                    }
+                    if year.state != sitepulse_domain::domain::FiscalYearState::Closing {
+                        year.snapshot_voided = true;
+                        year.audit_signature_voided = true;
+                    }
+                }
+            }
         }
         Ok(response)
     }

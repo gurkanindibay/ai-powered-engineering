@@ -565,6 +565,8 @@ pub async fn provision_site_units(
                         auto_close_enabled: false,
                         auto_close_day: 10,
                         max_open_periods: 2,
+                        fiscal_year_start_month: 1,
+                        fiscal_year_start_effective_on: None,
                         tax_id: None,
                         tax_office: None,
                     });
@@ -638,6 +640,8 @@ pub async fn provision_site_units(
                         auto_close_enabled: false,
                         auto_close_day: 10,
                         max_open_periods: 2,
+                        fiscal_year_start_month: 1,
+                        fiscal_year_start_effective_on: None,
                         tax_id: None,
                         tax_office: None,
                     });
@@ -659,6 +663,8 @@ pub async fn provision_site_units(
                     auto_close_enabled: false,
                     auto_close_day: 10,
                     max_open_periods: 2,
+                    fiscal_year_start_month: 1,
+                    fiscal_year_start_effective_on: None,
                     tax_id: None,
                     tax_office: None,
                 });
@@ -693,6 +699,8 @@ pub async fn provision_site_units(
                     auto_close_enabled: false,
                     auto_close_day: 10,
                     max_open_periods: 2,
+                    fiscal_year_start_month: 1,
+                    fiscal_year_start_effective_on: None,
                     tax_id: None,
                     tax_office: None,
                 });
