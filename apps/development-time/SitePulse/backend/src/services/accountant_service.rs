@@ -7,7 +7,7 @@ use sitepulse_domain::domain::accountant_access::{
 
 use crate::{
     authorization::{same_site, SecurityError, SiteId},
-    db::accountant_repository::AccountantRepository,
+    db::accountant_repository::{AccountantRepository, ContactGrantActor},
     models::{AccountantContactGrant, Role, User, UserSiteRoleRecord},
     services::finance_common::{conflict, invalid, not_found, Caller, FinanceError, FinanceResult},
     state::AppState,
@@ -221,12 +221,15 @@ pub async fn grant_case_contact_access(
         revoked_by: None,
     };
 
+    let actor = ContactGrantActor {
+        site_id: &caller.site_id,
+        user_id: &caller.user_id,
+        role: caller.role.as_str(),
+        actor: &caller.actor(),
+    };
     if let Some(db_id) = repo
         .insert_contact_grant(
-            &caller.site_id,
-            &caller.user_id,
-            caller.role.as_str(),
-            &caller.actor(),
+            &actor,
             case_id,
             accountant_id,
             &grant.reason,
@@ -265,16 +268,14 @@ pub async fn revoke_case_contact_access(
     }
     let now = Utc::now();
     let repo = AccountantRepository::for_pool(state.db_pool());
+    let actor = ContactGrantActor {
+        site_id: &caller.site_id,
+        user_id: &caller.user_id,
+        role: caller.role.as_str(),
+        actor: &caller.actor(),
+    };
     let revoked_in_db = repo
-        .revoke_contact_grant(
-            &caller.site_id,
-            &caller.user_id,
-            caller.role.as_str(),
-            &caller.actor(),
-            case_id,
-            grant_id,
-            now,
-        )
+        .revoke_contact_grant(&actor, case_id, grant_id, now)
         .await?;
 
     let mut inner = state.inner.write().await;
