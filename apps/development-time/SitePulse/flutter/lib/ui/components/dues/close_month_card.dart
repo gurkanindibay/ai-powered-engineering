@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
@@ -37,6 +38,7 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
   String? _loadedSignature;
   int _generation = 0;
   bool _busy = false;
+  bool _evaluationFailed = false;
 
   @override
   void initState() {
@@ -78,14 +80,22 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
         ? null
         : await _closeController.evaluateClose(period.id);
     if (!mounted || generation != _generation) return;
+    final failed = period != null && evaluation == null;
+    if (failed) {
+      AppLogger.warn(
+        'Close evaluation failed for period ${period.id}',
+        tag: 'DuesPeriods',
+      );
+    }
     setState(() {
       _period = period;
       _evaluation = evaluation;
+      _evaluationFailed = failed;
     });
   }
 
   Future<void> _open(DuesPeriodItem period) async {
-    await launchCloseWizard(
+    final closed = await launchCloseWizard(
       context,
       host: widget.host,
       closeController: _closeController,
@@ -94,16 +104,42 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
         if (mounted) setState(() => _busy = busy);
       },
     );
-    // A cancelled wizard may follow a fix made elsewhere, so check again.
-    if (mounted) await _load(_oldestOpen);
+    // Skip re-evaluating the stale period when close succeeded; didUpdateWidget
+    // reloads once the parent updates widget.periods.
+    if (mounted && !closed) await _load(_oldestOpen);
   }
 
   @override
   Widget build(BuildContext context) {
     final period = _period;
+    if (period == null) return const SizedBox.shrink();
+    if (_evaluationFailed) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                Text('${period.periodName} · Kontroller yüklenemedi.'),
+                TextButton(
+                  key: const Key('cockpit_close_month_retry'),
+                  onPressed: _busy ? null : () => _load(period),
+                  child: const Text('Tekrar dene'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final checks = _evaluation?.checks;
-    if (period == null ||
-        checks == null ||
+    if (checks == null ||
         checks.any((check) => check.checkId == 'C1' && check.isBlocked)) {
       return const SizedBox.shrink();
     }
