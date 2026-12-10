@@ -58,8 +58,9 @@ void main() {
     'a dashboard response slower than five seconds is still applied',
     (tester) async {
       ApiClient.transport = MockClient((request) async {
-        if (!request.url.path.endsWith('/dashboard'))
+        if (!request.url.path.endsWith('/dashboard')) {
           return http.Response('[]', 200);
+        }
         await Future<void>.delayed(const Duration(seconds: 7));
         return http.Response.bytes(utf8.encode(jsonEncode(_dashboard)), 200);
       });
@@ -68,11 +69,11 @@ void main() {
 
       final fetch = controller.fetchResidentDashboard('1');
       await tester.pump(const Duration(seconds: 6));
-      expect(controller.isResidentDashboardLoaded, isFalse);
+      expect(controller.residentDashboardLoad.isLoaded('1'), isFalse);
 
       await tester.pump(const Duration(seconds: 2));
       await fetch;
-      expect(controller.isResidentDashboardLoaded, isTrue);
+      expect(controller.residentDashboardLoad.isLoaded('1'), isTrue);
       expect(controller.primaryDues.totalAmount, Decimal.parse('1423.33'));
       expect(controller.accountTransactions, hasLength(1));
 
@@ -93,7 +94,7 @@ void main() {
     controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '1'));
 
     await controller.fetchResidentDashboard('1');
-    expect(controller.isResidentDashboardLoaded, isFalse);
+    expect(controller.residentDashboardLoad.isLoaded('1'), isFalse);
 
     controller.dispose();
     await tester.pump(const Duration(seconds: 30));
