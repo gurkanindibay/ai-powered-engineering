@@ -269,6 +269,11 @@ class AppStrings {
       return 'Fatura döneminin durumunu yalnızca site yöneticisi değiştirebilir.';
     }
     if (normalized.contains(
+      'only a site manager or auditor can view reopen requests',
+    )) {
+      return 'Yeniden açma taleplerini yalnızca site yöneticisi veya denetçi görebilir.';
+    }
+    if (normalized.contains(
       'the operator reversing the payment must be known',
     )) {
       return 'Ödeme iadesini yapan kullanıcı doğrulanamadı.';
