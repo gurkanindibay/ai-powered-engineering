@@ -2,6 +2,13 @@
 Feature: Billing period lifecycle and close
   A closed period's figures never change; later corrections go to the open period.
 
+  @SC-07-12-45 @layer:backend @linked @core @role_manager
+  Scenario: RO-5 Closing history preserves each version within its site
+    Given a month has been closed and subsequently reopened
+    When the month is closed again with changed figures
+    Then both snapshot versions remain readable in order
+    And another site cannot read the history
+
   @SC-07-12-38 @layer:backend @linked @core @role_manager
   Scenario: Only the documented T1 through T7 month transitions are allowed
     Given a month is in any lifecycle state

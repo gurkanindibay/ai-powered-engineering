@@ -195,6 +195,41 @@ async fn closing_a_period_returns_the_summary_and_freezes_its_snapshot() {
     );
 }
 
+// covers: SC-07-12-45
+#[tokio::test]
+async fn snapshot_history_is_ordered_immutable_and_scoped_to_the_site() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    assert!(service.snapshots(SITE, PERIOD_ID).await.unwrap().is_empty());
+    service
+        .close(&manager("closer"), PERIOD_ID, "close-1")
+        .await
+        .unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues_periods[0].status = DuesPeriodStatus::Reopened;
+        inner.dues[0].principal_amount = d("125.00");
+    }
+    service
+        .close(&manager("closer"), PERIOD_ID, "close-2")
+        .await
+        .unwrap();
+    let history = service.snapshots(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(
+        (history[0].snapshot_version, history[0].accrued),
+        (1, d("100.00"))
+    );
+    assert_eq!(
+        (history[1].snapshot_version, history[1].accrued),
+        (2, d("125.00"))
+    );
+    assert!(matches!(
+        service.snapshots("other-site", PERIOD_ID).await,
+        Err(FinanceError::NotFound(_))
+    ));
+}
+
 // covers: SC-07-12-14
 #[tokio::test]
 async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {

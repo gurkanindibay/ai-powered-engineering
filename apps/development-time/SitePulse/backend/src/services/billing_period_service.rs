@@ -45,6 +45,28 @@ impl<'a> BillingPeriodService<'a> {
         collection_for(&inner, site_id, period_id)
     }
 
+    /// All immutable closing records, in version order, scoped to the caller's site.
+    pub async fn snapshots(
+        &self,
+        site_id: &str,
+        period_id: &str,
+    ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
+        let inner = self.state.inner.read().await;
+        find_period(&inner, site_id, period_id)
+            .ok_or_else(|| not_found("Billing period was not found"))?;
+        let mut snapshots: Vec<_> = inner
+            .dues_period_snapshots
+            .iter()
+            .filter(|snapshot| {
+                crate::auth::same_id(&snapshot.site_id, site_id)
+                    && crate::auth::same_id(&snapshot.period_id, period_id)
+            })
+            .cloned()
+            .collect();
+        snapshots.sort_by_key(|snapshot| snapshot.snapshot_version);
+        Ok(snapshots)
+    }
+
     pub async fn close(
         &self,
         caller: &Caller,
