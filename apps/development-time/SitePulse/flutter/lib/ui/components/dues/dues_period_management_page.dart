@@ -102,14 +102,10 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
     }());
   }
 
-  static String _statusLabel(DuesPeriodStatus status) => switch (status) {
-    DuesPeriodStatus.draft => 'TASLAK',
-    DuesPeriodStatus.active => 'AÇIK',
-    DuesPeriodStatus.closed => 'KAPALI',
-    DuesPeriodStatus.reopened => 'DÜZELTİLİYOR',
-    DuesPeriodStatus.locked => 'KİLİTLİ',
-    DuesPeriodStatus.unknown => 'BİLİNMİYOR',
-  };
+  static String _chipLabel(DuesPeriodItem period) {
+    final state = DuesPeriodLifecycle.stateLabel(period.periodStatus);
+    return state == null ? period.periodName : '${period.periodName} $state';
+  }
 
   static SpTone _statusTone(DuesPeriodStatus status) => switch (status) {
     DuesPeriodStatus.draft => SpTone.warning,
@@ -182,14 +178,16 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 style: textTheme.titleSmall,
               ),
             ),
-            testId(
-              'selected_period_status',
-              SpStatusBadge(
-                key: const Key('selected_period_status'),
-                label: _statusLabel(period.periodStatus),
-                tone: _statusTone(period.periodStatus),
+            if (DuesPeriodLifecycle.stateLabel(period.periodStatus)
+                case final state?)
+              testId(
+                'selected_period_status',
+                SpStatusBadge(
+                  key: const Key('selected_period_status'),
+                  label: state,
+                  tone: _statusTone(period.periodStatus),
+                ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 2),
@@ -248,11 +246,13 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
     final periods = lifecycle.chronological;
     int count(DuesPeriodStatus status) =>
         periods.where((p) => p.periodStatus == status).length;
-    final open = periods.where((p) => p.isActive).length;
-    final closed =
-        count(DuesPeriodStatus.closed) + count(DuesPeriodStatus.locked);
+    final open = count(DuesPeriodStatus.active);
+    final closed = count(DuesPeriodStatus.closed);
+    final reopened = count(DuesPeriodStatus.reopened);
+    final locked = count(DuesPeriodStatus.locked);
     final draft = count(DuesPeriodStatus.draft);
     final unknown = count(DuesPeriodStatus.unknown);
+    final openTotal = open + reopened;
     final figures = _collections.values;
     final outstanding = figures.fold(
       Decimal.zero,
@@ -313,20 +313,27 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
               SpStatusBadge(
                 key: const Key('period_summary_open'),
                 label: '$open açık',
-                tone: open > 1 ? SpTone.warning : SpTone.success,
+                tone: openTotal > 1 ? SpTone.warning : SpTone.success,
               ),
             ),
             SpStatusBadge(label: '$closed kapalı', tone: SpTone.neutral),
+            if (reopened > 0)
+              SpStatusBadge(
+                label: '$reopened düzeltiliyor',
+                tone: SpTone.warning,
+              ),
+            if (locked > 0)
+              SpStatusBadge(label: '$locked kilitli', tone: SpTone.neutral),
             if (draft > 0)
               SpStatusBadge(label: '$draft taslak', tone: SpTone.warning),
             if (unknown > 0)
               SpStatusBadge(label: '$unknown bilinmiyor', tone: SpTone.danger),
           ],
         ),
-        if (open > 1) ...[
+        if (openTotal > 1) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            '$open dönem açık. Eski ayları kapatarak raporlarını sabitleyin.',
+            '$openTotal dönem açık. Eski ayları kapatarak raporlarını sabitleyin.',
             style: textTheme.bodySmall,
           ),
         ],
@@ -374,10 +381,10 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
         visualDensity: VisualDensity.compact,
         avatar: Icon(Icons.circle, size: 10, color: color),
         label: Text(period.periodName),
-        tooltip: '${period.periodName}: ${_statusLabel(period.periodStatus)}',
+        tooltip: _chipLabel(period),
         onSelected: (_) => widget.onSelectMonth(period.periodName),
       ),
-      label: '${period.periodName} ${_statusLabel(period.periodStatus)}',
+      label: _chipLabel(period),
       button: true,
       onTap: () => widget.onSelectMonth(period.periodName),
     );

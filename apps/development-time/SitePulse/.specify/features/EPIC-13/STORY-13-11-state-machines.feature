@@ -79,7 +79,7 @@ Feature: Every status of the billing state machines is reached and left correctl
     Given the site is in state F2
     And periods "Eylül 2026" CLOSED, "Ekim 2026" OPEN and "Kasım 2026" DRAFT exist
     When the manager opens the periods page
-    Then each period shows its status label
+    Then each closed or open period shows its status label and a draft period shows only its next step
     And each row offers only the actions SC-13-11-04 accepts for that status
 
   # -------------------------------------------------------- reconciliation

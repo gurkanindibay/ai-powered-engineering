@@ -1070,11 +1070,25 @@ async fn when_unit_has_former_and_current_debtors_then_each_receives_distinct_st
         });
     }
 
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-2027-02".to_string(),
+        site_id: SITE.to_string(),
+        period_name: "2027-02".to_string(),
+        due_date: today,
+        status: DuesPeriodStatus::Closed,
+        review_status: Default::default(),
+        created_at: None,
+    });
+
     let inner = state.inner.read().await;
     let unit = inner.units.iter().find(|u| u.id == "d-14").unwrap();
     let statement = resident_statement::build_statement(&inner, unit, None, today);
 
     assert_eq!(statement.debtors.len(), 4);
+    assert_eq!(
+        statement.debtors[1].open_items[0].period_status,
+        Some(DuesPeriodStatus::Closed)
+    );
 
     let ben = &statement.debtors[0];
     assert_eq!(ben.debtor_type, "OWNER");
@@ -1083,6 +1097,10 @@ async fn when_unit_has_former_and_current_debtors_then_each_receives_distinct_st
     assert_eq!(ben.total_outstanding, d("500.00"));
     assert_eq!(ben.open_items.len(), 1);
     assert_eq!(ben.open_items[0].due_id, "due-ben-apr");
+
+    // covers: SC-07-21-05
+    // UX-8: a debt carries the state of its billing month, when there is one.
+    assert_eq!(ben.open_items[0].period_status, None);
 
     let ada = &statement.debtors[1];
     assert_eq!(ada.debtor_type, "OWNER");

@@ -89,4 +89,90 @@ void main() {
       expect(earlier.canRequestReopen(sep), isFalse);
     },
   );
+
+  // covers: SC-07-21-01
+  test('UX-1 every month names one next step and its owner', () {
+    final draft = _period('jan', 1, 'DRAFT');
+    final reviewed = DuesPeriodItem(
+      id: 'aug',
+      siteId: 's1',
+      periodName: '2026-8',
+      dueDate: DateTime(2026, 8, 10),
+      status: 'CLOSED',
+      reviewStatus: 'REVIEWED',
+    );
+    final reopened = _period('sep', 9, 'REOPENED');
+    final locked = _period('feb', 2, 'LOCKED');
+    final lifecycle = DuesPeriodLifecycle([draft, reviewed, reopened, locked]);
+
+    expect(lifecycle.nextStep(draft).action, 'Aidatı tahakkuk ettirin');
+    expect(lifecycle.nextStep(draft).owner, 'Yönetici');
+    expect(lifecycle.nextStep(oct).action, 'Kapanan ayı inceleyin');
+    expect(lifecycle.nextStep(oct).owner, 'Denetçi');
+    expect(lifecycle.nextStep(reviewed).owner, isNull);
+    expect(lifecycle.nextStep(reopened).action, 'Düzeltip yeniden kapatın');
+    expect(lifecycle.nextStep(nov).action, 'Ay bitince kapatın');
+    expect(lifecycle.nextStep(locked).owner, isNull);
+  });
+
+  // covers: SC-07-21-01
+  test('UX-1 a pending reopen request waits for its approver', () {
+    final lifecycle = DuesPeriodLifecycle(
+      [oct],
+      pendingReopenPeriodIds: {'oct'},
+    );
+
+    expect(lifecycle.nextStep(oct).action, 'Yeniden açma isteğine karar verin');
+    expect(lifecycle.nextStep(oct).owner, 'Denetçi veya ikinci yönetici');
+  });
+
+  // covers: SC-07-21-02
+  test('UX-2 an unavailable action says why and what to do instead', () {
+    final draft = _period('jan', 1, 'DRAFT');
+    final lifecycle = DuesPeriodLifecycle([draft, sep, oct]);
+
+    expect(lifecycle.unavailableReasons(draft), [
+      'Kapatma: önce aidatı tahakkuk ettirin.',
+    ]);
+    expect(lifecycle.unavailableReasons(sep), [
+      'Tahakkuk: kapalı döneme borç eklenmez; düzeltmeyi açık ayda yapın.',
+      'Yeniden açma: önce 2026-10 yeniden açılmalı; düzeltmeyi açık ayda yapın.',
+    ]);
+    expect(lifecycle.unavailableReasons(nov), [
+      'Yeniden açma: yalnızca kapalı dönem için istenir.',
+    ]);
+  });
+
+  // covers: SC-07-21-03
+  test('SM-4 only the simple labels are shown and a draft has none', () {
+    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.draft), isNull);
+    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.active), 'AÇIK');
+    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.closed), 'KAPALI');
+    expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.locked), 'KİLİTLİ');
+    expect(
+      DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.reopened),
+      'DÜZELTİLİYOR',
+    );
+  });
+
+  // covers: SC-07-21-07
+  test('CL-3 with an accountant assigned the manager is not offered close', () {
+    final open = DuesPeriodItem(
+      id: 'a',
+      siteId: 's1',
+      periodName: '2026-11',
+      dueDate: DateTime(2026, 11, 10),
+      status: 'OPEN',
+      accountantCloses: true,
+    );
+    final lifecycle = DuesPeriodLifecycle([open]);
+
+    expect(lifecycle.canClose(open), isFalse);
+    expect(lifecycle.nextStep(open).owner, 'Muhasebeci');
+    expect(
+      lifecycle.unavailableReasons(open),
+      contains('Kapatma: bu sitede dönemleri atanmış muhasebeci kapatır.'),
+    );
+    expect(lifecycle.guidance(open), contains('muhasebeci'));
+  });
 }

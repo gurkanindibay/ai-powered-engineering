@@ -99,8 +99,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('1 açık'), findsOneWidget);
-    expect(find.text('1 kapalı'), findsOneWidget);
+    expect(find.text('0 açık'), findsOneWidget);
+    expect(find.text('0 kapalı'), findsOneWidget);
+    expect(find.text('1 düzeltiliyor'), findsOneWidget);
+    expect(find.text('1 kilitli'), findsOneWidget);
     expect(find.text('1 bilinmiyor'), findsOneWidget);
     for (final label in ['DÜZELTİLİYOR', 'KİLİTLİ', 'BİLİNMİYOR']) {
       expect(find.text(label), findsWidgets);

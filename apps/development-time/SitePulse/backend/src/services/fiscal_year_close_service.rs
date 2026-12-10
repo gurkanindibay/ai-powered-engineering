@@ -1,6 +1,6 @@
 //! Year close (Y2) and the year page read models (UX-9).
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use chrono::NaiveDate;
 
@@ -16,7 +16,10 @@ use crate::{
         billing_period_repository::{lock_site_period_lifecycle, BillingActor},
         fiscal_year_close_repository::close_fiscal_year_in_transaction,
     },
-    domain::fiscal_year::{FiscalYear, FiscalYearState},
+    domain::{
+        billing_period::BillingPeriod,
+        fiscal_year::{FiscalYear, FiscalYearState},
+    },
     models::{
         AcceptedYearWarning, CloseCheckStatus, CloseEvaluation, CloseFiscalYearRequest,
         DuesPeriodStatus, FiscalYearDetail, FiscalYearOverview, FiscalYearRecord,
@@ -96,6 +99,53 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
         months,
         snapshot_version,
     }
+}
+
+/// Overviews of the years that have billing periods but no stored record yet.
+fn running_years(inner: &AppStateInner, site_id: &str) -> Vec<FiscalYearOverview> {
+    let start_month = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, site_id))
+        .map_or(1, |site| site.fiscal_year_start_month);
+    let stored: Vec<_> = inner
+        .fiscal_years
+        .iter()
+        .filter(|record| crate::auth::same_id(&record.site_id, site_id))
+        .collect();
+    let years: BTreeMap<i32, FiscalYear> = inner
+        .dues_periods
+        .iter()
+        .filter(|period| crate::auth::same_id(&period.site_id, site_id))
+        .filter_map(|period| BillingPeriod::parse(&period.period_name).ok())
+        .map(|month| month.first_day())
+        .filter(|day| {
+            !stored
+                .iter()
+                .any(|record| record.start_date <= *day && *day <= record.end_date)
+        })
+        .filter_map(|day| FiscalYear::containing(day, start_month))
+        .filter(|year| stored.iter().all(|record| record.year != year.year))
+        .map(|year| (year.year, year))
+        .collect();
+    years
+        .into_values()
+        .map(|year| {
+            let record = FiscalYearRecord {
+                id: format!("{site_id}:{}", year.year),
+                site_id: site_id.to_string(),
+                year: year.year,
+                start_month: year.start_month,
+                start_date: year.start,
+                end_date: year.end,
+                state: FiscalYearState::Open,
+                snapshot_voided: false,
+                audit_signature_voided: false,
+                rejection_flag: false,
+            };
+            overview(inner, &record)
+        })
+        .collect()
 }
 
 /// Every warning check needs its own written reason; nothing else may be accepted.
@@ -216,6 +266,15 @@ impl<'a> FiscalYearCloseService<'a> {
             .filter(|record| crate::auth::same_id(&record.site_id, site_id))
             .map(|record| overview(&inner, record))
             .collect();
+        years.sort_by_key(|year| std::cmp::Reverse(year.fiscal_year));
+        years
+    }
+
+    /// UX-3 / FY-6: [`Self::list`] plus the running years, which have no stored
+    /// record until Y1, newest first.
+    pub async fn timeline(&self, site_id: &str) -> Vec<FiscalYearOverview> {
+        let mut years = self.list(site_id).await;
+        years.extend(running_years(&*self.state.inner.read().await, site_id));
         years.sort_by_key(|year| std::cmp::Reverse(year.fiscal_year));
         years
     }

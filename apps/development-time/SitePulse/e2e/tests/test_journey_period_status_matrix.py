@@ -143,11 +143,15 @@ def test_period_rows_show_status_and_only_the_matching_action(request, api, acto
         expected = {
             "Eylül 2026": ("KAPALI", (False, False, True)),
             "Ekim 2026": ("AÇIK", (True, True, False)),
-            "Kasım 2026": ("TASLAK", (True, False, False)),
+            "Kasım 2026": (None, (True, False, False)),
         }
         for name, (status, actions) in expected.items():
             period_id = next(key for key, value in periods.items() if value == name)
-            assert text_of(by_id(page, f"period_status_{period_id}")) == status
+            if status is None:  # SM-4: a draft month shows no state label.
+                assert by_id(page, f"period_status_{period_id}").count() == 0
+                assert "tahakkuk" in text_of(by_id(page, f"period_next_step_{period_id}"))
+            else:
+                assert text_of(by_id(page, f"period_status_{period_id}")) == status
             for action, is_enabled in zip(("accrue", "close", "reopen"), actions):
                 assert by_id(page, f"period_action_{action}_{period_id}").is_enabled() is is_enabled
 

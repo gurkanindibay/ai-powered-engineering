@@ -6,6 +6,9 @@ abstract class FiscalYearRepository {
   /// The site's fiscal years, newest first.
   Future<List<FiscalYearOverview>> fiscalYears();
 
+  /// [fiscalYears] plus the running years with billing periods (UX-3).
+  Future<List<FiscalYearOverview>> fiscalYearTimeline();
+
   /// The stored year snapshot; null before the year close.
   Future<FiscalYearSnapshot?> fiscalYearSnapshot(int year);
 

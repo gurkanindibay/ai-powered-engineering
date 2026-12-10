@@ -16,6 +16,10 @@ class ApiFiscalYearRepository implements FiscalYearRepository {
   Future<List<FiscalYearOverview>> fiscalYears() => _datasource.fiscalYears();
 
   @override
+  Future<List<FiscalYearOverview>> fiscalYearTimeline() =>
+      _datasource.fiscalYearTimeline();
+
+  @override
   Future<FiscalYearSnapshot?> fiscalYearSnapshot(int year) =>
       _datasource.fiscalYearSnapshot(year);
 
