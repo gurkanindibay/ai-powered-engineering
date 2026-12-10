@@ -54,15 +54,12 @@ impl<'a> AccountantRepository<'a> {
                  FROM sites s
                  WHERE s.status IN ('ACTIVE', 'TRIAL')
                    AND s.deleted_at IS NULL
-                   AND (
-                       EXISTS (
-                           SELECT 1 FROM user_site_roles r
-                           WHERE r.user_id = $1 AND r.site_id = s.id AND r.role = 'ACCOUNTANT'
-                       )
-                       OR EXISTS (
-                           SELECT 1 FROM users u
-                           WHERE u.id = $1 AND u.site_id = s.id AND u.role = 'ACCOUNTANT' AND u.is_active
-                       )
+                   AND EXISTS (
+                       SELECT 1 FROM user_site_roles r
+                       JOIN users u ON u.id = r.user_id AND u.is_active
+                       JOIN accountant_data_agreements a
+                         ON a.site_id = r.site_id AND a.accountant_user_id = r.user_id AND a.revoked_at IS NULL
+                       WHERE r.user_id = $1 AND r.site_id = s.id AND r.role = 'ACCOUNTANT'
                    )
                  ORDER BY s.id::text",
                 &[&uid],
@@ -89,16 +86,12 @@ impl<'a> AccountantRepository<'a> {
             .map_err(|_| SecurityError::Unavailable)?;
         let row = tx
             .query_one(
-                "SELECT (
-                    EXISTS (
-                        SELECT 1 FROM users u
-                        WHERE u.site_id = $1 AND u.role = 'ACCOUNTANT' AND u.is_active
-                    )
-                    OR EXISTS (
+                "SELECT EXISTS (
                         SELECT 1 FROM user_site_roles r
-                        JOIN users u ON u.id = r.user_id
-                        WHERE r.site_id = $1 AND r.role = 'ACCOUNTANT' AND u.is_active
-                    )
+                        JOIN users u ON u.id = r.user_id AND u.is_active
+                        JOIN accountant_data_agreements a
+                          ON a.site_id = r.site_id AND a.accountant_user_id = r.user_id AND a.revoked_at IS NULL
+                        WHERE r.site_id = $1 AND r.role = 'ACCOUNTANT'
                 )",
                 &[&site_id],
             )
@@ -230,14 +223,11 @@ impl<'a> AccountantRepository<'a> {
         let assigned = tx
             .query_opt(
                 "SELECT u.id FROM users u
-                 WHERE u.id = $1 AND u.role = 'ACCOUNTANT' AND u.is_active
-                   AND (
-                       u.site_id = $2
-                       OR EXISTS (
-                           SELECT 1 FROM user_site_roles r
-                           WHERE r.user_id = u.id AND r.site_id = $2 AND r.role = 'ACCOUNTANT'
-                       )
-                   )",
+                 JOIN user_site_roles r
+                   ON r.user_id = u.id AND r.site_id = $2 AND r.role = 'ACCOUNTANT'
+                 JOIN accountant_data_agreements a
+                   ON a.site_id = r.site_id AND a.accountant_user_id = u.id AND a.revoked_at IS NULL
+                 WHERE u.id = $1 AND u.is_active",
                 &[&uid, &sid],
             )
             .await

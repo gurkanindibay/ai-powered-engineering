@@ -190,6 +190,8 @@ pub struct AppStateInner {
         HashMap<String, crate::services::account_activation_service::MemoryActivation>,
     /// Multi-site role assignments (mirroring `user_site_roles`, RL-1).
     pub user_site_roles: Vec<crate::models::UserSiteRoleRecord>,
+    /// Current data processing agreements of accountants (RL-4).
+    pub accountant_data_agreements: Vec<crate::models::AccountantDataAgreement>,
     /// Time-limited, per-case accountant contact grants (mirroring `accountant_contact_grants`, RL-4).
     pub accountant_contact_grants: Vec<crate::models::AccountantContactGrant>,
 }
@@ -257,6 +259,7 @@ impl AppStateInner {
             payment_intents: Vec::new(),
             account_activations: HashMap::new(),
             user_site_roles: Vec::new(),
+            accountant_data_agreements: Vec::new(),
             accountant_contact_grants: Vec::new(),
             finance: crate::finance_book::FinanceBook::default(),
         }

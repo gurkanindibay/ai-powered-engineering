@@ -288,7 +288,7 @@ async fn unit_relationship(
         let client = crate::db::begin_tenant_read(&mut conn, site.0)
             .await
             .map_err(|_| SecurityError::Unavailable)?;
-        let row=client.query_opt("SELECT u.site_id FROM units u JOIN users actor ON actor.id=$3 WHERE u.id=$1 AND u.site_id=$2 AND u.deleted_at IS NULL AND (NOT $5 OR u.owner_person_id=actor.person_id) AND (actor.role='SITE_MANAGER' OR $4 OR u.owner_person_id=actor.person_id OR u.tenant_person_id=actor.person_id OR EXISTS (SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id WHERE o.unit_id=u.id AND o.end_date IS NULL AND m.person_id=actor.person_id))",&[&unit.0,&site.0,&user,&claims.is_saas_admin(),&owner_only]).await.map_err(|_|SecurityError::Unavailable)?;
+        let row=client.query_opt("SELECT u.site_id FROM units u JOIN users actor ON actor.id=$3 WHERE u.id=$1 AND u.site_id=$2 AND u.deleted_at IS NULL AND (NOT $5 OR u.owner_person_id=actor.person_id) AND ($6='SITE_MANAGER' OR $4 OR u.owner_person_id=actor.person_id OR u.tenant_person_id=actor.person_id OR EXISTS (SELECT 1 FROM occupancy_members m JOIN unit_occupancies o ON o.id=m.occupancy_id WHERE o.unit_id=u.id AND o.end_date IS NULL AND m.person_id=actor.person_id))",&[&unit.0,&site.0,&user,&claims.is_saas_admin(),&owner_only,&claims.role.as_str()]).await.map_err(|_|SecurityError::Unavailable)?;
         return row.map(|_| ()).ok_or(SecurityError::NotFound);
     }
     let inner = state.inner.read().await;
@@ -446,7 +446,7 @@ pub async fn resource(
             let Some(actor_person_id) = user.person_id else {
                 return Err(SecurityError::NotFound);
             };
-            let allowed = match user.role {
+            let allowed = match claims.role {
                 crate::models::Role::HomeOwner => {
                     (payer_role == crate::models::DebtorType::Owner
                         && payer_person_id == Some(actor_person_id))

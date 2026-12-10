@@ -321,6 +321,7 @@ async fn with_an_assigned_accountant_only_the_accountant_closes_the_year() {
         created_at: chrono::DateTime::UNIX_EPOCH,
         person_id: None,
     });
+    crate::accountant_fixtures::record_agreements(&state).await;
     let service = FiscalYearCloseService::new(&state);
     let request = reasons_for_warnings(&state, 2026).await;
 

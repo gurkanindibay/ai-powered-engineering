@@ -34,6 +34,8 @@ mod accountant;
 pub use accountant::*;
 mod accountant_board;
 pub use accountant_board::*;
+mod professionals;
+pub use professionals::*;
 
 mod dashboard;
 pub use dashboard::*;

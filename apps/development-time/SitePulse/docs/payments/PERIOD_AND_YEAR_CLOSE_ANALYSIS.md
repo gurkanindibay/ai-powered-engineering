@@ -674,9 +674,12 @@ TM-1–TM-13 (management term and handover) are defined in the Management term a
 | RL-1 | The accountant role: finance access to assigned sites, `PeriodClose`, `AdjustmentPost`, `ReconciliationConfirm`, `FinanceRead`, `FinanceExport`. |
 | RL-2 | The auditor gains `PeriodRead`, `PeriodReview`, `PeriodReopenApprove`, `YearAuditSign`. |
 | RL-3 | A site without an auditor is flagged "no independent review" in the year-end pack. |
-| RL-4 | An accountant sees resident names and units only (KVKK Art 4, data minimisation) and works under a data processing agreement. Phone, email, national ID (TCKN) and address are hidden. For legal debt collection (icra) the manager can grant contact-data access per case, time-limited and written to the audit log. |
+| RL-4 | An accountant sees resident names and units only (KVKK Art 4, data minimisation) and works under a data processing agreement. The accountant has no access to a site until that agreement is recorded for the accountant and the site. Phone, email, national ID (TCKN) and address are hidden. For legal debt collection (icra) the manager can grant contact-data access per case, time-limited and written to the audit log. |
 | RL-5 | A three-person audit board signs off reviews, findings and the year's audit report by majority. Each member's approval or dissent is recorded, and dissent notes are printed in the year-end pack. A site setting can require every member's signature. |
 | RL-6 | The auditor review interval is a site setting: quarterly by default (KMK 41), monthly recommended. The inbox shows the recommended monthly review; YC5 checks the configured interval. |
+| RL-7 | Accountant and auditor accounts are created by invitation: the site manager for their own site, a SaaS admin for any site. The person sets their own password through the single-use activation link. The answer to an invitation does not say whether the address already had an account. Removing a person ends their access to that site at once, including open sessions, and keeps their history. |
+| RL-8 | One account may hold several roles and sites, for example an owner chosen as auditor, or one accountant on many sites. The person switches between them in the app and acts with one role at a time. |
+| RL-9 | The same person is never both manager and auditor of one site. The invitation is refused, and so is making a site's auditor its manager. |
 | PM-1 | The permissions table is the complete access rule for period and year actions. |
 | UX-1 | Every month and every year shows its state, its one next action, and the owner of that action. |
 | UX-2 | Unavailable actions stay visible, disabled, with the blocking rule and the allowed alternative. |

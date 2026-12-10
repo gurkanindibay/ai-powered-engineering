@@ -615,3 +615,5 @@ mod bank_reconciliation;
 pub use bank_reconciliation::*;
 mod payments_admin;
 pub use payments_admin::*;
+mod professional;
+pub use professional::*;

@@ -792,6 +792,52 @@ def test_person_login_lifecycle_is_site_scoped(api, two_sites):
     assert owner_remove == 204, f"Same-site DELETE {path} returned {owner_remove}"
 
 
+def test_professional_accounts_are_site_scoped(api, actors, two_sites):
+    """Accountant and auditor management and profile switching stay on the caller's own site."""
+    first, second, ids = two_sites
+    for session, password in (
+        (second, "Nightly-Manager-2026!"), (first, actors["manager"]["password"]),
+    ):
+        api.call("POST", "/api/v1/auth/step-up", session.token, body={"password": password})
+    base = "/api/v1/site-admin/professionals"
+    email = "nightly-accountant@example.test"
+    invitation = {"email": email, "full_name": "Nightly Accountant", "role": "ACCOUNTANT"}
+    api.call("POST", base, second.token, body=invitation)
+    holder = next(item for item in api.call("GET", base, second.token) if item["email"] == email)
+
+    assert all(item["email"] != email for item in api.call("GET", base, first.token))
+    item = f"{base}/{holder['user_id']}"
+    for method, path, body in (
+        ("PUT", f"{item}/agreement", {"signed_on": "2026-01-10", "reference": "DPA-NIGHTLY"}),
+        ("POST", f"{item}/ACCOUNTANT/resend", {}),
+        ("DELETE", f"{item}/ACCOUNTANT", None),
+    ):
+        assert_write_is_site_scoped(
+            api, path, second, first, body, success={200, 204}, method=method,
+        )
+
+    # The platform routes take any site, so a site manager is refused all of them.
+    platform = f"/api/v1/saas/sites/{ids['site']}/professionals"
+    for method, path, body in (
+        ("GET", platform, None),
+        ("POST", platform, invitation),
+        ("PUT", f"{platform}/{holder['user_id']}/agreement",
+         {"signed_on": "2026-01-10", "reference": "DPA-NIGHTLY"}),
+        ("POST", f"{platform}/{holder['user_id']}/ACCOUNTANT/resend", {}),
+        ("DELETE", f"{platform}/{holder['user_id']}/ACCOUNTANT", None),
+    ):
+        status, _ = get_response(api, path, first.token, method=method, body=body)
+        assert status == 403, f"{method} {path} returned {status}"
+
+    profiles = api.call("GET", "/api/v1/auth/profiles", first.token)
+    assert all(str(profile["site_id"]) != ids["site"] for profile in profiles)
+    status, _ = get_response(
+        api, "/api/v1/auth/switch-profile", first.token, method="POST",
+        body={"site_id": ids["site"], "role": "SITE_MANAGER"},
+    )
+    assert status in {403, 404}, f"Switching to a site not held returned {status}"
+
+
 def test_person_merge_is_site_scoped(api, two_sites):
     first, second, ids = two_sites
     query = f"?site_id={ids['site']}"

@@ -5,9 +5,13 @@ mod aaa_security_tests;
 
 #[path = "it/accountant_board_tests.rs"]
 mod accountant_board_tests;
+#[path = "it/accountant_fixtures.rs"]
+mod accountant_fixtures;
 
 #[path = "it/accountant_role_tests.rs"]
 mod accountant_role_tests;
+#[path = "it/professional_account_tests.rs"]
+mod professional_account_tests;
 
 #[path = "it/accrual_corrections_tests.rs"]
 mod accrual_corrections_tests;

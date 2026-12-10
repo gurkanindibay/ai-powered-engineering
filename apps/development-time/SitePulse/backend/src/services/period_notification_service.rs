@@ -166,7 +166,7 @@ fn site_users_by_role(inner: &AppStateInner, site_id: &str, role: Role) -> Vec<U
     inner
         .users
         .iter()
-        .filter(|u| crate::auth::same_id(&u.site_id, site_id) && u.role == role)
+        .filter(|u| crate::services::profile_service::holds_site_role(inner, u, site_id, role))
         .cloned()
         .collect()
 }
