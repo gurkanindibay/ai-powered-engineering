@@ -14,9 +14,9 @@ use sitepulse_backend::state::AppState;
 use sitepulse_domain::domain::PeriodReviewStatus;
 use std::sync::Arc;
 
-const SITE: &str = "site-1";
-const UNIT: &str = "d-14";
-const PERIOD_ID: &str = "period-oct-2026";
+pub(crate) const SITE: &str = "site-1";
+pub(crate) const UNIT: &str = "d-14";
+pub(crate) const PERIOD_ID: &str = "period-oct-2026";
 
 #[derive(Debug)]
 struct FixedClock(DateTime<Utc>);
@@ -31,7 +31,7 @@ fn d(value: &str) -> Decimal {
     Decimal::from_str_exact(value).unwrap()
 }
 
-fn manager(user_id: &str) -> Caller {
+pub(crate) fn manager(user_id: &str) -> Caller {
     Caller {
         site_id: SITE.to_string(),
         user_id: user_id.to_string(),
@@ -96,7 +96,7 @@ fn period(status: DuesPeriodStatus) -> DuesPeriod {
     }
 }
 
-fn liability(id: &str, amount: &str, paid: &str) -> DuesLiability {
+pub(crate) fn liability(id: &str, amount: &str, paid: &str) -> DuesLiability {
     DuesLiability {
         id: id.to_string(),
         unit_id: UNIT.to_string(),
@@ -117,7 +117,7 @@ fn liability(id: &str, amount: &str, paid: &str) -> DuesLiability {
     }
 }
 
-async fn fixture(status: DuesPeriodStatus, amount: &str, paid: &str) -> AppState {
+pub(crate) async fn fixture(status: DuesPeriodStatus, amount: &str, paid: &str) -> AppState {
     let state = AppState::new_with_test_fixtures();
     let mut inner = state.inner.write().await;
     inner.dues.clear();
@@ -775,7 +775,7 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
 }
 
 // covers: SC-07-12-17
-// covers: SC-07-12-39
+// covers: SC-07-12-39, SC-07-14-02
 #[tokio::test]
 async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
@@ -810,6 +810,9 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
         sitepulse_backend::scheduler::run_automatic_period_closes(&state, close_tick).await,
         1
     );
+    // The automatic close needs no extra step before its pack can be read.
+    let pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+    assert!(pack.document.issuer_lines[1].contains("otomatik kapanış"));
     let request = service
         .request_reopen(
             &manager("manager-requester"),
@@ -907,7 +910,7 @@ async fn auditor_review_rejects_comments_over_500_characters() {
     );
 }
 
-// covers: SC-07-12-56
+// covers: SC-07-15-01
 #[tokio::test]
 async fn auditor_can_list_only_their_sites_reopen_requests() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -956,7 +959,7 @@ async fn auditor_can_list_only_their_sites_reopen_requests() {
     ));
 }
 
-// covers: SC-07-12-57
+// covers: SC-07-15-02
 #[tokio::test]
 async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -1004,7 +1007,7 @@ async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
     );
 }
 
-// covers: SC-07-12-58
+// covers: SC-07-15-03
 #[tokio::test]
 async fn sole_manager_reopen_requires_step_up() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -1657,6 +1660,7 @@ async fn closed_october_with_expense() -> (AppState, DuesPeriodSnapshot, i64) {
                 net_amount: d("800.00"),
                 vat_amount: Decimal::ZERO,
                 document_ref: None,
+                post_in_open_month: true,
             },
         )
         .await
@@ -2111,7 +2115,7 @@ fn fiscal_year_record(
     }
 }
 
-// covers: SC-07-12-21
+// covers: SC-07-15-04
 #[tokio::test]
 async fn locked_fiscal_year_refuses_reopen_request() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -2146,7 +2150,7 @@ async fn locked_fiscal_year_refuses_reopen_request() {
         .is_empty());
 }
 
-// covers: SC-07-12-99
+// covers: SC-07-15-05
 #[tokio::test]
 async fn only_one_reopen_request_can_be_pending_per_site() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;

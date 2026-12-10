@@ -86,6 +86,7 @@ async fn webhook(
         sender_name: Some("Zeynep Kaya".to_string()),
         sender_iban: None,
         description: Some(description.to_string()),
+        value_date: None,
         signature: None,
     };
     let body = serde_json::to_vec(&req).unwrap();
@@ -137,6 +138,7 @@ async fn when_tenant_webhook_mentions_capital_then_it_waits_for_manager_review()
         sender_name: Some("Canan Kaya".to_string()),
         sender_iban: None,
         description: Some("A Blok D:14 Asansör Demirbaş".to_string()),
+        value_date: None,
         signature: None,
     };
     let body = serde_json::to_vec(&req).unwrap();
@@ -831,6 +833,7 @@ async fn when_unmatched_sender_pays_tenanted_unit_with_only_tenant_debt_then_it_
         sender_name: Some("Ali Kaya - Kiracı Yakını".to_string()),
         sender_iban: None,
         description: Some("Ekim 2026 aidatı".to_string()),
+        value_date: None,
         signature: None,
     };
     let body = serde_json::to_vec(&req).unwrap();
@@ -961,6 +964,7 @@ async fn when_identified_owner_pays_tenanted_unit_with_only_tenant_debt_then_ten
         sender_name: Some("Ahmet Yılmaz".to_string()),
         sender_iban: None,
         description: Some("Ekim 2026 aidatı".to_string()),
+        value_date: None,
         signature: None,
     };
     let body = serde_json::to_vec(&req).unwrap();

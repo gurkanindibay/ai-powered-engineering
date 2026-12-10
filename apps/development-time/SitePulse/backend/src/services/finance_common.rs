@@ -50,6 +50,114 @@ pub fn ensure_open_for_accrual(
     Ok(())
 }
 
+fn period_is_closed_or_locked(
+    inner: &AppStateInner,
+    site_id: &str,
+    period: crate::domain::billing_period::BillingPeriod,
+) -> bool {
+    inner.dues_periods.iter().any(|existing| {
+        crate::auth::same_id(&existing.site_id, site_id)
+            && crate::domain::billing_period::BillingPeriod::parse(&existing.period_name).ok()
+                == Some(period)
+            && matches!(
+                existing.status,
+                crate::models::DuesPeriodStatus::Closed | crate::models::DuesPeriodStatus::Locked
+            )
+    })
+}
+
+/// Refuses in-place editing or cancelling of a closed-month debt (RC-4, CL-1)
+/// and offers the four-eyes correction request alternative (CR-1, CR-2).
+/// Note: no in-place due edit/cancel endpoint exists yet; this guard will be
+/// enforced when such an endpoint lands.
+pub fn reject_closed_month_debt_edit(
+    inner: &AppStateInner,
+    site_id: &str,
+    due_id: &str,
+) -> FinanceResult<()> {
+    let due = inner
+        .dues
+        .iter()
+        .find(|d| crate::auth::same_id(&d.id, due_id))
+        .ok_or_else(|| not_found(format!("Dues liability {} was not found", due_id)))?;
+    let period = crate::domain::billing_period::BillingPeriod::parse(&due.period)
+        .map_err(|_| invalid(format!("Invalid billing period '{}'", due.period)))?;
+    if period_is_closed_or_locked(inner, site_id, period) {
+        return Err(conflict(
+            crate::domain::period_refusal::PeriodRefusalCode::Rc4.format_conflict(format!(
+                "Debt {} belongs to closed billing period {}. Open a correction request; once approved, an adjustment posts to the open month. Alternative: correction_request (CR-1, CR-2) for due_id {}.",
+                due_id, due.period, due_id
+            )),
+        ));
+    }
+    Ok(())
+}
+
+/// Refuses a move-out or sale dated in a closed month (RC-5, CL-1, RT-1) and
+/// offers a prefilled responsibility transfer (CR-3).
+pub fn reject_closed_month_occupancy_or_sale(
+    inner: &AppStateInner,
+    site_id: &str,
+    effective_date: NaiveDate,
+    unit_id: &str,
+) -> FinanceResult<()> {
+    let period = crate::domain::billing_period::BillingPeriod::of_date(effective_date);
+    if period_is_closed_or_locked(inner, site_id, period) {
+        return Err(conflict(
+            crate::domain::period_refusal::PeriodRefusalCode::Rc5.format_conflict(format!(
+                "Effective date {} falls in closed billing period {}. Use a responsibility transfer for unit {}. Alternative: responsibility_transfer (CR-3) for unit_id {}, effective_date {}.",
+                effective_date, period.key(), unit_id, unit_id, effective_date
+            )),
+        ));
+    }
+    Ok(())
+}
+
+/// Refuses unit deletion or merge while open debts exist in any month that is
+/// not LOCKED (EC-16).
+/// Note: no unit delete/merge endpoint exists yet; this guard will be enforced
+/// when such an endpoint lands.
+pub fn guard_unit_delete_or_merge(
+    inner: &AppStateInner,
+    site_id: &str,
+    unit_id: &str,
+) -> FinanceResult<()> {
+    let blocking_due = inner.dues.iter().find(|due| {
+        if !crate::auth::same_id(&due.unit_id, unit_id) {
+            return false;
+        }
+        if matches!(
+            due.status,
+            crate::models::DebtStatus::Paid | crate::models::DebtStatus::Cancelled
+        ) || (dues_ledger::outstanding_principal(due) + dues_ledger::outstanding_penalty(due))
+            <= Decimal::ZERO
+        {
+            return false;
+        }
+        let Ok(due_period) = crate::domain::billing_period::BillingPeriod::parse(&due.period)
+        else {
+            return true;
+        };
+        let is_locked = inner.dues_periods.iter().any(|p| {
+            crate::auth::same_id(&p.site_id, site_id)
+                && crate::domain::billing_period::BillingPeriod::parse(&p.period_name).ok()
+                    == Some(due_period)
+                && p.status == crate::models::DuesPeriodStatus::Locked
+        });
+        !is_locked
+    });
+    if let Some(due) = blocking_due {
+        return Err(conflict(
+            crate::domain::period_refusal::ec_16_unit_delete_or_merge(
+                unit_id,
+                &due.id,
+                &due.period,
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Returns the first date in an open period that can book an event dated in a
 /// closed period. An open date is preserved; a closed month moves to the day
 /// after its final day, repeating across consecutive closed periods.

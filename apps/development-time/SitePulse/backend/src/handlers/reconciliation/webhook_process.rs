@@ -462,7 +462,7 @@ pub(crate) async fn process_bank_incoming_webhook_scoped(
             },
             description: Some(txn_desc.clone()),
             payment_date: None,
-            value_date: None,
+            value_date: payload.value_date,
             idempotency_key: Some(match account_scope {
                 Some(account) => format!("BANK:{}:{}", account, payload.transaction_id),
                 None => format!("BANK:{}", payload.transaction_id),

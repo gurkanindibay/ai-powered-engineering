@@ -174,6 +174,7 @@ routes! {
     get "/api/v1/dues/periods/{period_id}/summary" => handlers::billing_period_summary, RequireAny(&[LedgerManageAll, PeriodRead]);
     get "/api/v1/dues/periods/{period_id}/collection" => handlers::billing_period_collection, RequireAny(&[LedgerManageAll, PeriodRead]);
     get "/api/v1/dues/periods/{period_id}/snapshots" => handlers::billing_period_snapshots, RequireAny(&[LedgerManageAll, PeriodRead]);
+    get "/api/v1/dues/periods/{period_id}/closing-pack" => handlers::billing_period_closing_pack, Require(LedgerManageAll);
     get "/api/v1/dues/close-checks" => handlers::billing_period_close_checks, Require(LedgerManageAll);
     post "/api/v1/dues/periods/{period_id}/close" => handlers::close_billing_period, Require(LedgerManageAll);
     post "/api/v1/dues/periods/{period_id}/review" => handlers::review_billing_period, Require(PeriodReview);

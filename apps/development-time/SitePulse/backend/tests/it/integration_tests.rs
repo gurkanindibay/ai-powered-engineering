@@ -1717,6 +1717,7 @@ async fn when_bank_webhook_delivers_virtual_iban_payment_then_clears_dues_and_ge
         sender_name: Some("Zeynep Kaya".to_string()),
         sender_iban: Some("TR120006200000000012345678".to_string()),
         description: Some("Eylül 2026 Aidatı FAST Ödemesi".to_string()),
+        value_date: None,
         signature: Some("HMAC_SHA256_VALID_SIG".to_string()),
     };
 
@@ -1766,6 +1767,7 @@ async fn when_excess_or_multiple_payments_delivered_then_credited_as_advance_pay
         sender_name: Some("Zeynep Kaya".to_string()),
         sender_iban: Some("TR120006200000000012345678".to_string()),
         description: Some("Eylül 2026 Aidatı".to_string()),
+        value_date: None,
         signature: Some("HMAC_VALID".to_string()),
     };
 
@@ -1790,6 +1792,7 @@ async fn when_excess_or_multiple_payments_delivered_then_credited_as_advance_pay
         sender_name: Some("Zeynep Kaya".to_string()),
         sender_iban: Some("TR120006200000000012345678".to_string()),
         description: Some("Ekim 2026 Avans Aidatı".to_string()),
+        value_date: None,
         signature: Some("HMAC_VALID".to_string()),
     };
 
@@ -1816,6 +1819,7 @@ async fn when_excess_or_multiple_payments_delivered_then_credited_as_advance_pay
         sender_name: Some("Zeynep Kaya".to_string()),
         sender_iban: Some("TR120006200000000012345678".to_string()),
         description: Some("Ekstra Avans".to_string()),
+        value_date: None,
         signature: Some("HMAC_VALID".to_string()),
     };
 
@@ -1890,6 +1894,7 @@ async fn when_new_dues_period_accrued_and_resident_has_advance_payment_then_auto
         sender_name: Some("Ahmet Yılmaz".to_string()),
         sender_iban: Some("TR120006200000000012345678".to_string()),
         description: Some("Eylül 2026 Aidatı + Avans".to_string()),
+        value_date: None,
         signature: Some("HMAC_VALID".to_string()),
     };
 
@@ -2444,6 +2449,7 @@ async fn when_sender_iban_is_remembered_subsequent_blank_desc_payment_auto_match
         sender_iban: Some("TR99 0006 2000 0000 0000 9999 88".to_string()),
         sender_name: Some("Ali Veli".to_string()),
         description: Some("".to_string()), // Completely blank description!
+        value_date: None,
         signature: None,
     };
 
@@ -2470,6 +2476,7 @@ async fn when_transfer_cannot_be_matched_then_enters_unmatched_pool_successfully
         sender_iban: Some("TR55 0006 2000 0000 0000 5555 55".to_string()),
         sender_name: Some("Bilinmeyen Kisi".to_string()),
         description: Some("".to_string()), // Blank description
+        value_date: None,
         signature: None,
     };
 
@@ -2591,6 +2598,7 @@ async fn when_reset_demo_data_invoked_then_payments_and_dues_are_restored_to_cle
         sender_name: Some("Zeynep Kaya".to_string()),
         sender_iban: Some("TR120006200000000000000001".to_string()),
         description: Some("Aidat".to_string()),
+        value_date: None,
         signature: None,
     };
 
@@ -4820,6 +4828,7 @@ async fn when_webhook_is_unsigned_or_forged_then_it_is_rejected() {
         sender_name: None,
         sender_iban: None,
         description: None,
+        value_date: None,
         signature: Some("HMAC_SHA256_VALID_SIG".to_string()),
     };
     let body = serde_json::to_vec(&req).unwrap();
@@ -4897,6 +4906,7 @@ async fn when_webhook_currency_is_not_try_then_it_is_rejected() {
         sender_name: None,
         sender_iban: None,
         description: None,
+        value_date: None,
         signature: None,
     };
     let res = call_signed_webhook(state, req).await;

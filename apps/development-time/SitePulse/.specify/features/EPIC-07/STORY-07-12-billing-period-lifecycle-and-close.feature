@@ -635,58 +635,6 @@ Feature: Billing period lifecycle and close
     When an operator attempts to reverse the payment that created that advance
     Then the reversal is refused until the exit settlement reservation is released
 
-  @SC-07-12-56 @layer:backend @linked @role_auditor
-  Scenario: RL-2 auditor views reopen requests only for the assigned site
-    Given a site has a pending billing period reopen request
-    When its auditor lists reopen requests
-    Then the request is visible to the auditor
-    And an auditor for another site cannot see the request
-    And a resident cannot list reopen requests
-
-  @SC-07-12-57 @layer:backend @linked @role_auditor
-  Scenario: T5 only the auditor approves a reopen when an auditor is assigned
-    Given a site has an auditor and a pending reopen request
-    When the requesting manager tries to approve the request
-    Then the manager is forbidden
-    And the auditor can approve the request
-
-  @SC-07-12-58 @layer:backend @linked @role_manager
-  Scenario: SM-5 sole manager self-approval requires step-up
-    Given a site has one manager and no auditor or accountant
-    And the manager has requested a reopen
-    When the manager approves without recent password verification
-    Then the approval is forbidden
-    And the manager can approve after recent password verification
-
-  @SC-07-12-21 @layer:backend @linked @role_manager
-  Scenario: RC-8 a locked fiscal year refuses a reopen request
-    Given a closed billing period belongs to a locked fiscal year
-    When the manager requests a reopen
-    Then the request is refused
-    And no reopen request is created
-
-  @SC-07-12-99 @layer:backend @linked @role_manager
-  Scenario: RO-2 only one reopen request is pending per site
-    Given a site already has a pending reopen request
-    When a manager requests a different closed period
-    Then the second request is refused
-    And the original request remains pending
-
-  # Pending: accountant roles and site assignments are tracked by issue 998.
-  @SC-07-12-52 @layer:backend @pending @role_manager
-  Scenario: EC-17 accountant requests and manager approves with step-up
-    Given a site has one manager, an accountant and no auditor
-    When the accountant requests a reopen
-    Then the manager can approve after recent password verification
-    And the manager cannot approve their own reopen request
-
-  # Pending: unit statements and changed-unit identification are tracked by issue 1004.
-  @SC-07-12-53 @layer:flutter @pending @role_manager
-  Scenario: RO-7 reopen request previews affected statements
-    Given a reopen would change previously sent unit statements
-    When the manager prepares a reopen request
-    Then the affected units are displayed
-    And the manager is warned when the site threshold is exceeded
   @SC-07-12-59 @layer:backend @linked @core @role_manager
   Scenario: RC-1 RC-2 RC-3 RC-4 RC-5 RC-6 RC-7 RC-8 RC-9 RC-10 Refusal catalogue covers every RC code with Turkish copy and an offered alternative
     Given the period refusal catalogue
@@ -704,3 +652,53 @@ Feature: Billing period lifecycle and close
     Given a backend error carrying an RC-1 through RC-10 code
     When the Flutter UI resolves the refusal message
     Then it displays the matching Turkish refusal string and offered alternative action label
+
+  @SC-07-12-58 @layer:backend @linked @core @role_manager
+  Scenario: CL-2 Closed month allows late-fee accrual, prior-period adjustments, reading, and export without altering the close snapshot
+    Given closed period "2026-11" with an unpaid overdue liability
+    When late fees accrue and period summary and collection figures are read
+    Then late fees accrue and the closing snapshot remains unchanged
+
+  @SC-07-12-21 @layer:backend @linked @core @role_manager
+  Scenario: RC-2 CL-1 Expense dated in a closed or locked month is refused unless posted in the open month with reference
+    Given closed period "2026-11" and open period "2026-12"
+    When an expense dated "2026-11-20" is created without post_in_open_month
+    Then it is refused with RC-2 and offering the open-month booking date
+    And when retried with post_in_open_month true it books in "2026-12" keeping invoice_date "2026-11-20"
+
+  @SC-07-12-52 @layer:backend @linked @edge @role_manager
+  Scenario: RC-4 CL-1 Editing or cancelling a closed-month debt in place is refused with correction request alternative
+    Given a debt belonging to closed period "2026-11"
+    When an in-place edit or cancellation is attempted
+    Then it is refused with RC-4 offering the correction request alternative
+
+  @SC-07-12-53 @layer:backend @linked @edge @role_manager
+  Scenario: RC-5 CL-1 RT-1 Move-out or sale dated in a closed month is refused with prefilled responsibility transfer alternative
+    Given closed period "2026-11"
+    When a move-out or sale effective "2026-11-15" is checked for in-place change
+    Then it is refused with RC-5 offering a prefilled responsibility transfer
+
+  @SC-07-12-54 @layer:backend @linked @core @role_manager
+  Scenario: EC-15 Late-fee accrual applies from the accrual date without recalculating closed snapshots
+    Given closed period "2026-11" with a frozen snapshot and an unpaid debt
+    When late fees are planned for a date after close
+    Then the new accrual applies from the change date and the closed snapshot is untouched
+
+  @SC-07-12-55 @layer:backend @linked @edge @role_manager
+  Scenario: EC-16 Unit deletion or merge is refused while open debts exist in any non-LOCKED month
+    Given a unit with an open debt in a Closed or Active period
+    When unit deletion or merge is checked
+    Then it is refused with EC-16
+    And once the period is LOCKED or the debt is paid deletion is allowed
+
+  @SC-07-12-56 @layer:backend @linked @core @role_manager
+  Scenario: EC-1 Bank incoming webhook retains optional signed value_date while booking today
+    Given a signed bank incoming webhook payload with value_date in closed period "2026-11"
+    When the webhook is processed
+    Then the payment is booked today and retains the bank value_date
+
+  @SC-07-12-57 @layer:backend @linked @core @role_manager
+  Scenario: FB-3 Structured period refusal carries RC code, rule ID, and prefilled alternative
+    Given a structured PeriodRefusal for RC-2
+    When formatted as a conflict message
+    Then it includes the RC code, rule ID, message, and alternative action

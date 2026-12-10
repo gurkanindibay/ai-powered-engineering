@@ -1233,6 +1233,7 @@ fn expense(vendor: i64, number: &str, net: &str, category: &str) -> CreateExpens
         net_amount: d(net),
         vat_amount: Decimal::ZERO,
         document_ref: None,
+        post_in_open_month: false,
     }
 }
 

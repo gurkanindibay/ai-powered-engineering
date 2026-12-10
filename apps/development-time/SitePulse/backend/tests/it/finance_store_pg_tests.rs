@@ -404,6 +404,7 @@ async fn every_spec009_record_round_trips_through_postgresql() {
                 net_amount: d("1000.50"),
                 vat_amount: d("200.00"),
                 document_ref: Some("s3://inv/pg-1.pdf".into()),
+                post_in_open_month: false,
             },
         )
         .await

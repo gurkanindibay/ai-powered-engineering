@@ -72,7 +72,9 @@ class PaymentsPhase3RemoteDatasource {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
     await _post('/api/v1/dues/periods/$periodId/close', {
-      'accepted_warnings': acceptedWarnings.map((warning) => warning.toJson()).toList(),
+      'accepted_warnings': acceptedWarnings
+          .map((warning) => warning.toJson())
+          .toList(),
     });
   }
 
@@ -81,7 +83,9 @@ class PaymentsPhase3RemoteDatasource {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
     await _post('/api/v1/dues/periods/$periodId/close-through', {
-      'accepted_warnings': acceptedWarnings.map((warning) => warning.toJson()).toList(),
+      'accepted_warnings': acceptedWarnings
+          .map((warning) => warning.toJson())
+          .toList(),
     });
   }
 
@@ -127,6 +131,11 @@ class PaymentsPhase3RemoteDatasource {
       _rows(await _get('/api/v1/dues/periods/$periodId/snapshots'))
           .map(PeriodSnapshot.fromJson)
           .toList();
+
+  Future<List<int>> closingPackPdf(String periodId, int version) => _bytes(
+    '/api/v1/dues/periods/$periodId/closing-pack',
+    {'version': '$version'},
+  );
 
   Future<Map<String, dynamic>> requestBillingPeriodReopen(
     String periodId,

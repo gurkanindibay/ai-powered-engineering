@@ -310,6 +310,25 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-13-late-fee-consistency.feature`](../features/EPIC-07/STORY-07-13-late-fee-consistency.feature).
 
+### STORY-07-14: Monthly Closing Pack
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site Manager
+- **Gap today:** A closed month has an immutable closing record but no document that can be handed over,
+  and the written reasons for accepted warnings were not stored in PostgreSQL.
+- **Requirements:**
+  1. Every closing record has a PDF closing pack with no manual step (T2).
+  2. After a re-close the pack is marked as a revision and lists the difference from the previous
+     version, with the reopen reason (T6).
+  3. Every accepted warning is printed with its written reason (CL-8).
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-14-monthly-closing-pack.feature`](../features/EPIC-07/STORY-07-14-monthly-closing-pack.feature).
+
+### STORY-07-15: Period Reopen Approvals & Auditor Precedence
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Auditor / Site Manager
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-15-period-reopen-approvals.feature`](../features/EPIC-07/STORY-07-15-period-reopen-approvals.feature).
+
 ---
 
 ## 3. Harness Verification Gates

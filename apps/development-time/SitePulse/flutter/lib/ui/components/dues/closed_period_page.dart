@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:sitepulse/platform_env.dart';
+import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 
 class ClosedPeriodController extends ChangeNotifier {
@@ -174,9 +177,48 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
         Text(
           'v${previous.version} farkı: Tahakkuk ${formatTry(current.accrued - previous.accrued)} · Tahsil ${formatTry(current.collected - previous.collected)} · Açık ${formatTry(current.outstanding - previous.outstanding)} · Düzeltme ${formatTry(current.corrections - previous.corrections)}',
         ),
+      testId(
+        'closing_pack_download_v${current.version}',
+        TextButton.icon(
+          onPressed: () => _downloadClosingPack(current.version),
+          icon: const Icon(Icons.picture_as_pdf_outlined),
+          label: Text('Kapanış paketi v${current.version} (PDF)'),
+        ),
+      ),
       const SizedBox(height: 12),
     ],
   );
+
+  Future<void> _downloadClosingPack(int version) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final filename = 'kapanis-paketi-${widget.period.periodName}-v$version.pdf';
+    try {
+      final bytes = await widget.repository.closingPackPdf(
+        widget.period.id,
+        version,
+      );
+      final saved = downloadBytes(filename, bytes, 'application/pdf');
+      SpToast.showOn(
+        messenger,
+        saved
+            ? '$filename indirildi.'
+            : 'PDF indirme bu platformda desteklenmiyor.',
+        saved ? ToastKind.success : ToastKind.warning,
+      );
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Closing pack download failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      SpToast.showOn(
+        messenger,
+        'Kapanış paketi indirilemedi. Tekrar deneyin.',
+        ToastKind.error,
+      );
+    }
+  }
 
   String _reviewLabel(String status) => switch (status) {
     'REVIEWED' => 'İncelendi',
