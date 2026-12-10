@@ -529,6 +529,19 @@ Feature: Billing period lifecycle and close
     Then the change is refused
     And the fiscal year start month remains unchanged
 
+  @SC-07-12-50 @layer:backend @linked @edge @role_manager
+  Scenario: FY-7 a site with no billing periods changes its fiscal year start month on any day
+    Given a site has no billing periods and no fiscal year row
+    When the manager changes the fiscal year start month away from the year boundary
+    Then the new start month is saved
+
+  @SC-07-12-51 @layer:backend @linked @edge @role_manager
+  Scenario: RC-8 a reopen request in a locked fiscal year is refused when it is made
+    Given period "2026-10" is closed and fiscal year "2026" is locked
+    When the manager requests to reopen period "2026-10"
+    Then the request is rejected with code "RC-8"
+    And no reopen request is recorded
+
   # Pending: The full close-through recovery journey lacks an automated widget test.
   @SC-07-12-78 @layer:flutter @pending @edge @role_manager
   Scenario: Close through stops when a later period has new warnings

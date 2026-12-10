@@ -94,6 +94,11 @@ impl<'a> BillingPeriodService<'a> {
             {
                 return Err(conflict("Only a closed period can be reopened"));
             }
+            super::fiscal_year_service::reopenable_year_of(
+                &inner,
+                &caller.site_id,
+                &period.period_name,
+            )?;
             if has_later_closed_period(&inner, &caller.site_id, period) {
                 return Err(conflict(
                     sitepulse_domain::domain::PeriodRefusalCode::Rc7

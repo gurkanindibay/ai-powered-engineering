@@ -137,9 +137,148 @@ impl FiscalYear {
     }
 }
 
+/// A stored start month that is not a calendar month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("Stored fiscal year start month {0} is not a calendar month")]
+pub struct InvalidStartMonth(pub i16);
+
+/// Reads a stored start month. Bad data is an error, never a silent January.
+pub fn parse_start_month(raw: i16) -> Result<u8, InvalidStartMonth> {
+    u8::try_from(raw)
+        .ok()
+        .filter(|month| (1..=12).contains(month))
+        .ok_or(InvalidStartMonth(raw))
+}
+
+/// A stored fiscal year, as the start-month change rule sees it.
+#[derive(Debug, Clone, Copy)]
+pub struct ExistingFiscalYear {
+    pub year: i32,
+    pub start_month: u8,
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+    /// `None` for an unrecognised stored state.
+    pub state: Option<FiscalYearState>,
+}
+
+/// What a permitted change of the fiscal year start month involves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartMonthChange {
+    /// No fiscal year or billing period exists yet: any day will do.
+    Unrestricted,
+    /// Today is the boundary on which `year` ends; `stored` indexes its record.
+    EndsYear {
+        year: FiscalYear,
+        stored: Option<usize>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum StartMonthChangeError {
+    #[error("Fiscal year start month can change only at a fiscal year boundary")]
+    NotAtBoundary,
+    #[error("The fiscal year ending today cannot be transitioned")]
+    NoYearEndingToday,
+    #[error("Fiscal year start month cannot change while another year is OPEN or CLOSING")]
+    AnotherYearActive,
+}
+
+/// FY-7: whether a site may change its start month today. `years` are the
+/// site's stored fiscal years; both persistence paths decide through here.
+pub fn plan_start_month_change(
+    current_month: u8,
+    effective_start: Option<NaiveDate>,
+    today: NaiveDate,
+    years: &[ExistingFiscalYear],
+    has_billing_activity: bool,
+) -> Result<StartMonthChange, StartMonthChangeError> {
+    if years.is_empty() && !has_billing_activity {
+        return Ok(StartMonthChange::Unrestricted);
+    }
+    if today.day() != 1 || today.month() != u32::from(current_month) {
+        return Err(StartMonthChangeError::NotAtBoundary);
+    }
+    let year = today
+        .pred_opt()
+        .and_then(|previous_day| FiscalYear::containing(previous_day, current_month))
+        .and_then(|year| {
+            FiscalYear::new_with_effective_start(year.year, current_month, effective_start)
+        })
+        .filter(|year| year.y1_due_on() == Some(today))
+        .ok_or(StartMonthChangeError::NoYearEndingToday)?;
+    let stored = years.iter().position(|existing| {
+        existing.year == year.year
+            && existing.start_month == current_month
+            && existing.start == year.start
+            && existing.end == year.end
+    });
+    let another_is_active = years.iter().enumerate().any(|(index, existing)| {
+        Some(index) != stored
+            && matches!(
+                existing.state,
+                Some(FiscalYearState::Open | FiscalYearState::Closing)
+            )
+    });
+    if another_is_active {
+        return Err(StartMonthChangeError::AnotherYearActive);
+    }
+    Ok(StartMonthChange::EndsYear { year, stored })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn day(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).expect("valid date")
+    }
+
+    #[test]
+    fn a_stored_start_month_outside_the_calendar_is_an_error() {
+        assert_eq!(parse_start_month(1), Ok(1));
+        assert_eq!(parse_start_month(12), Ok(12));
+        for raw in [0, 13, -1, 300] {
+            assert_eq!(parse_start_month(raw), Err(InvalidStartMonth(raw)));
+        }
+    }
+
+    #[test]
+    fn a_start_month_change_names_the_year_ending_today_and_blocks_other_active_years() {
+        let year_2026 = ExistingFiscalYear {
+            year: 2026,
+            start_month: 1,
+            start: day(2026, 1, 1),
+            end: day(2026, 12, 31),
+            state: Some(FiscalYearState::Open),
+        };
+        let other = ExistingFiscalYear {
+            year: 2027,
+            start: day(2027, 1, 1),
+            end: day(2027, 12, 31),
+            ..year_2026
+        };
+        let boundary = day(2027, 1, 1);
+
+        assert_eq!(
+            plan_start_month_change(1, None, boundary, &[year_2026], false),
+            Ok(StartMonthChange::EndsYear {
+                year: FiscalYear::new(2026, 1).expect("valid year"),
+                stored: Some(0),
+            })
+        );
+        assert_eq!(
+            plan_start_month_change(1, None, boundary, &[year_2026, other], false),
+            Err(StartMonthChangeError::AnotherYearActive)
+        );
+        assert_eq!(
+            plan_start_month_change(1, None, day(2026, 10, 15), &[], true),
+            Err(StartMonthChangeError::NotAtBoundary)
+        );
+        assert_eq!(
+            plan_start_month_change(1, None, day(2026, 10, 15), &[], false),
+            Ok(StartMonthChange::Unrestricted)
+        );
+    }
 
     #[test]
     // covers: SC-07-12-45
