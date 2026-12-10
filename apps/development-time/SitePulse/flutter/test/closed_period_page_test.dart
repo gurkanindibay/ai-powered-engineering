@@ -1,6 +1,7 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:sitepulse/ui/components/dues/closed_period_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
@@ -70,6 +71,8 @@ void main() {
       expect(find.text('Kapanışta (sabit)'), findsOneWidget);
       expect(find.text('Kapanıştan sonra (güncel)'), findsOneWidget);
       expect(find.text('İncelendi'), findsOneWidget);
+      final closedAt = DateFormat('dd.MM.yyyy HH:mm').format(DateTime.utc(2026, 2).toLocal());
+      expect(find.textContaining('Kapatan: B · $closedAt'), findsOneWidget);
       expect(find.textContaining('v1 farkı:'), findsOneWidget);
       expect(find.textContaining('v1 farkı: Tahakkuk ₺25,00'), findsOneWidget);
       expect(find.textContaining('Tahakkuk: ₺100,00'), findsOneWidget);
