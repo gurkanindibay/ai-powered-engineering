@@ -318,14 +318,11 @@ pub async fn has_active_case_contact_grant(
         assigned_sites_for_user(state, u)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?
-    } else if let Some(sites) = repo
-        .assigned_sites_for_user(accountant_id)
-        .await
-        .map_err(|e| FinanceError::Unavailable(e.to_string()))?
-    {
-        sites
     } else {
-        Vec::new()
+        repo.assigned_sites_for_user(accountant_id)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+            .unwrap_or_default()
     };
     let assigned_refs: Vec<&str> = assigned.iter().map(String::as_str).collect();
     let case_str = case_id.to_string();
