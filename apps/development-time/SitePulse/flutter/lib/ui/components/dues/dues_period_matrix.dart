@@ -22,6 +22,7 @@ import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
 import 'dues_period_pages.dart';
+import 'closed_period_page.dart';
 
 /// Full-screen billing period management, opened from the dues screen's
 /// period summary. Following the "units owing" link closes the page and
@@ -437,6 +438,23 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
           runSpacing: AppSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (period.periodStatus == DuesPeriodStatus.closed)
+              testId(
+                'period_details_${period.id}',
+                TextButton(
+                  key: Key('period_details_${period.id}'),
+                  onPressed: () => AppFullscreenPage.push<void>(
+                    context: context,
+                    builder: (_) => ClosedPeriodPage(
+                      period: period,
+                      repository:
+                          widget.repository ??
+                          RepositoryRegistry.paymentsPhase3(),
+                    ),
+                  ),
+                  child: const Text('Kapanış kaydını gör'),
+                ),
+              ),
             if (period.periodStatus != DuesPeriodStatus.closed &&
                 period.isFullyAccrued)
               testId(

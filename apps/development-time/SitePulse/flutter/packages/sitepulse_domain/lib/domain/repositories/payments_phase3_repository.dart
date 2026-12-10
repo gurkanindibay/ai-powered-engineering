@@ -137,7 +137,10 @@ abstract interface class PaymentsPhase3Repository {
   });
 
   /// Sends a debt reminder now and returns the delivery status (`SENT`, `BLOCKED`, ...).
-  Future<String> sendCollectionReminder(String unitId, {required String debtorType});
+  Future<String> sendCollectionReminder(
+    String unitId, {
+    required String debtorType,
+  });
 
   Future<PaymentPromiseItem> recordPaymentPromise(
     String unitId,
@@ -155,7 +158,11 @@ abstract interface class PaymentsPhase3Repository {
     required String approvedBy,
   });
 
-  Future<void> openCollectionCase(String unitId, {required String debtorType, String? note});
+  Future<void> openCollectionCase(
+    String unitId, {
+    required String debtorType,
+    String? note,
+  });
 
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName});
 

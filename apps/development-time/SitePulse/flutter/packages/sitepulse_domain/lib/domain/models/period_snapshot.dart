@@ -4,9 +4,15 @@ import '../formatting/json_decimal.dart';
 
 /// Financial values captured at a particular closing, never live values.
 class PeriodSnapshot {
-  const PeriodSnapshot({required this.version, required this.closedBy,
-    required this.closedAt, required this.accrued, required this.collected,
-    required this.outstanding, required this.corrections});
+  const PeriodSnapshot({
+    required this.version,
+    required this.closedBy,
+    required this.closedAt,
+    required this.accrued,
+    required this.collected,
+    required this.outstanding,
+    required this.corrections,
+  });
 
   final int version;
   final String closedBy;
