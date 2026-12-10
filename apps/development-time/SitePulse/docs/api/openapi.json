@@ -6229,7 +6229,7 @@
         ],
         "summary": "POST billing-periods {id} bulk-tariff-correction",
         "tags": [
-          "System & Diagnostics"
+          "Dues & Ledger"
         ]
       }
     },
