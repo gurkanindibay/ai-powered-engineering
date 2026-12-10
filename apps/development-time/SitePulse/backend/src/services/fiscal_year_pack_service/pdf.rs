@@ -344,6 +344,18 @@ fn part6_audit_report(snapshot: &FiscalYearSnapshot) -> DocSection {
             } else if let Some(summary) = &audit.summary {
                 paragraphs.push(summary.clone());
             }
+            for sig in &audit.signatures {
+                let vote = match sig.vote {
+                    crate::models::AuditBoardVote::Approve => "Onay",
+                    crate::models::AuditBoardVote::Dissent => "Şerh",
+                };
+                let note = sig
+                    .dissent_note
+                    .as_deref()
+                    .map(|n| format!(" · Şerh notu: {n}"))
+                    .unwrap_or_default();
+                paragraphs.push(format!("Kurul üyesi {} [{}]{}", sig.email, vote, note));
+            }
             for f in &audit.findings {
                 let reason = f
                     .reason

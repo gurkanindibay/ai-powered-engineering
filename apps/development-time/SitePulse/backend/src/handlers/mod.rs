@@ -80,6 +80,9 @@ pub use openapi::*;
 mod fiscal_year_pack;
 pub use fiscal_year_pack::*;
 
+mod fiscal_year_audit;
+pub use fiscal_year_audit::*;
+
 #[cfg(feature = "e2e")]
 pub mod e2e_control;
 #[cfg(feature = "e2e")]
