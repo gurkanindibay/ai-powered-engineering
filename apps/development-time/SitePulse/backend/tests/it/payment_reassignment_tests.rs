@@ -163,6 +163,11 @@ async fn setup_two_period_fixture(clock_at: DateTime<Utc>) -> AppState {
     state
 }
 
+/// Moves November between open and closed, so a payment can be recorded before the close.
+async fn set_november_status(state: &AppState, status: DuesPeriodStatus) {
+    state.inner.write().await.dues_periods[0].status = status;
+}
+
 // covers: SC-07-12-89
 #[tokio::test]
 async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_preserves_snapshot() {
@@ -170,6 +175,7 @@ async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_pre
     let mut state = setup_two_period_fixture(paid_before_close).await;
     let payments = PaymentTrackingService::new(state.clone());
 
+    set_november_status(&state, DuesPeriodStatus::Active).await;
     let receipt = payments
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
@@ -183,6 +189,7 @@ async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_pre
         })
         .await
         .unwrap();
+    set_november_status(&state, DuesPeriodStatus::Closed).await;
 
     // Advance clock to December (after 2026-11 close on 2026-12-02) and reverse.
     let reverse_at = Utc.with_ymd_and_hms(2026, 12, 10, 10, 0, 0).unwrap();
@@ -202,7 +209,7 @@ async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_pre
 
     assert_eq!(
         reversal.reversal_receipt.issued_at.date_naive(),
-        Utc::now().date_naive()
+        reverse_at.date_naive()
     );
 
     let inner = state.inner.read().await;
@@ -509,6 +516,7 @@ async fn editing_payment_dated_in_closed_month_is_refused_with_rc_6() {
     let state = setup_two_period_fixture(closed_date).await;
     let payments = PaymentTrackingService::new(state.clone());
 
+    set_november_status(&state, DuesPeriodStatus::Active).await;
     let receipt = payments
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
@@ -522,6 +530,7 @@ async fn editing_payment_dated_in_closed_month_is_refused_with_rc_6() {
         })
         .await
         .unwrap();
+    set_november_status(&state, DuesPeriodStatus::Closed).await;
 
     let err = payments
         .reject_closed_month_payment_edit(SITE, &receipt.receipt_number)

@@ -201,11 +201,13 @@ fn posting_period(
         return Ok(month);
     }
     if is_closed(inner, site_id, current) {
-        return Err(conflict(format!(
-            "Billing period {} is closed; open a period before posting the charge for {}",
-            current.key(),
-            month.key()
-        )));
+        return Err(conflict(
+            sitepulse_domain::domain::PeriodRefusalCode::Rc3.format_conflict(format!(
+                "Billing period {} is closed; open a period before posting the charge for {}",
+                current.key(),
+                month.key()
+            )),
+        ));
     }
     Ok(current)
 }

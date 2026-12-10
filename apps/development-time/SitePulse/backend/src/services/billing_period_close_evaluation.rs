@@ -379,12 +379,13 @@ impl<'a> BillingPeriodService<'a> {
                     .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
             }
             let message = if failed.iter().any(|check| check == "C2") {
-                "Close earlier billing periods first".to_string()
+                sitepulse_domain::domain::PeriodRefusalCode::Rc9
+                    .format_conflict("Close earlier billing periods first")
             } else {
-                format!(
+                sitepulse_domain::domain::PeriodRefusalCode::Rc10.format_conflict(format!(
                     "Billing period close checks are not satisfied: {}",
                     failed.join(", ")
-                )
+                ))
             };
             return Err(conflict(&message));
         }

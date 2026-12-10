@@ -141,6 +141,9 @@ pub struct PaymentReceipt {
     pub legal_statutory_note: Option<String>,
     pub verification_hash: String,
     pub issued_at: DateTime<Utc>,
+    /// Bank value date retained when a receipt is booked on its arrival date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_date: Option<NaiveDate>,
     /// `COLLECTION` (TAH- series) or `REVERSAL` (IAD- series).
     #[serde(default = "default_ledger_kind")]
     pub receipt_type: String,
@@ -188,6 +191,9 @@ pub struct PaymentEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_reference: Option<String>,
     pub payment_date: DateTime<Utc>,
+    /// Bank value date; `payment_date` remains the date the funds arrived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_date: Option<NaiveDate>,
     pub created_at: DateTime<Utc>,
     /// `COLLECTION`, or `REVERSAL` for the contra entry of a reversed payment.
     #[serde(default = "default_ledger_kind")]
@@ -368,6 +374,9 @@ pub struct RecordManualPaymentRequest {
     pub description: Option<String>,
     #[serde(default)]
     pub payment_date: Option<DateTime<Utc>>,
+    /// Bank's value date. The receipt is still booked on its arrival date.
+    #[serde(default)]
+    pub value_date: Option<NaiveDate>,
     /// Client-generated key; retrying with the same key returns the first receipt.
     #[serde(default)]
     pub idempotency_key: Option<String>,

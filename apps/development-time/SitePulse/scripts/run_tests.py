@@ -63,6 +63,7 @@ ORDER = [
     "ui-style-lint",
     "flutter-reuse",
     "logging-standards-lint",
+    "period-refusal-lint",
     "architecture-fitness-lint",
     "security-lint",
     "rust-build",
@@ -85,7 +86,7 @@ GATE_GROUPS: Dict[str, List[str]] = {
     "lint": [
         "harness-selftest", "persistence-lint", "rust-standards-lint", "test-quality-lint", "tenant-lint", "person-scope-lint", "lock-lint",
         "testid-lint", "feature-traceability", "openapi-flutter-contract", "ui-style-lint", "flutter-reuse", "logging-standards-lint",
-        "architecture-fitness-lint", "security-lint",
+        "period-refusal-lint", "architecture-fitness-lint", "security-lint",
     ],
     # Rust toolchain + PostgreSQL.
     "rust": ["rust-build", "rust-clippy", "rust-test", "schema-integrity", "rust-db-test", "api-system"],
@@ -181,6 +182,7 @@ AREAS: Dict[str, AreaSpec] = {
             "limitation::",
             "occupancy_proration::",
             "payer_match::",
+            "period_refusal::",
             "sale_clearance::",
             "tax_id::",
             "virtual_iban::",
@@ -207,7 +209,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_finance"],
         path_patterns=[
-            r"backend/crates/sitepulse-domain/src/domain/(?:accountant_access|accrual_schedule|apportionment|billing_period|collection_metrics|double_entry|dunning|finance_error|heat_share|iban|installments|joint_liability|limitation|occupancy_proration|period_lifecycle|payer_match|sale_clearance|tax_id|virtual_iban)\.rs",
+            r"backend/crates/sitepulse-domain/src/domain/(?:accountant_access|accrual_schedule|apportionment|billing_period|collection_metrics|double_entry|dunning|finance_error|heat_share|iban|installments|joint_liability|limitation|occupancy_proration|period_lifecycle|period_refusal|payer_match|sale_clearance|tax_id|virtual_iban)\.rs",
             r"backend/src/services/.*(?:aidat|payment|reconciliation|bank|capital|plan|budget|tariff|dispute|virtual_iban|receipt|autopay|collections|dunning|heat_share|operating_budget|accounting)",
             r"backend/src/db/finance_.*",
             r"backend/tests/.*(?:financial|payment|capital)",
