@@ -102,7 +102,7 @@ class PaymentsPhase3RemoteDatasource {
           .toList();
 
   Future<List<FiscalYearOverview>> fiscalYearTimeline() async =>
-      _rows(await _get('/api/v1/fiscal-years?include_open=true'))
+      _rows(await _get('/api/v1/fiscal-years', {'include_open': 'true'}))
           .map(FiscalYearOverview.fromJson)
           .toList();
 

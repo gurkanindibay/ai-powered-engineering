@@ -144,8 +144,13 @@ def build_web(force: bool = False) -> None:
     digest.update(fake_page.encode())
     flutter = SITEPULSE / "flutter"
     inputs = [flutter / "pubspec.yaml", flutter / "pubspec.lock"]
-    for directory in ("lib", "web", "assets"):
-        inputs.extend(sorted(path for path in (flutter / directory).rglob("*") if path.is_file()))
+    directories = [flutter / name for name in ("lib", "web", "assets")]
+    # The app's own packages are compiled into the bundle as well.
+    for package in sorted((flutter / "packages").glob("*")):
+        inputs.append(package / "pubspec.yaml")
+        directories.append(package / "lib")
+    for directory in directories:
+        inputs.extend(sorted(path for path in directory.rglob("*") if path.is_file()))
     for path in inputs:
         if path.exists():
             digest.update(str(path.relative_to(flutter)).encode())
