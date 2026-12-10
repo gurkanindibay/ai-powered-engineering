@@ -209,9 +209,8 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                                     reference_key: &ref_key,
                                     subject: "Otomatik dönem kapanışı başarısız",
                                     body: &format!(
-                                        "{} dönemi otomatik kapatılamadı: {}",
-                                        target.key(),
-                                        error
+                                        "{} dönemi otomatik kapatılamadı. Lütfen dönem kapanış koşullarını kontrol edin.",
+                                        target.key()
                                     ),
                                     requester_ref: None,
                                     closer_ref: None,

@@ -181,14 +181,16 @@ fn unit_debt_totals(
     unit_id: &str,
     period_key: &str,
     debtor_type: DebtorType,
-) -> (Decimal, bool) {
+) -> (Decimal, bool, bool) {
     let mut total = Decimal::ZERO;
     let mut has_overdue = false;
+    let mut has_dues = false;
     for due in inner.dues.iter().filter(|d| {
         crate::auth::same_id(&d.unit_id, unit_id)
             && d.period == period_key
             && d.debtor_type == debtor_type
     }) {
+        has_dues = true;
         let outstanding = (due.principal_amount - due.paid_principal).max(Decimal::ZERO)
             + (due.delay_penalty - due.paid_penalty).max(Decimal::ZERO);
         total += outstanding;
@@ -196,7 +198,7 @@ fn unit_debt_totals(
             has_overdue = true;
         }
     }
-    (total, has_overdue)
+    (total, has_overdue, has_dues)
 }
 
 /// Plans T2 (initial close) or T6 (re-close) notifications without holding
@@ -292,13 +294,13 @@ pub fn prepare_period_close_notifications(
         .collect();
 
     for unit in units {
-        let (owner_outstanding, _) =
+        let (owner_outstanding, _, owner_has_dues) =
             unit_debt_totals(inner, &unit.id, period_key, DebtorType::Owner);
-        let (tenant_outstanding, tenant_overdue) =
+        let (tenant_outstanding, tenant_overdue, tenant_has_dues) =
             unit_debt_totals(inner, &unit.id, period_key, DebtorType::Tenant);
 
         if let Some(owner) = unit_user(inner, unit.owner_user_id.as_ref()) {
-            if owner_outstanding > Decimal::ZERO {
+            if owner_outstanding > Decimal::ZERO || (is_reclose && owner_has_dues) {
                 let subject = if is_reclose {
                     format!("{} dönemi revize hesap özeti (v{})", period_key, version)
                 } else {
@@ -351,7 +353,7 @@ pub fn prepare_period_close_notifications(
         }
 
         if let Some(tenant) = unit_user(inner, unit.tenant_user_id.as_ref()) {
-            if tenant_outstanding > Decimal::ZERO {
+            if tenant_outstanding > Decimal::ZERO || (is_reclose && tenant_has_dues) {
                 let subject = if is_reclose {
                     format!("{} dönemi revize kiracı özeti (v{})", period_key, version)
                 } else {
