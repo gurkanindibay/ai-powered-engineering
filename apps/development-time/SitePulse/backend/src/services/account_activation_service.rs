@@ -73,6 +73,25 @@ impl ActivationPurpose {
     }
 }
 
+const ACCESS_GRANTED_SUBJECT: &str = "SitePulse'ta yeni göreviniz";
+const ACCESS_GRANTED_BODY: &str = "Bir site yönetimi SitePulse hesabınıza yeni bir görev tanımladı. Mevcut şifrenizle giriş yapıp görevler arasında geçiş yapabilirsiniz.";
+
+/// Subject, app path and opening line of the message that carries a link.
+fn link_template(purpose: ActivationPurpose) -> (&'static str, &'static str, &'static str) {
+    match purpose {
+        ActivationPurpose::Activate => (
+            "SitePulse hesabınızı etkinleştirin",
+            "activate",
+            "SitePulse hesabınız oluşturuldu. Şifrenizi belirlemek için bağlantıyı açın:",
+        ),
+        ActivationPurpose::EmailChange => (
+            "SitePulse e-posta değişikliğini onaylayın",
+            "confirm-email",
+            "Giriş e-posta adresinizin bu adresle değiştirilmesi istendi. Onaylamak için bağlantıyı açın:",
+        ),
+    }
+}
+
 /// A token as handed to the delivery step. The plaintext never leaves the server
 /// except inside the message sent to the person.
 #[derive(Debug, Clone)]
@@ -205,18 +224,7 @@ impl AccountActivationService {
         if email.trim().is_empty() {
             return ActivationDelivery::no_email();
         }
-        let (subject, path, intro) = match purpose {
-            ActivationPurpose::Activate => (
-                "SitePulse hesabınızı etkinleştirin",
-                "activate",
-                "SitePulse hesabınız oluşturuldu. Şifrenizi belirlemek için bağlantıyı açın:",
-            ),
-            ActivationPurpose::EmailChange => (
-                "SitePulse e-posta değişikliğini onaylayın",
-                "confirm-email",
-                "Giriş e-posta adresinizin bu adresle değiştirilmesi istendi. Onaylamak için bağlantıyı açın:",
-            ),
-        };
+        let (subject, path, intro) = link_template(purpose);
         let body = format!(
             "{}\n{}\n\nBağlantı {} tarihine kadar geçerlidir ve bir kez kullanılabilir.",
             intro,
@@ -257,14 +265,13 @@ impl AccountActivationService {
             phone: None,
             has_app: false,
         };
-        let body = "Bir site yönetimi SitePulse hesabınıza yeni bir görev tanımladı. Mevcut şifrenizle giriş yapıp görevler arasında geçiş yapabilirsiniz.";
         match crate::services::notification_service::configured_sender_for(&self.state.settings)
             .and_then(|sender| {
                 sender.send(
                     DeliveryChannel::Email,
                     &recipient,
-                    "SitePulse'ta yeni göreviniz",
-                    body,
+                    ACCESS_GRANTED_SUBJECT,
+                    ACCESS_GRANTED_BODY,
                 )
             }) {
             Ok(_) => "SENT".to_string(),
