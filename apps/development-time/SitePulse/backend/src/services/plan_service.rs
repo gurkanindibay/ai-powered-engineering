@@ -118,6 +118,10 @@ impl PlanService {
         req: RequestAdjustmentRequest,
         source: &str,
     ) -> FinanceResult<LedgerAdjustment> {
+        if source == "MANUAL" {
+            crate::services::billing_period_service::require_close_authority(&self.state, caller)
+                .await?;
+        }
         let reason = non_empty(&req.reason, 5, "reason")?;
         let kind = match req.kind.trim().to_ascii_uppercase().as_str() {
             ADJUSTMENT_PENALTY_WAIVER => ADJUSTMENT_PENALTY_WAIVER,

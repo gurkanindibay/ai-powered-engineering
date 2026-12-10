@@ -481,10 +481,14 @@ async fn when_accountant_calls_any_person_read_route_without_grant_then_no_conta
             .expect("fixture must include a site-1 unit")
             .id
             .clone();
+        let unit_num = uid
+            .strip_prefix("d-")
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap_or(14);
         inner.unit_occupancies.entry(uid.clone()).or_default().push(
             sitepulse_backend::models::OccupancyHistoryItem {
                 id: 1,
-                unit_id: 14,
+                unit_id: unit_num,
                 person_id: 1,
                 person_name: "Ahmet Yılmaz".to_string(),
                 person_phone: Some("+90 532 111 22 33".to_string()),
@@ -598,4 +602,34 @@ async fn when_accountant_calls_any_person_read_route_without_grant_then_no_conta
     )
     .await;
     assert_eq!(dup_status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accountant() {
+    let state = AppState::new();
+    let accountant = user_record("usr-acc-1", "acc@example.test", Role::Accountant, "10");
+    let manager = user_record("usr-mgr-1", "mgr@example.test", Role::SiteManager, "10");
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.push(site("10", "Site Ten"));
+        inner.users.push(accountant);
+        inner.users.push(manager.clone());
+    }
+
+    let mgr_creds = security::create(&state, &manager, None).await.unwrap();
+    let app = build_router(state.clone());
+
+    let (status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/adjustments",
+        &mgr_creds.access_token,
+        Some(json!({
+            "due_id": "due-missing",
+            "kind": "PENALTY_WAIVER",
+            "reason": "Manager fallback check"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }
