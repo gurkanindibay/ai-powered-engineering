@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/dues_year_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 
@@ -76,5 +78,37 @@ void main() {
     }
     expect(find.text('Kas 2026 · KAPALI · incelendi'), findsOneWidget);
     expect(find.text('Oca 2026 · —'), findsOneWidget);
+  });
+
+  // covers: SC-07-21-09
+  testWidgets('a finished year is toned like its closed months', (
+    tester,
+  ) async {
+    for (final (state, tone) in [
+      ('OPEN', SpTone.info),
+      ('CLOSING', SpTone.warning),
+      ('CLOSED', SpTone.success),
+      ('AUDITED', SpTone.success),
+      ('LOCKED', SpTone.success),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DuesYearHeader(
+                year: _year(2026, state, const {}),
+                accountantCloses: false,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // The year's badge comes first, before the month strip.
+      final badge = tester.widget<SpStatusBadge>(
+        find.byType(SpStatusBadge).first,
+      );
+      expect(badge.tone, tone, reason: state);
+    }
   });
 }
