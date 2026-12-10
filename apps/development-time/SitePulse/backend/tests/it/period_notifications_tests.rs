@@ -441,3 +441,119 @@ async fn y1_save_settings_sends_closing_started_notification() {
         n.category == "FISCAL_YEAR_CLOSING_STARTED" && n.recipient_ref == "usr-home-owner-1"
     }));
 }
+
+// covers: SC-02-04-05
+#[tokio::test]
+async fn t6_reclose_sends_zero_balance_revised_statement_when_paid_to_zero() {
+    let state = setup_close_fixture().await;
+    let svc = BillingPeriodService::new(&state);
+    svc.close(
+        &manager("usr-site-manager-1"),
+        "per-2026-11",
+        "req-close-zero-1",
+    )
+    .await
+    .unwrap();
+    let req = svc
+        .request_reopen(
+            &manager("usr-site-manager-1"),
+            "per-2026-11",
+            RequestPeriodReopen {
+                reason: "Pay unit B down to zero".to_string(),
+            },
+            "req-reopen-zero-1",
+        )
+        .await
+        .unwrap();
+    svc.decide_reopen(
+        &manager("usr-site-manager-2"),
+        &req.id,
+        DecidePeriodReopen {
+            approve: true,
+            decision_note: None,
+        },
+        "req-decide-zero-1",
+    )
+    .await
+    .unwrap();
+
+    // Pay UNIT_B down to zero; leave UNIT_A unchanged.
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(due_b) = inner.dues.iter_mut().find(|d| d.id == "due-nov-b-owner") {
+            due_b.paid_principal = due_b.principal_amount;
+            due_b.status = DebtStatus::Paid;
+        }
+    }
+
+    svc.close(
+        &manager("usr-site-manager-1"),
+        "per-2026-11",
+        "req-close-zero-2",
+    )
+    .await
+    .unwrap();
+
+    let inner = state.inner.read().await;
+    assert!(inner.finance.notifications.iter().any(|n| {
+        n.unit_id.as_deref() == Some(UNIT_B)
+            && n.category == "PERIOD_RECLOSED_REVISED_STATEMENT"
+            && n.body.contains("0.00")
+    }));
+    assert!(!inner.finance.notifications.iter().any(|n| {
+        n.unit_id.as_deref() == Some(UNIT_A) && n.category == "PERIOD_RECLOSED_REVISED_STATEMENT"
+    }));
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn db_deliver_prepared_notifications_persists_rows_in_postgresql() {
+    let test_db = crate::test_db::create("period_notifications").await;
+    let pool = test_db.pool.clone();
+    let owner = test_db.owner.clone();
+    let state = AppState::with_pool(Some(pool.clone()));
+    {
+        let mut inner = state.inner.write().await;
+        sitepulse_backend::services::state_sync::load_all_from_db(&pool, &mut inner)
+            .await
+            .unwrap();
+    }
+    let site_id = {
+        let inner = state.inner.read().await;
+        inner.sites.first().expect("seeded site").id.clone()
+    };
+    let planned = {
+        let inner = state.inner.read().await;
+        sitepulse_backend::services::period_notification_service::prepare_role_notifications(
+            &inner,
+            &site_id,
+            PeriodNotificationEvent::YearClosingStarted,
+            sitepulse_backend::services::period_notification_service::RoleNotificationPayload {
+                reference_key: "db-test-2026",
+                subject: "2026 mali yılı kapanış sürecine girdi",
+                body: "DB persistence test",
+                requester_ref: None,
+                closer_ref: None,
+            },
+        )
+    };
+    assert!(!planned.is_empty());
+    sitepulse_backend::services::period_notification_service::deliver_prepared_notifications(
+        &state, planned,
+    )
+    .await;
+
+    let conn = owner.get().await.unwrap();
+    let count: i64 = conn
+        .query_one(
+            "SELECT COUNT(*) FROM notifications WHERE category = 'FISCAL_YEAR_CLOSING_STARTED'",
+            &[],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert!(
+        count >= 1,
+        "expected persisted notification row in PostgreSQL"
+    );
+}

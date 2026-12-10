@@ -176,24 +176,7 @@ pub async fn save_settings(
             .ok_or_else(|| not_found("Site was not found"))?;
         site.fiscal_year_start_month = settings.start_month;
         site.fiscal_year_start_effective_on = saved.effective_on;
-        let y1_planned = if let Some(start) = saved.y1_start {
-            let year_num = start.year.year;
-            upsert_y1_record(&mut inner, site_id, start);
-            super::period_notification_service::prepare_role_notifications(
-                &inner,
-                site_id,
-                super::period_notification_service::PeriodNotificationEvent::YearClosingStarted,
-                super::period_notification_service::RoleNotificationPayload {
-                    reference_key: &year_num.to_string(),
-                    subject: &format!("{} mali yılı kapanış sürecine girdi", year_num),
-                    body: "Mali yıl başlangıç ayı güncellendi ve kapanış süreci başlatıldı (Y1).",
-                    requester_ref: None,
-                    closer_ref: None,
-                },
-            )
-        } else {
-            Vec::new()
-        };
+        let y1_planned = apply_y1_start_notifications(&mut inner, site_id, saved.y1_start);
         drop(inner);
         super::period_notification_service::deliver_prepared_notifications(state, y1_planned).await;
         return Ok(());
@@ -295,27 +278,37 @@ pub async fn save_settings(
     site.fiscal_year_start_month = settings.start_month;
     site.fiscal_year_start_effective_on =
         matches!(change, StartMonthChange::EndsYear { .. }).then_some(local_date);
-    let y1_planned = if let Some(start) = y1_start {
-        let year_num = start.year.year;
-        upsert_y1_record(&mut inner, site_id, start);
-        super::period_notification_service::prepare_role_notifications(
-            &inner,
-            site_id,
-            super::period_notification_service::PeriodNotificationEvent::YearClosingStarted,
-            super::period_notification_service::RoleNotificationPayload {
-                reference_key: &year_num.to_string(),
-                subject: &format!("{} mali yılı kapanış sürecine girdi", year_num),
-                body: "Mali yıl başlangıç ayı güncellendi ve kapanış süreci başlatıldı (Y1).",
-                requester_ref: None,
-                closer_ref: None,
-            },
-        )
-    } else {
-        Vec::new()
-    };
+    let y1_planned = apply_y1_start_notifications(&mut inner, site_id, y1_start);
     drop(inner);
     super::period_notification_service::deliver_prepared_notifications(state, y1_planned).await;
     Ok(())
+}
+
+fn apply_y1_start_notifications(
+    inner: &mut AppStateInner,
+    site_id: &str,
+    y1_start: Option<crate::db::fiscal_year_repository::FiscalYearStart>,
+) -> Vec<(
+    crate::services::notification_service::Recipient,
+    crate::services::notification_service::Message,
+)> {
+    let Some(start) = y1_start else {
+        return Vec::new();
+    };
+    let year_num = start.year.year;
+    upsert_y1_record(inner, site_id, start);
+    super::period_notification_service::prepare_role_notifications(
+        inner,
+        site_id,
+        super::period_notification_service::PeriodNotificationEvent::YearClosingStarted,
+        super::period_notification_service::RoleNotificationPayload {
+            reference_key: &year_num.to_string(),
+            subject: &format!("{} mali yılı kapanış sürecine girdi", year_num),
+            body: "Mali yıl başlangıç ayı güncellendi ve kapanış süreci başlatıldı (Y1).",
+            requester_ref: None,
+            closer_ref: None,
+        },
+    )
 }
 
 fn upsert_y1_record(
