@@ -4,7 +4,9 @@ enum UserRole {
   siteManager('Site Yöneticisi', 'MD'),
   saasAdmin('Platform Yöneticisi', 'SA'),
   /// Denetçi (KMK 41): read-only books and large-expense approval (SPEC-009).
-  auditor('Denetçi', 'DN');
+  auditor('Denetçi', 'DN'),
+  /// Muhasebeci: closes months and years on several assigned sites (RL-1).
+  accountant('Muhasebeci', 'MH');
 
   static UserRole fromApi(Object? value) => switch (value) {
     'HOME_OWNER' => UserRole.homeOwner,
@@ -12,6 +14,7 @@ enum UserRole {
     'SITE_MANAGER' => UserRole.siteManager,
     'SAAS_ADMIN' => UserRole.saasAdmin,
     'AUDITOR' => UserRole.auditor,
+    'ACCOUNTANT' => UserRole.accountant,
     _ => throw const FormatException('Unknown server role'),
   };
 

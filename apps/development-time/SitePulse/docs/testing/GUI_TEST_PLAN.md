@@ -136,6 +136,7 @@ Passwords are never written into test files. `e2e/fixtures/actors.example.json` 
 | GUI-07-11 | 07-14 | Manager | P1 | api:`F7` | Dues management → period management → open the closed "Eylül 2026" month → download the closing pack; a PDF named after the month and version is saved | `period_details_*`, `closing_pack_download_v*` | ✅ |
 | GUI-07-12 | 07-15 | Manager | P0 | api:`F5` | Dashboard → close the finished "Eylül 2026" month → continue → confirm; the wizard reports the month closed. DB check | `cockpit_close_month`, `period_close_next_*`, `period_close_confirm_*`, `period_close_result_*` | ✅ |
 | GUI-07-14 | 07-17 | Manager | P1 | api:`F7` + SQL: fiscal year 2025 in `CLOSING` | Dues management → period management → "Mali yıl" → start the year close → preview → a reason for each warning → confirm; the result shows. DB check: year `CLOSED`, one snapshot | `fiscal_year_open`, `year_close_*` | ✅ |
+| GUI-07-15 | 07-18 | Accountant | P2 | api:`F7` + SQL: accountant assigned to the journey site and site 1, fiscal year 2025 in `CLOSING` | Sign in as the accountant → board shows both sites → filter → open a site → "Mali yıl". DB check: the session's site is the opened one | `accountant_filter_*`, `accountant_status_*`, `accountant_open_*`, `fiscal_year_open` | ✅ |
 
 ### EPIC-08 Occupancy Lifecycle & Dual Ledger
 | ID | Story | Role | Pri | Arrange | Steps → Expected | Selectors | UI |

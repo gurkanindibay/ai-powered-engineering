@@ -32,6 +32,8 @@ pub use fiscal_years::*;
 
 mod accountant;
 pub use accountant::*;
+mod accountant_board;
+pub use accountant_board::*;
 
 mod dashboard;
 pub use dashboard::*;

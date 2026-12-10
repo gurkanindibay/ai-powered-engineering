@@ -74,6 +74,7 @@ routes! {
     delete "/api/v1/saas/accountants/assignments" => handlers::saas_unassign_accountant, Require(TenantManage);
     post "/api/v1/auth/link-google" => security::link_google, SelfOnly;
     get "/api/v1/auth/sites" => security::list_assigned_sites, SelfOnly;
+    get "/api/v1/accountant/board" => handlers::get_accountant_board, SelfOnly;
     post "/api/v1/auth/switch-site" => security::switch_site, SelfOnly;
     post "/api/v1/site-admin/roles" => authorization::assign_role, Require(RoleGrant);
     post "/api/v1/site-admin/accountants" => handlers::assign_site_accountant, Require(RoleGrant);

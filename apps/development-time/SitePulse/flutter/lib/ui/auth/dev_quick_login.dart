@@ -406,6 +406,7 @@ class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
         UserRole.homeOwner => AppColors.accentGreen,
         UserRole.homeResident => AppColors.accentOrange,
         UserRole.auditor => AppColors.accentCyan,
+        UserRole.accountant => AppColors.accentPurple,
       };
 
   Widget _buildDynamicHomeOwnersList(List<HomeOwnerItem> homeOwners) {

@@ -1,0 +1,41 @@
+@EPIC-07 @STORY-07-18
+Feature: Accountant board across sites
+  An accountant sees every assigned site in one place and finds the work that is due.
+
+  @SC-07-18-01 @layer:backend @linked @core @role_manager
+  Scenario: UX-7 The board has one row per assigned site only
+    Given an accountant is assigned to two sites
+    Then the board lists those two sites and no other
+    And a manager is refused the board
+
+  @SC-07-18-02 @layer:backend @linked @core @role_manager
+  Scenario: UX-7 The oldest open month shows its checklist and deadlines
+    Given a month past its close day is open
+    Then the row shows its checklist status, days overdue and automatic close date
+    And a running month is shown as in progress
+
+  @SC-07-18-03 @layer:backend @linked @edge @role_manager
+  Scenario: UX-7 A site waits for the auditor only when it has one
+    Given a closed month is unreviewed or a closed year is unsigned
+    Then the site waits for the auditor only when an auditor is assigned
+
+  @SC-07-18-04 @layer:backend @linked @edge @role_manager
+  Scenario: UX-7 A year that ended without closing is due
+    Given a fiscal year has ended and is not closed
+    Then the row names that year as year-end due
+
+  @SC-07-18-05 @layer:backend @linked @edge @role_manager
+  Scenario: UX-7 RL-1 The board route answers only the accountant
+    Then the accountant gets the board and the manager gets a refusal
+
+  @SC-07-18-06 @layer:flutter @linked @core @role_manager
+  Scenario: UX-7 The board filters sites and opens one
+    Given the board lists sites with different states
+    When the accountant picks a filter and opens a site
+    Then only matching sites show and the session moves to the opened site
+
+  @SC-07-18-07 @layer:gui @linked @core @role_manager
+  Scenario: UX-7 An accountant works from the board
+    Given an accountant is assigned to two sites
+    When the accountant signs in and opens a site
+    Then the site's year page opens for that site

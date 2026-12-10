@@ -36,6 +36,7 @@ import '../../testing/test_id.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
+import 'role_permission_scopes.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 export '../features/capital_projects/view_models/capital_projects_controller.dart'
     show ResidentCapitalProjectDetails;

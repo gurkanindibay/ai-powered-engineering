@@ -2880,6 +2880,14 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/accountant/board",
+      "applicability": "outside_scope",
+      "reason": "Lists only the sites assigned to the authenticated accountant; takes no tenant reference.",
+      "evidence": "backend/src/app.rs: handlers::get_accountant_board (SelfOnly); services/accountant_board_service.rs refuses other roles and reads assigned sites only",
+      "runtime_tests": []
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/auth/sites",
       "applicability": "outside_scope",
       "reason": "Identity or session operation lists sites assigned to the authenticated caller.",

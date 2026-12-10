@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 
+import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
@@ -26,6 +27,7 @@ class RepositoryRegistry {
   static ReconciliationRepository Function()? _reconciliation;
   static ResidentsRepository Function()? _residents;
   static FiscalYearRepository Function()? _fiscalYears;
+  static AccountantRepository Function()? _accountant;
 
   static void register({
     required PersonRepository Function() person,
@@ -38,6 +40,7 @@ class RepositoryRegistry {
     ReconciliationRepository Function()? reconciliation,
     ResidentsRepository Function()? residents,
     FiscalYearRepository Function()? fiscalYears,
+    AccountantRepository Function()? accountant,
   }) {
     _person = person;
     _personDirectory = personDirectory;
@@ -49,6 +52,7 @@ class RepositoryRegistry {
     _reconciliation = reconciliation;
     _residents = residents;
     _fiscalYears = fiscalYears;
+    _accountant = accountant;
   }
 
   @visibleForTesting
@@ -63,6 +67,7 @@ class RepositoryRegistry {
     _reconciliation = null;
     _residents = null;
     _fiscalYears = null;
+    _accountant = null;
   }
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
@@ -90,6 +95,9 @@ class RepositoryRegistry {
 
   static ResidentsRepository residents() =>
       _require(_residents, 'ResidentsRepository')();
+
+  static AccountantRepository accountant() =>
+      _require(_accountant, 'AccountantRepository')();
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();

@@ -357,6 +357,22 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
+### STORY-07-18: Accountant Board Across Sites
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Accountant
+- **Gap today:** An accountant of several sites can close months and years through the API, but cannot
+  sign in to the app or see which site needs work.
+- **Requirements:**
+  1. One row per assigned site: oldest open month, checklist status, automatic close date and days
+     past the close day (UX-7).
+  2. Filters for blocked, ready to close, waiting for auditor and year-end due.
+  3. Opening a row moves the session to that site (RL-1), where the month close wizard and the year
+     page are available.
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-18-accountant-board.feature`](../features/EPIC-07/STORY-07-18-accountant-board.feature).
+
+---
+
 ## 3. Harness Verification Gates
 
 To ensure financial and security integrity, all code generated for EPIC-07 passes:
