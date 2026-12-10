@@ -36,6 +36,7 @@ mod accrual_error_tests {
         let (status, message) =
             map_accrual_error(Box::new(AccrualConflict::EarlierPeriodAfterClosed));
         assert_eq!(status, StatusCode::CONFLICT);
+        assert!(message.starts_with("RC-3 (CL-1):"));
         assert!(message.contains("earlier billing period"));
     }
 }

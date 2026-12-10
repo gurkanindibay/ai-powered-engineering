@@ -621,3 +621,21 @@ Feature: Billing period lifecycle and close
     Given a unit with an overpayment advance reserved by a pending exit settlement
     When an operator attempts to reverse the payment that created that advance
     Then the reversal is refused until the exit settlement reservation is released
+
+  @SC-07-12-59 @layer:backend @linked @core @role_manager
+  Scenario: RC-1 RC-2 RC-3 RC-4 RC-5 RC-6 RC-7 RC-8 RC-9 RC-10 Refusal catalogue covers every RC code with Turkish copy and an offered alternative
+    Given the period refusal catalogue
+    When each code from RC-1 through RC-10 is resolved
+    Then every entry provides a non-empty Turkish message, rule ID, and offered alternative
+
+  @SC-07-12-60 @layer:backend @linked @core @role_manager
+  Scenario: RC-3 RC-7 RC-8 RC-9 RC-10 Backend period refusals carry canonical RC codes in API errors
+    Given closed, locked-year, or out-of-order billing periods
+    When a blocked period transition or closed-period accrual is attempted
+    Then the backend returns a conflict error prefixed with the matching RC-N code
+
+  @SC-07-12-61 @layer:flutter @linked @core @role_manager
+  Scenario: UX-2 FB-3 Flutter refusal catalogue maps backend RC codes to Turkish copy and alternative action labels
+    Given a backend error carrying an RC-1 through RC-10 code
+    When the Flutter UI resolves the refusal message
+    Then it displays the matching Turkish refusal string and offered alternative action label

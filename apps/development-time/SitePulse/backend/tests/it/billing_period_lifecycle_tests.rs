@@ -518,7 +518,7 @@ async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
         .await
         .unwrap_err();
     assert!(
-        matches!(error, FinanceError::Conflict(message) if message == "Close earlier billing periods first")
+        matches!(error, FinanceError::Conflict(message) if message.starts_with("RC-9:") && message.contains("Close earlier billing periods first"))
     );
 }
 
@@ -561,7 +561,7 @@ async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
         .await
         .unwrap_err();
     assert!(
-        matches!(error, FinanceError::Conflict(message) if message == "Reopen later billing periods first")
+        matches!(error, FinanceError::Conflict(message) if message.starts_with("RC-7:") && message.contains("Reopen later billing periods first"))
     );
     assert!(state
         .inner

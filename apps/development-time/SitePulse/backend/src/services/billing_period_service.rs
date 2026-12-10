@@ -95,7 +95,10 @@ impl<'a> BillingPeriodService<'a> {
                 return Err(conflict("Only a closed period can be reopened"));
             }
             if has_later_closed_period(&inner, &caller.site_id, period) {
-                return Err(conflict("Reopen later billing periods first"));
+                return Err(conflict(
+                    sitepulse_domain::domain::PeriodRefusalCode::Rc7
+                        .format_conflict("Reopen later billing periods first"),
+                ));
             }
             if inner.dues_period_reopen_requests.iter().any(|request| {
                 crate::auth::same_id(&request.site_id, &caller.site_id)
@@ -256,7 +259,10 @@ impl<'a> BillingPeriodService<'a> {
             let period = find_period(&inner, &caller.site_id, &current.period_id)
                 .ok_or_else(|| not_found("Billing period was not found"))?;
             if has_later_closed_period(&inner, &caller.site_id, period) {
-                return Err(conflict("Reopen later billing periods first"));
+                return Err(conflict(
+                    sitepulse_domain::domain::PeriodRefusalCode::Rc7
+                        .format_conflict("Reopen later billing periods first"),
+                ));
             }
         }
         if self_decided && self.state.pool.is_none() {

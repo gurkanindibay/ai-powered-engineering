@@ -17,6 +17,7 @@ class BillingPeriodCloseController extends ChangeNotifier {
       _repository ??= RepositoryRegistry.paymentsPhase3();
   BillingPeriodClosePolicy? _policy;
   BillingPeriodClosePolicy? get policy => _policy;
+  String? lastErrorMessage;
 
   Future<BillingPeriodClosePolicy?> loadPolicy() async {
     try {
@@ -69,12 +70,14 @@ class BillingPeriodCloseController extends ChangeNotifier {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
     try {
+      lastErrorMessage = null;
       await _repo.closeBillingPeriod(
         periodId,
         acceptedWarnings: acceptedWarnings,
       );
       return true;
     } catch (error, stackTrace) {
+      lastErrorMessage = error.toString();
       AppLogger.warn(
         'Billing period close request failed',
         tag: 'DuesPeriods',
@@ -90,12 +93,14 @@ class BillingPeriodCloseController extends ChangeNotifier {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
     try {
+      lastErrorMessage = null;
       await _repo.closeBillingPeriodsThrough(
         periodId,
         acceptedWarnings: acceptedWarnings,
       );
       return CloseThroughResult.success;
     } catch (error, stackTrace) {
+      lastErrorMessage = error.toString();
       AppLogger.warn(
         'Billing periods close-through request failed',
         tag: 'DuesPeriods',
