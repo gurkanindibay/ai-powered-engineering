@@ -1818,7 +1818,7 @@ def test_accountant_access_and_grants_follow_tenant_scope(api, two_sites):
 
     # Unassigned/foreign site switching and manager-scoped accountant or grant mutations are refused across sites.
     for method, path, body in (
-        ("POST", "/api/v1/auth/switch-site", {"site_id": second.site_id}),
+        ("POST", "/api/v1/auth/switch-site", {"site_id": second.user["site_id"]}),
         ("POST", "/api/v1/site-admin/accountants", {"user_id": "999999"}),
         ("DELETE", "/api/v1/site-admin/accountants/999999", None),
         ("POST", "/api/v1/collections/cases/999999/accountant-contact-access", {"accountant_id": "999999", "duration_hours": 24, "reason": "Cross-site probe"}),
