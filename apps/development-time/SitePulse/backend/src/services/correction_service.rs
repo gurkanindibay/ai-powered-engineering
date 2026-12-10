@@ -489,7 +489,14 @@ impl CorrectionService {
                         Some(current.label()),
                     )
                 } else {
-                    (approved_on, owner_id, None, None, Some(source.label()))
+                    (
+                        approved_on,
+                        owner_id,
+                        None,
+                        None,
+                        (correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER)
+                            .then(|| source.label()),
+                    )
                 }
             } else {
                 (approved_on, owner_id, None, None, None)
