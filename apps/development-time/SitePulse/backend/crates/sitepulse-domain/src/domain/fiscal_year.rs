@@ -1,0 +1,240 @@
+//! Fiscal year boundaries and Y1–Y6 lifecycle transitions (FY-1, FY-2, FY-5, FY-7).
+
+use chrono::{Datelike, NaiveDate};
+use thiserror::Error;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum FiscalYearState {
+    Open,
+    Closing,
+    Closed,
+    Audited,
+    Locked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FiscalYearTransition {
+    Y1StartClosing,
+    Y2Close,
+    Y3Audit,
+    Y4Lock,
+    Y5Reopen,
+    Y6Reject,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("The fiscal year transition is not allowed")]
+pub struct FiscalYearTransitionError;
+
+impl FiscalYearState {
+    /// Applies only the transitions specified by Y1–Y6.
+    pub fn transition(
+        self,
+        command: FiscalYearTransition,
+    ) -> Result<Self, FiscalYearTransitionError> {
+        match (self, command) {
+            (Self::Open, FiscalYearTransition::Y1StartClosing) => Ok(Self::Closing),
+            (Self::Closing, FiscalYearTransition::Y2Close) => Ok(Self::Closed),
+            (Self::Closed, FiscalYearTransition::Y3Audit) => Ok(Self::Audited),
+            (Self::Audited, FiscalYearTransition::Y4Lock) => Ok(Self::Locked),
+            (Self::Closed | Self::Audited, FiscalYearTransition::Y5Reopen) => Ok(Self::Open),
+            (Self::Audited, FiscalYearTransition::Y6Reject) => Ok(Self::Audited),
+            _ => Err(FiscalYearTransitionError),
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "OPEN",
+            Self::Closing => "CLOSING",
+            Self::Closed => "CLOSED",
+            Self::Audited => "AUDITED",
+            Self::Locked => "LOCKED",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "OPEN" => Some(Self::Open),
+            "CLOSING" => Some(Self::Closing),
+            "CLOSED" => Some(Self::Closed),
+            "AUDITED" => Some(Self::Audited),
+            "LOCKED" => Some(Self::Locked),
+            _ => None,
+        }
+    }
+}
+
+/// A fiscal year is named by the calendar year in which it ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FiscalYear {
+    pub year: i32,
+    pub start_month: u8,
+    pub start: NaiveDate,
+    pub end: NaiveDate,
+}
+
+impl FiscalYear {
+    pub fn new(year: i32, start_month: u8) -> Option<Self> {
+        if !(1900..=2998).contains(&year) || !(1..=12).contains(&start_month) {
+            return None;
+        }
+        let month = u32::from(start_month);
+        let start_year = if month == 1 { year } else { year - 1 };
+        let start = NaiveDate::from_ymd_opt(start_year, month, 1)?;
+        let (end_year, end_month) = if month == 1 {
+            (year, 12)
+        } else {
+            (year, month - 1)
+        };
+        let next_month = if end_month == 12 { 1 } else { end_month + 1 };
+        let next_year = if end_month == 12 {
+            end_year + 1
+        } else {
+            end_year
+        };
+        let end = NaiveDate::from_ymd_opt(next_year, next_month, 1)?.pred_opt()?;
+        Some(Self {
+            year,
+            start_month,
+            start,
+            end,
+        })
+    }
+
+    /// The first year after a setting change may be shorter than twelve months.
+    pub fn new_with_effective_start(
+        year: i32,
+        start_month: u8,
+        effective_start: Option<NaiveDate>,
+    ) -> Option<Self> {
+        let mut fiscal_year = Self::new(year, start_month)?;
+        if let Some(start) = effective_start {
+            if start <= fiscal_year.start || start > fiscal_year.end {
+                return None;
+            }
+            fiscal_year.start = start;
+        }
+        Some(fiscal_year)
+    }
+
+    pub fn containing(date: NaiveDate, start_month: u8) -> Option<Self> {
+        if !(1..=12).contains(&start_month) {
+            return None;
+        }
+        let year = if start_month > 1 && date.month() >= u32::from(start_month) {
+            date.year() + 1
+        } else {
+            date.year()
+        };
+        Self::new(year, start_month)
+    }
+
+    /// Y1 runs the day after the fiscal year ends, independent of scheduler cadence.
+    pub fn y1_due_on(self) -> Option<NaiveDate> {
+        self.end.succ_opt()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    // covers: SC-07-12-45
+    fn only_y1_through_y6_transitions_are_allowed() {
+        let valid = [
+            (
+                FiscalYearState::Open,
+                FiscalYearTransition::Y1StartClosing,
+                FiscalYearState::Closing,
+            ),
+            (
+                FiscalYearState::Closing,
+                FiscalYearTransition::Y2Close,
+                FiscalYearState::Closed,
+            ),
+            (
+                FiscalYearState::Closed,
+                FiscalYearTransition::Y3Audit,
+                FiscalYearState::Audited,
+            ),
+            (
+                FiscalYearState::Audited,
+                FiscalYearTransition::Y4Lock,
+                FiscalYearState::Locked,
+            ),
+            (
+                FiscalYearState::Closed,
+                FiscalYearTransition::Y5Reopen,
+                FiscalYearState::Open,
+            ),
+            (
+                FiscalYearState::Audited,
+                FiscalYearTransition::Y5Reopen,
+                FiscalYearState::Open,
+            ),
+            (
+                FiscalYearState::Audited,
+                FiscalYearTransition::Y6Reject,
+                FiscalYearState::Audited,
+            ),
+        ];
+        for (state, transition, expected) in valid {
+            assert_eq!(state.transition(transition), Ok(expected));
+        }
+        for state in [
+            FiscalYearState::Open,
+            FiscalYearState::Closing,
+            FiscalYearState::Closed,
+            FiscalYearState::Audited,
+            FiscalYearState::Locked,
+        ] {
+            for transition in [
+                FiscalYearTransition::Y1StartClosing,
+                FiscalYearTransition::Y2Close,
+                FiscalYearTransition::Y3Audit,
+                FiscalYearTransition::Y4Lock,
+                FiscalYearTransition::Y5Reopen,
+                FiscalYearTransition::Y6Reject,
+            ] {
+                if let Some((_, _, expected)) =
+                    valid.iter().find(|(valid_state, valid_transition, _)| {
+                        *valid_state == state && *valid_transition == transition
+                    })
+                {
+                    assert_eq!(state.transition(transition), Ok(*expected));
+                } else {
+                    assert_eq!(state.transition(transition), Err(FiscalYearTransitionError));
+                }
+            }
+        }
+    }
+
+    #[test]
+    // covers: SC-07-12-46
+    fn fiscal_year_defaults_to_calendar_and_supports_configured_boundaries() {
+        let calendar =
+            FiscalYear::containing(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(), 1).unwrap();
+        assert_eq!(calendar.start, NaiveDate::from_ymd_opt(2026, 1, 1).unwrap());
+        assert_eq!(calendar.end, NaiveDate::from_ymd_opt(2026, 12, 31).unwrap());
+        assert_eq!(calendar.y1_due_on(), NaiveDate::from_ymd_opt(2027, 1, 1));
+
+        let april =
+            FiscalYear::containing(NaiveDate::from_ymd_opt(2027, 3, 31).unwrap(), 4).unwrap();
+        assert_eq!(april.year, 2027);
+        assert_eq!(april.start, NaiveDate::from_ymd_opt(2026, 4, 1).unwrap());
+        assert_eq!(april.end, NaiveDate::from_ymd_opt(2027, 3, 31).unwrap());
+        assert_eq!(april.y1_due_on(), NaiveDate::from_ymd_opt(2027, 4, 1));
+        let short = FiscalYear::new_with_effective_start(
+            2027,
+            4,
+            Some(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap()),
+        )
+        .unwrap();
+        assert_eq!(short.start, NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
+        assert_eq!(short.end, NaiveDate::from_ymd_opt(2027, 3, 31).unwrap());
+        assert!(FiscalYear::new(2026, 13).is_none());
+    }
+}

@@ -49,7 +49,7 @@ class _Repository implements PaymentsPhase3Repository {
 }
 
 void main() {
-  // covers: SC-07-12-46, SC-07-12-47
+  // covers: SC-07-12-80, SC-07-12-81
   testWidgets(
     'separates frozen and live amounts and displays version differences',
     (tester) async {

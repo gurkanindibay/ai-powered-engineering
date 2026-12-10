@@ -174,6 +174,78 @@ class DuesPeriodCollection {
       );
 }
 
+class CloseCheckResult {
+  final String checkId;
+  final String severity;
+  final String status;
+  final String message;
+  final bool reasonRequired;
+
+  const CloseCheckResult({
+    required this.checkId,
+    required this.severity,
+    required this.status,
+    required this.message,
+    required this.reasonRequired,
+  });
+
+  factory CloseCheckResult.fromJson(Map<String, dynamic> json) =>
+      CloseCheckResult(
+        checkId: json['check_id'] as String? ?? '',
+        severity: json['severity'] as String? ?? 'BLOCKING',
+        status: json['status'] as String? ?? 'BLOCKED',
+        message: json['message'] as String? ?? '',
+        reasonRequired: json['reason_required'] as bool? ?? false,
+      );
+
+  bool get isBlocked => status == 'BLOCKED';
+  bool get needsReason => status == 'WARNING' && reasonRequired;
+}
+
+class CloseEvaluation {
+  final String periodId;
+  final String periodKey;
+  final bool canClose;
+  final List<CloseCheckResult> checks;
+
+  const CloseEvaluation({
+    required this.periodId,
+    required this.periodKey,
+    required this.canClose,
+    required this.checks,
+  });
+
+  factory CloseEvaluation.fromJson(Map<String, dynamic> json) =>
+      CloseEvaluation(
+        periodId: json['period_id'] as String? ?? '',
+        periodKey: json['period_key'] as String? ?? '',
+        canClose: json['can_close'] as bool? ?? false,
+        checks: (json['checks'] as List<dynamic>? ?? const [])
+            .map(
+              (row) => CloseCheckResult.fromJson(row as Map<String, dynamic>),
+            )
+            .toList(),
+      );
+}
+
+class AcceptedCloseWarning {
+  final String periodId;
+  final String checkId;
+  final String reason;
+
+  const AcceptedCloseWarning({
+    required this.periodId,
+    required this.checkId,
+    required this.reason,
+  });
+
+  Map<String, String> toJson() => {
+    'period_id': periodId,
+    'check_id': checkId,
+    'reason': reason,
+  };
+}
+
 class BillingPeriodClosePolicy {
   final bool autoCloseEnabled;
   final int autoCloseDay;

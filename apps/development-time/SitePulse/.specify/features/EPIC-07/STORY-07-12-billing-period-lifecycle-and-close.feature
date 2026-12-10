@@ -2,20 +2,20 @@
 Feature: Billing period lifecycle and close
   A closed period's figures never change; later corrections go to the open period.
 
-  @SC-07-12-45 @layer:backend @linked @core @role_manager
+  @SC-07-12-79 @layer:backend @linked @core @role_manager
   Scenario: RO-5 Closing history preserves each version within its site
     Given a month has been closed and subsequently reopened
     When the month is closed again with changed figures
     Then both snapshot versions remain readable in order
     And another site cannot read the history
 
-  @SC-07-12-46 @layer:flutter @linked @core @role_manager
+  @SC-07-12-80 @layer:flutter @linked @core @role_manager
   Scenario: DP-8 The closed month separates frozen figures from later activity
     Given a closed month has a closing record and later collections
     When the manager opens the closed month page
     Then frozen figures and live figures appear in separate sections
 
-  @SC-07-12-47 @layer:flutter @linked @core @role_manager
+  @SC-07-12-81 @layer:flutter @linked @core @role_manager
   Scenario: UX-5 The closed month shows review and differences between versions
     Given a month has two closing records and has been reviewed
     When the manager opens the closed month page
@@ -72,6 +72,42 @@ Feature: Billing period lifecycle and close
     When an auditor reviews a closed month
     Then the review waits for the lifecycle transaction to finish
     And the review status compare-and-set remains enforced
+
+  @SC-07-12-45 @layer:backend @linked @core @role_manager
+  Scenario: FY-1 allows only the documented Y1 through Y6 year transitions
+    Given a fiscal year is in any lifecycle state
+    When one of the Y1 through Y6 transition commands is applied
+    Then its documented destination state is returned
+    And every other transition is refused
+
+  @SC-07-12-46 @layer:backend @linked @core @role_manager
+  Scenario: FY-7 defaults to calendar years and schedules Y1 at the configured boundary
+    Given a site uses the default January fiscal year start
+    When the fiscal year ends on December 31
+    Then Y1 starts on January 1
+    When a site uses April as its fiscal year start
+    Then its year runs from April 1 through March 31
+
+  @SC-07-12-47 @layer:backend @linked @core @role_manager
+  Scenario: FY-2 Y5 voids the year snapshot and audit signature on approved reopen
+    Given a fiscal year is CLOSED or AUDITED with a closed month
+    When an approved reopen is recorded for that month
+    Then the fiscal year returns to OPEN
+    And its snapshot and audit signature are marked void
+    And a LOCKED fiscal year refuses the reopen
+
+  @SC-07-12-48 @layer:backend @linked @edge @role_manager
+  Scenario: FY-7 changes at the boundary preserve Y1 in either scheduler order
+    Given the current fiscal year ends today and no other fiscal year is OPEN or CLOSING
+    When the manager changes the fiscal year start month before the scheduler runs
+    Then Y1 starts for the ending year under the previous start month
+    And the new setting takes effect today
+    When the scheduler runs for today's boundary
+    Then it does not create a duplicate year transition
+    Given the scheduler has already started Y1 for today's ending year
+    When the manager changes the fiscal year start month
+    Then the same CLOSING year is reused
+    And the first year under the new setting is short
 
   @SC-07-12-14 @layer:backend @linked @core @role_manager
   Scenario: Closing a month is blocked while an earlier period remains open
@@ -337,3 +373,133 @@ Feature: Billing period lifecycle and close
     When two different managers reopen October
     Then the expense remains booked in November
     And October's trial balance remains equal to its saved snapshot
+
+  @SC-07-12-62 @layer:backend @linked @edge @role_manager
+  Scenario: C9 warning requires a reason and stores it with the close snapshot
+    Given period "2026-10" has an unresolved debt dispute
+    When the manager accepts the C9 warning with reason "Reviewed with the resident"
+    Then period "2026-10" closes
+    And the reason is recorded with the immutable close snapshot
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-63 @layer:backend @linked @pending @role_manager
+  Scenario: C1 blocks closing before the month ends in the site's time zone
+    Given period "2026-10" is open and the site's local date is "2026-10-31"
+    When the manager evaluates the close checks
+    Then C1 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-64 @layer:backend @linked @pending @role_manager
+  Scenario: C2 blocks closing while an earlier month remains open
+    Given periods "2026-09" and "2026-10" are open
+    When the manager evaluates the close checks for "2026-10"
+    Then C2 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-65 @layer:backend @linked @pending @role_manager
+  Scenario: C3 blocks closing when an active unit has no monthly accrual
+    Given a unit has an active occupancy in period "2026-10"
+    And no accrual exists for that unit in period "2026-10"
+    When the manager evaluates the close checks
+    Then C3 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-66 @layer:backend @linked @pending @role_manager
+  Scenario: C4 blocks closing while an earlier month has a pending reopen request
+    Given period "2026-09" has a pending reopen request
+    And period "2026-10" is open
+    When the manager evaluates the close checks for "2026-10"
+    Then C4 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-67 @layer:backend @linked @pending @role_manager
+  Scenario: C5 blocks unresolved bank lines only when a bank account is connected
+    Given period "2026-10" has an unmatched bank line
+    When the manager evaluates the close checks
+    Then C5 blocks closing if the site has a connected bank account
+    And C5 passes if the site has no connected bank account
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-68 @layer:backend @linked @pending @role_manager
+  Scenario: C6 blocks closing while a dated payment is waiting for allocation
+    Given period "2026-10" has a payment waiting for allocation
+    When the manager evaluates the close checks
+    Then C6 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-69 @layer:backend @linked @pending @role_manager
+  Scenario: C7 warning can be accepted with a written reason
+    Given period "2026-10" has a correction waiting for approval
+    When the manager accepts the C7 warning with a reason
+    Then the close snapshot records the C7 reason
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-70 @layer:backend @linked @pending @role_manager
+  Scenario: C8 warning can be accepted with a written reason
+    Given period "2026-10" has an expense waiting for approval
+    When the manager accepts the C8 warning with a reason
+    Then the close snapshot records the C8 reason
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-71 @layer:backend @linked @pending @role_manager
+  Scenario: C10 blocks closing when the trial balance is not balanced
+    Given period "2026-10" has an unbalanced trial balance
+    When the manager evaluates the close checks
+    Then C10 blocks closing
+
+  @SC-07-12-72 @layer:backend @linked @core @role_manager
+  Scenario: YC1 blocks the year close evaluation while a month is open
+    Given fiscal year "2026" has an open or missing month
+    When the accountant evaluates the year close checks
+    Then YC1 blocks the year close evaluation
+    And the evaluation returns all six year checks
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-73 @layer:backend @linked @pending @role_manager
+  Scenario: YC2 blocks year close while a reopen request is pending
+    Given fiscal year "2026" has a month with a pending reopen request
+    When the accountant evaluates the year close checks
+    Then YC2 blocks year close
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-74 @layer:backend @linked @pending @role_manager
+  Scenario: YC3 blocks year close when a bank account does not reconcile
+    Given a site bank account has a year-end balance difference
+    When the accountant evaluates the year close checks
+    Then YC3 blocks year close
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-75 @layer:backend @linked @pending @role_manager
+  Scenario: YC4 blocks year close when reserve or project balances disagree
+    Given reserve fund or capital project balances do not match the ledger
+    When the accountant evaluates the year close checks
+    Then YC4 blocks year close
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-76 @layer:backend @linked @pending @role_manager
+  Scenario: YC5 warning lists missing auditor reviews and requires a reason
+    Given a fiscal year has a review interval without an auditor review
+    When the accountant accepts the YC5 warning with a reason
+    Then the year close snapshot records the YC5 reason
+    And the missing review is listed as a finding
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-77 @layer:backend @linked @pending @role_manager
+  Scenario: YC6 warns when the next year's operating budget draft is missing
+    Given fiscal year "2026" has no operating budget draft for "2027"
+    When the accountant evaluates the year close checks
+    Then YC6 warns and requires a written reason to continue
+  @SC-07-12-49 @layer:backend @linked @edge @role_manager
+  Scenario: FY-7 refuses a midyear change after billing starts even before the first Y1 row
+    Given a site has closed billing periods but no persisted fiscal year row
+    When the manager changes the fiscal year start month away from the year boundary
+    Then the change is refused
+    And the fiscal year start month remains unchanged
+
+  # Pending: The full close-through recovery journey lacks an automated widget test.
+  @SC-07-12-78 @layer:flutter @pending @edge @role_manager
+  Scenario: Close through stops when a later period has new warnings
+    Given a manager reviews closing multiple open billing periods
+    When an earlier period closes and a later period has a new warning
+    Then the manager is told that some periods may have closed
+    And the manager is asked to reopen the close page to review new warnings

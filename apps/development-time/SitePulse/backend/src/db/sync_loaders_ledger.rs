@@ -126,7 +126,7 @@ pub(crate) async fn load_ledger_tables(
     // 4c. Frozen close reports and pending four-eyes reopen requests.
     {
         let rows = client.query(
-            "SELECT site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at FROM dues_period_snapshots ORDER BY period_id,snapshot_version",
+            "SELECT site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at,accepted_warnings FROM dues_period_snapshots ORDER BY period_id,snapshot_version",
             &[],
         ).await?;
         for row in rows {
@@ -134,6 +134,7 @@ pub(crate) async fn load_ledger_tables(
             let trial_balance: tokio_postgres::types::Json<serde_json::Value> = row.get(8);
             let account_report: tokio_postgres::types::Json<serde_json::Value> = row.get(9);
             let journal_entries: tokio_postgres::types::Json<serde_json::Value> = row.get(10);
+            let accepted_warnings: tokio_postgres::types::Json<serde_json::Value> = row.get(14);
             let snapshot = crate::models::DuesPeriodSnapshot {
                 site_id: row.get::<_, i64>(0).to_string(),
                 period_id: row.get::<_, i64>(1).to_string(),
@@ -149,8 +150,32 @@ pub(crate) async fn load_ledger_tables(
                 snapshot_version: row.get(11),
                 closed_by: row.get(12),
                 closed_at: row.get(13),
+                accepted_warnings: serde_json::from_value(accepted_warnings.0)?,
             };
             out.dues_period_snapshots.push(snapshot);
+        }
+        let rows = client
+            .query(
+                "SELECT id,site_id,fiscal_year,start_month,start_date,end_date,status,snapshot_voided,audit_signature_voided,rejection_flag FROM fiscal_years ORDER BY site_id,fiscal_year",
+                &[],
+            )
+            .await?;
+        for row in rows {
+            let status: String = row.get(6);
+            let state = sitepulse_domain::domain::FiscalYearState::parse(&status)
+                .ok_or_else(|| format!("Unknown fiscal year state: {status}"))?;
+            out.fiscal_years.push(crate::models::FiscalYearRecord {
+                id: row.get::<_, i64>(0).to_string(),
+                site_id: row.get::<_, i64>(1).to_string(),
+                year: row.get(2),
+                start_month: u8::try_from(row.get::<_, i16>(3)).unwrap_or(1),
+                start_date: row.get(4),
+                end_date: row.get(5),
+                state,
+                snapshot_voided: row.get(7),
+                audit_signature_voided: row.get(8),
+                rejection_flag: row.get(9),
+            });
         }
         let rows = client.query(
             "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note FROM dues_period_reopen_requests ORDER BY id",

@@ -11,9 +11,19 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<DuesPeriodCollection> billingPeriodCollection(String periodId);
 
-  Future<void> closeBillingPeriod(String periodId);
+  Future<void> closeBillingPeriod(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  });
 
-  Future<void> closeBillingPeriodsThrough(String periodId);
+  Future<void> closeBillingPeriodsThrough(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  });
+
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId);
+
+  Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear);
 
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy();
 
