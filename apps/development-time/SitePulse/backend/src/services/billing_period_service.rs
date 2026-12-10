@@ -18,6 +18,9 @@ use crate::{
     services::{accounting_service::AccountingService, finance_common::*},
     state::{AppState, AppStateInner},
 };
+use sitepulse_domain::domain::reopen_approval::{
+    authorize_reopen_approval, ReopenApprovalContext, ReopenApprover,
+};
 
 pub use crate::services::finance_common::ensure_open_for_accrual;
 
@@ -606,40 +609,42 @@ fn has_later_closed_period(inner: &AppStateInner, site_id: &str, period: &DuesPe
     })
 }
 
-/// True when the site has an active manager other than `user_id`.
+/// Enforces the reopen approval policy against the site's in-memory roster.
 fn authorize_reopen(
-    inner_caller: &Caller,
+    caller: &Caller,
     inner: &AppStateInner,
     self_approval: bool,
     stepped_up: bool,
 ) -> FinanceResult<()> {
-    use sitepulse_domain::domain::reopen_approval::{
-        authorize_reopen_approval, ReopenApprovalContext, ReopenApprover,
-    };
     let users: Vec<_> = inner
         .users
         .iter()
-        .filter(|user| crate::auth::same_id(&user.site_id, &inner_caller.site_id))
+        .filter(|user| crate::auth::same_id(&user.site_id, &caller.site_id))
         .collect();
     if self_approval
         && !users.iter().any(|user| {
             user.role == crate::models::Role::SiteManager
-                && crate::auth::same_id(&user.id, &inner_caller.user_id)
+                && crate::auth::same_id(&user.id, &caller.user_id)
         })
     {
         return Err(FinanceError::Forbidden("Permission denied".to_string()));
     }
-    let approver = match inner_caller.role {
+    let approver = match caller.role {
         crate::models::Role::Auditor => ReopenApprover::Auditor,
         crate::models::Role::SiteManager => ReopenApprover::Manager,
         _ => ReopenApprover::Other,
     };
+    let has_accountant =
+        crate::services::accountant_service::site_has_accountant_in_memory(inner, &caller.site_id)
+            || users
+                .iter()
+                .any(|user| user.role == crate::models::Role::Accountant);
     authorize_reopen_approval(ReopenApprovalContext {
         approver,
         has_auditor: users
             .iter()
             .any(|user| user.role == crate::models::Role::Auditor),
-        has_accountant: false,
+        has_accountant,
         active_managers: users
             .iter()
             .filter(|user| user.role == crate::models::Role::SiteManager)

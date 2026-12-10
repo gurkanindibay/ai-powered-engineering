@@ -1,6 +1,9 @@
 //! Persistence operations for billing period snapshots and reopen approvals.
 
 use deadpool_postgres::Pool;
+use sitepulse_domain::domain::reopen_approval::{
+    authorize_reopen_approval, ReopenApprovalContext, ReopenApprover,
+};
 
 use crate::{
     db::{base::require_id, tenant_guard::tx_bind_tenant},
@@ -408,9 +411,6 @@ impl BillingPeriodRepository {
             if caller_memberships != 1 {
                 return Err(FinanceError::Forbidden("Permission denied".to_string()));
             }
-            use sitepulse_domain::domain::reopen_approval::{
-                authorize_reopen_approval, ReopenApprovalContext, ReopenApprover,
-            };
             let approver = match caller.role_str {
                 "AUDITOR" => ReopenApprover::Auditor,
                 "SITE_MANAGER" => ReopenApprover::Manager,
