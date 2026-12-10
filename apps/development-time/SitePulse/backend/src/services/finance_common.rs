@@ -147,10 +147,13 @@ pub fn guard_unit_delete_or_merge(
         !is_locked
     });
     if let Some(due) = blocking_due {
-        return Err(conflict(format!(
-            "EC-16: Unit {} cannot be deleted or merged while open debt {} exists in non-LOCKED period {}",
-            unit_id, due.id, due.period
-        )));
+        return Err(conflict(
+            crate::domain::period_refusal::ec_16_unit_delete_or_merge(
+                unit_id,
+                &due.id,
+                &due.period,
+            ),
+        ));
     }
     Ok(())
 }

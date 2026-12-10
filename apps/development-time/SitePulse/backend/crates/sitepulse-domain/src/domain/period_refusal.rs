@@ -150,6 +150,31 @@ impl PeriodRefusal {
             self.alternative_action
         )
     }
+
+    /// Parses a backend conflict message carrying an `RC-1`..`RC-10` code into
+    /// a structured [`PeriodRefusal`] for API error envelopes (FB-3).
+    pub fn from_message(raw: &str) -> Option<Self> {
+        let code = PeriodRefusalCode::extract_from_message(raw)?;
+        let (message_part, alternative_action) = match raw.split_once("Alternative:") {
+            Some((msg, alt)) => (msg.trim(), alt.trim().trim_end_matches('.')),
+            None => (raw.trim(), ""),
+        };
+        Some(Self {
+            code,
+            rule_id: code.rule_id().to_string(),
+            message: message_part.to_string(),
+            alternative_action: alternative_action.to_string(),
+        })
+    }
+}
+
+/// Formats the EC-16 refusal for unit deletion or merge while open debts exist
+/// in any non-LOCKED billing period.
+pub fn ec_16_unit_delete_or_merge(unit_id: &str, due_id: &str, period: &str) -> String {
+    format!(
+        "EC-16: Unit {} cannot be deleted or merged while open debt {} exists in non-LOCKED period {}",
+        unit_id, due_id, period
+    )
 }
 
 #[cfg(test)]
