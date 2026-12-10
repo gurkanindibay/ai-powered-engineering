@@ -723,6 +723,71 @@ pub async fn reverse_payment(
     Ok((StatusCode::CREATED, Json(reversal)))
 }
 
+/// Requests a four-eyes payment reassignment (CR-5, PY-2).
+pub async fn request_payment_reassignment(
+    State(state): State<AppState>,
+    ctx: crate::authorization::AuthzContext,
+    Json(mut payload): Json<crate::models::RequestPaymentReassignmentRequest>,
+) -> Result<(StatusCode, Json<crate::models::PaymentReassignment>), (StatusCode, String)> {
+    crate::tenancy::TenantScope::from_claims(&ctx.claims).pin_opt(&mut payload.site_id)?;
+    if payload.site_id.is_none() {
+        payload.site_id = Some(ctx.claims.site_id.clone());
+    }
+    let service = crate::services::PaymentTrackingService::new(state);
+    let created = service
+        .request_payment_reassignment(payload, &ctx)
+        .await
+        .map_err(payment_error_status)?;
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+/// Approves or rejects a pending payment reassignment (CR-5, PY-2).
+pub async fn decide_payment_reassignment(
+    State(state): State<AppState>,
+    ctx: crate::authorization::AuthzContext,
+    Path(id): Path<String>,
+    Json(mut payload): Json<crate::models::DecidePaymentReassignmentRequest>,
+) -> Result<Json<crate::models::PaymentReassignment>, (StatusCode, String)> {
+    crate::tenancy::TenantScope::from_claims(&ctx.claims).pin_opt(&mut payload.site_id)?;
+    let site_id = payload
+        .site_id
+        .clone()
+        .unwrap_or_else(|| ctx.claims.site_id.clone());
+    let service = crate::services::PaymentTrackingService::new(state);
+    let decided = service
+        .decide_payment_reassignment(&site_id, &id, payload, &ctx)
+        .await
+        .map_err(payment_error_status)?;
+    Ok(Json(decided))
+}
+
+/// Lists payment reassignment requests for the caller's site.
+pub async fn list_payment_reassignments(
+    State(state): State<AppState>,
+    ctx: crate::authorization::AuthzContext,
+) -> Result<Json<Vec<crate::models::PaymentReassignment>>, (StatusCode, String)> {
+    let service = crate::services::PaymentTrackingService::new(state);
+    let items = service
+        .list_payment_reassignments(&ctx.claims.site_id)
+        .await
+        .map_err(payment_error_status)?;
+    Ok(Json(items))
+}
+
+/// Checks whether a payment receipt can be edited in place or is refused with RC-6.
+pub async fn validate_payment_edit(
+    State(state): State<AppState>,
+    ctx: crate::authorization::AuthzContext,
+    Path(id): Path<String>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    let service = crate::services::PaymentTrackingService::new(state);
+    service
+        .reject_closed_month_payment_edit(&ctx.claims.site_id, &id)
+        .await
+        .map_err(payment_error_status)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// The `as_of_date` reported for a debt aging snapshot: today in the site's
 /// time zone, or in the default site zone when no site was named.
 fn debt_aging_as_of(

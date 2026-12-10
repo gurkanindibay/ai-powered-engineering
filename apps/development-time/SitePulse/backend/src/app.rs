@@ -198,6 +198,10 @@ routes! {
     post "/api/v1/payments/record-manual" => handlers::record_manual_payment, Require(PaymentRecordManual);
     post "/api/v1/payments/inter-ledger-transfer" => handlers::inter_ledger_transfer, Require(LedgerManageAll);
     post "/api/v1/payments/reverse" => handlers::reverse_payment, Require(PaymentReverse);
+    post "/api/v1/payments/reassignments" => handlers::request_payment_reassignment, Require(PaymentReverse);
+    post "/api/v1/payments/reassignments/{id}/decide" => handlers::decide_payment_reassignment, Require(PaymentReverse);
+    get "/api/v1/payments/reassignments" => handlers::list_payment_reassignments, Require(LedgerManageAll);
+    post "/api/v1/payments/receipts/{id}/validate-edit" => handlers::validate_payment_edit, Require(PaymentReverse);
     post "/api/v1/payments/debt-aging/snapshot" => handlers::snapshot_debt_aging, Require(LedgerManageAll);
     get "/api/v1/payments/receipts/{id}" => handlers::get_payment_receipt, Require(UnitRead);
     post "/api/v1/site-admin/units/{id}/transfer-ownership" => handlers::transfer_unit_ownership, Require(OccupancyManage);

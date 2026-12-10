@@ -504,28 +504,113 @@ Feature: Billing period lifecycle and close
     Then the manager is told that some periods may have closed
     And the manager is asked to reopen the close page to review new warnings
 
-  @SC-07-12-89 @layer:backend @linked @role_manager
+  @SC-07-12-82 @layer:backend @linked @core @role_manager
+  Scenario: RT-1 Responsibility transfer posts credit and new debt in the open month linked to the closed month and moves paid parts to advance
+    Given period "2026-11" is closed with a paid owner operational liability of 1500.00
+    And period "2026-12" is open
+    When a responsibility transfer of 750.00 to the tenant is requested and approved by a second manager
+    Then the closed "2026-11" snapshot remains unchanged
+    And 750.00 moves to the owner's advance balance
+    And a new tenant debt of 750.00 is posted in "2026-12" linked to "2026-11"
+
+  @SC-07-12-83 @layer:backend @linked @edge @role_manager
+  Scenario: CR-3 Four-eyes is enforced on responsibility transfer approval
+    Given a manager requested a responsibility transfer for a closed month
+    When the same manager tries to approve the responsibility transfer
+    Then the approval is rejected with status 403
+
+  @SC-07-12-84 @layer:backend @linked @core @role_manager
+  Scenario: OC-2 EC-7 RS-1 Back-dated tenant move-in into a closed month creates a responsibility transfer without changing the closed snapshot
+    Given period "2026-11" is closed with the owner billed 1500.00
+    When a tenant move-in effective "2026-11-16" is recorded and the responsibility transfer is approved
+    Then the closed "2026-11" snapshot remains unchanged
+    And the tenant owes 750.00 in the open month for their occupied days
+
+  @SC-07-12-85 @layer:backend @linked @core @role_manager
+  Scenario: OC-4 Back-dated tenant move-out into a closed month creates a responsibility transfer for owner days without changing the closed snapshot
+    Given period "2026-11" is closed with the tenant billed 1500.00
+    When a tenant move-out effective "2026-11-16" is recorded
+    Then a responsibility transfer of 750.00 to the owner is requested
+
+  @SC-07-12-86 @layer:backend @linked @core @role_manager
+  Scenario: OC-6 Sale dated in a closed month keeps closed-month operational debts with the seller
+    Given period "2026-11" is closed with an owner operational liability
+    When a title transfer effective "2026-11-16" is recorded
+    Then no operational split or responsibility transfer is created for "2026-11"
+
+  @SC-07-12-87 @layer:backend @linked @core @role_manager
+  Scenario: EC-8 RS-2 Late-recorded sale moves post-transfer capital installments to the buyer by responsibility transfer unless seller-pays override is approved
+    Given period "2026-11" is closed with a pre-sale and a post-sale capital installment billed to the seller
+    When a title transfer effective "2026-11-10" is recorded without an approved seller-pays override
+    Then the pre-sale capital installment stays with the seller
+    And the post-sale capital installment moves to the buyer via responsibility transfer in the open month
+
+  @SC-07-12-88 @layer:backend @linked @edge @role_manager
+  Scenario: RC-5 Closed-month responsibility transfer refuses when no open month exists to post into
+    Given both "2026-11" and the current month "2026-12" are closed
+    When a second manager tries to approve a responsibility transfer for "2026-11"
+    Then the approval is refused with RC-5
+
+  @SC-07-12-89 @layer:backend @linked @core @role_manager
+  Scenario: DP-6 EC-3 Reversing a closed-month payment dated today reopens its debts, lowers collected-after-close, and leaves the closing snapshot untouched
+    Given period "2026-11" is closed with a settled payment included in the closing snapshot
+    When that payment is reversed in open period "2026-12"
+    Then the reversal receipt is dated today
+    And the settled liability reopens and collected_after_close decreases while the closing snapshot stays unchanged
+
+  @SC-07-12-90 @layer:backend @linked @core @role_manager
+  Scenario: CR-5 PY-2 Reassigning a payment to another unit requires four-eyes approval and posts reversal and replacement dated today
+    Given a settled payment on unit A
+    When manager 1 requests reassignment to unit B and manager 2 approves it
+    Then the same actor cannot approve their own reassignment request
+    And unit A's payment is reversed today and a replacement payment dated today settles unit B's liability
+
+  @SC-07-12-91 @layer:backend @linked @core @role_manager
+  Scenario: DP-3 CR-5 Payment reassignment settles chosen debts first and allocates FIFO with late fee before principal across closed months
+    Given a target unit with a closed-month debt bearing late fee and an open-month debt
+    When a reassigned payment targets chosen debts or uses default FIFO allocation
+    Then chosen debts are settled first and otherwise oldest closed-month late fee before principal is settled
+
+  @SC-07-12-92 @layer:backend @linked @edge @role_manager
+  Scenario: DP-4 DP-5 PY-1 Reassignment enforces single debtor type and credits overpayment to target payer advance
+    Given a tenant debtor liability and an owner reassignment target
+    When reassignment mixes debtor types it is refused with DP-4
+    And when a valid reassignment exceeds open debt the surplus goes to the target payer advance
+
+  @SC-07-12-93 @layer:backend @linked @edge @role_manager
+  Scenario: RC-6 Changing a payment dated in a closed month in place is refused with RC-6
+    Given a payment receipt issued in closed period "2026-11"
+    When an operator attempts to edit that payment in place
+    Then the action is refused with RC-6
+
+  @SC-07-12-94 @layer:backend @linked @edge @role_manager
+  Scenario: LV-3 Reversal is blocked while a leaver's advance is reserved for a pending four-eyes exit settlement
+    Given a unit with an overpayment advance reserved by a pending exit settlement
+    When an operator attempts to reverse the payment that created that advance
+    Then the reversal is refused until the exit settlement reservation is released
+
+  @SC-07-12-52 @layer:backend @linked @role_manager
   Scenario: RL-1 an accountant accesses only assigned sites
     Given an accountant is assigned to three sites
     When the accountant switches between assigned sites
     Then finance access is available at each assigned site
     And finance access to an unassigned site is refused
 
-  @SC-07-12-90 @layer:backend @linked @role_manager
+  @SC-07-12-53 @layer:backend @linked @role_manager
   Scenario: RL-4 contact data requires a current case-specific grant
     Given an accountant has finance access to a site
     When the accountant reads resident information without a case grant
     Then names and units are visible and contact data is hidden
     And a current audited case grant permits contact data only for that case
 
-  @SC-07-12-91 @layer:backend @linked @role_manager
+  @SC-07-12-54 @layer:backend @linked @role_manager
   Scenario: CL-3 the accountant closes periods and managers are fallback
     Given a site has an assigned accountant
     When a monthly close is requested
     Then the accountant can close the month
     And the manager can close only when no accountant is assigned
 
-  @SC-07-12-92 @layer:backend @linked @role_manager
+  @SC-07-12-55 @layer:backend @linked @role_manager
   Scenario: PM-1 accountant period and year actions follow the permissions table
     Given an accountant is assigned to a site
     When the accountant closes a month and a fiscal year

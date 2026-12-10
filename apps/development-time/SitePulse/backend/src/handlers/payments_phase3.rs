@@ -947,7 +947,7 @@ pub async fn billing_period_snapshots(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(period_id): Path<String>,
-) -> ApiResult<Vec<DuesPeriodSnapshot>> {
+) -> ApiResult<Vec<PeriodSnapshotHistory>> {
     ok(BillingPeriodService::new(&state)
         .snapshots(&ctx.claims.site_id, &period_id)
         .await)
