@@ -163,7 +163,7 @@ void main() {
     expect(find.textContaining('C6 ·'), findsOneWidget);
   });
 
-  // covers: SC-07-20-07
+  // covers: SC-07-21-07
   testWidgets('CL-3 only the accountant is offered a close they own', (
     tester,
   ) async {

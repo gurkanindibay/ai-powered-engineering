@@ -90,7 +90,7 @@ void main() {
     },
   );
 
-  // covers: SC-07-20-01
+  // covers: SC-07-21-01
   test('UX-1 every month names one next step and its owner', () {
     final draft = _period('jan', 1, 'DRAFT');
     final reviewed = DuesPeriodItem(
@@ -115,7 +115,7 @@ void main() {
     expect(lifecycle.nextStep(locked).owner, isNull);
   });
 
-  // covers: SC-07-20-01
+  // covers: SC-07-21-01
   test('UX-1 a pending reopen request waits for its approver', () {
     final lifecycle = DuesPeriodLifecycle(
       [oct],
@@ -126,7 +126,7 @@ void main() {
     expect(lifecycle.nextStep(oct).owner, 'Denetçi veya ikinci yönetici');
   });
 
-  // covers: SC-07-20-02
+  // covers: SC-07-21-02
   test('UX-2 an unavailable action says why and what to do instead', () {
     final draft = _period('jan', 1, 'DRAFT');
     final lifecycle = DuesPeriodLifecycle([draft, sep, oct]);
@@ -143,7 +143,7 @@ void main() {
     ]);
   });
 
-  // covers: SC-07-20-03
+  // covers: SC-07-21-03
   test('SM-4 only the simple labels are shown and a draft has none', () {
     expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.draft), isNull);
     expect(DuesPeriodLifecycle.stateLabel(DuesPeriodStatus.active), 'AÇIK');
@@ -155,7 +155,7 @@ void main() {
     );
   });
 
-  // covers: SC-07-20-07
+  // covers: SC-07-21-07
   test('CL-3 with an accountant assigned the manager is not offered close', () {
     final open = DuesPeriodItem(
       id: 'a',

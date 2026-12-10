@@ -634,7 +634,7 @@ async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accou
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
-// covers: SC-07-20-06
+// covers: SC-07-21-06
 #[tokio::test]
 async fn when_periods_are_listed_then_each_says_whether_the_accountant_closes_it() {
     let state = AppState::new();

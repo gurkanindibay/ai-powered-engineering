@@ -29,7 +29,7 @@ FiscalYearOverview _year(int year, String state, Map<int, String> ids) =>
     );
 
 void main() {
-  // covers: SC-07-20-09
+  // covers: SC-07-21-09
   test('each month is listed under its year, newest year first', () {
     final nov = _period('nov', 2026, 11);
     final feb = _period('feb', 2027, 2);
@@ -48,7 +48,7 @@ void main() {
     expect(groupPeriodsByYear([feb], const []).single.year, isNull);
   });
 
-  // covers: SC-07-20-09
+  // covers: SC-07-21-09
   testWidgets('a year names its state, next step, owner and 12 months', (
     tester,
   ) async {

@@ -1,4 +1,4 @@
-"""STORY-07-20: the period list tells the manager what happens next and why not."""
+"""STORY-07-21: the period list tells the manager what happens next and why not."""
 from __future__ import annotations
 
 import pytest
@@ -9,8 +9,8 @@ from support.journey_gui import journey_site, open_dues_segment, sign_in_manager
 
 @pytest.mark.role_manager
 @pytest.mark.core
-@pytest.mark.covers("SC-07-20-08")
-@pytest.mark.covers("SC-07-20-09")
+@pytest.mark.covers("SC-07-21-08")
+@pytest.mark.covers("SC-07-21-09")
 @pytest.mark.gui_id("GUI-07-13")
 def test_closed_month_names_its_next_step_and_refused_action(
     request, api, actors, stack, page, login_page,
