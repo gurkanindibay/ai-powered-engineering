@@ -1475,7 +1475,7 @@ class DashboardController extends ChangeNotifier {
           utf8.decode(response.bodyBytes),
         ) as Map<String, dynamic>;
         // Set before applying: the snapshot notifies listeners.
-        residentDashboardLoad.markLoaded(effectiveUnitId);
+        residentDashboardLoad.markAnswered(effectiveUnitId);
         _applyResidentDashboardSnapshot(
           ResidentDashboardSnapshot.fromJson(data, effectiveUnitId),
         );
@@ -1492,6 +1492,9 @@ class DashboardController extends ChangeNotifier {
       } else if (response.statusCode >= 500 &&
           _activeUnit.id == effectiveUnitId) {
         _restoreResidentDashboardCache(effectiveUnitId);
+      } else if (response.statusCode < 500) {
+        residentDashboardLoad.markAnswered(effectiveUnitId);
+        notifyListeners();
       }
       if (_currentManagedSite?.id.isNotEmpty == true) {
         fetchReconciliationQueue(_currentManagedSite!.id);

@@ -69,11 +69,11 @@ void main() {
 
       final fetch = controller.fetchResidentDashboard('1');
       await tester.pump(const Duration(seconds: 6));
-      expect(controller.residentDashboardLoad.isLoaded('1'), isFalse);
+      expect(controller.residentDashboardLoad.isAnswered('1'), isFalse);
 
       await tester.pump(const Duration(seconds: 2));
       await fetch;
-      expect(controller.residentDashboardLoad.isLoaded('1'), isTrue);
+      expect(controller.residentDashboardLoad.isAnswered('1'), isTrue);
       expect(controller.primaryDues.totalAmount, Decimal.parse('1423.33'));
       expect(controller.accountTransactions, hasLength(1));
 
@@ -82,9 +82,7 @@ void main() {
     },
   );
 
-  testWidgets('a failed dashboard response does not count as loaded', (
-    tester,
-  ) async {
+  testWidgets('a server error does not count as an answer', (tester) async {
     ApiClient.transport = MockClient((request) async {
       return request.url.path.endsWith('/dashboard')
           ? http.Response('', 500)
@@ -94,7 +92,32 @@ void main() {
     controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '1'));
 
     await controller.fetchResidentDashboard('1');
-    expect(controller.residentDashboardLoad.isLoaded('1'), isFalse);
+    expect(controller.residentDashboardLoad.isAnswered('1'), isFalse);
+
+    controller.dispose();
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('a refused dashboard request counts as answered', (tester) async {
+    // A former tenant is refused the unit dashboard; the home will not change.
+    ApiClient.transport = MockClient((request) async {
+      return request.url.path.endsWith('/dashboard')
+          ? http.Response('{}', 404)
+          : http.Response('[]', 200);
+    });
+    final controller = DashboardController(isTestMode: true);
+    controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '1'));
+    var notified = false;
+
+    final fetch = controller.fetchResidentDashboard('1');
+    controller.addListener(() {
+      if (controller.residentDashboardLoad.isAnswered('1')) notified = true;
+    });
+    await fetch;
+    expect(controller.residentDashboardLoad.isAnswered('1'), isTrue);
+    expect(notified, isTrue);
+    expect(controller.primaryDues.totalAmount, Decimal.zero);
+    expect(controller.accountTransactions, isEmpty);
 
     controller.dispose();
     await tester.pump(const Duration(seconds: 30));
