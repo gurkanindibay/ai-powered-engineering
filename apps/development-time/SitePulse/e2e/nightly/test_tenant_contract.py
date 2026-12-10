@@ -1066,6 +1066,14 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"{foreign_close_through_status}"
     )
     api.close_period(second, ids["period"])
+    snapshots_path = f"/api/v1/dues/periods/{ids['period']}/snapshots"
+    for actor in (second, second_auditor):
+        status, body = get_response(api, snapshots_path, actor.token)
+        assert status == 200, f"Same-site GET {snapshots_path} returned {status}: {body[:300]}"
+        assert json.loads(body), "Closed period has no snapshot"
+    for actor in (first, first_auditor):
+        status, _ = get_response(api, snapshots_path, actor.token)
+        assert status in {403, 404}, f"Foreign GET {snapshots_path} returned {status}"
     review_path = f"/api/v1/dues/periods/{ids['period']}/review"
     review_body = {"status": "REVIEWED", "comment": "Nightly tenant-scope review"}
     same_site_review_status, _ = get_response(
