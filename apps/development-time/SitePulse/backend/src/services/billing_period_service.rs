@@ -90,6 +90,8 @@ impl<'a> BillingPeriodService<'a> {
                 "A reason of at least twenty characters is required",
             ));
         }
+        super::fiscal_year_service::period_reopen_target_for_period(self.state, caller, period_id)
+            .await?;
         {
             let inner = self.state.inner.read().await;
             let period = find_period(&inner, &caller.site_id, period_id)
@@ -102,11 +104,10 @@ impl<'a> BillingPeriodService<'a> {
                 return Err(conflict("Only a closed period can be reopened"));
             }
             if has_later_closed_period(&inner, &caller.site_id, period) {
-                return Err(conflict("Reopen later billing periods first"));
+                return Err(conflict("RC-7: Reopen later billing periods first"));
             }
             if inner.dues_period_reopen_requests.iter().any(|request| {
                 crate::auth::same_id(&request.site_id, &caller.site_id)
-                    && crate::auth::same_id(&request.period_id, period_id)
                     && request.status == "PENDING"
             }) {
                 return Err(conflict("A reopen request is already pending"));
@@ -157,6 +158,7 @@ impl<'a> BillingPeriodService<'a> {
             decided_by: None,
             decided_at: None,
             decision_note: None,
+            self_approved: false,
         };
         let mut inner = self.state.inner.write().await;
         let period = find_period(&inner, &caller.site_id, period_id)
@@ -169,9 +171,7 @@ impl<'a> BillingPeriodService<'a> {
             return Err(conflict("Only a closed period can be reopened"));
         }
         if inner.dues_period_reopen_requests.iter().any(|existing| {
-            crate::auth::same_id(&existing.site_id, &caller.site_id)
-                && crate::auth::same_id(&existing.period_id, period_id)
-                && existing.status == "PENDING"
+            crate::auth::same_id(&existing.site_id, &caller.site_id) && existing.status == "PENDING"
         }) {
             return Err(conflict("A reopen request is already pending"));
         }
@@ -236,9 +236,9 @@ impl<'a> BillingPeriodService<'a> {
         caller: &Caller,
         request_id: &str,
         req: DecidePeriodReopen,
+        stepped_up: bool,
         audit_request_id: &str,
     ) -> FinanceResult<DuesPeriodReopenRequest> {
-        require_manager(caller)?;
         let current = {
             let inner = self.state.inner.read().await;
             inner
@@ -267,16 +267,12 @@ impl<'a> BillingPeriodService<'a> {
             let period = find_period(&inner, &caller.site_id, &current.period_id)
                 .ok_or_else(|| not_found("Billing period was not found"))?;
             if has_later_closed_period(&inner, &caller.site_id, period) {
-                return Err(conflict("Reopen later billing periods first"));
+                return Err(conflict("RC-7: Reopen later billing periods first"));
             }
         }
-        if self_decided && self.state.pool.is_none() {
+        if self.state.pool.is_none() {
             let inner = self.state.inner.read().await;
-            if has_other_manager(&inner, &caller.site_id, &caller.user_id) {
-                return Err(FinanceError::Forbidden(
-                    "The requester cannot approve their own reopen request while the site has another manager".to_string(),
-                ));
-            }
+            authorize_reopen(caller, &inner, self_decided && req.approve, stepped_up)?;
         }
         let affected_fiscal_year = super::fiscal_year_service::period_reopen_target(
             self.state,
@@ -300,6 +296,7 @@ impl<'a> BillingPeriodService<'a> {
                 ReopenDecision {
                     approve: req.approve,
                     self_approved: self_decided,
+                    stepped_up,
                     decided_at: now,
                     decision_note: req.decision_note.as_deref(),
                 },
@@ -319,6 +316,7 @@ impl<'a> BillingPeriodService<'a> {
         request.decided_by = Some(caller.actor());
         request.decided_at = Some(now);
         request.decision_note = req.decision_note;
+        request.self_approved = self_decided;
         let response = request.clone();
         super::fiscal_year_service::approve_billing_period_reopen(
             &mut inner,
@@ -538,12 +536,48 @@ fn has_later_closed_period(inner: &AppStateInner, site_id: &str, period: &DuesPe
 }
 
 /// True when the site has an active manager other than `user_id`.
-fn has_other_manager(inner: &AppStateInner, site_id: &str, user_id: &str) -> bool {
-    inner.users.iter().any(|user| {
-        user.role == crate::models::Role::SiteManager
-            && crate::auth::same_id(&user.site_id, site_id)
-            && !crate::auth::same_id(&user.id, user_id)
+fn authorize_reopen(
+    inner_caller: &Caller,
+    inner: &AppStateInner,
+    self_approval: bool,
+    stepped_up: bool,
+) -> FinanceResult<()> {
+    use sitepulse_domain::domain::reopen_approval::{
+        authorize_reopen_approval, ReopenApprovalContext, ReopenApprover,
+    };
+    let users: Vec<_> = inner
+        .users
+        .iter()
+        .filter(|user| crate::auth::same_id(&user.site_id, &inner_caller.site_id))
+        .collect();
+    if self_approval
+        && !users.iter().any(|user| {
+            user.role == crate::models::Role::SiteManager
+                && crate::auth::same_id(&user.id, &inner_caller.user_id)
+        })
+    {
+        return Err(FinanceError::Forbidden("Permission denied".to_string()));
+    }
+    let approver = match inner_caller.role {
+        crate::models::Role::Auditor => ReopenApprover::Auditor,
+        crate::models::Role::SiteManager => ReopenApprover::Manager,
+        _ => ReopenApprover::Other,
+    };
+    authorize_reopen_approval(ReopenApprovalContext {
+        approver,
+        has_auditor: users
+            .iter()
+            .any(|user| user.role == crate::models::Role::Auditor),
+        has_accountant: false,
+        active_managers: users
+            .iter()
+            .filter(|user| user.role == crate::models::Role::SiteManager)
+            .count(),
+        is_requester: self_approval,
+        stepped_up,
     })
+    .map(|_| ())
+    .map_err(|e| FinanceError::Forbidden(e.to_string()))
 }
 
 fn require_manager(caller: &Caller) -> FinanceResult<()> {

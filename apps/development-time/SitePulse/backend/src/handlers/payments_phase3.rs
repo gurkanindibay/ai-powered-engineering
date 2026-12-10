@@ -1044,7 +1044,13 @@ pub async fn decide_billing_period_reopen(
     Json(req): Json<DecidePeriodReopen>,
 ) -> ApiResult<DuesPeriodReopenRequest> {
     ok(BillingPeriodService::new(&state)
-        .decide_reopen(&caller(&ctx), &request_id, req, &ctx.request_id)
+        .decide_reopen(
+            &caller(&ctx),
+            &request_id,
+            req,
+            ctx.stepped_up,
+            &ctx.request_id,
+        )
         .await)
 }
 

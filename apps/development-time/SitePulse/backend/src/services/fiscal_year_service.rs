@@ -19,6 +19,14 @@ pub async fn period_reopen_target(
     if !approve {
         return Ok(None);
     }
+    period_reopen_target_for_period(state, caller, &request.period_id).await
+}
+
+pub async fn period_reopen_target_for_period(
+    state: &AppState,
+    caller: &Caller,
+    period_id: &str,
+) -> FinanceResult<Option<(String, i32)>> {
     let site_id = &caller.site_id;
     let inner = state.inner.read().await;
     let period = inner
@@ -26,7 +34,7 @@ pub async fn period_reopen_target(
         .iter()
         .find(|period| {
             crate::auth::same_id(&period.site_id, site_id)
-                && crate::auth::same_id(&period.id, &request.period_id)
+                && crate::auth::same_id(&period.id, period_id)
         })
         .ok_or_else(|| not_found("Billing period was not found"))?;
     let month = BillingPeriod::parse(&period.period_name)
@@ -37,7 +45,7 @@ pub async fn period_reopen_target(
             && month.first_day() <= year.end_date
     });
     if record.is_some_and(|year| year.state == FiscalYearState::Locked) {
-        return Err(conflict("A locked fiscal year cannot be reopened"));
+        return Err(conflict("RC-8: A locked fiscal year cannot be reopened"));
     }
     Ok(record.map(|year| (year.id.clone(), year.year)))
 }
@@ -66,7 +74,7 @@ pub fn apply_period_reopen(
             }
             FiscalYearState::Open | FiscalYearState::Closing => {}
             FiscalYearState::Locked => {
-                return Err(conflict("A locked fiscal year cannot be reopened"));
+                return Err(conflict("RC-8: A locked fiscal year cannot be reopened"));
             }
         }
     }

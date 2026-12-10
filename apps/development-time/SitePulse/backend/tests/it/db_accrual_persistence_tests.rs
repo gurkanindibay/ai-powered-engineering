@@ -490,6 +490,73 @@ async fn add_site_manager(db: &TestDb, email: &str) -> i64 {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn reopen_approval_uses_current_auditor_roster() {
+    let db = TestDb::create("period_auditor_roster").await;
+    let manager_id = replace_site_managers(&db, "requester@sitepulse.test").await;
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+    let manager = Caller {
+        site_id: db.site.to_string(),
+        user_id: manager_id.to_string(),
+        email: "requester@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager, &db.period.to_string(), "close")
+        .await
+        .expect("close");
+    let request = service
+        .request_reopen(
+            &manager,
+            &db.period.to_string(),
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "request",
+        )
+        .await
+        .expect("request");
+    let mut client = db.owner.get().await.expect("auditor connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let auditor_id: i64 = tx.query_one(
+        "INSERT INTO users (site_id,email,role,must_change_password,is_active) VALUES ($1,$2,'AUDITOR',true,true) RETURNING id",
+        &[&db.site, &"auditor@sitepulse.test"],
+    ).await.expect("add auditor").get(0);
+    tx.commit().await.expect("commit auditor");
+    let decision = DecidePeriodReopen {
+        approve: true,
+        decision_note: None,
+    };
+    assert!(matches!(
+        service
+            .decide_reopen(
+                &manager,
+                &request.id,
+                decision.clone(),
+                true,
+                "manager-decision"
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+    let auditor = Caller {
+        user_id: auditor_id.to_string(),
+        email: "auditor@sitepulse.test".to_string(),
+        role: Role::Auditor,
+        ..manager
+    };
+    let approved = service
+        .decide_reopen(&auditor, &request.id, decision, false, "auditor-decision")
+        .await
+        .expect("auditor approves");
+    assert!(!approved.self_approved);
+    db.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn v38_corrections_and_v41_reevaluation_adjustments_round_trip_with_rls() {
     let db = TestDb::create("correction").await;
     let mut client = db.owner.get().await.expect("test connection");
@@ -686,8 +753,9 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
         )
         .await
         .expect("request reopen");
+    let checker_id = add_site_manager(&db, "checker@sitepulse.test").await;
     let checker = Caller {
-        user_id: "checker".to_string(),
+        user_id: checker_id.to_string(),
         email: "checker@sitepulse.test".to_string(),
         ..caller.clone()
     };
@@ -699,6 +767,7 @@ async fn v43_period_close_snapshot_and_four_eyes_reopen_round_trip_with_rls() {
                 approve: true,
                 decision_note: Some("approved".to_string()),
             },
+            true,
             "pg-decision",
         )
         .await
@@ -868,6 +937,7 @@ async fn sole_manager_reopen_persists_stable_identity_reason_and_audit_after_ema
                 approve: true,
                 decision_note: None,
             },
+            true,
             "self-decision",
         )
         .await
@@ -961,6 +1031,7 @@ async fn self_approval_uses_the_database_manager_roster_when_the_cache_is_stale(
                 approve: true,
                 decision_note: None,
             },
+            true,
             "stale-cache-decision",
         )
         .await;
@@ -1056,6 +1127,7 @@ async fn self_approval_waits_for_a_concurrent_manager_roster_change() {
                     approve: true,
                     decision_note: None,
                 },
+                true,
                 "lock-decision",
             )
             .await
@@ -1275,8 +1347,9 @@ async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard(
         email: "closer@sitepulse.test".to_string(),
         ..requester.clone()
     };
+    let checker_id = add_site_manager(&db, "checker@sitepulse.test").await;
     let checker = Caller {
-        user_id: "checker".to_string(),
+        user_id: checker_id.to_string(),
         email: "checker@sitepulse.test".to_string(),
         ..requester
     };
@@ -1310,6 +1383,7 @@ async fn period_close_and_reopen_approval_serialize_on_the_site_lifecycle_guard(
                     approve: true,
                     decision_note: None,
                 },
+                true,
                 "race-reopen-decision",
             )
             .await

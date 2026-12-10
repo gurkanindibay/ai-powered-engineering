@@ -484,10 +484,53 @@ Feature: Billing period lifecycle and close
     Then the manager is told that some periods may have closed
     And the manager is asked to reopen the close page to review new warnings
 
-  @SC-07-12-79 @layer:backend @linked @role_auditor
+  @SC-07-12-82 @layer:backend @linked @role_auditor
   Scenario: RL-2 auditor views reopen requests only for the assigned site
     Given a site has a pending billing period reopen request
     When its auditor lists reopen requests
     Then the request is visible to the auditor
     And an auditor for another site cannot see the request
     And a resident cannot list reopen requests
+
+  @SC-07-12-83 @layer:backend @linked @role_auditor
+  Scenario: T5 only the auditor approves a reopen when an auditor is assigned
+    Given a site has an auditor and a pending reopen request
+    When the requesting manager tries to approve the request
+    Then the manager is forbidden
+    And the auditor can approve the request
+
+  @SC-07-12-84 @layer:backend @linked @role_manager
+  Scenario: SM-5 sole manager self-approval requires step-up
+    Given a site has one manager and no auditor or accountant
+    And the manager has requested a reopen
+    When the manager approves without recent password verification
+    Then the approval is forbidden
+    And the manager can approve after recent password verification
+
+  @SC-07-12-85 @layer:backend @linked @role_manager
+  Scenario: RC-8 a locked fiscal year refuses a reopen request
+    Given a closed billing period belongs to a locked fiscal year
+    When the manager requests a reopen
+    Then the request is refused
+    And no reopen request is created
+
+  @SC-07-12-86 @layer:backend @linked @role_manager
+  Scenario: RO-2 only one reopen request is pending per site
+    Given a site already has a pending reopen request
+    When a manager requests a different closed period
+    Then the second request is refused
+    And the original request remains pending
+
+  @SC-07-12-87 @layer:backend @pending @role_manager
+  Scenario: EC-17 accountant requests and manager approves with step-up
+    Given a site has one manager, an accountant and no auditor
+    When the accountant requests a reopen
+    Then the manager can approve after recent password verification
+    And the manager cannot approve their own reopen request
+
+  @SC-07-12-88 @layer:flutter @pending @role_manager
+  Scenario: RO-7 reopen request previews affected statements
+    Given a reopen would change previously sent unit statements
+    When the manager prepares a reopen request
+    Then the affected units are displayed
+    And the manager is warned when the site threshold is exceeded

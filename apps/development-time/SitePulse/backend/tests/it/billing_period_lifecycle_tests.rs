@@ -469,7 +469,7 @@ async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
         .await
         .unwrap_err();
     assert!(
-        matches!(error, FinanceError::Conflict(message) if message == "Reopen later billing periods first")
+        matches!(error, FinanceError::Conflict(message) if message == "RC-7: Reopen later billing periods first")
     );
     assert!(state
         .inner
@@ -737,6 +737,7 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
                 approve: true,
                 decision_note: None,
             },
+            true,
             "reopen-approval",
         )
         .await
@@ -814,7 +815,7 @@ async fn auditor_review_rejects_comments_over_500_characters() {
     );
 }
 
-// covers: SC-07-12-79
+// covers: SC-07-12-82
 #[tokio::test]
 async fn auditor_can_list_only_their_sites_reopen_requests() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -861,6 +862,147 @@ async fn auditor_can_list_only_their_sites_reopen_requests() {
         service.list_reopen_requests(&resident, None).await,
         Err(FinanceError::Forbidden(_))
     ));
+}
+
+// covers: SC-07-12-83
+#[tokio::test]
+async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_site_managers(&state, &["requester"]).await;
+    let mut auditor_user = site_manager_user("auditor");
+    auditor_user.role = Role::Auditor;
+    state.inner.write().await.users.push(auditor_user);
+    let service = BillingPeriodService::new(&state);
+    let request = service
+        .request_reopen(
+            &manager("requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "request",
+        )
+        .await
+        .unwrap();
+    let decision = DecidePeriodReopen {
+        approve: true,
+        decision_note: None,
+    };
+    assert!(matches!(
+        service
+            .decide_reopen(
+                &manager("requester"),
+                &request.id,
+                decision.clone(),
+                true,
+                "manager-decision"
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+    let mut auditor = manager("auditor");
+    auditor.role = Role::Auditor;
+    assert_eq!(
+        service
+            .decide_reopen(&auditor, &request.id, decision, false, "auditor-decision")
+            .await
+            .unwrap()
+            .status,
+        "APPROVED"
+    );
+}
+
+// covers: SC-07-12-84
+#[tokio::test]
+async fn sole_manager_reopen_requires_step_up() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_site_managers(&state, &["requester"]).await;
+    let service = BillingPeriodService::new(&state);
+    let request = service
+        .request_reopen(
+            &manager("requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "request",
+        )
+        .await
+        .unwrap();
+    let decision = DecidePeriodReopen {
+        approve: true,
+        decision_note: None,
+    };
+    assert!(matches!(
+        service
+            .decide_reopen(
+                &manager("requester"),
+                &request.id,
+                decision.clone(),
+                false,
+                "without-step-up"
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+    let approved = service
+        .decide_reopen(
+            &manager("requester"),
+            &request.id,
+            decision,
+            true,
+            "with-step-up",
+        )
+        .await
+        .unwrap();
+    assert_eq!(approved.status, "APPROVED");
+    assert!(approved.self_approved);
+}
+
+#[tokio::test]
+async fn reopen_handler_uses_authenticated_step_up_state() {
+    use axum::{
+        extract::{Path, State},
+        Json,
+    };
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_site_managers(&state, &["requester"]).await;
+    let service = BillingPeriodService::new(&state);
+    let request = service
+        .request_reopen(
+            &manager("requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "request",
+        )
+        .await
+        .unwrap();
+    let decision = DecidePeriodReopen {
+        approve: true,
+        decision_note: None,
+    };
+    let mut auth = manager_authz("requester");
+    let denied = sitepulse_backend::handlers::decide_billing_period_reopen(
+        State(state.clone()),
+        auth.clone(),
+        Path(request.id.clone()),
+        Json(decision.clone()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(denied.0, axum::http::StatusCode::FORBIDDEN);
+    auth.stepped_up = true;
+    let approved = sitepulse_backend::handlers::decide_billing_period_reopen(
+        State(state),
+        auth,
+        Path(request.id),
+        Json(decision),
+    )
+    .await
+    .unwrap();
+    assert!(approved.0.self_approved);
 }
 
 // covers: SC-07-12-41
@@ -1261,6 +1403,7 @@ async fn reopening_requires_a_second_manager_and_keeps_an_audit_record() {
                 approve: true,
                 decision_note: None,
             },
+            true,
             "self-approval",
         )
         .await;
@@ -1280,6 +1423,7 @@ async fn reopening_requires_a_second_manager_and_keeps_an_audit_record() {
                 approve: true,
                 decision_note: Some("invoice evidence attached".to_string()),
             },
+            true,
             "reopen-decision",
         )
         .await
@@ -1458,6 +1602,7 @@ async fn reopening_a_closed_period_does_not_redate_an_expense_already_booked_in_
                 approve: true,
                 decision_note: Some("Invoice evidence reviewed".to_string()),
             },
+            true,
             "expense-reopen-decision",
         )
         .await
@@ -1677,6 +1822,7 @@ async fn a_pending_reopen_request_is_listed_and_a_second_manager_approves_it() {
                 approve: true,
                 decision_note: None,
             },
+            true,
             "reopen-decision",
         )
         .await
@@ -1710,6 +1856,7 @@ async fn the_requester_cannot_approve_while_another_manager_exists() {
                 approve: true,
                 decision_note: None,
             },
+            true,
             "self-approval",
         )
         .await;
@@ -1736,6 +1883,7 @@ async fn a_sole_manager_may_approve_their_own_reopen_request() {
                 approve: true,
                 decision_note: Some("only manager".to_string()),
             },
+            true,
             "self-approval",
         )
         .await
@@ -1797,6 +1945,67 @@ fn fiscal_year_record(
         audit_signature_voided: false,
         rejection_flag: false,
     }
+}
+
+// covers: SC-07-12-85
+#[tokio::test]
+async fn locked_fiscal_year_refuses_reopen_request() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    state
+        .inner
+        .write()
+        .await
+        .fiscal_years
+        .push(fiscal_year_record(
+            2026,
+            1,
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Locked,
+        ));
+    let result = BillingPeriodService::new(&state)
+        .request_reopen(
+            &manager("requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "locked-request",
+        )
+        .await;
+    assert!(matches!(result, Err(FinanceError::Conflict(_))));
+    assert!(state
+        .inner
+        .read()
+        .await
+        .dues_period_reopen_requests
+        .is_empty());
+}
+
+// covers: SC-07-12-86
+#[tokio::test]
+async fn only_one_reopen_request_can_be_pending_per_site() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    let request = RequestPeriodReopen {
+        reason: "Missing supplier invoice discovered".to_string(),
+    };
+    service
+        .request_reopen(&manager("requester"), PERIOD_ID, request.clone(), "first")
+        .await
+        .unwrap();
+    let mut later = period(DuesPeriodStatus::Closed);
+    later.id = "period-nov-2026".to_string();
+    later.period_name = "2026-11".to_string();
+    state.inner.write().await.dues_periods.push(later);
+    let result = service
+        .request_reopen(&manager("requester"), "period-nov-2026", request, "second")
+        .await;
+    assert!(matches!(result, Err(FinanceError::Conflict(_))));
+    assert_eq!(
+        state.inner.read().await.dues_period_reopen_requests.len(),
+        1
+    );
 }
 
 // covers: SC-07-12-45
@@ -2054,6 +2263,7 @@ async fn y5_reopen_invalidates_year_snapshot_and_signature_on_every_approved_reo
                     approve: true,
                     decision_note: None,
                 },
+                true,
                 &format!("approve-reopen-{reopen_number}"),
             )
             .await

@@ -178,7 +178,7 @@ pub(crate) async fn load_ledger_tables(
             });
         }
         let rows = client.query(
-            "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note FROM dues_period_reopen_requests ORDER BY id",
+            "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note,self_approved FROM dues_period_reopen_requests ORDER BY id",
             &[],
         ).await?;
         for row in rows {
@@ -196,6 +196,7 @@ pub(crate) async fn load_ledger_tables(
                     decided_by: row.get(8),
                     decided_at: row.get(10),
                     decision_note: row.get(11),
+                    self_approved: row.get(12),
                 });
         }
     }
