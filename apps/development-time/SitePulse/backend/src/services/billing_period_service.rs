@@ -185,7 +185,11 @@ impl<'a> BillingPeriodService<'a> {
         caller: &Caller,
         status: Option<&str>,
     ) -> FinanceResult<Vec<DuesPeriodReopenRequest>> {
-        require_manager(caller)?;
+        if !caller.is_staff() && !caller.is_auditor() {
+            return Err(FinanceError::Forbidden(
+                "Only a site manager or auditor can view reopen requests".to_string(),
+            ));
+        }
         let status = match status.map(str::trim).filter(|value| !value.is_empty()) {
             None => None,
             Some(value) => {

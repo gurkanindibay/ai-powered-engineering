@@ -814,6 +814,55 @@ async fn auditor_review_rejects_comments_over_500_characters() {
     );
 }
 
+// covers: SC-07-12-79
+#[tokio::test]
+async fn auditor_can_list_only_their_sites_reopen_requests() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .request_reopen(
+            &manager("requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "request",
+        )
+        .await
+        .unwrap();
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor".to_string(),
+        email: "auditor@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    assert!(
+        Permission::permissions_for_role(Role::Auditor).contains(&Permission::PeriodReopenApprove)
+    );
+    assert_eq!(
+        service
+            .list_reopen_requests(&auditor, None)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    let mut other_site = auditor.clone();
+    other_site.site_id = "site-2".to_string();
+    assert!(service
+        .list_reopen_requests(&other_site, None)
+        .await
+        .unwrap()
+        .is_empty());
+    let mut resident = auditor;
+    resident.role = Role::HomeResident;
+    assert!(matches!(
+        service.list_reopen_requests(&resident, None).await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}
+
 // covers: SC-07-12-41
 #[tokio::test]
 async fn only_the_requester_can_withdraw_a_pending_reopen_request() {

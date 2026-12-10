@@ -483,3 +483,11 @@ Feature: Billing period lifecycle and close
     When an earlier period closes and a later period has a new warning
     Then the manager is told that some periods may have closed
     And the manager is asked to reopen the close page to review new warnings
+
+  @SC-07-12-79 @layer:backend @linked @role_auditor
+  Scenario: RL-2 auditor views reopen requests only for the assigned site
+    Given a site has a pending billing period reopen request
+    When its auditor lists reopen requests
+    Then the request is visible to the auditor
+    And an auditor for another site cannot see the request
+    And a resident cannot list reopen requests

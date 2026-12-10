@@ -178,7 +178,7 @@ routes! {
     post "/api/v1/dues/periods/{period_id}/review" => handlers::review_billing_period, Require(PeriodReview);
     post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(LedgerManageAll);
     post "/api/v1/dues/periods/{period_id}/reopen" => handlers::request_billing_period_reopen, Require(LedgerManageAll);
-    get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, Require(LedgerManageAll);
+    get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, RequireAny(&[LedgerManageAll, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/decide" => handlers::decide_billing_period_reopen, Require(LedgerManageAll);
     post "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" => handlers::withdraw_billing_period_reopen, Require(LedgerManageAll);
     post "/api/v1/dues/accrue-period" => handlers::accrue_monthly_dues, Require(LedgerManageAll);

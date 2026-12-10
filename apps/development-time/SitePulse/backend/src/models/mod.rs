@@ -109,6 +109,8 @@ pub enum Permission {
     FinanceRead,
     /// Review a closed billing month as the site's auditor.
     PeriodReview,
+    /// View and decide reopen requests as the site's auditor.
+    PeriodReopenApprove,
     /// SPEC-009: expenses, journal, dunning, plans, cases, leases, heat-share, KVKK settings.
     FinanceManage,
     /// SPEC-009: approve an expense invoice (four-eyes; the auditor above the limit).
@@ -161,6 +163,7 @@ impl Permission {
             Permission::PlatformIntegrationConfigure => "Configure platform bank integration",
             Permission::FinanceRead => "Read the general ledger, reports, collections and analytics",
             Permission::PeriodReview => "Review closed billing months",
+            Permission::PeriodReopenApprove => "Approve billing period reopen requests",
             Permission::FinanceManage => {
                 "Manage expenses, journal entries, dunning, payment plans, collection cases and leases"
             }
@@ -225,6 +228,7 @@ impl Permission {
             Role::Auditor => vec![
                 Permission::FinanceRead,
                 Permission::PeriodReview,
+                Permission::PeriodReopenApprove,
                 Permission::ExpenseApprove,
                 Permission::AuditLogRead,
             ],
