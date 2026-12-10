@@ -237,7 +237,7 @@ Feature: Billing period lifecycle and close
     And the payment is booked in period "2026-11"
     And the receipt retains value date "2026-10-31"
 
-  @SC-07-12-48 @layer:backend @linked @core @role_manager
+  @SC-07-12-97 @layer:backend @linked @core @role_manager
   Scenario: EC-1 a reconciled bank line with a closed-month value date is booked today
     Given period "2026-10" is closed and unit "B-3" owes 500.00 for it
     And a bank statement line arrives today with value date "2026-10-20"
@@ -245,7 +245,7 @@ Feature: Billing period lifecycle and close
     Then the payment is booked on today's date and settles the October liability
     And the receipt retains value date "2026-10-20"
 
-  @SC-07-12-49 @layer:backend @linked @core @role_manager
+  @SC-07-12-98 @layer:backend @linked @core @role_manager
   Scenario: DP-2 a bank payment confirmed late retains its open-month arrival date for penalties
     Given period "2026-12" is open and unit "B-3" owes 500.00 due on "2026-12-07"
     And a bank statement line arrived on "2026-12-05"
@@ -253,7 +253,7 @@ Feature: Billing period lifecycle and close
     Then the payment date is "2026-12-05"
     And no late fee is charged for the confirmation delay
 
-  @SC-07-12-45 @layer:backend @linked @edge @role_manager
+  @SC-07-12-95 @layer:backend @linked @edge @role_manager
   Scenario: EC-2 RC-1 refuses a payment dated inside a closed month with a prefilled alternative
     Given period "2026-10" is closed and unit "B-3" owes 1400.00 for it
     When the manager records 1400.00 cash for unit "B-3" dated "2026-10-20"
@@ -275,7 +275,7 @@ Feature: Billing period lifecycle and close
     Then the request is rejected with status 409 and code "RC-3"
     And the refusal identifies rule "CL-1" and links to a supplementary charge in the open period
 
-  @SC-07-12-47 @layer:backend @linked @edge @role_manager
+  @SC-07-12-96 @layer:backend @linked @edge @role_manager
   Scenario: EC-5 RC-3 refuses accrual into a period earlier than a closed month
     Given period "2026-10" is open and period "2026-11" is closed
     When the manager accrues period "2026-10"

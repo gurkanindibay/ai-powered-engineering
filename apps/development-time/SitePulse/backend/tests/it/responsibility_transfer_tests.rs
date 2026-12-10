@@ -306,7 +306,7 @@ async fn oc2_ec7_rs1_backdated_tenant_move_in_into_closed_month_creates_responsi
                 is_active: true,
                 exit_balance: Decimal::ZERO,
                 notes: None,
-                created_at: Utc::now(),
+                created_at: "2026-11-16T00:00:00Z".parse().unwrap(),
             }],
         );
     }
@@ -372,7 +372,7 @@ async fn oc4_backdated_move_out_into_closed_month_creates_responsibility_transfe
                 is_active: false,
                 exit_balance: Decimal::ZERO,
                 notes: None,
-                created_at: Utc::now(),
+                created_at: "2026-11-16T00:00:00Z".parse().unwrap(),
             }],
         );
     }

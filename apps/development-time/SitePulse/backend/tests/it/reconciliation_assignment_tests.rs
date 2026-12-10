@@ -194,7 +194,7 @@ async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() 
     assert_eq!(paid_principal(state, "stmt-owner").await, Decimal::ZERO);
 }
 
-// covers: SC-07-12-48
+// covers: SC-07-12-97
 #[tokio::test]
 async fn a_bank_value_date_in_a_closed_month_is_retained_while_the_payment_is_booked_today() {
     let state = state_with(vec![due("closed-period-debt", DebtorType::Owner, "500.00")]).await;
@@ -243,7 +243,7 @@ async fn a_bank_value_date_in_a_closed_month_is_retained_while_the_payment_is_bo
     assert_eq!(inner.dues[0].paid_principal, d("500.00"));
 }
 
-// covers: SC-07-12-49
+// covers: SC-07-12-98
 #[tokio::test]
 async fn an_open_month_bank_payment_rewinds_penalties_to_its_arrival_date() {
     let mut open_due = due("open-period-debt", DebtorType::Owner, "500.00");

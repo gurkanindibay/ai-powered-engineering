@@ -1099,7 +1099,7 @@ async fn a_closed_period_still_accepts_payment_and_books_it_on_its_receipt_date(
     );
 }
 
-// covers: SC-07-12-45
+// covers: SC-07-12-95
 #[tokio::test]
 async fn a_manual_payment_backdated_into_a_closed_period_returns_rc1_and_stays_unposted() {
     let state = fixture(DuesPeriodStatus::Active, "1400.00", "0.00").await;
@@ -1261,7 +1261,7 @@ fn accrual_into_a_closed_period_is_rejected_as_a_conflict() {
     );
 }
 
-// covers: SC-07-12-47
+// covers: SC-07-12-96
 #[test]
 fn accrual_before_a_later_closed_period_returns_rc3_with_an_open_period_alternative() {
     let mut inner = sitepulse_backend::state::AppStateInner::blank();
