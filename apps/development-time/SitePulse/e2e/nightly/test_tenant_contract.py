@@ -169,6 +169,36 @@ def test_tenant_inventory_matches_live_openapi(api, record_property):
     record_property("tenant_operations_with_runtime_evidence", covered)
 
 
+def test_fiscal_year_settings_follow_manager_site(api, two_sites):
+    """Fiscal-year settings reads and writes use the authenticated manager's site."""
+    first, second, _ = two_sites
+    first_status, first_body = get_response(
+        api, "/api/v1/fiscal-year-settings", first.token,
+    )
+    second_status, second_body = get_response(
+        api, "/api/v1/fiscal-year-settings", second.token,
+    )
+    assert first_status == second_status == 200
+    first_month = json.loads(first_body)["start_month"]
+    assert json.loads(second_body)["start_month"] == 1
+
+    status, body = get_response(
+        api,
+        "/api/v1/fiscal-year-settings",
+        second.token,
+        method="PUT",
+        body={"start_month": 4},
+    )
+    assert status == 200, f"Second-site PUT returned {status}: {body[:300]}"
+    assert json.loads(body)["start_month"] == 4
+
+    first_status, first_body = get_response(
+        api, "/api/v1/fiscal-year-settings", first.token,
+    )
+    assert first_status == 200
+    assert json.loads(first_body)["start_month"] == first_month
+
+
 @pytest.fixture
 def two_sites(api, actors):
     platform = api.login(**actors["saas"])

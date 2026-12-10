@@ -1010,6 +1010,26 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/fiscal-year-settings",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Reads fiscal-year settings for the site selected by the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::get_fiscal_year_settings (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_year_settings_follow_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/fiscal-year-settings",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Updates fiscal-year settings for the site selected by the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::update_fiscal_year_settings (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_year_settings_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/health",
       "applicability": "outside_scope",
       "reason": "Public service health metadata.",
