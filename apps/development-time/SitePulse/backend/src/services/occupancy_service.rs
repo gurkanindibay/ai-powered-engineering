@@ -21,8 +21,20 @@ use crate::models::{
 };
 use crate::services::correction_service::CorrectionService;
 use crate::services::finance_common::{Caller, FinanceResult};
-use crate::state::AppState;
+use crate::services::supplementary_charge_service::billed_period;
+use crate::state::{AppState, AppStateInner};
 use rust_decimal::Decimal;
+
+fn is_period_closed(inner: &AppStateInner, site_id: &str, period: BillingPeriod) -> bool {
+    inner.dues_periods.iter().any(|row| {
+        crate::auth::same_id(&row.site_id, site_id)
+            && BillingPeriod::parse(&row.period_name).ok() == Some(period)
+            && matches!(
+                row.status,
+                crate::models::DuesPeriodStatus::Closed | crate::models::DuesPeriodStatus::Locked
+            )
+    })
+}
 
 pub struct OccupancyService {
     state: AppState,
@@ -204,7 +216,7 @@ impl OccupancyService {
                         && due.expense_type == crate::models::ExpenseType::OperationalDues
                         && due.status != crate::models::DebtStatus::Cancelled
                 })
-                .filter_map(|due| BillingPeriod::parse(&due.period).ok())
+                .filter_map(|due| billed_period(&inner, due))
                 .filter(|p| *p >= effective_period)
                 .collect();
             periods.sort();
@@ -212,20 +224,13 @@ impl OccupancyService {
 
             let mut candidates = Vec::new();
             for p in periods {
-                let is_closed = inner.dues_periods.iter().any(|row| {
-                    crate::auth::same_id(&row.site_id, &caller.site_id)
-                        && BillingPeriod::parse(&row.period_name).ok() == Some(p)
-                        && row.status.as_str() == "CLOSED"
-                });
-                if is_closed {
-                    continue;
-                }
+                let is_closed = is_period_closed(&inner, &caller.site_id, p);
                 let mut dues: Vec<_> = inner
                     .dues
                     .iter()
                     .filter(|due| {
                         crate::auth::same_id(&due.unit_id, &unit_key)
-                            && BillingPeriod::parse(&due.period).ok() == Some(p)
+                            && billed_period(&inner, due) == Some(p)
                             && due.expense_type == crate::models::ExpenseType::OperationalDues
                             && due.status != crate::models::DebtStatus::Cancelled
                     })
@@ -238,14 +243,27 @@ impl OccupancyService {
                 dues.sort_by_key(|due| crate::db::parse_id_to_i64(&due.id).unwrap_or(0));
                 let accrued: Decimal = dues.iter().map(|due| due.principal_amount).sum();
                 let targets = accrual_shares(accrued, p, created_on, &history, true, p.first_day());
-                candidates.push((p, dues, targets));
+                candidates.push((p, is_closed, dues, targets));
             }
             candidates
         };
 
         let mut results = Vec::new();
         let correction_service = CorrectionService::new(&self.state);
-        for (period, dues, targets) in candidate_periods {
+        for (period, is_closed, dues, targets) in candidate_periods {
+            if is_closed {
+                results.extend(
+                    self.request_closed_period_transfers(
+                        &correction_service,
+                        caller,
+                        period,
+                        &dues,
+                        &targets,
+                    )
+                    .await?,
+                );
+                continue;
+            }
             let reason = format!("Occupancy changed during open period {}", period.key());
             // Accept the rows the month's split already describes, then reconcile the tail:
             // an occupancy change cuts the person of the last row, and every new share
@@ -281,6 +299,110 @@ impl OccupancyService {
                 self.request_row_correction(&correction_service, caller, anchor, tail, &reason)
                     .await?,
             );
+        }
+        Ok(results)
+    }
+
+    /// Requests four-eyes responsibility transfers (RT-1, CR-3) for a closed month
+    /// whose occupancy changed after close, leaving the closed snapshot untouched.
+    async fn request_closed_period_transfers(
+        &self,
+        service: &CorrectionService,
+        caller: &Caller,
+        period: BillingPeriod,
+        dues: &[crate::models::DuesLiability],
+        targets: &[(DebtorType, Decimal, Option<i64>)],
+    ) -> FinanceResult<Vec<crate::models::AccrualCorrection>> {
+        let mut target_remaining: Vec<(DebtorType, Decimal, Option<i64>)> = targets.to_vec();
+        let mut reductions: Vec<(&crate::models::DuesLiability, Decimal)> = Vec::new();
+        for due in dues {
+            let matched = target_remaining.iter_mut().find(|(role, _, person)| {
+                *role == due.debtor_type
+                    && (due.liable_person_id.is_none()
+                        || person.is_none()
+                        || *person == due.liable_person_id)
+            });
+            let kept = match matched {
+                Some((_, amount, _)) => {
+                    let k = (*amount).min(due.principal_amount);
+                    *amount -= k;
+                    k
+                }
+                None => Decimal::ZERO,
+            };
+            let transfer_amount = due.principal_amount - kept;
+            if transfer_amount > Decimal::ZERO {
+                reductions.push((due, transfer_amount));
+            }
+        }
+        let added_shares: Vec<crate::models::CorrectionReplacementShare> = target_remaining
+            .into_iter()
+            .filter(|(_, amount, _)| *amount > Decimal::ZERO)
+            .map(|(debtor_type, amount, liable_person_id)| {
+                crate::models::CorrectionReplacementShare {
+                    debtor_type,
+                    amount,
+                    liable_person_id,
+                    due_date: None,
+                }
+            })
+            .collect();
+        if reductions.is_empty() || added_shares.is_empty() {
+            return Ok(Vec::new());
+        }
+        let reason = format!("Responsibility transfer for closed period {}", period.key());
+        let mut results = Vec::new();
+        let mut share_idx = 0;
+        let mut share_rem = added_shares[0].amount;
+        for (due, mut need) in reductions {
+            let mut shares = Vec::new();
+            while need > Decimal::ZERO && share_idx < added_shares.len() {
+                let take = need.min(share_rem);
+                if take > Decimal::ZERO {
+                    let mut s = added_shares[share_idx].clone();
+                    s.amount = take;
+                    shares.push(s);
+                    need -= take;
+                    share_rem -= take;
+                }
+                if share_rem <= Decimal::ZERO {
+                    share_idx += 1;
+                    if share_idx < added_shares.len() {
+                        share_rem = added_shares[share_idx].amount;
+                    }
+                }
+            }
+            if shares.is_empty() {
+                continue;
+            }
+            let request = crate::models::RequestCorrectionRequest {
+                due_id: due.id.clone(),
+                kind: crate::models::CORRECTION_RESPONSIBILITY_TRANSFER.to_string(),
+                amount: None,
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: shares,
+                reason: reason.clone(),
+            };
+            match service.request(caller, request).await {
+                Ok(correction) => results.push(correction),
+                Err(error) => {
+                    let inner = self.state.inner.read().await;
+                    match inner
+                        .finance
+                        .corrections
+                        .iter()
+                        .find(|c| {
+                            c.status == crate::models::REQUEST_PENDING
+                                && crate::auth::same_id(&c.due_id, &due.id)
+                        })
+                        .cloned()
+                    {
+                        Some(existing) => results.push(existing),
+                        None => return Err(error),
+                    }
+                }
+            }
         }
         Ok(results)
     }
@@ -412,11 +534,7 @@ impl OccupancyService {
             .unwrap_or_else(|| unit_id.to_string());
         let due = {
             let inner = self.state.inner.read().await;
-            let closed = inner.dues_periods.iter().any(|row| {
-                crate::auth::same_id(&row.site_id, &caller.site_id)
-                    && BillingPeriod::parse(&row.period_name).ok() == Some(period)
-                    && row.status.as_str() == "CLOSED"
-            });
+            let closed = is_period_closed(&inner, &caller.site_id, period);
             let mut dues = inner.dues.iter().filter(|due| {
                 crate::auth::same_id(&due.unit_id, &unit_key)
                     && BillingPeriod::parse(&due.period).ok() == Some(period)

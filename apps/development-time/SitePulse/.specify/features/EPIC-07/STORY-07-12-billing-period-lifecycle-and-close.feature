@@ -503,3 +503,50 @@ Feature: Billing period lifecycle and close
     When an earlier period closes and a later period has a new warning
     Then the manager is told that some periods may have closed
     And the manager is asked to reopen the close page to review new warnings
+
+  @SC-07-12-82 @layer:backend @linked @core @role_manager
+  Scenario: RT-1 Responsibility transfer posts credit and new debt in the open month linked to the closed month and moves paid parts to advance
+    Given period "2026-11" is closed with a paid owner operational liability of 1500.00
+    And period "2026-12" is open
+    When a responsibility transfer of 750.00 to the tenant is requested and approved by a second manager
+    Then the closed "2026-11" snapshot remains unchanged
+    And 750.00 moves to the owner's advance balance
+    And a new tenant debt of 750.00 is posted in "2026-12" linked to "2026-11"
+
+  @SC-07-12-83 @layer:backend @linked @edge @role_manager
+  Scenario: CR-3 Four-eyes is enforced on responsibility transfer approval
+    Given a manager requested a responsibility transfer for a closed month
+    When the same manager tries to approve the responsibility transfer
+    Then the approval is rejected with status 403
+
+  @SC-07-12-84 @layer:backend @linked @core @role_manager
+  Scenario: OC-2 EC-7 RS-1 Back-dated tenant move-in into a closed month creates a responsibility transfer without changing the closed snapshot
+    Given period "2026-11" is closed with the owner billed 1500.00
+    When a tenant move-in effective "2026-11-16" is recorded and the responsibility transfer is approved
+    Then the closed "2026-11" snapshot remains unchanged
+    And the tenant owes 750.00 in the open month for their occupied days
+
+  @SC-07-12-85 @layer:backend @linked @core @role_manager
+  Scenario: OC-4 Back-dated tenant move-out into a closed month creates a responsibility transfer for owner days without changing the closed snapshot
+    Given period "2026-11" is closed with the tenant billed 1500.00
+    When a tenant move-out effective "2026-11-16" is recorded
+    Then a responsibility transfer of 750.00 to the owner is requested
+
+  @SC-07-12-86 @layer:backend @linked @core @role_manager
+  Scenario: OC-6 Sale dated in a closed month keeps closed-month operational debts with the seller
+    Given period "2026-11" is closed with an owner operational liability
+    When a title transfer effective "2026-11-16" is recorded
+    Then no operational split or responsibility transfer is created for "2026-11"
+
+  @SC-07-12-87 @layer:backend @linked @core @role_manager
+  Scenario: EC-8 RS-2 Late-recorded sale moves post-transfer capital installments to the buyer by responsibility transfer unless seller-pays override is approved
+    Given period "2026-11" is closed with a pre-sale and a post-sale capital installment billed to the seller
+    When a title transfer effective "2026-11-10" is recorded without an approved seller-pays override
+    Then the pre-sale capital installment stays with the seller
+    And the post-sale capital installment moves to the buyer via responsibility transfer in the open month
+
+  @SC-07-12-88 @layer:backend @linked @edge @role_manager
+  Scenario: RC-5 Closed-month responsibility transfer refuses when no open month exists to post into
+    Given both "2026-11" and the current month "2026-12" are closed
+    When a second manager tries to approve a responsibility transfer for "2026-11"
+    Then the approval is refused with RC-5
