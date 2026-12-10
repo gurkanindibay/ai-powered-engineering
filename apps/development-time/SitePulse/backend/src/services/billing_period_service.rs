@@ -17,6 +17,8 @@ use crate::{
     state::{AppState, AppStateInner},
 };
 
+pub use crate::services::finance_common::ensure_open_for_accrual;
+
 #[derive(Clone)]
 pub struct BillingPeriodService<'a> {
     state: &'a AppState,
@@ -95,7 +97,10 @@ impl<'a> BillingPeriodService<'a> {
                 return Err(conflict("Only a closed period can be reopened"));
             }
             if has_later_closed_period(&inner, &caller.site_id, period) {
-                return Err(conflict("RC-7: Reopen later billing periods first"));
+                return Err(conflict(
+                    sitepulse_domain::domain::PeriodRefusalCode::Rc7
+                        .format_conflict("Reopen later billing periods first"),
+                ));
             }
             if inner.dues_period_reopen_requests.iter().any(|request| {
                 crate::auth::same_id(&request.site_id, &caller.site_id)
@@ -258,7 +263,10 @@ impl<'a> BillingPeriodService<'a> {
             let period = find_period(&inner, &caller.site_id, &current.period_id)
                 .ok_or_else(|| not_found("Billing period was not found"))?;
             if has_later_closed_period(&inner, &caller.site_id, period) {
-                return Err(conflict("RC-7: Reopen later billing periods first"));
+                return Err(conflict(
+                    sitepulse_domain::domain::PeriodRefusalCode::Rc7
+                        .format_conflict("Reopen later billing periods first"),
+                ));
             }
         }
         if self.state.pool.is_none() {
@@ -579,23 +587,4 @@ fn require_manager(caller: &Caller) -> FinanceResult<()> {
             "Only a site manager can change the billing period lifecycle".to_string(),
         ))
     }
-}
-
-/// Refuses to create any new liability in a closed month.
-pub fn ensure_open_for_accrual(
-    inner: &AppStateInner,
-    site_id: &str,
-    period: BillingPeriod,
-) -> FinanceResult<()> {
-    if inner.dues_periods.iter().any(|existing| {
-        crate::auth::same_id(&existing.site_id, site_id)
-            && BillingPeriod::parse(&existing.period_name).ok() == Some(period)
-            && existing.status == DuesPeriodStatus::Closed
-    }) {
-        return Err(conflict(format!(
-            "Billing period {} is closed and cannot be accrued",
-            period.key()
-        )));
-    }
-    Ok(())
 }

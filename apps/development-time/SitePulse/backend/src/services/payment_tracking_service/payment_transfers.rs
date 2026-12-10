@@ -101,6 +101,7 @@ impl PaymentTrackingService {
             payment_channel: PaymentChannel::InterLedger,
             amount: Decimal::ZERO,
             issued_at: now,
+            value_date: None,
             on_behalf_of_owner: source == dues_ledger::DEBTOR_TENANT
                 && target == dues_ledger::DEBTOR_OWNER,
             owner_name,
@@ -362,7 +363,7 @@ impl PaymentTrackingService {
             ));
         }
         let identifier = req.receipt.trim().to_string();
-        let now = crate::e2e_clock::now_utc();
+        let now = self.state.clock.now();
         let today = {
             let inner = self.state.inner.read().await;
             crate::services::finance_common::site_today_at(&inner, &site_id, now)

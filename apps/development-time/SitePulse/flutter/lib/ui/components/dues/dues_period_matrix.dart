@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
@@ -709,12 +710,29 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             : '${period.periodName} ve önceki açık dönemler kapatıldı.',
       );
     } else {
-      SpToast.error(
-        context,
-        closeThroughConflict
-            ? 'Bazı dönemler kapanmış olabilir. Yeni uyarıları incelemek için kapatma ekranını yeniden açın.'
-            : 'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.',
-      );
+      final refusalCode = _closeController.lastRefusalCode;
+      if (refusalCode != null) {
+        final refusal = PeriodRefusalCatalogue.forCode(
+          refusalCode,
+          period: period.periodName,
+        );
+        SpToast.show(
+          context,
+          refusal.messageTr,
+          ToastKind.error,
+          action: SnackBarAction(
+            label: refusal.alternativeLabelTr,
+            onPressed: () => _closeBillingPeriod(context, period, earlierOpen),
+          ),
+        );
+      } else {
+        SpToast.error(
+          context,
+          closeThroughConflict
+              ? 'Bazı dönemler kapanmış olabilir. Yeni uyarıları incelemek için kapatma ekranını yeniden açın.'
+              : 'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.',
+        );
+      }
     }
   }
 

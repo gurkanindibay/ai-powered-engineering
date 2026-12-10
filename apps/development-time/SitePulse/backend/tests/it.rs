@@ -49,6 +49,9 @@ mod db_accrual_persistence_tests;
 #[path = "it/db_advance_exit_settlements_tests.rs"]
 mod db_advance_exit_settlements_tests;
 
+#[path = "it/db_closed_period_payment_tests.rs"]
+mod db_closed_period_payment_tests;
+
 #[path = "it/db_occupancy_transitions_tests.rs"]
 mod db_occupancy_transitions_tests;
 
@@ -169,3 +172,6 @@ mod responsibility_transfer_tests;
 
 #[path = "it/payment_reassignment_tests.rs"]
 mod payment_reassignment_tests;
+
+#[path = "it/period_refusal_tests.rs"]
+mod period_refusal_tests;

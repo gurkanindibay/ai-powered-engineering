@@ -116,7 +116,10 @@ impl BillingPeriodRepository {
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?
             .get(0);
         if earlier_open {
-            return Err(conflict("Close earlier billing periods first"));
+            return Err(conflict(
+                sitepulse_domain::domain::PeriodRefusalCode::Rc9
+                    .format_conflict("Close earlier billing periods first"),
+            ));
         }
         let row = tx
             .query_opt(
@@ -218,7 +221,10 @@ impl BillingPeriodRepository {
             &[&site, &snapshot.period_key],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?.get(0);
         if earlier_open {
-            return Err(conflict("Close earlier billing periods first"));
+            return Err(conflict(
+                sitepulse_domain::domain::PeriodRefusalCode::Rc9
+                    .format_conflict("Close earlier billing periods first"),
+            ));
         }
         let row = tx.query_opt(
             "UPDATE dues_periods SET status='CLOSED',review_status=CASE WHEN status='REOPENED' THEN 'AWAITING_REVIEW' ELSE review_status END WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','REOPENED') RETURNING id",
@@ -306,7 +312,10 @@ impl BillingPeriodRepository {
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?
             .get(0);
         if later_closed {
-            return Err(conflict("RC-7: Reopen later billing periods first"));
+            return Err(conflict(
+                sitepulse_domain::domain::PeriodRefusalCode::Rc7
+                    .format_conflict("Reopen later billing periods first"),
+            ));
         }
         let row = tx
             .query_one(
@@ -426,7 +435,10 @@ impl BillingPeriodRepository {
                 .map_err(|e| FinanceError::Unavailable(e.to_string()))?
                 .get(0);
             if later_closed {
-                return Err(conflict("RC-7: Reopen later billing periods first"));
+                return Err(conflict(
+                    sitepulse_domain::domain::PeriodRefusalCode::Rc7
+                        .format_conflict("Reopen later billing periods first"),
+                ));
             }
         }
         let status = if approve { "APPROVED" } else { "REJECTED" };
@@ -474,7 +486,10 @@ impl BillingPeriodRepository {
                 let current_state = sitepulse_domain::domain::FiscalYearState::parse(&year_status)
                     .ok_or_else(|| FinanceError::Unavailable("Unknown fiscal year state".into()))?;
                 if current_state == sitepulse_domain::domain::FiscalYearState::Locked {
-                    return Err(conflict("RC-8: A locked fiscal year cannot be reopened"));
+                    return Err(conflict(
+                        sitepulse_domain::domain::PeriodRefusalCode::Rc8
+                            .format_conflict("A locked fiscal year cannot be reopened"),
+                    ));
                 }
                 if matches!(
                     current_state,

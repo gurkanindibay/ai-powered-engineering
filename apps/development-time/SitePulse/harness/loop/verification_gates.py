@@ -214,6 +214,8 @@ GATES: Dict[str, List[CommandSpec]] = {
     # Cross-stack logging standards (docs/standards/LOGGING_STANDARDS.md): no println/dbg in backend,
     # no raw print in Flutter, structured AppLogger usage, no credential leaks.
     "logging-standards-lint": [CommandSpec(["python3", "scripts/logging_standards_lint.py", "--json"], ".", 120)],
+    # Period refusal catalogue (RC-1..RC-10): every period refusal carries an RC code.
+    "period-refusal-lint": [CommandSpec(["python3", "scripts/period_refusal_lint.py", "--json"], ".", 120)],
     # Full-stack architectural fitness (docs/standards/ARCHITECTURE_STANDARDS.md): domain/UI purity,
     # layer dependency direction, module cycles, DashboardController bounds, and ratchet limits.
     "architecture-fitness-lint": [CommandSpec(["python3", "scripts/architecture_fitness_lint.py", "--json"], ".", 120)],

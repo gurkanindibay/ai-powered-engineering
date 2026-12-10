@@ -12,10 +12,11 @@ impl PaymentTrackingService {
     /// With PostgreSQL the whole payment is one transaction: the unit and its open
     /// liabilities are locked (`FOR UPDATE`), the receipt number comes from the
     /// per-site counter row, and receipt, entry, allocations, liability updates,
-    /// advance credit and idempotency key commit together. In-memory state is
-    /// updated only after the commit, from the committed values. Any failure is
-    /// returned to the caller and nothing is applied. A retry with the same
-    /// idempotency key returns the first receipt.
+    /// advance credit and idempotency key commit together. A back-dated payment
+    /// also re-checks and share-locks its month's period row, so a closed month
+    /// refuses it. In-memory state is updated only after the commit, from the
+    /// committed values. Any failure is returned to the caller and nothing is
+    /// applied. A retry with the same idempotency key returns the first receipt.
     pub async fn record_and_allocate_payment(
         &self,
         req: RecordManualPaymentRequest,
@@ -25,6 +26,7 @@ impl PaymentTrackingService {
             unit_id,
             payment_amount,
             issued_at,
+            value_date,
             payer_role,
             idempotency_key,
             unmatched_entry,
@@ -52,6 +54,16 @@ impl PaymentTrackingService {
                     if let Some(existing) = inner.payment_receipts.iter().find(|r| r.id == *rid) {
                         return Ok(existing.clone());
                     }
+                }
+            }
+            if let Some(requested_at) = req.payment_date {
+                if let Some(error) = super::payment_period::closed_period_error(
+                    &inner,
+                    &site_id,
+                    requested_at,
+                    req.value_date,
+                ) {
+                    return Err(error);
                 }
             }
             let unit = inner
@@ -269,19 +281,8 @@ impl PaymentTrackingService {
         };
 
         let calc = crate::services::DuesCalculationService::new();
-        let today = {
-            let inner = self.state.inner.read().await;
-            crate::services::finance_common::local_date(&inner, &site_id, issued_at)
-        };
-        let booked_on = {
-            let inner = self.state.inner.read().await;
-            let operating_date = crate::services::finance_common::site_today(&inner, &site_id);
-            crate::services::finance_common::open_period_booking_date(
-                &inner,
-                &site_id,
-                operating_date,
-            )
-        };
+        let (today, booked_on) =
+            super::payment_period::recording_dates(&self.state, &site_id, issued_at).await;
         let ctx = ReceiptContext {
             site_id: site_id.clone(),
             unit_id: unit.id.clone(),
@@ -304,6 +305,7 @@ impl PaymentTrackingService {
             payment_channel: req.payment_channel,
             amount: payment_amount,
             issued_at,
+            value_date,
             on_behalf_of_owner,
             owner_name,
             on_behalf_of_tenant,
@@ -366,6 +368,17 @@ impl PaymentTrackingService {
                         });
                 }
             }
+            if let Some(requested_at) = req.payment_date {
+                super::payment_period::ensure_month_open_in_transaction(
+                    &self.state,
+                    &tx,
+                    &site_id,
+                    site_num,
+                    requested_at,
+                    req.value_date,
+                )
+                .await?;
+            }
             if !crate::db::tx_lock_unit(&tx, unit_num, site_num)
                 .await
                 .map_err(db_err)?
@@ -376,45 +389,8 @@ impl PaymentTrackingService {
                 )));
             }
             if let Some(des) = designation.as_ref() {
-                for due_id_str in &des.due_ids {
-                    if let Ok(id_num) = crate::db::require_id("dues liability", due_id_str) {
-                        if let Some(status) =
-                            crate::db::payment_ops_repository::tx_due_status_by_id(
-                                &tx, id_num, unit_num,
-                            )
-                            .await
-                            .map_err(|e| db_err(Box::new(e)))?
-                        {
-                            if status == "PAID" {
-                                return Err(PaymentError::Conflict(
-                                    "The designated liability is already PAID".to_string(),
-                                ));
-                            } else if status == "CANCELLED" {
-                                return Err(PaymentError::Conflict(
-                                    "The designated liability is CANCELLED".to_string(),
-                                ));
-                            }
-                        }
-                    }
-                }
-                for period in &des.periods {
-                    let statuses = crate::db::payment_ops_repository::tx_due_statuses_by_period(
-                        &tx, unit_num, period,
-                    )
-                    .await
-                    .map_err(|e| db_err(Box::new(e)))?;
-                    if !statuses.is_empty() {
-                        if statuses.iter().all(|s| s == "PAID") {
-                            return Err(PaymentError::Conflict(
-                                "The designated liability is already PAID".to_string(),
-                            ));
-                        } else if statuses.iter().all(|s| s == "CANCELLED") {
-                            return Err(PaymentError::Conflict(
-                                "The designated liability is CANCELLED".to_string(),
-                            ));
-                        }
-                    }
-                }
+                super::payment_designation::ensure_collectable_in_transaction(&tx, unit_num, des)
+                    .await?;
             }
             let mut dues: Vec<DuesLiability> = crate::db::tx_load_open_dues(&tx, unit_num)
                 .await

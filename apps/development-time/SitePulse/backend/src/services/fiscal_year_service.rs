@@ -45,7 +45,10 @@ pub async fn period_reopen_target_for_period(
             && month.first_day() <= year.end_date
     });
     if record.is_some_and(|year| year.state == FiscalYearState::Locked) {
-        return Err(conflict("RC-8: A locked fiscal year cannot be reopened"));
+        return Err(conflict(
+            sitepulse_domain::domain::PeriodRefusalCode::Rc8
+                .format_conflict("A locked fiscal year cannot be reopened"),
+        ));
     }
     Ok(record.map(|year| (year.id.clone(), year.year)))
 }
@@ -74,7 +77,10 @@ pub fn apply_period_reopen(
             }
             FiscalYearState::Open | FiscalYearState::Closing => {}
             FiscalYearState::Locked => {
-                return Err(conflict("RC-8: A locked fiscal year cannot be reopened"));
+                return Err(conflict(
+                    sitepulse_domain::domain::PeriodRefusalCode::Rc8
+                        .format_conflict("A locked fiscal year cannot be reopened"),
+                ));
             }
         }
     }

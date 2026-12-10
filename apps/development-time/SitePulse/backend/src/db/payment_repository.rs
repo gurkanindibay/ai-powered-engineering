@@ -12,7 +12,7 @@ pub const RECEIPT_COLUMNS: &str = "id, site_id, unit_id, receipt_number, sequenc
      allocated_principal, allocated_penalty, allocated_advance, allocation_breakdown::text, \
      is_rent_offset_eligible, legal_statutory_note, verification_hash, issued_at, \
      receipt_type, reverses_receipt_id, advance_debtor_type, issuer_name, issuer_address, issuer_tax_id, issuer_tax_office, \
-     payer_person_id, on_behalf_of_person_id";
+     payer_person_id, on_behalf_of_person_id, value_date";
 
 pub fn receipt_from_row(r: &tokio_postgres::Row) -> PaymentReceipt {
     let breakdown: Option<String> = r.get(15);
@@ -48,6 +48,7 @@ pub fn receipt_from_row(r: &tokio_postgres::Row) -> PaymentReceipt {
         issuer_address: r.get(24),
         issuer_tax_id: r.get(25),
         issuer_tax_office: r.get(26),
+        value_date: r.get(29),
     }
 }
 
@@ -72,10 +73,10 @@ pub async fn save_payment_receipt(
                 allocated_principal, allocated_penalty, allocated_advance,
                 allocation_breakdown, is_rent_offset_eligible, legal_statutory_note,
                 verification_hash, issued_at, receipt_type, reverses_receipt_id, advance_debtor_type,
-                issuer_name, issuer_address, issuer_tax_id, issuer_tax_office
+                issuer_name, issuer_address, issuer_tax_id, issuer_tax_office, value_date
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::text::jsonb, $16, $17, $18, $19,
-                    $20, $21, $22, $23, $24, $25, $26)
+                    $20, $21, $22, $23, $24, $25, $26, $27)
             ON CONFLICT (site_id, receipt_number) DO NOTHING
             RETURNING id
             "#,
@@ -106,6 +107,7 @@ pub async fn save_payment_receipt(
                 &receipt.issuer_address,
                 &receipt.issuer_tax_id,
                 &receipt.issuer_tax_office,
+                &receipt.value_date,
             ],
         )
         .await?;
@@ -375,6 +377,22 @@ const DUE_COLUMNS: &str =
     "id, period, principal_amount, delay_penalty, paid_principal, paid_penalty, \
      due_date, status, debtor_type, expense_type, penalty_accrued_through, grace_days, effective_due_date, liable_person_id";
 
+/// Whether the site's period for `period_key` is closed or locked. Share-locks
+/// the period row until the transaction ends, which blocks a concurrent close.
+pub async fn tx_lock_period_month_is_frozen(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site_id: i64,
+    period_key: &str,
+) -> Result<bool, tokio_postgres::Error> {
+    let row = tx
+        .query_opt(
+            "SELECT status FROM dues_periods WHERE site_id = $1 AND period_key = $2 FOR SHARE",
+            &[&site_id, &period_key],
+        )
+        .await?;
+    Ok(row.is_some_and(|row| matches!(row.get::<_, &str>(0), "CLOSED" | "LOCKED")))
+}
+
 /// Open liabilities of a unit, oldest first, locked for update.
 pub async fn tx_load_open_dues(
     tx: &deadpool_postgres::Transaction<'_>,
@@ -436,7 +454,7 @@ pub async fn tx_insert_receipt(
                 allocation_breakdown, is_rent_offset_eligible, legal_statutory_note,
                 verification_hash, issued_at, payer_person_id, on_behalf_of_person_id,
                 receipt_type, reverses_receipt_id, advance_debtor_type,
-                issuer_name, issuer_address, issuer_tax_id, issuer_tax_office
+                issuer_name, issuer_address, issuer_tax_id, issuer_tax_office, value_date
             )
             SELECT $1, $2, $3, $4, $5, $6::text, $7, $8::text, $9, $10, $11, $12, $13, $14, $15::text::jsonb, $16, $17, $18, $19,
                    CASE WHEN $20::text = 'REVERSAL' THEN $23::bigint
@@ -446,7 +464,7 @@ pub async fn tx_insert_receipt(
                         WHEN $8::text = 'OWNER'
                         THEN (SELECT p.person_id FROM sp_unit_party_at($2, 'OWNER', ($19::timestamptz)::date) p) END,
                    $20, $21, $22,
-                   s.name, s.address, s.tax_id, s.tax_office
+                   s.name, s.address, s.tax_id, s.tax_office, $25
             FROM sites s WHERE s.id = $1
             RETURNING id, issuer_name, issuer_address, issuer_tax_id, issuer_tax_office
             "#,
@@ -475,6 +493,7 @@ pub async fn tx_insert_receipt(
                 &receipt.advance_debtor_type,
                 &receipt.payer_person_id,
                 &receipt.on_behalf_of_person_id,
+                &receipt.value_date,
             ],
         )
         .await?;
@@ -499,9 +518,9 @@ pub async fn tx_insert_entry(
                 site_id, unit_id, payer_name, payer_role, receipt_id,
                 amount, payment_channel, settlement_status, description,
                 external_reference, payment_date, created_at, payer_person_id, occupancy_id,
-                entry_type, reverses_entry_id, reversal_reason, recorded_by
+                entry_type, reverses_entry_id, reversal_reason, recorded_by, value_date
             )
-            SELECT $1, $2, $3, $4::text, $5, $6, $7, $8, $9, $10, $11, $12, p.person_id, p.occupancy_id, $13, $14, $15, $16
+            SELECT $1, $2, $3, $4::text, $5, $6, $7, $8, $9, $10, $11, $12, p.person_id, p.occupancy_id, $13, $14, $15, $16, $17
             FROM (SELECT 1) AS one
             LEFT JOIN LATERAL sp_unit_party_at($2, $4::text, ($11::timestamptz)::date) p ON TRUE
             RETURNING id
@@ -523,6 +542,7 @@ pub async fn tx_insert_entry(
                 &entry.reverses_entry_id,
                 &entry.reversal_reason,
                 &entry.recorded_by,
+                &entry.value_date,
             ],
         )
         .await?;
@@ -927,7 +947,7 @@ pub async fn fetch_payment_entries_from_db(
                  pe.receipt_id, pe.amount, pe.payment_channel, pe.settlement_status, \
                  pe.description, pe.external_reference, pe.payment_date, pe.created_at, \
                  pe.entry_type, pe.reverses_entry_id, pe.reversal_reason, pe.recorded_by, \
-                 pr.receipt_number, b.block_name, u.unit_number \
+                 pr.receipt_number, b.block_name, u.unit_number, pe.value_date \
                  FROM payment_entries pe \
                  LEFT JOIN payment_receipts pr ON pe.receipt_id = pr.id \
                  LEFT JOIN units u ON pe.unit_id = u.id \
@@ -984,6 +1004,7 @@ pub async fn fetch_payment_entries_from_db(
         let receipt_number: Option<String> = row.get(17);
         let block_name: Option<String> = row.get(18);
         let unit_number: Option<i32> = row.get(19);
+        let value_date: Option<NaiveDate> = row.get(20);
 
         let unit_label = match (block_name, unit_number) {
             (Some(b), Some(num)) => Some(format!("{} D:{}", b, num)),
@@ -1005,6 +1026,7 @@ pub async fn fetch_payment_entries_from_db(
             description,
             external_reference,
             payment_date: payment_date.unwrap_or_else(chrono::Utc::now),
+            value_date,
             created_at: created_at.unwrap_or_else(chrono::Utc::now),
             entry_type,
             reverses_entry_id,
