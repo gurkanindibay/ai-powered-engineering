@@ -57,6 +57,9 @@ class CliTests(unittest.TestCase):
                 cli.gh_runner(["pr", "view"])
 
     def setUp(self):
+        preflight = mock.patch.object(cli.coordinator, "preflight_cli", return_value=None)
+        preflight.start()  # never launch a real model CLI from a test
+        self.addCleanup(preflight.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.state = Path(self.tmp.name) / "local"
         self.envelope_path = Path(self.tmp.name) / "549-001.json"
@@ -166,6 +169,22 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("does not exist", err)
         transferred.assert_not_called()
+
+    def test_claim_is_not_moved_when_the_replacement_cannot_start(self):
+        repo = git_repo(Path(self.tmp.name) / "repo", "feature/issue-549")
+        transferred = mock.Mock()
+        with mock.patch.object(cli, "run_issue_claim", transferred), \
+                mock.patch.object(cli.coordinator, "preflight_cli", return_value="model is not available"), \
+                mock.patch.object(cli.coordinator, "dispatch") as dispatch:
+            code, out, _ = call(["handover", "--issue", "549", "--reason", "context_ceiling",
+                                 "--from-harness", "t3", "--from-session", "ses_outgoing",
+                                 "--envelope", str(self.envelope_path), "--transport", "cli",
+                                 "--offline", "--repo", str(repo),
+                                 "--state-root", str(self.state), "--json"])
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out)["status"], "preflight_failed")
+        transferred.assert_not_called()
+        dispatch.assert_not_called()
 
     def test_serve_escalates_a_pending_label_without_a_local_envelope(self):
         from scripts import ci_watchdog

@@ -30,6 +30,10 @@ pub struct CorrectionWrite<'a> {
     pub description: &'a str,
     /// The corrected liability or liabilities of a re-issue.
     pub replacements: &'a [DuesLiability],
+    /// Canonical period key of the open posting month when replacements move out of a closed month.
+    pub posting_period_key: Option<&'a str>,
+    /// Canonical period key of the closed month being adjusted (`dues_liabilities.source_period`).
+    pub source_period_key: Option<&'a str>,
     /// The correction being approved, with its decision and snapshot fields set.
     pub correction: &'a AccrualCorrection,
 }
@@ -200,12 +204,18 @@ pub async fn apply_accrual_correction(
             .query_one(
                 r#"
                     INSERT INTO dues_liabilities
-                        (unit_id, period, period_key, dues_period_id, principal_amount, due_date,
+                        (unit_id, period, period_key, dues_period_id, source_period, principal_amount, due_date,
                          status, delay_penalty, debtor_type, expense_type, operating_budget_id,
                          penalty_accrued_through, effective_due_date, liable_person_id, created_at)
                     VALUES ($1, $2,
-                            (SELECT period_key FROM dues_liabilities WHERE id = $7),
-                            (SELECT dues_period_id FROM dues_liabilities WHERE id = $7),
+                            COALESCE($13::text, (SELECT period_key FROM dues_liabilities WHERE id = $7)),
+                            CASE
+                                WHEN $13::text IS NOT NULL THEN (
+                                    SELECT id FROM dues_periods WHERE site_id = $14 AND period_key = $13 LIMIT 1
+                                )
+                                ELSE (SELECT dues_period_id FROM dues_liabilities WHERE id = $7)
+                            END,
+                            $15::text,
                             $3, $4, 'PENDING', $8, $5, $6,
                             (SELECT operating_budget_id FROM dues_liabilities WHERE id = $7),
                             $9, $10, $11, $12)
@@ -225,6 +235,9 @@ pub async fn apply_accrual_correction(
                     &r.fee_due_date(),
                     &liable_person,
                     &now,
+                    &write.posting_period_key,
+                    &site,
+                    &write.source_period_key,
                 ],
             )
             .await

@@ -7699,6 +7699,73 @@
         ]
       }
     },
+    "/api/v1/dues/close-checks": {
+      "get": {
+        "description": "GET dues close-checks\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET dues close-checks",
+        "tags": [
+          "Dues & Ledger"
+        ]
+      }
+    },
     "/api/v1/dues/period-reopen-requests": {
       "get": {
         "description": "GET dues period-reopen-requests\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
@@ -8507,6 +8574,119 @@
         ]
       }
     },
+    "/api/v1/dues/periods/{period_id}/snapshots": {
+      "get": {
+        "description": "GET dues periods {period_id} snapshots\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `period_id`",
+            "in": "path",
+            "name": "period_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "properties": {
+                      "accrued": {
+                        "type": "string"
+                      },
+                      "closed_at": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "closed_by": {
+                        "type": "string"
+                      },
+                      "collected": {
+                        "type": "string"
+                      },
+                      "corrections": {
+                        "type": "string"
+                      },
+                      "outstanding": {
+                        "type": "string"
+                      },
+                      "snapshot_version": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "snapshot_version",
+                      "closed_by",
+                      "closed_at",
+                      "accrued",
+                      "collected",
+                      "outstanding",
+                      "corrections"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET dues periods {period_id} snapshots",
+        "tags": [
+          "Dues & Ledger"
+        ]
+      }
+    },
     "/api/v1/dues/periods/{period_id}/summary": {
       "get": {
         "description": "GET dues periods {period_id} summary\n\n**Authorization Policy**: Requires explicit permission `LedgerManageAll`.",
@@ -8944,6 +9124,148 @@
         "summary": "POST dunning run",
         "tags": [
           "Notifications & Dunning"
+        ]
+      }
+    },
+    "/api/v1/fiscal-year-settings": {
+      "get": {
+        "description": "GET fiscal-year-settings\n\n**Authorization Policy**: Requires explicit permission `FinanceRead`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET fiscal-year-settings",
+        "tags": [
+          "System & Diagnostics"
+        ]
+      },
+      "put": {
+        "description": "PUT fiscal-year-settings\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "PUT fiscal-year-settings",
+        "tags": [
+          "System & Diagnostics"
         ]
       }
     },

@@ -121,6 +121,10 @@ class _ResidentHomeViewState extends State<ResidentHomeView> {
         onRequestsTap: () => showIssueReportDialog(context),
         onAnnouncementsTap: () => showAnnouncementsDialog(context, controller),
       ),
+      // Tells automation the values above will not change any more. It is a
+      // node of its own: Flutter does not repaint the DOM when only an identifier changes.
+      if (kE2E && controller.residentDashboardLoad.isAnswered(unit.id))
+        testId('resident_dashboard_ready', const SizedBox(width: 1, height: 1)),
     ];
     final secondary = <Widget>[
       _buildStatementEntryCard(

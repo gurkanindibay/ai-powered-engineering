@@ -16,7 +16,7 @@ pub(crate) async fn load_core_tables(
 ) -> DbResult<()> {
     // 1. Load Sites
     {
-        let rows = client.query("SELECT id, name, address, slug, status, plan_type, license_end_date, timezone, tax_id, tax_office, proration_enabled, auto_close_enabled, auto_close_day, max_open_periods FROM sites WHERE deleted_at IS NULL",
+        let rows = client.query("SELECT id, name, address, slug, status, plan_type, license_end_date, timezone, tax_id, tax_office, proration_enabled, auto_close_enabled, auto_close_day, max_open_periods, fiscal_year_start_month, fiscal_year_start_effective_on FROM sites WHERE deleted_at IS NULL",
             &[],).await?;
         for row in rows {
             let id: i64 = row.get(0);
@@ -56,6 +56,8 @@ pub(crate) async fn load_core_tables(
                 auto_close_enabled: row.get(11),
                 auto_close_day: u8::try_from(row.get::<_, i16>(12)).unwrap_or(10),
                 max_open_periods: u8::try_from(row.get::<_, i16>(13)).unwrap_or(2),
+                fiscal_year_start_month: u8::try_from(row.get::<_, i16>(14)).unwrap_or(1),
+                fiscal_year_start_effective_on: row.get(15),
             };
 
             upsert_by_id(&mut out.sites, s, |x| &x.id);

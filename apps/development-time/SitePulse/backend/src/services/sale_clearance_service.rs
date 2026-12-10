@@ -382,8 +382,119 @@ impl SaleClearanceService {
                     }
                 }
             }
+            match self
+                .request_capital_transfer_after_sale(
+                    caller,
+                    &unit_ref,
+                    seller.person_id,
+                    buyer,
+                    transfer_date,
+                )
+                .await
+            {
+                Ok(transfers) => response.correction_requests.extend(transfers),
+                Err(error) => {
+                    tracing::warn!(%error, "capital installment responsibility transfer failed after the sale");
+                    response.warnings.push(format!(
+                        "The transfer is complete, but capital installment responsibility transfer was not requested: {error}"
+                    ));
+                }
+            }
         }
         Ok(response)
+    }
+
+    /// EC-8 / RS-2: capital installments accrued after `transfer_date` and billed to the seller
+    /// move to the buyer by responsibility transfer, unless a seller-pays override was approved.
+    pub async fn request_capital_transfer_after_sale(
+        &self,
+        caller: &Caller,
+        unit_id: &str,
+        seller_person_id: i64,
+        buyer_person_id: i64,
+        transfer_date: NaiveDate,
+    ) -> FinanceResult<Vec<crate::models::AccrualCorrection>> {
+        if let (Some(pool), Some(unit_num)) = (
+            self.state.db_pool(),
+            crate::services::occupancy_service::parse_unit_id(unit_id),
+        ) {
+            if let Ok(client) = pool.get().await {
+                if let Ok(Some(approved_seller)) = approved_seller_for_unit(&client, unit_num).await
+                {
+                    if approved_seller == seller_person_id {
+                        return Ok(Vec::new());
+                    }
+                }
+            }
+        }
+        let unit_key = crate::services::occupancy_service::parse_unit_id(unit_id)
+            .map(|id| id.to_string())
+            .unwrap_or_else(|| unit_id.to_string());
+        let dues: Vec<crate::models::DuesLiability> = {
+            let inner = self.state.inner.read().await;
+            inner
+                .dues
+                .iter()
+                .filter(|due| {
+                    crate::auth::same_id(&due.unit_id, &unit_key)
+                        && due.expense_type == crate::models::ExpenseType::CapitalDues
+                        && due.debtor_type == crate::models::DebtorType::Owner
+                        && due.status != crate::models::DebtStatus::Cancelled
+                        && due.due_date > transfer_date
+                        && due
+                            .liable_person_id
+                            .is_none_or(|person| person == seller_person_id)
+                })
+                .cloned()
+                .collect()
+        };
+        if dues.is_empty() {
+            return Ok(Vec::new());
+        }
+        let correction_service =
+            crate::services::correction_service::CorrectionService::new(&self.state);
+        let reason = format!(
+            "Capital installment responsibility transfer after sale effective {}",
+            transfer_date
+        );
+        let mut results = Vec::new();
+        for due in dues {
+            let request = crate::models::RequestCorrectionRequest {
+                due_id: due.id.clone(),
+                kind: crate::models::CORRECTION_RESPONSIBILITY_TRANSFER.to_string(),
+                amount: None,
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: vec![crate::models::CorrectionReplacementShare {
+                    debtor_type: crate::models::DebtorType::Owner,
+                    amount: due.principal_amount,
+                    liable_person_id: Some(buyer_person_id),
+                    due_date: Some(due.due_date),
+                }],
+                reason: reason.clone(),
+            };
+            match correction_service.request(caller, request).await {
+                Ok(correction) => results.push(correction),
+                Err(error) => {
+                    let inner = self.state.inner.read().await;
+                    if let Some(existing) = inner
+                        .finance
+                        .corrections
+                        .iter()
+                        .find(|c| {
+                            c.status == crate::models::REQUEST_PENDING
+                                && crate::auth::same_id(&c.due_id, &due.id)
+                        })
+                        .cloned()
+                    {
+                        results.push(existing);
+                    } else {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        Ok(results)
     }
 
     async fn create(

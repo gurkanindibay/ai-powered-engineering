@@ -195,6 +195,302 @@ async fn closing_a_period_returns_the_summary_and_freezes_its_snapshot() {
     );
 }
 
+// covers: SC-07-12-79
+#[tokio::test]
+async fn snapshot_history_is_ordered_immutable_and_scoped_to_the_site() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    assert!(service.snapshots(SITE, PERIOD_ID).await.unwrap().is_empty());
+    service
+        .close(&manager("closer"), PERIOD_ID, "close-1")
+        .await
+        .unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues_periods[0].status = DuesPeriodStatus::Reopened;
+        inner.dues[0].principal_amount = d("125.00");
+    }
+    service
+        .close(&manager("closer"), PERIOD_ID, "close-2")
+        .await
+        .unwrap();
+    let history = service.snapshots(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(
+        (history[0].snapshot_version, history[0].accrued),
+        (1, d("100.00"))
+    );
+    assert_eq!(
+        (history[1].snapshot_version, history[1].accrued),
+        (2, d("125.00"))
+    );
+    assert!(matches!(
+        service.snapshots("other-site", PERIOD_ID).await,
+        Err(FinanceError::NotFound(_))
+    ));
+}
+
+#[tokio::test]
+async fn snapshot_history_http_requires_permission_and_scopes_results() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    BillingPeriodService::new(&state)
+        .close(&manager("closer"), PERIOD_ID, "close")
+        .await
+        .unwrap();
+    let manager_token =
+        crate::support::token(&state, "history-manager", Role::SiteManager, SITE, None).await;
+    let other_token =
+        crate::support::token(&state, "other-manager", Role::SiteManager, "site-2", None).await;
+    let resident_token = crate::support::token(
+        &state,
+        "history-resident",
+        Role::HomeResident,
+        SITE,
+        Some(UNIT),
+    )
+    .await;
+    let app = sitepulse_backend::app::build_router(state);
+    for (token, expected) in [
+        (&manager_token, StatusCode::OK),
+        (&other_token, StatusCode::NOT_FOUND),
+        (&resident_token, StatusCode::FORBIDDEN),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/dues/periods/{PERIOD_ID}/snapshots"))
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+                .await
+                .unwrap();
+            let rows: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let row = rows[0].as_object().unwrap();
+            assert_eq!(row.len(), 7);
+            assert_eq!(row["snapshot_version"], 1);
+            assert!(!row.contains_key("journal_entries"));
+        }
+    }
+}
+
+// covers: SC-07-12-62
+#[tokio::test]
+async fn a_close_warning_requires_and_records_the_closers_reason() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    state
+        .inner
+        .write()
+        .await
+        .finance
+        .disputes
+        .push(LedgerDispute {
+            id: 1,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            due_id: "due-oct".to_string(),
+            debtor_type: "OWNER".to_string(),
+            reason: "Charge is disputed".to_string(),
+            raised_by: "resident-1".to_string(),
+            status: "OPEN".to_string(),
+            resolution_note: None,
+            resolved_by: None,
+            resolved_at: None,
+            created_at: state.now(),
+        });
+    let service = BillingPeriodService::new(&state);
+    let evaluation = service.evaluate_close(SITE, PERIOD_ID).await.unwrap();
+    let dispute_check = evaluation
+        .checks
+        .iter()
+        .find(|check| check.check_id == "C9")
+        .unwrap();
+    assert_eq!(dispute_check.status, CloseCheckStatus::Warning);
+    assert!(dispute_check.reason_required);
+
+    let missing_reason = service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-without-warning-reason",
+            &ClosePeriodRequest::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(missing_reason, FinanceError::Conflict(message) if message.contains("C9")));
+
+    let request = ClosePeriodRequest {
+        accepted_warnings: vec![AcceptedCloseWarning {
+            period_id: PERIOD_ID.to_string(),
+            check_id: "C9".to_string(),
+            reason: "Reviewed with the resident".to_string(),
+        }],
+    };
+    let snapshot = service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-with-warning",
+            &request,
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshot.accepted_warnings, request.accepted_warnings);
+}
+
+// covers: SC-07-12-72
+#[tokio::test]
+async fn year_close_evaluation_returns_all_six_year_checks() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let evaluation = BillingPeriodService::new(&state)
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap();
+    assert_eq!(evaluation.fiscal_year, Some(2026));
+    assert_eq!(evaluation.checks.len(), 6);
+    assert!(evaluation
+        .checks
+        .iter()
+        .any(|check| { check.check_id == "YC1" && check.status == CloseCheckStatus::Blocked }));
+    assert!(evaluation
+        .checks
+        .iter()
+        .any(|check| { check.check_id == "YC5" && check.status == CloseCheckStatus::Warning }));
+}
+
+#[tokio::test]
+async fn close_evaluation_blocks_earlier_open_periods_and_unsettled_payments() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-sep-2026".to_string(),
+        site_id: SITE.to_string(),
+        period_name: "2026-09".to_string(),
+        due_date: NaiveDate::from_ymd_opt(2026, 9, 15).unwrap(),
+        status: DuesPeriodStatus::Active,
+        review_status: Default::default(),
+        created_at: None,
+    });
+    let blocked_by_prior = BillingPeriodService::new(&state)
+        .evaluate_close(SITE, PERIOD_ID)
+        .await
+        .unwrap();
+    assert!(blocked_by_prior
+        .checks
+        .iter()
+        .any(|check| { check.check_id == "C2" && check.status == CloseCheckStatus::Blocked }));
+
+    state
+        .inner
+        .write()
+        .await
+        .reconciliation_queue
+        .push(ReconciliationMatch {
+            match_id: "unmatched-october-transfer".to_string(),
+            site_id: SITE.to_string(),
+            transaction: BankTransactionItem {
+                transaction_id: "bank-tx-1".to_string(),
+                date: NaiveDate::from_ymd_opt(2026, 10, 10).unwrap(),
+                amount: d("10.00"),
+                currency: "TRY".to_string(),
+                description: "Unmatched transfer".to_string(),
+                sender_name: None,
+                sender_iban: None,
+                reference_no: None,
+            },
+            matched_unit_id: None,
+            matched_block: None,
+            matched_unit_number: None,
+            matched_resident_name: None,
+            confidence_score: 0,
+            matched_due_id: None,
+            outstanding_balance: None,
+            amount_matches_balance: false,
+            status: ReconciliationStatus::Unmatched,
+            status_code: "UNMATCHED".to_string(),
+            notes: None,
+            assigned_unit_id: None,
+            assigned_debtor_role: None,
+        });
+    let blocked_by_bank_line = BillingPeriodService::new(&state)
+        .evaluate_close(SITE, PERIOD_ID)
+        .await
+        .unwrap();
+    assert!(blocked_by_bank_line
+        .checks
+        .iter()
+        .any(|check| { check.check_id == "C5" && check.status == CloseCheckStatus::Blocked }));
+
+    state
+        .inner
+        .write()
+        .await
+        .payment_entries
+        .push(PaymentEntry {
+            id: 1,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            unit_label: None,
+            payer_name: "Resident".to_string(),
+            payer_role: DebtorType::Owner,
+            receipt_id: None,
+            receipt_number: None,
+            amount: d("10.00"),
+            payment_channel: PaymentChannel::BankTransfer,
+            settlement_status: SettlementStatus::Pending,
+            description: None,
+            external_reference: None,
+            payment_date: Utc.with_ymd_and_hms(2026, 10, 10, 12, 0, 0).unwrap(),
+            created_at: Utc.with_ymd_and_hms(2026, 10, 10, 12, 0, 0).unwrap(),
+            entry_type: "COLLECTION".to_string(),
+            reverses_entry_id: None,
+            reversal_reason: None,
+            recorded_by: None,
+            value_date: None,
+        });
+    let blocked_by_payment = BillingPeriodService::new(&state)
+        .evaluate_close(SITE, PERIOD_ID)
+        .await
+        .unwrap();
+    assert!(blocked_by_payment
+        .checks
+        .iter()
+        .any(|check| { check.check_id == "C6" && check.status == CloseCheckStatus::Blocked }));
+}
+
+#[tokio::test]
+async fn close_through_rejects_unscoped_warning_before_closing_any_period() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let error = BillingPeriodService::new(&state)
+        .close_through_with_warnings(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-through-unscoped-warning",
+            &[AcceptedCloseWarning {
+                period_id: String::new(),
+                check_id: "C9".to_string(),
+                reason: "Reviewed with resident".to_string(),
+            }],
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(error, FinanceError::Invalid(message) if message.contains("period id")));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues_periods[0].status, DuesPeriodStatus::Active);
+    assert!(inner.dues_period_snapshots.is_empty());
+}
+
 // covers: SC-07-12-14
 #[tokio::test]
 async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
@@ -208,6 +504,10 @@ async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
         review_status: Default::default(),
         created_at: None,
     });
+    let mut november_due = liability("due-nov", "100.00", "0.00");
+    november_due.period = "2026-11".to_string();
+    november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    state.inner.write().await.dues.push(november_due);
     let service = BillingPeriodService::new(&state);
     let error = service
         .close(
@@ -235,6 +535,10 @@ async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
         review_status: Default::default(),
         created_at: None,
     });
+    let mut november_due = liability("due-nov", "100.00", "0.00");
+    november_due.period = "2026-11".to_string();
+    november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    state.inner.write().await.dues.push(november_due);
     let service = BillingPeriodService::new(&state);
     service
         .close_through(
@@ -290,6 +594,10 @@ async fn close_through_closes_open_periods_in_month_order() {
         review_status: Default::default(),
         created_at: None,
     });
+    let mut november_due = liability("due-nov", "100.00", "0.00");
+    november_due.period = "2026-11".to_string();
+    november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    state.inner.write().await.dues.push(november_due);
     let snapshots = BillingPeriodService::new(&state)
         .close_through(&manager("manager-close"), "period-nov-2026", "batch-close")
         .await
@@ -324,6 +632,8 @@ async fn automatic_close_is_disabled_by_default_and_closes_on_the_configured_day
             auto_close_enabled: false,
             auto_close_day: 10,
             max_open_periods: 2,
+            fiscal_year_start_month: 1,
+            fiscal_year_start_effective_on: None,
             tax_id: None,
             tax_office: None,
         });
@@ -429,6 +739,8 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
             auto_close_enabled: true,
             auto_close_day: 10,
             max_open_periods: 2,
+            fiscal_year_start_month: 1,
+            fiscal_year_start_effective_on: None,
             tax_id: None,
             tax_office: None,
         });
@@ -484,6 +796,8 @@ async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
             auto_close_enabled: true,
             auto_close_day: 10,
             max_open_periods: 2,
+            fiscal_year_start_month: 1,
+            fiscal_year_start_effective_on: None,
             tax_id: None,
             tax_office: None,
         });
@@ -678,6 +992,8 @@ async fn automatic_close_catches_up_earlier_open_periods_before_target() {
             auto_close_enabled: true,
             auto_close_day: 10,
             max_open_periods: 2,
+            fiscal_year_start_month: 1,
+            fiscal_year_start_effective_on: None,
             tax_id: None,
             tax_office: None,
         });
@@ -690,6 +1006,10 @@ async fn automatic_close_catches_up_earlier_open_periods_before_target() {
             review_status: Default::default(),
             created_at: None,
         });
+        let mut november_due = liability("due-nov", "100.00", "0.00");
+        november_due.period = "2026-11".to_string();
+        november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+        inner.dues.push(november_due);
     }
     let tick = chrono::DateTime::parse_from_rfc3339("2026-12-12T12:00:00+00:00")
         .unwrap()
@@ -1547,4 +1867,481 @@ async fn a_sole_manager_may_approve_their_own_reopen_request() {
         state.inner.read().await.dues_periods[0].status,
         DuesPeriodStatus::Reopened
     );
+}
+
+fn fiscal_year_site() -> Site {
+    Site {
+        id: SITE.to_string(),
+        name: "Begonya".to_string(),
+        address: String::new(),
+        slug: "begonya".to_string(),
+        status: SiteStatus::Active,
+        plan_type: PlanType::Standard,
+        license_end_date: NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+        timezone: "Europe/Istanbul".to_string(),
+        proration_enabled: false,
+        auto_close_enabled: false,
+        auto_close_day: 10,
+        max_open_periods: 2,
+        fiscal_year_start_month: 1,
+        fiscal_year_start_effective_on: None,
+        tax_id: None,
+        tax_office: None,
+    }
+}
+
+fn fiscal_year_record(
+    year: i32,
+    start_month: u8,
+    start_date: NaiveDate,
+    end_date: NaiveDate,
+    state: sitepulse_domain::domain::FiscalYearState,
+) -> FiscalYearRecord {
+    FiscalYearRecord {
+        id: format!("year-{year}"),
+        site_id: SITE.to_string(),
+        year,
+        start_month,
+        start_date,
+        end_date,
+        state,
+        snapshot_voided: false,
+        audit_signature_voided: false,
+        rejection_flag: false,
+    }
+}
+
+// covers: SC-07-12-45
+#[test]
+fn fiscal_year_transition_table_accepts_documented_y1_through_y6_steps() {
+    use sitepulse_domain::domain::{FiscalYearState as State, FiscalYearTransition as Command};
+
+    let documented = [
+        (State::Open, Command::Y1StartClosing, State::Closing),
+        (State::Closing, Command::Y2Close, State::Closed),
+        (State::Closed, Command::Y3Audit, State::Audited),
+        (State::Audited, Command::Y4Lock, State::Locked),
+        (State::Closed, Command::Y5Reopen, State::Open),
+        (State::Audited, Command::Y5Reopen, State::Open),
+        (State::Audited, Command::Y6Reject, State::Audited),
+    ];
+    for (state, command, expected) in documented {
+        assert_eq!(state.transition(command), Ok(expected));
+    }
+    assert_eq!(
+        State::Locked.transition(Command::Y5Reopen),
+        Err(sitepulse_domain::domain::FiscalYearTransitionError)
+    );
+}
+
+// covers: SC-07-12-46
+#[tokio::test]
+async fn y1_starts_once_at_the_site_local_fiscal_year_boundary() {
+    let state = fixture(DuesPeriodStatus::Active, "", "").await;
+    state
+        .inner
+        .write()
+        .await
+        .sites
+        .retain(|site| site.id == SITE);
+    let boundary = chrono::DateTime::parse_from_rfc3339("2027-01-01T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, boundary).await,
+        1
+    );
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, boundary).await,
+        0
+    );
+    let inner = state.inner.read().await;
+    assert_eq!(inner.fiscal_years.len(), 1);
+    assert_eq!(inner.fiscal_years[0].year, 2026);
+    assert_eq!(
+        inner.fiscal_years[0].state,
+        sitepulse_domain::domain::FiscalYearState::Closing
+    );
+}
+
+// covers: SC-07-12-48
+#[tokio::test]
+async fn changing_start_month_before_the_boundary_tick_starts_y1_first() {
+    let mut state = fixture(DuesPeriodStatus::Active, "", "").await;
+    let boundary = chrono::DateTime::parse_from_rfc3339("2027-01-01T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    state.clock = Arc::new(FixedClock(boundary));
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        inner.sites.push(fiscal_year_site());
+        inner.fiscal_years.push(fiscal_year_record(
+            2025,
+            1,
+            NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Closed,
+        ));
+    }
+
+    sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 4,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, boundary).await,
+        0
+    );
+    {
+        let inner = state.inner.read().await;
+        let old_year = inner
+            .fiscal_years
+            .iter()
+            .find(|year| year.year == 2026)
+            .unwrap();
+        assert_eq!(
+            old_year.state,
+            sitepulse_domain::domain::FiscalYearState::Closing
+        );
+        assert_eq!(
+            old_year.start_date,
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()
+        );
+        assert_eq!(
+            old_year.end_date,
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()
+        );
+    }
+
+    let april_boundary = chrono::DateTime::parse_from_rfc3339("2027-04-01T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, april_boundary).await,
+        1
+    );
+    let inner = state.inner.read().await;
+    let short_year = inner
+        .fiscal_years
+        .iter()
+        .find(|year| year.year == 2027)
+        .unwrap();
+    assert_eq!(
+        short_year.start_date,
+        NaiveDate::from_ymd_opt(2027, 1, 1).unwrap()
+    );
+    assert_eq!(
+        short_year.end_date,
+        NaiveDate::from_ymd_opt(2027, 3, 31).unwrap()
+    );
+}
+
+// covers: SC-07-12-48
+#[tokio::test]
+async fn changing_start_month_after_the_boundary_tick_keeps_the_started_y1() {
+    let mut state = fixture(DuesPeriodStatus::Active, "", "").await;
+    let boundary = chrono::DateTime::parse_from_rfc3339("2027-01-01T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    state.clock = Arc::new(FixedClock(boundary));
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        inner.sites.push(fiscal_year_site());
+        inner.fiscal_years.push(fiscal_year_record(
+            2025,
+            1,
+            NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Closed,
+        ));
+    }
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, boundary).await,
+        1
+    );
+
+    sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 4,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, boundary).await,
+        0
+    );
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner
+            .fiscal_years
+            .iter()
+            .filter(|year| year.year == 2026)
+            .count(),
+        1
+    );
+    assert_eq!(
+        inner
+            .fiscal_years
+            .iter()
+            .find(|year| year.year == 2026)
+            .unwrap()
+            .state,
+        sitepulse_domain::domain::FiscalYearState::Closing
+    );
+}
+
+// covers: SC-07-12-47
+#[tokio::test]
+async fn y5_reopen_invalidates_year_snapshot_and_signature_on_every_approved_reopen() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        let mut site = fiscal_year_site();
+        site.fiscal_year_start_month = 4;
+        site.fiscal_year_start_effective_on = Some(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
+        inner.sites.push(site);
+        inner.fiscal_years.push(fiscal_year_record(
+            2026,
+            1,
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Audited,
+        ));
+        inner.fiscal_years.push(fiscal_year_record(
+            2027,
+            4,
+            NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2027, 3, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Locked,
+        ));
+    }
+    set_site_managers(&state, &["manager-request", "manager-approve"]).await;
+
+    for reopen_number in 1..=2 {
+        let request = if reopen_number == 1 {
+            closed_period_with_pending_request(&state, "manager-request").await
+        } else {
+            {
+                let mut inner = state.inner.write().await;
+                inner.dues_periods[0].status = DuesPeriodStatus::Closed;
+                let year = inner
+                    .fiscal_years
+                    .iter_mut()
+                    .find(|year| year.year == 2026)
+                    .unwrap();
+                year.snapshot_voided = false;
+                year.audit_signature_voided = false;
+            }
+            BillingPeriodService::new(&state)
+                .request_reopen(
+                    &manager("manager-request"),
+                    PERIOD_ID,
+                    RequestPeriodReopen {
+                        reason: "Second approved correction".to_string(),
+                    },
+                    "reopen-request-again",
+                )
+                .await
+                .unwrap()
+        };
+        BillingPeriodService::new(&state)
+            .decide_reopen(
+                &manager("manager-approve"),
+                &request.id,
+                DecidePeriodReopen {
+                    approve: true,
+                    decision_note: None,
+                },
+                &format!("approve-reopen-{reopen_number}"),
+            )
+            .await
+            .unwrap();
+        let inner = state.inner.read().await;
+        let year = inner
+            .fiscal_years
+            .iter()
+            .find(|year| year.year == 2026)
+            .unwrap();
+        assert_eq!(year.state, sitepulse_domain::domain::FiscalYearState::Open);
+        assert_eq!(year.snapshot_voided, reopen_number == 1);
+        assert_eq!(year.audit_signature_voided, reopen_number == 1);
+        assert_eq!(
+            inner
+                .fiscal_years
+                .iter()
+                .find(|year| year.year == 2027)
+                .unwrap()
+                .state,
+            sitepulse_domain::domain::FiscalYearState::Locked
+        );
+        drop(inner);
+    }
+}
+
+// covers: SC-07-12-49
+#[tokio::test]
+async fn fiscal_year_start_month_cannot_change_midyear_after_billing_activity_without_year_rows() {
+    let mut state = fixture(DuesPeriodStatus::Closed, "", "").await;
+    state.clock = Arc::new(FixedClock(
+        chrono::DateTime::parse_from_rfc3339("2026-10-15T12:00:00+00:00")
+            .unwrap()
+            .to_utc(),
+    ));
+    state.inner.write().await.fiscal_years.clear();
+
+    let error = sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 4,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap_err();
+
+    assert!(error.to_string().contains("only at a fiscal year boundary"));
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner
+            .sites
+            .iter()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .fiscal_year_start_month,
+        1
+    );
+    assert!(inner.fiscal_years.is_empty());
+}
+
+// covers: SC-07-12-48
+#[tokio::test]
+async fn fiscal_year_start_month_changes_only_at_a_clear_year_boundary() {
+    let mut state = fixture(DuesPeriodStatus::Active, "", "").await;
+    state.clock = Arc::new(FixedClock(
+        chrono::DateTime::parse_from_rfc3339("2027-01-01T12:00:00+00:00")
+            .unwrap()
+            .to_utc(),
+    ));
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id != SITE);
+        inner.sites.push(fiscal_year_site());
+        inner.fiscal_years.push(FiscalYearRecord {
+            id: "year-2026".to_string(),
+            site_id: SITE.to_string(),
+            year: 2026,
+            start_month: 1,
+            start_date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            end_date: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            state: sitepulse_domain::domain::FiscalYearState::Closed,
+            snapshot_voided: false,
+            audit_signature_voided: false,
+            rejection_flag: false,
+        });
+    }
+
+    sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 4,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        state
+            .inner
+            .read()
+            .await
+            .sites
+            .iter()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .fiscal_year_start_month,
+        4
+    );
+    assert_eq!(
+        state
+            .inner
+            .read()
+            .await
+            .sites
+            .iter()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .fiscal_year_start_effective_on,
+        Some(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap())
+    );
+
+    state.clock = Arc::new(FixedClock(
+        chrono::DateTime::parse_from_rfc3339("2027-01-02T12:00:00+00:00")
+            .unwrap()
+            .to_utc(),
+    ));
+    let error = sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 7,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("fiscal year boundary"));
+
+    let first_new_boundary = chrono::DateTime::parse_from_rfc3339("2027-04-01T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, first_new_boundary).await,
+        1
+    );
+    let inner = state.inner.read().await;
+    let short_year = inner
+        .fiscal_years
+        .iter()
+        .find(|year| year.year == 2027)
+        .unwrap();
+    assert_eq!(
+        short_year.start_date,
+        NaiveDate::from_ymd_opt(2027, 1, 1).unwrap()
+    );
+    assert_eq!(
+        short_year.end_date,
+        NaiveDate::from_ymd_opt(2027, 3, 31).unwrap()
+    );
+    drop(inner);
+
+    state.clock = Arc::new(FixedClock(first_new_boundary));
+    state.inner.write().await.fiscal_years[0].state =
+        sitepulse_domain::domain::FiscalYearState::Closing;
+    let error = sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 7,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("OPEN or CLOSING"));
 }

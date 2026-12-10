@@ -6,6 +6,7 @@ class DuesPeriodItem {
   final String periodName;
   final DateTime dueDate;
   final String status;
+  final String reviewStatus;
   final DateTime? createdAt;
   final int accruedUnitsCount;
   final int totalUnitsCount;
@@ -17,6 +18,7 @@ class DuesPeriodItem {
     required this.periodName,
     required this.dueDate,
     this.status = 'ACTIVE',
+    this.reviewStatus = 'AWAITING_REVIEW',
     this.createdAt,
     this.accruedUnitsCount = 0,
     this.totalUnitsCount = 0,
@@ -69,6 +71,7 @@ class DuesPeriodItem {
           ? DateTime.tryParse(json['due_date'].toString()) ?? DateTime.now()
           : DateTime.now(),
       status: json['status']?.toString() ?? 'ACTIVE',
+      reviewStatus: json['review_status']?.toString() ?? 'AWAITING_REVIEW',
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
           : null,
@@ -87,6 +90,7 @@ class DuesPeriodItem {
     'period_name': periodName,
     'due_date': dueDate.toIso8601String().split('T').first,
     'status': status,
+    'review_status': reviewStatus,
     'skipped_units_count': skippedUnitsCount,
   };
 }
@@ -168,6 +172,78 @@ class DuesPeriodCollection {
         unitsOwing: (json['units_owing'] as num?)?.toInt() ?? 0,
         collectedPercent: readDecimal(json, 'collected_percent'),
       );
+}
+
+class CloseCheckResult {
+  final String checkId;
+  final String severity;
+  final String status;
+  final String message;
+  final bool reasonRequired;
+
+  const CloseCheckResult({
+    required this.checkId,
+    required this.severity,
+    required this.status,
+    required this.message,
+    required this.reasonRequired,
+  });
+
+  factory CloseCheckResult.fromJson(Map<String, dynamic> json) =>
+      CloseCheckResult(
+        checkId: json['check_id'] as String? ?? '',
+        severity: json['severity'] as String? ?? 'BLOCKING',
+        status: json['status'] as String? ?? 'BLOCKED',
+        message: json['message'] as String? ?? '',
+        reasonRequired: json['reason_required'] as bool? ?? false,
+      );
+
+  bool get isBlocked => status == 'BLOCKED';
+  bool get needsReason => status == 'WARNING' && reasonRequired;
+}
+
+class CloseEvaluation {
+  final String periodId;
+  final String periodKey;
+  final bool canClose;
+  final List<CloseCheckResult> checks;
+
+  const CloseEvaluation({
+    required this.periodId,
+    required this.periodKey,
+    required this.canClose,
+    required this.checks,
+  });
+
+  factory CloseEvaluation.fromJson(Map<String, dynamic> json) =>
+      CloseEvaluation(
+        periodId: json['period_id'] as String? ?? '',
+        periodKey: json['period_key'] as String? ?? '',
+        canClose: json['can_close'] as bool? ?? false,
+        checks: (json['checks'] as List<dynamic>? ?? const [])
+            .map(
+              (row) => CloseCheckResult.fromJson(row as Map<String, dynamic>),
+            )
+            .toList(),
+      );
+}
+
+class AcceptedCloseWarning {
+  final String periodId;
+  final String checkId;
+  final String reason;
+
+  const AcceptedCloseWarning({
+    required this.periodId,
+    required this.checkId,
+    required this.reason,
+  });
+
+  Map<String, String> toJson() => {
+    'period_id': periodId,
+    'check_id': checkId,
+    'reason': reason,
+  };
 }
 
 class BillingPeriodClosePolicy {

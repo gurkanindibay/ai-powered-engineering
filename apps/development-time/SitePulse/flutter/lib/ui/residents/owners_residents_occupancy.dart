@@ -580,8 +580,14 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                               if (res['seller_pays_override'] != null) {
                                 transferMessage += ' Satıcı öder talebi ikinci yetkili onayına gönderildi.';
                               }
-                              if ((res['correction_requests'] as List?)?.isNotEmpty == true) {
-                                transferMessage += ' Satış ayının aidat bölüşümü ikinci yetkili onayına gönderildi.';
+                              final correctionRequests = (res['correction_requests'] as List?) ?? const [];
+                              if (correctionRequests.isNotEmpty) {
+                                final hasTransfer = correctionRequests.any(
+                                  (c) => c is Map && c['kind'] == 'RESPONSIBILITY_TRANSFER',
+                                );
+                                transferMessage += hasTransfer
+                                    ? ' Devir tarihi kapalı bir aya düşüyor. Sorumluluk devri ile ilgili borçlar doğru kişiye aktarılacak.'
+                                    : ' Satış ayının aidat bölüşümü ikinci yetkili onayına gönderildi.';
                               }
                               final warnings = (res['warnings'] as List?)?.map((w) => w.toString()).toList() ?? const <String>[];
                               if (warnings.isNotEmpty) {

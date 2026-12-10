@@ -169,6 +169,50 @@ def test_tenant_inventory_matches_live_openapi(api, record_property):
     record_property("tenant_operations_with_runtime_evidence", covered)
 
 
+def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
+    """Fiscal-year settings reads and writes use the authenticated manager's site."""
+    first, second = fresh_two_sites
+    first_status, first_body = get_response(
+        api, "/api/v1/fiscal-year-settings", first.token,
+    )
+    second_status, second_body = get_response(
+        api, "/api/v1/fiscal-year-settings", second.token,
+    )
+    assert first_status == second_status == 200
+    first_month = json.loads(first_body)["start_month"]
+    assert json.loads(second_body)["start_month"] == 1
+
+    status, body = get_response(
+        api,
+        "/api/v1/fiscal-year-settings",
+        second.token,
+        method="PUT",
+        body={"start_month": 4},
+    )
+    assert status == 200, f"Second-site PUT returned {status}: {body[:300]}"
+    assert json.loads(body)["start_month"] == 4
+
+    first_status, first_body = get_response(
+        api, "/api/v1/fiscal-year-settings", first.token,
+    )
+    assert first_status == 200
+    assert json.loads(first_body)["start_month"] == first_month
+
+
+@pytest.fixture
+def fresh_two_sites(api, actors):
+    """Create a second site without fiscal activity so its setting can transition."""
+    platform = api.login(**actors["saas"])
+    first = api.login(**actors["manager"])
+
+    email = "nightly-fiscal-year-manager@example.test"
+    site = api.create_site(platform, "Nightly fiscal-year site", email, blocks=("A",))
+    password = "Nightly-Manager-2026!"
+    api.change_password(email, site["temporary_password"], password)
+    second = api.login(email, password)
+    return first, second
+
+
 @pytest.fixture
 def two_sites(api, actors):
     platform = api.login(**actors["saas"])
@@ -880,8 +924,18 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"SELECT site_id, '{approver_email}', password_hash, 'SITE_MANAGER', TRUE, FALSE "
         f"FROM users WHERE id = {int(second.user['id'])};"
     )
+    second_auditor_email = f"nightly-auditor-{ids['site']}@example.test"
+    first_auditor_email = f"nightly-auditor-{first.user['site_id']}@example.test"
+    for email, manager in ((second_auditor_email, second), (first_auditor_email, first)):
+        stack.sql(
+            "INSERT INTO users (site_id, email, password_hash, role, is_active, must_change_password) "
+            f"SELECT site_id, '{email}', password_hash, 'AUDITOR', TRUE, FALSE "
+            f"FROM users WHERE id = {int(manager.user['id'])};"
+        )
     stack.restart_backend()
     approver = api.login(approver_email, "Nightly-Manager-2026!")
+    second_auditor = api.login(second_auditor_email, "Nightly-Manager-2026!")
+    first_auditor = api.login(first_auditor_email, actors["manager"]["password"])
     paths = api.call("GET", "/api/v1/openapi.json")["paths"]
 
     meeting = api.call("POST", "/api/v1/assembly/meetings", second.token, body={
@@ -973,19 +1027,19 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
     arrangement_period_id = ids["period"]
     assert_write_is_site_scoped(
         api, "/api/v1/dues/accrue-period", second, first,
-        {"site_id": ids["site"], "period": "2027-01", "amount": "1.00", "due_date": "2027-01-31"},
+        {"site_id": ids["site"], "period": "2026-11", "amount": "1.00", "due_date": "2026-11-30"},
         success={200},
     )
     active_period = next(
         (
             item for item in api.list_periods(second, site_id=ids["site"])
             if str(item.get("site_id")) == str(second.user["site_id"])
-            and item.get("period_name") == "Ocak 2027"
+            and item.get("period_name") == "Kasım 2026"
             and item.get("status") in {"OPEN", "ACTIVE"}
         ),
         None,
     )
-    assert active_period is not None, "Accruing 2027-01 should open its dues period"
+    assert active_period is not None, "Accruing 2026-11 should open its dues period"
     ids["period"] = active_period["id"]
 
     summary = api.call(
@@ -995,6 +1049,15 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Same-site close target is not open: site={second.user['site_id']} "
         f"period={ids['period']} summary={summary}"
     )
+    close_checks_path = f"/api/v1/dues/close-checks?period_id={ids['period']}"
+    same_site_status, _ = get_response(api, close_checks_path, second.token)
+    assert same_site_status == 200, (
+        f"Same-site GET {close_checks_path} returned {same_site_status}"
+    )
+    foreign_status, _ = get_response(api, close_checks_path, first.token)
+    assert foreign_status in {403, 404}, (
+        f"Foreign GET {close_checks_path} returned {foreign_status}"
+    )
     foreign_close_through_status, _ = get_response(
         api, f"/api/v1/dues/periods/{ids['period']}/close-through", first.token, method="POST",
     )
@@ -1003,6 +1066,20 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"{foreign_close_through_status}"
     )
     api.close_period(second, ids["period"])
+    review_path = f"/api/v1/dues/periods/{ids['period']}/review"
+    review_body = {"status": "REVIEWED", "comment": "Nightly tenant-scope review"}
+    same_site_review_status, _ = get_response(
+        api, review_path, second_auditor.token, method="POST", body=review_body,
+    )
+    assert same_site_review_status == 200, (
+        f"Same-site POST {review_path} returned {same_site_review_status}"
+    )
+    foreign_review_status, _ = get_response(
+        api, review_path, first_auditor.token, method="POST", body=review_body,
+    )
+    assert foreign_review_status in {403, 404}, (
+        f"Foreign POST {review_path} returned {foreign_review_status}"
+    )
     reopen_body = {"reason": "Nightly tenant-scope reopen"}
     reopen_path = f"/api/v1/dues/periods/{ids['period']}/reopen"
     reopen_status, reopen_response = get_response(
@@ -1016,6 +1093,13 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Foreign POST {reopen_path} returned {foreign_reopen_status}"
     )
     reopen_id = json.loads(reopen_response)["id"]
+    withdraw_path = f"/api/v1/dues/period-reopen-requests/{reopen_id}/withdraw"
+    foreign_withdraw_status, _ = get_response(
+        api, withdraw_path, first.token, method="POST",
+    )
+    assert foreign_withdraw_status in {403, 404}, (
+        f"Foreign POST {withdraw_path} returned {foreign_withdraw_status}"
+    )
     reopen_list_path = "/api/v1/dues/period-reopen-requests?status=PENDING"
     same_site_list_status, same_site_list_body = get_response(
         api, reopen_list_path, second.token,

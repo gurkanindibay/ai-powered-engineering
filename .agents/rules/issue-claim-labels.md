@@ -37,9 +37,9 @@ Before starting fresh on a released, handed-over, or `handover:pending` task:
    python3 scripts/issue_claim.py claim <issue> --harness <codex|claude|antigravity> --session <id> --model <model-id>
    ```
    Refuses (exit 1) if owned, dirty/bound worktree, or session already holds another active issue (rule 9). Never pass `--force` unless the user says so.
-3. Sync to PR on open: `python3 scripts/issue_claim.py sync <issue> --pr <pr>`.
-4. Release after merge or handoff (check `git status --porcelain` and `issue_claim.py doctor` first):
+3. Sync to PR if a PR is opened: `python3 scripts/issue_claim.py sync <issue> --pr <pr>`.
+4. Release after committing & pushing on `master` (and closing the issue), PR merge, or handoff (check `git status --porcelain` and `issue_claim.py doctor` first):
    ```bash
-   python3 scripts/issue_claim.py release <issue> --harness <name> --session <id> --pr <pr>
+   python3 scripts/issue_claim.py release <issue> --harness <name> --session <id> [--pr <pr>]
    ```
-   Refuses (exit 1) if the worktree (explicit, recorded, branch-matched, or current free-form linked worktree) has dirty/untracked files, unpushed commits, or commits ahead of `master` without a PR—bypass only with `--handoff` (after `handover.py capture`) or user-approved `--discard-wip`.
+   Pass `--pr <pr>` only when delivering via PR. Refuses (exit 1) if the worktree (explicit, recorded, branch-matched, or current free-form linked worktree) has dirty/untracked files, unpushed commits, or commits ahead of `master` without a PR—bypass only with `--handoff` (after `handover.py capture`) or user-approved `--discard-wip`. Once released, the same session may compact (`/compact`) and claim the next issue.

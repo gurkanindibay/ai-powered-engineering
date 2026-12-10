@@ -20,6 +20,7 @@ import '../features/capital_projects/view_models/capital_projects_controller.dar
 import '../features/payments/view_models/payments_controller.dart';
 import '../features/auth/view_models/auth_session_store.dart';
 import '../features/reconciliation/view_models/reconciliation_controller.dart';
+import '../features/residents/view_models/resident_dashboard_load.dart';
 import '../features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -87,6 +88,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   final AuthSessionStore authSessionStore = AuthSessionStore();
+  final residentDashboardLoad = ResidentDashboardLoad();
   final CapitalProjectsRepository? _capitalProjectsRepositoryOverride;
   final ReconciliationRepository? _reconciliationRepositoryOverride;
   final ResidentsRepository? _residentsRepositoryOverride;
@@ -1466,11 +1468,13 @@ class DashboardController extends ChangeNotifier {
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
       final response = await ApiClient.get(url)
-          .timeout(const Duration(seconds: 5));
+          .timeout(ResidentDashboardLoad.requestTimeout);
       if (response.statusCode == 200) {
         final data = json.decode(
           utf8.decode(response.bodyBytes),
         ) as Map<String, dynamic>;
+        // Set before applying: the snapshot notifies listeners.
+        residentDashboardLoad.markAnswered(effectiveUnitId);
         _applyResidentDashboardSnapshot(
           ResidentDashboardSnapshot.fromJson(data, effectiveUnitId),
         );
@@ -1487,6 +1491,9 @@ class DashboardController extends ChangeNotifier {
       } else if (response.statusCode >= 500 &&
           _activeUnit.id == effectiveUnitId) {
         _restoreResidentDashboardCache(effectiveUnitId);
+      } else if (response.statusCode < 500) {
+        residentDashboardLoad.markAnswered(effectiveUnitId);
+        notifyListeners();
       }
       if (_currentManagedSite?.id.isNotEmpty == true) {
         fetchReconciliationQueue(_currentManagedSite!.id);
@@ -1500,18 +1507,9 @@ class DashboardController extends ChangeNotifier {
   }
 
   void _restoreResidentDashboardCache(String unitId) {
-    final cached = ResidentDashboardCache.read(
-      email: _userSession.email,
-      residentId: _userSession.id,
-      role: _userSession.role.name,
-      siteId: _activeUnit.siteId,
-      unitId: unitId,
-    );
-    if (cached != null) {
-      _applyResidentDashboardSnapshot(
-        ResidentDashboardSnapshot.fromJson(cached, unitId),
-      );
-    }
+    final cached = ResidentDashboardCache.readSnapshot(_userSession,
+        siteId: _activeUnit.siteId, unitId: unitId);
+    if (cached != null) _applyResidentDashboardSnapshot(cached);
   }
 
   void _applyResidentDashboardSnapshot(ResidentDashboardSnapshot snapshot) {

@@ -129,6 +129,18 @@ impl std::ops::Deref for DuesPeriodListItem {
     }
 }
 
+/// Headline figures for one immutable closing record.
+#[derive(Debug, Clone, Serialize)]
+pub struct PeriodSnapshotHistory {
+    pub snapshot_version: i32,
+    pub closed_by: String,
+    pub closed_at: chrono::DateTime<chrono::Utc>,
+    pub accrued: Decimal,
+    pub collected: Decimal,
+    pub outstanding: Decimal,
+    pub corrections: Decimal,
+}
+
 /// Immutable financial figures captured when a billing period is closed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DuesPeriodSnapshot {
@@ -146,6 +158,59 @@ pub struct DuesPeriodSnapshot {
     pub snapshot_version: i32,
     pub closed_by: String,
     pub closed_at: chrono::DateTime<chrono::Utc>,
+    /// Warning checks the closer accepted, with the written reasons captured at close.
+    #[serde(default)]
+    pub accepted_warnings: Vec<AcceptedCloseWarning>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CloseCheckSeverity {
+    Blocking,
+    Warning,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CloseCheckStatus {
+    Passed,
+    Warning,
+    Blocked,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CloseCheckResult {
+    pub check_id: String,
+    pub severity: CloseCheckSeverity,
+    pub status: CloseCheckStatus,
+    pub message: String,
+    pub reason_required: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AcceptedCloseWarning {
+    #[serde(default)]
+    pub period_id: String,
+    pub check_id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ClosePeriodRequest {
+    #[serde(default)]
+    pub accepted_warnings: Vec<AcceptedCloseWarning>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloseEvaluation {
+    pub period_id: String,
+    pub period_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fiscal_year: Option<i32>,
+    pub can_close: bool,
+    pub checks: Vec<CloseCheckResult>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -321,6 +386,12 @@ pub struct Site {
     pub auto_close_day: u8,
     #[serde(default = "default_max_open_periods")]
     pub max_open_periods: u8,
+    /// First calendar month of the fiscal year (1 = January, the default).
+    #[serde(default = "default_fiscal_year_start_month")]
+    pub fiscal_year_start_month: u8,
+    /// Start date of the one short fiscal year after a start-month change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fiscal_year_start_effective_on: Option<NaiveDate>,
     /// Vergi Kimlik No (10 digits) or the manager's T.C. Kimlik No (11), printed on receipts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tax_id: Option<String>,
@@ -333,6 +404,42 @@ pub fn default_auto_close_day() -> u8 {
 }
 pub fn default_max_open_periods() -> u8 {
     2
+}
+pub fn default_fiscal_year_start_month() -> u8 {
+    1
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct FiscalYearSettings {
+    pub start_month: u8,
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub effective_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearRecord {
+    pub id: String,
+    pub site_id: String,
+    pub year: i32,
+    pub start_month: u8,
+    pub start_date: NaiveDate,
+    pub end_date: NaiveDate,
+    pub state: sitepulse_domain::domain::FiscalYearState,
+    #[serde(default)]
+    pub snapshot_voided: bool,
+    #[serde(default)]
+    pub audit_signature_voided: bool,
+    #[serde(default)]
+    pub rejection_flag: bool,
+}
+
+impl FiscalYearSettings {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(1..=12).contains(&self.start_month) {
+            return Err("Fiscal year start month must be between 1 and 12");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

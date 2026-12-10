@@ -12,6 +12,7 @@ pub mod clock;
 pub mod email;
 pub mod finance_error;
 pub mod fingerprint;
+pub mod fiscal_year;
 pub mod household_relationship;
 pub mod iban;
 pub mod ids;
@@ -24,6 +25,9 @@ pub mod virtual_iban;
 pub use apportionment::{apportion, ApportionmentError};
 pub use email::{EmailError, NormalizedEmail};
 pub use finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
+pub use fiscal_year::{
+    FiscalYear, FiscalYearState, FiscalYearTransition, FiscalYearTransitionError,
+};
 pub use iban::{IbanError, TrIban};
 pub use ids::{parse_id_to_i64, same_id};
 pub use period_lifecycle::{PeriodReviewStatus, PeriodState, PeriodTransition, TransitionError};

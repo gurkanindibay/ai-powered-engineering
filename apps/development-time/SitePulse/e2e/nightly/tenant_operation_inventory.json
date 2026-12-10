@@ -838,6 +838,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/dues/close-checks",
+      "applicability": "tenant_reference",
+      "reason": "The period_id query parameter is scoped to the caller's site; fiscal_year evaluation uses the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::billing_period_close_checks (Require(LedgerManageAll))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/dues/period-reopen-requests",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",
@@ -852,6 +862,16 @@
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter request_id.",
       "evidence": "backend/src/app.rs: handlers::decide_billing_period_reopen (Require(LedgerManageAll))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/dues/period-reopen-requests/{request_id}/withdraw",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts a reopen request ID owned by the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::withdraw_billing_period_reopen (Require(LedgerManageAll))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
@@ -902,6 +922,16 @@
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter period_id.",
       "evidence": "backend/src/app.rs: handlers::request_billing_period_reopen (Require(LedgerManageAll))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/dues/periods/{period_id}/review",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts a closed period ID owned by the auditor's site.",
+      "evidence": "backend/src/app.rs: handlers::review_billing_period (Require(PeriodReview))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
@@ -976,6 +1006,26 @@
       "evidence": "backend/src/app.rs: handlers::run_dunning (Require(FinanceManage))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-year-settings",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Reads fiscal-year settings for the site selected by the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::get_fiscal_year_settings (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_year_settings_follow_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/fiscal-year-settings",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Updates fiscal-year settings for the site selected by the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::update_fiscal_year_settings (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_year_settings_follow_manager_site"
       ]
     },
     {

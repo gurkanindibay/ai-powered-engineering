@@ -943,24 +943,63 @@ pub async fn billing_period_collection(
         .await)
 }
 
+pub async fn billing_period_snapshots(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+) -> ApiResult<Vec<PeriodSnapshotHistory>> {
+    ok(BillingPeriodService::new(&state)
+        .snapshots(&ctx.claims.site_id, &period_id)
+        .await)
+}
+
 pub async fn close_billing_period(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(period_id): Path<String>,
+    body: Option<Json<ClosePeriodRequest>>,
 ) -> ApiResult<DuesPeriodSnapshot> {
+    let request = body.map(|Json(value)| value).unwrap_or_default();
     let snapshot = BillingPeriodService::new(&state)
-        .close(&caller(&ctx), &period_id, &ctx.request_id)
+        .close_with_request(&caller(&ctx), &period_id, &ctx.request_id, &request)
         .await;
     ok(snapshot)
+}
+
+pub async fn billing_period_close_checks(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Query(query): Query<CloseChecksQuery>,
+) -> ApiResult<CloseEvaluation> {
+    ok(BillingPeriodService::new(&state)
+        .evaluate_close_checks(
+            &ctx.claims.site_id,
+            query.period_id.as_deref(),
+            query.fiscal_year,
+        )
+        .await)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CloseChecksQuery {
+    pub period_id: Option<String>,
+    pub fiscal_year: Option<i32>,
 }
 
 pub async fn close_billing_periods_through(
     State(state): State<AppState>,
     ctx: AuthzContext,
     Path(period_id): Path<String>,
+    body: Option<Json<ClosePeriodRequest>>,
 ) -> ApiResult<Vec<DuesPeriodSnapshot>> {
+    let request = body.map(|Json(value)| value).unwrap_or_default();
     ok(BillingPeriodService::new(&state)
-        .close_through(&caller(&ctx), &period_id, &ctx.request_id)
+        .close_through_with_warnings(
+            &caller(&ctx),
+            &period_id,
+            &ctx.request_id,
+            &request.accepted_warnings,
+        )
         .await)
 }
 

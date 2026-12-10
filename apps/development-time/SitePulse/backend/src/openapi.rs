@@ -260,6 +260,22 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
 
     let schema_ref = success_schema_for_route(path);
     let success_body = match schema_ref {
+        _ if method == "get" && path == "/api/v1/dues/periods/{period_id}/snapshots" => {
+            serde_json::json!({
+                "description": success_desc,
+                "content": {"application/json": {"schema": {
+                    "type": "array", "items": {"type": "object",
+                        "required": ["snapshot_version", "closed_by", "closed_at", "accrued", "collected", "outstanding", "corrections"],
+                        "properties": {
+                            "snapshot_version": {"type": "integer"}, "closed_by": {"type": "string"},
+                            "closed_at": {"type": "string", "format": "date-time"},
+                            "accrued": {"type": "string"}, "collected": {"type": "string"},
+                            "outstanding": {"type": "string"}, "corrections": {"type": "string"}
+                        }
+                    }
+                }}}
+            })
+        }
         Some(name) => serde_json::json!({
             "description": success_desc,
             "content": {

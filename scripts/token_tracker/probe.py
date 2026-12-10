@@ -715,6 +715,7 @@ def apply_probe_results(
         if status == "HEALTHY" and name == "copilot" and entry.get("status") == "EXHAUSTED":
             continue
         entry["status"] = status
+        entry["status_basis"] = "probe"
         entry["probe_observed_at"] = res.get("observed_at")
         entry["probe_reason"] = res.get("reason")
         if status == "EXHAUSTED" and res.get("reset_at") and not entry.get("reset_at"):

@@ -16,6 +16,9 @@ HANDOVER = "ho-549-001"
 
 class T3AcceptTests(unittest.TestCase):
     def setUp(self):
+        preflight = mock.patch.object(cli.coordinator, "preflight_cli", return_value=None)
+        preflight.start()  # never launch a real model CLI from a test
+        self.addCleanup(preflight.stop)
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
         self.state = root / "local"

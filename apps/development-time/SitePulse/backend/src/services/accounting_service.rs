@@ -50,7 +50,13 @@ fn adjusted_total(inner: &AppStateInner, due_id: &str, kind: &str) -> Decimal {
         .sum()
 }
 
-/// Principal and late fee taken off a liability by approved credit notes.
+fn is_partial_credit_correction(c: &AccrualCorrection) -> bool {
+    c.kind == CORRECTION_CREDIT_NOTE
+        || (c.kind == CORRECTION_RESPONSIBILITY_TRANSFER
+            && c.amount < c.principal_before.unwrap_or_default())
+}
+
+/// Principal and late fee taken off a liability by approved credit notes and partial transfers.
 fn credited_total(inner: &AppStateInner, due_id: &str) -> (Decimal, Decimal) {
     inner
         .finance
@@ -58,7 +64,7 @@ fn credited_total(inner: &AppStateInner, due_id: &str) -> (Decimal, Decimal) {
         .iter()
         .filter(|c| {
             c.status == REQUEST_APPROVED
-                && c.kind == CORRECTION_CREDIT_NOTE
+                && is_partial_credit_correction(c)
                 && crate::auth::same_id(&c.due_id, due_id)
         })
         .fold((Decimal::ZERO, Decimal::ZERO), |(p, f), c| {
@@ -428,7 +434,7 @@ fn push_correction_entries(inner: &AppStateInner, site_id: &str, out: &mut Vec<E
             .decided_at
             .map(|t| local_date(inner, site_id, t))
             .unwrap_or_else(|| site_today(inner, site_id));
-        let cancels = c.kind != CORRECTION_CREDIT_NOTE;
+        let cancels = !is_partial_credit_correction(c);
         let principal = if cancels {
             c.principal_before.unwrap_or_default()
         } else {
