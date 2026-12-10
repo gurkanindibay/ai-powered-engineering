@@ -1268,6 +1268,22 @@ pub struct RequestAdjustmentRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BulkTariffCorrectionRequest {
+    #[serde(default)]
+    pub house_type: Option<String>,
+    #[serde(default)]
+    pub new_amount: Option<Decimal>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BulkTariffCorrectionResult {
+    pub period_key: String,
+    pub created_count: usize,
+    pub corrections: Vec<AccrualCorrection>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanRunReport {
     pub completed: Vec<i64>,
     pub broken: Vec<i64>,
