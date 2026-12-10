@@ -41,3 +41,17 @@ pub async fn list_accrual_runs(
 ) -> DbResult<Vec<AccrualRunRecord>> {
     db::list_accrual_runs(pool, site_id, limit).await
 }
+
+/// Units skipped by the latest accrual run of each billing period of a site.
+pub async fn skipped_units_by_period(
+    pool: &Pool,
+    site_id: &str,
+) -> DbResult<std::collections::HashMap<String, usize>> {
+    let mut counts = std::collections::HashMap::new();
+    for run in db::list_accrual_runs(pool, site_id, 1000).await? {
+        counts
+            .entry(run.period_key)
+            .or_insert(run.skipped_units.len());
+    }
+    Ok(counts)
+}

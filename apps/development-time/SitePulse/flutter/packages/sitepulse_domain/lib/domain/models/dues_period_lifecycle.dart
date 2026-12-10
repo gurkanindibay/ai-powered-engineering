@@ -46,7 +46,12 @@ class DuesPeriodLifecycle {
         candidate,
   ];
 
-  bool canClose(DuesPeriodItem period) => period.isActive;
+  /// CL-3: with an accountant assigned, the manager using this app cannot close.
+  bool canClose(DuesPeriodItem period) =>
+      period.isActive && !period.accountantCloses;
+
+  static String _closer(DuesPeriodItem period) =>
+      period.accountantCloses ? 'Muhasebeci' : _manager;
 
   /// The newest closed month after [period], which must be reopened first.
   DuesPeriodItem? laterClosedPeriod(DuesPeriodItem period) {
@@ -93,13 +98,13 @@ class DuesPeriodLifecycle {
         'Aidatı tahakkuk ettirin',
         _manager,
       ),
-      DuesPeriodStatus.active => const PeriodNextStep(
+      DuesPeriodStatus.active => PeriodNextStep(
         'Ay bitince kapatın',
-        _manager,
+        _closer(period),
       ),
-      DuesPeriodStatus.reopened => const PeriodNextStep(
+      DuesPeriodStatus.reopened => PeriodNextStep(
         'Düzeltip yeniden kapatın',
-        _manager,
+        _closer(period),
       ),
       DuesPeriodStatus.closed =>
         period.reviewStatus == 'REVIEWED'
@@ -136,6 +141,8 @@ class DuesPeriodLifecycle {
         'Tahakkuk: kapalı döneme borç eklenmez; düzeltmeyi açık ayda yapın.',
       if (status == DuesPeriodStatus.draft)
         'Kapatma: önce aidatı tahakkuk ettirin.',
+      if (period.isActive && period.accountantCloses)
+        'Kapatma: bu sitede dönemleri atanmış muhasebeci kapatır.',
       if (reopen != null) 'Yeniden açma: $reopen.',
     ];
   }
@@ -148,6 +155,10 @@ class DuesPeriodLifecycle {
         return 'Henüz tahakkuk yapılmadı. Tahakkuk ettiğinizde dönem açılır.';
       case DuesPeriodStatus.reopened:
       case DuesPeriodStatus.active:
+        if (period.accountantCloses) {
+          return 'Açık. Ödemeler ve düzeltmeler bu döneme işlenir. Dönemi '
+              'atanmış muhasebeci kapatır.';
+        }
         final earlier = earlierOpenPeriods(period);
         if (earlier.isNotEmpty) {
           final names = earlier.map((p) => p.periodName).join(', ');

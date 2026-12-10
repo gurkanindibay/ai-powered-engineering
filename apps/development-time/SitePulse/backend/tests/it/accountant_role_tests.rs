@@ -633,3 +633,41 @@ async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accou
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+// covers: SC-07-18-06
+#[tokio::test]
+async fn when_periods_are_listed_then_each_says_whether_the_accountant_closes_it() {
+    let state = AppState::new();
+    let manager_s1 = user_record("usr-mgr-1", "mgr1@example.test", Role::SiteManager, "10");
+    let accountant = user_record("usr-acc-1", "acc@example.test", Role::Accountant, "10");
+    let manager_s2 = user_record("usr-mgr-2", "mgr2@example.test", Role::SiteManager, "20");
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.push(site("10", "Site Ten"));
+        inner.sites.push(site("20", "Site Twenty"));
+        inner.users.push(manager_s1.clone());
+        inner.users.push(accountant);
+        inner.users.push(manager_s2.clone());
+        inner
+            .dues_periods
+            .push(open_period("period-1", "10", "2025-10"));
+        inner
+            .dues_periods
+            .push(open_period("period-2", "20", "2025-10"));
+    }
+    let app = build_router(state.clone());
+
+    for (manager, site_id, expected) in [(manager_s1, "10", true), (manager_s2, "20", false)] {
+        let creds = security::create(&state, &manager, None).await.unwrap();
+        let (status, periods) = send_json(
+            &app,
+            Method::GET,
+            &format!("/api/v1/dues/periods?site_id={site_id}"),
+            &creds.access_token,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(periods[0]["accountant_closes"], json!(expected));
+    }
+}

@@ -119,6 +119,9 @@ pub struct DuesPeriodListItem {
     pub total_units_count: usize,
     #[serde(default)]
     pub skipped_units_count: usize,
+    /// CL-3: an accountant is assigned, so the site manager cannot close.
+    #[serde(default)]
+    pub accountant_closes: bool,
 }
 
 impl std::ops::Deref for DuesPeriodListItem {

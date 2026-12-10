@@ -68,7 +68,8 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
 
   void _reloadIfChanged() {
     final period = _oldestOpen;
-    final signature = '${period?.siteId}:${period?.id}';
+    final signature =
+        '${period?.siteId}:${period?.id}:${period?.accountantCloses}';
     if (signature == _loadedSignature) return;
     _loadedSignature = signature;
     unawaited(_load(period));
@@ -76,11 +77,12 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
 
   Future<void> _load(DuesPeriodItem? period) async {
     final generation = ++_generation;
-    final evaluation = period == null
+    final evaluation = period == null || period.accountantCloses
         ? null
         : await _closeController.evaluateClose(period.id);
     if (!mounted || generation != _generation) return;
-    final failed = period != null && evaluation == null;
+    final failed =
+        period != null && !period.accountantCloses && evaluation == null;
     if (failed) {
       AppLogger.warn(
         'Close evaluation failed for period ${period.id}',
@@ -113,6 +115,25 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
   Widget build(BuildContext context) {
     final period = _period;
     if (period == null) return const SizedBox.shrink();
+    if (period.accountantCloses) {
+      // CL-3: the rule stays visible; the manager has nothing to press.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: testId(
+              'cockpit_close_month_accountant',
+              Text(
+                '${period.periodName} · Dönemi atanmış muhasebeci kapatır.',
+                key: const Key('cockpit_close_month_accountant'),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (_evaluationFailed) {
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.lg),

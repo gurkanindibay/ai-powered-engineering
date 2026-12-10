@@ -102,14 +102,10 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
     }());
   }
 
-  static String _statusLabel(DuesPeriodStatus status) => switch (status) {
-    DuesPeriodStatus.draft => 'TASLAK',
-    DuesPeriodStatus.active => 'AÇIK',
-    DuesPeriodStatus.closed => 'KAPALI',
-    DuesPeriodStatus.reopened => 'DÜZELTİLİYOR',
-    DuesPeriodStatus.locked => 'KİLİTLİ',
-    DuesPeriodStatus.unknown => 'BİLİNMİYOR',
-  };
+  static String _chipLabel(DuesPeriodItem period) {
+    final state = DuesPeriodLifecycle.stateLabel(period.periodStatus);
+    return state == null ? period.periodName : '${period.periodName} $state';
+  }
 
   static SpTone _statusTone(DuesPeriodStatus status) => switch (status) {
     DuesPeriodStatus.draft => SpTone.warning,
@@ -182,14 +178,16 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
                 style: textTheme.titleSmall,
               ),
             ),
-            testId(
-              'selected_period_status',
-              SpStatusBadge(
-                key: const Key('selected_period_status'),
-                label: _statusLabel(period.periodStatus),
-                tone: _statusTone(period.periodStatus),
+            if (DuesPeriodLifecycle.stateLabel(period.periodStatus)
+                case final state?)
+              testId(
+                'selected_period_status',
+                SpStatusBadge(
+                  key: const Key('selected_period_status'),
+                  label: state,
+                  tone: _statusTone(period.periodStatus),
+                ),
               ),
-            ),
           ],
         ),
         const SizedBox(height: 2),
@@ -250,7 +248,8 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
         periods.where((p) => p.periodStatus == status).length;
     final open = count(DuesPeriodStatus.active);
     final closed = count(DuesPeriodStatus.closed);
-    final draft = count(DuesPeriodStatus.draft);
+    final reopened = count(DuesPeriodStatus.reopened);
+    final locked = count(DuesPeriodStatus.locked);
     final figures = _collections.values;
     final outstanding = figures.fold(
       Decimal.zero,
@@ -315,8 +314,13 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
               ),
             ),
             SpStatusBadge(label: '$closed kapalı', tone: SpTone.neutral),
-            if (draft > 0)
-              SpStatusBadge(label: '$draft taslak', tone: SpTone.warning),
+            if (reopened > 0)
+              SpStatusBadge(
+                label: '$reopened düzeltiliyor',
+                tone: SpTone.warning,
+              ),
+            if (locked > 0)
+              SpStatusBadge(label: '$locked kilitli', tone: SpTone.neutral),
           ],
         ),
         if (open > 1) ...[
@@ -370,10 +374,10 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
         visualDensity: VisualDensity.compact,
         avatar: Icon(Icons.circle, size: 10, color: color),
         label: Text(period.periodName),
-        tooltip: '${period.periodName}: ${_statusLabel(period.periodStatus)}',
+        tooltip: _chipLabel(period),
         onSelected: (_) => widget.onSelectMonth(period.periodName),
       ),
-      label: '${period.periodName} ${_statusLabel(period.periodStatus)}',
+      label: _chipLabel(period),
       button: true,
       onTap: () => widget.onSelectMonth(period.periodName),
     );
