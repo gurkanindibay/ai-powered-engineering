@@ -6,8 +6,10 @@ class ResidentDashboardLoad {
 
   String? _answeredUnitId;
 
-  /// True once the answer is final: data, or a refusal (a former tenant gets 404).
-  /// A server error or a timeout does not count, nor do cached values.
+  /// True once the answer is final: data, or a refusal. Every 4xx is a refusal,
+  /// such as 401, 403, or the 404 a former tenant gets. A server error or a timeout
+  /// does not count, nor do cached values. A later fetch for the same unit (after a
+  /// payment, say) leaves this true until [reset].
   bool isAnswered(String unitId) =>
       unitId.isNotEmpty && _answeredUnitId == unitId;
 

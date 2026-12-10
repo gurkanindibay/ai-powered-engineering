@@ -20,6 +20,9 @@ class ResidentHome:
         The hero card renders at once with a zero balance and no movements, so its
         presence alone proves nothing. The app adds the ``resident_dashboard_ready`` marker
         once the dashboard request has a final answer (data or a refusal).
+
+        It covers the first load only: the marker stays while the unit is fetched again, so
+        after an action such as a payment, wait for the expected value instead.
         """
         by_id(self.page, "resident_dashboard_ready").wait_for(state="attached", timeout=20_000)
         by_id(self.page, "hero_balance_amount").wait_for(timeout=20_000)
