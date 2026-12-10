@@ -38,7 +38,7 @@ Before starting fresh on a released, handed-over, or `handover:pending` task:
    ```
    Refuses (exit 1) if owned, dirty/bound worktree, or session already holds another active issue (rule 9). Never pass `--force` unless the user says so.
 3. Sync to the PR once it is opened: `python3 scripts/issue_claim.py sync <issue> --pr <pr>`.
-4. Release after PR merge (and closing the issue) or handoff (check `git status --porcelain` and `issue_claim.py doctor` first):
+4. Release after PR merge (and closing the issue), after the push of a user-requested direct `master` commit (rule 12; without `--pr`), or handoff (check `git status --porcelain` and `issue_claim.py doctor` first):
    ```bash
    python3 scripts/issue_claim.py release <issue> --harness <name> --session <id> [--pr <pr>]
    ```

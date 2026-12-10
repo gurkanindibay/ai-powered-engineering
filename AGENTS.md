@@ -62,7 +62,7 @@ This workspace centers on **SitePulse** (`apps/development-time/SitePulse/`), bu
    - **Start from latest `master`**: before starting a change, run `git fetch origin` and create its branch from `origin/master` (ensure the working tree is clean first).
    - **Rust build output**: run Cargo via `python3 scripts/cargo_target_pool.py run -- <command>`. If working in a linked worktree, remove per-worktree `target/` dirs with `python3 scripts/cargo_target_pool.py clean-worktree <worktree-path>` before worktree removal.
    - **Linked worktrees (when used)**: if a task uses a linked worktree, clean it up after delivery (`git -C <main-checkout> worktree remove <worktree-path>` and `git worktree prune`). Never force-remove a dirty worktree or touch another agent's worktree.
-   - **Harness restart after harness changes**: if harness code/config changed on `master`, check `python3 scripts/harness_stack.py status --json` -> `restart --repo <harness-repo> --json` if `running`/`degraded`; leave `stopped` stopped; never restart a stale checkout.
+   - **Harness restart after harness changes**: if harness code/config changed on `master` (after the PR is merged, or after a user-requested direct push), check `python3 scripts/harness_stack.py status --json` -> `restart --repo <harness-repo> --json` if `running`/`degraded`; leave `stopped` stopped; never restart a stale checkout.
 
 12. **Every Change Goes Through a Reviewed PR (All Agents)**:
    - **Do not commit or push directly on `master`** unless the user explicitly asks for it (see below). This covers every change, including docs, rules and harness edits.
