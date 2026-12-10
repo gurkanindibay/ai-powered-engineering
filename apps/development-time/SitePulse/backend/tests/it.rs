@@ -169,3 +169,6 @@ mod responsibility_transfer_tests;
 
 #[path = "it/payment_reassignment_tests.rs"]
 mod payment_reassignment_tests;
+
+#[path = "it/period_refusal_tests.rs"]
+mod period_refusal_tests;
