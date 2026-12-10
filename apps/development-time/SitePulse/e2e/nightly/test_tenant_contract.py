@@ -1814,7 +1814,7 @@ def test_bank_matching_suggestions_follow_manager_site(api, two_sites):
 
 
 def test_accountant_access_and_grants_follow_tenant_scope(api, two_sites):
-    first, second = two_sites
+    first, second, _ids = two_sites
 
     # Unassigned/foreign site switching and manager-scoped accountant or grant mutations are refused across sites.
     for method, path, body in (
