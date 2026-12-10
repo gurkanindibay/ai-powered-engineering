@@ -1,6 +1,8 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/components/dues/billing_period_close_controller.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -30,6 +32,7 @@ class _CloseRepository implements PaymentsPhase3Repository {
   final Map<String, CloseEvaluation?>? evaluations;
   final List<String> closed = [];
   List<AcceptedCloseWarning> receivedWarnings = const [];
+  Object? closeThroughError;
 
   @override
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() async =>
@@ -77,7 +80,10 @@ class _CloseRepository implements PaymentsPhase3Repository {
   Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
-  }) async => closeBillingPeriod(periodId, acceptedWarnings: acceptedWarnings);
+  }) async {
+    if (closeThroughError != null) throw closeThroughError!;
+    await closeBillingPeriod(periodId, acceptedWarnings: acceptedWarnings);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -123,6 +129,24 @@ Future<_CloseRepository> _openCloseDialog(
 }
 
 void main() {
+  test('close through distinguishes conflicts from other failures', () async {
+    final repository = _CloseRepository(null);
+    final controller = BillingPeriodCloseController(repository: repository);
+    repository.closeThroughError = ApiException(
+      statusCode: 409,
+      message: 'Conflict',
+    );
+    expect(await controller.closeThrough('p1'), CloseThroughResult.conflict);
+    repository.closeThroughError = ApiException(
+      statusCode: 500,
+      message: 'Failure',
+    );
+    expect(await controller.closeThrough('p1'), CloseThroughResult.failure);
+    repository.closeThroughError = null;
+    expect(await controller.closeThrough('p1'), CloseThroughResult.success);
+    controller.dispose();
+  });
+
   // covers: SC-07-12-10
   testWidgets('when the close dialog opens then it shows the period figures '
       'and the carry-forward notice', (tester) async {

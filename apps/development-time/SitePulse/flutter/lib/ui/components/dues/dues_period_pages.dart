@@ -73,6 +73,9 @@ class _DuesClosePeriodPageState extends State<DuesClosePeriodPage> {
 
   String _reasonKey(String periodId, String checkId) => '$periodId::$checkId';
 
+  String _reasonFieldId(String periodId, String checkId) =>
+      'period_close_reason_${periodId}_$checkId';
+
   List<AcceptedCloseWarning> _acceptedWarnings() => [
     for (final period in widget.periodsToClose)
       for (final check
@@ -177,63 +180,67 @@ class _DuesClosePeriodPageState extends State<DuesClosePeriodPage> {
                       widget.periodsToClose[periodIndex].periodName,
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    ...(evaluations[widget.periodsToClose[periodIndex].id]!.checks).map((
-                      check,
-                    ) {
-                      final deferred = _isDeferredEarlierMonthBlock(
-                        periodIndex,
-                        check,
-                      );
-                      final passed = check.status == 'PASSED' || deferred;
-                      final color = passed
-                          ? Theme.of(context).colorScheme.primary
-                          : check.isBlocked
-                          ? Theme.of(context).colorScheme.error
-                          : Theme.of(context).colorScheme.tertiary;
-                      final reasonKey = _reasonKey(
-                        widget.periodsToClose[periodIndex].id,
-                        check.checkId,
-                      );
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${check.checkId} · ${_checkMessage(check.checkId)}${deferred ? ' (önceki ay kapatılınca yeniden kontrol edilir)' : ''}',
-                              style: TextStyle(color: color),
+                    ...(evaluations[widget.periodsToClose[periodIndex].id]!
+                            .checks)
+                        .map((check) {
+                          final deferred = _isDeferredEarlierMonthBlock(
+                            periodIndex,
+                            check,
+                          );
+                          final passed = check.status == 'PASSED' || deferred;
+                          final color = passed
+                              ? Theme.of(context).colorScheme.primary
+                              : check.isBlocked
+                              ? Theme.of(context).colorScheme.error
+                              : Theme.of(context).colorScheme.tertiary;
+                          final reasonKey = _reasonKey(
+                            widget.periodsToClose[periodIndex].id,
+                            check.checkId,
+                          );
+                          final fieldId = _reasonFieldId(
+                            widget.periodsToClose[periodIndex].id,
+                            check.checkId,
+                          );
+                          return Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
                             ),
-                            if (check.needsReason)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: AppSpacing.xs,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${check.checkId} · ${_checkMessage(check.checkId)}${deferred ? ' (önceki ay kapatılınca yeniden kontrol edilir)' : ''}',
+                                  style: TextStyle(color: color),
                                 ),
-                                child: testId(
-                                  'period_close_reason_${widget.periodsToClose[periodIndex].id}_${check.checkId}',
-                                  TextFormField(
-                                    key: Key(
-                                      'period_close_reason_${widget.periodsToClose[periodIndex].id}_${check.checkId}',
+                                if (check.needsReason)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpacing.xs,
                                     ),
-                                    controller: _reasons[reasonKey],
-                                    minLines: 1,
-                                    maxLines: 3,
-                                    decoration: InputDecoration(
-                                      labelText:
-                                          '${check.checkId} için kabul nedeni',
-                                      border: const OutlineInputBorder(),
+                                    child: testId(
+                                      fieldId,
+                                      TextFormField(
+                                        key: Key(fieldId),
+                                        controller: _reasons[reasonKey],
+                                        minLines: 1,
+                                        maxLines: 3,
+                                        decoration: InputDecoration(
+                                          labelText:
+                                              '${check.checkId} için kabul nedeni',
+                                          border: const OutlineInputBorder(),
+                                        ),
+                                        validator: (value) =>
+                                            value == null ||
+                                                value.trim().runes.length < 5
+                                            ? 'En az 5 karakter yazın.'
+                                            : null,
+                                      ),
                                     ),
-                                    validator: (value) =>
-                                        value == null ||
-                                            value.trim().runes.length < 5
-                                        ? 'En az 5 karakter yazın.'
-                                        : null,
                                   ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                    }),
+                              ],
+                            ),
+                          );
+                        }),
                   ],
                 ],
               ),

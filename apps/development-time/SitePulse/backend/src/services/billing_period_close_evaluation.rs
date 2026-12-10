@@ -6,6 +6,8 @@ impl<'a> BillingPeriodService<'a> {
         site_id: &str,
         period_id: &str,
     ) -> FinanceResult<CloseEvaluation> {
+        // This advisory evaluation spans multiple reads and is not an atomic snapshot.
+        // The close operation rechecks the current state before committing.
         let period = {
             let inner = self.state.inner.read().await;
             find_period(&inner, site_id, period_id)

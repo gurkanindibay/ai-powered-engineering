@@ -475,3 +475,11 @@ Feature: Billing period lifecycle and close
     When the manager changes the fiscal year start month away from the year boundary
     Then the change is refused
     And the fiscal year start month remains unchanged
+
+  # Pending: The full close-through recovery journey lacks an automated widget test.
+  @SC-07-12-78 @layer:flutter @pending @edge @role_manager
+  Scenario: Close through stops when a later period has new warnings
+    Given a manager reviews closing multiple open billing periods
+    When an earlier period closes and a later period has a new warning
+    Then the manager is told that some periods may have closed
+    And the manager is asked to reopen the close page to review new warnings

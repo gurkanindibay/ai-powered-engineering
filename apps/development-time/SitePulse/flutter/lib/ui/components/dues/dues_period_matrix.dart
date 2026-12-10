@@ -657,6 +657,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     if (acceptedWarnings == null || !context.mounted) return;
     setState(() => _closeInFlight = true);
     final bool succeeded;
+    var closeThroughConflict = false;
     try {
       if (earlierOpen.isEmpty) {
         succeeded = await _closeController.closePeriod(
@@ -668,14 +669,15 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
           await controller.fetchSiteManagerOverview();
         }
       } else {
-        succeeded = await _closeController.closeThrough(
+        final result = await _closeController.closeThrough(
           period.id,
           acceptedWarnings: acceptedWarnings,
         );
-        if (succeeded) {
-          await controller.fetchDuesPeriods();
-          await controller.fetchSiteManagerOverview();
-        }
+        succeeded = result == CloseThroughResult.success;
+        closeThroughConflict = result == CloseThroughResult.conflict;
+        // Earlier months may have closed even when a later month fails.
+        await controller.fetchDuesPeriods();
+        await controller.fetchSiteManagerOverview();
       }
     } finally {
       if (mounted) setState(() => _closeInFlight = false);
@@ -691,7 +693,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     } else {
       SpToast.error(
         context,
-        'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.',
+        closeThroughConflict
+            ? 'Bazı dönemler kapanmış olabilir. Yeni uyarıları incelemek için kapatma ekranını yeniden açın.'
+            : 'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.',
       );
     }
   }
