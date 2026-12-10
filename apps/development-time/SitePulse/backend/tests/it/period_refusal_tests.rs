@@ -23,7 +23,7 @@ fn manager(user: &str) -> Caller {
     }
 }
 
-// covers: SC-07-12-95
+// covers: SC-07-12-59
 #[test]
 fn refusal_catalogue_covers_rc_1_through_rc_10() {
     assert_eq!(PeriodRefusalCode::ALL.len(), 10);
@@ -37,7 +37,7 @@ fn refusal_catalogue_covers_rc_1_through_rc_10() {
     }
 }
 
-// covers: SC-07-12-96
+// covers: SC-07-12-60
 #[tokio::test]
 async fn backend_period_refusals_carry_canonical_rc_codes() {
     let state = AppState::new_with_test_fixtures();
@@ -91,7 +91,11 @@ async fn backend_period_refusals_carry_canonical_rc_codes() {
         let inner = state.inner.read().await;
         let err = ensure_open_for_accrual(&inner, SITE, BillingPeriod::new(2026, 11).unwrap())
             .unwrap_err();
-        assert!(matches!(err, FinanceError::Conflict(ref msg) if msg.starts_with("RC-3:")));
+        assert!(matches!(
+            err,
+            FinanceError::Conflict(ref msg)
+                if PeriodRefusalCode::extract_from_message(msg) == Some(PeriodRefusalCode::Rc3)
+        ));
     }
 
     // RC-7: Reopen when a later month is closed

@@ -11,7 +11,7 @@ void main() {
       expect(PeriodRefusalCatalogue.parseCode('no rc code here'), isNull);
     });
 
-    // covers: SC-07-12-97
+    // covers: SC-07-12-61
     test('provides Turkish message and offered alternative without sample dates', () {
       for (final code in PeriodRefusalCode.values) {
         final entry = PeriodRefusalCatalogue.forCode(code);
