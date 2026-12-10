@@ -5,8 +5,8 @@ use deadpool_postgres::Pool;
 
 use crate::{
     authorization::SecurityError,
+    domain::finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult},
     models::Role,
-    services::finance_common::{conflict, invalid, not_found, Caller, FinanceError, FinanceResult},
 };
 
 pub struct AccountantRepository<'a> {
@@ -183,7 +183,10 @@ impl<'a> AccountantRepository<'a> {
 
     pub async fn insert_contact_grant(
         &self,
-        caller: &Caller,
+        site_id_str: &str,
+        caller_user_id: &str,
+        caller_role: &str,
+        caller_actor: &str,
         case_id: i64,
         accountant_id: &str,
         reason: &str,
@@ -193,8 +196,7 @@ impl<'a> AccountantRepository<'a> {
         let Some(pool) = self.pool else {
             return Ok(None);
         };
-        let sid = caller
-            .site_id
+        let sid = site_id_str
             .parse::<i64>()
             .map_err(|_| invalid("Invalid site id"))?;
         let uid = crate::db::require_id("user", accountant_id)
@@ -248,7 +250,7 @@ impl<'a> AccountantRepository<'a> {
                     &sid,
                     &uid,
                     &case_id,
-                    &caller.actor(),
+                    &caller_actor,
                     &reason,
                     &valid_from,
                     &expires_at,
@@ -264,8 +266,8 @@ impl<'a> AccountantRepository<'a> {
              VALUES ($1,'USER',$2,$3,$4,'ACCOUNTANT_CONTACT_ACCESS_GRANTED','collection_case',$5,'SUCCESS',jsonb_build_object('grant_id',$6::text,'accountant_id',$7::text,'reason',$8::text))",
             &[
                 &req_id,
-                &caller.user_id,
-                &caller.role.as_str(),
+                &caller_user_id,
+                &caller_role,
                 &sid,
                 &case_id.to_string(),
                 &id,
@@ -283,7 +285,10 @@ impl<'a> AccountantRepository<'a> {
 
     pub async fn revoke_contact_grant(
         &self,
-        caller: &Caller,
+        site_id_str: &str,
+        caller_user_id: &str,
+        caller_role: &str,
+        caller_actor: &str,
         case_id: i64,
         grant_id: &str,
         now: DateTime<Utc>,
@@ -291,8 +296,7 @@ impl<'a> AccountantRepository<'a> {
         let Some(pool) = self.pool else {
             return Ok(false);
         };
-        let sid = caller
-            .site_id
+        let sid = site_id_str
             .parse::<i64>()
             .map_err(|_| invalid("Invalid site id"))?;
         let gid = grant_id
@@ -314,7 +318,7 @@ impl<'a> AccountantRepository<'a> {
                 "UPDATE accountant_contact_grants
                  SET revoked_at = $1, revoked_by = $2
                  WHERE id = $3 AND site_id = $4 AND collection_case_id = $5 AND revoked_at IS NULL",
-                &[&now, &caller.actor(), &gid, &sid, &case_id],
+                &[&now, &caller_actor, &gid, &sid, &case_id],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -328,8 +332,8 @@ impl<'a> AccountantRepository<'a> {
              VALUES ($1,'USER',$2,$3,$4,'ACCOUNTANT_CONTACT_ACCESS_REVOKED','collection_case',$5,'SUCCESS',jsonb_build_object('grant_id',$6::text))",
             &[
                 &req_id,
-                &caller.user_id,
-                &caller.role.as_str(),
+                &caller_user_id,
+                &caller_role,
                 &sid,
                 &case_id.to_string(),
                 &grant_id,

@@ -223,7 +223,10 @@ pub async fn grant_case_contact_access(
 
     if let Some(db_id) = repo
         .insert_contact_grant(
-            caller,
+            &caller.site_id,
+            &caller.user_id,
+            caller.role.as_str(),
+            &caller.actor(),
             case_id,
             accountant_id,
             &grant.reason,
@@ -263,7 +266,15 @@ pub async fn revoke_case_contact_access(
     let now = Utc::now();
     let repo = AccountantRepository::for_pool(state.db_pool());
     let revoked_in_db = repo
-        .revoke_contact_grant(caller, case_id, grant_id, now)
+        .revoke_contact_grant(
+            &caller.site_id,
+            &caller.user_id,
+            caller.role.as_str(),
+            &caller.actor(),
+            case_id,
+            grant_id,
+            now,
+        )
         .await?;
 
     let mut inner = state.inner.write().await;
