@@ -363,7 +363,7 @@ impl PaymentTrackingService {
             ));
         }
         let identifier = req.receipt.trim().to_string();
-        let now = crate::e2e_clock::now_utc();
+        let now = self.state.clock.now();
         let today = {
             let inner = self.state.inner.read().await;
             crate::services::finance_common::site_today_at(&inner, &site_id, now)

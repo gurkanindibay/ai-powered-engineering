@@ -207,16 +207,12 @@ async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_pre
         .await
         .unwrap();
 
-    let inner = state.inner.read().await;
-    let reversal_entry = inner
-        .payment_entries
-        .iter()
-        .find(|entry| entry.reverses_entry_id.is_some())
-        .unwrap();
     assert_eq!(
         reversal.reversal_receipt.issued_at.date_naive(),
-        reversal_entry.created_at.date_naive()
+        reverse_at.date_naive()
     );
+
+    let inner = state.inner.read().await;
     let due_nov = inner.dues.iter().find(|d| d.id == "due-nov-a").unwrap();
     assert_eq!(due_nov.paid_principal, Decimal::ZERO);
     assert_ne!(due_nov.status, DebtStatus::Paid);

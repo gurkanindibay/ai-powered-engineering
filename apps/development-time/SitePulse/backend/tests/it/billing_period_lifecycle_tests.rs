@@ -1656,6 +1656,9 @@ async fn a_late_payment_shows_after_close_and_reduces_open_today_without_touchin
     assert_eq!(summary.outstanding, d("2800.00"));
     assert_eq!(snapshot.collected, d("14000.00"));
 
+    // The reversal happens after the late payment.
+    let state = state.with_clock(Arc::new(FixedClock(paid_at + chrono::Duration::days(1))));
+    let service = BillingPeriodService::new(&state);
     PaymentTrackingService::new(state.clone())
         .reverse_payment(
             ReversePaymentRequest {
