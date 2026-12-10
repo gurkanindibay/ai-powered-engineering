@@ -995,6 +995,21 @@ async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
             .await,
         Err(FinanceError::Forbidden(_))
     ));
+    assert!(matches!(
+        service
+            .decide_reopen(
+                &manager("requester"),
+                &request.id,
+                DecidePeriodReopen {
+                    approve: false,
+                    decision_note: Some("manager reject".to_string()),
+                },
+                true,
+                "manager-reject"
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
     let mut auditor = manager("auditor");
     auditor.role = Role::Auditor;
     assert_eq!(
