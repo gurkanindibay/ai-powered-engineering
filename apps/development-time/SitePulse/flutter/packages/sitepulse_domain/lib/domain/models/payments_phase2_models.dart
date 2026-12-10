@@ -15,6 +15,9 @@ List<Map<String, dynamic>> _list(dynamic v) => (v as List<dynamic>? ?? const [])
 class StatementOpenItem {
   final String dueId;
   final String period;
+
+  /// State code of the billing month (UX-8), or null when there is no period.
+  final String? periodStatus;
   final String expenseType;
   final DateTime? dueDate;
   final DateTime? effectiveDueDate;
@@ -29,6 +32,7 @@ class StatementOpenItem {
   const StatementOpenItem({
     required this.dueId,
     required this.period,
+    this.periodStatus,
     required this.expenseType,
     required this.dueDate,
     this.effectiveDueDate,
@@ -45,6 +49,7 @@ class StatementOpenItem {
       StatementOpenItem(
         dueId: j['due_id']?.toString() ?? '',
         period: j['period']?.toString() ?? '',
+        periodStatus: j['period_status']?.toString(),
         expenseType: j['expense_type']?.toString() ?? '',
         dueDate: _date(j['due_date']),
         effectiveDueDate: _date(j['effective_due_date']),

@@ -403,13 +403,15 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             Expanded(
               child: Text(period.periodName, style: textTheme.titleSmall),
             ),
-            testId(
-              'period_status_${period.id}',
-              SpStatusBadge(
-                label: _stateLabel(period.periodStatus),
-                tone: _stateTone(period.periodStatus),
+            if (DuesPeriodLifecycle.stateLabel(period.periodStatus)
+                case final stateLabel?)
+              testId(
+                'period_status_${period.id}',
+                SpStatusBadge(
+                  label: stateLabel,
+                  tone: _stateTone(period.periodStatus),
+                ),
               ),
-            ),
             if (pendingReopen) ...[
               const SizedBox(width: AppSpacing.xs),
               testId(
@@ -436,6 +438,8 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             ),
           ),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        _buildNextStep(context, lifecycle.nextStep(period), period.id),
         const SizedBox(height: AppSpacing.xs),
         _buildFigures(context, period),
         const SizedBox(height: AppSpacing.xs),
@@ -509,18 +513,44 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
               ),
           ],
         ),
+        if (lifecycle.unavailableReasons(period) case final reasons
+            when reasons.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.xs),
+          testId(
+            'period_unavailable_${period.id}',
+            Text(
+              reasons.join('\n'),
+              key: Key('period_unavailable_${period.id}'),
+              style: textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            label: reasons.join(' '),
+          ),
+        ],
       ],
     );
   }
 
-  static String _stateLabel(DuesPeriodStatus status) => switch (status) {
-    DuesPeriodStatus.draft => 'TASLAK',
-    DuesPeriodStatus.active => 'AÇIK',
-    DuesPeriodStatus.closed => 'KAPALI',
-    DuesPeriodStatus.reopened => 'DÜZELTİLİYOR',
-    DuesPeriodStatus.locked => 'KİLİTLİ',
-    DuesPeriodStatus.unknown => 'BİLİNMİYOR',
-  };
+  Widget _buildNextStep(
+    BuildContext context,
+    PeriodNextStep step,
+    String periodId,
+  ) {
+    final owner = step.owner;
+    final text = owner == null
+        ? 'Sıradaki adım: ${step.action}.'
+        : 'Sıradaki adım: ${step.action} · Sorumlu: $owner';
+    return testId(
+      'period_next_step_$periodId',
+      Text(
+        text,
+        key: Key('period_next_step_$periodId'),
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
+      label: text,
+    );
+  }
 
   static SpTone _stateTone(DuesPeriodStatus status) => switch (status) {
     DuesPeriodStatus.draft => SpTone.warning,

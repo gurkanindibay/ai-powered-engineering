@@ -320,6 +320,9 @@ pub struct SandboxCheckoutCompletion {
 pub struct StatementOpenItem {
     pub due_id: String,
     pub period: String,
+    /// State of the billing month (UX-8); absent when the site has no such period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period_status: Option<super::DuesPeriodStatus>,
     pub expense_type: String,
     /// Period due date (month and FIFO order).
     pub due_date: NaiveDate,

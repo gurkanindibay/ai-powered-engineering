@@ -1,5 +1,13 @@
 import 'dues_models.dart';
 
+/// A period's one next action and who takes it; no owner when nothing is due.
+class PeriodNextStep {
+  const PeriodNextStep(this.action, [this.owner]);
+
+  final String action;
+  final String? owner;
+}
+
 /// Close / reopen rules for a site's billing periods, mirroring the backend:
 /// months close oldest first and reopen newest first.
 ///
@@ -58,6 +66,79 @@ class DuesPeriodLifecycle {
       period.periodStatus == DuesPeriodStatus.closed &&
       !hasPendingReopen(period) &&
       laterClosedPeriod(period) == null;
+
+  /// The simple-mode state label (SM-4). A draft month shows none.
+  static String? stateLabel(DuesPeriodStatus status) => switch (status) {
+    DuesPeriodStatus.draft => null,
+    DuesPeriodStatus.active => 'AÇIK',
+    DuesPeriodStatus.closed => 'KAPALI',
+    DuesPeriodStatus.reopened => 'DÜZELTİLİYOR',
+    DuesPeriodStatus.locked => 'KİLİTLİ',
+    DuesPeriodStatus.unknown => 'BİLİNMİYOR',
+  };
+
+  static const _manager = 'Yönetici';
+
+  /// UX-1: whether a month has ended is the server's check, so an open month
+  /// names the step without claiming it can be taken today.
+  PeriodNextStep nextStep(DuesPeriodItem period) {
+    if (hasPendingReopen(period)) {
+      return const PeriodNextStep(
+        'Yeniden açma isteğine karar verin',
+        'Denetçi veya ikinci yönetici',
+      );
+    }
+    return switch (period.periodStatus) {
+      DuesPeriodStatus.draft => const PeriodNextStep(
+        'Aidatı tahakkuk ettirin',
+        _manager,
+      ),
+      DuesPeriodStatus.active => const PeriodNextStep(
+        'Ay bitince kapatın',
+        _manager,
+      ),
+      DuesPeriodStatus.reopened => const PeriodNextStep(
+        'Düzeltip yeniden kapatın',
+        _manager,
+      ),
+      DuesPeriodStatus.closed =>
+        period.reviewStatus == 'REVIEWED'
+            ? const PeriodNextStep('Bekleyen işlem yok')
+            : const PeriodNextStep('Kapanan ayı inceleyin', 'Denetçi'),
+      DuesPeriodStatus.locked => const PeriodNextStep('Bekleyen işlem yok'),
+      DuesPeriodStatus.unknown => const PeriodNextStep(
+        'Sayfayı yenileyin',
+        _manager,
+      ),
+    };
+  }
+
+  /// UX-2: why each disabled action of [period] is unavailable, with the
+  /// allowed alternative.
+  List<String> unavailableReasons(DuesPeriodItem period) {
+    final status = period.periodStatus;
+    final sealed =
+        status == DuesPeriodStatus.closed || status == DuesPeriodStatus.locked;
+    final later = laterClosedPeriod(period);
+    final reopen = switch (status) {
+      DuesPeriodStatus.closed when hasPendingReopen(period) =>
+        'bekleyen bir istek var; kararı bekleyin',
+      DuesPeriodStatus.closed when later != null =>
+        'önce ${later.periodName} yeniden açılmalı; düzeltmeyi açık ayda yapın',
+      DuesPeriodStatus.closed => null,
+      DuesPeriodStatus.locked =>
+        'kilitli dönem açılamaz; düzeltmeyi açık ayda yapın',
+      DuesPeriodStatus.draft => null,
+      _ => 'yalnızca kapalı dönem için istenir',
+    };
+    return [
+      if (sealed)
+        'Tahakkuk: kapalı döneme borç eklenmez; düzeltmeyi açık ayda yapın.',
+      if (status == DuesPeriodStatus.draft)
+        'Kapatma: önce aidatı tahakkuk ettirin.',
+      if (reopen != null) 'Yeniden açma: $reopen.',
+    ];
+  }
 
   /// One plain sentence telling the manager what the period's state means and
   /// what they can do next.
