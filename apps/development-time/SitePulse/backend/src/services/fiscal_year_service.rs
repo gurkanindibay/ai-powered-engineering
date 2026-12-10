@@ -2,7 +2,110 @@
 
 use chrono::{Datelike, NaiveDate};
 
-use crate::{domain::fiscal_year::FiscalYearState, models::FiscalYearSettings, state::AppState};
+use crate::{
+    domain::billing_period::BillingPeriod,
+    domain::fiscal_year::FiscalYearState,
+    models::{DuesPeriodReopenRequest, FiscalYearSettings},
+    services::finance_common::Caller,
+    services::finance_common::{conflict, invalid, not_found, FinanceResult},
+    state::{AppState, AppStateInner},
+};
+
+pub async fn period_reopen_target(
+    state: &AppState,
+    caller: &Caller,
+    request: &DuesPeriodReopenRequest,
+    approve: bool,
+) -> FinanceResult<Option<(String, i32)>> {
+    if !approve {
+        return Ok(None);
+    }
+    let site_id = &caller.site_id;
+    let inner = state.inner.read().await;
+    let period = inner
+        .dues_periods
+        .iter()
+        .find(|period| {
+            crate::auth::same_id(&period.site_id, site_id)
+                && crate::auth::same_id(&period.id, &request.period_id)
+        })
+        .ok_or_else(|| not_found("Billing period was not found"))?;
+    let month = BillingPeriod::parse(&period.period_name)
+        .map_err(|_| invalid("The billing period does not have a valid month key"))?;
+    let site = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, site_id))
+        .ok_or_else(|| not_found("Site was not found"))?;
+    let fiscal_year = sitepulse_domain::domain::FiscalYear::containing(
+        month.first_day(),
+        site.fiscal_year_start_month,
+    )
+    .ok_or_else(|| invalid("The site's fiscal year start month is invalid"))?;
+    let record = inner
+        .fiscal_years
+        .iter()
+        .find(|year| crate::auth::same_id(&year.site_id, site_id) && year.year == fiscal_year.year);
+    if record.is_some_and(|year| year.state == FiscalYearState::Locked) {
+        return Err(conflict("A locked fiscal year cannot be reopened"));
+    }
+    Ok(record.map(|year| (year.id.clone(), year.year)))
+}
+
+pub fn apply_period_reopen(
+    inner: &mut AppStateInner,
+    caller: &Caller,
+    target: Option<&(String, i32)>,
+) -> FinanceResult<()> {
+    let Some((year_id, year_number)) = target else {
+        return Ok(());
+    };
+    if let Some(year) = inner.fiscal_years.iter_mut().find(|year| {
+        crate::auth::same_id(&year.site_id, &caller.site_id)
+            && year.year == *year_number
+            && year.id == *year_id
+    }) {
+        if matches!(
+            year.state,
+            FiscalYearState::Closed | FiscalYearState::Audited
+        ) {
+            year.state = year
+                .state
+                .transition(sitepulse_domain::domain::FiscalYearTransition::Y5Reopen)
+                .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
+        }
+        if year.state != FiscalYearState::Closing {
+            year.snapshot_voided = true;
+            year.audit_signature_voided = true;
+        }
+    }
+    Ok(())
+}
+
+pub fn approve_billing_period_reopen(
+    inner: &mut AppStateInner,
+    caller: &Caller,
+    request: &DuesPeriodReopenRequest,
+    approve: bool,
+    target: Option<&(String, i32)>,
+) -> FinanceResult<()> {
+    if !approve {
+        return Ok(());
+    }
+    let period = inner
+        .dues_periods
+        .iter_mut()
+        .find(|period| {
+            crate::auth::same_id(&period.site_id, &caller.site_id)
+                && crate::auth::same_id(&period.id, &request.period_id)
+        })
+        .ok_or_else(|| not_found("Billing period was not found"))?;
+    period.status = period
+        .status
+        .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
+        .map_err(|_| conflict("Only a closed period can be reopened"))?;
+    apply_period_reopen(inner, caller, target)
+}
 
 pub fn transition(
     state: FiscalYearState,
