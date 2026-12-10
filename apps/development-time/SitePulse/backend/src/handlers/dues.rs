@@ -8,12 +8,11 @@ fn map_accrual_error(error: Box<dyn std::error::Error + Send + Sync>) -> (Status
     match error.downcast_ref::<crate::domain::finance_error::AccrualConflict>() {
         Some(crate::domain::finance_error::AccrualConflict::ClosedPeriod) => (
             StatusCode::CONFLICT,
-            "Billing period is closed and cannot be accrued".to_string(),
+            "RC-3 (CL-1): Billing period is closed; add the missing liability as a supplementary charge in the open period.".to_string(),
         ),
         Some(crate::domain::finance_error::AccrualConflict::EarlierPeriodAfterClosed) => (
             StatusCode::CONFLICT,
-            "An earlier billing period cannot be accrued after a later period is closed"
-                .to_string(),
+            "RC-3 (CL-1): An earlier billing period cannot be accrued after a later period is closed; add the missing liability as a supplementary charge in the open period.".to_string(),
         ),
         None => (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -32,7 +31,7 @@ mod accrual_error_tests {
     fn typed_period_conflicts_map_to_conflict_responses() {
         let (status, message) = map_accrual_error(Box::new(AccrualConflict::ClosedPeriod));
         assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(message, "Billing period is closed and cannot be accrued");
+        assert!(message.starts_with("RC-3 (CL-1):"));
 
         let (status, message) =
             map_accrual_error(Box::new(AccrualConflict::EarlierPeriodAfterClosed));

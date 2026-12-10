@@ -48,6 +48,7 @@ impl PaymentTrackingService {
                         description: hp.note.clone(),
                         external_reference: hp.reference_code.clone(),
                         payment_date: hp.created_at,
+                        value_date: None,
                         created_at: hp.created_at,
                         entry_type: LEDGER_KIND_COLLECTION.to_string(),
                         reverses_entry_id: None,

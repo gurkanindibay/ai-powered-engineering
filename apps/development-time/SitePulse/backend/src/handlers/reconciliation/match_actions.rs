@@ -180,8 +180,9 @@ pub async fn confirm_reconciliation(
                 payer_person_id: line.payer_person_id,
                 payment_channel: PaymentChannel::BankStatement,
                 description: Some(txn.description.clone()),
-                // The money arrived on the statement date; penalties stop accruing there.
-                payment_date: txn.date.and_hms_opt(0, 0, 0).map(|d| d.and_utc()),
+                // Statement dates are bank value dates; funds are received when matched.
+                payment_date: None,
+                value_date: Some(txn.date),
                 idempotency_key: Some(format!("STMT:{}", key)),
                 designation: None,
                 settles_owner_capital_dues: line.settles_owner_capital_dues,

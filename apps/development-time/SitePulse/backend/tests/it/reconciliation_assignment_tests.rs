@@ -194,6 +194,55 @@ async fn when_unmatched_item_is_assigned_then_confirm_settles_it_exactly_once() 
     assert_eq!(paid_principal(state, "stmt-owner").await, Decimal::ZERO);
 }
 
+// covers: SC-07-12-48
+#[tokio::test]
+async fn a_bank_value_date_in_a_closed_month_is_retained_while_the_payment_is_booked_today() {
+    let state = state_with(vec![due("closed-period-debt", DebtorType::Owner, "500.00")]).await;
+    let closed_value_date = chrono::NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues[0].period = "Ekim 2026".to_string();
+        inner.dues_periods.push(DuesPeriod {
+            id: "closed-october".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-10".to_string(),
+            due_date: chrono::NaiveDate::from_ymd_opt(2026, 10, 15).unwrap(),
+            status: DuesPeriodStatus::Closed,
+            review_status: Default::default(),
+            created_at: None,
+        });
+    }
+    let match_id = import_unmatched(&state, "TX-CLOSED-VALUE-DATE", "500.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|item| item.match_id == match_id)
+            .expect("statement item exists");
+        item.transaction.date = closed_value_date;
+    }
+    assign(&state, &match_id, SITE, UNIT, DebtorType::Owner)
+        .await
+        .expect("the bank statement item is assigned");
+
+    let result = confirm(&state, &match_id)
+        .await
+        .expect("a bank value date does not backdate the payment");
+    assert_eq!(result.confirmed_count, 1);
+    let inner = state.inner.read().await;
+    let receipt = inner
+        .payment_receipts
+        .iter()
+        .find(|receipt| receipt.value_date == Some(closed_value_date))
+        .expect("receipt retains the bank value date");
+    let booked_date =
+        sitepulse_backend::services::finance_common::local_date(&inner, SITE, receipt.issued_at);
+    assert_eq!(booked_date, crate::support::site_today());
+    assert_ne!(booked_date, closed_value_date);
+    assert_eq!(inner.dues[0].paid_principal, d("500.00"));
+}
+
 #[tokio::test]
 async fn when_assignment_is_invalid_then_it_is_refused_and_leaves_no_state() {
     let state = state_with(vec![due("stmt-owner", DebtorType::Owner, "1675.00")]).await;

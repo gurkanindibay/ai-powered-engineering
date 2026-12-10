@@ -137,6 +137,7 @@ struct ReceiptContext {
     payment_channel: PaymentChannel,
     amount: Decimal,
     issued_at: DateTime<Utc>,
+    value_date: Option<chrono::NaiveDate>,
     on_behalf_of_owner: bool,
     owner_name: Option<String>,
     on_behalf_of_tenant: bool,
@@ -478,6 +479,7 @@ fn build_reversal_receipt(
             )
         }),
         issued_at,
+        value_date: None,
         receipt_type: LEDGER_KIND_REVERSAL.to_string(),
         reverses_receipt_id: Some(original.id),
         advance_debtor_type: original.advance_debtor_type.clone().or_else(|| {
@@ -516,6 +518,7 @@ fn build_contra_entry(
         )),
         external_reference: None,
         payment_date: reversal.issued_at,
+        value_date: None,
         created_at: Utc::now(),
         entry_type: LEDGER_KIND_REVERSAL.to_string(),
         reverses_entry_id: Some(original_entry_id),
@@ -622,6 +625,7 @@ fn build_receipt(
             None
         },
         issued_at: ctx.issued_at,
+        value_date: ctx.value_date,
         receipt_type: LEDGER_KIND_COLLECTION.to_string(),
         reverses_receipt_id: None,
         advance_debtor_type: (surplus > Decimal::ZERO).then(|| ctx.advance_debtor.clone()),
@@ -655,6 +659,7 @@ fn build_entry(ctx: &ReceiptContext, receipt: &PaymentReceipt) -> PaymentEntry {
         description: ctx.description.clone(),
         external_reference: ctx.external_reference.clone(),
         payment_date: ctx.issued_at,
+        value_date: ctx.value_date,
         created_at: Utc::now(),
         entry_type: LEDGER_KIND_COLLECTION.to_string(),
         reverses_entry_id: None,
@@ -730,6 +735,7 @@ mod payment_input;
 use payment_input::{prepare_manual_payment, PreparedManualPayment};
 
 mod payment_lifecycle;
+mod payment_period;
 mod payment_queries;
 mod payment_recording;
 mod payment_transfers;

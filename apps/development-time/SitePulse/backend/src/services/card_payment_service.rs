@@ -426,6 +426,7 @@ impl CardPaymentService {
                         payment_channel: crate::models::PaymentChannel::CreditCard,
                         description: Some(format!("Kredi kartı ile ödeme ({})", intent.provider)),
                         payment_date: None,
+                        value_date: None,
                         idempotency_key: Some(format!(
                             "PSP:{}:{}",
                             intent.provider, intent.provider_ref

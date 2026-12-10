@@ -4,11 +4,51 @@
 use chrono::{NaiveDate, Utc};
 use rust_decimal::Decimal;
 
-use crate::models::{DuesLiability, IndependentUnit, Role, User};
+use crate::domain::billing_period::BillingPeriod;
+use crate::models::{DuesLiability, DuesPeriodStatus, IndependentUnit, Role, User};
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
 use crate::state::AppStateInner;
 
 pub use crate::domain::finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
+
+/// Rejects accrual in a frozen month or before a later frozen month.
+pub fn ensure_open_for_accrual(
+    inner: &AppStateInner,
+    site_id: &str,
+    period: BillingPeriod,
+) -> FinanceResult<()> {
+    let mut matching_closed = false;
+    let mut later_closed = false;
+    for existing in &inner.dues_periods {
+        if !crate::auth::same_id(&existing.site_id, site_id)
+            || !matches!(
+                existing.status,
+                DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+            )
+        {
+            continue;
+        }
+        let Some(closed_period) = BillingPeriod::parse(&existing.period_name).ok() else {
+            continue;
+        };
+        matching_closed |= closed_period == period;
+        later_closed |= closed_period > period;
+    }
+    if matching_closed || later_closed {
+        let reason = if matching_closed {
+            format!("Billing period {} is closed", period.key())
+        } else {
+            format!(
+                "An earlier billing period {} cannot be accrued after a later period is closed",
+                period.key()
+            )
+        };
+        return Err(conflict(format!(
+            "RC-3 (CL-1): {reason}; add the missing liability as a supplementary charge in the open period."
+        )));
+    }
+    Ok(())
+}
 
 /// Returns the first date in an open period that can book an event dated in a
 /// closed period. An open date is preserved; a closed month moves to the day

@@ -178,7 +178,7 @@ pub(crate) async fn load_ledger_tables(
     // 5. Load the unified payment ledger (payment_entries) and derive the legacy
     // homeowner-payment view from it so existing endpoints keep working.
     {
-        let rows = client.query("SELECT id, site_id, unit_id, payer_name, payer_role, receipt_id, amount, payment_channel, settlement_status, description, external_reference, payment_date, created_at, entry_type, reverses_entry_id, reversal_reason, recorded_by FROM payment_entries ORDER BY payment_date ASC, id ASC",
+        let rows = client.query("SELECT id, site_id, unit_id, payer_name, payer_role, receipt_id, amount, payment_channel, settlement_status, description, external_reference, payment_date, created_at, entry_type, reverses_entry_id, reversal_reason, recorded_by, value_date FROM payment_entries ORDER BY payment_date ASC, id ASC",
             &[],).await?;
         for row in rows {
             let id: i64 = row.get(0);
@@ -215,6 +215,7 @@ pub(crate) async fn load_ledger_tables(
                 reverses_entry_id: row.get(14),
                 reversal_reason: row.get(15),
                 recorded_by: row.get(16),
+                value_date: row.get(17),
             };
             let is_contra = entry.entry_type == crate::models::LEDGER_KIND_REVERSAL;
 

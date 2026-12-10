@@ -12,6 +12,8 @@ use crate::{
     state::{AppState, AppStateInner},
 };
 
+pub use crate::services::finance_common::ensure_open_for_accrual;
+
 #[derive(Clone)]
 pub struct BillingPeriodService<'a> {
     state: &'a AppState,
@@ -778,23 +780,4 @@ fn require_manager(caller: &Caller) -> FinanceResult<()> {
             "Only a site manager can change the billing period lifecycle".to_string(),
         ))
     }
-}
-
-/// Refuses to create any new liability in a closed month.
-pub fn ensure_open_for_accrual(
-    inner: &AppStateInner,
-    site_id: &str,
-    period: BillingPeriod,
-) -> FinanceResult<()> {
-    if inner.dues_periods.iter().any(|existing| {
-        crate::auth::same_id(&existing.site_id, site_id)
-            && BillingPeriod::parse(&existing.period_name).ok() == Some(period)
-            && existing.status == DuesPeriodStatus::Closed
-    }) {
-        return Err(conflict(format!(
-            "Billing period {} is closed and cannot be accrued",
-            period.key()
-        )));
-    }
-    Ok(())
 }
