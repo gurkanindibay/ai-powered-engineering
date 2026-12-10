@@ -44,6 +44,55 @@ pub async fn update_billing_period_close_policy(
     Ok(Json(policy))
 }
 
+pub async fn get_fiscal_year_settings(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Result<Json<crate::models::FiscalYearSettings>, AppError> {
+    let inner = state.inner.read().await;
+    let site = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
+        .ok_or_else(|| AppError::not_found("Site was not found"))?;
+    Ok(Json(crate::models::FiscalYearSettings {
+        start_month: site.fiscal_year_start_month,
+        effective_on: site.fiscal_year_start_effective_on,
+    }))
+}
+
+pub async fn update_fiscal_year_settings(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(settings): Json<crate::models::FiscalYearSettings>,
+) -> Result<Json<crate::models::FiscalYearSettings>, AppError> {
+    settings.validate().map_err(AppError::validation)?;
+    crate::services::fiscal_year_service::save_settings(&state, &ctx.claims.site_id, settings)
+        .await
+        .map_err(|error| {
+            use sitepulse_domain::domain::FinanceError;
+            match error {
+                FinanceError::Invalid(message) => AppError::validation(message),
+                FinanceError::NotFound(message) => AppError::not_found(message),
+                FinanceError::Conflict(message) => AppError::conflict(message),
+                FinanceError::Forbidden(message) => AppError::forbidden(message),
+                FinanceError::Unavailable(message) => {
+                    tracing::error!(error = %message, site_id = %ctx.claims.site_id, "Fiscal year settings could not be saved");
+                    AppError::internal("Fiscal year settings could not be saved")
+                }
+            }
+        })?;
+    let inner = state.inner.read().await;
+    let site = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
+        .ok_or_else(|| AppError::not_found("Site was not found"))?;
+    Ok(Json(crate::models::FiscalYearSettings {
+        start_month: site.fiscal_year_start_month,
+        effective_on: site.fiscal_year_start_effective_on,
+    }))
+}
+
 pub async fn get_accrual_schedule(
     State(state): State<AppState>,
     ctx: AuthzContext,

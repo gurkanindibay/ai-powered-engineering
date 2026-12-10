@@ -428,6 +428,52 @@ impl BillingPeriodRepository {
             return Err(conflict("The reopen request is no longer pending"));
         }
         if approve {
+            let fiscal_year = tx
+                .query_opt(
+                    "SELECT fy.id,fy.status FROM fiscal_years fy JOIN dues_periods p ON p.site_id=fy.site_id \
+                     AND to_date(p.period_key || '-01','YYYY-MM-DD') BETWEEN fy.start_date AND fy.end_date \
+                     WHERE p.id=$1 AND p.site_id=$2 FOR UPDATE OF fy",
+                    &[&period, &site],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            if let Some(year_row) = fiscal_year {
+                let fiscal_year_id: i64 = year_row.get(0);
+                let year_status: String = year_row.get(1);
+                let current_state = sitepulse_domain::domain::FiscalYearState::parse(&year_status)
+                    .ok_or_else(|| FinanceError::Unavailable("Unknown fiscal year state".into()))?;
+                if current_state == sitepulse_domain::domain::FiscalYearState::Locked {
+                    return Err(conflict("A locked fiscal year cannot be reopened"));
+                }
+                if matches!(
+                    current_state,
+                    sitepulse_domain::domain::FiscalYearState::Closed
+                        | sitepulse_domain::domain::FiscalYearState::Audited
+                ) {
+                    let next_state = current_state
+                        .transition(sitepulse_domain::domain::FiscalYearTransition::Y5Reopen)
+                        .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
+                    let next_status = next_state.as_str();
+                    let updated = tx.execute(
+                        "UPDATE fiscal_years SET status=$3, \
+                         snapshot_voided=TRUE, \
+                         audit_signature_voided=TRUE,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND site_id=$2 AND status=$4",
+                        &[&fiscal_year_id, &site, &next_status, &year_status],
+                    )
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+                    if updated != 1 {
+                        return Err(conflict("The fiscal year changed during reopen approval"));
+                    }
+                    tx.execute(
+                        "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) \
+                         VALUES ($1,'USER',$2,$3,$4,'FISCAL_YEAR_REOPENED','fiscal_year',$5,'SUCCESS',jsonb_build_object('period_id',$6::text,'previous_status',$7::text))",
+                        &[&audit_request_id, &caller.user_id, &caller.role_str, &site, &fiscal_year_id.to_string(), &request.period_id, &year_status],
+                    )
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+                }
+            }
             let changed = tx
                 .execute(
                     "UPDATE dues_periods SET status='REOPENED' WHERE id=$1 AND site_id=$2 AND status='CLOSED'",

@@ -475,10 +475,7 @@ impl<'a> BillingPeriodService<'a> {
         if current.status != "PENDING" {
             return Err(conflict("The reopen request has already been decided"));
         }
-        // Four eyes: a requester may decide their own request only when they
-        // are the site's sole manager. PostgreSQL verifies this against its
-        // active manager roster inside the decision transaction; memory mode
-        // uses the local state directly.
+        // Four-eyes approval permits self-approval only for a sole manager.
         let self_decided = current
             .requested_by_user_id
             .as_deref()
@@ -502,6 +499,13 @@ impl<'a> BillingPeriodService<'a> {
                 ));
             }
         }
+        let affected_fiscal_year = super::fiscal_year_service::period_reopen_target(
+            self.state,
+            caller,
+            &current,
+            req.approve,
+        )
+        .await?;
         let now = self.state.now();
         let actor_display = caller.actor();
         self.repository
@@ -537,20 +541,13 @@ impl<'a> BillingPeriodService<'a> {
         request.decided_at = Some(now);
         request.decision_note = req.decision_note;
         let response = request.clone();
-        if req.approve {
-            let period = inner
-                .dues_periods
-                .iter_mut()
-                .find(|period| {
-                    crate::auth::same_id(&period.site_id, &caller.site_id)
-                        && crate::auth::same_id(&period.id, &current.period_id)
-                })
-                .ok_or_else(|| not_found("Billing period was not found"))?;
-            period.status = period
-                .status
-                .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
-                .map_err(|_| conflict("Only a closed period can be reopened"))?;
-        }
+        super::fiscal_year_service::approve_billing_period_reopen(
+            &mut inner,
+            caller,
+            &current,
+            req.approve,
+            affected_fiscal_year.as_ref(),
+        )?;
         Ok(response)
     }
 }
