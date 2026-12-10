@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
-import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
@@ -22,6 +21,7 @@ import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
+import 'dues_close_wizard.dart';
 import 'dues_period_pages.dart';
 import 'closed_period_page.dart';
 
@@ -642,99 +642,20 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     BuildContext context,
     DuesPeriodItem period,
     List<DuesPeriodItem> earlierOpen,
-  ) async {
-    setState(() => _closeInFlight = true);
-    final DuesPeriodSummary? summary;
-    final Map<String, CloseEvaluation?> evaluations;
-    final periodsToClose = [...earlierOpen, period];
-    try {
-      final results = await Future.wait([
-        controller.fetchDuesPeriodSummary(period.id),
-        ...periodsToClose.map(
-          (item) => _closeController.evaluateClose(item.id),
-        ),
-      ]);
-      summary = results.first as DuesPeriodSummary?;
-      evaluations = {
-        for (var index = 0; index < periodsToClose.length; index++)
-          periodsToClose[index].id: results[index + 1] as CloseEvaluation?,
-      };
-    } finally {
-      if (mounted) setState(() => _closeInFlight = false);
-    }
-    if (!context.mounted) return;
-    final acceptedWarnings = await showSpPage<List<AcceptedCloseWarning>>(
-      context: context,
-      builder: (_) => DuesClosePeriodPage(
-        period: period,
-        summary: summary,
-        evaluations: evaluations,
-        periodsToClose: periodsToClose,
-        earlierOpen: earlierOpen,
-      ),
-    );
-    if (acceptedWarnings == null || !context.mounted) return;
-    setState(() => _closeInFlight = true);
-    final bool succeeded;
-    var closeThroughConflict = false;
-    try {
-      if (earlierOpen.isEmpty) {
-        succeeded = await _closeController.closePeriod(
-          period.id,
-          acceptedWarnings: acceptedWarnings,
-        );
-        if (succeeded) {
-          await controller.fetchDuesPeriods();
-          await controller.fetchSiteManagerOverview();
-        }
-      } else {
-        final result = await _closeController.closeThrough(
-          period.id,
-          acceptedWarnings: acceptedWarnings,
-        );
-        succeeded = result == CloseThroughResult.success;
-        closeThroughConflict = result == CloseThroughResult.conflict;
-        // Earlier months may have closed even when a later month fails.
-        await controller.fetchDuesPeriods();
-        await controller.fetchSiteManagerOverview();
-      }
-    } finally {
-      if (mounted) setState(() => _closeInFlight = false);
-    }
-    if (!context.mounted) return;
-    if (succeeded) {
-      SpToast.success(
-        context,
-        earlierOpen.isEmpty
-            ? '${period.periodName} dönemi kapatıldı.'
-            : '${period.periodName} ve önceki açık dönemler kapatıldı.',
-      );
-    } else {
-      final refusalCode = _closeController.lastRefusalCode;
-      if (refusalCode != null) {
-        final refusal = PeriodRefusalCatalogue.forCode(
-          refusalCode,
-          period: period.periodName,
-        );
-        SpToast.show(
-          context,
-          refusal.messageTr,
-          ToastKind.error,
-          action: SnackBarAction(
-            label: refusal.alternativeLabelTr,
-            onPressed: () => _closeBillingPeriod(context, period, earlierOpen),
-          ),
-        );
-      } else {
-        SpToast.error(
-          context,
-          closeThroughConflict
-              ? 'Bazı dönemler kapanmış olabilir. Yeni uyarıları incelemek için kapatma ekranını yeniden açın.'
-              : 'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.',
-        );
-      }
-    }
-  }
+  ) => launchCloseWizard(
+    context,
+    host: CloseWizardHost(
+      loadSummary: controller.fetchDuesPeriodSummary,
+      loadPeriods: controller.fetchDuesPeriods,
+      loadOverview: controller.fetchSiteManagerOverview,
+    ),
+    closeController: _closeController,
+    period: period,
+    earlierOpen: earlierOpen,
+    onBusy: (busy) {
+      if (mounted) setState(() => _closeInFlight = busy);
+    },
+  );
 
   /// Opens the finance desk on the requests section, where a pending
   /// reopen request is approved or rejected. An approval there reopens the

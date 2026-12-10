@@ -378,7 +378,9 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
         with journey.step("checkpoint 6: September closes and stays collectable"):
             dues = open_dues_segment(page, 0).open_periods()
             by_id(page, f"period_action_close_{sep_id}").click()
+            by_id(page, f"period_close_next_{sep_id}").click()
             by_id(page, f"period_close_confirm_{sep_id}").click()
+            by_id(page, f"period_close_done_{sep_id}").click()
             _wait_for_id_text(page, f"period_status_{sep_id}", "KAPALI")
             assert text_of(by_id(page, f"period_status_{sep_id}")) == "KAPALI"
             assert not by_id(page, f"period_action_accrue_{sep_id}").is_enabled()
