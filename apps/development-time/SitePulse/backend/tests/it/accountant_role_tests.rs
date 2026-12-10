@@ -559,7 +559,7 @@ async fn when_accountant_calls_any_person_read_route_without_grant_then_no_conta
             true,
         ),
     ];
-    let forbidden_secrets = [
+    let redacted_values = [
         "ahmet.yilmaz@begonya.com",
         "+90 532 111 22 33",
         "zeynep@example.com",
@@ -581,10 +581,10 @@ async fn when_accountant_calls_any_person_read_route_without_grant_then_no_conta
             assert_eq!(status, StatusCode::OK, "route {route} failed: {body}");
         }
         let serialized = body.to_string();
-        for secret in &forbidden_secrets {
+        for value in &redacted_values {
             assert!(
-                !serialized.contains(secret),
-                "route {route} leaked {secret}: {serialized}"
+                !serialized.contains(value),
+                "route {route} leaked a redacted contact field"
             );
         }
     }
