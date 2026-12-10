@@ -3,6 +3,9 @@
 #[path = "it/aaa_security_tests.rs"]
 mod aaa_security_tests;
 
+#[path = "it/accountant_board_tests.rs"]
+mod accountant_board_tests;
+
 #[path = "it/accountant_role_tests.rs"]
 mod accountant_role_tests;
 
@@ -36,6 +39,9 @@ mod billing_period_lifecycle_tests;
 #[path = "it/billing_period_closing_pack_tests.rs"]
 mod billing_period_closing_pack_tests;
 
+#[path = "it/fiscal_year_close_tests.rs"]
+mod fiscal_year_close_tests;
+
 #[path = "it/billing_period_tests.rs"]
 mod billing_period_tests;
 
@@ -57,6 +63,9 @@ mod db_advance_exit_settlements_tests;
 
 #[path = "it/db_closed_period_payment_tests.rs"]
 mod db_closed_period_payment_tests;
+
+#[path = "it/db_fiscal_year_close_tests.rs"]
+mod db_fiscal_year_close_tests;
 
 #[path = "it/db_fiscal_year_settings_tests.rs"]
 mod db_fiscal_year_settings_tests;

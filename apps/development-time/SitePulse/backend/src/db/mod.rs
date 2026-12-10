@@ -12,6 +12,7 @@ pub mod correction_repository;
 pub mod dues_repository;
 pub mod finance_records;
 pub mod finance_store;
+pub mod fiscal_year_close_repository;
 pub mod fiscal_year_repository;
 pub mod occupancy_repository;
 pub mod payment_intent_repository;

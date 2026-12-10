@@ -1,0 +1,67 @@
+@EPIC-07 @STORY-07-17
+Feature: Fiscal year close
+  A site closes all open months and the fiscal year in one session; the year's figures are frozen.
+
+  @SC-07-17-01 @layer:backend @linked @core @role_manager
+  Scenario: Y2 Closing a year that is closing freezes its figures
+    Given every month of fiscal year 2026 is closed
+    When the manager closes the year with a reason for each warning
+    Then the year is closed with snapshot version 1 of income, expense, unit balances and debtors
+    And later changes do not rewrite the snapshot
+
+  @SC-07-17-02 @layer:backend @linked @edge @role_manager
+  Scenario: Y2 YC1 An open month blocks the year close with RC-10
+    Given one month of the year is open
+    Then the year close is refused naming YC1 and the year stays closing
+
+  @SC-07-17-03 @layer:backend @linked @edge @role_manager
+  Scenario: YC5 YC6 Every year close warning needs its own written reason
+    Given the year close raises warnings
+    Then a missing, blank or unrelated reason refuses the close
+
+  @SC-07-17-04 @layer:backend @linked @edge @role_manager
+  Scenario: FY-7 A year that starts in July is checked over its own twelve months
+    Given the fiscal year runs from July 2026 to June 2027
+    Then an open month before July 2026 does not block its close
+
+  @SC-07-17-05 @layer:backend @linked @core @role_manager
+  Scenario: FY-4 An unpaid debt of an earlier year is the opening balance of the preview
+    Given a debt of December 2025 is unpaid
+    When the manager previews the year close
+    Then the unit's opening balance and debtor ageing include that debt
+    And nothing is stored
+
+  @SC-07-17-06 @layer:backend @linked @edge @role_manager
+  Scenario: Y2 Only staff close a closing year, and only once
+    Given the year is closing
+    Then an owner cannot close it and a second close is refused
+
+  @SC-07-17-07 @layer:backend @linked @edge @role_manager
+  Scenario: Y5 Closing again after a reopen stores the next snapshot version
+    Given a closed year was reopened and is closing again
+    Then its first snapshot is not offered and the new close stores version 2
+
+  @SC-07-17-08 @layer:backend @linked @core @role_manager
+  Scenario: Y2 The closed year, its snapshot and audit event are stored in the database
+    Given a stored year is closing with every month closed
+    When the manager closes it
+    Then a restarted backend reads the closed year and its snapshot
+    And one FISCAL_YEAR_CLOSED audit event exists
+
+  @SC-07-17-09 @layer:widget @linked @core @role_manager
+  Scenario: UX-9 FB-4 Remaining months and the year are closed in one wizard session
+    Given the fiscal year is closing and one month is still open
+    When the manager closes the month and the year from the wizard, writing a reason for each warning
+    Then the year page shows the closed year and its summary
+
+  @SC-07-17-10 @layer:gui @linked @core @role_manager
+  Scenario: UX-9 Y2 A manager closes a fiscal year from the year page
+    Given a fiscal year is closing with every month closed
+    When the manager goes through the year close wizard
+    Then the year is closed and its snapshot is stored
+
+  @SC-07-17-11 @layer:backend @linked @edge @role_manager
+  Scenario: CL-3 PM-1 The assigned accountant closes the year instead of the manager
+    Given an accountant is assigned to the site
+    Then the manager sees the year close checks but is refused when closing
+    And the accountant closes the year

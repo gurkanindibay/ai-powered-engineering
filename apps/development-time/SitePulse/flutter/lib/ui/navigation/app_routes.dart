@@ -36,6 +36,7 @@ class AppRoutes {
       case UserRole.saasAdmin:
         return const ['home', 'sites'];
       case UserRole.auditor:
+      case UserRole.accountant:
         return const ['home'];
       case UserRole.homeOwner:
       case UserRole.homeResident:
@@ -51,6 +52,8 @@ class AppRoutes {
         return '/admin';
       case UserRole.auditor:
         return '/auditor';
+      case UserRole.accountant:
+        return '/accountant';
       case UserRole.homeOwner:
       case UserRole.homeResident:
         return '/resident';
@@ -78,6 +81,9 @@ class AppRoutes {
         tabName = parts.length > 1 ? parts[1] : 'home';
       case 'auditor':
         if (role != UserRole.auditor) return null;
+        tabName = 'home';
+      case 'accountant':
+        if (role != UserRole.accountant) return null;
         tabName = 'home';
       case 'admin':
         if (role != UserRole.saasAdmin) return null;

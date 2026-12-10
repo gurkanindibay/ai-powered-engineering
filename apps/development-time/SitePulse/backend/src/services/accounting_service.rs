@@ -7,6 +7,8 @@
 //! Every generated entry balances, so the trial balance always balances; the
 //! receivables account equals the open dues to the kuruş.
 
+use std::collections::HashMap;
+
 use chrono::{Datelike, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -83,6 +85,68 @@ fn penalty_entry(d: &DuesLiability, date: NaiveDate, amount: Decimal) -> Entry {
             Posting::credit(de::PENALTY_REVENUE, amount),
         ],
     }
+}
+
+/// One posted line of the site's books, with the unit whose receivable it moves.
+pub(crate) struct BookLine {
+    pub date: NaiveDate,
+    pub source: &'static str,
+    pub account: String,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    /// Set on receivable lines that belong to one unit.
+    pub unit_id: Option<String>,
+}
+
+/// The site's books line by line, as the account report reads them.
+pub(crate) fn book_lines(inner: &AppStateInner, site_id: &str) -> Vec<BookLine> {
+    let due_units: HashMap<&str, &str> = site_dues(inner, site_id)
+        .map(|d| (d.id.as_str(), d.unit_id.as_str()))
+        .collect();
+    let receipt_units: HashMap<&str, &str> = inner
+        .payment_receipts
+        .iter()
+        .filter(|r| crate::auth::same_id(&r.site_id, site_id))
+        .map(|r| (r.receipt_number.as_str(), r.unit_id.as_str()))
+        .collect();
+    let adjustment_units: HashMap<String, &str> = inner
+        .finance
+        .adjustments
+        .iter()
+        .filter_map(|a| {
+            let unit = due_units.get(a.due_id.as_str())?;
+            Some((format!("ADJ-{}", a.id), *unit))
+        })
+        .collect();
+    let correction_units: HashMap<String, &str> = inner
+        .finance
+        .corrections
+        .iter()
+        .map(|c| (format!("KOR-{}", c.id), c.unit_id.as_str()))
+        .collect();
+    derive_entries(inner, site_id)
+        .into_iter()
+        .flat_map(|entry| {
+            let reference = entry.reference.as_str();
+            let unit = match entry.source {
+                "ACCRUAL" | "PENALTY" => due_units.get(reference),
+                "RECEIPT" | "REVERSAL" => receipt_units.get(reference),
+                "WAIVER" | "WRITE_OFF" | "PENALTY_REVERSAL" => adjustment_units.get(reference),
+                "CANCELLATION" | "CREDIT_NOTE" => correction_units.get(reference),
+                _ => None,
+            }
+            .map(|unit| unit.to_string());
+            let (date, source) = (entry.date, entry.source);
+            entry.lines.into_iter().map(move |line| BookLine {
+                date,
+                source,
+                unit_id: unit.clone().filter(|_| line.account == de::DUES_RECEIVABLE),
+                account: line.account,
+                debit: line.debit,
+                credit: line.credit,
+            })
+        })
+        .collect()
 }
 
 /// Every journal entry of the site, in date order.

@@ -1,0 +1,82 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
+import 'package:sitepulse_domain/domain/models/accountant_models.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
+
+class _FakeAccountantRepository implements AccountantRepository {
+  final opened = <String>[];
+
+  @override
+  Future<List<AccountantBoardRow>> board() async => [
+    AccountantBoardRow.fromJson({
+      'site_id': '1',
+      'site_name': 'Akasya',
+      'checklist_status': 'BLOCKED',
+      'period_name': '2026-10',
+      'blocked_checks': ['C6'],
+      'days_overdue': 10,
+      'waiting_for_auditor': false,
+    }),
+    AccountantBoardRow.fromJson({
+      'site_id': '2',
+      'site_name': 'Begonya',
+      'checklist_status': 'READY',
+      'period_name': '2026-10',
+      'waiting_for_auditor': true,
+      'year_end_due': 2025,
+    }),
+  ];
+
+  @override
+  Future<void> openSite(String siteId) async => opened.add(siteId);
+
+  @override
+  Future<List<DuesPeriodItem>> periods(String siteId) async => const [];
+
+  @override
+  Future<DuesPeriodSummary?> periodSummary(String periodId) async => null;
+}
+
+void main() {
+  test('the server role ACCOUNTANT signs in as an accountant', () {
+    expect(UserRole.fromApi('ACCOUNTANT'), UserRole.accountant);
+  });
+
+  // covers: SC-07-18-06
+  testWidgets('filters the board and opens a site', (tester) async {
+    final repository = _FakeAccountantRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AccountantBoardView(repository: repository),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('2026-10 · 1 kontrol engelliyor'), findsOneWidget);
+    expect(find.text('10 gün gecikti'), findsOneWidget);
+
+    for (final (filter, shown, hidden) in [
+      ('blocked', 'Akasya', 'Begonya'),
+      ('ready', 'Begonya', 'Akasya'),
+      ('waitingForAuditor', 'Begonya', 'Akasya'),
+      ('yearEndDue', 'Begonya', 'Akasya'),
+    ]) {
+      await tester.tap(find.byKey(Key('accountant_filter_$filter')));
+      await tester.pumpAndSettle();
+      expect(find.text(shown), findsOneWidget, reason: filter);
+      expect(find.text(hidden), findsNothing, reason: filter);
+    }
+
+    await tester.tap(find.byKey(const Key('accountant_open_2')));
+    await tester.pumpAndSettle();
+    expect(repository.opened, ['2']);
+    expect(find.text('Bu sitede henüz dönem yok.'), findsOneWidget);
+  });
+}

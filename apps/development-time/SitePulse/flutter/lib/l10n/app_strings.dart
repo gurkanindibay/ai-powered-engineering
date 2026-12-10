@@ -331,6 +331,12 @@ class AppStrings {
     )) {
       return 'Yeniden açma taleplerini yalnızca sitenin finans rolleri görüntüleyebilir.';
     }
+    if (normalized.contains('only an accountant has a board across sites')) {
+      return 'Siteler panosu yalnızca muhasebecilere açıktır.';
+    }
+    if (normalized.contains('the signed-in user could not be loaded')) {
+      return 'Oturumdaki kullanıcı bilgisi alınamadı. Lütfen tekrar giriş yapın.';
+    }
     return message;
   }
 }

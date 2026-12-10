@@ -1036,6 +1036,8 @@ extension DashboardControllerAuth on DashboardController {
       case UserRole.auditor:
         attachActiveUnitForUser(email: email, siteId: siteId, unitId: unitId, fetchDashboard: false);
         if (_activeUnit.id.isNotEmpty) await fetchResidentDashboard(_activeUnit.id);
+      case UserRole.accountant:
+        break; // The board loads its own rows across the assigned sites.
     }
   }
 
@@ -1067,51 +1069,7 @@ extension DashboardControllerAuth on DashboardController {
     String? avatarUrl,
     bool mustChangePassword = false,
   }) {
-    final List<PermissionScope> permissions;
-    switch (role) {
-      case UserRole.saasAdmin:
-        permissions = const [
-          PermissionScope(code: 'TENANT_MANAGE', title: 'Site & Abonelik Yönetimi', isGranted: true, isolationNote: 'Platform geneli tüm kiracılar'),
-          PermissionScope(code: 'SITE_MANAGE', title: 'Site Altyapı Denetimi', isGranted: true, isolationNote: 'Tüm siteleri yapılandırma'),
-          PermissionScope(code: 'ANNOUNCEMENT_BROADCAST', title: 'Global Duyuru', isGranted: true, isolationNote: 'Tüm platform duyuruları'),
-        ];
-        break;
-      case UserRole.siteManager:
-        permissions = const [
-          PermissionScope(code: 'SITE_MANAGE', title: 'Site Yönetimi', isGranted: true, isolationNote: 'Blok, daire ve personel yönetimi'),
-          PermissionScope(code: 'RESIDENT_INVITE_SITE', title: 'Site Kayıt Linki Üretme', isGranted: true, isolationNote: 'Site geneli self-registration'),
-          PermissionScope(code: 'RESIDENT_APPROVE', title: 'Sakin Başvuru Onayı', isGranted: true, isolationNote: 'Onay kuyruğu ve şifre üretimi'),
-          PermissionScope(code: 'LEDGER_MANAGE_ALL', title: 'Aidat & Finans Yönetimi', isGranted: true, isolationNote: 'Tüm dairelerin borç ve faiz takibi'),
-          PermissionScope(code: 'ANNOUNCEMENT_BROADCAST', title: 'Site Geneli Duyuru', isGranted: true, isolationNote: 'Tüm dairelere SMS/bildirim'),
-        ];
-        break;
-      case UserRole.homeOwner:
-        permissions = const [
-          PermissionScope(code: 'UNIT_READ', title: 'Daire Aidat & Makbuz Görüntüleme', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'UNIT_PAY', title: 'Online Aidat Ödeme (Kredi Kartı)', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'UNIT_INVITE_CO_RESIDENT', title: 'Hane Sakini Davet Linki Üretme', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'UNIT_MANAGE_HOUSEHOLD', title: 'Hane Sakinlerini Listeleme/Ekleme', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'LEDGER_MANAGE_ALL', title: 'Site Finansını Yönetme', isGranted: false, isolationNote: 'Engelli: Kat malikleri diğer daireleri göremez'),
-        ];
-        break;
-      case UserRole.homeResident:
-        permissions = const [
-          PermissionScope(code: 'UNIT_READ', title: 'Daire Aidat & Makbuz Görüntüleme', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'UNIT_PAY', title: 'Online Aidat Ödeme', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'UNIT_INVITE_CO_RESIDENT', title: 'Hane Sakini Davet Linki Üretme', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'UNIT_MANAGE_HOUSEHOLD', title: 'Hane Sakinlerini Listeleme/Ekleme', isGranted: true, isolationNote: 'Sadece yetkili bağımsız bölüm'),
-          PermissionScope(code: 'LEDGER_MANAGE_ALL', title: 'Site Finansını Yönetme', isGranted: false, isolationNote: 'Engelli: Site yönetimi yetkisi yok'),
-        ];
-        break;
-      case UserRole.auditor:
-        permissions = const [
-          PermissionScope(code: 'FINANCE_READ', title: 'Defter, Rapor ve Tahsilat Görüntüleme', isGranted: true, isolationNote: 'Yalnızca kendi sitesi, salt okunur'),
-          PermissionScope(code: 'EXPENSE_APPROVE', title: 'Limit Üstü Gider Onayı', isGranted: true, isolationNote: 'Kaydeden kişiden farklı onaycı'),
-          PermissionScope(code: 'AUDIT_LOG_READ', title: 'Erişim Kaydı', isGranted: true, isolationNote: 'Finansal veri erişimleri'),
-          PermissionScope(code: 'LEDGER_MANAGE_ALL', title: 'Site Finansını Yönetme', isGranted: false, isolationNote: 'Engelli: Denetçi değişiklik yapmaz'),
-        ];
-        break;
-    }
+    final permissions = permissionScopesFor(role);
 
     final name = customName ?? role.displayName;
     final email = customEmail ?? (role == UserRole.saasAdmin ? 'admin@sitepulse.local' : '');

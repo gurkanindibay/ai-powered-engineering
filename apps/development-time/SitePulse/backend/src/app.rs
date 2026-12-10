@@ -74,6 +74,7 @@ routes! {
     delete "/api/v1/saas/accountants/assignments" => handlers::saas_unassign_accountant, Require(TenantManage);
     post "/api/v1/auth/link-google" => security::link_google, SelfOnly;
     get "/api/v1/auth/sites" => security::list_assigned_sites, SelfOnly;
+    get "/api/v1/accountant/board" => handlers::get_accountant_board, SelfOnly;
     post "/api/v1/auth/switch-site" => security::switch_site, SelfOnly;
     post "/api/v1/site-admin/roles" => authorization::assign_role, Require(RoleGrant);
     post "/api/v1/site-admin/accountants" => handlers::assign_site_accountant, Require(RoleGrant);
@@ -360,6 +361,10 @@ routes! {
     put "/api/v1/accrual-schedule" => handlers::update_accrual_schedule, Require(FinanceManage);
     get "/api/v1/billing-period-close-policy" => handlers::get_billing_period_close_policy, Require(FinanceRead);
     put "/api/v1/billing-period-close-policy" => handlers::update_billing_period_close_policy, RequireAny(&[FinanceManage, PeriodClose]);
+    get "/api/v1/fiscal-years" => handlers::list_fiscal_years, Require(FinanceRead);
+    get "/api/v1/fiscal-years/{year}" => handlers::get_fiscal_year, Require(FinanceRead);
+    get "/api/v1/fiscal-years/{year}/close-preview" => handlers::preview_fiscal_year_close, Require(PeriodClose);
+    post "/api/v1/fiscal-years/{year}/close" => handlers::close_fiscal_year, Require(PeriodClose);
     get "/api/v1/fiscal-year-settings" => handlers::get_fiscal_year_settings, Require(FinanceRead);
     put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, Require(FinanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)

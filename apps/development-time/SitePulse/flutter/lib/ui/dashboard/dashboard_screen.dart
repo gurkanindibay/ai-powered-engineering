@@ -4,6 +4,7 @@ import '../../testing/test_id.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import '../components/accountant/accountant_board_view.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/dues_management_view.dart';
 import '../components/manager_cockpit_view.dart';
@@ -528,6 +529,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           );
         }
+      case UserRole.accountant:
+        return const AccountantBoardView();
       case UserRole.auditor:
         return const Column(
           crossAxisAlignment: CrossAxisAlignment.start,

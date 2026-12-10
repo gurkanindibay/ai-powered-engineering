@@ -1,0 +1,299 @@
+//! Builds the figures a year close freezes, from the same books the account report reads.
+
+use std::collections::{BTreeMap, HashMap};
+
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
+
+use crate::{
+    domain::fiscal_year::FiscalYear,
+    models::{
+        DebtStatus, FiscalYearAccountLine, FiscalYearDebtor, FiscalYearMonth,
+        FiscalYearProjectBalance, FiscalYearUnitBalance,
+    },
+    services::{
+        accounting_service::{book_lines, BookLine},
+        finance_common::label_of,
+    },
+    state::AppStateInner,
+};
+use sitepulse_domain::domain::double_entry as de;
+
+/// The money part of a year snapshot.
+pub(crate) struct YearFigures {
+    pub total_income: Decimal,
+    pub total_expense: Decimal,
+    pub income: Vec<FiscalYearAccountLine>,
+    pub expense: Vec<FiscalYearAccountLine>,
+    pub units: Vec<FiscalYearUnitBalance>,
+    pub unassigned_receivables: Decimal,
+    pub debtors: Vec<FiscalYearDebtor>,
+    pub reserve_balance: Decimal,
+    pub projects: Vec<FiscalYearProjectBalance>,
+}
+
+pub(crate) fn year_figures(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> YearFigures {
+    let lines = book_lines(inner, site_id);
+    let in_year = |line: &&BookLine| line.date >= start && line.date <= end;
+    let income = account_lines(lines.iter().filter(in_year), is_income, true);
+    let expense = account_lines(lines.iter().filter(in_year), is_expense, false);
+    let units = unit_balances(inner, site_id, &lines, start, end);
+    let receivables: Decimal = lines
+        .iter()
+        .filter(|line| line.account == de::DUES_RECEIVABLE && line.date <= end)
+        .map(|line| line.debit - line.credit)
+        .sum();
+    let carried_by_units: Decimal = units.iter().map(|unit| unit.closing_balance).sum();
+    // Offsets from an advance without a receipt are posted without a unit.
+    let offsets: Decimal = advance_offsets(inner, site_id, end).values().copied().sum();
+    YearFigures {
+        total_income: income.iter().map(|line| line.amount).sum(),
+        total_expense: expense.iter().map(|line| line.amount).sum(),
+        debtors: debtors(inner, &units, end),
+        unassigned_receivables: receivables - offsets - carried_by_units,
+        reserve_balance: lines
+            .iter()
+            .filter(|line| line.account == de::RESERVE_FUND && line.date <= end)
+            .map(|line| line.credit - line.debit)
+            .sum(),
+        projects: inner
+            .capital_projects
+            .iter()
+            .filter(|project| {
+                crate::auth::same_id(&project.site_id, site_id)
+                    && project.status != crate::models::CapitalProjectStatus::Cancelled
+            })
+            .map(|project| FiscalYearProjectBalance {
+                project_id: project.id.clone(),
+                name: project.title.clone(),
+                collected: project.collected_amount,
+                disbursed: project.disbursed_amount,
+                remaining: project.remaining_fund_balance,
+            })
+            .collect(),
+        income,
+        expense,
+        units,
+    }
+}
+
+fn is_income(code: &str) -> bool {
+    [
+        de::OPERATING_DUES_REVENUE,
+        de::CAPITAL_DUES_REVENUE,
+        de::PENALTY_REVENUE,
+    ]
+    .contains(&code)
+}
+
+fn is_expense(code: &str) -> bool {
+    code.starts_with('7') || code == de::PENALTY_WAIVED || code == de::WRITE_OFF_EXPENSE
+}
+
+fn account_lines<'a>(
+    lines: impl Iterator<Item = &'a BookLine>,
+    wanted: impl Fn(&str) -> bool,
+    credit_side: bool,
+) -> Vec<FiscalYearAccountLine> {
+    let mut totals = BTreeMap::<&str, Decimal>::new();
+    for line in lines.filter(|line| wanted(&line.account)) {
+        let amount = if credit_side {
+            line.credit - line.debit
+        } else {
+            line.debit - line.credit
+        };
+        *totals.entry(line.account.as_str()).or_default() += amount;
+    }
+    totals
+        .into_iter()
+        .filter(|(_, amount)| !amount.is_zero())
+        .map(|(code, amount)| FiscalYearAccountLine {
+            account_code: code.to_string(),
+            account_name: de::account(code).map_or(code, |a| a.name).to_string(),
+            amount,
+        })
+        .collect()
+}
+
+/// What each unit's debts show as paid beyond its receipts: offsets from an
+/// advance carry no date or receipt of their own.
+fn advance_offsets(
+    inner: &AppStateInner,
+    site_id: &str,
+    end: NaiveDate,
+) -> HashMap<String, Decimal> {
+    let dues: HashMap<&str, &crate::models::DuesLiability> = inner
+        .dues
+        .iter()
+        .filter(|due| due.due_date <= end)
+        .filter(|due| {
+            inner.units.iter().any(|unit| {
+                crate::auth::same_id(&unit.id, &due.unit_id)
+                    && crate::auth::same_id(&unit.site_id, site_id)
+            })
+        })
+        .map(|due| (due.id.as_str(), due))
+        .collect();
+    let mut offsets = HashMap::<String, Decimal>::new();
+    for due in dues
+        .values()
+        .filter(|due| due.status != DebtStatus::Cancelled)
+    {
+        *offsets.entry(due.unit_id.clone()).or_default() += due.paid_principal + due.paid_penalty;
+    }
+    for receipt in inner
+        .payment_receipts
+        .iter()
+        .filter(|receipt| crate::auth::same_id(&receipt.site_id, site_id))
+    {
+        let sign = if receipt.receipt_type == crate::models::LEDGER_KIND_REVERSAL {
+            -Decimal::ONE
+        } else {
+            Decimal::ONE
+        };
+        for item in &receipt.allocation_breakdown {
+            let Some(due) = item.due_id.as_deref().and_then(|id| dues.get(id)) else {
+                continue;
+            };
+            *offsets.entry(due.unit_id.clone()).or_default() -=
+                sign * (item.principal_paid + item.penalty_paid);
+        }
+    }
+    offsets
+}
+
+fn unit_balances(
+    inner: &AppStateInner,
+    site_id: &str,
+    lines: &[BookLine],
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<FiscalYearUnitBalance> {
+    let mut rows = BTreeMap::<String, FiscalYearUnitBalance>::new();
+    for unit in inner
+        .units
+        .iter()
+        .filter(|unit| crate::auth::same_id(&unit.site_id, site_id))
+    {
+        rows.insert(
+            unit.id.clone(),
+            FiscalYearUnitBalance {
+                unit_id: unit.id.clone(),
+                unit_label: label_of(inner, &unit.id),
+                opening_balance: Decimal::ZERO,
+                accrued: Decimal::ZERO,
+                late_fees: Decimal::ZERO,
+                adjustments: Decimal::ZERO,
+                paid: Decimal::ZERO,
+                closing_balance: Decimal::ZERO,
+            },
+        );
+    }
+    for line in lines.iter().filter(|line| line.date <= end) {
+        let Some(row) = line.unit_id.as_ref().and_then(|id| rows.get_mut(id)) else {
+            continue;
+        };
+        let net = line.debit - line.credit;
+        if line.date < start {
+            row.opening_balance += net;
+            continue;
+        }
+        match line.source {
+            "ACCRUAL" => row.accrued += net,
+            "PENALTY" => row.late_fees += net,
+            "RECEIPT" | "REVERSAL" => row.paid -= net,
+            _ => row.adjustments += net,
+        }
+    }
+    for (unit_id, offset) in advance_offsets(inner, site_id, end) {
+        if let Some(row) = rows.get_mut(&unit_id) {
+            row.paid += offset;
+        }
+    }
+    let mut rows: Vec<_> = rows.into_values().collect();
+    for row in &mut rows {
+        row.closing_balance =
+            row.opening_balance + row.accrued + row.late_fees + row.adjustments - row.paid;
+    }
+    rows.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
+    rows
+}
+
+fn debtors(
+    inner: &AppStateInner,
+    units: &[FiscalYearUnitBalance],
+    end: NaiveDate,
+) -> Vec<FiscalYearDebtor> {
+    let mut debtors: Vec<_> = units
+        .iter()
+        .filter(|unit| unit.closing_balance > Decimal::ZERO)
+        .map(|unit| {
+            let oldest = inner
+                .dues
+                .iter()
+                .filter(|due| {
+                    due.unit_id == unit.unit_id
+                        && due.due_date <= end
+                        && due.status.is_collectable()
+                })
+                .map(|due| due.due_date)
+                .min();
+            FiscalYearDebtor {
+                unit_id: unit.unit_id.clone(),
+                unit_label: unit.unit_label.clone(),
+                balance: unit.closing_balance,
+                oldest_due_date: oldest,
+                days_overdue: oldest.map_or(0, |date| (end - date).num_days().max(0)),
+            }
+        })
+        .collect();
+    debtors.sort_by(|a, b| {
+        b.balance
+            .cmp(&a.balance)
+            .then_with(|| a.unit_label.cmp(&b.unit_label))
+    });
+    debtors
+}
+
+/// The year's months with the closing record of each (FY-6).
+pub(crate) fn year_months(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<FiscalYearMonth> {
+    FiscalYear::months_between(start, end)
+        .into_iter()
+        .map(|month| {
+            let period = inner.dues_periods.iter().find(|period| {
+                crate::auth::same_id(&period.site_id, site_id)
+                    && crate::domain::billing_period::BillingPeriod::parse(&period.period_name)
+                        .is_ok_and(|key| key == month)
+            });
+            let snapshot = period.and_then(|period| {
+                inner
+                    .dues_period_snapshots
+                    .iter()
+                    .filter(|snapshot| {
+                        crate::auth::same_id(&snapshot.site_id, site_id)
+                            && crate::auth::same_id(&snapshot.period_id, &period.id)
+                    })
+                    .max_by_key(|snapshot| snapshot.snapshot_version)
+            });
+            FiscalYearMonth {
+                period_key: month.key(),
+                period_id: period.map(|period| period.id.clone()),
+                status: period.map(|period| period.status),
+                review_status: period.map(|period| period.review_status),
+                snapshot_version: snapshot.map(|snapshot| snapshot.snapshot_version),
+                closed_by: snapshot.map(|snapshot| snapshot.closed_by.clone()),
+                closed_at: snapshot.map(|snapshot| snapshot.closed_at),
+            }
+        })
+        .collect()
+}

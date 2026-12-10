@@ -1,0 +1,184 @@
+//! One row per site assigned to an accountant (UX-7): the month to close next,
+//! its checklist, its deadlines, and what waits on the auditor or the year end.
+
+use chrono::{Datelike, NaiveDate};
+use sitepulse_domain::domain::{FiscalYearState, PeriodReviewStatus};
+
+use crate::authorization::same_site;
+use crate::domain::billing_period::BillingPeriod;
+use crate::models::{
+    AccountantBoardRow, AccountantChecklistStatus, CloseCheckStatus, DuesPeriodStatus, Role, User,
+};
+use crate::services::accountant_service::assigned_sites_for_user;
+use crate::services::billing_period_service::BillingPeriodService;
+use crate::services::finance_common::{FinanceError, FinanceResult};
+use crate::state::{AppState, AppStateInner};
+
+pub struct AccountantBoardService<'a> {
+    state: &'a AppState,
+}
+
+impl<'a> AccountantBoardService<'a> {
+    pub fn new(state: &'a AppState) -> Self {
+        Self { state }
+    }
+
+    /// Rows for the accountant's assigned sites, the most overdue first.
+    ///
+    /// # Errors
+    /// Refuses every other role; reports unreadable assignments or checks.
+    pub async fn board(&self, user: &User) -> FinanceResult<Vec<AccountantBoardRow>> {
+        if user.role != Role::Accountant {
+            return Err(FinanceError::Forbidden(
+                "Only an accountant has a board across sites".to_string(),
+            ));
+        }
+        let sites = assigned_sites_for_user(self.state, user)
+            .await
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+        let mut rows = Vec::with_capacity(sites.len());
+        for site_id in sites {
+            rows.push(self.row(&site_id).await?);
+        }
+        rows.sort_by(|a, b| {
+            b.days_overdue
+                .cmp(&a.days_overdue)
+                .then_with(|| a.site_name.cmp(&b.site_name))
+        });
+        Ok(rows)
+    }
+
+    async fn row(&self, site_id: &str) -> FinanceResult<AccountantBoardRow> {
+        let (mut row, open_month) = {
+            let inner = self.state.inner.read().await;
+            site_row(&inner, site_id, self.state.now())
+        };
+        let (Some(period_id), Some((month, today))) = (row.period_id.clone(), open_month) else {
+            return Ok(row);
+        };
+        if month.last_day() >= today {
+            row.checklist_status = AccountantChecklistStatus::InProgress;
+            return Ok(row);
+        }
+        let evaluation = BillingPeriodService::new(self.state)
+            .evaluate_close(site_id, &period_id)
+            .await?;
+        row.blocked_checks = evaluation
+            .checks
+            .iter()
+            .filter(|check| check.status == CloseCheckStatus::Blocked)
+            .map(|check| check.check_id.clone())
+            .collect();
+        row.warning_count = evaluation
+            .checks
+            .iter()
+            .filter(|check| check.status == CloseCheckStatus::Warning)
+            .map(|_| 1)
+            .sum();
+        row.checklist_status = if row.blocked_checks.is_empty() {
+            AccountantChecklistStatus::Ready
+        } else {
+            AccountantChecklistStatus::Blocked
+        };
+        Ok(row)
+    }
+}
+
+/// Everything of a row that needs no close evaluation, with the open month and
+/// the site's local date when there is a month to evaluate.
+fn site_row(
+    inner: &AppStateInner,
+    site_id: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> (AccountantBoardRow, Option<(BillingPeriod, NaiveDate)>) {
+    let site = inner.sites.iter().find(|site| same_site(&site.id, site_id));
+    let timezone = site.map_or("UTC", |site| site.timezone.as_str());
+    let today = crate::domain::clock::local_date(timezone, now);
+    let periods = inner
+        .dues_periods
+        .iter()
+        .filter(|period| same_site(&period.site_id, site_id));
+    let open = periods
+        .clone()
+        .filter(|period| period.status.is_open())
+        .filter_map(|period| {
+            BillingPeriod::parse(&period.period_name)
+                .ok()
+                .map(|month| (month, period))
+        })
+        .min_by_key(|(month, _)| month.first_day());
+
+    let close_day = u32::from(site.map_or(10, |site| site.auto_close_day));
+    let deadline = open.and_then(|(month, _)| close_deadline(month, close_day));
+    let auto_close_date = match (site, open, deadline) {
+        (Some(site), Some((month, _)), Some(deadline))
+            if site.auto_close_enabled
+                && month.first_day()
+                    >= crate::domain::accrual_schedule::previous_period(
+                        BillingPeriod::of_date(today),
+                    )
+                    .first_day() =>
+        {
+            Some(deadline)
+        }
+        _ => None,
+    };
+
+    let closed_awaiting_review = periods.clone().any(|period| {
+        matches!(
+            period.status,
+            DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+        ) && matches!(
+            period.review_status,
+            PeriodReviewStatus::AwaitingReview | PeriodReviewStatus::FindingResolved
+        )
+    });
+    let years = inner
+        .fiscal_years
+        .iter()
+        .filter(|year| same_site(&year.site_id, site_id));
+    let year_awaiting_signature = years
+        .clone()
+        .any(|year| year.state == FiscalYearState::Closed);
+    let year_end_due = years
+        .filter(|year| match year.state {
+            FiscalYearState::Closing => true,
+            FiscalYearState::Open => year.end_date < today,
+            _ => false,
+        })
+        .map(|year| year.year)
+        .min();
+
+    let row = AccountantBoardRow {
+        site_id: site_id.to_string(),
+        site_name: site.map_or_else(|| site_id.to_string(), |site| site.name.clone()),
+        period_id: open.map(|(_, period)| period.id.clone()),
+        period_name: open.map(|(_, period)| period.period_name.clone()),
+        checklist_status: AccountantChecklistStatus::UpToDate,
+        blocked_checks: Vec::new(),
+        warning_count: 0,
+        auto_close_date,
+        days_overdue: deadline.map_or(0, |deadline| (today - deadline).num_days().max(0)),
+        waiting_for_auditor: has_auditor(inner, site_id)
+            && (closed_awaiting_review || year_awaiting_signature),
+        year_end_due,
+    };
+    (row, open.map(|(month, _)| (month, today)))
+}
+
+/// The close day in the month after `month`.
+fn close_deadline(month: BillingPeriod, close_day: u32) -> Option<NaiveDate> {
+    let next = month.last_day().succ_opt()?;
+    NaiveDate::from_ymd_opt(next.year(), next.month(), close_day.clamp(1, 28))
+}
+
+fn has_auditor(inner: &AppStateInner, site_id: &str) -> bool {
+    inner
+        .users
+        .iter()
+        .any(|user| user.role == Role::Auditor && same_site(&user.site_id, site_id))
+        || inner
+            .user_site_roles
+            .iter()
+            .any(|role| role.role == Role::Auditor && same_site(&role.site_id, site_id))
+}

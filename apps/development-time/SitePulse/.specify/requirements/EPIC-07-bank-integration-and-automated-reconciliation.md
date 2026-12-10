@@ -342,11 +342,42 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-16-accountant-role-and-permissions.feature`](../features/EPIC-07/STORY-07-16-accountant-role-and-permissions.feature).
 
-### STORY-07-17: Period Reopen Approvals & Auditor Precedence
+### STORY-07-17: Fiscal Year Close
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site Manager
+- **Gap today:** A fiscal year moves to `CLOSING`, but nothing closes it, freezes the year's figures
+  or shows the year with its months.
+- **Requirements:**
+  1. A year page shows the month strip, the year state and the YC1–YC6 status (UX-9, FY-6).
+  2. One wizard session closes the remaining months and then the year (FB-4).
+  3. The year close (Y2) stores an immutable, versioned snapshot of income, expense, per-unit
+     balances, debtors, reserve and project balances.
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-17-year-close.feature`](../features/EPIC-07/STORY-07-17-year-close.feature).
+
+---
+
+### STORY-07-18: Accountant Board Across Sites
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Accountant
+- **Gap today:** An accountant of several sites can close months and years through the API, but cannot
+  sign in to the app or see which site needs work.
+- **Requirements:**
+  1. One row per assigned site: oldest open month, checklist status, automatic close date and days
+     past the close day (UX-7).
+  2. Filters for blocked, ready to close, waiting for auditor and year-end due.
+  3. Opening a row moves the session to that site (RL-1), where the month close wizard and the year
+     page are available.
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-18-accountant-board.feature`](../features/EPIC-07/STORY-07-18-accountant-board.feature).
+
+---
+
+### STORY-07-19: Period Reopen Approvals & Auditor Precedence
 - **Status:** `IMPLEMENTED`
 - **Target Role:** Auditor / Site Manager
 - **Acceptance Criteria:**
-  Executable scenarios: [`STORY-07-17-period-reopen-approvals.feature`](../features/EPIC-07/STORY-07-17-period-reopen-approvals.feature).
+  Executable scenarios: [`STORY-07-19-period-reopen-approvals.feature`](../features/EPIC-07/STORY-07-19-period-reopen-approvals.feature).
 
 ---
 

@@ -26,34 +26,47 @@ final _host = CloseWizardHost(
 );
 
 class _Repository implements PaymentsPhase3Repository {
-  _Repository([this.blockedCheck]);
+  _Repository([this.blockedCheck, this.failEvaluate = false, this.failCloseWith]);
 
   final String? blockedCheck;
+  bool failEvaluate;
+  final String? failCloseWith;
   final List<String> closed = [];
+  int evaluateCalls = 0;
 
   @override
-  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async =>
-      CloseEvaluation(
-        periodId: periodId,
-        periodKey: '2026-09',
-        canClose: blockedCheck == null,
-        checks: [
-          for (final id in ['C1', 'C6'])
-            CloseCheckResult(
-              checkId: id,
-              severity: 'BLOCKING',
-              status: id == blockedCheck ? 'BLOCKED' : 'PASSED',
-              message: id,
-              reasonRequired: false,
-            ),
-        ],
-      );
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async {
+    evaluateCalls += 1;
+    if (failEvaluate) {
+      throw Exception('network error');
+    }
+    return CloseEvaluation(
+      periodId: periodId,
+      periodKey: '2026-09',
+      canClose: blockedCheck == null,
+      checks: [
+        for (final id in ['C1', 'C6'])
+          CloseCheckResult(
+            checkId: id,
+            severity: 'BLOCKING',
+            status: id == blockedCheck ? 'BLOCKED' : 'PASSED',
+            message: id,
+            reasonRequired: false,
+          ),
+      ],
+    );
+  }
 
   @override
   Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
-  }) async => closed.add(periodId);
+  }) async {
+    if (failCloseWith != null) {
+      throw Exception(failCloseWith);
+    }
+    closed.add(periodId);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -94,6 +107,40 @@ void main() {
     }
 
     expect(repository.closed, ['p1']);
+    // 1 initial load + 1 wizard open load; no extra post-close load on stale periods.
+    expect(repository.evaluateCalls, 2);
+  });
+
+  testWidgets('evaluateClose error shows retry card and recovers on retry', (
+    tester,
+  ) async {
+    final repository = _Repository(null, true);
+    await _pumpCard(tester, repository);
+
+    expect(find.text('Eylül 2026 · Kontroller yüklenemedi.'), findsOneWidget);
+    repository.failEvaluate = false;
+    await tester.tap(find.byKey(const Key('cockpit_close_month_retry')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Eylül 2026 ayı kapatılabilir.'), findsOneWidget);
+  });
+
+  testWidgets('non-RC10 refusal uses generic retry label on result step', (
+    tester,
+  ) async {
+    final repository = _Repository(null, false, 'RC-8: locked');
+    await _pumpCard(tester, repository);
+
+    for (final key in [
+      'cockpit_close_month',
+      'period_close_next_p1',
+      'period_close_confirm_p1',
+    ]) {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Tekrar dene'), findsOneWidget);
   });
 
   // covers: SC-07-15-02

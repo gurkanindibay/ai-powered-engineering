@@ -177,6 +177,17 @@ pub(crate) async fn load_ledger_tables(
                 rejection_flag: row.get(9),
             });
         }
+        let rows = client
+            .query(
+                "SELECT content FROM fiscal_year_snapshots ORDER BY site_id,fiscal_year_id,snapshot_version",
+                &[],
+            )
+            .await?;
+        for row in rows {
+            let content: tokio_postgres::types::Json<serde_json::Value> = row.get(0);
+            out.fiscal_year_snapshots
+                .push(serde_json::from_value(content.0)?);
+        }
         let rows = client.query(
             "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note,self_approved FROM dues_period_reopen_requests ORDER BY id",
             &[],

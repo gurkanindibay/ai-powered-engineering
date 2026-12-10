@@ -44,7 +44,7 @@ class CloseWizardHost {
 /// Loads the checks and figures of [period] and of every earlier open month,
 /// then runs the month close wizard (UX-4). Every entry point uses this, so the
 /// dashboard and the period list close months the same way.
-Future<void> launchCloseWizard(
+Future<bool> launchCloseWizard(
   BuildContext context, {
   required CloseWizardHost host,
   required BillingPeriodCloseController closeController,
@@ -68,8 +68,9 @@ Future<void> launchCloseWizard(
   } finally {
     onBusy?.call(false);
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
 
+  var closed = false;
   Future<CloseWizardResult> submit(List<AcceptedCloseWarning> warnings) async {
     onBusy?.call(true);
     try {
@@ -94,6 +95,7 @@ Future<void> launchCloseWizard(
         await host.loadOverview();
       }
       if (succeeded) {
+        closed = true;
         return CloseWizardResult.closed(
           earlierOpen.isEmpty
               ? '${period.periodName} dönemi kapatıldı.'
@@ -108,7 +110,9 @@ Future<void> launchCloseWizard(
         );
         return CloseWizardResult.failed(
           refusal.messageTr,
-          alternativeLabel: refusal.alternativeLabelTr,
+          alternativeLabel: code == PeriodRefusalCode.rc10
+              ? refusal.alternativeLabelTr
+              : 'Tekrar dene',
         );
       }
       return CloseWizardResult.failed(
@@ -131,8 +135,8 @@ Future<void> launchCloseWizard(
       onClose: submit,
     ),
   );
-  if (retry != true || !context.mounted) return;
-  await launchCloseWizard(
+  if (retry != true || !context.mounted) return closed;
+  return launchCloseWizard(
     context,
     host: host,
     closeController: closeController,
