@@ -389,6 +389,8 @@ pub struct BankIncomingWebhookRequest {
     #[serde(default)]
     pub description: Option<String>,
     #[serde(default)]
+    pub value_date: Option<NaiveDate>,
+    #[serde(default)]
     pub signature: Option<String>,
 }
 

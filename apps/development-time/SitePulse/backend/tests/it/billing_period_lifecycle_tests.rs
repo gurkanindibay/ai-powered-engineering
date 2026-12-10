@@ -1464,6 +1464,7 @@ async fn closed_october_with_expense() -> (AppState, DuesPeriodSnapshot, i64) {
                 net_amount: d("800.00"),
                 vat_amount: Decimal::ZERO,
                 document_ref: None,
+                post_in_open_month: true,
             },
         )
         .await

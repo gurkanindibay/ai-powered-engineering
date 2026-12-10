@@ -679,6 +679,8 @@ pub struct CreateExpenseRequest {
     pub vat_amount: Decimal,
     #[serde(default)]
     pub document_ref: Option<String>,
+    #[serde(default)]
+    pub post_in_open_month: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
