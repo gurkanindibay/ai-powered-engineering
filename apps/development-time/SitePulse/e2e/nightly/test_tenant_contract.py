@@ -201,7 +201,7 @@ def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
 
 def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     """Year page reads and the year close act on the authenticated manager's site."""
-    _, second = fresh_two_sites
+    first, second = fresh_two_sites
     status, body = get_response(api, "/api/v1/fiscal-years", second.token)
     assert status == 200, f"Second-site list returned {status}: {body[:300]}"
     assert json.loads(body) == [], "A new site must not see another site's fiscal years"
@@ -212,6 +212,18 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     ):
         status, body = get_response(api, path, second.token, method=method)
         assert status == 404, f"{method} {path} returned {status}: {body[:300]}"
+
+    # The year-end pack and the statements read the caller's own site, and a
+    # unit of another site is refused. No year is closed here to read back.
+    unit = api.get_units(first)[0]["id"]
+    for path in (
+        "/api/v1/fiscal-years/2026/year-end-pack",
+        "/api/v1/fiscal-years/2026/unit-statements",
+        f"/api/v1/fiscal-years/2026/units/{unit}/statement",
+        f"/api/v1/fiscal-years/2026/units/{unit}/statement/pdf",
+    ):
+        status, body = get_response(api, path, second.token)
+        assert status in {403, 404}, f"GET {path} returned {status}: {body[:300]}"
 
 
 @pytest.fixture

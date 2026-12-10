@@ -1070,6 +1070,46 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/unit-statements",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statements (RequireAny(LedgerManageAll, FinanceRead, PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement",
+      "applicability": "tenant_reference",
+      "reason": "The path names a unit, which must belong to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement (Require(UnitRead); authorization::statement_unit)",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/units/{unit_id}/statement/pdf",
+      "applicability": "tenant_reference",
+      "reason": "The path names a unit, which must belong to the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_unit_statement_pdf (Require(UnitRead); authorization::statement_unit)",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/year-end-pack",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_end_pack (RequireAny(LedgerManageAll, FinanceRead, PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_fiscal_years_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/fiscal-years/{year}",
       "applicability": "implicit_tenant_scope",
       "reason": "The path holds a calendar year, resolved inside the caller's site.",
