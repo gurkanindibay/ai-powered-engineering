@@ -68,6 +68,7 @@ pub async fn site_has_accountant(state: &AppState, site_id: &str) -> Result<bool
 }
 
 /// Memory-mode helper for `site_has_accountant`.
+/// Note: in-memory `models::dues::User` has no `is_active` field; DB mode filters `u.is_active`.
 pub fn site_has_accountant_in_memory(inner: &crate::state::AppStateInner, site_id: &str) -> bool {
     let site_active = inner
         .sites
@@ -246,9 +247,7 @@ pub async fn grant_case_contact_access(
         .await?
     {
         grant.id = db_id;
-    }
-
-    {
+    } else {
         let mut inner = state.inner.write().await;
         inner.accountant_contact_grants.push(grant.clone());
     }
@@ -319,10 +318,11 @@ pub async fn has_active_case_contact_grant(
         assigned_sites_for_user(state, u)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?
-    } else if repo.has_pool() {
-        vec![site_id.to_string()]
     } else {
-        Vec::new()
+        repo.assigned_sites_for_user(accountant_id)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+            .unwrap_or_default()
     };
     let assigned_refs: Vec<&str> = assigned.iter().map(String::as_str).collect();
     let case_str = case_id.to_string();
