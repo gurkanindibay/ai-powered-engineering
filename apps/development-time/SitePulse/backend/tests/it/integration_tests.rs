@@ -2874,6 +2874,8 @@ async fn when_zero_data_for_site_dues_and_homeowner_then_guidance_provided() {
             auto_close_enabled: false,
             auto_close_day: 10,
             max_open_periods: 2,
+            fiscal_year_start_month: 1,
+            fiscal_year_start_effective_on: None,
             tax_id: None,
             tax_office: None,
         });

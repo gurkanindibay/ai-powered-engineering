@@ -149,7 +149,7 @@ class AreaSpec:
 
 # Generic domain helpers intentionally run through the core area. Keep this list
 # explicit so a newly declared domain module cannot silently fall back to core.
-CORE_ONLY_DOMAIN_MODULES = {"clock", "ids", "text"}
+CORE_ONLY_DOMAIN_MODULES = {"clock", "fiscal_year", "ids", "text"}
 
 
 AREAS: Dict[str, AreaSpec] = {
@@ -358,6 +358,7 @@ AREAS: Dict[str, AreaSpec] = {
             "clock::",
             "email::",
             "fingerprint::",
+            "fiscal_year::",
             "ids::",
             "tax_id::",
             "text::",
@@ -371,7 +372,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_core"],
         path_patterns=[
-            r"backend/crates/sitepulse-domain/src/domain/(?:clock|ids|text)\.rs",
+            r"backend/crates/sitepulse-domain/src/domain/(?:clock|fiscal_year|ids|text)\.rs",
             r"backend/src/errors\.rs",
             r"backend/src/handlers/",
             r"backend/src/main\.rs",

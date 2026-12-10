@@ -374,6 +374,12 @@ pub struct Site {
     pub auto_close_day: u8,
     #[serde(default = "default_max_open_periods")]
     pub max_open_periods: u8,
+    /// First calendar month of the fiscal year (1 = January, the default).
+    #[serde(default = "default_fiscal_year_start_month")]
+    pub fiscal_year_start_month: u8,
+    /// Start date of the one short fiscal year after a start-month change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fiscal_year_start_effective_on: Option<NaiveDate>,
     /// Vergi Kimlik No (10 digits) or the manager's T.C. Kimlik No (11), printed on receipts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tax_id: Option<String>,
@@ -386,6 +392,42 @@ pub fn default_auto_close_day() -> u8 {
 }
 pub fn default_max_open_periods() -> u8 {
     2
+}
+pub fn default_fiscal_year_start_month() -> u8 {
+    1
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct FiscalYearSettings {
+    pub start_month: u8,
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub effective_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FiscalYearRecord {
+    pub id: String,
+    pub site_id: String,
+    pub year: i32,
+    pub start_month: u8,
+    pub start_date: NaiveDate,
+    pub end_date: NaiveDate,
+    pub state: sitepulse_domain::domain::FiscalYearState,
+    #[serde(default)]
+    pub snapshot_voided: bool,
+    #[serde(default)]
+    pub audit_signature_voided: bool,
+    #[serde(default)]
+    pub rejection_flag: bool,
+}
+
+impl FiscalYearSettings {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(1..=12).contains(&self.start_month) {
+            return Err("Fiscal year start month must be between 1 and 12");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

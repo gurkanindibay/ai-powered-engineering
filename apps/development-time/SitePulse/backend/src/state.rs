@@ -149,6 +149,7 @@ pub struct AppStateInner {
     pub unit_payer_names: HashMap<String, Vec<String>>,
     pub house_types: Vec<crate::models::HouseTypeTariff>,
     pub dues_periods: Vec<crate::models::DuesPeriod>,
+    pub fiscal_years: Vec<crate::models::FiscalYearRecord>,
     pub dues_period_snapshots: Vec<crate::models::DuesPeriodSnapshot>,
     pub dues_period_reopen_requests: Vec<crate::models::DuesPeriodReopenRequest>,
     pub blocks: Vec<crate::models::BlockDto>,
@@ -227,6 +228,7 @@ impl AppStateInner {
             unit_payer_names: HashMap::new(),
             house_types: Vec::new(),
             dues_periods: Vec::new(),
+            fiscal_years: Vec::new(),
             dues_period_snapshots: Vec::new(),
             dues_period_reopen_requests: Vec::new(),
             blocks: Vec::new(),
@@ -346,6 +348,8 @@ impl AppStateInner {
                 auto_close_enabled: false,
                 auto_close_day: 10,
                 max_open_periods: 2,
+                fiscal_year_start_month: 1,
+                fiscal_year_start_effective_on: None,
                 tax_id: None,
                 tax_office: None,
             });
@@ -365,6 +369,8 @@ impl AppStateInner {
                 auto_close_enabled: false,
                 auto_close_day: 10,
                 max_open_periods: 2,
+                fiscal_year_start_month: 1,
+                fiscal_year_start_effective_on: None,
                 tax_id: None,
                 tax_office: None,
             });

@@ -44,6 +44,7 @@ pub mod dues_store;
 pub mod dunning_service;
 pub mod finance_common;
 pub mod finance_store;
+pub mod fiscal_year_service;
 pub mod heat_share_service;
 pub mod kvkk_service;
 pub mod late_fee_service;
