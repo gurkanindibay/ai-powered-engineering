@@ -379,6 +379,12 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-19-period-reopen-approvals.feature`](../features/EPIC-07/STORY-07-19-period-reopen-approvals.feature).
 
+### STORY-07-20: Year-End Pack PDF (8 Parts) & Final Per-Unit Year Statements
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Accountant / Site Manager / Resident
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-20-year-end-pack-and-statements.feature`](../features/EPIC-07/STORY-07-20-year-end-pack-and-statements.feature).
+
 ---
 
 ## 3. Harness Verification Gates

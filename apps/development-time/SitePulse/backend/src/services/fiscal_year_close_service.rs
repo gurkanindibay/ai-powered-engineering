@@ -173,9 +173,28 @@ fn build_snapshot(
         reserve_balance: figures.reserve_balance,
         projects: figures.projects,
         months: year_months(inner, &record.site_id, record.start_date, record.end_date),
+        audit_report: Some(super::fiscal_year_pack_service::build_audit_report(
+            record.state,
+            record.audit_signature_voided,
+            &accepted_warnings,
+        )),
         accepted_warnings,
         closed_by,
         closed_at,
+        snapshot_status: crate::models::FiscalYearSnapshotStatus::Draft,
+        finalized_by: None,
+        finalized_at: None,
+        adjustments_and_reopens: super::fiscal_year_pack_service::build_governance_events(
+            inner,
+            &record.site_id,
+            record.start_date,
+            record.end_date,
+        ),
+        next_year_budget: super::fiscal_year_pack_service::build_next_year_budget(
+            inner,
+            &record.site_id,
+            record.year,
+        ),
     }
 }
 

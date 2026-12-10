@@ -49,6 +49,7 @@ pub mod dunning_service;
 pub mod finance_common;
 pub mod finance_store;
 pub mod fiscal_year_close_service;
+pub mod fiscal_year_pack_service;
 pub mod fiscal_year_service;
 mod fiscal_year_snapshot;
 pub mod heat_share_service;

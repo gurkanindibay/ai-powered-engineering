@@ -513,6 +513,15 @@ impl BillingPeriodRepository {
                         return Err(conflict("The fiscal year changed during reopen approval"));
                     }
                     tx.execute(
+                        "UPDATE fiscal_year_snapshots \
+                         SET content = jsonb_set(content, '{snapshot_status}', '\"VOIDED\"'::jsonb) \
+                         WHERE site_id=$1 AND fiscal_year_id=$2 \
+                         AND COALESCE(content->>'snapshot_status', 'DRAFT') != 'VOIDED'",
+                        &[&site, &fiscal_year_id],
+                    )
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+                    tx.execute(
                         "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) \
                          VALUES ($1,'USER',$2,$3,$4,'FISCAL_YEAR_REOPENED','fiscal_year',$5,'SUCCESS',jsonb_build_object('period_id',$6::text,'previous_status',$7::text))",
                         &[&audit_request_id, &caller.user_id, &caller.role_str, &site, &fiscal_year_id.to_string(), &request.period_id, &year_status],

@@ -174,7 +174,10 @@ fn determine_tag(path: &str) -> &'static str {
         || (path.starts_with("/api/v1/units") && path.ends_with("virtual-iban"))
     {
         "Banking & Reconciliation"
-    } else if path.starts_with("/api/v1/dues") || path.starts_with("/api/v1/billing-periods") {
+    } else if path.starts_with("/api/v1/dues")
+        || path.starts_with("/api/v1/billing-periods")
+        || path.starts_with("/api/v1/fiscal-years")
+    {
         "Dues & Ledger"
     } else if path.starts_with("/api/v1/payments")
         || path.starts_with("/api/v1/payment-provider")

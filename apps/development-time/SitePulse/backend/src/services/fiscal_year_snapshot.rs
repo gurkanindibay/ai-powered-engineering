@@ -191,6 +191,7 @@ fn unit_balances(
                 adjustments: Decimal::ZERO,
                 paid: Decimal::ZERO,
                 closing_balance: Decimal::ZERO,
+                carried_forward_debts: Vec::new(),
             },
         );
     }
@@ -213,6 +214,29 @@ fn unit_balances(
     for (unit_id, offset) in advance_offsets(inner, site_id, end) {
         if let Some(row) = rows.get_mut(&unit_id) {
             row.paid += offset;
+        }
+    }
+    for due in inner
+        .dues
+        .iter()
+        .filter(|d| d.status != DebtStatus::Cancelled)
+    {
+        if due.due_date < start {
+            let remaining =
+                (due.principal_amount + due.delay_penalty - due.paid_principal - due.paid_penalty)
+                    .max(Decimal::ZERO);
+            if remaining > Decimal::ZERO {
+                if let Some(row) = rows.get_mut(&due.unit_id) {
+                    row.carried_forward_debts
+                        .push(crate::models::CarriedForwardDebt {
+                            due_id: due.id.clone(),
+                            period_key: due.period.clone(),
+                            due_date: due.due_date,
+                            original_amount: due.principal_amount + due.delay_penalty,
+                            remaining_amount: remaining,
+                        });
+                }
+            }
         }
     }
     let mut rows: Vec<_> = rows.into_values().collect();

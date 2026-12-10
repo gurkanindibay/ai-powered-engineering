@@ -29,7 +29,7 @@ pub struct FiscalYearAccountLine {
 }
 
 /// `opening + accrued + late_fees + adjustments - paid = closing`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FiscalYearUnitBalance {
     pub unit_id: String,
     pub unit_label: String,
@@ -40,6 +40,8 @@ pub struct FiscalYearUnitBalance {
     pub adjustments: Decimal,
     pub paid: Decimal,
     pub closing_balance: Decimal,
+    #[serde(default)]
+    pub carried_forward_debts: Vec<super::CarriedForwardDebt>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,6 +94,18 @@ pub struct FiscalYearSnapshot {
     pub accepted_warnings: Vec<AcceptedYearWarning>,
     pub closed_by: String,
     pub closed_at: DateTime<Utc>,
+    #[serde(default)]
+    pub snapshot_status: super::FiscalYearSnapshotStatus,
+    #[serde(default)]
+    pub finalized_by: Option<String>,
+    #[serde(default)]
+    pub finalized_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub adjustments_and_reopens: Vec<super::YearGovernanceEventSnapshot>,
+    #[serde(default)]
+    pub audit_report: Option<super::YearAuditReportSnapshot>,
+    #[serde(default)]
+    pub next_year_budget: Option<super::YearBudgetDraftSnapshot>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
