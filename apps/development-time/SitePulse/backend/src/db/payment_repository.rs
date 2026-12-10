@@ -377,6 +377,22 @@ const DUE_COLUMNS: &str =
     "id, period, principal_amount, delay_penalty, paid_principal, paid_penalty, \
      due_date, status, debtor_type, expense_type, penalty_accrued_through, grace_days, effective_due_date, liable_person_id";
 
+/// Whether the site's period for `period_key` is closed or locked. Share-locks
+/// the period row until the transaction ends, which blocks a concurrent close.
+pub async fn tx_lock_period_month_is_frozen(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site_id: i64,
+    period_key: &str,
+) -> Result<bool, tokio_postgres::Error> {
+    let row = tx
+        .query_opt(
+            "SELECT status FROM dues_periods WHERE site_id = $1 AND period_key = $2 FOR SHARE",
+            &[&site_id, &period_key],
+        )
+        .await?;
+    Ok(row.is_some_and(|row| matches!(row.get::<_, &str>(0), "CLOSED" | "LOCKED")))
+}
+
 /// Open liabilities of a unit, oldest first, locked for update.
 pub async fn tx_load_open_dues(
     tx: &deadpool_postgres::Transaction<'_>,
