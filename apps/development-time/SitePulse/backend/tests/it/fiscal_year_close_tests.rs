@@ -371,7 +371,7 @@ async fn closing_again_after_a_reopen_stores_the_next_version() {
     assert_eq!(state.inner.read().await.fiscal_year_snapshots.len(), 2);
 }
 
-// covers: SC-07-18-04
+// covers: SC-07-20-04
 #[tokio::test]
 async fn the_timeline_adds_the_running_year_that_has_no_record_yet() {
     let state = closing_year().await;

@@ -1098,7 +1098,7 @@ async fn when_unit_has_former_and_current_debtors_then_each_receives_distinct_st
     assert_eq!(ben.open_items.len(), 1);
     assert_eq!(ben.open_items[0].due_id, "due-ben-apr");
 
-    // covers: SC-07-18-05
+    // covers: SC-07-20-05
     // UX-8: a debt carries the state of its billing month, when there is one.
     assert_eq!(ben.open_items[0].period_status, None);
 

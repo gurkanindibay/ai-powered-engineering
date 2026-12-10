@@ -20,11 +20,15 @@ class CloseMonthCard extends StatefulWidget {
     required this.periods,
     required this.host,
     this.repository,
+    this.viewerIsAccountant = false,
   });
 
   final List<DuesPeriodItem> periods;
   final CloseWizardHost host;
   final PaymentsPhase3Repository? repository;
+
+  /// CL-3: the assigned accountant closes; the manager is told so instead.
+  final bool viewerIsAccountant;
 
   @override
   State<CloseMonthCard> createState() => _CloseMonthCardState();
@@ -66,6 +70,9 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
     return null;
   }
 
+  bool _closedByOther(DuesPeriodItem period) =>
+      period.accountantCloses && !widget.viewerIsAccountant;
+
   void _reloadIfChanged() {
     final period = _oldestOpen;
     final signature =
@@ -77,12 +84,12 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
 
   Future<void> _load(DuesPeriodItem? period) async {
     final generation = ++_generation;
-    final evaluation = period == null || period.accountantCloses
+    final evaluation = period == null || _closedByOther(period)
         ? null
         : await _closeController.evaluateClose(period.id);
     if (!mounted || generation != _generation) return;
     final failed =
-        period != null && !period.accountantCloses && evaluation == null;
+        period != null && !_closedByOther(period) && evaluation == null;
     if (failed) {
       AppLogger.warn(
         'Close evaluation failed for period ${period.id}',
@@ -115,7 +122,7 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
   Widget build(BuildContext context) {
     final period = _period;
     if (period == null) return const SizedBox.shrink();
-    if (period.accountantCloses) {
+    if (_closedByOther(period)) {
       // CL-3: the rule stays visible; the manager has nothing to press.
       return Padding(
         padding: const EdgeInsets.only(bottom: AppSpacing.lg),

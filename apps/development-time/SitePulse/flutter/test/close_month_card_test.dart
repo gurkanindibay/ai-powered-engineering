@@ -26,7 +26,11 @@ final _host = CloseWizardHost(
 );
 
 class _Repository implements PaymentsPhase3Repository {
-  _Repository([this.blockedCheck, this.failEvaluate = false, this.failCloseWith]);
+  _Repository([
+    this.blockedCheck,
+    this.failEvaluate = false,
+    this.failCloseWith,
+  ]);
 
   final String? blockedCheck;
   bool failEvaluate;
@@ -157,5 +161,46 @@ void main() {
     await tester.tap(find.byKey(const Key('cockpit_close_month')));
     await tester.pumpAndSettle();
     expect(find.textContaining('C6 ·'), findsOneWidget);
+  });
+
+  // covers: SC-07-20-07
+  testWidgets('CL-3 only the accountant is offered a close they own', (
+    tester,
+  ) async {
+    final periods = [
+      DuesPeriodItem(
+        id: 'p1',
+        siteId: 's1',
+        periodName: 'Eylül 2026',
+        dueDate: DateTime(2026, 9, 28),
+        status: 'ACTIVE',
+        accountantCloses: true,
+      ),
+    ];
+    for (final viewerIsAccountant in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CloseMonthCard(
+              key: ValueKey(viewerIsAccountant),
+              periods: periods,
+              host: _host,
+              repository: _Repository(),
+              viewerIsAccountant: viewerIsAccountant,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('cockpit_close_month')),
+        viewerIsAccountant ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.byKey(const Key('cockpit_close_month_accountant')),
+        viewerIsAccountant ? findsNothing : findsOneWidget,
+      );
+    }
   });
 }
