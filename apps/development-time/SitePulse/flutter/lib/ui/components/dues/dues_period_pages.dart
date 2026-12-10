@@ -13,13 +13,15 @@ class DuesClosePeriodPage extends StatefulWidget {
     super.key,
     required this.period,
     required this.summary,
-    required this.evaluation,
+    required this.evaluations,
+    required this.periodsToClose,
     this.earlierOpen = const [],
   });
 
   final DuesPeriodItem period;
   final DuesPeriodSummary? summary;
-  final CloseEvaluation? evaluation;
+  final Map<String, CloseEvaluation?> evaluations;
+  final List<DuesPeriodItem> periodsToClose;
 
   /// Earlier open months that are closed first, oldest first.
   final List<DuesPeriodItem> earlierOpen;
@@ -35,9 +37,15 @@ class _DuesClosePeriodPageState extends State<DuesClosePeriodPage> {
   @override
   void initState() {
     super.initState();
-    for (final check
-        in widget.evaluation?.checks ?? const <CloseCheckResult>[]) {
-      if (check.needsReason) _reasons[check.checkId] = TextEditingController();
+    for (final period in widget.periodsToClose) {
+      for (final check
+          in widget.evaluations[period.id]?.checks ??
+              const <CloseCheckResult>[]) {
+        if (check.needsReason) {
+          _reasons[_reasonKey(period.id, check.checkId)] =
+              TextEditingController();
+        }
+      }
     }
   }
 
@@ -63,24 +71,43 @@ class _DuesClosePeriodPageState extends State<DuesClosePeriodPage> {
     _ => id,
   };
 
-  List<AcceptedCloseWarning> _acceptedWarnings() => _reasons.entries
-      .map(
-        (entry) => AcceptedCloseWarning(
-          periodId: widget.period.id,
-          checkId: entry.key,
-          reason: entry.value.text.trim(),
-        ),
-      )
-      .toList();
+  String _reasonKey(String periodId, String checkId) => '$periodId::$checkId';
+
+  List<AcceptedCloseWarning> _acceptedWarnings() => [
+    for (final period in widget.periodsToClose)
+      for (final check
+          in widget.evaluations[period.id]?.checks ??
+              const <CloseCheckResult>[])
+        if (check.needsReason)
+          AcceptedCloseWarning(
+            periodId: period.id,
+            checkId: check.checkId,
+            reason: _reasons[_reasonKey(period.id, check.checkId)]!.text.trim(),
+          ),
+  ];
+
+  bool _isDeferredEarlierMonthBlock(int periodIndex, CloseCheckResult check) =>
+      periodIndex > 0 && check.checkId == 'C2' && check.isBlocked;
+
+  bool _canClose() {
+    for (var index = 0; index < widget.periodsToClose.length; index++) {
+      final evaluation = widget.evaluations[widget.periodsToClose[index].id];
+      if (evaluation == null ||
+          evaluation.checks.any(
+            (check) =>
+                !_isDeferredEarlierMonthBlock(index, check) && check.isBlocked,
+          )) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
     final figures = widget.summary;
-    final evaluation = widget.evaluation;
-    final blocked =
-        evaluation == null ||
-        !evaluation.canClose ||
-        evaluation.checks.any((check) => check.isBlocked);
+    final evaluations = widget.evaluations;
+    final blocked = !_canClose();
     return SpAlertPage(
       title: const Text('Aidat dönemini kapat'),
       content: Column(
@@ -129,7 +156,9 @@ class _DuesClosePeriodPageState extends State<DuesClosePeriodPage> {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: AppSpacing.xs),
-          if (evaluation == null)
+          if (widget.periodsToClose.any(
+            (period) => evaluations[period.id] == null,
+          ))
             const Text(
               'Kontroller yüklenemedi. Dönem güvenli biçimde kapatılamaz.',
             )
@@ -138,51 +167,75 @@ class _DuesClosePeriodPageState extends State<DuesClosePeriodPage> {
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: evaluation.checks.map((check) {
-                  final passed = check.status == 'PASSED';
-                  final color = passed
-                      ? Theme.of(context).colorScheme.primary
-                      : check.isBlocked
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.tertiary;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${check.checkId} · ${_checkMessage(check.checkId)}',
-                          style: TextStyle(color: color),
-                        ),
-                        if (check.needsReason)
-                          Padding(
-                            padding: const EdgeInsets.only(top: AppSpacing.xs),
-                            child: testId(
-                              'period_close_reason_${check.checkId}',
-                              TextFormField(
-                                key: Key(
-                                  'period_close_reason_${check.checkId}',
-                                ),
-                                controller: _reasons[check.checkId],
-                                minLines: 1,
-                                maxLines: 3,
-                                decoration: InputDecoration(
-                                  labelText:
-                                      '${check.checkId} için kabul nedeni',
-                                  border: const OutlineInputBorder(),
-                                ),
-                                validator: (value) =>
-                                    value == null ||
-                                        value.trim().runes.length < 5
-                                    ? 'En az 5 karakter yazın.'
-                                    : null,
-                              ),
-                            ),
-                          ),
-                      ],
+                children: [
+                  for (
+                    var periodIndex = 0;
+                    periodIndex < widget.periodsToClose.length;
+                    periodIndex++
+                  ) ...[
+                    Text(
+                      widget.periodsToClose[periodIndex].periodName,
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
-                  );
-                }).toList(),
+                    ...(evaluations[widget.periodsToClose[periodIndex].id]!.checks).map((
+                      check,
+                    ) {
+                      final deferred = _isDeferredEarlierMonthBlock(
+                        periodIndex,
+                        check,
+                      );
+                      final passed = check.status == 'PASSED' || deferred;
+                      final color = passed
+                          ? Theme.of(context).colorScheme.primary
+                          : check.isBlocked
+                          ? Theme.of(context).colorScheme.error
+                          : Theme.of(context).colorScheme.tertiary;
+                      final reasonKey = _reasonKey(
+                        widget.periodsToClose[periodIndex].id,
+                        check.checkId,
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${check.checkId} · ${_checkMessage(check.checkId)}${deferred ? ' (önceki ay kapatılınca yeniden kontrol edilir)' : ''}',
+                              style: TextStyle(color: color),
+                            ),
+                            if (check.needsReason)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.xs,
+                                ),
+                                child: testId(
+                                  'period_close_reason_${widget.periodsToClose[periodIndex].id}_${check.checkId}',
+                                  TextFormField(
+                                    key: Key(
+                                      'period_close_reason_${widget.periodsToClose[periodIndex].id}_${check.checkId}',
+                                    ),
+                                    controller: _reasons[reasonKey],
+                                    minLines: 1,
+                                    maxLines: 3,
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          '${check.checkId} için kabul nedeni',
+                                      border: const OutlineInputBorder(),
+                                    ),
+                                    validator: (value) =>
+                                        value == null ||
+                                            value.trim().runes.length < 5
+                                        ? 'En az 5 karakter yazın.'
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                ],
               ),
             ),
         ],

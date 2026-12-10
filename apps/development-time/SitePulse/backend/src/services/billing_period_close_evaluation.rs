@@ -6,18 +6,18 @@ impl<'a> BillingPeriodService<'a> {
         site_id: &str,
         period_id: &str,
     ) -> FinanceResult<CloseEvaluation> {
-        let (period, inner) = {
+        let period = {
             let inner = self.state.inner.read().await;
-            let period = find_period(&inner, site_id, period_id)
+            find_period(&inner, site_id, period_id)
                 .cloned()
-                .ok_or_else(|| not_found("Billing period was not found"))?;
-            (period, inner.clone())
+                .ok_or_else(|| not_found("Billing period was not found"))?
         };
         let month = BillingPeriod::parse(&period.period_name)
             .map_err(|_| invalid("The billing period does not have a valid month key"))?;
         let trial_balance = AccountingService::new(self.state)
             .trial_balance(site_id, Some(month.first_day()), Some(month.last_day()))
             .await;
+        let inner = self.state.inner.read().await;
         let site_timezone = inner
             .sites
             .iter()
@@ -25,7 +25,7 @@ impl<'a> BillingPeriodService<'a> {
             .map(|site| site.timezone.as_str())
             .unwrap_or("UTC");
         let today = crate::scheduler::site_local_date(site_timezone, self.state.now());
-        let mut checks = evaluate_month_close_checks(
+        let checks = evaluate_month_close_checks(
             &inner,
             site_id,
             month,
@@ -36,11 +36,6 @@ impl<'a> BillingPeriodService<'a> {
         let can_close = checks
             .iter()
             .all(|check| check.status != CloseCheckStatus::Blocked);
-        for check in &mut checks {
-            if check.status == CloseCheckStatus::Warning {
-                check.reason_required = true;
-            }
-        }
         Ok(CloseEvaluation {
             period_id: period.id,
             period_key: month.key(),
@@ -55,7 +50,6 @@ impl<'a> BillingPeriodService<'a> {
         site_id: &str,
         year: i32,
     ) -> FinanceResult<CloseEvaluation> {
-        let inner = self.state.inner.read().await.clone();
         let end = chrono::NaiveDate::from_ymd_opt(year, 12, 31)
             .ok_or_else(|| invalid("Invalid fiscal year"))?;
         let mut month_keys = Vec::with_capacity(12);
@@ -65,6 +59,13 @@ impl<'a> BillingPeriodService<'a> {
                     .map_err(|_| invalid("Invalid fiscal year"))?,
             );
         }
+        let account_report = AccountingService::new(self.state)
+            .account_report(site_id, year)
+            .await?;
+        let reserve = AccountingService::new(self.state)
+            .reserve_fund(site_id, year)
+            .await;
+        let inner = self.state.inner.read().await;
         let year_periods = inner
             .dues_periods
             .iter()
@@ -102,12 +103,6 @@ impl<'a> BillingPeriodService<'a> {
                     && run.business_date == end
                     && run.difference == rust_decimal::Decimal::ZERO
             });
-        let account_report = AccountingService::new(self.state)
-            .account_report(site_id, year)
-            .await?;
-        let reserve = AccountingService::new(self.state)
-            .reserve_fund(site_id, year)
-            .await;
         let projects_reconcile = inner
             .capital_projects
             .iter()
@@ -491,6 +486,14 @@ impl<'a> BillingPeriodService<'a> {
         accepted_warnings: &[AcceptedCloseWarning],
     ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
         require_manager(caller)?;
+        if accepted_warnings
+            .iter()
+            .any(|warning| warning.period_id.is_empty())
+        {
+            return Err(invalid(
+                "Every close-through warning must include a period id",
+            ));
+        }
         let target = {
             let inner = self.state.inner.read().await;
             find_period(&inner, &caller.site_id, period_id)

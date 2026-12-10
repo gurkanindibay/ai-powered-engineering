@@ -24,9 +24,10 @@ class _PeriodsController extends DashboardController {
 }
 
 class _CloseRepository implements PaymentsPhase3Repository {
-  _CloseRepository(this.evaluation);
+  _CloseRepository(this.evaluation, [this.evaluations]);
 
   final CloseEvaluation? evaluation;
+  final Map<String, CloseEvaluation?>? evaluations;
   final List<String> closed = [];
   List<AcceptedCloseWarning> receivedWarnings = const [];
 
@@ -45,6 +46,7 @@ class _CloseRepository implements PaymentsPhase3Repository {
 
   @override
   Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async =>
+      evaluations?[periodId] ??
       evaluation ??
       CloseEvaluation(
         periodId: periodId,
@@ -84,25 +86,28 @@ class _CloseRepository implements PaymentsPhase3Repository {
 _PeriodsController _controller({
   DuesPeriodSummary? summary,
   CloseEvaluation? evaluation,
+  List<DuesPeriodItem>? periods,
 }) => _PeriodsController(
-  [
-    DuesPeriodItem(
-      id: 'p1',
-      siteId: 's1',
-      periodName: 'Ekim 2026',
-      dueDate: DateTime(2026, 10, 31),
-      status: 'ACTIVE',
-    ),
-  ],
+  periods ??
+      [
+        DuesPeriodItem(
+          id: 'p1',
+          siteId: 's1',
+          periodName: 'Ekim 2026',
+          dueDate: DateTime(2026, 10, 31),
+          status: 'ACTIVE',
+        ),
+      ],
   summary,
   evaluation,
 );
 
 Future<_CloseRepository> _openCloseDialog(
   WidgetTester tester,
-  _PeriodsController controller,
-) async {
-  final repository = _CloseRepository(controller._evaluation);
+  _PeriodsController controller, {
+  Map<String, CloseEvaluation?>? evaluations,
+}) async {
+  final repository = _CloseRepository(controller._evaluation, evaluations);
   await tester.binding.setSurfaceSize(const Size(1200, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
@@ -180,7 +185,7 @@ void main() {
     );
     final repository = await _openCloseDialog(tester, controller);
 
-    expect(find.byKey(const Key('period_close_reason_C9')), findsOneWidget);
+    expect(find.byKey(const Key('period_close_reason_p1_C9')), findsOneWidget);
     expect(
       tester
           .widget<ElevatedButton>(
@@ -194,7 +199,7 @@ void main() {
     expect(repository.closed, isEmpty);
 
     await tester.enterText(
-      find.byKey(const Key('period_close_reason_C9')),
+      find.byKey(const Key('period_close_reason_p1_C9')),
       'Reviewed with resident',
     );
     await tester.tap(find.byKey(const Key('period_close_confirm_p1')));
@@ -203,5 +208,82 @@ void main() {
     expect(repository.receivedWarnings.single.checkId, 'C9');
     expect(repository.receivedWarnings.single.periodId, 'p1');
     expect(repository.receivedWarnings.single.reason, 'Reviewed with resident');
+  });
+
+  testWidgets('close through evaluates each month and scopes warning reasons', (
+    tester,
+  ) async {
+    CloseEvaluation evaluation(
+      String id, {
+      bool blockedC2 = false,
+      bool warning = false,
+    }) => CloseEvaluation(
+      periodId: id,
+      periodKey: id == 'p0' ? '2026-09' : '2026-10',
+      canClose: !blockedC2,
+      checks: [
+        CloseCheckResult(
+          checkId: 'C2',
+          severity: 'BLOCKING',
+          status: blockedC2 ? 'BLOCKED' : 'PASSED',
+          message: 'Earlier periods',
+          reasonRequired: false,
+        ),
+        if (warning)
+          CloseCheckResult(
+            checkId: 'C9',
+            severity: 'WARNING',
+            status: 'WARNING',
+            message: 'Open dispute',
+            reasonRequired: true,
+          ),
+      ],
+    );
+    final periods = [
+      DuesPeriodItem(
+        id: 'p0',
+        siteId: 's1',
+        periodName: 'Eylül 2026',
+        dueDate: DateTime(2026, 9, 30),
+        status: 'ACTIVE',
+      ),
+      DuesPeriodItem(
+        id: 'p1',
+        siteId: 's1',
+        periodName: 'Ekim 2026',
+        dueDate: DateTime(2026, 10, 31),
+        status: 'ACTIVE',
+      ),
+    ];
+    final controller = _controller(periods: periods);
+    final repository = await _openCloseDialog(
+      tester,
+      controller,
+      evaluations: {
+        'p0': evaluation('p0'),
+        'p1': evaluation('p1', blockedC2: true, warning: true),
+      },
+    );
+
+    expect(find.byKey(const Key('period_close_reason_p1_C9')), findsOneWidget);
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const Key('period_close_confirm_p1')),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    await tester.enterText(
+      find.byKey(const Key('period_close_reason_p1_C9')),
+      'Reviewed with resident',
+    );
+    await tester.tap(find.byKey(const Key('period_close_confirm_p1')));
+    await tester.pumpAndSettle();
+
+    expect(repository.closed, ['p1']);
+    expect(repository.receivedWarnings, hasLength(1));
+    expect(repository.receivedWarnings.single.periodId, 'p1');
+    expect(repository.receivedWarnings.single.checkId, 'C9');
   });
 }

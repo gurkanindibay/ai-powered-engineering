@@ -126,7 +126,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   @override
   void initState() {
     super.initState();
-    _closeController = BillingPeriodCloseController(repository: widget.repository);
+    _closeController = BillingPeriodCloseController(
+      repository: widget.repository,
+    );
     controller.addListener(_reloadCollectionsIfPeriodsChanged);
     widget.collectionUpdates?.addListener(_reloadCollectionsAfterPaymentChange);
     _reloadCollectionsIfPeriodsChanged();
@@ -624,14 +626,20 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   ) async {
     setState(() => _closeInFlight = true);
     final DuesPeriodSummary? summary;
-    final CloseEvaluation? evaluation;
+    final Map<String, CloseEvaluation?> evaluations;
+    final periodsToClose = [...earlierOpen, period];
     try {
       final results = await Future.wait([
         controller.fetchDuesPeriodSummary(period.id),
-        _closeController.evaluateClose(period.id),
+        ...periodsToClose.map(
+          (item) => _closeController.evaluateClose(item.id),
+        ),
       ]);
-      summary = results[0] as DuesPeriodSummary?;
-      evaluation = results[1] as CloseEvaluation?;
+      summary = results.first as DuesPeriodSummary?;
+      evaluations = {
+        for (var index = 0; index < periodsToClose.length; index++)
+          periodsToClose[index].id: results[index + 1] as CloseEvaluation?,
+      };
     } finally {
       if (mounted) setState(() => _closeInFlight = false);
     }
@@ -641,7 +649,8 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       builder: (_) => DuesClosePeriodPage(
         period: period,
         summary: summary,
-        evaluation: evaluation,
+        evaluations: evaluations,
+        periodsToClose: periodsToClose,
         earlierOpen: earlierOpen,
       ),
     );
