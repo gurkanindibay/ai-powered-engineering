@@ -74,7 +74,7 @@ impl PaymentTrackingService {
             )));
         }
 
-        let now = crate::e2e_clock::now_utc();
+        let now = self.state.clock.now();
         let mut inner = self.state.inner.write().await;
         let entry = inner
             .payment_entries
@@ -229,7 +229,7 @@ impl PaymentTrackingService {
             (current, original.payment_channel, payer_name)
         };
 
-        let now = crate::e2e_clock::now_utc();
+        let now = self.state.clock.now();
         let decision_note = req
             .decision_note
             .map(|s| s.trim().to_string())
