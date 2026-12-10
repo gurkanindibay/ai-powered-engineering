@@ -199,6 +199,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/billing-periods/{id}/bulk-tariff-correction",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts tenant resource path parameter id.",
+      "evidence": "backend/src/app.rs: handlers::request_bulk_tariff_correction (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/billing-period-close-policy",
       "applicability": "implicit_tenant_scope",
