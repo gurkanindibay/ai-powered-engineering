@@ -49,36 +49,69 @@ class PeriodRefusalCatalogue {
     return null;
   }
 
+  /// Returns the Turkish dative suffix (`'a` or `'e`) based on the last vowel.
+  static String _dativeSuffix(String word) {
+    final v = _lastVowel(word);
+    return switch (v) {
+      'e' || 'i' || 'ö' || 'ü' => "'e",
+      _ => "'a",
+    };
+  }
+
+  /// Returns the Turkish accusative suffix (`'ı`, `'i`, `'u`, or `'ü`).
+  static String _accusativeSuffix(String word) {
+    final v = _lastVowel(word);
+    return switch (v) {
+      'e' || 'i' => "'i",
+      'o' || 'u' => "'u",
+      'ö' || 'ü' => "'ü",
+      _ => "'ı",
+    };
+  }
+
+  static String _lastVowel(String word) {
+    const vowels = {'a', 'e', 'ı', 'i', 'o', 'ö', 'u', 'ü'};
+    final lower = word.toLowerCase();
+    for (var i = lower.length - 1; i >= 0; i--) {
+      final ch = lower[i];
+      if (vowels.contains(ch)) return ch;
+    }
+    return 'a';
+  }
+
   /// Returns the localized Turkish refusal message and offered alternative for
-  /// [code] (UX-2, FB-3).
+  /// [code] (UX-2, FB-3). Never fabricates sample dates when context is null.
   static PeriodRefusalMessage forCode(
     PeriodRefusalCode code, {
-    String period = 'Kasım 2026',
-    String month = 'Kasım',
-    String laterMonth = 'Aralık',
-    String earlierMonth = 'Ekim',
-    String valueDate = '28 Kasım',
-    String year = '2025',
-    int blockerCount = 1,
-    String checks = '',
+    String? period,
+    String? month,
+    String? laterMonth,
+    String? earlierMonth,
+    String? valueDate,
+    String? year,
+    int? blockerCount,
+    String? checks,
   }) {
     return switch (code) {
       PeriodRefusalCode.rc1 => PeriodRefusalMessage(
           code: code,
-          messageTr:
-              '$period kapalı. Ödeme bugünün tarihiyle, valör tarihi $valueDate olarak kaydedilecek; borcu yine kapatır.',
+          messageTr: period != null && valueDate != null
+              ? '$period kapalı. Ödeme bugünün tarihiyle, valör tarihi $valueDate olarak kaydedilecek; borcu yine kapatır.'
+              : 'Bu dönem kapalı. Ödeme bugünün tarihiyle ve valör tarihi korunarak kaydedilecek; borcu yine kapatır.',
           alternativeLabelTr: 'Bugünün tarihiyle kaydet',
         ),
       PeriodRefusalCode.rc2 => PeriodRefusalMessage(
           code: code,
-          messageTr:
-              "$period kapalı. Gider açık aya, $month'a ait olarak kaydedilebilir.",
+          messageTr: period != null && month != null
+              ? '$period kapalı. Gider açık aya, $month${_dativeSuffix(month)} ait olarak kaydedilebilir.'
+              : 'Bu dönem kapalı. Gider açık aya, ilgili döneme ait olarak kaydedilebilir.',
           alternativeLabelTr: 'Açık aya kaydet',
         ),
       PeriodRefusalCode.rc3 => PeriodRefusalMessage(
           code: code,
-          messageTr:
-              '$period kapalı. Eksik borç ek tahakkuk olarak açık aya eklenir.',
+          messageTr: period != null
+              ? '$period kapalı. Eksik borç ek tahakkuk olarak açık aya eklenir.'
+              : 'Bu dönem kapalı. Eksik borç ek tahakkuk olarak açık aya eklenir.',
           alternativeLabelTr: 'Ek tahakkuk oluştur',
         ),
       PeriodRefusalCode.rc4 => PeriodRefusalMessage(
@@ -89,8 +122,9 @@ class PeriodRefusalCatalogue {
         ),
       PeriodRefusalCode.rc5 => PeriodRefusalMessage(
           code: code,
-          messageTr:
-              'Taşınma tarihi kapalı $month ayına düşüyor. Sorumluluk devri ile $month borçları doğru kişiye aktarılacak.',
+          messageTr: month != null
+              ? 'Taşınma tarihi kapalı $month ayına düşüyor. Sorumluluk devri ile $month borçları doğru kişiye aktarılacak.'
+              : 'Taşınma tarihi kapalı aya düşüyor. Sorumluluk devri ile ilgili dönem borçları doğru kişiye aktarılacak.',
           alternativeLabelTr: 'Sorumluluk devri başlat',
         ),
       PeriodRefusalCode.rc6 => PeriodRefusalMessage(
@@ -101,25 +135,30 @@ class PeriodRefusalCatalogue {
         ),
       PeriodRefusalCode.rc7 => PeriodRefusalMessage(
           code: code,
-          messageTr:
-              "$month'ı açmak için önce $laterMonth açılmalı. İkisini tek talepte isteyebilirsiniz.",
+          messageTr: month != null && laterMonth != null
+              ? '$month${_accusativeSuffix(month)} açmak için önce $laterMonth açılmalı. İkisini tek talepte isteyebilirsiniz.'
+              : 'Bu dönemi açmak için önce sonraki kapalı dönem açılmalı. İkisini tek talepte isteyebilirsiniz.',
           alternativeLabelTr: 'İkisini birlikte iste',
         ),
       PeriodRefusalCode.rc8 => PeriodRefusalMessage(
           code: code,
-          messageTr:
-              '$year kilitli; genel kurul onayladı. Düzeltme açık aya düzeltme kaydı olarak girer ve sonraki yıl sonu dosyasında listelenir.',
+          messageTr: year != null
+              ? '$year kilitli; genel kurul onayladı. Düzeltme açık aya düzeltme kaydı olarak girer ve sonraki yıl sonu dosyasında listelenir.'
+              : 'Bu yıl kilitli; genel kurul onayladı. Düzeltme açık aya düzeltme kaydı olarak girer ve sonraki yıl sonu dosyasında listelenir.',
           alternativeLabelTr: 'Düzeltme kaydı aç',
         ),
       PeriodRefusalCode.rc9 => PeriodRefusalMessage(
           code: code,
-          messageTr:
-              'Önce $earlierMonth kapanmalı. İkisini birlikte kapatabilirsiniz.',
+          messageTr: earlierMonth != null
+              ? 'Önce $earlierMonth kapanmalı. İkisini birlikte kapatabilirsiniz.'
+              : 'Önce önceki açık dönem kapanmalı. İkisini birlikte kapatabilirsiniz.',
           alternativeLabelTr: 'Birlikte kapat',
         ),
       PeriodRefusalCode.rc10 => PeriodRefusalMessage(
           code: code,
-          messageTr: '$blockerCount engel var: $checks.',
+          messageTr: blockerCount != null && checks != null && checks.isNotEmpty
+              ? '$blockerCount engel var: $checks.'
+              : 'Kapanış engelleri var. Engelleri inceleyin.',
           alternativeLabelTr: 'Engelleri incele',
         ),
     };
@@ -129,14 +168,14 @@ class PeriodRefusalCatalogue {
   /// an `RC-N` code.
   static PeriodRefusalMessage? resolve(
     String? rawError, {
-    String period = 'Kasım 2026',
-    String month = 'Kasım',
-    String laterMonth = 'Aralık',
-    String earlierMonth = 'Ekim',
-    String valueDate = '28 Kasım',
-    String year = '2025',
-    int blockerCount = 1,
-    String checks = '',
+    String? period,
+    String? month,
+    String? laterMonth,
+    String? earlierMonth,
+    String? valueDate,
+    String? year,
+    int? blockerCount,
+    String? checks,
   }) {
     final code = parseCode(rawError);
     if (code == null) return null;

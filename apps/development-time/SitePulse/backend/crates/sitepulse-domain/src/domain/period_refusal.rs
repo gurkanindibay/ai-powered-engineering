@@ -61,6 +61,7 @@ impl PeriodRefusalCode {
         }
     }
 
+    /// Returns the governing rule ID (or check range `"C1-C10"` for `RC-10`).
     pub const fn rule_id(self) -> &'static str {
         match self {
             Self::Rc1 | Self::Rc2 | Self::Rc3 | Self::Rc4 => "CL-1",
@@ -70,48 +71,6 @@ impl PeriodRefusalCode {
             Self::Rc8 => "FY-5",
             Self::Rc9 => "C2",
             Self::Rc10 => "C1-C10",
-        }
-    }
-
-    pub const fn turkish_template(self) -> &'static str {
-        match self {
-            Self::Rc1 => {
-                "{period} kapalı. Ödeme bugünün tarihiyle, valör tarihi {value_date} olarak kaydedilecek; borcu yine kapatır."
-            }
-            Self::Rc2 => "{period} kapalı. Gider açık aya, {month}'a ait olarak kaydedilebilir.",
-            Self::Rc3 => "{period} kapalı. Eksik borç ek tahakkuk olarak açık aya eklenir.",
-            Self::Rc4 => {
-                "Bu borç kapalı bir aya ait. Düzeltme talebi açın; onaylanınca açık aya düzeltme kaydı girer."
-            }
-            Self::Rc5 => {
-                "Taşınma tarihi kapalı {month} ayına düşüyor. Sorumluluk devri ile {month} borçları doğru kişiye aktarılacak."
-            }
-            Self::Rc6 => {
-                "Bu ödeme kapalı bir aya ait. Ters kayıt ve bugünün tarihiyle yeni ödeme oluşturulabilir."
-            }
-            Self::Rc7 => {
-                "{month}'ı açmak için önce {later_month} açılmalı. İkisini tek talepte isteyebilirsiniz."
-            }
-            Self::Rc8 => {
-                "{year} kilitli; genel kurul onayladı. Düzeltme açık aya düzeltme kaydı olarak girer ve sonraki yıl sonu dosyasında listelenir."
-            }
-            Self::Rc9 => "Önce {earlier_month} kapanmalı. İkisini birlikte kapatabilirsiniz.",
-            Self::Rc10 => "{n} engel var: {checks}.",
-        }
-    }
-
-    pub const fn offered_alternative(self) -> &'static str {
-        match self {
-            Self::Rc1 => "Record today with the value date, prefilled.",
-            Self::Rc2 => "Post in the open month with a reference to the closed month.",
-            Self::Rc3 => "Supplementary charge (CR-4).",
-            Self::Rc4 => "Correction request (CR-1, CR-2).",
-            Self::Rc5 => "Responsibility transfer (CR-3), prefilled with the dates.",
-            Self::Rc6 => "Reversal and new payment (CR-5).",
-            Self::Rc7 => "Request both months together.",
-            Self::Rc8 => "Adjustment (CR-7).",
-            Self::Rc9 => "Close-through (CL-4).",
-            Self::Rc10 => "The fix screen for each failing check.",
         }
     }
 
@@ -173,8 +132,6 @@ mod tests {
                 PeriodRefusalCode::extract_from_message(&formatted),
                 Some(code)
             );
-            assert!(!code.turkish_template().is_empty());
-            assert!(!code.offered_alternative().is_empty());
         }
     }
 

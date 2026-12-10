@@ -36,11 +36,12 @@ FLUTTER_CATALOGUE = (
     / "errors"
     / "period_refusal_catalogue.dart"
 )
-BACKEND_SERVICES = ROOT / "backend" / "src" / "services"
+BACKEND_SRC = ROOT / "backend" / "src"
 
 RC_CODE_RE = re.compile(r"\bRC-(?:10|[1-9])\b|PeriodRefusalCode::Rc(?:10|[1-9])\b")
 
 # Period refusal messages that must carry an RC code (RC-1..RC-10).
+# Limitation: matches known period-refusal phrases across all of `backend/src/`.
 PERIOD_REFUSAL_PHRASES = (
     "is closed and cannot be accrued",
     "open a period before posting",
@@ -49,15 +50,6 @@ PERIOD_REFUSAL_PHRASES = (
     "Close earlier billing periods first",
     "Billing period close checks are not satisfied",
     "kapalı bir aya ait",
-)
-
-SCAN_FILES = (
-    "billing_period_service.rs",
-    "billing_period_close_evaluation.rs",
-    "fiscal_year_service.rs",
-    "supplementary_charge_service.rs",
-    "correction_service.rs",
-    "payment_tracking_service/payment_reassignment.rs",
 )
 
 
@@ -121,10 +113,9 @@ def scan_service_file(path: Path, root: Path = ROOT) -> list[Finding]:
 
 def run_lint(root: Path = ROOT) -> list[Finding]:
     findings = check_catalogue_completeness(root)
-    services_dir = root / BACKEND_SERVICES.relative_to(ROOT)
-    for rel in SCAN_FILES:
-        target = services_dir / rel
-        if target.exists():
+    src_dir = root / BACKEND_SRC.relative_to(ROOT)
+    if src_dir.exists():
+        for target in sorted(src_dir.rglob("*.rs")):
             findings.extend(scan_service_file(target, root))
     return findings
 

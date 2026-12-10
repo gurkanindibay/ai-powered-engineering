@@ -12,20 +12,34 @@ void main() {
     });
 
     // covers: SC-07-12-97
-    test('provides Turkish message and offered alternative for every RC code', () {
+    test('provides Turkish message and offered alternative without sample dates', () {
       for (final code in PeriodRefusalCode.values) {
-        final entry = PeriodRefusalCatalogue.forCode(
-          code,
-          checks: 'C2, C5',
-          blockerCount: 2,
-        );
+        final entry = PeriodRefusalCatalogue.forCode(code);
         expect(entry.messageTr, isNotEmpty);
         expect(entry.alternativeLabelTr, isNotEmpty);
         expect(entry.ruleId, isNotEmpty);
+        expect(entry.messageTr, isNot(contains('Kasım')));
+        expect(entry.messageTr, isNot(contains('2025')));
       }
       expect(
         PeriodRefusalCatalogue.resolve('RC-6: closed month')?.messageTr,
         'Bu ödeme kapalı bir aya ait. Ters kayıt ve bugünün tarihiyle yeni ödeme oluşturulabilir.',
+      );
+      expect(
+        PeriodRefusalCatalogue.resolve(
+          'RC-7: Reopen later billing periods first',
+          month: 'Ekim',
+          laterMonth: 'Kasım',
+        )?.messageTr,
+        "Ekim'i açmak için önce Kasım açılmalı. İkisini tek talepte isteyebilirsiniz.",
+      );
+      expect(
+        PeriodRefusalCatalogue.resolve(
+          'RC-2: closed month',
+          period: 'Eylül 2026',
+          month: 'Eylül',
+        )?.messageTr,
+        "Eylül 2026 kapalı. Gider açık aya, Eylül'e ait olarak kaydedilebilir.",
       );
       expect(
         PeriodRefusalCatalogue.resolve('RC-10: 2 checks', blockerCount: 2, checks: 'C2, C5')

@@ -1,5 +1,4 @@
 use chrono::NaiveDate;
-use rust_decimal::Decimal;
 use sitepulse_backend::domain::billing_period::BillingPeriod;
 use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::domain::period_refusal::PeriodRefusalCode;
@@ -30,8 +29,6 @@ fn refusal_catalogue_covers_rc_1_through_rc_10() {
     assert_eq!(PeriodRefusalCode::ALL.len(), 10);
     for code in PeriodRefusalCode::ALL {
         assert!(!code.rule_id().is_empty());
-        assert!(!code.turkish_template().is_empty());
-        assert!(!code.offered_alternative().is_empty());
         let formatted = code.format_conflict("Test");
         assert_eq!(
             PeriodRefusalCode::extract_from_message(&formatted),
@@ -152,5 +149,4 @@ async fn backend_period_refusals_carry_canonical_rc_codes() {
         .await
         .unwrap_err();
     assert!(matches!(err_rc8, FinanceError::Conflict(ref msg) if msg.starts_with("RC-8:")));
-    let _ = Decimal::ZERO;
 }
