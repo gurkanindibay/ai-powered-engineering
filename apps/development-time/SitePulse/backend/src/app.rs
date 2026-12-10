@@ -361,7 +361,7 @@ routes! {
     get "/api/v1/billing-period-close-policy" => handlers::get_billing_period_close_policy, Require(FinanceRead);
     put "/api/v1/billing-period-close-policy" => handlers::update_billing_period_close_policy, RequireAny(&[FinanceManage, PeriodClose]);
     get "/api/v1/fiscal-year-settings" => handlers::get_fiscal_year_settings, Require(FinanceRead);
-    put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, RequireAny(&[FinanceManage, PeriodClose]);
+    put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, Require(FinanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
     post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);

@@ -24,8 +24,8 @@ Feature: Accountant role, multi-site access, and KVKK contact grants
     And the manager can close only when no accountant is assigned
 
   @SC-07-16-04 @layer:backend @linked @role_manager
-  Scenario: PM-1 accountant period and year actions follow the permissions table
+  Scenario: PM-1 accountant period and permission boundaries follow the table
     Given an accountant is assigned to a site
-    When the accountant closes a month and a fiscal year
-    Then both closes use accountant authorization
-    And site setup and payment reversal remain forbidden
+    When the accountant closes a month or invokes the close-authority gate
+    Then close authorization succeeds for the accountant
+    And site setup, fiscal-year start, and payment reversal remain forbidden

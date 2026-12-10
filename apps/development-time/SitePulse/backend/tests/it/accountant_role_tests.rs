@@ -427,4 +427,175 @@ async fn when_accountant_acts_under_pm1_then_period_and_year_close_succeed_and_s
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = send_json(
+        &app,
+        Method::PUT,
+        "/api/v1/fiscal-year-settings",
+        &creds.access_token,
+        Some(json!({ "start_month": 3 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn when_site_has_assigned_accountant_then_system_auto_close_still_closes_period() {
+    let state = AppState::new();
+    let accountant = user_record("usr-acc-1", "acc@example.test", Role::Accountant, "10");
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.push(site("10", "Site Ten"));
+        inner.users.push(accountant);
+        inner
+            .dues_periods
+            .push(open_period("period-1", "10", "2025-10"));
+    }
+
+    let svc = BillingPeriodService::new(&state);
+    let sys = Caller::system("10", "period-close-scheduler");
+    let closed = svc
+        .close_through(&sys, "period-1", "auto-close-tick")
+        .await
+        .expect("system auto-close must bypass CL-3 human close authority");
+    assert_eq!(closed.len(), 1);
+    assert_eq!(closed[0].period_id, "period-1");
+}
+
+#[tokio::test]
+async fn when_accountant_calls_any_person_read_route_without_grant_then_no_contact_data_leaks() {
+    let state = AppState::new_with_test_fixtures();
+    let accountant = user_record(
+        "usr-acc-read",
+        "acc@example.test",
+        Role::Accountant,
+        "site-1",
+    );
+    let unit_id = {
+        let mut inner = state.inner.write().await;
+        inner.users.push(accountant.clone());
+        let uid = inner
+            .units
+            .iter()
+            .find(|u| u.site_id == "site-1")
+            .expect("fixture must include a site-1 unit")
+            .id
+            .clone();
+        inner.unit_occupancies.entry(uid.clone()).or_default().push(
+            sitepulse_backend::models::OccupancyHistoryItem {
+                id: 1,
+                unit_id: 14,
+                person_id: 1,
+                person_name: "Ahmet Yılmaz".to_string(),
+                person_phone: Some("+90 532 111 22 33".to_string()),
+                person_email: Some("ahmet.yilmaz@begonya.com".to_string()),
+                role: sitepulse_backend::models::DebtorType::Owner,
+                start_date: "2025-01-01".to_string(),
+                end_date: None,
+                is_active: true,
+                exit_balance: Decimal::ZERO,
+                notes: None,
+                created_at: fixed_now(),
+            },
+        );
+        uid
+    };
+
+    let creds = security::create(&state, &accountant, None).await.unwrap();
+    let app = build_router(state.clone());
+
+    let (persons_status, persons_body) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/site-admin/persons?site_id=site-1",
+        &creds.access_token,
+        None,
+    )
+    .await;
+    assert_eq!(persons_status, StatusCode::OK);
+    let first_person = persons_body
+        .get("items")
+        .and_then(|v| v.get(0))
+        .or_else(|| persons_body.get("persons").and_then(|v| v.get(0)))
+        .or_else(|| persons_body.get(0))
+        .expect("persons list should contain at least one entry");
+    let person_id = first_person
+        .get("id")
+        .or_else(|| first_person.get("person_id"))
+        .and_then(|v| {
+            v.as_str()
+                .map(ToString::to_string)
+                .or_else(|| Some(v.to_string()))
+        })
+        .unwrap_or_else(|| "usr-ahmet-14".to_string());
+
+    let get_routes = [
+        (
+            "/api/v1/site-admin/home-owners?site_id=site-1".to_string(),
+            false,
+        ),
+        (
+            "/api/v1/site-admin/persons?site_id=site-1".to_string(),
+            false,
+        ),
+        (
+            "/api/v1/site-admin/persons/search?site_id=site-1&q=Ahmet".to_string(),
+            true,
+        ),
+        (
+            format!("/api/v1/site-admin/persons/{person_id}?site_id=site-1"),
+            true,
+        ),
+        (
+            format!("/api/v1/site-admin/persons/{person_id}/card?site_id=site-1"),
+            true,
+        ),
+        (
+            format!("/api/v1/site-admin/units/{unit_id}/occupancy-state?site_id=site-1"),
+            true,
+        ),
+        (
+            format!("/api/v1/site-admin/units/{unit_id}/occupancy-history?site_id=site-1"),
+            true,
+        ),
+    ];
+    let forbidden_secrets = [
+        "ahmet.yilmaz@begonya.com",
+        "+90 532 111 22 33",
+        "zeynep@example.com",
+        "+90 542 333 44 55",
+        "\"address\"",
+    ];
+
+    for (route, allow_db_unavailable) in &get_routes {
+        let (status, body) = send_json(&app, Method::GET, route, &creds.access_token, None).await;
+        if *allow_db_unavailable {
+            assert!(
+                matches!(
+                    status,
+                    StatusCode::OK | StatusCode::NOT_FOUND | StatusCode::SERVICE_UNAVAILABLE
+                ),
+                "route {route} unexpected status {status}"
+            );
+        } else {
+            assert_eq!(status, StatusCode::OK, "route {route} failed: {body}");
+        }
+        let serialized = body.to_string();
+        for secret in &forbidden_secrets {
+            assert!(
+                !serialized.contains(secret),
+                "route {route} leaked {secret}: {serialized}"
+            );
+        }
+    }
+
+    let (dup_status, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/site-admin/persons/duplicate-check?site_id=site-1",
+        &creds.access_token,
+        Some(json!({ "phone": "+90 532 111 22 33" })),
+    )
+    .await;
+    assert_eq!(dup_status, StatusCode::FORBIDDEN);
 }

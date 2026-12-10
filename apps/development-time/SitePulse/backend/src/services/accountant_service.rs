@@ -69,6 +69,13 @@ pub async fn site_has_accountant(state: &AppState, site_id: &str) -> Result<bool
 
 /// Memory-mode helper for `site_has_accountant`.
 pub fn site_has_accountant_in_memory(inner: &crate::state::AppStateInner, site_id: &str) -> bool {
+    let site_active = inner
+        .sites
+        .iter()
+        .any(|s| same_site(&s.id, site_id) && s.status == crate::models::SiteStatus::Active);
+    if !site_active {
+        return false;
+    }
     let direct = inner
         .users
         .iter()

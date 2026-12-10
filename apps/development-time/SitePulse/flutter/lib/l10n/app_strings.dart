@@ -274,6 +274,11 @@ class AppStrings {
       return 'Ödeme iadesini yapan kullanıcı doğrulanamadı.';
     }
     if (normalized.contains(
+      'accountants cannot run person duplicate checks',
+    )) {
+      return 'Muhasebeciler kişi mükerrerlik kontrolü çalıştıramaz.';
+    }
+    if (normalized.contains(
       'an accountant is assigned to this site; only the accountant can close periods or years',
     )) {
       return 'Bu siteye atanmış bir muhasebeci var; dönem veya yıl kapatma işlemini yalnızca muhasebeci yapabilir.';

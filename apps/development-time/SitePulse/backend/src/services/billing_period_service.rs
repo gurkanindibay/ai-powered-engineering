@@ -635,9 +635,12 @@ fn require_manager_or_accountant(caller: &Caller) -> FinanceResult<()> {
     }
 }
 
-/// Enforces CL-3: the accountant closes when assigned; otherwise the site manager is fallback.
+/// Enforces CL-3: system auto-close always runs; otherwise the accountant closes when assigned,
+/// and the site manager is fallback.
 pub async fn require_close_authority(state: &AppState, caller: &Caller) -> FinanceResult<()> {
-    if caller.role == crate::models::Role::Accountant {
+    if caller.kind() == crate::services::finance_common::CallerKind::System
+        || caller.role == crate::models::Role::Accountant
+    {
         return Ok(());
     }
     if caller.is_staff() {

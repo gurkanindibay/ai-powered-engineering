@@ -138,6 +138,12 @@ pub async fn get_home_owners(
             if !allowed {
                 owner.email.clear();
                 owner.phone.clear();
+                owner.tenant_email = None;
+                owner.tenant_phone = None;
+                for resident in &mut owner.household_residents {
+                    resident.email.clear();
+                    resident.phone.clear();
+                }
                 if let Some(ref mut p) = owner.primary_responsible {
                     p.primary_responsible_phone.clear();
                     p.primary_responsible_email.clear();
@@ -420,17 +426,31 @@ pub async fn get_unit_occupancy_state(
 
 pub async fn get_unit_occupancy_history(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Path(id): Path<String>,
-    Query(q): Query<SiteIdParam>,
+    Query(q): Query<PersonAccessQuery>,
 ) -> Result<Json<Vec<OccupancyHistoryItem>>, AppError> {
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let site_id = scope.pinned(q.site_id)?;
-    let service = SiteAdminService::new(state);
-    service
-        .get_unit_occupancy_history(&site_id, &id)
-        .await
-        .map(Json)
-        .map_err(Into::into)
+    let service = SiteAdminService::new(state.clone());
+    let mut items = service.get_unit_occupancy_history(&site_id, &id).await?;
+    if ctx.claims.role == Role::Accountant {
+        let granted = crate::services::accountant_service::has_active_unit_contact_grant(
+            &state,
+            &ctx.claims.sub,
+            &site_id,
+            &id,
+            q.case_id,
+        )
+        .await?;
+        if !granted {
+            for item in &mut items {
+                item.person_phone = None;
+                item.person_email = None;
+            }
+        }
+    }
+    Ok(Json(items))
 }
 
 pub async fn get_house_types(
@@ -692,10 +712,16 @@ pub async fn update_person_preferences(
 /// national ID never appears in a URL or an access log.
 pub async fn check_person_duplicates(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Query(q): Query<SiteIdParam>,
     Json(payload): Json<DuplicateQuery>,
 ) -> Result<Json<Vec<DuplicateCandidate>>, AppError> {
+    if ctx.claims.role == Role::Accountant {
+        return Err(AppError::forbidden(
+            "Accountants cannot run person duplicate checks",
+        ));
+    }
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let site_id = scope.pinned(q.site_id)?;
     PersonRecordService::new(state)
         .duplicates(&site_id, &payload)
