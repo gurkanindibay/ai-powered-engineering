@@ -9588,7 +9588,7 @@
         ]
       },
       "put": {
-        "description": "PUT fiscal-year-settings\n\n**Authorization Policy**: Requires any of the permissions: `FinanceManage, PeriodClose`.",
+        "description": "PUT fiscal-year-settings\n\n**Authorization Policy**: Requires explicit permission `FinanceManage`.",
         "parameters": [],
         "requestBody": {
           "content": {
