@@ -653,13 +653,13 @@ Feature: Billing period lifecycle and close
     When the Flutter UI resolves the refusal message
     Then it displays the matching Turkish refusal string and offered alternative action label
 
-  @SC-07-12-50 @layer:backend @linked @core @role_manager
+  @SC-07-12-58 @layer:backend @linked @core @role_manager
   Scenario: CL-2 Closed month allows late-fee accrual, prior-period adjustments, reading, and export without altering the close snapshot
     Given closed period "2026-11" with an unpaid overdue liability
     When late fees accrue and period summary and collection figures are read
     Then late fees accrue and the closing snapshot remains unchanged
 
-  @SC-07-12-51 @layer:backend @linked @core @role_manager
+  @SC-07-12-99 @layer:backend @linked @core @role_manager
   Scenario: RC-2 CL-1 Expense dated in a closed or locked month is refused unless posted in the open month with reference
     Given closed period "2026-11" and open period "2026-12"
     When an expense dated "2026-11-20" is created without post_in_open_month

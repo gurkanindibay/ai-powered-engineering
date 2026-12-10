@@ -136,7 +136,7 @@ async fn setup_closed_nov_open_dec() -> AppState {
     state
 }
 
-// covers: SC-07-12-50
+// covers: SC-07-12-58
 // covers: SC-07-12-54
 #[tokio::test]
 async fn closed_month_allows_late_fee_accrual_and_reading_without_changing_snapshot() {
@@ -157,7 +157,7 @@ async fn closed_month_allows_late_fee_accrual_and_reading_without_changing_snaps
     assert_eq!(summary.status, DuesPeriodStatus::Closed);
 }
 
-// covers: SC-07-12-51
+// covers: SC-07-12-99
 #[tokio::test]
 async fn expense_dated_in_closed_month_is_refused_with_rc_2_unless_posted_in_open_month() {
     let state = setup_closed_nov_open_dec().await;
