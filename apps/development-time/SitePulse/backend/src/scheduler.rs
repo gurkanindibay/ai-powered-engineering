@@ -714,6 +714,16 @@ pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>)
         if year.y1_due_on() != Some(local_date) {
             continue;
         }
+        if state.db_pool().is_none() {
+            let inner = state.inner.read().await;
+            if inner.fiscal_years.iter().any(|existing| {
+                crate::auth::same_id(&existing.site_id, &site_id)
+                    && existing.year == year.year
+                    && existing.state != sitepulse_domain::domain::FiscalYearState::Open
+            }) {
+                continue;
+            }
+        }
         let request_id = uuid::Uuid::new_v4().to_string();
         let persisted = match repository.start_closing(&site_id, year, &request_id).await {
             Ok(started) => started,
@@ -722,23 +732,35 @@ pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>)
                 continue;
             }
         };
-        if persisted {
+        if let Some(persisted_year) = persisted {
             let mut inner = state.inner.write().await;
-            if !inner.fiscal_years.iter().any(|existing| {
-                crate::auth::same_id(&existing.site_id, &site_id) && existing.year == year.year
+            let changed = if let Some(existing) = inner.fiscal_years.iter_mut().find(|existing| {
+                crate::auth::same_id(&existing.site_id, &site_id)
+                    && existing.year == persisted_year.year.year
             }) {
+                let changed = existing.state != sitepulse_domain::domain::FiscalYearState::Closing;
+                existing.id = persisted_year.id.clone();
+                existing.start_month = persisted_year.year.start_month;
+                existing.start_date = persisted_year.year.start;
+                existing.end_date = persisted_year.year.end;
+                existing.state = sitepulse_domain::domain::FiscalYearState::Closing;
+                changed
+            } else {
                 inner.fiscal_years.push(crate::models::FiscalYearRecord {
-                    id: format!("{}:{}", site_id, year.year),
+                    id: persisted_year.id,
                     site_id: site_id.clone(),
-                    year: year.year,
-                    start_month: year.start_month,
-                    start_date: year.start,
-                    end_date: year.end,
+                    year: persisted_year.year.year,
+                    start_month: persisted_year.year.start_month,
+                    start_date: persisted_year.year.start,
+                    end_date: persisted_year.year.end,
                     state: sitepulse_domain::domain::FiscalYearState::Closing,
                     snapshot_voided: false,
                     audit_signature_voided: false,
                     rejection_flag: false,
                 });
+                true
+            };
+            if changed {
                 if let Some(site) = inner
                     .sites
                     .iter_mut()

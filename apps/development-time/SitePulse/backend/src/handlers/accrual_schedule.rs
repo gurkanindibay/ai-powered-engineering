@@ -69,8 +69,17 @@ pub async fn update_fiscal_year_settings(
     crate::services::fiscal_year_service::save_settings(&state, &ctx.claims.site_id, settings)
         .await
         .map_err(|error| {
-            tracing::warn!(error = %error, site_id = %ctx.claims.site_id, "Fiscal year settings could not be saved");
-            AppError::validation(error.to_string())
+            use sitepulse_domain::domain::FinanceError;
+            match error {
+                FinanceError::Invalid(message) => AppError::validation(message),
+                FinanceError::NotFound(message) => AppError::not_found(message),
+                FinanceError::Conflict(message) => AppError::conflict(message),
+                FinanceError::Forbidden(message) => AppError::forbidden(message),
+                FinanceError::Unavailable(message) => {
+                    tracing::error!(error = %message, site_id = %ctx.claims.site_id, "Fiscal year settings could not be saved");
+                    AppError::internal("Fiscal year settings could not be saved")
+                }
+            }
         })?;
     let inner = state.inner.read().await;
     let site = inner

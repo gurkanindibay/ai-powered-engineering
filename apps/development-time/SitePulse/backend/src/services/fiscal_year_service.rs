@@ -1,13 +1,12 @@
 //! Fiscal year configuration and transition orchestration.
 
-use chrono::{Datelike, NaiveDate};
+use chrono::Datelike;
 
 use crate::{
     domain::billing_period::BillingPeriod,
     domain::fiscal_year::FiscalYearState,
     models::{DuesPeriodReopenRequest, FiscalYearSettings},
-    services::finance_common::Caller,
-    services::finance_common::{conflict, invalid, not_found, FinanceResult},
+    services::finance_common::{conflict, invalid, not_found, Caller, FinanceResult},
     state::{AppState, AppStateInner},
 };
 
@@ -32,20 +31,11 @@ pub async fn period_reopen_target(
         .ok_or_else(|| not_found("Billing period was not found"))?;
     let month = BillingPeriod::parse(&period.period_name)
         .map_err(|_| invalid("The billing period does not have a valid month key"))?;
-    let site = inner
-        .sites
-        .iter()
-        .find(|site| crate::auth::same_id(&site.id, site_id))
-        .ok_or_else(|| not_found("Site was not found"))?;
-    let fiscal_year = sitepulse_domain::domain::FiscalYear::containing(
-        month.first_day(),
-        site.fiscal_year_start_month,
-    )
-    .ok_or_else(|| invalid("The site's fiscal year start month is invalid"))?;
-    let record = inner
-        .fiscal_years
-        .iter()
-        .find(|year| crate::auth::same_id(&year.site_id, site_id) && year.year == fiscal_year.year);
+    let record = inner.fiscal_years.iter().find(|year| {
+        crate::auth::same_id(&year.site_id, site_id)
+            && month.first_day() >= year.start_date
+            && month.first_day() <= year.end_date
+    });
     if record.is_some_and(|year| year.state == FiscalYearState::Locked) {
         return Err(conflict("A locked fiscal year cannot be reopened"));
     }
@@ -65,18 +55,19 @@ pub fn apply_period_reopen(
             && year.year == *year_number
             && year.id == *year_id
     }) {
-        if matches!(
-            year.state,
-            FiscalYearState::Closed | FiscalYearState::Audited
-        ) {
-            year.state = year
-                .state
-                .transition(sitepulse_domain::domain::FiscalYearTransition::Y5Reopen)
-                .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
-        }
-        if year.state != FiscalYearState::Closing {
-            year.snapshot_voided = true;
-            year.audit_signature_voided = true;
+        match year.state {
+            FiscalYearState::Closed | FiscalYearState::Audited => {
+                year.state = year
+                    .state
+                    .transition(sitepulse_domain::domain::FiscalYearTransition::Y5Reopen)
+                    .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
+                year.snapshot_voided = true;
+                year.audit_signature_voided = true;
+            }
+            FiscalYearState::Open | FiscalYearState::Closing => {}
+            FiscalYearState::Locked => {
+                return Err(conflict("A locked fiscal year cannot be reopened"));
+            }
         }
     }
     Ok(())
@@ -107,89 +98,168 @@ pub fn approve_billing_period_reopen(
     apply_period_reopen(inner, caller, target)
 }
 
-pub fn transition(
-    state: FiscalYearState,
-    command: sitepulse_domain::domain::FiscalYearTransition,
-) -> Result<FiscalYearState, sitepulse_domain::domain::FiscalYearTransitionError> {
-    state.transition(command)
-}
-
 pub async fn save_settings(
     state: &AppState,
     site_id: &str,
     settings: FiscalYearSettings,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    settings.validate()?;
-    let (timezone, current_month, has_any_year, has_active_year) = {
+) -> FinanceResult<()> {
+    settings.validate().map_err(invalid)?;
+    let timezone = {
         let inner = state.inner.read().await;
-        let site = inner
+        inner
             .sites
             .iter()
             .find(|site| crate::auth::same_id(&site.id, site_id))
-            .ok_or_else(|| format!("Site {} not found", site_id))?;
-        let years: Vec<_> = inner
-            .fiscal_years
-            .iter()
-            .filter(|year| crate::auth::same_id(&year.site_id, site_id))
-            .collect();
-        (
-            site.timezone.clone(),
-            site.fiscal_year_start_month,
-            !years.is_empty(),
-            years
-                .iter()
-                .any(|year| matches!(year.state, FiscalYearState::Open | FiscalYearState::Closing)),
-        )
+            .map(|site| site.timezone.clone())
+            .ok_or_else(|| not_found(format!("Site {} not found", site_id)))?
     };
-    if current_month == settings.start_month {
+    let local_date = state.clock.today_in(&timezone);
+    let repository =
+        crate::db::fiscal_year_repository::FiscalYearRepository::for_pool(state.db_pool());
+    if state.db_pool().is_some() {
+        let saved = repository
+            .save_settings(site_id, settings, local_date)
+            .await?;
+        let mut inner = state.inner.write().await;
+        let site = inner
+            .sites
+            .iter_mut()
+            .find(|site| crate::auth::same_id(&site.id, site_id))
+            .ok_or_else(|| not_found("Site was not found"))?;
+        site.fiscal_year_start_month = settings.start_month;
+        site.fiscal_year_start_effective_on = saved.effective_on;
+        if let Some(start) = saved.y1_start {
+            upsert_y1_record(&mut inner, site_id, start);
+        }
         return Ok(());
     }
-    let local_date = state.clock.today_in(&timezone);
-    if has_active_year {
-        return Err("Fiscal year start month cannot change while a year is OPEN or CLOSING".into());
-    }
-    if has_any_year && (local_date.day() != 1 || local_date.month() != u32::from(current_month)) {
-        return Err("Fiscal year start month can change only at a fiscal year boundary".into());
-    }
-    crate::db::fiscal_year_repository::FiscalYearRepository::for_pool(state.pool.as_ref())
-        .save_settings(site_id, settings, local_date)
-        .await?;
+
     let mut inner = state.inner.write().await;
-    let current_start_month = inner
+    let site = inner
         .sites
         .iter()
         .find(|site| crate::auth::same_id(&site.id, site_id))
-        .map(|site| site.fiscal_year_start_month)
-        .ok_or_else(|| format!("Site {} not found", site_id))?;
-    let years: Vec<_> = inner
+        .ok_or_else(|| not_found("Site was not found"))?;
+    let current_month = site.fiscal_year_start_month;
+    let current_effective_start = site.fiscal_year_start_effective_on;
+    if current_month == settings.start_month {
+        return Ok(());
+    }
+    let has_years = inner
         .fiscal_years
         .iter()
-        .filter(|year| crate::auth::same_id(&year.site_id, site_id))
-        .collect();
-    if years
-        .iter()
-        .any(|year| matches!(year.state, FiscalYearState::Open | FiscalYearState::Closing))
-    {
-        return Err("Fiscal year start month cannot change while a year is OPEN or CLOSING".into());
-    }
-    if !years.is_empty()
-        && (local_date.day() != 1 || local_date.month() != u32::from(current_start_month))
-    {
-        return Err("Fiscal year start month can change only at a fiscal year boundary".into());
+        .any(|year| crate::auth::same_id(&year.site_id, site_id));
+    let mut y1_start = None;
+    if has_years {
+        if local_date.day() != 1 || local_date.month() != u32::from(current_month) {
+            return Err(conflict(
+                "Fiscal year start month can change only at a fiscal year boundary",
+            ));
+        }
+        let previous_day = local_date
+            .pred_opt()
+            .ok_or_else(|| invalid("The fiscal year boundary date is invalid"))?;
+        let fiscal_year =
+            sitepulse_domain::domain::FiscalYear::containing(previous_day, current_month)
+                .and_then(|year| {
+                    sitepulse_domain::domain::FiscalYear::new_with_effective_start(
+                        year.year,
+                        current_month,
+                        current_effective_start,
+                    )
+                })
+                .filter(|year| year.y1_due_on() == Some(local_date))
+                .ok_or_else(|| conflict("The fiscal year ending today cannot be transitioned"))?;
+        let matching = inner.fiscal_years.iter().position(|year| {
+            crate::auth::same_id(&year.site_id, site_id)
+                && year.year == fiscal_year.year
+                && year.start_month == current_month
+                && year.start_date == fiscal_year.start
+                && year.end_date == fiscal_year.end
+        });
+        let has_other_active = inner.fiscal_years.iter().any(|year| {
+            crate::auth::same_id(&year.site_id, site_id)
+                && matches!(year.state, FiscalYearState::Open | FiscalYearState::Closing)
+                && matching.is_none_or(|index| inner.fiscal_years[index].year != year.year)
+        });
+        if has_other_active {
+            return Err(conflict(
+                "Fiscal year start month cannot change while another year is OPEN or CLOSING",
+            ));
+        }
+        match matching {
+            Some(index) if inner.fiscal_years[index].state == FiscalYearState::Open => {
+                inner.fiscal_years[index].state = FiscalYearState::Open
+                    .transition(sitepulse_domain::domain::FiscalYearTransition::Y1StartClosing)
+                    .map_err(|_| conflict("The fiscal year cannot start closing"))?;
+                y1_start = Some(crate::db::fiscal_year_repository::FiscalYearStart {
+                    id: inner.fiscal_years[index].id.clone(),
+                    year: fiscal_year,
+                });
+            }
+            Some(index) if inner.fiscal_years[index].state == FiscalYearState::Closing => {
+                y1_start = Some(crate::db::fiscal_year_repository::FiscalYearStart {
+                    id: inner.fiscal_years[index].id.clone(),
+                    year: fiscal_year,
+                });
+            }
+            Some(_) => {}
+            None => {
+                let id = format!("{}:{}", site_id, fiscal_year.year);
+                inner.fiscal_years.push(crate::models::FiscalYearRecord {
+                    id: id.clone(),
+                    site_id: site_id.to_string(),
+                    year: fiscal_year.year,
+                    start_month: fiscal_year.start_month,
+                    start_date: fiscal_year.start,
+                    end_date: fiscal_year.end,
+                    state: FiscalYearState::Closing,
+                    snapshot_voided: false,
+                    audit_signature_voided: false,
+                    rejection_flag: false,
+                });
+                y1_start = Some(crate::db::fiscal_year_repository::FiscalYearStart {
+                    id,
+                    year: fiscal_year,
+                });
+            }
+        }
     }
     let site = inner
         .sites
         .iter_mut()
         .find(|site| crate::auth::same_id(&site.id, site_id))
-        .ok_or_else(|| format!("Site {} not found", site_id))?;
+        .ok_or_else(|| not_found("Site was not found"))?;
     site.fiscal_year_start_month = settings.start_month;
-    site.fiscal_year_start_effective_on = has_any_year.then_some(local_date);
+    site.fiscal_year_start_effective_on = has_years.then_some(local_date);
+    if let Some(start) = y1_start {
+        upsert_y1_record(&mut inner, site_id, start);
+    }
     Ok(())
 }
 
-pub fn year_for_date(
-    date: NaiveDate,
-    start_month: u8,
-) -> Option<sitepulse_domain::domain::FiscalYear> {
-    sitepulse_domain::domain::FiscalYear::containing(date, start_month)
+fn upsert_y1_record(
+    inner: &mut AppStateInner,
+    site_id: &str,
+    started: crate::db::fiscal_year_repository::FiscalYearStart,
+) {
+    if let Some(record) = inner.fiscal_years.iter_mut().find(|record| {
+        crate::auth::same_id(&record.site_id, site_id) && record.year == started.year.year
+    }) {
+        record.id = started.id;
+        record.state = FiscalYearState::Closing;
+        return;
+    }
+    inner.fiscal_years.push(crate::models::FiscalYearRecord {
+        id: started.id,
+        site_id: site_id.to_string(),
+        year: started.year.year,
+        start_month: started.year.start_month,
+        start_date: started.year.start,
+        end_date: started.year.end,
+        state: FiscalYearState::Closing,
+        snapshot_voided: false,
+        audit_signature_voided: false,
+        rejection_flag: false,
+    });
 }

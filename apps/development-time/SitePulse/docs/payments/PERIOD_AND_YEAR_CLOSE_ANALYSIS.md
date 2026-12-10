@@ -374,7 +374,7 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 7. The next year's operating budget draft, from the existing budget feature.
 8. Month-by-month close history: close date, closer, versions, review status.
 
-**Fiscal year definition.** Calendar year by default. A site whose management plan (yönetim planı) sets another year picks its first month in settings; that choice is locked once the first year closes. Fiscal years are named for the calendar year in which they end. If the start month changes at a year boundary, the interval from that boundary to the next configured start month is the first short year.
+**Fiscal year definition.** Calendar year by default. A site whose management plan (yönetim planı) sets another year picks its first month in settings; later changes are allowed only at a fiscal year boundary. Fiscal years are named for the calendar year in which they end. If the start month changes at a year boundary, the interval from that boundary to the next configured start month is the first short year. The settings transaction serializes with Y1: it first starts Y1 for the year ending under the old setting, then saves the new month and effective start date. That ending year may be `OPEN` or `CLOSING` only when it is the year due today; another active year still blocks the change.
 
 **Opening balances.** Unpaid debts are never moved or re-created at year end. They stay attached to their original month, so ageing and late fees stay correct. The new year's statement shows them as the opening balance (FY-4).
 
@@ -668,7 +668,7 @@ TM-1–TM-13 (management term and handover) are defined in the Management term a
 | FY-4 | Unpaid debts are never moved at year end. They appear as the new year's opening balance. |
 | FY-5 | `LOCKED` is final. Corrections to a locked year are adjustments in an open month. |
 | FY-6 | Month and year are tracked together: every month shows its year's state, and the year shows all 12 months. |
-| FY-7 | The fiscal year is the calendar year by default. A site can set another start month at setup. The start month can change only at a year boundary when no year is `OPEN` or `CLOSING`; the first year after a change is a short year. The fiscal year is independent of the management term. |
+| FY-7 | The fiscal year is the calendar year by default. A site can set another start month at setup. An existing setting can change at a year boundary when no other year is `OPEN` or `CLOSING`; the ending year is atomically transitioned to `CLOSING` under the old setting before the change. The first year after a change is a short year. The fiscal year is independent of the management term. |
 | RL-1 | The accountant role: finance access to assigned sites, `PeriodClose`, `AdjustmentPost`, `ReconciliationConfirm`, `FinanceRead`, `FinanceExport`. |
 | RL-2 | The auditor gains `PeriodRead`, `PeriodReview`, `PeriodReopenApprove`, `YearAuditSign`. |
 | RL-3 | A site without an auditor is flagged "no independent review" in the year-end pack. |
