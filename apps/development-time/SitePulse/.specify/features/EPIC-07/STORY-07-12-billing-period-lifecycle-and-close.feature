@@ -583,3 +583,41 @@ Feature: Billing period lifecycle and close
     Given both "2026-11" and the current month "2026-12" are closed
     When a second manager tries to approve a responsibility transfer for "2026-11"
     Then the approval is refused with RC-5
+
+  @SC-07-12-89 @layer:backend @linked @core @role_manager
+  Scenario: DP-6 EC-3 Reversing a closed-month payment dated today reopens its debts, lowers collected-after-close, and leaves the closing snapshot untouched
+    Given period "2026-11" is closed with a settled payment included in the closing snapshot
+    When that payment is reversed in open period "2026-12"
+    Then the reversal receipt is dated today
+    And the settled liability reopens and collected_after_close decreases while the closing snapshot stays unchanged
+
+  @SC-07-12-90 @layer:backend @linked @core @role_manager
+  Scenario: CR-5 PY-2 Reassigning a payment to another unit requires four-eyes approval and posts reversal and replacement dated today
+    Given a settled payment on unit A
+    When manager 1 requests reassignment to unit B and manager 2 approves it
+    Then the same actor cannot approve their own reassignment request
+    And unit A's payment is reversed today and a replacement payment dated today settles unit B's liability
+
+  @SC-07-12-91 @layer:backend @linked @core @role_manager
+  Scenario: DP-3 CR-5 Payment reassignment settles chosen debts first and allocates FIFO with late fee before principal across closed months
+    Given a target unit with a closed-month debt bearing late fee and an open-month debt
+    When a reassigned payment targets chosen debts or uses default FIFO allocation
+    Then chosen debts are settled first and otherwise oldest closed-month late fee before principal is settled
+
+  @SC-07-12-92 @layer:backend @linked @edge @role_manager
+  Scenario: DP-4 DP-5 PY-1 Reassignment enforces single debtor type and credits overpayment to target payer advance
+    Given a tenant debtor liability and an owner reassignment target
+    When reassignment mixes debtor types it is refused with DP-4
+    And when a valid reassignment exceeds open debt the surplus goes to the target payer advance
+
+  @SC-07-12-93 @layer:backend @linked @edge @role_manager
+  Scenario: RC-6 Changing a payment dated in a closed month in place is refused with RC-6
+    Given a payment receipt issued in closed period "2026-11"
+    When an operator attempts to edit that payment in place
+    Then the action is refused with RC-6
+
+  @SC-07-12-94 @layer:backend @linked @edge @role_manager
+  Scenario: LV-3 Reversal is blocked while a leaver's advance is reserved for a pending four-eyes exit settlement
+    Given a unit with an overpayment advance reserved by a pending exit settlement
+    When an operator attempts to reverse the payment that created that advance
+    Then the reversal is refused until the exit settlement reservation is released

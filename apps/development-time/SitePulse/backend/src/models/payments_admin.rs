@@ -735,3 +735,60 @@ pub struct RecordDisbursementRequest {
     #[serde(default)]
     pub notes: Option<String>,
 }
+
+/// Four-eyes payment reassignment request (CR-5, PY-2): reverses a settled
+/// payment and records a replacement payment dated today on the target account.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PaymentReassignment {
+    pub id: String,
+    pub site_id: String,
+    pub original_receipt_number: String,
+    pub original_receipt_id: i64,
+    pub original_unit_id: String,
+    pub original_payer_role: DebtorType,
+    pub amount: Decimal,
+    pub target_unit_id: String,
+    pub target_payer_role: DebtorType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_payer_name: Option<String>,
+    #[serde(default)]
+    pub target_due_ids: Vec<String>,
+    pub reason: String,
+    pub status: String,
+    pub requested_by: String,
+    pub requested_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decided_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reversal_receipt_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replacement_receipt_number: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RequestPaymentReassignmentRequest {
+    #[serde(default)]
+    pub site_id: Option<String>,
+    pub receipt: String,
+    pub target_unit_id: String,
+    #[serde(default)]
+    pub target_payer_role: DebtorType,
+    #[serde(default)]
+    pub target_payer_name: Option<String>,
+    #[serde(default)]
+    pub target_due_ids: Vec<String>,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DecidePaymentReassignmentRequest {
+    #[serde(default)]
+    pub site_id: Option<String>,
+    pub approve: bool,
+    #[serde(default)]
+    pub decision_note: Option<String>,
+}

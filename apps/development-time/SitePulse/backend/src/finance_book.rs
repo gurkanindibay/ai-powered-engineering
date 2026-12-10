@@ -41,6 +41,7 @@ pub struct FinanceBook {
     pub plan_installments: Vec<PaymentPlanInstallment>,
     pub adjustments: Vec<LedgerAdjustment>,
     pub corrections: Vec<AccrualCorrection>,
+    pub payment_reassignments: Vec<PaymentReassignment>,
     pub late_fee_accruals: Vec<LateFeeAccrual>,
     pub heat_periods: Vec<HeatCostPeriod>,
     pub heat_readings: Vec<HeatMeterReading>,
