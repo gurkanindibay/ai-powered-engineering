@@ -1,0 +1,120 @@
+//! Accountant site assignments and per-case contact access handlers (RL-1, RL-4).
+
+use axum::{
+    extract::{Path, State},
+    Json,
+};
+use serde::Deserialize;
+
+use crate::{
+    authorization::{AuthzContext, SecurityError},
+    error::AppError,
+    models::AccountantContactGrant,
+    services::{accountant_service, finance_common::Caller},
+    state::AppState,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteAccountantAssignmentRequest {
+    pub user_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SaasAccountantAssignmentRequest {
+    pub user_id: String,
+    pub site_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GrantAccountantContactAccessRequest {
+    pub accountant_id: String,
+    #[serde(default = "default_grant_hours")]
+    pub duration_hours: i64,
+    pub reason: String,
+}
+
+fn default_grant_hours() -> i64 {
+    24
+}
+
+/// Assigns an accountant to the caller's site (RL-1).
+pub async fn assign_site_accountant(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(input): Json<SiteAccountantAssignmentRequest>,
+) -> Result<Json<serde_json::Value>, SecurityError> {
+    ctx.require(crate::models::Permission::RoleGrant, &ctx.claims.site_id)?;
+    accountant_service::assign_accountant_site(&state, &input.user_id, &ctx.claims.site_id).await?;
+    Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
+}
+
+/// Removes an accountant assignment from the caller's site (RL-1).
+pub async fn unassign_site_accountant(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(user_id): Path<String>,
+) -> Result<Json<serde_json::Value>, SecurityError> {
+    ctx.require(crate::models::Permission::RoleGrant, &ctx.claims.site_id)?;
+    accountant_service::unassign_accountant_site(&state, &user_id, &ctx.claims.site_id).await?;
+    Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
+}
+
+/// Assigns an accountant to any active site as SaaS admin (RL-1).
+pub async fn saas_assign_accountant(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(input): Json<SaasAccountantAssignmentRequest>,
+) -> Result<Json<serde_json::Value>, SecurityError> {
+    if !ctx.claims.is_saas_admin() {
+        return Err(SecurityError::Forbidden);
+    }
+    accountant_service::assign_accountant_site(&state, &input.user_id, &input.site_id).await?;
+    Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
+}
+
+/// Unassigns an accountant from a site as SaaS admin (RL-1).
+pub async fn saas_unassign_accountant(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(input): Json<SaasAccountantAssignmentRequest>,
+) -> Result<Json<serde_json::Value>, SecurityError> {
+    if !ctx.claims.is_saas_admin() {
+        return Err(SecurityError::Forbidden);
+    }
+    accountant_service::unassign_accountant_site(&state, &input.user_id, &input.site_id).await?;
+    Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
+}
+
+/// Grants time-limited, per-case contact data access to an accountant (RL-4).
+pub async fn grant_accountant_contact_access(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(case_id): Path<i64>,
+    Json(input): Json<GrantAccountantContactAccessRequest>,
+) -> Result<Json<AccountantContactGrant>, AppError> {
+    let caller = Caller::from_claims(&ctx.claims);
+    let grant = accountant_service::grant_case_contact_access(
+        &state,
+        &caller,
+        case_id,
+        &input.accountant_id,
+        input.duration_hours,
+        &input.reason,
+    )
+    .await?;
+    Ok(Json(grant))
+}
+
+/// Revokes an accountant's per-case contact data grant (RL-4).
+pub async fn revoke_accountant_contact_access(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path((case_id, grant_id)): Path<(i64, String)>,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let caller = Caller::from_claims(&ctx.claims);
+    accountant_service::revoke_case_contact_access(&state, &caller, case_id, &grant_id).await?;
+    Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
+}

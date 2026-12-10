@@ -336,6 +336,12 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-15-month-close-wizard.feature`](../features/EPIC-07/STORY-07-15-month-close-wizard.feature).
 
+### STORY-07-16: Accountant Role, Multi-Site Access & KVKK Contact Grants
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Accountant / Site Manager
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-16-accountant-role-and-permissions.feature`](../features/EPIC-07/STORY-07-16-accountant-role-and-permissions.feature).
+
 ### STORY-07-17: Period Reopen Approvals & Auditor Precedence
 - **Status:** `IMPLEMENTED`
 - **Target Role:** Auditor / Site Manager

@@ -70,8 +70,14 @@ macro_rules! routes {
 }
 routes! {
     post "/api/v1/saas/platform-roles" => authorization::assign_platform_role, Require(TenantManage);
+    post "/api/v1/saas/accountants/assignments" => handlers::saas_assign_accountant, Require(TenantManage);
+    delete "/api/v1/saas/accountants/assignments" => handlers::saas_unassign_accountant, Require(TenantManage);
     post "/api/v1/auth/link-google" => security::link_google, SelfOnly;
+    get "/api/v1/auth/sites" => security::list_assigned_sites, SelfOnly;
+    post "/api/v1/auth/switch-site" => security::switch_site, SelfOnly;
     post "/api/v1/site-admin/roles" => authorization::assign_role, Require(RoleGrant);
+    post "/api/v1/site-admin/accountants" => handlers::assign_site_accountant, Require(RoleGrant);
+    delete "/api/v1/site-admin/accountants/{user_id}" => handlers::unassign_site_accountant, Require(RoleGrant);
     get "/health" => handlers::health_check, Public;
     get "/api/v1/health" => handlers::health_check, Public;
     get "/ready" => handlers::readiness_check, Public;
@@ -169,20 +175,20 @@ routes! {
     post "/api/v1/residents/{unit_id}/matching-criteria/ibans" => handlers::add_unit_sender_iban, Require(UnitPaymentProfileManage);
     delete "/api/v1/residents/{unit_id}/matching-criteria/ibans/{sender_iban}" => handlers::delete_unit_sender_iban, Require(UnitPaymentProfileManage);
     put "/api/v1/residents/{unit_id}/matching-criteria/payer-names" => handlers::update_unit_payer_names, Require(UnitPaymentProfileManage);
-    get "/api/v1/dues/periods" => handlers::list_dues_periods, RequireAny(&[LedgerManageAll, PeriodRead]);
+    get "/api/v1/dues/periods" => handlers::list_dues_periods, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
     post "/api/v1/dues/periods" => handlers::create_dues_period, Require(LedgerManageAll);
-    get "/api/v1/dues/periods/{period_id}/summary" => handlers::billing_period_summary, RequireAny(&[LedgerManageAll, PeriodRead]);
-    get "/api/v1/dues/periods/{period_id}/collection" => handlers::billing_period_collection, RequireAny(&[LedgerManageAll, PeriodRead]);
-    get "/api/v1/dues/periods/{period_id}/snapshots" => handlers::billing_period_snapshots, RequireAny(&[LedgerManageAll, PeriodRead]);
-    get "/api/v1/dues/periods/{period_id}/closing-pack" => handlers::billing_period_closing_pack, Require(LedgerManageAll);
-    get "/api/v1/dues/close-checks" => handlers::billing_period_close_checks, Require(LedgerManageAll);
-    post "/api/v1/dues/periods/{period_id}/close" => handlers::close_billing_period, Require(LedgerManageAll);
+    get "/api/v1/dues/periods/{period_id}/summary" => handlers::billing_period_summary, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
+    get "/api/v1/dues/periods/{period_id}/collection" => handlers::billing_period_collection, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
+    get "/api/v1/dues/periods/{period_id}/snapshots" => handlers::billing_period_snapshots, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
+    get "/api/v1/dues/periods/{period_id}/closing-pack" => handlers::billing_period_closing_pack, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    get "/api/v1/dues/close-checks" => handlers::billing_period_close_checks, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    post "/api/v1/dues/periods/{period_id}/close" => handlers::close_billing_period, Require(PeriodClose);
     post "/api/v1/dues/periods/{period_id}/review" => handlers::review_billing_period, Require(PeriodReview);
-    post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(LedgerManageAll);
-    post "/api/v1/dues/periods/{period_id}/reopen" => handlers::request_billing_period_reopen, Require(LedgerManageAll);
-    get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, RequireAny(&[LedgerManageAll, PeriodReopenApprove]);
+    post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(PeriodClose);
+    post "/api/v1/dues/periods/{period_id}/reopen" => handlers::request_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);
+    get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/decide" => handlers::decide_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodReopenApprove]);
-    post "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" => handlers::withdraw_billing_period_reopen, Require(LedgerManageAll);
+    post "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" => handlers::withdraw_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);
     post "/api/v1/dues/accrue-period" => handlers::accrue_monthly_dues, Require(LedgerManageAll);
     get "/api/v1/dues/accrual-runs" => handlers::list_accrual_runs, Require(LedgerManageAll);
     post "/api/v1/payments/record" => handlers::record_homeowner_payment, Require(PaymentRecordManual);
@@ -331,6 +337,8 @@ routes! {
     post "/api/v1/collections/cases/{id}/advance" => handlers::advance_case, Require(FinanceManage);
     get "/api/v1/collections/cases/{id}/evidence-pack" => handlers::evidence_pack, Require(FinanceRead);
     post "/api/v1/collections/cases/{id}/lawyer-access" => handlers::grant_lawyer_access, Require(FinanceManage);
+    post "/api/v1/collections/cases/{id}/accountant-contact-access" => handlers::grant_accountant_contact_access, Require(FinanceManage);
+    delete "/api/v1/collections/cases/{id}/accountant-contact-access/{grant_id}" => handlers::revoke_accountant_contact_access, Require(FinanceManage);
     get "/api/v1/public/collection-cases/pack" => handlers::lawyer_pack, Public;
     // SPEC-009 R9: bank feeds, payer matching, daily reconciliation
     post "/api/v1/bank-matching/suggest" => handlers::suggest_matches, Require(ReconciliationConfirm);
@@ -345,18 +353,18 @@ routes! {
     post "/api/v1/payment-plans/run" => handlers::run_plans, Require(FinanceManage);
     post "/api/v1/payment-plans/{id}/cancel" => handlers::cancel_plan, Require(FinanceManage);
     get "/api/v1/adjustments" => handlers::list_adjustments, Require(FinanceRead);
-    post "/api/v1/adjustments" => handlers::request_adjustment, Require(FinanceManage);
+    post "/api/v1/adjustments" => handlers::request_adjustment, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/adjustments/{id}/decide" => handlers::decide_adjustment, Require(AdjustmentApprove);
     // STORY-07-10: the site's accrual schedule
     get "/api/v1/accrual-schedule" => handlers::get_accrual_schedule, Require(FinanceRead);
     put "/api/v1/accrual-schedule" => handlers::update_accrual_schedule, Require(FinanceManage);
     get "/api/v1/billing-period-close-policy" => handlers::get_billing_period_close_policy, Require(FinanceRead);
-    put "/api/v1/billing-period-close-policy" => handlers::update_billing_period_close_policy, Require(FinanceManage);
+    put "/api/v1/billing-period-close-policy" => handlers::update_billing_period_close_policy, RequireAny(&[FinanceManage, PeriodClose]);
     get "/api/v1/fiscal-year-settings" => handlers::get_fiscal_year_settings, Require(FinanceRead);
     put "/api/v1/fiscal-year-settings" => handlers::update_fiscal_year_settings, Require(FinanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
-    post "/api/v1/accrual-corrections" => handlers::request_correction, Require(FinanceManage);
+    post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections/{id}/decide" => handlers::decide_correction, Require(AdjustmentApprove);
     post "/api/v1/billing-periods/{id}/bulk-tariff-correction" => handlers::request_bulk_tariff_correction, Require(FinanceManage);
     // SPEC-009 R11: heat-share billing

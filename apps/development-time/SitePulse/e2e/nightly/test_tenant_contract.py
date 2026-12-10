@@ -1828,6 +1828,21 @@ def test_bank_matching_suggestions_follow_manager_site(api, two_sites):
     assert ids["unit"] not in foreign_units, "First-site suggestions exposed a second-site unit"
 
 
+def test_accountant_access_and_grants_follow_tenant_scope(api, two_sites):
+    first, second, _ids = two_sites
+
+    # Unassigned/foreign site switching and manager-scoped accountant or grant mutations are refused across sites.
+    for method, path, body in (
+        ("POST", "/api/v1/auth/switch-site", {"site_id": second.user["site_id"]}),
+        ("POST", "/api/v1/site-admin/accountants", {"user_id": "999999"}),
+        ("DELETE", "/api/v1/site-admin/accountants/999999", None),
+        ("POST", "/api/v1/collections/cases/999999/accountant-contact-access", {"accountant_id": "999999", "duration_hours": 24, "reason": "Cross-site probe"}),
+        ("DELETE", "/api/v1/collections/cases/999999/accountant-contact-access/999999", None),
+        ("GET", "/api/v1/dues/periods/nonexistent-foreign-period/snapshots", None),
+    ):
+        status, _ = get_response(api, path, first.token, method=method, body=body)
+        assert status in (403, 404), f"{method} {path} unexpectedly returned {status}"
+
 def test_payment_reassignment_is_site_scoped(api, stack, two_sites):
     """Reassignment request, list, decision and the in-place edit check stay in one site."""
     first, second, ids = two_sites

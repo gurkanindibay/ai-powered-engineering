@@ -143,6 +143,10 @@ impl SiteId {
     pub fn parse(value: &str) -> Result<Self, SecurityError> {
         parse(value, &["site-"]).map(Self)
     }
+
+    pub fn as_i64(self) -> i64 {
+        self.0
+    }
 }
 impl UnitId {
     /// Parse a unit identifier.

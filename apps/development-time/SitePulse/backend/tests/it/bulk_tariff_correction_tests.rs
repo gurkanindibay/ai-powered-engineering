@@ -185,6 +185,18 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
     let state = setup_bulk_tariff_fixture().await;
     let svc = CorrectionService::new(&state);
 
+    let snapshot_before = {
+        let inner = state.inner.read().await;
+        let snap = inner.dues_period_snapshots.first().unwrap();
+        (
+            snap.accrued,
+            snap.collected,
+            snap.outstanding,
+            snap.corrections,
+            snap.per_unit.len(),
+        )
+    };
+
     let result = svc
         .request_bulk_tariff_correction(
             &manager("usr-site-manager-1"),
@@ -237,15 +249,29 @@ async fn ec6_bulk_tariff_correction_creates_four_eyes_requests_and_posts_in_open
     }
 
     let inner = state.inner.read().await;
-    // Closed snapshot stays untouched.
+    // Closed snapshot stays untouched (count and frozen figures unchanged).
     assert_eq!(inner.dues_period_snapshots.len(), 1);
+    let snap = inner.dues_period_snapshots.first().unwrap();
+    assert_eq!(
+        (
+            snap.accrued,
+            snap.collected,
+            snap.outstanding,
+            snap.corrections,
+            snap.per_unit.len(),
+        ),
+        snapshot_before
+    );
     // Original Nov liability is CANCELLED with its closed period ("2026-11") unchanged.
     let orig_15 = inner.dues.iter().find(|d| d.id == "due-nov-15").unwrap();
     assert_eq!(orig_15.status, DebtStatus::Cancelled);
     assert_eq!(orig_15.period, "2026-11");
-    // Re-issued replacement posts in the current open month ("Aralık 2026").
+    // Re-issued replacement posts in the current open month ("Aralık 2026") with open month's due date.
     assert!(inner.dues.iter().any(|due| {
-        due.unit_id == "d-15" && due.principal_amount == d("1000.00") && due.period == "Aralık 2026"
+        due.unit_id == "d-15"
+            && due.principal_amount == d("1000.00")
+            && due.period == "Aralık 2026"
+            && due.due_date == date("2026-12-15")
     }));
 }
 

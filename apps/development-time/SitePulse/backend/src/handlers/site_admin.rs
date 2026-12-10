@@ -16,7 +16,7 @@ use crate::models::{
     BlockDto, CreateBlockRequest, CreateHouseTypeRequest, CreateUnitsRequest, HomeOwnerResponse,
     HouseTypeTariff, MoveInResidentRequest, MoveOutResidentRequest, OccupancyHistoryItem,
     OccupancyTransitionRequest, OccupancyTransitionResponse, ProrationPolicyRequest,
-    ProrationPolicyResponse, RegisterHomeOwnerRequest, UnitDto, UnitOccupancyStateResponse,
+    ProrationPolicyResponse, RegisterHomeOwnerRequest, Role, UnitDto, UnitOccupancyStateResponse,
     UpdateHomeOwnerRequest,
 };
 use crate::services::account_activation_service::{ActivationDelivery, ActivationError};
@@ -110,14 +110,48 @@ async fn preflight_person_refs(
     Ok(())
 }
 
+#[derive(Deserialize)]
+pub struct PersonAccessQuery {
+    pub site_id: Option<String>,
+    pub case_id: Option<i64>,
+}
+
 pub async fn get_home_owners(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
-    Query(q): Query<SiteIdParam>,
-) -> Result<Json<Vec<HomeOwnerResponse>>, crate::tenancy::TenantDenied> {
+    ctx: AuthzContext,
+    Query(q): Query<PersonAccessQuery>,
+) -> Result<Json<Vec<HomeOwnerResponse>>, AppError> {
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let site_id = scope.pinned(q.site_id)?;
-    let service = SiteAdminService::new(state);
-    Ok(Json(service.get_home_owners_for_site(&site_id).await))
+    let service = SiteAdminService::new(state.clone());
+    let mut owners = service.get_home_owners_for_site(&site_id).await;
+    if ctx.claims.role == Role::Accountant {
+        for owner in &mut owners {
+            let allowed = crate::services::accountant_service::has_active_unit_contact_grant(
+                &state,
+                &ctx.claims.sub,
+                &site_id,
+                &owner.unit_id,
+                q.case_id,
+            )
+            .await?;
+            if !allowed {
+                owner.email.clear();
+                owner.phone.clear();
+                owner.tenant_email = None;
+                owner.tenant_phone = None;
+                for resident in &mut owner.household_residents {
+                    resident.email.clear();
+                    resident.phone.clear();
+                }
+                if let Some(ref mut p) = owner.primary_responsible {
+                    p.primary_responsible_phone.clear();
+                    p.primary_responsible_email.clear();
+                }
+            }
+        }
+    }
+    Ok(Json(owners))
 }
 
 pub async fn update_home_owner(
@@ -392,17 +426,31 @@ pub async fn get_unit_occupancy_state(
 
 pub async fn get_unit_occupancy_history(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Path(id): Path<String>,
-    Query(q): Query<SiteIdParam>,
+    Query(q): Query<PersonAccessQuery>,
 ) -> Result<Json<Vec<OccupancyHistoryItem>>, AppError> {
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let site_id = scope.pinned(q.site_id)?;
-    let service = SiteAdminService::new(state);
-    service
-        .get_unit_occupancy_history(&site_id, &id)
-        .await
-        .map(Json)
-        .map_err(Into::into)
+    let service = SiteAdminService::new(state.clone());
+    let mut items = service.get_unit_occupancy_history(&site_id, &id).await?;
+    if ctx.claims.role == Role::Accountant {
+        let granted = crate::services::accountant_service::has_active_unit_contact_grant(
+            &state,
+            &ctx.claims.sub,
+            &site_id,
+            &id,
+            q.case_id,
+        )
+        .await?;
+        if !granted {
+            for item in &mut items {
+                item.person_phone = None;
+                item.person_email = None;
+            }
+        }
+    }
+    Ok(Json(items))
 }
 
 pub async fn get_house_types(
@@ -504,32 +552,66 @@ fn directory_error(e: PersonDirectoryError) -> AppError {
 /// The site's people with search, role and login filters and paging (person F1/U4).
 pub async fn list_persons(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Query(q): Query<DirectoryQuery>,
 ) -> Result<Json<DirectoryPage>, AppError> {
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let site_id = scope.pinned(q.site_id.clone())?;
-    PersonDirectoryService::new(state)
+    let mut page = PersonDirectoryService::new(state)
         .directory(&site_id, &q)
         .await
-        .map(Json)
-        .map_err(directory_error)
+        .map_err(directory_error)?;
+    if ctx.claims.role == Role::Accountant {
+        for person in &mut page.items {
+            person.email.clear();
+            person.phone.clear();
+        }
+    }
+    Ok(Json(page))
 }
 
 /// One person with every unit they own, rent or live in, over time (person U3).
 pub async fn get_person_profile(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Path(person_id): Path<String>,
-    Query(q): Query<SiteIdParam>,
+    Query(q): Query<PersonAccessQuery>,
 ) -> Result<Json<PersonProfile>, AppError> {
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let site_id = scope.pinned(q.site_id)?;
     let id = crate::domain::parse_id_to_i64(&person_id)
         .ok_or_else(|| AppError::not_found("Person not found"))?;
-    PersonDirectoryService::new(state)
+    let mut profile = PersonDirectoryService::new(state.clone())
         .profile(&site_id, id)
         .await
-        .map(Json)
-        .map_err(directory_error)
+        .map_err(directory_error)?;
+    if ctx.claims.role == Role::Accountant {
+        let mut allowed = false;
+        if let Some(cid) = q.case_id {
+            for u in &profile.units {
+                if crate::services::accountant_service::has_active_unit_contact_grant(
+                    &state,
+                    &ctx.claims.sub,
+                    &site_id,
+                    &u.unit_id,
+                    Some(cid),
+                )
+                .await?
+                {
+                    allowed = true;
+                    break;
+                }
+            }
+        }
+        if !allowed {
+            profile.person.email.clear();
+            profile.person.phone.clear();
+            profile.record.national_id_masked = None;
+            profile.record.preferences.emergency_contact_name = None;
+            profile.record.preferences.emergency_contact_phone = None;
+        }
+    }
+    Ok(Json(profile))
 }
 
 /// The filtered directory as CSV; needs step-up and is written to the audit log (person F8).
@@ -630,10 +712,16 @@ pub async fn update_person_preferences(
 /// national ID never appears in a URL or an access log.
 pub async fn check_person_duplicates(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Query(q): Query<SiteIdParam>,
     Json(payload): Json<DuplicateQuery>,
 ) -> Result<Json<Vec<DuplicateCandidate>>, AppError> {
+    if ctx.claims.role == Role::Accountant {
+        return Err(AppError::forbidden(
+            "Accountants cannot run person duplicate checks",
+        ));
+    }
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let site_id = scope.pinned(q.site_id)?;
     PersonRecordService::new(state)
         .duplicates(&site_id, &payload)
@@ -788,16 +876,24 @@ fn site_number(site_id: &str) -> Result<i64, AppError> {
 /// Type-ahead person search with role eligibility for the picker.
 pub async fn search_people(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Query(q): Query<PersonSearchParams>,
 ) -> Result<Json<crate::models::PersonSearchResponse>, AppError> {
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
     let (site_id, search) = q.into_parts();
     let site = site_number(&scope.pinned(site_id)?)?;
-    crate::services::person_service::PersonService::new(&state)
+    let mut res = crate::services::person_service::PersonService::new(&state)
         .search(site, &search)
         .await
-        .map(Json)
-        .map_err(person_api_error)
+        .map_err(person_api_error)?;
+    if ctx.claims.role == Role::Accountant {
+        for item in &mut res.items {
+            item.card.email = None;
+            item.card.phone = None;
+            item.card.masked_national_id = None;
+        }
+    }
+    Ok(Json(res))
 }
 
 /// Creates a card that holds no role yet.
@@ -818,17 +914,43 @@ pub async fn create_person(
 /// One card with role flags, version and unit history.
 pub async fn get_person_card(
     State(state): State<AppState>,
-    scope: crate::tenancy::TenantScope,
+    ctx: AuthzContext,
     Path(person_id): Path<String>,
-    Query(q): Query<SiteIdParam>,
+    Query(q): Query<PersonAccessQuery>,
 ) -> Result<Json<crate::models::PersonCardResponse>, AppError> {
-    let site = site_number(&scope.pinned(q.site_id)?)?;
+    let scope = crate::tenancy::TenantScope::from_claims(&ctx.claims);
+    let site_id_str = scope.pinned(q.site_id)?;
+    let site = site_number(&site_id_str)?;
     let id = person_id_of(&person_id)?;
-    crate::services::person_service::PersonService::new(&state)
+    let mut res = crate::services::person_service::PersonService::new(&state)
         .card(site, id)
         .await
-        .map(Json)
-        .map_err(person_api_error)
+        .map_err(person_api_error)?;
+    if ctx.claims.role == Role::Accountant {
+        let mut allowed = false;
+        if let Some(cid) = q.case_id {
+            for u in &res.units {
+                if crate::services::accountant_service::has_active_unit_contact_grant(
+                    &state,
+                    &ctx.claims.sub,
+                    &site_id_str,
+                    &u.unit_id.to_string(),
+                    Some(cid),
+                )
+                .await?
+                {
+                    allowed = true;
+                    break;
+                }
+            }
+        }
+        if !allowed {
+            res.card.email = None;
+            res.card.phone = None;
+            res.card.masked_national_id = None;
+        }
+    }
+    Ok(Json(res))
 }
 
 /// Edits name, phone and email; the request must carry the card `version`.

@@ -230,7 +230,7 @@ impl<'a> BillingPeriodService<'a> {
         accepted_warnings: &[AcceptedCloseWarning],
         refresh_state: bool,
     ) -> FinanceResult<DuesPeriodSnapshot> {
-        require_manager(caller)?;
+        require_close_authority(self.state, caller).await?;
         let mut client = if let Some(pool) = self.state.db_pool() {
             Some(
                 pool.get()
@@ -516,7 +516,7 @@ impl<'a> BillingPeriodService<'a> {
         request_id: &str,
         accepted_warnings: &[AcceptedCloseWarning],
     ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
-        require_manager(caller)?;
+        require_close_authority(self.state, caller).await?;
         if accepted_warnings
             .iter()
             .any(|warning| warning.period_id.is_empty())

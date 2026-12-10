@@ -168,6 +168,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         rust_lib_tests=[
             "accrual_schedule::",
+            "accountant_access::",
             "apportionment::",
             "billing_period::",
             "reopen_approval::",
@@ -209,7 +210,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_finance"],
         path_patterns=[
-            r"backend/crates/sitepulse-domain/src/domain/(?:accrual_schedule|apportionment|billing_period|collection_metrics|double_entry|dunning|finance_error|heat_share|iban|installments|joint_liability|limitation|occupancy_proration|period_lifecycle|period_refusal|reopen_approval|payer_match|sale_clearance|tax_id|virtual_iban)\.rs",
+            r"backend/crates/sitepulse-domain/src/domain/(?:accountant_access|accrual_schedule|apportionment|billing_period|collection_metrics|double_entry|dunning|finance_error|heat_share|iban|installments|joint_liability|limitation|occupancy_proration|period_lifecycle|period_refusal|reopen_approval|payer_match|sale_clearance|tax_id|virtual_iban)\.rs",
             r"backend/src/services/.*(?:aidat|payment|reconciliation|bank|capital|plan|budget|tariff|dispute|virtual_iban|receipt|autopay|collections|dunning|heat_share|operating_budget|accounting)",
             r"backend/src/db/finance_.*",
             r"backend/tests/.*(?:financial|payment|capital)",

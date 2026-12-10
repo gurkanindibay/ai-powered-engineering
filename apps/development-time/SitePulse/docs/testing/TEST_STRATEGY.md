@@ -2,7 +2,7 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
-The finance test area includes the shared billing-period reopen approval policy.
+The finance test area includes the accountant site and contact access policy and the shared billing-period reopen approval policy.
 
 ## Executive summary
 

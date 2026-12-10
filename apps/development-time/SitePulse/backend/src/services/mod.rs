@@ -1,4 +1,5 @@
 pub mod account_activation_service;
+pub mod accountant_service;
 pub mod accrual_schedule_service;
 pub mod advance_exit_settlement_service;
 pub mod advance_offset_service;
