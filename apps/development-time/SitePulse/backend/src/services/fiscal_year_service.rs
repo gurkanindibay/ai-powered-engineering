@@ -149,8 +149,13 @@ pub async fn save_settings(
         .fiscal_years
         .iter()
         .any(|year| crate::auth::same_id(&year.site_id, site_id));
+    let has_billing_activity = inner
+        .dues_periods
+        .iter()
+        .any(|period| crate::auth::same_id(&period.site_id, site_id));
+    let fiscal_year_is_in_use = has_years || has_billing_activity;
     let mut y1_start = None;
-    if has_years {
+    if fiscal_year_is_in_use {
         if local_date.day() != 1 || local_date.month() != u32::from(current_month) {
             return Err(conflict(
                 "Fiscal year start month can change only at a fiscal year boundary",
@@ -231,7 +236,7 @@ pub async fn save_settings(
         .find(|site| crate::auth::same_id(&site.id, site_id))
         .ok_or_else(|| not_found("Site was not found"))?;
     site.fiscal_year_start_month = settings.start_month;
-    site.fiscal_year_start_effective_on = has_years.then_some(local_date);
+    site.fiscal_year_start_effective_on = fiscal_year_is_in_use.then_some(local_date);
     if let Some(start) = y1_start {
         upsert_y1_record(&mut inner, site_id, start);
     }

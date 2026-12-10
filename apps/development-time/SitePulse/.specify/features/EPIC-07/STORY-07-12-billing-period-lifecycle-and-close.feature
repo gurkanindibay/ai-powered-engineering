@@ -353,3 +353,10 @@ Feature: Billing period lifecycle and close
     When two different managers reopen October
     Then the expense remains booked in November
     And October's trial balance remains equal to its saved snapshot
+
+  @SC-07-12-49 @layer:backend @linked @edge @role_manager
+  Scenario: FY-7 refuses a midyear change after billing starts even before the first Y1 row
+    Given a site has closed billing periods but no persisted fiscal year row
+    When the manager changes the fiscal year start month away from the year boundary
+    Then the change is refused
+    And the fiscal year start month remains unchanged

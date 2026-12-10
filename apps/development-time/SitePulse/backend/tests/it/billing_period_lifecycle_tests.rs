@@ -1811,6 +1811,42 @@ async fn y5_reopen_invalidates_year_snapshot_and_signature_on_every_approved_reo
     }
 }
 
+// covers: SC-07-12-49
+#[tokio::test]
+async fn fiscal_year_start_month_cannot_change_midyear_after_billing_activity_without_year_rows() {
+    let state = fixture(DuesPeriodStatus::Closed, "", "").await;
+    state.clock = Arc::new(FixedClock(
+        chrono::DateTime::parse_from_rfc3339("2026-10-15T12:00:00+00:00")
+            .unwrap()
+            .to_utc(),
+    ));
+    state.inner.write().await.fiscal_years.clear();
+
+    let error = sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 4,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap_err();
+
+    assert!(error.to_string().contains("only at a fiscal year boundary"));
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner
+            .sites
+            .iter()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .fiscal_year_start_month,
+        1
+    );
+    assert!(inner.fiscal_years.is_empty());
+}
+
 // covers: SC-07-12-48
 #[tokio::test]
 async fn fiscal_year_start_month_changes_only_at_a_clear_year_boundary() {

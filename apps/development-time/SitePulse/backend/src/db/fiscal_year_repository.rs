@@ -176,8 +176,17 @@ async fn save_fiscal_year_settings_postgres(
             .await
             .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
         let any_year_exists = !years.is_empty();
+        let has_billing_activity = tx
+            .query_one(
+                "SELECT EXISTS(SELECT 1 FROM dues_periods WHERE site_id=$1)",
+                &[&id],
+            )
+            .await
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?
+            .get::<_, bool>(0);
+        let fiscal_year_is_in_use = any_year_exists || has_billing_activity;
         let boundary = local_date.day() == 1 && local_date.month() == u32::from(current_month);
-        if any_year_exists {
+        if fiscal_year_is_in_use {
             if !boundary {
                 return Err(FinanceError::Conflict(
                     "Fiscal year start month can change only at a fiscal year boundary".into(),
@@ -268,7 +277,7 @@ async fn save_fiscal_year_settings_postgres(
             }
         }
         let new_month = i16::from(settings.start_month);
-        let effective_on = any_year_exists.then_some(local_date);
+        let effective_on = fiscal_year_is_in_use.then_some(local_date);
         saved_effective_on = effective_on;
         tx.execute(
             "UPDATE sites SET fiscal_year_start_month=$2,fiscal_year_start_effective_on=$3 WHERE id=$1 AND deleted_at IS NULL",
