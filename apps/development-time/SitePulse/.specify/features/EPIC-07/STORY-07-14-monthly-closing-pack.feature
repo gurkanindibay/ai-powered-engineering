@@ -40,3 +40,9 @@ Feature: Monthly closing pack
     Given period "2026-01" has closing records v1 and v2
     When the manager opens the closed month
     Then each version has its own closing pack download
+
+  @SC-07-14-07 @layer:backend @linked @edge @role_manager
+  Scenario: CL-8 A closing record without a stored reason does not claim the close had no warnings
+    Given a closing record that holds no accepted warning reason
+    When the manager downloads its closing pack
+    Then the pack says the record holds no written reason
