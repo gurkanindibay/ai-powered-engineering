@@ -710,17 +710,29 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             : '${period.periodName} ve önceki açık dönemler kapatıldı.',
       );
     } else {
-      final refusal = PeriodRefusalCatalogue.resolve(
-        _closeController.lastErrorMessage,
-        period: period.periodName,
-      );
-      SpToast.error(
-        context,
-        refusal?.messageTr ??
-            (closeThroughConflict
-                ? 'Bazı dönemler kapanmış olabilir. Yeni uyarıları incelemek için kapatma ekranını yeniden açın.'
-                : 'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.'),
-      );
+      final refusalCode = _closeController.lastRefusalCode;
+      if (refusalCode != null) {
+        final refusal = PeriodRefusalCatalogue.forCode(
+          refusalCode,
+          period: period.periodName,
+        );
+        SpToast.show(
+          context,
+          refusal.messageTr,
+          ToastKind.error,
+          action: SnackBarAction(
+            label: refusal.alternativeLabelTr,
+            onPressed: () => _closeBillingPeriod(context, period, earlierOpen),
+          ),
+        );
+      } else {
+        SpToast.error(
+          context,
+          closeThroughConflict
+              ? 'Bazı dönemler kapanmış olabilir. Yeni uyarıları incelemek için kapatma ekranını yeniden açın.'
+              : 'Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.',
+        );
+      }
     }
   }
 
