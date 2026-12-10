@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 
 import '../../../repository_registry.dart';
+
+enum CloseThroughResult { success, conflict, failure }
 
 class BillingPeriodCloseController extends ChangeNotifier {
   BillingPeriodCloseController({PaymentsPhase3Repository? repository})
@@ -82,7 +85,7 @@ class BillingPeriodCloseController extends ChangeNotifier {
     }
   }
 
-  Future<bool> closeThrough(
+  Future<CloseThroughResult> closeThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
@@ -91,7 +94,7 @@ class BillingPeriodCloseController extends ChangeNotifier {
         periodId,
         acceptedWarnings: acceptedWarnings,
       );
-      return true;
+      return CloseThroughResult.success;
     } catch (error, stackTrace) {
       AppLogger.warn(
         'Billing periods close-through request failed',
@@ -99,7 +102,9 @@ class BillingPeriodCloseController extends ChangeNotifier {
         error: error,
         stackTrace: stackTrace,
       );
-      return false;
+      return error is ApiException && error.isConflict
+          ? CloseThroughResult.conflict
+          : CloseThroughResult.failure;
     }
   }
 }
