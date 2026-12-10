@@ -2,6 +2,7 @@
 
 #[path = "billing_period_close_evaluation.rs"]
 mod close_evaluation;
+mod history;
 
 use crate::{
     db::billing_period_repository::{BillingActor, BillingPeriodRepository, ReopenDecision},
@@ -37,16 +38,6 @@ impl<'a> BillingPeriodService<'a> {
     ) -> FinanceResult<DuesPeriodSummary> {
         let inner = self.state.inner.read().await;
         summary_for(&inner, site_id, period_id)
-    }
-
-    /// Live collection figures for a period; the close snapshot itself is never changed.
-    pub async fn collection(
-        &self,
-        site_id: &str,
-        period_id: &str,
-    ) -> FinanceResult<DuesPeriodCollection> {
-        let inner = self.state.inner.read().await;
-        collection_for(&inner, site_id, period_id)
     }
 
     pub async fn close(

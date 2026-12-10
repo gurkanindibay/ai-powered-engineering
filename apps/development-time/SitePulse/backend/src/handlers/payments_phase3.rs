@@ -943,6 +943,16 @@ pub async fn billing_period_collection(
         .await)
 }
 
+pub async fn billing_period_snapshots(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+) -> ApiResult<Vec<DuesPeriodSnapshot>> {
+    ok(BillingPeriodService::new(&state)
+        .snapshots(&ctx.claims.site_id, &period_id)
+        .await)
+}
+
 pub async fn close_billing_period(
     State(state): State<AppState>,
     ctx: AuthzContext,

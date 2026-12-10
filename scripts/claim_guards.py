@@ -285,11 +285,20 @@ def sync_lease(
     worktree: str | None,
     branch: str | None,
     pr: int | None = None,
+    unfence: bool = False,
 ) -> None:
+    """Write this session's lease. A handed-over fence for the same issue survives
+    unless ownership was just (re)assigned to the session (``unfence``)."""
     if _leases is None:
         return
     try:
         store = _leases.LeaseStore(sessions_dir)
+        if not unfence:
+            path = _leases.lease_path(store.root, harness, session)
+            if path.is_file():
+                existing = store.read(path)
+                if existing.handed_over and existing.issue == issue:
+                    return
         lease = _leases.Lease(
             harness=harness,
             session=session,

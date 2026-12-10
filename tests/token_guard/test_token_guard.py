@@ -14,6 +14,7 @@ spec = importlib.util.spec_from_file_location("token_guard", SCRIPT)
 token_guard = importlib.util.module_from_spec(spec)
 sys.modules["token_guard"] = token_guard
 spec.loader.exec_module(token_guard)
+from engineering_harness import leases  # noqa: E402  (scripts/ is on sys.path now)
 
 
 def pre(tool_name, tool_input, cwd):
@@ -233,6 +234,52 @@ class LifecycleGuardTests(unittest.TestCase):
             self.assertIn(tool, pre_matcher)
         self.assertIn("PreCompact", settings["hooks"])
         self.assertIn("Stop", settings["hooks"])
+
+
+class LeaseRefreshTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        env = mock.patch.dict(os.environ, {"HARNESS_SESSIONS_DIR": str(root / "sessions"),
+                                           "AGENT_NAMES_STATE": str(root / "agent-names.json")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.store = leases.LeaseStore(root / "sessions")
+        self.state = root / "agent-names.json"
+        self.cwd = str(root)
+
+    def lease(self, **overrides):
+        data = {"harness": "claude", "session": "s1", "issue": 549, "transport": "interactive",
+                "updated_at": "2020-01-01T00:00:00Z"}
+        self.store.write(leases.Lease(**{**data, **overrides}))
+
+    def edit(self):
+        return token_guard.evaluate({"hook_event_name": "PreToolUse", "tool_name": "Edit",
+                                     "tool_input": {"file_path": "a.py"}, "cwd": self.cwd,
+                                     "session_id": "s1"})
+
+    def test_a_tool_call_keeps_the_lease_alive(self):
+        self.lease()
+        self.assertEqual(self.edit(), {})
+        self.assertEqual(self.store.all()[0].state(), "alive")
+
+    def test_a_handed_over_session_is_blocked_only_once_the_claim_has_moved(self):
+        self.lease(handed_over="ho-549-001", handed_over_at="2020-01-01T00:00:00Z")
+        token_guard.claim_guards.record_claim(self.state, 549, "claude", "s1")
+        self.assertEqual(self.edit(), {})
+        token_guard.claim_guards.record_claim(self.state, 549, "copilot", "s2")
+        self.assertTrue(denied(self.edit()))
+
+    def test_a_lease_sync_does_not_lift_a_handover_fence(self):
+        self.lease(handed_over="ho-549-001", handed_over_at="2020-01-01T00:00:00Z")
+        sync = lambda **kw: token_guard.claim_guards.sync_lease(  # noqa: E731
+            self.store.root, "claude", "s1", model="claude-sonnet-5-5", agent_name=None,
+            issue=549, worktree=None, branch=None, **kw)
+        sync()
+        self.assertEqual(self.store.all()[0].handed_over, "ho-549-001")
+        sync(unfence=True)
+        self.assertIsNone(self.store.all()[0].handed_over)
 
 
 if __name__ == "__main__":

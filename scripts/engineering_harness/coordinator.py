@@ -39,7 +39,7 @@ from typing import Any, Callable, Iterable, Sequence
 from . import t3
 from .leases import (DEFAULT_RELATIVE as LEASES_RELATIVE, LeaseError, LeaseStore,
                      default_root as default_leases_root, isoformat, slug,
-                     t3_leases, utc_now)
+                     t3_leases, utc_now, process_start_ticks)
 from .routing import (HarnessError, QuotaParkedError, canonical_provider, route,
                       ROLES, TIERS)
 
@@ -384,7 +384,8 @@ def exhausted_leases(leases: Iterable[Any], health: dict | None, *, now: datetim
         provider = lease_provider(lease)
         info = providers.get(provider)
         status = str(info.get("status", "HEALTHY")).upper() if isinstance(info, dict) else "HEALTHY"
-        if status in QUOTA_STATUSES:
+        # A local token-budget guess is not a provider error: never take work away on it.
+        if status in QUOTA_STATUSES and info.get("status_basis") != "usage_estimate":
             found.append({"lease": lease, "provider": provider, "status": status,
                           "reset_at": info.get("reset_at")})
     return found
@@ -838,6 +839,27 @@ def t3_mark_fallback(root: Path | str, dispatch_id: str, *, to: str | None = Non
         return payload
 
 
+PREFLIGHT_PROMPT = "Reply with the single word OK. Do not use any tools."
+PREFLIGHT_TIMEOUT_SECONDS = 120
+
+
+def preflight_cli(decision: Decision, options: DispatchOptions) -> str | None:
+    """Start the chosen CLI model once before the claim moves; returns why it cannot run."""
+    try:
+        argv = command_for(decision.target or {}, PREFLIGHT_PROMPT, options.launchers,
+                           effort=((decision.target or {}).get("selected_options") or {}).get("effort"))
+        done = options.runner(argv, cwd=str(options.repo), capture_output=True, text=True,
+                              timeout=PREFLIGHT_TIMEOUT_SECONDS)
+    except Exception as exc:  # missing binary, timeout, no launcher
+        return str(exc)[:300]
+    if done.returncode == 0:
+        return None
+    output = ((done.stderr or "") + (done.stdout or "")).strip()
+    if detect_rate_limit(output):
+        _record_rate_limit(options, decision)
+    return f"exit {done.returncode}: {output[-300:]}"
+
+
 def _capture_failure(options: DispatchOptions, decision: Decision, envelope: dict, reason: str) -> dict:
     """Layer-2 defense: deterministically checkpoint a failed CLI worker."""
     if options.capture_fn is not None:
@@ -894,6 +916,28 @@ def recover(root: Path | str | None = None, *, now: datetime | None = None, dry_
     for lease in store.expired(stale_factor):
         entry: dict[str, Any] = {"kind": "local", "lease": lease.to_dict()}
         worktree = Path(lease.worktree) if lease.worktree else None
+        if lease.pid and lease.pid_start_ticks and process_start_ticks(lease.pid) == lease.pid_start_ticks:
+            continue  # the worker process is still running, however old its heartbeat is
+        # Escalate a given silent period once, not on every daemon pass.
+        parked_key = f"stale-{lease.harness}-{lease.session}-{slug(lease.updated_at)}"
+        if is_parked(local_root, parked_key, now=moment):
+            continue
+        if lease.transport == "interactive":
+            try:
+                idle_and_clean = worktree is not None and worktree.is_dir() and not _changed(worktree)
+            except Exception:
+                idle_and_clean = False
+            if not idle_and_clean:
+                detail = (f"Interactive session {lease.harness}/{lease.session} has not refreshed its lease. "
+                          "That does not prove it stopped, so its worktree and claim were left untouched. "
+                          "If it is really gone, capture it with `scripts/handover.py capture`.")
+                record = escalation(STALE_LEASE, detail, issue=lease.issue, pr=lease.pr)
+                entry.update(action="escalate", escalation=record)
+                if not dry_run:
+                    write_escalation(local_root, record, key=f"{lease.harness}-{lease.session}")
+                    record_parked(local_root, parked_key, "stale_interactive", retry=False, now=moment)
+                actions.append(entry)
+                continue
         if worktree is None or not worktree.is_dir():
             detail = (f"Session {lease.harness}/{lease.session} expired and its worktree "
                       f"{lease.worktree or '(unset)'} is not available; nothing was changed.")
@@ -941,7 +985,7 @@ def recover(root: Path | str | None = None, *, now: datetime | None = None, dry_
 
                 captured = handover_tool.capture(worktree, handover_tool.CaptureOptions(
                     issue=lease.issue or 0, reason="stale_lease", pr=lease.pr,
-                    provider=lease.transport, harness=lease.harness, model=lease.model,
+                    provider=lease_provider(lease) or lease.transport, harness=lease.harness, model=lease.model,
                     agent_name=lease.agent_name, session_id=lease.session,
                     root=local_root / "handovers"))
                 captured = _json_safe_capture(captured)
