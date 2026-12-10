@@ -191,16 +191,25 @@ async fn y5_reopen_persists_voided_snapshot_and_reloads_through_sync() {
         .await
         .expect("reopen request");
 
-    let second_manager = Caller {
+    let auditor_id: i64 = client
+        .query_one(
+            "INSERT INTO users (site_id,email,role,must_change_password,is_active) VALUES ($1,$2,'AUDITOR',true,true) RETURNING id",
+            &[&site, &"y5-auditor@begonya.com"],
+        )
+        .await
+        .expect("insert auditor user")
+        .get(0);
+
+    let approver = Caller {
         site_id: site_id.clone(),
-        user_id: "102".to_string(),
-        email: "manager-approve@begonya.com".to_string(),
-        role: Role::SiteManager,
+        user_id: auditor_id.to_string(),
+        email: "y5-auditor@begonya.com".to_string(),
+        role: Role::Auditor,
         unit_id: None,
     };
     period_service
         .decide_reopen(
-            &second_manager,
+            &approver,
             &reopen.id,
             DecidePeriodReopen {
                 approve: true,
