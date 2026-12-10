@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 import 'platform_env.dart';
@@ -29,6 +30,22 @@ class ResidentDashboardCache {
     } catch (_) {
       // A blocked or full browser store must not fail a successful live sync.
     }
+  }
+
+  /// [read] for the signed-in user, parsed.
+  static ResidentDashboardSnapshot? readSnapshot(
+    UserSession session, {
+    required String siteId,
+    required String unitId,
+  }) {
+    final data = read(
+      email: session.email,
+      residentId: session.id,
+      role: session.role.name,
+      siteId: siteId,
+      unitId: unitId,
+    );
+    return data == null ? null : ResidentDashboardSnapshot.fromJson(data, unitId);
   }
 
   static Map<String, dynamic>? read({
