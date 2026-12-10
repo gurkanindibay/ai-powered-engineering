@@ -33,6 +33,7 @@ class _CloseRepository implements PaymentsPhase3Repository {
   final List<String> closed = [];
   List<AcceptedCloseWarning> receivedWarnings = const [];
   Object? closeThroughError;
+  Object? closeError;
 
   @override
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() async =>
@@ -72,6 +73,7 @@ class _CloseRepository implements PaymentsPhase3Repository {
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
+    if (closeError != null) throw closeError!;
     closed.add(periodId);
     receivedWarnings = acceptedWarnings;
   }
@@ -128,6 +130,14 @@ Future<_CloseRepository> _openCloseDialog(
   return repository;
 }
 
+Future<void> _tapKey(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
+}
+
+bool _enabled(WidgetTester tester, String key) =>
+    tester.widget<ElevatedButton>(find.byKey(Key(key))).onPressed != null;
+
 void main() {
   test('close through distinguishes conflicts from other failures', () async {
     final repository = _CloseRepository(null);
@@ -165,29 +175,36 @@ void main() {
     expect(find.textContaining('Tahakkuk:'), findsOneWidget);
     expect(find.textContaining('Tahsil edilen:'), findsOneWidget);
     expect(find.textContaining('Kalan borç:'), findsOneWidget);
+    expect(repository.closed, isEmpty);
+
+    await _tapKey(tester, 'period_close_next_p1');
     expect(find.textContaining('devredilir'), findsOneWidget);
     expect(find.textContaining('açık ayda kaydedilir'), findsOneWidget);
     expect(repository.closed, isEmpty);
 
-    await tester.tap(find.byKey(const Key('period_close_confirm_p1')));
-    await tester.pumpAndSettle();
+    await _tapKey(tester, 'period_close_confirm_p1');
     expect(repository.closed, ['p1']);
+    expect(find.text('Ekim 2026 dönemi kapatıldı.'), findsOneWidget);
+
+    await _tapKey(tester, 'period_close_done_p1');
+    expect(find.byKey(const Key('period_close_result_p1')), findsNothing);
   });
 
   // covers: SC-07-12-10
-  testWidgets('when the summary cannot load then the notice still shows and '
+  testWidgets('when the summary cannot load then the checks still show and '
       'cancel closes nothing', (tester) async {
     final controller = _controller();
     final repository = await _openCloseDialog(tester, controller);
 
     expect(find.text('Dönem özeti şu an yüklenemedi.'), findsOneWidget);
-    expect(find.textContaining('devredilir'), findsOneWidget);
+    expect(find.textContaining('C10 ·'), findsOneWidget);
 
     await tester.tap(find.text('Vazgeç'));
     await tester.pumpAndSettle();
     expect(repository.closed, isEmpty);
   });
 
+  // covers: SC-07-15-04
   testWidgets('when C9 is a warning then the manager must enter a reason', (
     tester,
   ) async {
@@ -209,31 +226,31 @@ void main() {
     );
     final repository = await _openCloseDialog(tester, controller);
 
-    expect(find.byKey(const Key('period_close_reason_p1_C9')), findsOneWidget);
-    expect(
-      tester
-          .widget<ElevatedButton>(
-            find.byKey(const Key('period_close_confirm_p1')),
-          )
-          .onPressed,
-      isNotNull,
-    );
-    await tester.tap(find.byKey(const Key('period_close_confirm_p1')));
-    await tester.pumpAndSettle();
-    expect(repository.closed, isEmpty);
+    expect(find.byKey(const Key('period_close_reason_p1_C9')), findsNothing);
+    await _tapKey(tester, 'period_close_next_p1');
+    await _tapKey(tester, 'period_close_next_p1');
+    expect(find.text('En az 5 karakter yazın.'), findsOneWidget);
+    expect(find.byKey(const Key('period_close_confirm_p1')), findsNothing);
 
     await tester.enterText(
       find.byKey(const Key('period_close_reason_p1_C9')),
       'Reviewed with resident',
     );
-    await tester.tap(find.byKey(const Key('period_close_confirm_p1')));
-    await tester.pumpAndSettle();
+    await _tapKey(tester, 'period_close_next_p1');
+    expect(find.text('C9: Reviewed with resident'), findsOneWidget);
+
+    // Going back keeps what was written.
+    await _tapKey(tester, 'period_close_back_p1');
+    expect(find.text('Reviewed with resident'), findsOneWidget);
+    await _tapKey(tester, 'period_close_next_p1');
+    await _tapKey(tester, 'period_close_confirm_p1');
     expect(repository.closed, ['p1']);
     expect(repository.receivedWarnings.single.checkId, 'C9');
     expect(repository.receivedWarnings.single.periodId, 'p1');
     expect(repository.receivedWarnings.single.reason, 'Reviewed with resident');
   });
 
+  // covers: SC-07-15-05
   testWidgets('close through evaluates each month and scopes warning reasons', (
     tester,
   ) async {
@@ -289,25 +306,61 @@ void main() {
       },
     );
 
-    expect(find.byKey(const Key('period_close_reason_p1_C9')), findsOneWidget);
-    expect(
-      tester
-          .widget<ElevatedButton>(
-            find.byKey(const Key('period_close_confirm_p1')),
-          )
-          .onPressed,
-      isNotNull,
-    );
+    expect(_enabled(tester, 'period_close_next_p1'), isTrue);
+    await _tapKey(tester, 'period_close_next_p1');
     await tester.enterText(
       find.byKey(const Key('period_close_reason_p1_C9')),
       'Reviewed with resident',
     );
-    await tester.tap(find.byKey(const Key('period_close_confirm_p1')));
-    await tester.pumpAndSettle();
+    await _tapKey(tester, 'period_close_next_p1');
+    await _tapKey(tester, 'period_close_confirm_p1');
 
     expect(repository.closed, ['p1']);
     expect(repository.receivedWarnings, hasLength(1));
     expect(repository.receivedWarnings.single.periodId, 'p1');
     expect(repository.receivedWarnings.single.checkId, 'C9');
+  });
+
+  // covers: SC-07-15-03
+  testWidgets('when a check blocks the month then the wizard cannot continue', (
+    tester,
+  ) async {
+    final controller = _controller(
+      evaluation: CloseEvaluation(
+        periodId: 'p1',
+        periodKey: '2026-10',
+        canClose: false,
+        checks: [
+          CloseCheckResult(
+            checkId: 'C6',
+            severity: 'BLOCKING',
+            status: 'BLOCKED',
+            message: 'Unallocated payment',
+            reasonRequired: false,
+          ),
+        ],
+      ),
+    );
+    await _openCloseDialog(tester, controller);
+
+    expect(find.textContaining('C6 ·'), findsOneWidget);
+    expect(_enabled(tester, 'period_close_next_p1'), isFalse);
+  });
+
+  // covers: SC-07-15-06
+  testWidgets('when the close fails then the result step says so', (
+    tester,
+  ) async {
+    final repository = await _openCloseDialog(tester, _controller());
+    repository.closeError = ApiException(statusCode: 500, message: 'Failure');
+
+    await _tapKey(tester, 'period_close_next_p1');
+    await _tapKey(tester, 'period_close_confirm_p1');
+
+    expect(
+      find.text('Aidat dönemi kapatılamadı. Lütfen yeniden deneyin.'),
+      findsOneWidget,
+    );
+    expect(repository.closed, isEmpty);
   });
 }

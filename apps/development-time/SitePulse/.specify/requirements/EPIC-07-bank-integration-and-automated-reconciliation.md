@@ -323,6 +323,19 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-14-monthly-closing-pack.feature`](../features/EPIC-07/STORY-07-14-monthly-closing-pack.feature).
 
+### STORY-07-15: Month Close Wizard
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site Manager
+- **Gap today:** Closing a month was one dialog opened from the period list, with no result screen and
+  no way in from the dashboard.
+- **Requirements:**
+  1. Closing runs through checklist and preview, warning reasons, confirmation and result (UX-4).
+  2. A clean month closes in at most three taps from the dashboard (FB-2).
+  3. Closing a later month closes earlier open months oldest first (CL-4), and every accepted
+     warning carries a reason (CL-8).
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-15-month-close-wizard.feature`](../features/EPIC-07/STORY-07-15-month-close-wizard.feature).
+
 ---
 
 ## 3. Harness Verification Gates
