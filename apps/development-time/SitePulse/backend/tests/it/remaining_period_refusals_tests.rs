@@ -5,15 +5,16 @@ use sitepulse_backend::handlers::process_bank_incoming_webhook;
 use sitepulse_backend::models::{
     BankIncomingWebhookRequest, CreateExpenseRequest, DebtStatus, DebtorType, DuesLiability,
     DuesPeriod, DuesPeriodSnapshot, DuesPeriodStatus, DuesPeriodSummary, ExpenseType, Role,
-    TrialBalance, Vendor,
+    TransferOwnershipRequest, TrialBalance, Vendor,
 };
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::{
-    guard_unit_delete_or_merge, reject_closed_month_debt_edit,
+    guard_unit_delete_or_merge, local_date, reject_closed_month_debt_edit,
     reject_closed_month_occupancy_or_sale, Caller, FinanceError,
 };
 use sitepulse_backend::services::late_fee_service::plan_accruals;
+use sitepulse_backend::services::payment_tracking_service::{PaymentError, PaymentTrackingService};
 use sitepulse_backend::state::AppState;
 
 const SITE: &str = "site-1";
@@ -217,6 +218,41 @@ async fn closed_month_debt_edit_and_occupancy_sale_are_refused_with_rc_4_and_rc_
     let err_rc5 =
         reject_closed_month_occupancy_or_sale(&inner, SITE, date("2026-11-15"), UNIT).unwrap_err();
     assert!(matches!(err_rc5, FinanceError::Conflict(ref m) if m.starts_with("RC-5:")));
+    let owner_before = inner
+        .units
+        .iter()
+        .find(|u| u.id == UNIT)
+        .and_then(|u| u.owner_user_id.clone());
+    drop(inner);
+
+    let sale_err = PaymentTrackingService::new(state.clone())
+        .transfer_ownership(TransferOwnershipRequest {
+            new_owner: None,
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT.to_string(),
+            new_owner_person_id: None,
+            new_owner_name: "Buyer B".to_string(),
+            new_owner_national_id: None,
+            new_owner_email: Some("buyer@begonya.com".to_string()),
+            new_owner_phone: None,
+            transfer_date: Some(date("2026-11-15")),
+            new_owner_moves_in: false,
+            seller_pays_override_reason: None,
+            notes: None,
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(sale_err, PaymentError::Conflict(ref m) if m.starts_with("RC-5:")));
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner
+            .units
+            .iter()
+            .find(|u| u.id == UNIT)
+            .and_then(|u| u.owner_user_id.clone()),
+        owner_before
+    );
+    assert_eq!(inner.dues_period_snapshots[0].outstanding, d("1000.00"));
 }
 
 // covers: SC-07-12-55
@@ -271,6 +307,8 @@ async fn bank_webhook_retains_optional_value_date_while_booking_today() {
     let inner = state.inner.read().await;
     let entry = inner.payment_entries.last().unwrap();
     assert_eq!(entry.value_date, Some(date("2026-11-28")));
+    let today = local_date(&inner, SITE, state.clock.now());
+    assert_eq!(local_date(&inner, SITE, entry.payment_date), today);
 }
 
 // covers: SC-07-12-57

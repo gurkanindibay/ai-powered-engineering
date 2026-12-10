@@ -68,6 +68,8 @@ fn period_is_closed_or_locked(
 
 /// Refuses in-place editing or cancelling of a closed-month debt (RC-4, CL-1)
 /// and offers the four-eyes correction request alternative (CR-1, CR-2).
+/// Note: no in-place due edit/cancel endpoint exists yet; this guard will be
+/// enforced when such an endpoint lands.
 pub fn reject_closed_month_debt_edit(
     inner: &AppStateInner,
     site_id: &str,
@@ -113,6 +115,8 @@ pub fn reject_closed_month_occupancy_or_sale(
 
 /// Refuses unit deletion or merge while open debts exist in any month that is
 /// not LOCKED (EC-16).
+/// Note: no unit delete/merge endpoint exists yet; this guard will be enforced
+/// when such an endpoint lands.
 pub fn guard_unit_delete_or_merge(
     inner: &AppStateInner,
     site_id: &str,

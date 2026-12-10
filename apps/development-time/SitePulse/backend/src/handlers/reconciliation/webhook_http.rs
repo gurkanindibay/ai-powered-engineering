@@ -153,7 +153,8 @@ pub(crate) fn resp_site(
 
 /// SHA-256 over the fields that define a bank transfer, so a redelivery can be
 /// told apart from a transaction id reused for a different transfer. The
-/// canonical form is the persisted contract [`crate::domain::fingerprint::transfer_canonical_v1`].
+/// canonical form is the persisted contract [`crate::domain::fingerprint::transfer_canonical_v1`],
+/// which intentionally excludes `value_date` to preserve hash compatibility.
 pub fn webhook_payload_hash(payload: &BankIncomingWebhookRequest) -> String {
     crate::domain::fingerprint::transfer_hash_v1(&crate::domain::fingerprint::TransferFields {
         transaction_id: &payload.transaction_id,
