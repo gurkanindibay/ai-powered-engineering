@@ -243,6 +243,50 @@ async fn a_bank_value_date_in_a_closed_month_is_retained_while_the_payment_is_bo
     assert_eq!(inner.dues[0].paid_principal, d("500.00"));
 }
 
+// covers: SC-07-12-49
+#[tokio::test]
+async fn an_open_month_bank_payment_rewinds_penalties_to_its_arrival_date() {
+    let mut open_due = due("open-period-debt", DebtorType::Owner, "500.00");
+    let arrival_date = crate::support::site_today() - chrono::Days::new(5);
+    open_due.due_date = arrival_date + chrono::Days::new(2);
+    open_due.penalty_accrued_through = Some(crate::support::site_today());
+    let state = state_with(vec![open_due]).await;
+    let match_id = import_unmatched(&state, "TX-OPEN-ON-TIME", "500.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let item = inner
+            .reconciliation_queue
+            .iter_mut()
+            .find(|item| item.match_id == match_id)
+            .expect("statement item exists");
+        item.transaction.date = arrival_date;
+    }
+    assign(&state, &match_id, SITE, UNIT, DebtorType::Owner)
+        .await
+        .expect("the bank statement item is assigned");
+
+    confirm(&state, &match_id)
+        .await
+        .expect("the open-period arrival date remains the payment date");
+
+    let inner = state.inner.read().await;
+    let receipt = inner
+        .payment_receipts
+        .iter()
+        .find(|receipt| receipt.value_date == Some(arrival_date))
+        .expect("receipt retains the statement value date");
+    assert_eq!(
+        sitepulse_backend::services::finance_common::local_date(&inner, SITE, receipt.issued_at),
+        arrival_date
+    );
+    let paid_due = inner
+        .dues
+        .iter()
+        .find(|item| item.id == "open-period-debt")
+        .expect("the liability remains in the ledger");
+    assert_eq!(paid_due.delay_penalty, Decimal::ZERO);
+}
+
 #[tokio::test]
 async fn when_assignment_is_invalid_then_it_is_refused_and_leaves_no_state() {
     let state = state_with(vec![due("stmt-owner", DebtorType::Owner, "1675.00")]).await;

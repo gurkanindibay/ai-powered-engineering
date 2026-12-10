@@ -174,7 +174,7 @@ Feature: Billing period lifecycle and close
     And the period status is CLOSED
 
   @SC-07-12-02 @layer:backend @linked @core @role_manager
-  Scenario: EC-1 a bank payment is booked on arrival and keeps its closed-month value date
+  Scenario: EC-1 CL-2 a bank payment collects a closed-month debt and keeps its closed-month value date
     Given period "2026-10" is closed and unit "B-3" owes 1400.00 for it
     When 1400.00 is received for unit "B-3" on "2026-11-03" with value date "2026-10-31"
     Then the liability of period "2026-10" is paid
@@ -188,6 +188,14 @@ Feature: Billing period lifecycle and close
     When the manager assigns and confirms the bank statement line
     Then the payment is booked on today's date and settles the October liability
     And the receipt retains value date "2026-10-20"
+
+  @SC-07-12-49 @layer:backend @linked @core @role_manager
+  Scenario: DP-2 a bank payment confirmed late retains its open-month arrival date for penalties
+    Given period "2026-12" is open and unit "B-3" owes 500.00 due on "2026-12-07"
+    And a bank statement line arrived on "2026-12-05"
+    When the manager assigns and confirms the bank statement line on "2026-12-10"
+    Then the payment date is "2026-12-05"
+    And no late fee is charged for the confirmation delay
 
   @SC-07-12-45 @layer:backend @linked @edge @role_manager
   Scenario: EC-2 RC-1 refuses a payment dated inside a closed month with a prefilled alternative

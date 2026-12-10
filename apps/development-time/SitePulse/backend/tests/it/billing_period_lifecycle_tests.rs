@@ -815,7 +815,7 @@ async fn a_manual_payment_backdated_into_a_closed_period_returns_rc1_and_stays_u
     };
     assert!(message.contains("RC-1 (CL-1)"));
     assert!(message.contains(&backdated.to_string()));
-    assert!(message.contains("payment_date bugün"));
+    assert!(message.contains("payment_date today"));
     let inner = state.inner.read().await;
     assert_eq!(inner.dues[0].paid_principal, d("0.00"));
     assert!(inner.payment_entries.is_empty());
@@ -926,7 +926,6 @@ async fn a_correction_to_a_closed_period_posts_later_and_preserves_the_close_rep
     assert!(correction_entry.description.contains("2026-10"));
 }
 
-// covers: SC-07-12-04
 // covers: SC-07-12-04
 #[test]
 fn accrual_into_a_closed_period_is_rejected_as_a_conflict() {

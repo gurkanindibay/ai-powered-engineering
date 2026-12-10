@@ -26,7 +26,7 @@ pub(super) fn closed_period_error(
     })?;
     let value_date = value_date.unwrap_or(requested_local_date);
     Some(PaymentError::Conflict(format!(
-        "RC-1 (CL-1): {period_name} kapalı. Ödeme bugünün tarihiyle, valör tarihi {value_date} olarak kaydedilecek; borcu yine kapatır. Alternatif: payment_date bugün, value_date {value_date}."
+        "RC-1 (CL-1): Billing period {period_name} is closed. Record the payment on today's date, retain bank value date {value_date}, and settle the debt. Alternative: payment_date today, value_date {value_date}."
     )))
 }
 

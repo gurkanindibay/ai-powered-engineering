@@ -1,7 +1,7 @@
 //! Shared pieces of the SPEC-009 services: the typed error, the caller, and
 //! tenant-scoped lookups over the in-memory state.
 
-use chrono::{NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
 
 use crate::domain::billing_period::BillingPeriod;
@@ -62,7 +62,11 @@ pub fn open_period_booking_date(
     for _ in 0..=inner.dues_periods.len() {
         let closed_end = inner.dues_periods.iter().find_map(|period| {
             if !crate::auth::same_id(&period.site_id, site_id)
-                || period.status != crate::models::DuesPeriodStatus::Closed
+                || !matches!(
+                    period.status,
+                    crate::models::DuesPeriodStatus::Closed
+                        | crate::models::DuesPeriodStatus::Locked
+                )
             {
                 return None;
             }
@@ -81,6 +85,49 @@ pub fn open_period_booking_date(
         booking_date = next_date;
     }
     booking_date
+}
+
+/// Uses an open-period booking date for a payment whose bank value date falls
+/// in a closed or locked month. Open-month value dates remain the payment date.
+pub fn payment_arrival_date(
+    inner: &AppStateInner,
+    site_id: &str,
+    value_date: NaiveDate,
+) -> NaiveDate {
+    if open_period_booking_date(inner, site_id, value_date) == value_date {
+        value_date
+    } else {
+        let arrival_date = site_today(inner, site_id);
+        open_period_booking_date(inner, site_id, arrival_date)
+    }
+}
+
+/// Represents a site-local calendar date as a UTC instant at local noon.
+pub fn site_local_noon_utc(
+    inner: &AppStateInner,
+    site_id: &str,
+    date: NaiveDate,
+) -> chrono::DateTime<Utc> {
+    use chrono::TimeZone;
+
+    let timezone = inner
+        .sites
+        .iter()
+        .find(|site| crate::auth::same_id(&site.id, site_id))
+        .map(|site| site.timezone.clone())
+        .unwrap_or_else(crate::models::default_site_timezone)
+        .parse::<chrono_tz::Tz>()
+        .unwrap_or(crate::domain::clock::DEFAULT_TIMEZONE);
+    timezone
+        .with_ymd_and_hms(date.year(), date.month(), date.day(), 12, 0, 0)
+        .earliest()
+        .map(|instant| instant.with_timezone(&Utc))
+        .unwrap_or_else(|| {
+            chrono::DateTime::<Utc>::from_naive_utc_and_offset(
+                date.and_time(chrono::NaiveTime::MIN),
+                Utc,
+            )
+        })
 }
 
 /// Who is calling, already authenticated and pinned to a site by the middleware.
@@ -374,7 +421,8 @@ pub fn opt_text(value: &Option<String>) -> Option<String> {
 
 #[cfg(test)]
 mod caller_kind_tests {
-    use super::{Caller, CallerKind};
+    use super::{open_period_booking_date, Caller, CallerKind};
+    use chrono::NaiveDate;
 
     #[test]
     fn system_callers_have_a_service_audit_kind() {
@@ -385,6 +433,29 @@ mod caller_kind_tests {
         assert_eq!(
             Caller::system("site-1", "nightly-job").kind(),
             CallerKind::System
+        );
+    }
+
+    #[test]
+    fn locked_periods_also_advance_booking_dates_to_an_open_day() {
+        let mut inner = crate::state::AppStateInner::blank();
+        inner.dues_periods.push(crate::models::DuesPeriod {
+            id: "locked-october".to_string(),
+            site_id: "site-1".to_string(),
+            period_name: "2026-10".to_string(),
+            due_date: NaiveDate::from_ymd_opt(2026, 10, 15).unwrap_or(NaiveDate::MIN),
+            status: crate::models::DuesPeriodStatus::Locked,
+            review_status: Default::default(),
+            created_at: None,
+        });
+
+        assert_eq!(
+            open_period_booking_date(
+                &inner,
+                "site-1",
+                NaiveDate::from_ymd_opt(2026, 10, 20).unwrap_or(NaiveDate::MIN)
+            ),
+            NaiveDate::from_ymd_opt(2026, 11, 1).unwrap_or(NaiveDate::MIN)
         );
     }
 }

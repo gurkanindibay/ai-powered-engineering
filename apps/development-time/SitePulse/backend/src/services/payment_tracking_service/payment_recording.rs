@@ -9,8 +9,9 @@ impl PaymentTrackingService {
     /// ledger of the settling debtor. Penalties are brought up to the payment
     /// date first (KMK 20 segmented accrual).
     ///
-    /// With PostgreSQL the transaction locks the unit and open liabilities, commits
-    /// ledger and idempotency rows together, and updates memory only after commit.
+    /// With PostgreSQL the transaction locks the unit and open liabilities with
+    /// `FOR UPDATE`, takes the per-site receipt counter, commits ledger and
+    /// idempotency rows together, and updates memory only after commit.
     /// A failure changes nothing; retries with the same key return the first receipt.
     pub async fn record_and_allocate_payment(
         &self,

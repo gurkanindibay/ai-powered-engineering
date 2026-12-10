@@ -97,7 +97,7 @@ Closing a month freezes the debts under it. Payments, allocations, advances and 
 **Rules that tie them to a period**
 
 1. DP-1 **A debt's month never changes.** Corrections cancel it and re-issue a new debt, or lower it with a credit note. The original row stays.
-2. DP-2 **A payment's month is its arrival date** in the site's time zone. Recording a payment with a date inside a closed month is refused. It is dated today instead, with the bank's value date kept as a reference.
+2. DP-2 **A payment's month is its arrival date** in the site's time zone. For reconciliation in an open month, the bank arrival date remains the payment date even when confirmation happens later. If the bank value date falls in a closed or locked month, the payment is booked on the current open-period date and the bank date is kept as a reference. Penalties are calculated or rewound through the payment's arrival/booking date, never the separate bank value date.
 3. DP-3 **Allocation order:** the payer's chosen debts first, if they picked any. Otherwise oldest month first (FIFO), and within a debt the late fee before the principal (TBK 100). Allocations can cross into closed months. That is how old debt is collected.
 4. DP-4 **Debtor types never mix.** A tenant's payment settles tenant debts and a tenant advance. An owner's payment settles owner debts and an owner advance. KMK 22 joint liability is the only bridge (see below).
 5. DP-5 **Overpayment** goes to the payer's advance, never to another person's debt.
@@ -596,7 +596,7 @@ Each case has exactly one outcome. Where the user is refused, the message names 
 | EC-1 Bank line arrives today with a value date in a closed month | Recorded today. Value date kept as a reference. Allocated by the normal order, so it can settle the closed month's debt. |
 | EC-2 Manager enters a cash payment back-dated into a closed month | Refused with RC-1; the payment is offered with today's date and the value date kept. |
 | EC-3 Payment from a closed month is reversed | Reversal dated today. Debts it settled reopen. The closed month's "since close" figure drops. Snapshot unchanged. |
-| EC-4 Accrual is run for a closed month | Refused with the month's state and a link to request a correction. |
+| EC-4 Accrual is run for a closed month | Refused with the month's state and a link to create the missing days as a supplementary charge in the open month (CR-4). |
 | EC-5 Accrual is run for a month earlier than a closed month | Refused. Missing charges for earlier months go in as adjustments. |
 | EC-6 Wrong tariff was used for a whole closed month | Bulk correction: credit notes plus re-issued debts, posted in the current month, four-eyes. Reopen only if the auditor asks for it. |
 | EC-7 Tenant move-in back-dated into a closed month | Responsibility transfer, as defined above. |
