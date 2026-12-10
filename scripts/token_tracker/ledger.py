@@ -325,6 +325,9 @@ class TokenLedger:
             p_status = "HEALTHY"
             reset_at_str = None
             reset_source = None
+            # "usage_estimate" marks a status guessed from the local token budget. It may
+            # steer new work, but it is never proof that a running worker hit its quota.
+            status_basis = None
             if active_snapshot:
                 snap_status = active_snapshot["status"]
                 snap_reset = active_snapshot["reset_at"]
@@ -344,6 +347,9 @@ class TokenLedger:
                             reset_source = "provider_reported"
                     else:
                         p_status = snap_status
+
+            if p_status != "HEALTHY":
+                status_basis = "snapshot"
 
             # 2. Query usage within rolling window
             row = self.db.execute(
@@ -389,9 +395,9 @@ class TokenLedger:
 
                 if p_status == "HEALTHY":
                     if util_dec >= exh_pct:
-                        p_status = "EXHAUSTED"
+                        p_status, status_basis = "EXHAUSTED", "usage_estimate"
                     elif util_dec >= warn_pct:
-                        p_status = "THROTTLED"
+                        p_status, status_basis = "THROTTLED", "usage_estimate"
 
                 if p_status == "EXHAUSTED" and reset_at_str is None:
                     estimate = self._estimate_rolling_reset(p, quota_cfg, now)
@@ -429,6 +435,7 @@ class TokenLedger:
 
             provider_results[p] = {
                 "status": p_status,
+                "status_basis": status_basis,
                 "window_hours": window_hours,
                 "utilization_pct": utilization_pct,
                 "reset_at": reset_at_str,
