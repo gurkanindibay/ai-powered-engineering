@@ -673,7 +673,7 @@ Feature: Billing period lifecycle and close
     And the original request remains pending
 
   # Pending: accountant roles and site assignments are tracked by issue 998.
-  @SC-07-12-50 @layer:backend @pending @role_manager
+  @SC-07-12-52 @layer:backend @pending @role_manager
   Scenario: EC-17 accountant requests and manager approves with step-up
     Given a site has one manager, an accountant and no auditor
     When the accountant requests a reopen
@@ -681,7 +681,7 @@ Feature: Billing period lifecycle and close
     And the manager cannot approve their own reopen request
 
   # Pending: unit statements and changed-unit identification are tracked by issue 1004.
-  @SC-07-12-51 @layer:flutter @pending @role_manager
+  @SC-07-12-53 @layer:flutter @pending @role_manager
   Scenario: RO-7 reopen request previews affected statements
     Given a reopen would change previously sent unit statements
     When the manager prepares a reopen request
