@@ -1,14 +1,37 @@
 //! Fiscal year configuration and transition orchestration.
 
-use chrono::Datelike;
+use sitepulse_domain::domain::{plan_start_month_change, ExistingFiscalYear, StartMonthChange};
 
 use crate::{
     domain::billing_period::BillingPeriod,
     domain::fiscal_year::FiscalYearState,
-    models::{DuesPeriodReopenRequest, FiscalYearSettings},
+    models::{DuesPeriodReopenRequest, FiscalYearRecord, FiscalYearSettings},
     services::finance_common::{conflict, invalid, not_found, Caller, FinanceResult},
     state::{AppState, AppStateInner},
 };
+
+/// RC-8: a period in a locked fiscal year cannot be reopened. Returns the
+/// stored year that holds the period, if any.
+pub fn reopenable_year_of<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    period_name: &str,
+) -> FinanceResult<Option<&'a FiscalYearRecord>> {
+    let month = BillingPeriod::parse(period_name)
+        .map_err(|_| invalid("The billing period does not have a valid month key"))?;
+    let record = inner.fiscal_years.iter().find(|year| {
+        crate::auth::same_id(&year.site_id, site_id)
+            && month.first_day() >= year.start_date
+            && month.first_day() <= year.end_date
+    });
+    if record.is_some_and(|year| year.state == FiscalYearState::Locked) {
+        return Err(conflict(
+            sitepulse_domain::domain::PeriodRefusalCode::Rc8
+                .format_conflict("A locked fiscal year cannot be reopened"),
+        ));
+    }
+    Ok(record)
+}
 
 pub async fn period_reopen_target(
     state: &AppState,
@@ -37,19 +60,7 @@ pub async fn period_reopen_target_for_period(
                 && crate::auth::same_id(&period.id, period_id)
         })
         .ok_or_else(|| not_found("Billing period was not found"))?;
-    let month = BillingPeriod::parse(&period.period_name)
-        .map_err(|_| invalid("The billing period does not have a valid month key"))?;
-    let record = inner.fiscal_years.iter().find(|year| {
-        crate::auth::same_id(&year.site_id, site_id)
-            && month.first_day() >= year.start_date
-            && month.first_day() <= year.end_date
-    });
-    if record.is_some_and(|year| year.state == FiscalYearState::Locked) {
-        return Err(conflict(
-            sitepulse_domain::domain::PeriodRefusalCode::Rc8
-                .format_conflict("A locked fiscal year cannot be reopened"),
-        ));
-    }
+    let record = reopenable_year_of(&inner, site_id, &period.period_name)?;
     Ok(record.map(|year| (year.id.clone(), year.year)))
 }
 
@@ -159,53 +170,45 @@ pub async fn save_settings(
     if current_month == settings.start_month {
         return Ok(());
     }
-    let has_years = inner
+    let site_years: Vec<usize> = inner
         .fiscal_years
         .iter()
-        .any(|year| crate::auth::same_id(&year.site_id, site_id));
+        .enumerate()
+        .filter(|(_, year)| crate::auth::same_id(&year.site_id, site_id))
+        .map(|(index, _)| index)
+        .collect();
+    let existing: Vec<ExistingFiscalYear> = site_years
+        .iter()
+        .map(|&index| {
+            let year = &inner.fiscal_years[index];
+            ExistingFiscalYear {
+                year: year.year,
+                start_month: year.start_month,
+                start: year.start_date,
+                end: year.end_date,
+                state: Some(year.state),
+            }
+        })
+        .collect();
     let has_billing_activity = inner
         .dues_periods
         .iter()
         .any(|period| crate::auth::same_id(&period.site_id, site_id));
-    let fiscal_year_is_in_use = has_years || has_billing_activity;
+    let change = plan_start_month_change(
+        current_month,
+        current_effective_start,
+        local_date,
+        &existing,
+        has_billing_activity,
+    )
+    .map_err(|error| conflict(error.to_string()))?;
     let mut y1_start = None;
-    if fiscal_year_is_in_use {
-        if local_date.day() != 1 || local_date.month() != u32::from(current_month) {
-            return Err(conflict(
-                "Fiscal year start month can change only at a fiscal year boundary",
-            ));
-        }
-        let previous_day = local_date
-            .pred_opt()
-            .ok_or_else(|| invalid("The fiscal year boundary date is invalid"))?;
-        let fiscal_year =
-            sitepulse_domain::domain::FiscalYear::containing(previous_day, current_month)
-                .and_then(|year| {
-                    sitepulse_domain::domain::FiscalYear::new_with_effective_start(
-                        year.year,
-                        current_month,
-                        current_effective_start,
-                    )
-                })
-                .filter(|year| year.y1_due_on() == Some(local_date))
-                .ok_or_else(|| conflict("The fiscal year ending today cannot be transitioned"))?;
-        let matching = inner.fiscal_years.iter().position(|year| {
-            crate::auth::same_id(&year.site_id, site_id)
-                && year.year == fiscal_year.year
-                && year.start_month == current_month
-                && year.start_date == fiscal_year.start
-                && year.end_date == fiscal_year.end
-        });
-        let has_other_active = inner.fiscal_years.iter().any(|year| {
-            crate::auth::same_id(&year.site_id, site_id)
-                && matches!(year.state, FiscalYearState::Open | FiscalYearState::Closing)
-                && matching.is_none_or(|index| inner.fiscal_years[index].year != year.year)
-        });
-        if has_other_active {
-            return Err(conflict(
-                "Fiscal year start month cannot change while another year is OPEN or CLOSING",
-            ));
-        }
+    if let StartMonthChange::EndsYear {
+        year: fiscal_year,
+        stored,
+    } = change
+    {
+        let matching = stored.map(|index| site_years[index]);
         match matching {
             Some(index) if inner.fiscal_years[index].state == FiscalYearState::Open => {
                 inner.fiscal_years[index].state = FiscalYearState::Open
@@ -250,7 +253,8 @@ pub async fn save_settings(
         .find(|site| crate::auth::same_id(&site.id, site_id))
         .ok_or_else(|| not_found("Site was not found"))?;
     site.fiscal_year_start_month = settings.start_month;
-    site.fiscal_year_start_effective_on = fiscal_year_is_in_use.then_some(local_date);
+    site.fiscal_year_start_effective_on =
+        matches!(change, StartMonthChange::EndsYear { .. }).then_some(local_date);
     if let Some(start) = y1_start {
         upsert_y1_record(&mut inner, site_id, start);
     }

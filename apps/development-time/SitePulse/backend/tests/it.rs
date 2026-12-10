@@ -52,6 +52,9 @@ mod db_advance_exit_settlements_tests;
 #[path = "it/db_closed_period_payment_tests.rs"]
 mod db_closed_period_payment_tests;
 
+#[path = "it/db_fiscal_year_settings_tests.rs"]
+mod db_fiscal_year_settings_tests;
+
 #[path = "it/db_occupancy_transitions_tests.rs"]
 mod db_occupancy_transitions_tests;
 

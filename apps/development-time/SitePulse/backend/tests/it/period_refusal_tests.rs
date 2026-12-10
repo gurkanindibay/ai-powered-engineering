@@ -3,7 +3,7 @@ use sitepulse_backend::domain::billing_period::BillingPeriod;
 use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::domain::period_refusal::PeriodRefusalCode;
 use sitepulse_backend::models::{
-    DuesPeriod, DuesPeriodStatus, FiscalYearRecord, RequestPeriodReopen, Role,
+    DecidePeriodReopen, DuesPeriod, DuesPeriodStatus, FiscalYearRecord, RequestPeriodReopen, Role,
 };
 use sitepulse_backend::services::billing_period_service::{
     ensure_open_for_accrual, BillingPeriodService,
@@ -128,8 +128,10 @@ async fn backend_period_refusals_carry_canonical_rc_codes() {
         inner
             .dues_periods
             .retain(|p| p.id != "per-2026-11" && p.id != "per-2026-12");
+        // The year is locked only after the request, to reach the approval check.
+        inner.fiscal_years[0].state = FiscalYearState::Audited;
     }
-    let err_rc8 = svc
+    let reopen_req = svc
         .request_reopen(
             &manager("usr-site-manager-1"),
             "per-2025-12",
@@ -137,6 +139,20 @@ async fn backend_period_refusals_carry_canonical_rc_codes() {
                 reason: "Attempting to reopen a locked fiscal year".to_string(),
             },
             "req-rc8",
+        )
+        .await
+        .unwrap();
+    state.inner.write().await.fiscal_years[0].state = FiscalYearState::Locked;
+    let err_rc8 = svc
+        .decide_reopen(
+            &manager("usr-site-manager-2"),
+            &reopen_req.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "req-rc8-decide",
         )
         .await
         .unwrap_err();
