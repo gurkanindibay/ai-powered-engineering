@@ -248,9 +248,11 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
     final periods = lifecycle.chronological;
     int count(DuesPeriodStatus status) =>
         periods.where((p) => p.periodStatus == status).length;
-    final open = count(DuesPeriodStatus.active);
-    final closed = count(DuesPeriodStatus.closed);
+    final open = periods.where((p) => p.isActive).length;
+    final closed =
+        count(DuesPeriodStatus.closed) + count(DuesPeriodStatus.locked);
     final draft = count(DuesPeriodStatus.draft);
+    final unknown = count(DuesPeriodStatus.unknown);
     final figures = _collections.values;
     final outstanding = figures.fold(
       Decimal.zero,
@@ -317,6 +319,8 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
             SpStatusBadge(label: '$closed kapalı', tone: SpTone.neutral),
             if (draft > 0)
               SpStatusBadge(label: '$draft taslak', tone: SpTone.warning),
+            if (unknown > 0)
+              SpStatusBadge(label: '$unknown bilinmiyor', tone: SpTone.danger),
           ],
         ),
         if (open > 1) ...[

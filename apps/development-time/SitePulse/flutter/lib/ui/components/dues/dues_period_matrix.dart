@@ -444,7 +444,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
           runSpacing: AppSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (period.periodStatus == DuesPeriodStatus.closed)
+            if (_hasCloseHistory(period))
               testId(
                 'period_details_${period.id}',
                 TextButton(
@@ -531,12 +531,17 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     DuesPeriodStatus.unknown => SpTone.danger,
   };
 
+  static bool _hasCloseHistory(DuesPeriodItem period) =>
+      period.periodStatus == DuesPeriodStatus.closed ||
+      period.periodStatus == DuesPeriodStatus.locked ||
+      period.periodStatus == DuesPeriodStatus.reopened;
+
   /// The period's collection figures as labelled values. A closed period
   /// separates what was frozen at close from what came in afterwards.
   Widget _buildFigures(BuildContext context, DuesPeriodItem period) {
     final figures = _collections[period.id];
     if (figures == null) return const SizedBox.shrink();
-    final closed = period.periodStatus == DuesPeriodStatus.closed;
+    final closed = _hasCloseHistory(period);
     final theme = Theme.of(context);
     Widget figure(String key, String label, Widget value) => ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 120),
