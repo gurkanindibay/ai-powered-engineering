@@ -66,13 +66,36 @@ class PaymentsPhase3RemoteDatasource {
   String _money(Decimal d) => d.toStringAsFixed(2);
   String _date(DateTime d) => d.toIso8601String().substring(0, 10);
 
-  Future<void> closeBillingPeriod(String periodId) async {
-    await _post('/api/v1/dues/periods/$periodId/close');
+  Future<void> closeBillingPeriod(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) async {
+    await _post('/api/v1/dues/periods/$periodId/close', {
+      'accepted_warnings': acceptedWarnings.map((warning) => warning.toJson()).toList(),
+    });
   }
 
-  Future<void> closeBillingPeriodsThrough(String periodId) async {
-    await _post('/api/v1/dues/periods/$periodId/close-through');
+  Future<void> closeBillingPeriodsThrough(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) async {
+    await _post('/api/v1/dues/periods/$periodId/close-through', {
+      'accepted_warnings': acceptedWarnings.map((warning) => warning.toJson()).toList(),
+    });
   }
+
+  Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) async =>
+      CloseEvaluation.fromJson(
+        (await _get('/api/v1/dues/close-checks', {'period_id': periodId}))
+            as Map<String, dynamic>,
+      );
+
+  Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear) async =>
+      CloseEvaluation.fromJson(
+        (await _get('/api/v1/dues/close-checks', {
+          'fiscal_year': fiscalYear.toString(),
+        })) as Map<String, dynamic>,
+      );
 
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() async =>
       BillingPeriodClosePolicy.fromJson(

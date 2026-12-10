@@ -146,6 +146,59 @@ pub struct DuesPeriodSnapshot {
     pub snapshot_version: i32,
     pub closed_by: String,
     pub closed_at: chrono::DateTime<chrono::Utc>,
+    /// Warning checks the closer accepted, with the written reasons captured at close.
+    #[serde(default)]
+    pub accepted_warnings: Vec<AcceptedCloseWarning>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CloseCheckSeverity {
+    Blocking,
+    Warning,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum CloseCheckStatus {
+    Passed,
+    Warning,
+    Blocked,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CloseCheckResult {
+    pub check_id: String,
+    pub severity: CloseCheckSeverity,
+    pub status: CloseCheckStatus,
+    pub message: String,
+    pub reason_required: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AcceptedCloseWarning {
+    #[serde(default)]
+    pub period_id: String,
+    pub check_id: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ClosePeriodRequest {
+    #[serde(default)]
+    pub accepted_warnings: Vec<AcceptedCloseWarning>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloseEvaluation {
+    pub period_id: String,
+    pub period_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fiscal_year: Option<i32>,
+    pub can_close: bool,
+    pub checks: Vec<CloseCheckResult>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

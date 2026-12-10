@@ -1,12 +1,16 @@
 //! Lifecycle operations for closing and reopening a billing period.
 
+#[path = "billing_period_close_evaluation.rs"]
+mod close_evaluation;
+
 use crate::{
     db::billing_period_repository::{BillingActor, BillingPeriodRepository, ReopenDecision},
     domain::billing_period::BillingPeriod,
     models::{
-        DecidePeriodReopen, DuesPeriod, DuesPeriodCollection, DuesPeriodReopenRequest,
-        DuesPeriodSnapshot, DuesPeriodStatus, DuesPeriodSummary, DuesPeriodUnitSnapshot,
-        RequestPeriodReopen,
+        AcceptedCloseWarning, CloseCheckResult, CloseCheckSeverity, CloseCheckStatus,
+        CloseEvaluation, DecidePeriodReopen, DuesPeriod, DuesPeriodCollection,
+        DuesPeriodReopenRequest, DuesPeriodSnapshot, DuesPeriodStatus, DuesPeriodSummary,
+        DuesPeriodUnitSnapshot, RequestPeriodReopen,
     },
     services::{accounting_service::AccountingService, finance_common::*},
     state::{AppState, AppStateInner},
@@ -51,254 +55,25 @@ impl<'a> BillingPeriodService<'a> {
         period_id: &str,
         request_id: &str,
     ) -> FinanceResult<DuesPeriodSnapshot> {
-        self.close_with_refresh(caller, period_id, request_id, true)
+        self.close_with_warnings(caller, period_id, request_id, &[], true)
             .await
     }
 
-    async fn close_with_refresh(
+    pub async fn close_with_request(
         &self,
         caller: &Caller,
         period_id: &str,
         request_id: &str,
-        refresh_state: bool,
+        request: &crate::models::ClosePeriodRequest,
     ) -> FinanceResult<DuesPeriodSnapshot> {
-        require_manager(caller)?;
-        let mut client = if let Some(pool) = self.state.db_pool() {
-            Some(
-                pool.get()
-                    .await
-                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
-            )
-        } else {
-            None
-        };
-        let tx = if let Some(client) = client.as_mut() {
-            Some(
-                client
-                    .transaction()
-                    .await
-                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
-            )
-        } else {
-            None
-        };
-        if let Some(tx) = tx.as_ref() {
-            let site_id = caller
-                .site_id
-                .parse::<i64>()
-                .map_err(|_| invalid("Invalid site id"))?;
-            crate::db::tenant_guard::tx_bind_tenant(tx, site_id)
-                .await
-                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-            crate::db::billing_period_repository::lock_site_period_lifecycle(tx, site_id)
-                .await
-                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-            if refresh_state {
-                self.state
-                    .reload_from_db()
-                    .await
-                    .map_err(FinanceError::Unavailable)?;
-            }
-        }
-        let actor_display = if caller.kind() == CallerKind::System {
-            "system".to_string()
-        } else {
-            caller.actor()
-        };
-        let actor = BillingActor {
-            actor_kind: if caller.kind() == CallerKind::System {
-                "SERVICE"
-            } else {
-                "USER"
-            },
-            site_id: &caller.site_id,
-            user_id: &caller.user_id,
-            role_str: caller.role.as_str(),
-            actor_display: &actor_display,
-        };
-        let summary = self.summary(&caller.site_id, period_id).await?;
-        if !summary.status.is_open() {
-            if let Some(tx) = tx {
-                BillingPeriodRepository::close_blocked_in_transaction(
-                    &tx,
-                    actor,
-                    period_id,
-                    &["PERIOD_NOT_OPEN"],
-                    request_id,
-                )
-                .await?;
-                tx.commit()
-                    .await
-                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-            }
-            return Err(conflict("Only an open period can be closed"));
-        }
-        let command = if summary.status == DuesPeriodStatus::Reopened {
-            sitepulse_domain::domain::PeriodTransition::Reclose
-        } else {
-            sitepulse_domain::domain::PeriodTransition::Close
-        };
-        summary
-            .status
-            .transition(command)
-            .map_err(|_| conflict("Only an open period can be closed"))?;
-        let period = {
-            let inner = self.state.inner.read().await;
-            find_period(&inner, &caller.site_id, period_id)
-                .cloned()
-                .ok_or_else(|| not_found("Billing period was not found"))?
-        };
-        let billing_period = BillingPeriod::parse(&period.period_name)
-            .map_err(|_| invalid("The billing period does not have a valid month key"))?;
-        {
-            let inner = self.state.inner.read().await;
-            if inner.dues_periods.iter().any(|earlier| {
-                crate::auth::same_id(&earlier.site_id, &caller.site_id)
-                    && earlier.status.is_open()
-                    && BillingPeriod::parse(&earlier.period_name)
-                        .is_ok_and(|candidate| candidate < billing_period)
-            }) {
-                drop(inner);
-                if let Some(tx) = tx {
-                    BillingPeriodRepository::close_blocked_in_transaction(
-                        &tx,
-                        actor,
-                        period_id,
-                        &["EARLIER_PERIOD_OPEN"],
-                        request_id,
-                    )
-                    .await?;
-                    tx.commit()
-                        .await
-                        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-                }
-                return Err(conflict("Close earlier billing periods first"));
-            }
-        }
-        let start = billing_period.first_day();
-        let end = billing_period.last_day();
-        let trial_balance = AccountingService::new(self.state)
-            .trial_balance(&caller.site_id, Some(start), Some(end))
-            .await;
-        let journal_entries = AccountingService::new(self.state)
-            .journal(&caller.site_id, Some(start), Some(end))
-            .await;
-        let mut report_snapshot = summary.clone();
-        report_snapshot.status = DuesPeriodStatus::Closed;
-        if command == sitepulse_domain::domain::PeriodTransition::Reclose {
-            report_snapshot.review_status = Default::default();
-        }
-        let snapshot = {
-            let inner = self.state.inner.read().await;
-            let version = inner
-                .dues_period_snapshots
-                .iter()
-                .filter(|snapshot| {
-                    crate::auth::same_id(&snapshot.site_id, &caller.site_id)
-                        && crate::auth::same_id(&snapshot.period_id, period_id)
-                })
-                .map(|snapshot| snapshot.snapshot_version)
-                .max()
-                .unwrap_or(0)
-                + 1;
-            DuesPeriodSnapshot {
-                site_id: caller.site_id.clone(),
-                period_id: period_id.to_string(),
-                period_key: billing_period.key(),
-                accrued: summary.accrued,
-                collected: summary.collected,
-                outstanding: summary.outstanding,
-                corrections: summary.corrections,
-                per_unit: summary.per_unit.clone(),
-                trial_balance,
-                account_report: report_snapshot,
-                journal_entries,
-                snapshot_version: version,
-                closed_by: if caller.kind() == CallerKind::System {
-                    "system".to_string()
-                } else {
-                    caller.actor()
-                },
-                closed_at: self.state.now(),
-            }
-        };
-
-        if let Some(tx) = tx {
-            BillingPeriodRepository::close_in_transaction(&tx, actor, &snapshot, request_id)
-                .await?;
-            tx.commit()
-                .await
-                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        } else {
-            self.repository.close(actor, &snapshot, request_id).await?;
-        }
-
-        let mut inner = self.state.inner.write().await;
-        if let Some(period) = inner.dues_periods.iter_mut().find(|p| {
-            crate::auth::same_id(&p.site_id, &caller.site_id)
-                && crate::auth::same_id(&p.id, period_id)
-        }) {
-            if !period.status.is_open() {
-                return Err(conflict("The period is no longer open"));
-            }
-            period.status = period
-                .status
-                .transition(command)
-                .map_err(|_| conflict("The period transition is not allowed"))?;
-            if command == sitepulse_domain::domain::PeriodTransition::Reclose {
-                period.review_status = Default::default();
-            }
-        } else {
-            return Err(not_found("Billing period was not found"));
-        }
-        inner.dues_period_snapshots.push(snapshot.clone());
-        Ok(snapshot)
-    }
-
-    /// Closes every currently open period through the requested month, oldest first.
-    pub async fn close_through(
-        &self,
-        caller: &Caller,
-        period_id: &str,
-        request_id: &str,
-    ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
-        require_manager(caller)?;
-        let target = {
-            let inner = self.state.inner.read().await;
-            find_period(&inner, &caller.site_id, period_id)
-                .cloned()
-                .ok_or_else(|| not_found("Billing period was not found"))?
-        };
-        let target_month = BillingPeriod::parse(&target.period_name)
-            .map_err(|_| invalid("The billing period does not have a valid month key"))?;
-        let mut periods = {
-            let inner = self.state.inner.read().await;
-            let mut rows = inner
-                .dues_periods
-                .iter()
-                .filter_map(|period| {
-                    if !crate::auth::same_id(&period.site_id, &caller.site_id)
-                        || !period.status.is_open()
-                    {
-                        return None;
-                    }
-                    let month = BillingPeriod::parse(&period.period_name).ok()?;
-                    (month <= target_month).then(|| (month, period.id.clone()))
-                })
-                .collect::<Vec<_>>();
-            rows.sort_by_key(|(month, _)| *month);
-            rows
-        };
-        let mut snapshots = Vec::with_capacity(periods.len());
-        let mut refresh_state = true;
-        for (_, id) in periods.drain(..) {
-            snapshots.push(
-                self.close_with_refresh(caller, &id, request_id, refresh_state)
-                    .await?,
-            );
-            refresh_state = false;
-        }
-        Ok(snapshots)
+        self.close_with_warnings(
+            caller,
+            period_id,
+            request_id,
+            &request.accepted_warnings,
+            true,
+        )
+        .await
     }
 
     pub async fn request_reopen(

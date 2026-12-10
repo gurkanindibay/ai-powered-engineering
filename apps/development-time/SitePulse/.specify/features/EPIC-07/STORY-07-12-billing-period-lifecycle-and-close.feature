@@ -317,3 +317,119 @@ Feature: Billing period lifecycle and close
     When two different managers reopen October
     Then the expense remains booked in November
     And October's trial balance remains equal to its saved snapshot
+
+  @SC-07-12-45 @layer:backend @linked @edge @role_manager
+  Scenario: C9 warning requires a reason and stores it with the close snapshot
+    Given period "2026-10" has an unresolved debt dispute
+    When the manager accepts the C9 warning with reason "Reviewed with the resident"
+    Then period "2026-10" closes
+    And the reason is recorded with the immutable close snapshot
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-46 @layer:backend @linked @pending @role_manager
+  Scenario: C1 blocks closing before the month ends in the site's time zone
+    Given period "2026-10" is open and the site's local date is "2026-10-31"
+    When the manager evaluates the close checks
+    Then C1 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-47 @layer:backend @linked @pending @role_manager
+  Scenario: C2 blocks closing while an earlier month remains open
+    Given periods "2026-09" and "2026-10" are open
+    When the manager evaluates the close checks for "2026-10"
+    Then C2 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-48 @layer:backend @linked @pending @role_manager
+  Scenario: C3 blocks closing when an active unit has no monthly accrual
+    Given a unit has an active occupancy in period "2026-10"
+    And no accrual exists for that unit in period "2026-10"
+    When the manager evaluates the close checks
+    Then C3 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-49 @layer:backend @linked @pending @role_manager
+  Scenario: C4 blocks closing while an earlier month has a pending reopen request
+    Given period "2026-09" has a pending reopen request
+    And period "2026-10" is open
+    When the manager evaluates the close checks for "2026-10"
+    Then C4 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-50 @layer:backend @linked @pending @role_manager
+  Scenario: C5 blocks unresolved bank lines only when a bank account is connected
+    Given period "2026-10" has an unmatched bank line
+    When the manager evaluates the close checks
+    Then C5 blocks closing if the site has a connected bank account
+    And C5 passes if the site has no connected bank account
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-51 @layer:backend @linked @pending @role_manager
+  Scenario: C6 blocks closing while a dated payment is waiting for allocation
+    Given period "2026-10" has a payment waiting for allocation
+    When the manager evaluates the close checks
+    Then C6 blocks closing
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-52 @layer:backend @linked @pending @role_manager
+  Scenario: C7 warning can be accepted with a written reason
+    Given period "2026-10" has a correction waiting for approval
+    When the manager accepts the C7 warning with a reason
+    Then the close snapshot records the C7 reason
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-53 @layer:backend @linked @pending @role_manager
+  Scenario: C8 warning can be accepted with a written reason
+    Given period "2026-10" has an expense waiting for approval
+    When the manager accepts the C8 warning with a reason
+    Then the close snapshot records the C8 reason
+
+  # Pending: automated backend fixture coverage for C1 through C10 is being added.
+  @SC-07-12-54 @layer:backend @linked @pending @role_manager
+  Scenario: C10 blocks closing when the trial balance is not balanced
+    Given period "2026-10" has an unbalanced trial balance
+    When the manager evaluates the close checks
+    Then C10 blocks closing
+
+  @SC-07-12-55 @layer:backend @linked @core @role_manager
+  Scenario: YC1 blocks the year close evaluation while a month is open
+    Given fiscal year "2026" has an open or missing month
+    When the accountant evaluates the year close checks
+    Then YC1 blocks the year close evaluation
+    And the evaluation returns all six year checks
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-56 @layer:backend @linked @pending @role_manager
+  Scenario: YC2 blocks year close while a reopen request is pending
+    Given fiscal year "2026" has a month with a pending reopen request
+    When the accountant evaluates the year close checks
+    Then YC2 blocks year close
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-57 @layer:backend @linked @pending @role_manager
+  Scenario: YC3 blocks year close when a bank account does not reconcile
+    Given a site bank account has a year-end balance difference
+    When the accountant evaluates the year close checks
+    Then YC3 blocks year close
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-58 @layer:backend @linked @pending @role_manager
+  Scenario: YC4 blocks year close when reserve or project balances disagree
+    Given reserve fund or capital project balances do not match the ledger
+    When the accountant evaluates the year close checks
+    Then YC4 blocks year close
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-59 @layer:backend @linked @pending @role_manager
+  Scenario: YC5 warning lists missing auditor reviews and requires a reason
+    Given a fiscal year has a review interval without an auditor review
+    When the accountant accepts the YC5 warning with a reason
+    Then the year close snapshot records the YC5 reason
+    And the missing review is listed as a finding
+
+  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
+  @SC-07-12-60 @layer:backend @linked @pending @role_manager
+  Scenario: YC6 warns when the next year's operating budget draft is missing
+    Given fiscal year "2026" has no operating budget draft for "2027"
+    When the accountant evaluates the year close checks
+    Then YC6 warns and requires a written reason to continue

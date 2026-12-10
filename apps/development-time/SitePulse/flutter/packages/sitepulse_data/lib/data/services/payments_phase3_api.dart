@@ -19,11 +19,24 @@ class PaymentsPhase3Api {
   static PaymentsPhase3RemoteDatasource get _ds =>
       PaymentsPhase3RemoteDatasource();
 
-  static Future<void> closeBillingPeriod(String periodId) =>
-      _ds.closeBillingPeriod(periodId);
+  static Future<void> closeBillingPeriod(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) => _ds.closeBillingPeriod(periodId, acceptedWarnings: acceptedWarnings);
 
-  static Future<void> closeBillingPeriodsThrough(String periodId) =>
-      _ds.closeBillingPeriodsThrough(periodId);
+  static Future<void> closeBillingPeriodsThrough(
+    String periodId, {
+    List<AcceptedCloseWarning> acceptedWarnings = const [],
+  }) => _ds.closeBillingPeriodsThrough(
+    periodId,
+    acceptedWarnings: acceptedWarnings,
+  );
+
+  static Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) =>
+      _ds.billingPeriodCloseChecks(periodId);
+
+  static Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear) =>
+      _ds.billingYearCloseChecks(fiscalYear);
 
   static Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() =>
       _ds.billingPeriodClosePolicy();

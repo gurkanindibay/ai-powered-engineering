@@ -195,6 +195,90 @@ async fn closing_a_period_returns_the_summary_and_freezes_its_snapshot() {
     );
 }
 
+// covers: SC-07-12-45
+#[tokio::test]
+async fn a_close_warning_requires_and_records_the_closers_reason() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    state
+        .inner
+        .write()
+        .await
+        .finance
+        .disputes
+        .push(LedgerDispute {
+            id: 1,
+            site_id: SITE.to_string(),
+            unit_id: UNIT.to_string(),
+            due_id: "due-oct".to_string(),
+            debtor_type: "OWNER".to_string(),
+            reason: "Charge is disputed".to_string(),
+            raised_by: "resident-1".to_string(),
+            status: "OPEN".to_string(),
+            resolution_note: None,
+            resolved_by: None,
+            resolved_at: None,
+            created_at: state.now(),
+        });
+    let service = BillingPeriodService::new(&state);
+    let evaluation = service.evaluate_close(SITE, PERIOD_ID).await.unwrap();
+    let dispute_check = evaluation
+        .checks
+        .iter()
+        .find(|check| check.check_id == "C9")
+        .unwrap();
+    assert_eq!(dispute_check.status, CloseCheckStatus::Warning);
+    assert!(dispute_check.reason_required);
+
+    let missing_reason = service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-without-warning-reason",
+            &ClosePeriodRequest::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(missing_reason, FinanceError::Conflict(message) if message.contains("C9")));
+
+    let request = ClosePeriodRequest {
+        accepted_warnings: vec![AcceptedCloseWarning {
+            period_id: PERIOD_ID.to_string(),
+            check_id: "C9".to_string(),
+            reason: "Reviewed with the resident".to_string(),
+        }],
+    };
+    let snapshot = service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-with-warning",
+            &request,
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshot.accepted_warnings, request.accepted_warnings);
+}
+
+// covers: SC-07-12-55
+#[tokio::test]
+async fn year_close_evaluation_returns_all_six_year_checks() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let evaluation = BillingPeriodService::new(&state)
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap();
+    assert_eq!(evaluation.fiscal_year, Some(2026));
+    assert_eq!(evaluation.checks.len(), 6);
+    assert!(evaluation
+        .checks
+        .iter()
+        .any(|check| { check.check_id == "YC1" && check.status == CloseCheckStatus::Blocked }));
+    assert!(evaluation
+        .checks
+        .iter()
+        .any(|check| { check.check_id == "YC5" && check.status == CloseCheckStatus::Warning }));
+}
+
 // covers: SC-07-12-14
 #[tokio::test]
 async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
@@ -208,6 +292,10 @@ async fn a_later_period_cannot_close_until_every_earlier_period_is_closed() {
         review_status: Default::default(),
         created_at: None,
     });
+    let mut november_due = liability("due-nov", "100.00", "0.00");
+    november_due.period = "2026-11".to_string();
+    november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    state.inner.write().await.dues.push(november_due);
     let service = BillingPeriodService::new(&state);
     let error = service
         .close(
@@ -235,6 +323,10 @@ async fn a_reopen_request_is_refused_while_a_later_month_is_closed() {
         review_status: Default::default(),
         created_at: None,
     });
+    let mut november_due = liability("due-nov", "100.00", "0.00");
+    november_due.period = "2026-11".to_string();
+    november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    state.inner.write().await.dues.push(november_due);
     let service = BillingPeriodService::new(&state);
     service
         .close_through(
@@ -290,6 +382,10 @@ async fn close_through_closes_open_periods_in_month_order() {
         review_status: Default::default(),
         created_at: None,
     });
+    let mut november_due = liability("due-nov", "100.00", "0.00");
+    november_due.period = "2026-11".to_string();
+    november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+    state.inner.write().await.dues.push(november_due);
     let snapshots = BillingPeriodService::new(&state)
         .close_through(&manager("manager-close"), "period-nov-2026", "batch-close")
         .await
@@ -690,6 +786,10 @@ async fn automatic_close_catches_up_earlier_open_periods_before_target() {
             review_status: Default::default(),
             created_at: None,
         });
+        let mut november_due = liability("due-nov", "100.00", "0.00");
+        november_due.period = "2026-11".to_string();
+        november_due.due_date = NaiveDate::from_ymd_opt(2026, 11, 15).unwrap();
+        inner.dues.push(november_due);
     }
     let tick = chrono::DateTime::parse_from_rfc3339("2026-12-12T12:00:00+00:00")
         .unwrap()
