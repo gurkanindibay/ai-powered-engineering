@@ -1,0 +1,178 @@
+//! EC-6 bulk tariff correction for a whole closed billing period.
+
+use rust_decimal::Decimal;
+
+use crate::models::*;
+use crate::services::correction_service::CorrectionService;
+use crate::services::finance_common::*;
+use crate::state::AppState;
+
+/// Requests an EC-6 bulk tariff correction for every eligible non-cancelled
+/// operational dues liability in a closed billing period whose amount differs
+/// from the target tariff.
+///
+/// Pre-validates all candidates before writing anything so a batch never
+/// fails mid-loop: `Paid` liabilities and liabilities with an already-pending
+/// correction are returned in `skipped` with an explicit reason instead of
+/// aborting the batch.
+pub async fn request_bulk_tariff_correction(
+    state: &AppState,
+    caller: &Caller,
+    period_id: &str,
+    req: BulkTariffCorrectionRequest,
+) -> FinanceResult<BulkTariffCorrectionResult> {
+    let reason = non_empty(&req.reason, 5, "reason")?;
+    if let Some(amount) = req.new_amount {
+        money(amount, "new_amount")?;
+    }
+    let house_type_filter = req
+        .house_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase);
+
+    let (period_key, candidates, skipped) = {
+        let inner = state.inner.read().await;
+        let period = inner
+            .dues_periods
+            .iter()
+            .find(|p| {
+                crate::auth::same_id(&p.site_id, &caller.site_id)
+                    && (crate::auth::same_id(&p.id, period_id) || p.period_name == period_id)
+            })
+            .cloned()
+            .ok_or_else(|| not_found("Billing period was not found"))?;
+        if !matches!(
+            period.status,
+            DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+        ) {
+            return Err(conflict(
+                "Bulk tariff correction (EC-6) applies only to closed billing periods",
+            ));
+        }
+
+        // Align precheck with apply(): the current open month (of site_today)
+        // must not be closed, and an open period must exist.
+        let today = site_today(&inner, &caller.site_id);
+        let current_month = crate::domain::billing_period::BillingPeriod::of_date(today);
+        let current_month_closed = inner.dues_periods.iter().any(|p| {
+            crate::auth::same_id(&p.site_id, &caller.site_id)
+                && crate::domain::billing_period::BillingPeriod::parse(&p.period_name).ok()
+                    == Some(current_month)
+                && matches!(
+                    p.status,
+                    DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+                )
+        });
+        let has_open_period = inner
+            .dues_periods
+            .iter()
+            .any(|p| crate::auth::same_id(&p.site_id, &caller.site_id) && p.status.is_open());
+        if !has_open_period || current_month_closed {
+            return Err(conflict(
+                sitepulse_domain::domain::PeriodRefusalCode::Rc3.format_conflict(
+                    "An open billing period is required to post bulk tariff corrections",
+                ),
+            ));
+        }
+
+        let mut items: Vec<(DuesLiability, Decimal)> = Vec::new();
+        let mut skipped_items: Vec<BulkTariffSkippedItem> = Vec::new();
+
+        for due in inner.dues.iter().filter(|d| {
+            d.period == period.period_name
+                && d.expense_type == ExpenseType::OperationalDues
+                && d.status != DebtStatus::Cancelled
+        }) {
+            let Some(unit) = inner.units.iter().find(|u| {
+                crate::auth::same_id(&u.site_id, &caller.site_id)
+                    && crate::auth::same_id(&u.id, &due.unit_id)
+            }) else {
+                continue;
+            };
+            if let Some(ref filter) = house_type_filter {
+                let matches_type = unit
+                    .house_type
+                    .as_deref()
+                    .is_some_and(|ht| ht.trim().to_ascii_lowercase() == *filter);
+                if !matches_type {
+                    continue;
+                }
+            }
+            let Some(target_amount) = req.new_amount.or_else(|| {
+                crate::scheduler::tariff_for_with_house_types(unit, &inner.house_types)
+            }) else {
+                continue;
+            };
+            if target_amount == due.principal_amount {
+                continue;
+            }
+            if due.status == DebtStatus::Paid {
+                skipped_items.push(BulkTariffSkippedItem {
+                    due_id: due.id.clone(),
+                    reason:
+                        "Liability is already PAID (use CR-5 payment reversal or CR-4 supplementary charge)"
+                            .to_string(),
+                });
+                continue;
+            }
+            let has_pending =
+                inner.finance.corrections.iter().any(|c| {
+                    c.status == REQUEST_PENDING && crate::auth::same_id(&c.due_id, &due.id)
+                });
+            if has_pending {
+                skipped_items.push(BulkTariffSkippedItem {
+                    due_id: due.id.clone(),
+                    reason: "A correction of this liability is already waiting for approval"
+                        .to_string(),
+                });
+                continue;
+            }
+            items.push((due.clone(), target_amount));
+        }
+
+        (period.period_name, items, skipped_items)
+    };
+
+    if candidates.is_empty() && skipped.is_empty() {
+        return Err(conflict(
+            "No eligible closed-period dues liabilities differ from the target tariff",
+        ));
+    }
+
+    let svc = CorrectionService::new(state);
+    let mut created = Vec::with_capacity(candidates.len());
+    for (due, target_amount) in candidates {
+        let req_item = if target_amount < due.principal_amount {
+            RequestCorrectionRequest {
+                due_id: due.id,
+                kind: CORRECTION_CREDIT_NOTE.to_string(),
+                amount: Some(due.principal_amount - target_amount),
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: Vec::new(),
+                reason: reason.clone(),
+            }
+        } else {
+            RequestCorrectionRequest {
+                due_id: due.id,
+                kind: CORRECTION_REISSUE.to_string(),
+                amount: Some(target_amount),
+                due_date: None,
+                debtor_type: None,
+                replacement_shares: Vec::new(),
+                reason: reason.clone(),
+            }
+        };
+        created.push(svc.request(caller, req_item).await?);
+    }
+
+    Ok(BulkTariffCorrectionResult {
+        period_key,
+        created_count: created.len(),
+        skipped_count: skipped.len(),
+        corrections: created,
+        skipped,
+    })
+}

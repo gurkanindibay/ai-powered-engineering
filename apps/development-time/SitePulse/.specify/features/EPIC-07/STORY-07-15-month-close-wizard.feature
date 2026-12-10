@@ -1,0 +1,39 @@
+@EPIC-07 @STORY-07-15
+Feature: Month close wizard
+  A manager closes a month through checklist, warnings, confirmation and result.
+
+  @SC-07-15-01 @layer:e2e @linked @core @role_manager
+  Scenario: FB-2 A clean month closes in three taps from the dashboard
+    Given September has ended, is still open and passes every close check
+    When the manager chooses to close it on the dashboard, continues and confirms
+    Then the month is closed and the wizard shows the result
+
+  @SC-07-15-02 @layer:flutter @linked @edge @role_manager
+  Scenario: FB-2 The dashboard does not offer a month that has not ended
+    Given the oldest open month has not ended
+    Then the dashboard shows no close action
+
+  @SC-07-15-03 @layer:flutter @linked @edge @role_manager
+  Scenario: UX-4 A blocked month shows its checklist and cannot be confirmed
+    Given a close check blocks the month
+    When the manager opens the wizard
+    Then the blocking check is listed and the wizard cannot continue
+
+  @SC-07-15-04 @layer:flutter @linked @core @role_manager
+  Scenario: CL-8 Each accepted warning needs a reason before confirmation
+    Given the month has a warning
+    When the manager continues without a reason
+    Then the wizard stays on the warning step
+    And a written reason is kept when the manager goes back and forth
+
+  @SC-07-15-05 @layer:flutter @linked @core @role_manager
+  Scenario: CL-3 CL-4 Closing through earlier open months scopes each warning reason to its month
+    Given an earlier month is still open
+    When the manager closes the later month and accepts its warning
+    Then both months are submitted in order with the reason on the month that raised it
+
+  @SC-07-15-06 @layer:flutter @linked @edge @role_manager
+  Scenario: UX-4 A failed close is reported on the result step
+    Given the close request fails
+    When the manager confirms
+    Then the result step says the month was not closed

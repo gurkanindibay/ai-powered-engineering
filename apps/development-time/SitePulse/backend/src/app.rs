@@ -366,6 +366,7 @@ routes! {
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
     post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/accrual-corrections/{id}/decide" => handlers::decide_correction, Require(AdjustmentApprove);
+    post "/api/v1/billing-periods/{id}/bulk-tariff-correction" => handlers::request_bulk_tariff_correction, Require(FinanceManage);
     // SPEC-009 R11: heat-share billing
     get "/api/v1/heat-share/periods" => handlers::list_heat_periods, Require(FinanceRead);
     post "/api/v1/heat-share/periods" => handlers::create_heat_period, Require(FinanceManage);
