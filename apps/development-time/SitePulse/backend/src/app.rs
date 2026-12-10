@@ -180,6 +180,7 @@ routes! {
     get "/api/v1/dues/periods/{period_id}/summary" => handlers::billing_period_summary, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     get "/api/v1/dues/periods/{period_id}/collection" => handlers::billing_period_collection, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     get "/api/v1/dues/periods/{period_id}/snapshots" => handlers::billing_period_snapshots, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    get "/api/v1/dues/periods/{period_id}/closing-pack" => handlers::billing_period_closing_pack, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     get "/api/v1/dues/close-checks" => handlers::billing_period_close_checks, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     post "/api/v1/dues/periods/{period_id}/close" => handlers::close_billing_period, Require(PeriodClose);
     post "/api/v1/dues/periods/{period_id}/review" => handlers::review_billing_period, Require(PeriodReview);

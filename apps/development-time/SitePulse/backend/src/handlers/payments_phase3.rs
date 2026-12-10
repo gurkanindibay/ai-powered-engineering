@@ -953,6 +953,25 @@ pub async fn billing_period_snapshots(
         .await)
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ClosingPackQuery {
+    pub version: Option<i32>,
+}
+
+pub async fn billing_period_closing_pack(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+    Query(query): Query<ClosingPackQuery>,
+) -> Result<Response, ApiError> {
+    let pack = BillingPeriodService::new(&state)
+        .closing_pack(&ctx.claims.site_id, &period_id, query.version)
+        .await
+        .map_err(fail)?;
+    log(&state, &caller(&ctx), ACCESS_EXPORT, "CLOSING_PACK", None).await?;
+    pdf(&pack.document, &pack.filename)
+}
+
 pub async fn close_billing_period(
     State(state): State<AppState>,
     ctx: AuthzContext,

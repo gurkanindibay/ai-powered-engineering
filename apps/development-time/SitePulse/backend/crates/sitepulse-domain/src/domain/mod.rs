@@ -28,12 +28,14 @@ pub use apportionment::{apportion, ApportionmentError};
 pub use email::{EmailError, NormalizedEmail};
 pub use finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
 pub use fiscal_year::{
-    FiscalYear, FiscalYearState, FiscalYearTransition, FiscalYearTransitionError,
+    parse_start_month, plan_start_month_change, ExistingFiscalYear, FiscalYear, FiscalYearState,
+    FiscalYearTransition, FiscalYearTransitionError, InvalidStartMonth, StartMonthChange,
+    StartMonthChangeError,
 };
 pub use iban::{IbanError, TrIban};
 pub use ids::{parse_id_to_i64, same_id};
 pub use period_lifecycle::{PeriodReviewStatus, PeriodState, PeriodTransition, TransitionError};
-pub use period_refusal::PeriodRefusalCode;
+pub use period_refusal::{PeriodRefusal, PeriodRefusalCode};
 pub use person_matching::{
     clean_email, clean_name, clean_phone, match_reasons, name_key, national_id_digits, phone_key,
     DuplicateMatch, DuplicateReason, PersonApiError, PersonKeys,

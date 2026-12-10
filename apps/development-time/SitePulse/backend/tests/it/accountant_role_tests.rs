@@ -96,7 +96,7 @@ async fn send_json(
     (status, json)
 }
 
-// covers: SC-07-12-52
+// covers: SC-07-16-01
 #[tokio::test]
 async fn when_accountant_switches_among_assigned_sites_then_unassigned_site_is_refused() {
     let state = AppState::new();
@@ -182,7 +182,7 @@ async fn when_accountant_switches_among_assigned_sites_then_unassigned_site_is_r
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
-// covers: SC-07-12-53
+// covers: SC-07-16-02
 #[tokio::test]
 async fn when_accountant_reads_residents_without_and_with_case_grant_then_contact_data_is_gated() {
     let state = AppState::new();
@@ -299,7 +299,7 @@ async fn when_accountant_reads_residents_without_and_with_case_grant_then_contac
     assert_eq!(owners_revoked[0]["phone"], "");
 }
 
-// covers: SC-07-12-54
+// covers: SC-07-16-03
 #[tokio::test]
 async fn when_site_has_assigned_accountant_then_only_accountant_closes_else_manager_fallback() {
     let state = AppState::new();
@@ -357,7 +357,7 @@ async fn when_site_has_assigned_accountant_then_only_accountant_closes_else_mana
     assert_eq!(snap2.period_id, "period-2");
 }
 
-// covers: SC-07-12-55
+// covers: SC-07-16-04
 #[tokio::test]
 async fn when_accountant_acts_under_pm1_then_period_and_year_close_succeed_and_setup_or_reversal_forbid(
 ) {

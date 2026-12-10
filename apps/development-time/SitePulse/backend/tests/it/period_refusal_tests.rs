@@ -128,6 +128,8 @@ async fn backend_period_refusals_carry_canonical_rc_codes() {
         inner
             .dues_periods
             .retain(|p| p.id != "per-2026-11" && p.id != "per-2026-12");
+        // The year is locked only after the request, to reach the approval check.
+        inner.fiscal_years[0].state = FiscalYearState::Audited;
     }
     let reopen_req = svc
         .request_reopen(
@@ -140,6 +142,7 @@ async fn backend_period_refusals_carry_canonical_rc_codes() {
         )
         .await
         .unwrap();
+    state.inner.write().await.fiscal_years[0].state = FiscalYearState::Locked;
     let err_rc8 = svc
         .decide_reopen(
             &manager("usr-site-manager-2"),

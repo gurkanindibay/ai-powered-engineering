@@ -1,6 +1,6 @@
 //! Tenant-scoped persistence for Y1 fiscal-year transitions.
 
-use chrono::{Datelike, NaiveDate};
+use chrono::NaiveDate;
 use deadpool_postgres::Pool;
 
 use crate::{
@@ -134,7 +134,10 @@ async fn save_fiscal_year_settings_postgres(
     crate::db::fiscal_year_repository::FiscalYearSettingsSaved,
     sitepulse_domain::domain::FinanceError,
 > {
-    use sitepulse_domain::domain::{FinanceError, FiscalYear, FiscalYearState};
+    use sitepulse_domain::domain::{
+        plan_start_month_change, ExistingFiscalYear, FinanceError, FiscalYearState,
+        StartMonthChange,
+    };
 
     let closing_status = FiscalYearState::Open
         .transition(sitepulse_domain::domain::FiscalYearTransition::Y1StartClosing)
@@ -163,7 +166,8 @@ async fn save_fiscal_year_settings_postgres(
             site_id
         )));
     };
-    let current_month = u8::try_from(row.get::<_, i16>(0)).unwrap_or(1);
+    let current_month = sitepulse_domain::domain::parse_start_month(row.get(0))
+        .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
     let effective_start: Option<NaiveDate> = row.get(1);
     let mut y1_start = None;
     let mut saved_effective_on = effective_start;
@@ -175,7 +179,6 @@ async fn save_fiscal_year_settings_postgres(
             )
             .await
             .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
-        let any_year_exists = !years.is_empty();
         let has_billing_activity = tx
             .query_one(
                 "SELECT EXISTS(SELECT 1 FROM dues_periods WHERE site_id=$1)",
@@ -184,46 +187,33 @@ async fn save_fiscal_year_settings_postgres(
             .await
             .map_err(|error| FinanceError::Unavailable(error.to_string()))?
             .get::<_, bool>(0);
-        let fiscal_year_is_in_use = any_year_exists || has_billing_activity;
-        let boundary = local_date.day() == 1 && local_date.month() == u32::from(current_month);
-        if fiscal_year_is_in_use {
-            if !boundary {
-                return Err(FinanceError::Conflict(
-                    "Fiscal year start month can change only at a fiscal year boundary".into(),
-                ));
-            }
-            let previous_day = local_date.pred_opt().ok_or_else(|| {
-                FinanceError::Invalid("The fiscal year boundary date is invalid".into())
-            })?;
-            let fiscal_year = FiscalYear::containing(previous_day, current_month)
-                .and_then(|year| {
-                    FiscalYear::new_with_effective_start(year.year, current_month, effective_start)
+        let existing = years
+            .iter()
+            .map(|year| {
+                Ok(ExistingFiscalYear {
+                    year: year.get(1),
+                    start_month: sitepulse_domain::domain::parse_start_month(year.get(2))
+                        .map_err(|error| FinanceError::Unavailable(error.to_string()))?,
+                    start: year.get(3),
+                    end: year.get(4),
+                    state: FiscalYearState::parse(&year.get::<_, String>(5)),
                 })
-                .filter(|year| year.y1_due_on() == Some(local_date))
-                .ok_or_else(|| {
-                    FinanceError::Conflict(
-                        "The fiscal year ending today cannot be transitioned".into(),
-                    )
-                })?;
-            let matching = years.iter().find(|year| {
-                year.get::<_, i32>(1) == fiscal_year.year
-                    && u8::try_from(year.get::<_, i16>(2)).ok() == Some(current_month)
-                    && year.get::<_, NaiveDate>(3) == fiscal_year.start
-                    && year.get::<_, NaiveDate>(4) == fiscal_year.end
-            });
-            let has_other_active_year = years.iter().any(|year| {
-                matches!(
-                    FiscalYearState::parse(&year.get::<_, String>(5)),
-                    Some(FiscalYearState::Open | FiscalYearState::Closing)
-                ) && matching
-                    .is_none_or(|expected| expected.get::<_, i64>(0) != year.get::<_, i64>(0))
-            });
-            if has_other_active_year {
-                return Err(FinanceError::Conflict(
-                    "Fiscal year start month cannot change while another year is OPEN or CLOSING"
-                        .into(),
-                ));
-            }
+            })
+            .collect::<Result<Vec<_>, FinanceError>>()?;
+        let change = plan_start_month_change(
+            current_month,
+            effective_start,
+            local_date,
+            &existing,
+            has_billing_activity,
+        )
+        .map_err(|error| FinanceError::Conflict(error.to_string()))?;
+        if let StartMonthChange::EndsYear {
+            year: fiscal_year,
+            stored,
+        } = change
+        {
+            let matching = stored.map(|index| &years[index]);
             let existing_year_state = matching.map(|year| {
                 (
                     year.get::<_, i64>(0),
@@ -277,7 +267,8 @@ async fn save_fiscal_year_settings_postgres(
             }
         }
         let new_month = i16::from(settings.start_month);
-        let effective_on = fiscal_year_is_in_use.then_some(local_date);
+        let effective_on =
+            matches!(change, StartMonthChange::EndsYear { .. }).then_some(local_date);
         saved_effective_on = effective_on;
         tx.execute(
             "UPDATE sites SET fiscal_year_start_month=$2,fiscal_year_start_effective_on=$3 WHERE id=$1 AND deleted_at IS NULL",

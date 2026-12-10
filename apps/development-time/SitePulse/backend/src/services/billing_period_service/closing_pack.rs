@@ -1,0 +1,422 @@
+//! Monthly closing pack (T2) and its revision after a re-close (T6).
+//!
+//! The pack is rendered from the immutable closing records, so every close has
+//! one without a manual step, whichever path closed the month.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use rust_decimal::Decimal;
+
+use super::{find_period, not_found, BillingPeriodService, FinanceResult};
+use crate::models::{
+    DuesPeriodReopenRequest, DuesPeriodSnapshot, DuesPeriodUnitSnapshot, JournalEntryView,
+};
+use crate::services::finance_common::{label_of, local_date, site_name};
+use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
+use crate::state::AppStateInner;
+
+/// A closing pack ready to render and the file name to download it under.
+pub struct ClosingPack {
+    pub filename: String,
+    pub document: TextDocument,
+}
+
+impl BillingPeriodService<'_> {
+    /// The closing pack for one closing record; the latest when no version is given.
+    pub async fn closing_pack(
+        &self,
+        site_id: &str,
+        period_id: &str,
+        version: Option<i32>,
+    ) -> FinanceResult<ClosingPack> {
+        let inner = self.state.inner.read().await;
+        find_period(&inner, site_id, period_id)
+            .ok_or_else(|| not_found("Billing period was not found"))?;
+        let mut snapshots: Vec<&DuesPeriodSnapshot> = inner
+            .dues_period_snapshots
+            .iter()
+            .filter(|snapshot| {
+                crate::auth::same_id(&snapshot.site_id, site_id)
+                    && crate::auth::same_id(&snapshot.period_id, period_id)
+            })
+            .collect();
+        snapshots.sort_by_key(|snapshot| snapshot.snapshot_version);
+        let index = match version {
+            Some(version) => snapshots
+                .iter()
+                .position(|snapshot| snapshot.snapshot_version == version),
+            None => snapshots.len().checked_sub(1),
+        };
+        let snapshot = index
+            .and_then(|index| snapshots.get(index))
+            .copied()
+            .ok_or_else(|| not_found("No closing record was found for this billing period"))?;
+        let previous = index
+            .and_then(|index| index.checked_sub(1))
+            .and_then(|index| snapshots.get(index))
+            .copied();
+        let reopen = previous.and_then(|previous| reopen_between(&inner, previous, snapshot));
+        Ok(ClosingPack {
+            filename: format!(
+                "closing-pack-{}-v{}",
+                snapshot.period_key, snapshot.snapshot_version
+            ),
+            document: document(&inner, snapshot, previous, reopen),
+        })
+    }
+}
+
+/// The approved reopen request that led from `previous` to `current`.
+fn reopen_between<'a>(
+    inner: &'a AppStateInner,
+    previous: &DuesPeriodSnapshot,
+    current: &DuesPeriodSnapshot,
+) -> Option<&'a DuesPeriodReopenRequest> {
+    inner
+        .dues_period_reopen_requests
+        .iter()
+        .filter(|request| {
+            crate::auth::same_id(&request.site_id, &current.site_id)
+                && crate::auth::same_id(&request.period_id, &current.period_id)
+                && request.status == "APPROVED"
+                && request.decided_at.is_some_and(|decided_at| {
+                    decided_at >= previous.closed_at && decided_at <= current.closed_at
+                })
+        })
+        .max_by_key(|request| request.decided_at)
+}
+
+fn document(
+    inner: &AppStateInner,
+    snapshot: &DuesPeriodSnapshot,
+    previous: Option<&DuesPeriodSnapshot>,
+    reopen: Option<&DuesPeriodReopenRequest>,
+) -> TextDocument {
+    let version = snapshot.snapshot_version;
+    let revision = if version > 1 {
+        format!(" – Revize v{version}")
+    } else {
+        String::new()
+    };
+    let mut sections = vec![summary_section(snapshot)];
+    if let Some(previous) = previous {
+        if let Some(reopen) = reopen {
+            sections.push(reopen_section(reopen));
+        }
+        sections.extend(diff_sections(inner, previous, snapshot));
+    }
+    sections.push(warnings_section(snapshot));
+    sections.push(units_section(inner, snapshot));
+    sections.push(trial_balance_section(snapshot));
+    sections.push(journal_section(snapshot));
+    TextDocument {
+        issuer: site_name(inner, &snapshot.site_id),
+        issuer_lines: vec![
+            format!("Dönem: {}", snapshot.period_key),
+            format!(
+                "Kapanış tarihi: {} · Kapatan: {}",
+                local_date(inner, &snapshot.site_id, snapshot.closed_at).format("%d.%m.%Y"),
+                actor_label(&snapshot.closed_by)
+            ),
+        ],
+        title: format!("{} AY KAPANIŞ PAKETİ{revision}", snapshot.period_key),
+        sections,
+        footer: format!(
+            "Bu paket v{version} kapanış kaydından üretilmiştir; kapanıştan sonraki işlemleri içermez."
+        ),
+    }
+}
+
+/// `user:<id> <email>` reads as the email; automatic closes name the system.
+fn actor_label(actor: &str) -> String {
+    if actor == "system" {
+        return "Sistem (otomatik kapanış)".to_string();
+    }
+    actor
+        .split_once('<')
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map(|(email, _)| email)
+        .filter(|email| !email.is_empty())
+        .unwrap_or(actor)
+        .to_string()
+}
+
+fn totals(snapshot: &DuesPeriodSnapshot) -> [(&'static str, Decimal); 4] {
+    [
+        ("Tahakkuk", snapshot.accrued),
+        ("Tahsilat", snapshot.collected),
+        ("Açık", snapshot.outstanding),
+        ("Düzeltme", snapshot.corrections),
+    ]
+}
+
+fn paragraphs_section(heading: String, mut paragraphs: Vec<String>, empty: &str) -> DocSection {
+    if paragraphs.is_empty() {
+        paragraphs.push(empty.to_string());
+    }
+    DocSection {
+        heading: Some(heading),
+        paragraphs,
+        ..DocSection::default()
+    }
+}
+
+fn summary_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
+    DocSection {
+        heading: Some("Kapanış özeti".into()),
+        rows: totals(snapshot)
+            .into_iter()
+            .map(|(label, amount)| (label.to_string(), try_amount(amount)))
+            .collect(),
+        ..DocSection::default()
+    }
+}
+
+fn reopen_section(reopen: &DuesPeriodReopenRequest) -> DocSection {
+    let mut paragraphs = vec![
+        format!("Gerekçe: {}", reopen.reason),
+        format!("Talep eden: {}", actor_label(&reopen.requested_by)),
+    ];
+    if let Some(decided_by) = &reopen.decided_by {
+        paragraphs.push(format!("Onaylayan: {}", actor_label(decided_by)));
+    }
+    paragraphs_section("Yeniden açma gerekçesi".into(), paragraphs, "")
+}
+
+/// What changed between the previous closing record and this one.
+fn diff_sections(
+    inner: &AppStateInner,
+    previous: &DuesPeriodSnapshot,
+    current: &DuesPeriodSnapshot,
+) -> Vec<DocSection> {
+    let old = format!("v{}", previous.snapshot_version);
+    let new = format!("v{}", current.snapshot_version);
+    let span = format!("{old} → {new}");
+    let table = |first: &str, rows: Vec<Vec<String>>| DocTable {
+        headers: vec![
+            first.to_string(),
+            "Kalem".to_string(),
+            old.clone(),
+            new.clone(),
+            "Fark".to_string(),
+        ],
+        rows,
+    };
+
+    let total_rows = totals(previous)
+        .into_iter()
+        .zip(totals(current))
+        .map(|((label, before), (_, after))| diff_row("Toplam", label, before, after))
+        .collect();
+    let totals_diff = DocSection {
+        heading: Some(format!("Toplam farkları ({span})")),
+        table: Some(table("Kapsam", total_rows)),
+        ..DocSection::default()
+    };
+
+    let unit_rows = unit_changes(inner, previous, current);
+    let units_diff = DocSection {
+        heading: Some(format!("Daire farkları ({span})")),
+        paragraphs: if unit_rows.is_empty() {
+            vec!["Daire tutarlarında değişiklik yok.".into()]
+        } else {
+            Vec::new()
+        },
+        table: (!unit_rows.is_empty()).then(|| table("Daire", unit_rows)),
+        ..DocSection::default()
+    };
+
+    let (added, removed) = journal_changes(previous, current);
+    let journal = removed
+        .into_iter()
+        .map(|entry| format!("Çıkarıldı · {}", journal_line(entry)))
+        .chain(
+            added
+                .into_iter()
+                .map(|entry| format!("Eklendi · {}", journal_line(entry))),
+        )
+        .collect();
+    let journal_diff = paragraphs_section(
+        format!("Yevmiye farkları ({span})"),
+        journal,
+        "Yevmiye kayıtlarında değişiklik yok.",
+    );
+
+    vec![totals_diff, units_diff, journal_diff]
+}
+
+fn diff_row(scope: &str, item: &str, before: Decimal, after: Decimal) -> Vec<String> {
+    vec![
+        scope.to_string(),
+        item.to_string(),
+        try_amount(before),
+        try_amount(after),
+        try_amount(after - before),
+    ]
+}
+
+/// One row per unit figure that differs, including units only one record has.
+fn unit_changes(
+    inner: &AppStateInner,
+    previous: &DuesPeriodSnapshot,
+    current: &DuesPeriodSnapshot,
+) -> Vec<Vec<String>> {
+    fn by_unit(snapshot: &DuesPeriodSnapshot) -> BTreeMap<&str, &DuesPeriodUnitSnapshot> {
+        snapshot
+            .per_unit
+            .iter()
+            .map(|unit| (unit.unit_id.as_str(), unit))
+            .collect()
+    }
+    fn figures(unit: Option<&&DuesPeriodUnitSnapshot>) -> [Decimal; 3] {
+        unit.map_or([Decimal::ZERO; 3], |unit| {
+            [unit.accrued, unit.collected, unit.outstanding]
+        })
+    }
+    let before = by_unit(previous);
+    let after = by_unit(current);
+    let unit_ids: BTreeSet<&str> = before.keys().chain(after.keys()).copied().collect();
+    unit_ids
+        .into_iter()
+        .flat_map(|unit_id| {
+            let label = label_of(inner, unit_id);
+            ["Tahakkuk", "Tahsilat", "Açık"]
+                .into_iter()
+                .zip(figures(before.get(unit_id)))
+                .zip(figures(after.get(unit_id)))
+                .filter(|((_, old), new)| old != new)
+                .map(|((item, old), new)| diff_row(&label, item, old, new))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Entries only the current record has, and entries only the previous one has.
+fn journal_changes<'a>(
+    previous: &'a DuesPeriodSnapshot,
+    current: &'a DuesPeriodSnapshot,
+) -> (Vec<&'a JournalEntryView>, Vec<&'a JournalEntryView>) {
+    let mut removed: Vec<&JournalEntryView> = previous.journal_entries.iter().collect();
+    let mut added = Vec::new();
+    for entry in &current.journal_entries {
+        let line = journal_line(entry);
+        match removed.iter().position(|old| journal_line(old) == line) {
+            Some(index) => {
+                removed.remove(index);
+            }
+            None => added.push(entry),
+        }
+    }
+    (added, removed)
+}
+
+fn journal_line(entry: &JournalEntryView) -> String {
+    let amount: Decimal = entry.lines.iter().map(|line| line.debit).sum();
+    format!(
+        "{} · {} · {} · {} · {}",
+        entry.date.format("%d.%m.%Y"),
+        entry.source,
+        entry.reference,
+        try_amount(amount),
+        entry.description
+    )
+}
+
+/// CL-8: every accepted warning is printed with its written reason.
+fn warnings_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
+    let paragraphs = snapshot
+        .accepted_warnings
+        .iter()
+        .map(|warning| {
+            format!(
+                "{} – {} Gerekçe: {}",
+                warning.check_id,
+                warning_label(&warning.check_id),
+                warning.reason
+            )
+        })
+        .collect();
+    paragraphs_section(
+        "Kabul edilen uyarılar".into(),
+        paragraphs,
+        "Bu kapanışta kabul edilen uyarı yok.",
+    )
+}
+
+fn warning_label(check_id: &str) -> &'static str {
+    match check_id {
+        "C7" => "Bekleyen düzeltme veya feragat işlemi var.",
+        "C8" => "Onay bekleyen gider var.",
+        "C9" => "Açık itiraz var.",
+        _ => "Kontrol uyarısı.",
+    }
+}
+
+fn units_section(inner: &AppStateInner, snapshot: &DuesPeriodSnapshot) -> DocSection {
+    let rows = snapshot
+        .per_unit
+        .iter()
+        .map(|unit| {
+            vec![
+                label_of(inner, &unit.unit_id),
+                try_amount(unit.accrued),
+                try_amount(unit.collected),
+                try_amount(unit.outstanding),
+            ]
+        })
+        .collect();
+    DocSection {
+        heading: Some("Daire bazında".into()),
+        table: Some(DocTable {
+            headers: ["Daire", "Tahakkuk", "Tahsilat", "Açık"]
+                .map(String::from)
+                .to_vec(),
+            rows,
+        }),
+        ..DocSection::default()
+    }
+}
+
+fn trial_balance_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
+    let balance = &snapshot.trial_balance;
+    // Table cells are cut to the column width, so names are listed in full above it.
+    let names = balance
+        .rows
+        .iter()
+        .map(|row| format!("{} – {}", row.account_code, row.account_name))
+        .collect();
+    let rows = balance
+        .rows
+        .iter()
+        .map(|row| {
+            vec![
+                row.account_code.clone(),
+                try_amount(row.debit),
+                try_amount(row.credit),
+                try_amount(row.balance),
+            ]
+        })
+        .collect();
+    DocSection {
+        heading: Some("Mizan".into()),
+        rows: vec![
+            ("Toplam borç".into(), try_amount(balance.total_debit)),
+            ("Toplam alacak".into(), try_amount(balance.total_credit)),
+        ],
+        paragraphs: names,
+        table: Some(DocTable {
+            headers: ["Hesap", "Borç", "Alacak", "Bakiye"]
+                .map(String::from)
+                .to_vec(),
+            rows,
+        }),
+    }
+}
+
+fn journal_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
+    paragraphs_section(
+        "Yevmiye kayıtları".into(),
+        snapshot.journal_entries.iter().map(journal_line).collect(),
+        "Bu ay yevmiye kaydı yok.",
+    )
+}

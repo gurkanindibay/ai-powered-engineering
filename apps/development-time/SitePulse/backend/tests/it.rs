@@ -33,6 +33,9 @@ mod remembered_sender_store_pg_tests;
 #[path = "it/billing_period_lifecycle_tests.rs"]
 mod billing_period_lifecycle_tests;
 
+#[path = "it/billing_period_closing_pack_tests.rs"]
+mod billing_period_closing_pack_tests;
+
 #[path = "it/billing_period_tests.rs"]
 mod billing_period_tests;
 
@@ -55,6 +58,9 @@ mod db_advance_exit_settlements_tests;
 #[path = "it/db_closed_period_payment_tests.rs"]
 mod db_closed_period_payment_tests;
 
+#[path = "it/db_fiscal_year_settings_tests.rs"]
+mod db_fiscal_year_settings_tests;
+
 #[path = "it/db_occupancy_transitions_tests.rs"]
 mod db_occupancy_transitions_tests;
 
@@ -64,6 +70,9 @@ mod db_person_api_tests;
 
 #[path = "it/db_person_merge_tests.rs"]
 mod db_person_merge_tests;
+
+#[path = "it/db_period_snapshot_tests.rs"]
+mod db_period_snapshot_tests;
 
 #[path = "it/db_scheduler_owner_tests.rs"]
 mod db_scheduler_owner_tests;
@@ -178,3 +187,6 @@ mod payment_reassignment_tests;
 
 #[path = "it/period_refusal_tests.rs"]
 mod period_refusal_tests;
+
+#[path = "it/remaining_period_refusals_tests.rs"]
+mod remaining_period_refusals_tests;

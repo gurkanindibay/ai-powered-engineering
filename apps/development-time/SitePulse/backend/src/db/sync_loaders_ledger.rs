@@ -168,7 +168,7 @@ pub(crate) async fn load_ledger_tables(
                 id: row.get::<_, i64>(0).to_string(),
                 site_id: row.get::<_, i64>(1).to_string(),
                 year: row.get(2),
-                start_month: u8::try_from(row.get::<_, i16>(3)).unwrap_or(1),
+                start_month: sitepulse_domain::domain::parse_start_month(row.get(3))?,
                 start_date: row.get(4),
                 end_date: row.get(5),
                 state,

@@ -119,7 +119,18 @@ impl IntoResponse for AppError {
             }
             AppError::Conflict(msg) => {
                 tracing::warn!(trace_id = %trace_id, error = %msg, "Conflict rejection");
-                (StatusCode::CONFLICT, "CONFLICT".to_string(), msg, None)
+                if let Some(refusal) =
+                    crate::domain::period_refusal::PeriodRefusal::from_message(&msg)
+                {
+                    (
+                        StatusCode::CONFLICT,
+                        refusal.code.code().to_string(),
+                        msg,
+                        serde_json::to_value(&refusal).ok(),
+                    )
+                } else {
+                    (StatusCode::CONFLICT, "CONFLICT".to_string(), msg, None)
+                }
             }
             AppError::CodedConflict(code, msg, details) => {
                 tracing::warn!(trace_id = %trace_id, code, "Coded conflict rejection");

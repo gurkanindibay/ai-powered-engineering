@@ -52,6 +52,7 @@ fn webhook(txn: &str, sender: Option<&str>) -> BankIncomingWebhookRequest {
         sender_name: sender.map(str::to_string),
         sender_iban: None,
         description: None,
+        value_date: None,
         signature: None,
     }
 }
