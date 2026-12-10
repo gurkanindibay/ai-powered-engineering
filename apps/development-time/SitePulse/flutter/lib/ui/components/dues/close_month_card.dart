@@ -127,10 +127,17 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
               runSpacing: AppSpacing.sm,
               children: [
                 Text('${period.periodName} · Kontroller yüklenemedi.'),
-                TextButton(
-                  key: const Key('cockpit_close_month_retry'),
-                  onPressed: _busy ? null : () => _load(period),
-                  child: const Text('Tekrar dene'),
+                testId(
+                  'cockpit_close_month_retry',
+                  TextButton(
+                    key: const Key('cockpit_close_month_retry'),
+                    onPressed: _busy ? null : () => _load(period),
+                    child: const Text('Tekrar dene'),
+                  ),
+                  label: 'Tekrar dene',
+                  button: true,
+                  enabled: !_busy,
+                  onTap: _busy ? null : () => _load(period),
                 ),
               ],
             ),
