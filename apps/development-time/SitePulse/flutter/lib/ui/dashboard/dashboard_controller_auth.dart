@@ -33,6 +33,7 @@ extension DashboardControllerAuth on DashboardController {
 
   void _clearSessionAndSiteData() {
     _activeUnit = ApartmentUnit.empty;
+    _loadedDashboardUnitId = null;
     _managerUnit = ApartmentUnit.empty;
     _duesList = [];
     _managerDuesList = [];

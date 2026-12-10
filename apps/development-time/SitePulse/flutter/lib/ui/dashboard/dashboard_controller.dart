@@ -1455,6 +1455,17 @@ class DashboardController extends ChangeNotifier {
     return true;
   }
 
+  /// Web start-up can stall the main thread for seconds; a shorter limit discards a
+  /// good response and leaves the zero-balance placeholder, with nothing to retry it.
+  static const Duration _residentDashboardTimeout = Duration(seconds: 10);
+
+  /// Unit whose dashboard response has been applied since the session began.
+  String? _loadedDashboardUnitId;
+
+  /// True only after a server response; cached or placeholder values do not count.
+  bool get isResidentDashboardLoaded =>
+      _activeUnit.id.isNotEmpty && _loadedDashboardUnitId == _activeUnit.id;
+
   Future<void> fetchResidentDashboard([String? unitId]) async {
     final effectiveUnitId =
         unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
@@ -1465,12 +1476,13 @@ class DashboardController extends ChangeNotifier {
     }
     try {
       final url = ApiClient.uri('/api/v1/residents/$effectiveUnitId/dashboard');
-      final response = await ApiClient.get(url)
-          .timeout(const Duration(seconds: 5));
+      final response = await ApiClient.get(url).timeout(_residentDashboardTimeout);
       if (response.statusCode == 200) {
         final data = json.decode(
           utf8.decode(response.bodyBytes),
         ) as Map<String, dynamic>;
+        // Set before applying: the snapshot notifies listeners.
+        _loadedDashboardUnitId = effectiveUnitId;
         _applyResidentDashboardSnapshot(
           ResidentDashboardSnapshot.fromJson(data, effectiveUnitId),
         );

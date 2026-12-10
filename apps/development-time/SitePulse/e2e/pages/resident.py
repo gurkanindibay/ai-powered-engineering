@@ -15,6 +15,13 @@ class ResidentHome:
         self.page = page
 
     def wait(self) -> "ResidentHome":
+        """Wait until the home shows the unit's data, not just the placeholder card.
+
+        The hero card renders at once with a zero balance and no movements, so its
+        presence alone proves nothing. The app adds the ``resident_dashboard_ready`` marker
+        in the frame that applies the dashboard response.
+        """
+        by_id(self.page, "resident_dashboard_ready").wait_for(state="attached", timeout=20_000)
         by_id(self.page, "hero_balance_amount").wait_for(timeout=20_000)
         return self
 

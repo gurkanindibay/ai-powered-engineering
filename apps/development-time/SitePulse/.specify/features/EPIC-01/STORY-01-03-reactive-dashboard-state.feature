@@ -13,3 +13,9 @@ Feature: Reactive resident dashboard state management
     Given the site manager has published an announcement
     When the resident opens the site announcements
     Then the announcement title and body are shown
+
+  @SC-01-03-03 @layer:flutter @linked @core @role_homeowner
+  Scenario: A slow dashboard response is still shown
+    Given a resident with an overdue dues liability
+    When the dashboard response takes longer than five seconds to be handled
+    Then the backend balance and account movements are shown
