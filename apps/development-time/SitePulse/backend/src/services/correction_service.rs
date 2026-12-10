@@ -341,6 +341,22 @@ impl CorrectionService {
         Ok(self.store.insert(correction, col::corrections).await?)
     }
 
+    /// Requests an EC-6 bulk tariff correction for a closed billing period.
+    pub async fn request_bulk_tariff_correction(
+        &self,
+        caller: &Caller,
+        period_id: &str,
+        req: BulkTariffCorrectionRequest,
+    ) -> FinanceResult<BulkTariffCorrectionResult> {
+        super::bulk_tariff_correction_service::request_bulk_tariff_correction(
+            self.store.state(),
+            caller,
+            period_id,
+            req,
+        )
+        .await
+    }
+
     /// Approves (applying the correction) or rejects a pending correction.
     pub async fn decide(
         &self,
@@ -432,7 +448,9 @@ impl CorrectionService {
                 .find(|u| crate::auth::same_id(&u.id, &due.unit_id))
                 .and_then(|u| u.owner_user_id.as_deref())
                 .and_then(|s| s.strip_prefix("person-").unwrap_or(s).parse::<i64>().ok());
-            if correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER {
+            if correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER
+                || correction.kind == CORRECTION_REISSUE
+            {
                 let source = inner
                     .dues_source_period
                     .get(&due.id)
@@ -457,11 +475,20 @@ impl CorrectionService {
                     let current =
                         crate::domain::billing_period::BillingPeriod::of_date(approved_on);
                     if is_closed(current) {
-                        return Err(conflict(format!(
-                            "RC-5: Billing period {} is closed; open a period before posting the responsibility transfer for {}",
-                            current.key(),
-                            source.key()
-                        )));
+                        let msg = if correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER {
+                            format!(
+                                "RC-5: Billing period {} is closed; open a period before posting the responsibility transfer for {}",
+                                current.key(),
+                                source.key()
+                            )
+                        } else {
+                            format!(
+                                "RC-3: Billing period {} is closed; open a period before posting the re-issue for {}",
+                                current.key(),
+                                source.key()
+                            )
+                        };
+                        return Err(conflict(msg));
                     }
                     (
                         approved_on,
@@ -471,7 +498,14 @@ impl CorrectionService {
                         Some(current.label()),
                     )
                 } else {
-                    (approved_on, owner_id, None, None, Some(source.label()))
+                    (
+                        approved_on,
+                        owner_id,
+                        None,
+                        None,
+                        (correction.kind == CORRECTION_RESPONSIBILITY_TRANSFER)
+                            .then(|| source.label()),
+                    )
                 }
             } else {
                 (approved_on, owner_id, None, None, None)
@@ -565,6 +599,9 @@ impl CorrectionService {
             ));
             if debtor == DebtorType::Owner {
                 next.liable_person_id = owner_id;
+            }
+            if let Some(label) = posting_label.as_ref() {
+                next.period = label.clone();
             }
             vec![next]
         } else {

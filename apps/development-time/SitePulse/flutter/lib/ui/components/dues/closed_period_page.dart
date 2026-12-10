@@ -1,15 +1,18 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/platform_env.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
+import 'correction_guidance_sheet.dart';
 
 class ClosedPeriodController extends ChangeNotifier {
   ClosedPeriodController(this.repository, this.periodId);
@@ -143,6 +146,15 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
             const SizedBox(height: 24),
             Text('İnceleme', style: Theme.of(context).textTheme.titleLarge),
             Text(_reviewLabel(widget.period.reviewStatus)),
+            const SizedBox(height: 16),
+            testId(
+              'closed_period_correction_paths',
+              OutlinedButton.icon(
+                onPressed: () => _openCorrectionGuidance(context),
+                icon: const Icon(Icons.build_outlined),
+                label: const Text('Düzeltme yollarını gör'),
+              ),
+            ),
             const SizedBox(height: 24),
             Text(
               'Kapanış geçmişi',
@@ -218,6 +230,37 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
         ToastKind.error,
       );
     }
+  }
+
+  Future<void> _openCorrectionGuidance(BuildContext context) async {
+    final live = controller.collection;
+    final ctx = ClosedDebtContext(
+      periodClosed: true,
+      fiscalYearLocked: widget.period.status.toUpperCase() == 'LOCKED',
+      hasOpenMonth: true,
+      debtStatus: ClosedDebtStatus.pending,
+      paidTotal: live?.collectedAfterClose ?? Decimal.zero,
+      unpaidLateFee: live?.lateFeesAfterClose ?? Decimal.zero,
+      isOperationalDues: true,
+    );
+    await AppFullscreenPage.push<void>(
+      context: context,
+      builder: (_) => AppFullscreenPage(
+        title: '${widget.period.periodName} · Düzeltme yolları',
+        child: CorrectionGuidanceSheet(
+          periodName: widget.period.periodName,
+          debtContext: ctx,
+          onSelectPath: (path) {
+            Navigator.of(context).pop();
+            final descriptor = CorrectionPathDescriptor.describe(path);
+            SpToast.info(
+              context,
+              '${descriptor.ruleCode}: ${descriptor.titleTr}',
+            );
+          },
+        ),
+      ),
+    );
   }
 
   String _reviewLabel(String status) => switch (status) {
