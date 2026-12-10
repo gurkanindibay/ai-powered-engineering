@@ -373,6 +373,14 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
+### STORY-07-19: Period Reopen Approvals & Auditor Precedence
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Auditor / Site Manager
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-19-period-reopen-approvals.feature`](../features/EPIC-07/STORY-07-19-period-reopen-approvals.feature).
+
+---
+
 ## 3. Harness Verification Gates
 
 To ensure financial and security integrity, all code generated for EPIC-07 passes:

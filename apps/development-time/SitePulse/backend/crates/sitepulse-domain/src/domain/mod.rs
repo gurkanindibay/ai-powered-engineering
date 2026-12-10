@@ -21,6 +21,7 @@ pub mod period_lifecycle;
 pub mod period_refusal;
 pub mod person_matching;
 pub mod phone;
+pub mod reopen_approval;
 pub mod text;
 pub mod virtual_iban;
 

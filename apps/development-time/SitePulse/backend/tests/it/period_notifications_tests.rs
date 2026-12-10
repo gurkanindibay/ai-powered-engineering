@@ -48,6 +48,16 @@ fn manager(user: &str) -> Caller {
     }
 }
 
+fn auditor(user: &str) -> Caller {
+    Caller {
+        site_id: SITE.to_string(),
+        user_id: user.to_string(),
+        email: format!("{user}@begonya.com"),
+        role: Role::Auditor,
+        unit_id: None,
+    }
+}
+
 async fn setup_close_fixture() -> AppState {
     let mut state = AppState::new_with_test_fixtures();
     state.clock = Arc::new(FixedClock(
@@ -256,12 +266,13 @@ async fn t6_reclose_sends_revised_statements_only_for_changed_units() {
         .await
         .unwrap();
     svc.decide_reopen(
-        &manager("usr-site-manager-2"),
+        &auditor("usr-auditor-1"),
         &req.id,
         DecidePeriodReopen {
             approve: true,
             decision_note: None,
         },
+        false,
         "req-decide-1",
     )
     .await
@@ -326,12 +337,13 @@ async fn nt1_reopen_and_y5_year_reopen_notify_listed_roles() {
         .await
         .unwrap();
     svc.decide_reopen(
-        &manager("usr-site-manager-2"),
+        &auditor("usr-auditor-1"),
         &req.id,
         DecidePeriodReopen {
             approve: true,
             decision_note: Some("Approved by second manager".to_string()),
         },
+        false,
         "req-decide-2",
     )
     .await
@@ -384,12 +396,13 @@ async fn nt1_reopen_and_y5_year_reopen_notify_listed_roles() {
         .await
         .unwrap();
     svc.decide_reopen(
-        &manager("usr-site-manager-2"),
+        &auditor("usr-auditor-1"),
         &req2.id,
         DecidePeriodReopen {
             approve: true,
             decision_note: None,
         },
+        false,
         "req-decide-3",
     )
     .await
@@ -466,12 +479,13 @@ async fn t6_reclose_sends_zero_balance_revised_statement_when_paid_to_zero() {
         .await
         .unwrap();
     svc.decide_reopen(
-        &manager("usr-site-manager-2"),
+        &auditor("usr-auditor-1"),
         &req.id,
         DecidePeriodReopen {
             approve: true,
             decision_note: None,
         },
+        false,
         "req-decide-zero-1",
     )
     .await

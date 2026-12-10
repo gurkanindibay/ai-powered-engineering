@@ -298,6 +298,8 @@ pub struct DuesPeriodReopenRequest {
     pub decided_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(default)]
     pub decision_note: Option<String>,
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

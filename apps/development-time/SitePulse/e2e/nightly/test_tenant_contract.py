@@ -1081,6 +1081,14 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"{foreign_close_through_status}"
     )
     api.close_period(second, ids["period"])
+    snapshots_path = f"/api/v1/dues/periods/{ids['period']}/snapshots"
+    for actor in (second, second_auditor):
+        status, body = get_response(api, snapshots_path, actor.token)
+        assert status == 200, f"Same-site GET {snapshots_path} returned {status}: {body[:300]}"
+        assert json.loads(body), "Closed period has no snapshot"
+    for actor in (first, first_auditor):
+        status, _ = get_response(api, snapshots_path, actor.token)
+        assert status in {403, 404}, f"Foreign GET {snapshots_path} returned {status}"
     pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
     pack_path = pack_template.format(period_id=ids["period"])
     assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
@@ -1092,11 +1100,6 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         f"Foreign GET {pack_path} returned {foreign_pack_status}"
     )
     assert not foreign_pack_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
-    assert_read_is_site_scoped(
-        api, api.call("GET", "/api/v1/openapi.json")["paths"],
-        "/api/v1/dues/periods/{period_id}/snapshots",
-        f"/api/v1/dues/periods/{ids['period']}/snapshots", second, first,
-    )
     review_path = f"/api/v1/dues/periods/{ids['period']}/review"
     review_body = {"status": "REVIEWED", "comment": "Nightly tenant-scope review"}
     same_site_review_status, _ = get_response(
@@ -1157,17 +1160,29 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
         api, reopen_decision_path, second.token, method="POST", body=reopen_decision_body,
     )
     assert same_site_reopen_status == 403, (
-        f"Same-site reopen decision should enforce four-eyes approval, got "
+        f"The manager must not decide when an auditor is assigned, got "
         f"{same_site_reopen_status}: {same_site_reopen_body[:300]}"
     )
-    assert b"cannot approve their own" in same_site_reopen_body.lower(), (
-        "Same-site reopen decision was rejected for a reason other than the four-eyes control"
+    assert b"only the site auditor" in same_site_reopen_body.lower(), (
+        "Same-site reopen decision did not enforce the auditor approval rule"
     )
     foreign_reopen_decision_status, _ = get_response(
         api, reopen_decision_path, first.token, method="POST", body=reopen_decision_body,
     )
     assert foreign_reopen_decision_status in {403, 404}, (
         f"Foreign POST {reopen_decision_path} returned {foreign_reopen_decision_status}"
+    )
+    foreign_auditor_status, _ = get_response(
+        api, reopen_decision_path, first_auditor.token, method="POST", body=reopen_decision_body,
+    )
+    assert foreign_auditor_status in {403, 404}, (
+        f"Foreign auditor POST {reopen_decision_path} returned {foreign_auditor_status}"
+    )
+    same_site_auditor_status, _ = get_response(
+        api, reopen_decision_path, second_auditor.token, method="POST", body=reopen_decision_body,
+    )
+    assert same_site_auditor_status == 200, (
+        f"Same-site auditor POST {reopen_decision_path} returned {same_site_auditor_status}"
     )
     ids["period"] = arrangement_period_id
     due_id, as_of = arrange_open_due(api, stack, ids)

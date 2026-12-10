@@ -151,6 +151,7 @@ async fn backend_period_refusals_carry_canonical_rc_codes() {
                 approve: true,
                 decision_note: None,
             },
+            true,
             "req-rc8-decide",
         )
         .await

@@ -269,6 +269,29 @@ class AppStrings {
       return 'Fatura döneminin durumunu yalnızca site yöneticisi değiştirebilir.';
     }
     if (normalized.contains(
+      'only a site manager or auditor can view reopen requests',
+    )) {
+      return 'Yeniden açma taleplerini yalnızca site yöneticisi veya denetçi görebilir.';
+    }
+    if (normalized.contains('only the site auditor may approve this reopen')) {
+      return 'Yeniden açma talebini yalnızca site denetçisi onaylayabilir.';
+    }
+    if (normalized.contains('the requester cannot approve this reopen')) {
+      return 'Talebi gönderen kişi yeniden açmayı onaylayamaz.';
+    }
+    if (normalized.contains('only a site manager may approve this reopen')) {
+      return 'Yeniden açma talebini yalnızca site yöneticisi onaylayabilir.';
+    }
+    if (normalized.contains('recent password verification is required')) {
+      return 'Devam etmek için parolanızı yeniden doğrulayın.';
+    }
+    if (normalized.contains('rc-7: reopen later billing periods first')) {
+      return 'Önce daha sonraki kapalı dönemler yeniden açılmalı.';
+    }
+    if (normalized.contains('rc-8: a locked fiscal year cannot be reopened')) {
+      return 'Kilitli yıl yeniden açılamaz; düzeltmeyi açık döneme kaydedin.';
+    }
+    if (normalized.contains(
       'the operator reversing the payment must be known',
     )) {
       return 'Ödeme iadesini yapan kullanıcı doğrulanamadı.';

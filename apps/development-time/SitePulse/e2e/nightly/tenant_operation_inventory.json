@@ -948,10 +948,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/dues/periods/{period_id}/snapshots",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts a billing period ID owned by the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::billing_period_snapshots (RequireAny(LedgerManageAll, PeriodRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/dues/periods/{period_id}/summary",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter period_id.",
-      "evidence": "backend/src/app.rs: handlers::billing_period_summary (Require(LedgerManageAll))",
+      "evidence": "backend/src/app.rs: handlers::billing_period_summary (RequireAny(LedgerManageAll, PeriodRead))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership",
         "e2e/tests/test_journey_tenant_isolation.py::test_direct_reads_and_downloads_require_site_access"
@@ -969,20 +979,10 @@
     },
     {
       "method": "GET",
-      "path": "/api/v1/dues/periods/{period_id}/snapshots",
-      "applicability": "tenant_reference",
-      "reason": "Route accepts tenant resource path parameter period_id.",
-      "evidence": "backend/src/app.rs: handlers::billing_period_snapshots (Require(LedgerManageAll))",
-      "runtime_tests": [
-        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
-      ]
-    },
-    {
-      "method": "GET",
       "path": "/api/v1/dues/periods/{period_id}/collection",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter period_id.",
-      "evidence": "backend/src/app.rs: handlers::billing_period_collection (Require(LedgerManageAll))",
+      "evidence": "backend/src/app.rs: handlers::billing_period_collection (RequireAny(LedgerManageAll, PeriodRead))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_tenant_resources_require_membership",
         "e2e/tests/test_journey_tenant_isolation.py::test_direct_reads_and_downloads_require_site_access"

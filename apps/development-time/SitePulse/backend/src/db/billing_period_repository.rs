@@ -29,6 +29,7 @@ pub struct ReopenDecision<'a> {
     pub approve: bool,
     /// The requester decided their own request as the site's sole manager.
     pub self_approved: bool,
+    pub stepped_up: bool,
     pub decided_at: chrono::DateTime<chrono::Utc>,
     pub decision_note: Option<&'a str>,
 }
@@ -268,6 +269,9 @@ impl BillingPeriodRepository {
         tx_bind_tenant(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        lock_site_period_lifecycle(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         let row = tx
             .query_opt(
                 "SELECT status FROM dues_periods WHERE id=$1 AND site_id=$2 FOR UPDATE",
@@ -280,10 +284,17 @@ impl BillingPeriodRepository {
         if status != "CLOSED" {
             return Err(conflict("Only a closed period can be reopened"));
         }
+        let locked_year: bool = tx.query_one(
+            "SELECT EXISTS (SELECT 1 FROM fiscal_years fy JOIN dues_periods p ON p.site_id=fy.site_id AND to_date(p.period_key || '-01','YYYY-MM-DD') BETWEEN fy.start_date AND fy.end_date WHERE p.id=$1 AND p.site_id=$2 AND fy.status='LOCKED')",
+            &[&period, &site],
+        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?.get(0);
+        if locked_year {
+            return Err(conflict("RC-8: A locked fiscal year cannot be reopened"));
+        }
         let pending: bool = tx
             .query_one(
-                "SELECT EXISTS (SELECT 1 FROM dues_period_reopen_requests WHERE site_id=$1 AND period_id=$2 AND status='PENDING')",
-                &[&site, &period],
+                "SELECT EXISTS (SELECT 1 FROM dues_period_reopen_requests WHERE site_id=$1 AND status='PENDING')",
+                &[&site],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?
@@ -337,6 +348,7 @@ impl BillingPeriodRepository {
         let ReopenDecision {
             approve,
             self_approved,
+            stepped_up,
             decided_at,
             decision_note,
         } = decision;
@@ -363,7 +375,7 @@ impl BillingPeriodRepository {
         lock_site_period_lifecycle(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        if self_approved {
+        {
             tx.query_one(
                 "WITH roster_lock AS MATERIALIZED (\
                          SELECT pg_advisory_xact_lock(\
@@ -379,22 +391,40 @@ impl BillingPeriodRepository {
                 .map_err(|e| FinanceError::Invalid(e.to_string()))?;
             let roster = tx
                 .query_one(
-                    "SELECT count(*)::BIGINT,
-                            count(*) FILTER (WHERE id = $2)::BIGINT
+                    "SELECT count(*) FILTER (WHERE role = 'SITE_MANAGER')::BIGINT,
+                            count(*) FILTER (WHERE role = 'AUDITOR')::BIGINT,
+                            count(*) FILTER (WHERE role = 'ACCOUNTANT')::BIGINT,
+                            count(*) FILTER (WHERE id = $2 AND role = $3)::BIGINT
                        FROM users
-                      WHERE site_id = $1 AND role = 'SITE_MANAGER' AND is_active",
-                    &[&site, &caller_id],
+                      WHERE site_id = $1 AND is_active",
+                    &[&site, &caller_id, &caller.role_str],
                 )
                 .await
                 .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
             let active_managers: i64 = roster.get(0);
-            let caller_memberships: i64 = roster.get(1);
-            if active_managers != 1 || caller_memberships != 1 {
-                return Err(FinanceError::Forbidden(
-                    "The requester cannot approve their own reopen request while the site has another manager"
-                        .to_string(),
-                ));
+            let auditors: i64 = roster.get(1);
+            let accountants: i64 = roster.get(2);
+            let caller_memberships: i64 = roster.get(3);
+            if caller_memberships != 1 {
+                return Err(FinanceError::Forbidden("Permission denied".to_string()));
             }
+            use sitepulse_domain::domain::reopen_approval::{
+                authorize_reopen_approval, ReopenApprovalContext, ReopenApprover,
+            };
+            let approver = match caller.role_str {
+                "AUDITOR" => ReopenApprover::Auditor,
+                "SITE_MANAGER" => ReopenApprover::Manager,
+                _ => ReopenApprover::Other,
+            };
+            authorize_reopen_approval(ReopenApprovalContext {
+                approver,
+                has_auditor: auditors > 0,
+                has_accountant: accountants > 0,
+                active_managers: usize::try_from(active_managers).unwrap_or(usize::MAX),
+                is_requester: self_approved && approve,
+                stepped_up,
+            })
+            .map_err(|error| FinanceError::Forbidden(error.to_string()))?;
         }
         if approve {
             let later_closed: bool = tx

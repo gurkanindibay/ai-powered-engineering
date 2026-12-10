@@ -98,6 +98,12 @@ pub enum Permission {
     AdjustmentPost,
     /// Review a closed billing month as the site's auditor.
     PeriodReview,
+    /// RL-2/RL-3: read billing periods and snapshots.
+    PeriodRead,
+    /// RL-2: approve or reject billing period reopen requests.
+    PeriodReopenApprove,
+    /// RL-2: sign fiscal year audit reports.
+    YearAuditSign,
     /// SPEC-009: expenses, journal, dunning, plans, cases, leases, heat-share, KVKK settings.
     FinanceManage,
     /// SPEC-009: approve an expense invoice (four-eyes; the auditor above the limit).
@@ -153,6 +159,9 @@ impl Permission {
             Permission::PeriodClose => "Close billing periods and fiscal years",
             Permission::AdjustmentPost => "Post prior-period adjustments and corrections",
             Permission::PeriodReview => "Review closed billing months",
+            Permission::PeriodRead => "Read billing periods",
+            Permission::PeriodReopenApprove => "Approve billing period reopen requests",
+            Permission::YearAuditSign => "Sign fiscal year audits",
             Permission::FinanceManage => {
                 "Manage expenses, journal entries, dunning, payment plans, collection cases and leases"
             }
@@ -220,6 +229,9 @@ impl Permission {
             Role::Auditor => vec![
                 Permission::FinanceRead,
                 Permission::PeriodReview,
+                Permission::PeriodRead,
+                Permission::PeriodReopenApprove,
+                Permission::YearAuditSign,
                 Permission::ExpenseApprove,
                 Permission::AuditLogRead,
             ],

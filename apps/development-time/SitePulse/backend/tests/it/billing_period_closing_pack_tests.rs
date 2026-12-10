@@ -129,6 +129,7 @@ async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_
                 approve: true,
                 decision_note: None,
             },
+            true,
             "reopen-approval",
         )
         .await
