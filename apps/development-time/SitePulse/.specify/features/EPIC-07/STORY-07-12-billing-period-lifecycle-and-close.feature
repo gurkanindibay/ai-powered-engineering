@@ -702,3 +702,11 @@ Feature: Billing period lifecycle and close
     Given a structured PeriodRefusal for RC-2
     When formatted as a conflict message
     Then it includes the RC code, rule ID, message, and alternative action
+
+
+  @SC-07-12-99 @layer:flutter @linked @edge @role_manager
+  Scenario: UX-1 Reopened and locked months keep their distinct lifecycle states
+    Given reopened, locked and unrecognised billing period states
+    When the manager views period actions
+    Then reopened months can close and locked or unrecognised months cannot be changed
+    And a later reopened month prevents an earlier closed month from reopening

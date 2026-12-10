@@ -65,7 +65,10 @@ enum OccupancyStatus {
 enum DuesPeriodStatus {
   active('ACTIVE', 'Aktif'),
   closed('CLOSED', 'Kapatıldı'),
-  draft('DRAFT', 'Taslak');
+  draft('DRAFT', 'Taslak'),
+  reopened('REOPENED', 'Düzeltiliyor'),
+  locked('LOCKED', 'Kilitli'),
+  unknown('UNKNOWN', 'Bilinmiyor');
 
   final String code;
   final String label;
@@ -75,7 +78,10 @@ enum DuesPeriodStatus {
     final upper = code?.toUpperCase();
     if (upper == 'CLOSED') return DuesPeriodStatus.closed;
     if (upper == 'DRAFT') return DuesPeriodStatus.draft;
-    return DuesPeriodStatus.active;
+    if (upper == 'REOPENED') return DuesPeriodStatus.reopened;
+    if (upper == 'LOCKED') return DuesPeriodStatus.locked;
+    if (upper == 'OPEN' || upper == 'ACTIVE') return DuesPeriodStatus.active;
+    return DuesPeriodStatus.unknown;
   }
 }
 

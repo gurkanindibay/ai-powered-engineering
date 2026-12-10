@@ -26,7 +26,9 @@ class DuesPeriodItem {
   });
 
   DuesPeriodStatus get periodStatus => DuesPeriodStatus.fromCode(status);
-  bool get isActive => periodStatus == DuesPeriodStatus.active;
+  bool get isActive =>
+      periodStatus == DuesPeriodStatus.active ||
+      periodStatus == DuesPeriodStatus.reopened;
   bool get isFullyAccrued =>
       totalUnitsCount > 0 &&
       accruedUnitsCount > 0 &&
@@ -35,11 +37,15 @@ class DuesPeriodItem {
       totalUnitsCount > 0 && skippedUnitsCount >= totalUnitsCount;
   bool get isPartiallyAccrued => accruedUnitsCount > 0 && !isFullyAccrued;
   bool get canAccrue =>
-      periodStatus != DuesPeriodStatus.closed &&
+      (periodStatus == DuesPeriodStatus.draft || isActive) &&
       !isFullyAccrued &&
       !hasNoChargeableUnits;
   String get accrualActionLabel {
-    if (periodStatus == DuesPeriodStatus.closed) return 'Dönem kapalı';
+    if (periodStatus == DuesPeriodStatus.closed ||
+        periodStatus == DuesPeriodStatus.locked) {
+      return 'Dönem kapalı';
+    }
+    if (periodStatus == DuesPeriodStatus.unknown) return 'Durum bilinmiyor';
     if (isFullyAccrued) return 'Tüm daireler tahakkuk edildi';
     if (hasNoChargeableUnits) return 'Tahakkuk yapılamadı';
     if (isPartiallyAccrued) return 'Eksik tahakkuku tamamla';

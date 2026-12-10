@@ -61,4 +61,32 @@ void main() {
     expect(lifecycle.earlierOpenPeriods(nov), isEmpty);
     expect(lifecycle.chronological.map((p) => p.id), ['jan', 'nov', 'dec']);
   });
+
+  // covers: SC-07-12-99
+  test(
+    'reopened months stay open and locked or unknown months cannot change',
+    () {
+      final reopened = _period('reopened', 8, 'REOPENED');
+      final locked = _period('locked', 9, 'LOCKED');
+      final unknown = _period('unknown', 10, 'FUTURE_STATE');
+      final lifecycle = DuesPeriodLifecycle([reopened, locked, unknown, nov]);
+
+      expect(reopened.periodStatus, DuesPeriodStatus.reopened);
+      expect(lifecycle.canClose(reopened), isTrue);
+      expect(lifecycle.earlierOpenPeriods(nov), contains(reopened));
+      expect(locked.periodStatus, DuesPeriodStatus.locked);
+      expect(locked.canAccrue, isFalse);
+      expect(lifecycle.canClose(locked), isFalse);
+      expect(lifecycle.canRequestReopen(locked), isFalse);
+      expect(unknown.periodStatus, DuesPeriodStatus.unknown);
+      expect(unknown.canAccrue, isFalse);
+      expect(lifecycle.canClose(unknown), isFalse);
+      expect(lifecycle.canRequestReopen(unknown), isFalse);
+      final earlier = DuesPeriodLifecycle([
+        sep,
+        _period('later', 10, 'REOPENED'),
+      ]);
+      expect(earlier.canRequestReopen(sep), isFalse);
+    },
+  );
 }
