@@ -529,6 +529,19 @@ Feature: Billing period lifecycle and close
     Then the change is refused
     And the fiscal year start month remains unchanged
 
+  @SC-07-12-50 @layer:backend @linked @edge @role_manager
+  Scenario: FY-7 a site with no billing periods changes its fiscal year start month on any day
+    Given a site has no billing periods and no fiscal year row
+    When the manager changes the fiscal year start month away from the year boundary
+    Then the new start month is saved
+
+  @SC-07-12-51 @layer:backend @linked @edge @role_manager
+  Scenario: RC-8 a reopen request in a locked fiscal year is refused when it is made
+    Given period "2026-10" is closed and fiscal year "2026" is locked
+    When the manager requests to reopen period "2026-10"
+    Then the request is rejected with code "RC-8"
+    And no reopen request is recorded
+
   # Pending: The full close-through recovery journey lacks an automated widget test.
   @SC-07-12-78 @layer:flutter @pending @edge @role_manager
   Scenario: Close through stops when a later period has new warnings
@@ -640,41 +653,52 @@ Feature: Billing period lifecycle and close
     When the Flutter UI resolves the refusal message
     Then it displays the matching Turkish refusal string and offered alternative action label
 
-  @SC-07-12-52 @layer:backend @linked @core @role_manager
-  Scenario: T2 CL-8 Closing a month yields a closing pack that prints each accepted warning with its reason
-    Given period "2026-10" has an open dispute on one of its debts
-    When the manager closes the month and accepts the C9 warning with a reason
-    Then a closing pack for version 1 is available with no further step
-    And the pack shows the month totals, the per-unit figures and the accepted reason
+  @SC-07-12-58 @layer:backend @linked @core @role_manager
+  Scenario: CL-2 Closed month allows late-fee accrual, prior-period adjustments, reading, and export without altering the close snapshot
+    Given closed period "2026-11" with an unpaid overdue liability
+    When late fees accrue and period summary and collection figures are read
+    Then late fees accrue and the closing snapshot remains unchanged
 
-  @SC-07-12-53 @layer:backend @linked @core @role_manager
-  Scenario: T2 An automatic close yields a closing pack with no manual step
-    Given the site closes months automatically
-    When the automatic close closes period "2026-10"
-    Then a closing pack is available and names the automatic close as the closer
+  @SC-07-12-99 @layer:backend @linked @core @role_manager
+  Scenario: RC-2 CL-1 Expense dated in a closed or locked month is refused unless posted in the open month with reference
+    Given closed period "2026-11" and open period "2026-12"
+    When an expense dated "2026-11-20" is created without post_in_open_month
+    Then it is refused with RC-2 and offering the open-month booking date
+    And when retried with post_in_open_month true it books in "2026-12" keeping invoice_date "2026-11-20"
+
+  @SC-07-12-52 @layer:backend @linked @edge @role_manager
+  Scenario: RC-4 CL-1 Editing or cancelling a closed-month debt in place is refused with correction request alternative
+    Given a debt belonging to closed period "2026-11"
+    When an in-place edit or cancellation is attempted
+    Then it is refused with RC-4 offering the correction request alternative
+
+  @SC-07-12-53 @layer:backend @linked @edge @role_manager
+  Scenario: RC-5 CL-1 RT-1 Move-out or sale dated in a closed month is refused with prefilled responsibility transfer alternative
+    Given closed period "2026-11"
+    When a move-out or sale effective "2026-11-15" is checked for in-place change
+    Then it is refused with RC-5 offering a prefilled responsibility transfer
 
   @SC-07-12-54 @layer:backend @linked @core @role_manager
-  Scenario: T6 Re-closing a month yields a revised pack with the difference from the previous version
-    Given period "2026-10" was closed, reopened for an approved reason and given another debt
-    When the manager closes the month again
-    Then the pack is marked "Revize v2" and prints the reopen reason
-    And it lists the changed totals, unit figures and journal entries from v1 to v2
-    And the version 1 pack is still available unchanged
+  Scenario: EC-15 Late-fee accrual applies from the accrual date without recalculating closed snapshots
+    Given closed period "2026-11" with a frozen snapshot and an unpaid debt
+    When late fees are planned for a date after close
+    Then the new accrual applies from the change date and the closed snapshot is untouched
 
   @SC-07-12-55 @layer:backend @linked @edge @role_manager
-  Scenario: T2 A closing pack exists only for a closing record of the caller's site
-    Given period "2026-10" is open
-    Then no closing pack is available before the first close
-    And after the close neither an unknown version nor another site can read a pack
+  Scenario: EC-16 Unit deletion or merge is refused while open debts exist in any non-LOCKED month
+    Given a unit with an open debt in a Closed or Active period
+    When unit deletion or merge is checked
+    Then it is refused with EC-16
+    And once the period is LOCKED or the debt is paid deletion is allowed
 
-  @SC-07-12-56 @layer:backend @linked @edge @role_manager
-  Scenario: CL-8 Accepted warning reasons are stored with the closing record
-    Given a month closed with an accepted warning against PostgreSQL
-    When the closing records are reloaded from the database
-    Then the accepted warning and its reason are still on the record
+  @SC-07-12-56 @layer:backend @linked @core @role_manager
+  Scenario: EC-1 Bank incoming webhook retains optional signed value_date while booking today
+    Given a signed bank incoming webhook payload with value_date in closed period "2026-11"
+    When the webhook is processed
+    Then the payment is booked today and retains the bank value_date
 
-  @SC-07-12-57 @layer:flutter @linked @core @role_manager
-  Scenario: T6 The closed month page offers the closing pack of every closing record
-    Given period "2026-01" has closing records v1 and v2
-    When the manager opens the closed month
-    Then each version has its own closing pack download
+  @SC-07-12-57 @layer:backend @linked @core @role_manager
+  Scenario: FB-3 Structured period refusal carries RC code, rule ID, and prefilled alternative
+    Given a structured PeriodRefusal for RC-2
+    When formatted as a conflict message
+    Then it includes the RC code, rule ID, message, and alternative action

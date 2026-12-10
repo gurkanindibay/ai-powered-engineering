@@ -64,6 +64,7 @@ async fn when_unmatched_webhook_targets_postgres_account_then_it_queues_without_
             sender_name: Some("Unknown sender".to_string()),
             sender_iban: None,
             description: Some("PG unmatched transfer".to_string()),
+            value_date: None,
             signature: None,
         },
     )

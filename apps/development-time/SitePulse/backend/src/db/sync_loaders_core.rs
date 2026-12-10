@@ -56,7 +56,7 @@ pub(crate) async fn load_core_tables(
                 auto_close_enabled: row.get(11),
                 auto_close_day: u8::try_from(row.get::<_, i16>(12)).unwrap_or(10),
                 max_open_periods: u8::try_from(row.get::<_, i16>(13)).unwrap_or(2),
-                fiscal_year_start_month: u8::try_from(row.get::<_, i16>(14)).unwrap_or(1),
+                fiscal_year_start_month: sitepulse_domain::domain::parse_start_month(row.get(14))?,
                 fiscal_year_start_effective_on: row.get(15),
             };
 

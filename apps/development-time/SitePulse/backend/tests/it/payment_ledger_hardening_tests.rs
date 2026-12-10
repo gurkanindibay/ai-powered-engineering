@@ -904,6 +904,7 @@ fn when_a_transaction_id_is_reused_with_other_content_then_the_payload_hash_diff
         sender_name: Some("A".to_string()),
         sender_iban: None,
         description: Some("Eylül".to_string()),
+        value_date: None,
         signature: None,
     };
     let hash = sitepulse_backend::handlers::webhook_payload_hash;

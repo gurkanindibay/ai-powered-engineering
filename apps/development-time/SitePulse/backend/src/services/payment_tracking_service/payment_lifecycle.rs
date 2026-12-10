@@ -112,6 +112,19 @@ impl PaymentTrackingService {
                 "Daire belirtilen siteye ait değil.".to_string(),
             ));
         }
+        if let Err(err) = crate::services::finance_common::reject_closed_month_occupancy_or_sale(
+            &inner,
+            &site_id,
+            transfer_date,
+            &unit_id,
+        ) {
+            return Err(match err {
+                crate::services::finance_common::FinanceError::Conflict(msg) => {
+                    PaymentError::Conflict(msg)
+                }
+                other => PaymentError::Invalid(other.to_string()),
+            });
+        }
 
         let old_owner_user_id = inner.units[unit_idx].owner_user_id.clone();
         let old_owner_name = old_owner_user_id

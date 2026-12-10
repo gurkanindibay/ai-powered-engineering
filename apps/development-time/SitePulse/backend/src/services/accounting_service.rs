@@ -763,7 +763,7 @@ impl AccountingService {
         if req.due_date.is_some_and(|d| d < req.invoice_date) {
             return Err(invalid("due_date is before invoice_date"));
         }
-        let budget_id = self
+        let (budget_id, booked_on) = self
             .store
             .read(|inner| {
                 let vendor_ok = inner.finance.vendors.iter().any(|v| {
@@ -784,12 +784,38 @@ impl AccountingService {
                         number
                     )));
                 }
-                Ok(crate::services::operating_budget_service::budget_in_force(
+                let invoice_period =
+                    crate::domain::billing_period::BillingPeriod::of_date(req.invoice_date);
+                let is_closed = inner.dues_periods.iter().any(|p| {
+                    crate::auth::same_id(&p.site_id, &caller.site_id)
+                        && matches!(
+                            p.status,
+                            DuesPeriodStatus::Closed | DuesPeriodStatus::Locked
+                        )
+                        && crate::domain::billing_period::BillingPeriod::parse(&p.period_name)
+                            .ok()
+                            == Some(invoice_period)
+                });
+                let open_date = open_period_booking_date(inner, &caller.site_id, req.invoice_date);
+                if is_closed && !req.post_in_open_month {
+                    return Err(conflict(
+                        sitepulse_domain::domain::PeriodRefusalCode::Rc2.format_conflict(format!(
+                            "Billing period {} is closed. Post in the open month ({}) with a reference to {}. Alternative: post_in_open_month true, booking_date {}.",
+                            invoice_period.key(),
+                            open_date,
+                            invoice_period.key(),
+                            open_date
+                        )),
+                    ));
+                }
+                let booked_on = is_closed.then_some(open_date);
+                let budget_id = crate::services::operating_budget_service::budget_in_force(
                     inner,
                     &caller.site_id,
                     req.invoice_date,
                 )
-                .map(|b| b.id.clone()))
+                .map(|b| b.id.clone());
+                Ok((budget_id, booked_on))
             })
             .await?;
         let invoice = ExpenseInvoice {
@@ -811,7 +837,7 @@ impl AccountingService {
             rejection_reason: None,
             created_by: caller.actor(),
             created_at: Utc::now(),
-            booked_on: None,
+            booked_on,
         };
         let saved = self.store.insert(invoice, col::expenses).await?;
         Ok(self.store.read(|inner| expense_view(inner, &saved)).await)

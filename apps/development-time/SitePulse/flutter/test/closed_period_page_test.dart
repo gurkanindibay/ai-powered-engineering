@@ -89,7 +89,7 @@ void main() {
     },
   );
 
-  // covers: SC-07-12-57
+  // covers: SC-07-14-06
   testWidgets('offers the closing pack of every closing record', (
     tester,
   ) async {

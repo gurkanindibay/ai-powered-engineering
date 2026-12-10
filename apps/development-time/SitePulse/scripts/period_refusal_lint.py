@@ -44,6 +44,8 @@ RC_CODE_RE = re.compile(r"\bRC-(?:10|[1-9])\b|PeriodRefusalCode::Rc(?:10|[1-9])\
 # Limitation: matches known period-refusal phrases across all of `backend/src/`.
 PERIOD_REFUSAL_PHRASES = (
     "is closed and cannot be accrued",
+    "is closed. Record the payment",
+    "is closed; add the missing liability",
     "open a period before posting",
     "Reopen later billing periods first",
     "locked fiscal year cannot be reopened",

@@ -1,4 +1,4 @@
-//! STORY-07-12 closing pack scenarios (T2, T6, CL-8).
+//! STORY-07-14 closing pack scenarios (T2, T6, CL-8).
 
 use rust_decimal::Decimal;
 use sitepulse_backend::models::*;
@@ -60,7 +60,7 @@ fn accept_dispute(reason: &str) -> ClosePeriodRequest {
     }
 }
 
-// covers: SC-07-12-52
+// covers: SC-07-14-01
 #[tokio::test]
 async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
     let state = disputed_fixture().await;
@@ -92,12 +92,16 @@ async fn closing_a_month_yields_a_pack_with_the_accepted_warning_reason() {
         .as_ref()
         .unwrap();
     assert_eq!(units.rows.len(), 1);
+    let balance = section(&pack.document, "Mizan");
+    let codes = &balance.table.as_ref().unwrap().rows;
+    assert_eq!(balance.paragraphs.len(), codes.len());
+    assert!(balance.paragraphs[0].starts_with(&format!("{} – ", codes[0][0])));
     assert!(render_text_document(&pack.document)
         .unwrap()
         .starts_with(b"%PDF"));
 }
 
-// covers: SC-07-12-54
+// covers: SC-07-14-03
 #[tokio::test]
 async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_version() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
@@ -181,7 +185,7 @@ async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_
         )));
 }
 
-// covers: SC-07-12-55
+// covers: SC-07-14-04
 #[tokio::test]
 async fn a_pack_exists_only_for_a_closing_record_of_the_callers_site() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;

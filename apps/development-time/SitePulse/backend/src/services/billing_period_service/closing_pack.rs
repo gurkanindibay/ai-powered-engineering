@@ -379,13 +379,18 @@ fn units_section(inner: &AppStateInner, snapshot: &DuesPeriodSnapshot) -> DocSec
 
 fn trial_balance_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
     let balance = &snapshot.trial_balance;
+    // Table cells are cut to the column width, so names are listed in full above it.
+    let names = balance
+        .rows
+        .iter()
+        .map(|row| format!("{} – {}", row.account_code, row.account_name))
+        .collect();
     let rows = balance
         .rows
         .iter()
         .map(|row| {
             vec![
                 row.account_code.clone(),
-                row.account_name.clone(),
                 try_amount(row.debit),
                 try_amount(row.credit),
                 try_amount(row.balance),
@@ -398,13 +403,13 @@ fn trial_balance_section(snapshot: &DuesPeriodSnapshot) -> DocSection {
             ("Toplam borç".into(), try_amount(balance.total_debit)),
             ("Toplam alacak".into(), try_amount(balance.total_credit)),
         ],
+        paragraphs: names,
         table: Some(DocTable {
-            headers: ["Hesap", "Ad", "Borç", "Alacak", "Bakiye"]
+            headers: ["Hesap", "Borç", "Alacak", "Bakiye"]
                 .map(String::from)
                 .to_vec(),
             rows,
         }),
-        ..DocSection::default()
     }
 }
 

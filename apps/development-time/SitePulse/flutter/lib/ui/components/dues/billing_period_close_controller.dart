@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
@@ -17,7 +18,8 @@ class BillingPeriodCloseController extends ChangeNotifier {
       _repository ??= RepositoryRegistry.paymentsPhase3();
   BillingPeriodClosePolicy? _policy;
   BillingPeriodClosePolicy? get policy => _policy;
-  String? lastErrorMessage;
+  PeriodRefusalCode? _lastRefusalCode;
+  PeriodRefusalCode? get lastRefusalCode => _lastRefusalCode;
 
   Future<BillingPeriodClosePolicy?> loadPolicy() async {
     try {
@@ -70,14 +72,14 @@ class BillingPeriodCloseController extends ChangeNotifier {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
     try {
-      lastErrorMessage = null;
+      _lastRefusalCode = null;
       await _repo.closeBillingPeriod(
         periodId,
         acceptedWarnings: acceptedWarnings,
       );
       return true;
     } catch (error, stackTrace) {
-      lastErrorMessage = error.toString();
+      _lastRefusalCode = PeriodRefusalCatalogue.parseCode(error.toString());
       AppLogger.warn(
         'Billing period close request failed',
         tag: 'DuesPeriods',
@@ -93,14 +95,14 @@ class BillingPeriodCloseController extends ChangeNotifier {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
   }) async {
     try {
-      lastErrorMessage = null;
+      _lastRefusalCode = null;
       await _repo.closeBillingPeriodsThrough(
         periodId,
         acceptedWarnings: acceptedWarnings,
       );
       return CloseThroughResult.success;
     } catch (error, stackTrace) {
-      lastErrorMessage = error.toString();
+      _lastRefusalCode = PeriodRefusalCatalogue.parseCode(error.toString());
       AppLogger.warn(
         'Billing periods close-through request failed',
         tag: 'DuesPeriods',

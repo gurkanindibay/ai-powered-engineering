@@ -775,7 +775,7 @@ async fn automatic_close_waits_three_local_days_after_a_late_successful_reminder
 }
 
 // covers: SC-07-12-17
-// covers: SC-07-12-39, SC-07-12-53
+// covers: SC-07-12-39, SC-07-14-02
 #[tokio::test]
 async fn automatic_close_does_not_reclose_a_period_after_an_approved_reopen() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
@@ -1467,6 +1467,7 @@ async fn closed_october_with_expense() -> (AppState, DuesPeriodSnapshot, i64) {
                 net_amount: d("800.00"),
                 vat_amount: Decimal::ZERO,
                 document_ref: None,
+                post_in_open_month: true,
             },
         )
         .await
@@ -2350,4 +2351,82 @@ async fn fiscal_year_start_month_changes_only_at_a_clear_year_boundary() {
     .await
     .unwrap_err();
     assert!(error.to_string().contains("OPEN or CLOSING"));
+}
+
+// covers: SC-07-12-50
+#[tokio::test]
+async fn a_site_without_billing_periods_changes_its_fiscal_year_start_month_on_any_day() {
+    let mut state = fixture(DuesPeriodStatus::Active, "", "").await;
+    state.clock = Arc::new(FixedClock(
+        chrono::DateTime::parse_from_rfc3339("2026-10-15T12:00:00+00:00")
+            .unwrap()
+            .to_utc(),
+    ));
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues_periods.clear();
+        inner.fiscal_years.clear();
+    }
+
+    sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 4,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let inner = state.inner.read().await;
+    let site = inner.sites.iter().find(|site| site.id == SITE).unwrap();
+    assert_eq!(site.fiscal_year_start_month, 4);
+    assert_eq!(site.fiscal_year_start_effective_on, None);
+    assert!(inner.fiscal_years.is_empty());
+}
+
+// covers: SC-07-12-51
+#[tokio::test]
+async fn a_reopen_request_in_a_locked_fiscal_year_is_refused_with_rc8() {
+    let state = fixture(DuesPeriodStatus::Closed, "", "").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.fiscal_years.clear();
+        inner.fiscal_years.push(FiscalYearRecord {
+            id: "year-2026".to_string(),
+            site_id: SITE.to_string(),
+            year: 2026,
+            start_month: 1,
+            start_date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            end_date: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            state: sitepulse_domain::domain::FiscalYearState::Locked,
+            snapshot_voided: false,
+            audit_signature_voided: false,
+            rejection_flag: false,
+        });
+    }
+
+    let error = BillingPeriodService::new(&state)
+        .request_reopen(
+            &manager("manager-request"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missed supplier invoice discovered".to_string(),
+            },
+            "reopen-locked-year",
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(&error, FinanceError::Conflict(message) if message.starts_with("RC-8:")),
+        "{error:?}"
+    );
+    assert!(state
+        .inner
+        .read()
+        .await
+        .dues_period_reopen_requests
+        .is_empty());
 }

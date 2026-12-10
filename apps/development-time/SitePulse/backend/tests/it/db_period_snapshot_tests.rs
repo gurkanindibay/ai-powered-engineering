@@ -11,7 +11,7 @@ use sitepulse_backend::state::AppState;
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
-// covers: SC-07-12-56
+// covers: SC-07-14-05
 async fn accepted_warning_reasons_survive_a_reload_after_close() {
     let db = crate::test_db::create("period_snapshot").await;
     let client = db.owner.get().await.expect("test connection");
