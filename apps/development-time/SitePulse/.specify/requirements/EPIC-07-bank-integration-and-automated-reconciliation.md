@@ -356,7 +356,7 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
   Executable scenarios: [`STORY-07-17-year-close.feature`](../features/EPIC-07/STORY-07-17-year-close.feature).
 
 ### STORY-07-18: Period Timeline
-- **Status:** `PARTIAL` (months and statement debts; the year overview waits for the year close UI)
+- **Status:** `IMPLEMENTED` (debt month state on the resident statement only)
 - **Target Role:** Site Manager / Resident
 - **Gap today:** A month's row did not say what happens next or who does it, disabled actions gave no
   reason, and a debt did not show whether its month was closed.
@@ -366,6 +366,8 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
   3. Manager screens use the simple state labels and hide `DRAFT` (SM-4).
   4. A debt on a statement shows its month and that month's state (UX-8).
   5. With an accountant assigned, the manager sees the accountant as the closer and cannot close (CL-3).
+  6. Months are grouped by fiscal year, newest first, under the year's state, next step, owner and
+     12-month strip (UX-3, FY-6). The running year is included before it has a stored record.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-18-period-timeline.feature`](../features/EPIC-07/STORY-07-18-period-timeline.feature).
 

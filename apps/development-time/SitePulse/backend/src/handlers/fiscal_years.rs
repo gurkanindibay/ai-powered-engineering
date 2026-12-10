@@ -1,7 +1,7 @@
 //! Year page and year close wizard endpoints (UX-9, Y2).
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     Json,
 };
 
@@ -27,15 +27,24 @@ fn refusal(error: FinanceError, site_id: &str) -> AppError {
     }
 }
 
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct FiscalYearListQuery {
+    /// Also return the running years, which have no stored record yet (UX-3).
+    #[serde(default)]
+    pub include_open: bool,
+}
+
 pub async fn list_fiscal_years(
     State(state): State<AppState>,
     ctx: AuthzContext,
+    Query(query): Query<FiscalYearListQuery>,
 ) -> Json<Vec<FiscalYearOverview>> {
-    Json(
-        FiscalYearCloseService::new(&state)
-            .list(&ctx.claims.site_id)
-            .await,
-    )
+    let service = FiscalYearCloseService::new(&state);
+    Json(if query.include_open {
+        service.timeline(&ctx.claims.site_id).await
+    } else {
+        service.list(&ctx.claims.site_id).await
+    })
 }
 
 pub async fn get_fiscal_year(

@@ -8,6 +8,25 @@ class PeriodNextStep {
   final String? owner;
 }
 
+/// UX-1 for a fiscal year: its one next step and who takes it.
+PeriodNextStep fiscalYearNextStep(
+  String state, {
+  required bool accountantCloses,
+}) {
+  final closer = accountantCloses ? 'Muhasebeci' : 'Yönetici';
+  return switch (state) {
+    'OPEN' => PeriodNextStep('Ayları bittikçe sırayla kapatın', closer),
+    'CLOSING' => PeriodNextStep('Yıl sonu kapanışını yapın', closer),
+    'CLOSED' => const PeriodNextStep('Yılı denetleyip imzalayın', 'Denetçi'),
+    'AUDITED' => const PeriodNextStep(
+      'Genel kurul kararını kaydedin',
+      'Yönetici',
+    ),
+    'LOCKED' => const PeriodNextStep('Bekleyen işlem yok'),
+    _ => const PeriodNextStep('Sayfayı yenileyin', 'Yönetici'),
+  };
+}
+
 /// Close / reopen rules for a site's billing periods, mirroring the backend:
 /// months close oldest first and reopen newest first.
 ///

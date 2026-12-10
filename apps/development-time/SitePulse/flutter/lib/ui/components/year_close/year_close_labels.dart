@@ -10,9 +10,9 @@ String fiscalYearStateLabel(String state) => switch (state) {
 
 String monthStateLabel(String? status) => switch (status) {
   null => 'Dönem yok',
-  'DRAFT' => 'Taslak',
+  'DRAFT' => '—',
   'CLOSED' => 'Kapalı',
-  'REOPENED' => 'Yeniden açıldı',
+  'REOPENED' => 'Düzeltiliyor',
   'LOCKED' => 'Kilitli',
   _ => 'Açık',
 };

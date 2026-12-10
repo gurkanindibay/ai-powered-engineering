@@ -7,6 +7,8 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -25,6 +27,7 @@ import 'billing_period_close_controller.dart';
 import 'dues_close_wizard.dart';
 import 'dues_period_pages.dart';
 import 'closed_period_page.dart';
+import 'dues_year_header.dart';
 
 /// Full-screen billing period management, opened from the dues screen's
 /// period summary. Following the "units owing" link closes the page and
@@ -93,6 +96,9 @@ class DuesPeriodMatrix extends StatefulWidget {
   /// Source of the pending reopen requests; defaults to the registered one.
   final PaymentsPhase3Repository? repository;
 
+  /// Source of the year overview; defaults to the registered one.
+  final FiscalYearRepository? fiscalYearRepository;
+
   /// Payment state changes invalidate the live figures even when period
   /// statuses and accrual labels are unchanged.
   final Listenable? collectionUpdates;
@@ -103,6 +109,7 @@ class DuesPeriodMatrix extends StatefulWidget {
     this.onOpenCollections,
     this.repository,
     this.collectionUpdates,
+    this.fiscalYearRepository,
   });
 
   @override
@@ -126,6 +133,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
 
   /// Periods that already have a reopen request waiting for a decision.
   Set<String> _pendingReopenPeriodIds = const {};
+
+  /// Fiscal years, newest first; empty keeps the list ungrouped.
+  List<FiscalYearOverview> _years = const [];
 
   @override
   void initState() {
@@ -195,6 +205,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     if (signature == _loadedSignature) return;
     _loadedSignature = signature;
     _reloadCollections(signature);
+    unawaited(_loadYears());
   }
 
   String _periodsSignature() => controller.duesPeriods
@@ -228,6 +239,22 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       return;
     }
     setState(() => _collections = loaded);
+  }
+
+  Future<void> _loadYears() async {
+    try {
+      final repository =
+          widget.fiscalYearRepository ?? RepositoryRegistry.fiscalYears();
+      final years = await repository.fiscalYearTimeline();
+      if (mounted) setState(() => _years = years);
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Fiscal years could not be loaded',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   Future<void> _loadPendingReopenRequests() async {
@@ -284,9 +311,23 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             const Divider(height: AppSpacing.lg),
             if (periods.isEmpty)
               Text('Henüz aidat dönemi yok.', style: textTheme.bodySmall),
-            for (final (index, period) in periods.indexed) ...[
+            for (final (index, group) in groupPeriodsByYear(
+              periods,
+              _years,
+            ).indexed) ...[
               if (index > 0) const Divider(height: AppSpacing.lg),
-              _buildPeriod(context, lifecycle, period),
+              if (group.year case final year?) ...[
+                DuesYearHeader(
+                  year: year,
+                  accountantCloses: periods.any((p) => p.accountantCloses),
+                ),
+                if (group.periods.isNotEmpty)
+                  const Divider(height: AppSpacing.lg),
+              ],
+              for (final (row, period) in group.periods.indexed) ...[
+                if (row > 0) const Divider(height: AppSpacing.lg),
+                _buildPeriod(context, lifecycle, period),
+              ],
             ],
           ],
         ),

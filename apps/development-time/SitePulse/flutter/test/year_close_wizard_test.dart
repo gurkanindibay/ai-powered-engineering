@@ -24,6 +24,9 @@ class _Site {
 }
 
 class _Years implements FiscalYearRepository {
+  @override
+  Future<List<FiscalYearOverview>> fiscalYearTimeline() => fiscalYears();
+
   _Years(this.site);
   final _Site site;
 
@@ -137,10 +140,7 @@ void main() {
     final site = _Site();
     await tester.pumpWidget(
       MaterialApp(
-        home: FiscalYearPage(
-          repository: _Years(site),
-          periods: _Periods(site),
-        ),
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
       ),
     );
     await tester.pumpAndSettle();

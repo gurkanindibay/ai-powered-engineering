@@ -20,6 +20,12 @@ Feature: Period timeline
     Then only Açık, Kapalı, Kilitli and Düzeltiliyor are shown
     And a draft month has no state label
 
+  @SC-07-18-04 @layer:backend @linked @core @role_manager
+  Scenario: UX-3 The year overview includes the running year, newest first
+    Given a year waiting for its year close and a newer year with an open month
+    When the year timeline is read
+    Then the running year is listed first as open with its 12 months
+
   @SC-07-18-05 @layer:backend @linked @core @role_manager
   Scenario: UX-8 A debt on a statement carries its month and the state of that month
     Given an open debt whose billing month is closed
@@ -44,3 +50,9 @@ Feature: Period timeline
     When the manager opens period management
     Then the month asks the auditor to review it
     And says that no charge can be added to it
+
+  @SC-07-18-09 @layer:flutter @linked @core @role_manager
+  Scenario: UX-1 UX-3 FY-6 A year shows its state, next step, owner and 12 months
+    Given billing months in two fiscal years
+    Then each month is listed under its year, newest year first
+    And each year names its next step and owner above a 12-month strip
