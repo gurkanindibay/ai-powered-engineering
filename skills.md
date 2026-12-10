@@ -352,6 +352,8 @@ python3 apps/development-time/SitePulse/scripts/openapi_flutter_contract.py --ch
 ./apps/development-time/SitePulse/scripts/ci_scenario_evidence.py --artifact-dir /tmp/e2e-test-report --json
 ```
 
+`python3 apps/development-time/SitePulse/scripts/ci_record_task_evidence.py --artifacts <gate-artifacts> --browser <current-scenarios.json> --output <directory> [--json]` writes the recorded DAG and task evidence from the run, attempt and SHA in the Actions environment.
+
 ## 5b-6a. Serenity Report from CI Results (`serenity_report.py`)
 
 - **Executable Script:** [apps/development-time/SitePulse/scripts/serenity_report.py](file:///apps/development-time/SitePulse/scripts/serenity_report.py)

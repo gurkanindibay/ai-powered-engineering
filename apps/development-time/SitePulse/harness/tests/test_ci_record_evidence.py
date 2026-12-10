@@ -18,6 +18,8 @@ sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 
 import feature_traceability as ft  # noqa: E402
 import unittest_json_runner  # noqa: E402
+from ci_record_task_evidence import AttemptEvidence, GATE_GROUPS  # noqa: E402
+from harness.loop.verification_gates import GATES, GLOBAL_GATES  # noqa: E402
 
 
 def _job(name: str) -> str:
@@ -27,11 +29,21 @@ def _job(name: str) -> str:
 
 
 class RecordEvidenceJobTools(unittest.TestCase):
-    def test_installs_the_same_nextest_as_the_gate_jobs(self):
+    def test_native_gate_jobs_install_the_same_nextest(self):
         pins = {job: re.findall(r"tool: (cargo-nextest@\S+)", _job(job))
-                for job in ("rust", "flutter", "record-evidence")}
-        self.assertEqual(pins["record-evidence"], pins["rust"], pins)
+                for job in ("rust", "flutter")}
+        self.assertTrue(pins["rust"])
         self.assertEqual(pins["flutter"], pins["rust"], pins)
+
+    def test_reuses_gate_artifacts_without_starting_a_test_environment(self):
+        job = _job("record-evidence")
+        self.assertIn("sitepulse-suite-*-attempt-${{ github.run_attempt }}", job)
+        self.assertIn("scripts/ci_record_task_evidence.py", job)
+        self.assertNotRegex(job, r"services:|rust-toolchain|flutter-action|run_tests.py")
+        dag = json.loads((PROJECT_ROOT / ".specify/tasks/task-dag.json").read_text(encoding="utf-8"))
+        task_gates = set(GLOBAL_GATES).union(*(task.get("gates", []) for task in dag["tasks"]))
+        producer_gates = set().union(*(GATE_GROUPS[group] for group in ("lint", "rust", "flutter", "final")))
+        self.assertEqual(task_gates - producer_gates, set())
 
     def test_runs_on_the_same_python_as_the_gate_jobs(self):
         pattern = r'python-version: "([^"]+)"'
@@ -41,7 +53,7 @@ class RecordEvidenceJobTools(unittest.TestCase):
         evidence_job = _job("record-evidence")
         pages_job = _job("build-pages")
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("include-hidden-files: true", evidence_job)
+        self.assertIn("name: sitepulse-evidence", evidence_job)
         self.assertRegex(pages_job, r"(?m)^    needs: .*record-evidence")
         self.assertIn("always()", pages_job)
         self.assertIn("!cancelled()", pages_job)
@@ -112,6 +124,41 @@ class NamedAcceptanceTestsExist(unittest.TestCase):
             "rust:lib::domain::dues_ledger::tests::payment_records_paid_amounts_and_never_reduces_the_debt",
             task["acceptance_tests"],
         )
+
+
+class AttemptEvidenceTests(unittest.TestCase):
+    def test_acceptance_requires_exact_cases_and_complete_current_attempt(self):
+        identity = {"run_id": "100", "attempt": "2", "commit": "a" * 40}
+        requested = ["rust:lib::domain::checks::pass", "rust:lib::other::checks::pass",
+                     "rust:it_tests::skip", "scenario:SC-01-01-01"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            producer = root / "sitepulse-suite-rust-attempt-2"
+            gates = producer / "gates"
+            gates.mkdir(parents=True)
+            metadata = {**identity, "job": "rust", "job_result": "success"}
+            (producer / "producer.json").write_text(json.dumps(metadata), encoding="utf-8")
+            browser = root / "current-scenarios.json"
+            browser.write_text(json.dumps({**identity, "attempt": "1", "scenarios": {"SC-01-01-01": "PASS"}}),
+                               encoding="utf-8")
+            cases = [
+                {"native_id": "sitepulse-backend::domain::checks::pass", "status": "passed"},
+                {"native_id": "sitepulse-backend::it::it_tests::skip", "status": "skipped"},
+            ]
+            for index, spec in enumerate(GATES["rust-test"], 1):
+                (gates / f"rust-test-{index}.json").write_text(json.dumps({
+                    "schema_version": 1, "gate": "rust-test", "command_index": index, "argv": spec.argv,
+                    "cwd": spec.cwd, "passed": True, "exit_code": 0, "timed_out": False, "duration_s": 1,
+                    "cases": cases, "native_case_count": len(cases), "adapter_case_count": len(cases),
+                    "native_runner_totals": {"total": len(cases)}, "runner_errors": [],
+                }), encoding="utf-8")
+            evidence = AttemptEvidence(root, browser, identity)
+            self.assertEqual([r.passed for r in evidence.run_acceptance(requested, root).values()],
+                             [True, False, False, False])
+            (gates / "rust-test-2.json").unlink()
+            evidence = AttemptEvidence(root, browser, identity)
+            self.assertFalse(evidence.run_gate("rust-test", root).passed)
+            self.assertFalse(evidence.run_acceptance(requested, root)[requested[0]].passed)
 
 
 class NestedDiscovery(unittest.TestCase):

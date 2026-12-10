@@ -40,14 +40,15 @@ class LoopRunner:
         self.max_budget = max_budget
         self.include_global = include_global
 
-    def run_task_gates(self, task: Dict[str, Any], project_root: Path) -> Dict[str, Any]:
+    def run_task_gates(self, task: Dict[str, Any], project_root: Path, *,
+                       gate_runner=run_gate, acceptance_runner=run_acceptance_tests) -> Dict[str, Any]:
         started = _dt.datetime.now(_dt.timezone.utc)
         gate_names: List[str] = (GLOBAL_GATES if self.include_global else []) + [
             g for g in task.get("gates", []) if not (self.include_global and g in GLOBAL_GATES)
         ]
-        gate_results: List[GateResult] = [run_gate(g, project_root) for g in gate_names]
+        gate_results: List[GateResult] = [gate_runner(g, project_root) for g in gate_names]
         tests = task.get("acceptance_tests", [])
-        test_results = run_acceptance_tests(tests, project_root) if tests else {}
+        test_results = acceptance_runner(tests, project_root) if tests else {}
 
         everything = gate_results + list(test_results.values())
         passed = bool(everything) and all(r.passed for r in everything)
