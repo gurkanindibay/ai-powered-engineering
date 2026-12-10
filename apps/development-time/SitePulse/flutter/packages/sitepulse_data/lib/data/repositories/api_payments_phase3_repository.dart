@@ -3,6 +3,7 @@ import 'package:decimal/decimal.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../datasources/payments_phase3_remote_datasource.dart';
@@ -17,6 +18,14 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
     PaymentsPhase3RemoteDatasource? datasource,
   }) : _datasource =
            datasource ?? PaymentsPhase3RemoteDatasource(client: client);
+
+  @override
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) =>
+      _datasource.billingPeriodSnapshots(periodId);
+
+  @override
+  Future<DuesPeriodCollection> billingPeriodCollection(String periodId) =>
+      _datasource.billingPeriodCollection(periodId);
 
   @override
   Future<void> closeBillingPeriod(
@@ -253,8 +262,10 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   );
 
   @override
-  Future<String> sendCollectionReminder(String unitId, {required String debtorType}) =>
-      _datasource.sendCollectionReminder(unitId, debtorType: debtorType);
+  Future<String> sendCollectionReminder(
+    String unitId, {
+    required String debtorType,
+  }) => _datasource.sendCollectionReminder(unitId, debtorType: debtorType);
 
   @override
   Future<PaymentPromiseItem> recordPaymentPromise(
@@ -287,8 +298,15 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   );
 
   @override
-  Future<void> openCollectionCase(String unitId, {required String debtorType, String? note}) =>
-      _datasource.openCollectionCase(unitId, debtorType: debtorType, note: note);
+  Future<void> openCollectionCase(
+    String unitId, {
+    required String debtorType,
+    String? note,
+  }) => _datasource.openCollectionCase(
+    unitId,
+    debtorType: debtorType,
+    note: note,
+  );
 
   @override
   Future<void> advanceCase(int id, String toStatus, {String? lawyerName}) =>

@@ -2,6 +2,26 @@
 Feature: Billing period lifecycle and close
   A closed period's figures never change; later corrections go to the open period.
 
+  @SC-07-12-79 @layer:backend @linked @core @role_manager
+  Scenario: RO-5 Closing history preserves each version within its site
+    Given a month has been closed and subsequently reopened
+    When the month is closed again with changed figures
+    Then both snapshot versions remain readable in order
+    And another site cannot read the history
+
+  @SC-07-12-80 @layer:flutter @linked @core @role_manager
+  Scenario: DP-8 The closed month separates frozen figures from later activity
+    Given a closed month has a closing record and later collections
+    When the manager opens the closed month page
+    Then frozen figures and live figures appear in separate sections
+
+  @SC-07-12-81 @layer:flutter @linked @core @role_manager
+  Scenario: UX-5 The closed month shows review and differences between versions
+    Given a month has two closing records and has been reviewed
+    When the manager opens the closed month page
+    Then the review status and both closing records are visible
+    And the later record shows its difference from the earlier one
+
   @SC-07-12-38 @layer:backend @linked @core @role_manager
   Scenario: Only the documented T1 through T7 month transitions are allowed
     Given a month is in any lifecycle state
