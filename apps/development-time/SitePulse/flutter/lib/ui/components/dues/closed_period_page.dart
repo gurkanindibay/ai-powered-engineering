@@ -243,19 +243,22 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
       unpaidLateFee: live?.lateFeesAfterClose ?? Decimal.zero,
       isOperationalDues: true,
     );
-    await showModalBottomSheet<void>(
+    await showSpPage<void>(
       context: context,
-      builder: (_) => CorrectionGuidanceSheet(
-        periodName: widget.period.periodName,
-        debtContext: ctx,
-        onSelectPath: (path) {
-          Navigator.of(context).pop();
-          final descriptor = CorrectionPathDescriptor.describe(path);
-          SpToast.info(
-            context,
-            '${descriptor.ruleCode}: ${descriptor.titleTr}',
-          );
-        },
+      builder: (_) => AppFullscreenPage(
+        title: '${widget.period.periodName} · Düzeltme yolları',
+        child: CorrectionGuidanceSheet(
+          periodName: widget.period.periodName,
+          debtContext: ctx,
+          onSelectPath: (path) {
+            Navigator.of(context).pop();
+            final descriptor = CorrectionPathDescriptor.describe(path);
+            SpToast.info(
+              context,
+              '${descriptor.ruleCode}: ${descriptor.titleTr}',
+            );
+          },
+        ),
       ),
     );
   }
