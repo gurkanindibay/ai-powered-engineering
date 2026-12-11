@@ -10261,7 +10261,7 @@
     },
     "/api/v1/fiscal-years/{fiscal_year}/audit-report/sign": {
       "post": {
-        "description": "POST fiscal-years {fiscal_year} audit-report sign\n\nSubmitted findings are merged and persisted even when signing is refused with `409 Conflict` because an open blocking finding remains unresolved.\n\n**Authorization Policy**: Requires any of the permissions: `PeriodReview, PeriodClose, FinanceManage`.",
+        "description": "POST fiscal-years {fiscal_year} audit-report sign\n\n**Authorization Policy**: Requires any of the permissions: `PeriodReview, PeriodClose, FinanceManage`.\n\nSubmitted findings are merged and persisted even when signing is refused with `409 Conflict` because an open blocking finding remains unresolved.",
         "parameters": [
           {
             "description": "Identifier parameter `fiscal_year`",
