@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/ui/components/dues/closed_period_page.dart';
+import 'package:sitepulse/ui/components/dues/auditor_closed_periods.dart';
+import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -57,7 +59,56 @@ class _Repository implements PaymentsPhase3Repository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _PeriodRepository implements AccountantRepository {
+  @override
+  Future<List<DuesPeriodItem>> periods(String siteId) async => [
+    DuesPeriodItem(
+      id: 'p1',
+      siteId: 's1',
+      periodName: '2026-01',
+      dueDate: DateTime(2026),
+      status: 'CLOSED',
+    ),
+    DuesPeriodItem(
+      id: 'p2',
+      siteId: 's1',
+      periodName: '2026-02',
+      dueDate: DateTime(2026, 2),
+      status: 'OPEN',
+    ),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  // covers: SC-07-14-08
+  testWidgets('auditor opens a closed month and downloads its pack', (
+    tester,
+  ) async {
+    final packs = _Repository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuditorClosedPeriods(
+            periods: _PeriodRepository(),
+            packs: packs,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2026-02'), findsNothing);
+    await tester.tap(find.text('2026-01'));
+    await tester.pumpAndSettle();
+    final download = find.text('Kapanış paketi v2 (PDF)');
+    await tester.ensureVisible(download);
+    await tester.tap(download);
+    await tester.pumpAndSettle();
+    expect(packs.downloadedVersions, [2]);
+  });
+
   // covers: SC-07-12-80, SC-07-12-81
   testWidgets(
     'separates frozen and live amounts and displays version differences',
@@ -79,7 +130,8 @@ void main() {
       expect(find.text('Kapanışta (sabit)'), findsOneWidget);
       expect(find.text('Kapanıştan sonra (güncel)'), findsOneWidget);
       expect(find.text('İncelendi'), findsOneWidget);
-      final closedAt = DateFormat('dd.MM.yyyy HH:mm').format(DateTime.utc(2026, 2).toLocal());
+      final closedAt = DateFormat('dd.MM.yyyy HH:mm')
+          .format(DateTime.utc(2026, 2).toLocal());
       expect(find.textContaining('Kapatan: B · $closedAt'), findsOneWidget);
       expect(find.textContaining('v1 farkı:'), findsOneWidget);
       expect(find.textContaining('v1 farkı: Tahakkuk ₺25,00'), findsOneWidget);

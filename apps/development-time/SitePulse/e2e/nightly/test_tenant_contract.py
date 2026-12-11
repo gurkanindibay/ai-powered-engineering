@@ -1147,17 +1147,20 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
     for actor in (first, first_auditor):
         status, _ = get_response(api, snapshots_path, actor.token)
         assert status in {403, 404}, f"Foreign GET {snapshots_path} returned {status}"
+    # covers: SC-07-14-09
     pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
     pack_path = pack_template.format(period_id=ids["period"])
     assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
-    pack_status, pack_body = get_response(api, pack_path, second.token)
-    assert pack_status == 200, f"Same-site GET {pack_path} returned {pack_status}"
-    assert pack_body.startswith(b"%PDF"), "Same-site closing pack is not a PDF"
-    foreign_pack_status, foreign_pack_body = get_response(api, pack_path, first.token)
-    assert foreign_pack_status in {403, 404}, (
-        f"Foreign GET {pack_path} returned {foreign_pack_status}"
-    )
-    assert not foreign_pack_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
+    for actor in (second, second_auditor):
+        pack_status, pack_body = get_response(api, pack_path, actor.token)
+        assert pack_status == 200, f"Same-site GET {pack_path} returned {pack_status}"
+        assert pack_body.startswith(b"%PDF"), "Same-site closing pack is not a PDF"
+    for actor in (first, first_auditor):
+        foreign_pack_status, foreign_pack_body = get_response(api, pack_path, actor.token)
+        assert foreign_pack_status in {403, 404}, (
+            f"Foreign GET {pack_path} returned {foreign_pack_status}"
+        )
+        assert not foreign_pack_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
     review_path = f"/api/v1/dues/periods/{ids['period']}/review"
     review_body = {"status": "REVIEWED", "comment": "Nightly tenant-scope review"}
     same_site_review_status, _ = get_response(

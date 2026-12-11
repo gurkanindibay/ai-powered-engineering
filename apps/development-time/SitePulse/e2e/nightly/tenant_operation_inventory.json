@@ -992,7 +992,7 @@
       "path": "/api/v1/dues/periods/{period_id}/closing-pack",
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter period_id.",
-      "evidence": "backend/src/app.rs: handlers::billing_period_closing_pack (Require(LedgerManageAll))",
+      "evidence": "backend/src/app.rs: handlers::billing_period_closing_pack (RequireAny(LedgerManageAll, FinanceRead, PeriodClose, PeriodRead))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
