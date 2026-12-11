@@ -21,7 +21,9 @@ async fn an_election_is_stored_and_closed_terms_keep_their_end_date() {
     let client = owner.get().await.expect("test connection");
     let row = client
         .query_one(
-            "SELECT id, site_id FROM users WHERE site_id IS NOT NULL ORDER BY id LIMIT 1",
+            // Not a stored manager, so only the term can make them the contact.
+            "SELECT id, site_id FROM users WHERE site_id IS NOT NULL AND is_active
+             AND role NOT IN ('SITE_MANAGER', 'SAAS_ADMIN') ORDER BY id LIMIT 1",
             &[],
         )
         .await
