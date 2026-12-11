@@ -434,6 +434,9 @@ fn apply_charges(
     }
 }
 
+/// Without a database the plan was made under an earlier read lock and is not
+/// compared with `credit.before`; that mode (tests and local runs) accepts the
+/// race, while the stored path checks the amounts it overwrites.
 fn apply_credits(
     inner: &mut AppStateInner,
     credits: Vec<AdjustmentCredit>,
