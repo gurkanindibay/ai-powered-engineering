@@ -65,6 +65,16 @@ pub struct ModeActor {
 }
 
 impl ModeActor {
+    /// The system applying a change somebody else's request only noticed.
+    pub fn service(request_id: &str) -> Self {
+        Self {
+            kind: "SERVICE",
+            id: "site-mode".to_string(),
+            role: None,
+            request_id: request_id.to_string(),
+        }
+    }
+
     pub fn user(id: &str, role: &str, request_id: &str) -> Self {
         Self {
             kind: "USER",

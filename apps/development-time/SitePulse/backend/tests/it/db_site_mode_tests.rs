@@ -5,6 +5,8 @@
 use sitepulse_backend::{
     db::{self, site_mode_repository},
     models::{BillingPeriodClosePolicy, ModeActor, SiteMode, SiteModeState},
+    services::site_mode_service,
+    state::AppState,
 };
 
 // covers: SC-07-23-11
@@ -71,6 +73,23 @@ async fn the_mode_is_stored_and_every_switch_is_audited() {
         })
     );
 
+    // The site has no accountant, so a read applies that and signs it as the system.
+    let state = AppState::with_pool(Some(pool.clone()));
+    site_mode_service::describe(&state, &site.to_string(), "req-site-mode-read")
+        .await
+        .expect("read the mode");
+    let by_read = client
+        .query_one(
+            "SELECT actor_kind, changes->>'to' FROM audit_events \
+             WHERE request_id = 'req-site-mode-read' AND action = 'SITE_MODE_CHANGED'",
+            &[],
+        )
+        .await
+        .expect("read the audit event of the read");
+    assert_eq!(by_read.get::<_, String>(0), "SERVICE");
+    assert_eq!(by_read.get::<_, String>(1), "SIMPLE");
+
+    drop(state);
     drop(client);
     drop(pool);
     drop(owner);

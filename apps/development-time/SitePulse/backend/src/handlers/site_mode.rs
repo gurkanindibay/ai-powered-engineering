@@ -34,7 +34,7 @@ pub async fn get_site_mode(
     State(state): State<AppState>,
     ctx: AuthzContext,
 ) -> Result<Json<SiteModeResponse>, AppError> {
-    site_mode_service::describe(&state, &ctx.claims.site_id, &actor(&ctx))
+    site_mode_service::describe(&state, &ctx.claims.site_id, &ctx.request_id)
         .await
         .map(|response| Json(for_caller(&ctx, response)))
         .map_err(|e| failure(&e))
