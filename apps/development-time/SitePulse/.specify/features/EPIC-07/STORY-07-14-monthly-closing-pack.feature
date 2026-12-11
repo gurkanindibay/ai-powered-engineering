@@ -46,3 +46,15 @@ Feature: Monthly closing pack
     Given a closing record that holds no accepted warning reason
     When the manager downloads its closing pack
     Then the pack says the record holds no written reason
+
+  @SC-07-14-08 @layer:flutter @linked @core @role_auditor
+  Scenario: An auditor downloads a closing pack from a closed month
+    Given an auditor has a closed month in their site
+    When the auditor opens the month and downloads a closing pack
+    Then the pack for the selected closing version is requested
+
+  @SC-07-14-09 @layer:backend @linked @edge @role_auditor
+  Scenario: An auditor cannot download another site's closing pack
+    Given an auditor and a closed month in a different site
+    When the auditor requests that month's closing pack
+    Then the request is refused without returning a PDF

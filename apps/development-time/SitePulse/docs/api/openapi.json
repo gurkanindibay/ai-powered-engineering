@@ -8940,7 +8940,7 @@
     },
     "/api/v1/dues/periods/{period_id}/closing-pack": {
       "get": {
-        "description": "GET dues periods {period_id} closing-pack\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose`.",
+        "description": "GET dues periods {period_id} closing-pack\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, FinanceRead, PeriodClose, PeriodRead`.",
         "parameters": [
           {
             "description": "Identifier parameter `period_id`",
