@@ -4,6 +4,7 @@ Feature: Audit report signature for the year (Y3)
   A closed fiscal year transitions to AUDITED when the auditor (or audit board
   majority/unanimity) signs the audit report with no open blocking findings,
   or when a site without an auditor records "no independent review".
+  Any active auditor on the site may record or resolve an open blocking finding by id.
 
   @SC-07-24-01 @layer:backend @linked
   Scenario: Y3 single auditor signs audit report and moves year to AUDITED
