@@ -332,5 +332,27 @@ pub mod new_finance; // finance mapping must be required
         self.assertEqual(used, set(run_tests.GATE_GROUPS), "every gate group must run in sitepulse-ci.yml")
 
 
+class ChangedFileGatesTest(unittest.TestCase):
+    """A targeted --changed run must still run the cheap checks CI would fail on."""
+
+    LINTS = set(run_tests.GATE_GROUPS["lint"]) - {"harness-selftest"}
+
+    def test_docs_only_change_runs_just_the_lints(self):
+        self.assertEqual(run_tests.changed_file_gates({"docs/a.md"}), self.LINTS)
+
+    def test_language_changes_add_their_static_check(self):
+        gates = run_tests.changed_file_gates({"backend/src/app.rs", "flutter/lib/main.dart"})
+        self.assertEqual(gates - self.LINTS, {"rust-clippy", "flutter-analyze"})
+
+    def test_harness_change_adds_the_selftest(self):
+        for path in ("apps/development-time/SitePulse/harness/loop/x.py", "scripts/issue_select.py"):
+            self.assertIn("harness-selftest", run_tests.changed_file_gates({path}), path)
+
+    def test_changed_files_widen_the_area_plan(self):
+        plan = run_tests.build_area_execution_plan(["finance"], changed_files={"backend/src/app.rs"})
+        self.assertIn("rust-clippy", plan["gates"])
+        self.assertIn("security-lint", plan["gates"])
+
+
 if __name__ == "__main__":
     unittest.main()

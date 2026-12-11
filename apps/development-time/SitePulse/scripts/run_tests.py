@@ -429,8 +429,27 @@ def dump_json(payload: object) -> None:
     print(json.dumps(payload, separators=(",", ":")) if SUMMARY else json.dumps(payload, indent=2))
 
 
-def detect_changed_areas(base: Optional[str] = None) -> List[str]:
-    """Detects modified files using git and matches them against area path patterns."""
+def changed_file_gates(changed_files: Set[str]) -> Set[str]:
+    """Gates a change needs whatever its areas are, so a targeted run fails where CI would.
+
+    Every lint gate is cheap except harness-selftest (about two minutes), which is added only
+    when the harness or its scripts change.
+    """
+    gates = set(GATE_GROUPS["lint"]) - {"harness-selftest"}
+    if any(f.endswith(".rs") or Path(f).name in ("Cargo.toml", "Cargo.lock") for f in changed_files):
+        gates.add("rust-clippy")
+    if any(f.endswith(".dart") or Path(f).name in ("pubspec.yaml", "pubspec.lock") for f in changed_files):
+        gates.add("flutter-analyze")
+    if any(re.search(r"(?:^|SitePulse/)(?:harness|scripts)/", f) for f in changed_files):
+        gates.add("harness-selftest")
+    return gates
+
+
+def detect_changed_areas(base: Optional[str] = None, files: Optional[Set[str]] = None) -> List[str]:
+    """Detects modified files using git and matches them against area path patterns.
+
+    The changed paths are also added to ``files`` when a set is passed in.
+    """
     repo_root = ROOT
     try:
         git_root = subprocess.run(
@@ -449,7 +468,7 @@ def detect_changed_areas(base: Optional[str] = None) -> List[str]:
     # 1. Staged and unstaged working tree changes
     try:
         proc = subprocess.run(
-            ["git", "status", "--porcelain"],
+            ["git", "status", "--porcelain", "--untracked-files=all"],
             capture_output=True,
             text=True,
             cwd=repo_root,
@@ -472,7 +491,11 @@ def detect_changed_areas(base: Optional[str] = None) -> List[str]:
     # 2. Diff against base if specified or if working tree clean
     diff_targets = []
     if base:
-        diff_targets.append(base)
+        # Diff from the merge base, so commits that only landed on the base branch are not counted.
+        merge_base = subprocess.run(
+            ["git", "merge-base", base, "HEAD"], capture_output=True, text=True, cwd=repo_root
+        )
+        diff_targets.append(merge_base.stdout.strip() if merge_base.returncode == 0 else base)
     elif not changed_files:
         diff_targets.extend(["HEAD~1", "origin/master...HEAD"])
 
@@ -495,6 +518,8 @@ def detect_changed_areas(base: Optional[str] = None) -> List[str]:
 
     if not changed_files:
         return []
+    if files is not None:
+        files.update(changed_files)
 
     # Normalize paths relative to SitePulse ROOT
     sitepulse_rel_prefix = "apps/development-time/SitePulse/"
@@ -543,7 +568,12 @@ def print_areas_catalogue() -> None:
     print("=" * 80)
 
 
-def build_area_execution_plan(area_names: List[str], skip_db: bool = False, skip_gui: bool = False) -> Dict[str, object]:
+def build_area_execution_plan(
+    area_names: List[str],
+    skip_db: bool = False,
+    skip_gui: bool = False,
+    changed_files: Optional[Set[str]] = None,
+) -> Dict[str, object]:
     """Computes the list of gates, targeted Rust tests, and Flutter commands for chosen areas."""
     selected_areas = [AREAS[a] for a in area_names if a in AREAS]
     gates_set: Set[str] = set()
@@ -558,6 +588,8 @@ def build_area_execution_plan(area_names: List[str], skip_db: bool = False, skip
         rust_lib_targets.update(a.rust_lib_tests)
         flutter_tags.update(a.flutter_tags)
         flutter_files.update(a.flutter_files)
+    if changed_files:
+        gates_set.update(changed_file_gates(changed_files))
 
     ordered_gates = [g for g in ORDER if g in gates_set and g not in ("rust-test", "flutter-test")]
 
@@ -717,8 +749,9 @@ def main(argv=None) -> int:
 
     # Determine execution mode: Area/Change-driven vs Standard Gates
     selected_areas: List[str] = []
+    changed_files: Set[str] = set()
     if args.changed:
-        selected_areas = detect_changed_areas(base=args.base)
+        selected_areas = detect_changed_areas(base=args.base, files=changed_files)
         if not selected_areas:
             print("No changes detected in working tree or diff; nothing to test.")
             return 0
@@ -735,7 +768,9 @@ def main(argv=None) -> int:
 
     # Area Execution Mode
     if selected_areas:
-        plan = build_area_execution_plan(selected_areas, skip_db=args.skip_db, skip_gui=args.skip_gui)
+        plan = build_area_execution_plan(
+            selected_areas, skip_db=args.skip_db, skip_gui=args.skip_gui, changed_files=changed_files
+        )
         if args.plan:
             if args.json:
                 print(json.dumps(plan, indent=2))
