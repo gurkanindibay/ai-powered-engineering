@@ -256,16 +256,16 @@ async fn a_manual_switch_stands_until_the_accountant_changes() {
 async fn only_the_manager_switches_the_mode() {
     let state = site_with_open_october().await;
     assign_accountant(&state, true).await;
-    for user_id in ["9703", OWNER] {
+    for (who, id) in [("accountant", "9703"), ("owner", OWNER)] {
         let (status, _) = send(
             &state,
-            user_id,
+            id,
             Method::PUT,
             "/api/v1/site-mode",
             Some(json!({ "mode": "SIMPLE" })),
         )
         .await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{user_id}");
+        assert_eq!(status, StatusCode::FORBIDDEN, "{who}");
     }
     assert_eq!(mode(&state).await["mode"], "STANDARD");
 }
