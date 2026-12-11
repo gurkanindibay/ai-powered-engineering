@@ -6,6 +6,7 @@ a gate tool the job does not install, or an acceptance test CI can never produce
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,6 +30,12 @@ def _job(name: str) -> str:
 
 
 class RecordEvidenceJobTools(unittest.TestCase):
+    def test_no_bytecode_is_committed(self):
+        """Importing a committed .pyc's source rewrites it, so the recorder sees a dirty checkout."""
+        tracked = subprocess.run(["git", "ls-files", "--", "*.pyc"], cwd=PROJECT_ROOT,
+                                 capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(tracked, [])
+
     def test_native_gate_jobs_install_the_same_nextest(self):
         pins = {job: re.findall(r"tool: (cargo-nextest@\S+)", _job(job))
                 for job in ("rust", "flutter")}
