@@ -16,6 +16,7 @@ use crate::models::{
 pub struct DbLoadedSnapshot {
     pub sites: Vec<Site>,
     pub site_accrual_schedules: HashMap<String, AccrualSchedule>,
+    pub site_modes: HashMap<String, crate::models::SiteModeState>,
     pub users: Vec<User>,
     pub units: Vec<IndependentUnit>,
     pub unit_payer_names: HashMap<String, Vec<String>>,

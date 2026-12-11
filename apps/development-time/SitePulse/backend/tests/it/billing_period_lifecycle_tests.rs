@@ -4,6 +4,7 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rust_decimal::Decimal;
 use sitepulse_backend::domain::billing_period::BillingPeriod;
 use sitepulse_backend::domain::clock::Clock;
+use sitepulse_backend::models::UserSiteRoleRecord;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::accounting_service::AccountingService;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
@@ -55,7 +56,7 @@ fn manager_authz(user_id: &str) -> sitepulse_backend::authorization::AuthzContex
     }
 }
 
-async fn add_successful_close_notice(state: &AppState, period_key: &str, date: &str) {
+pub(crate) async fn add_successful_close_notice(state: &AppState, period_key: &str, date: &str) {
     let sent_at = chrono::DateTime::parse_from_rfc3339(&format!("{date}T12:00:00+00:00"))
         .unwrap()
         .to_utc();
@@ -1011,6 +1012,63 @@ async fn auditor_approves_reopen_and_manager_cannot_bypass_the_auditor() {
         Err(FinanceError::Forbidden(_))
     ));
     let mut auditor = manager("auditor");
+    auditor.role = Role::Auditor;
+    assert_eq!(
+        service
+            .decide_reopen(&auditor, &request.id, decision, false, "auditor-decision")
+            .await
+            .unwrap()
+            .status,
+        "APPROVED"
+    );
+}
+
+// covers: SC-07-22-09
+#[tokio::test]
+async fn an_owner_chosen_as_auditor_has_the_auditors_precedence() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_site_managers(&state, &["requester"]).await;
+    let mut owner = site_manager_user("owner-auditor");
+    owner.role = Role::HomeOwner;
+    {
+        let mut inner = state.inner.write().await;
+        inner.user_site_roles.push(UserSiteRoleRecord {
+            user_id: owner.id.clone(),
+            site_id: owner.site_id.clone(),
+            role: Role::Auditor,
+        });
+        inner.users.push(owner);
+    }
+    let service = BillingPeriodService::new(&state);
+    let request = service
+        .request_reopen(
+            &manager("requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "request",
+        )
+        .await
+        .unwrap();
+    let decision = DecidePeriodReopen {
+        approve: true,
+        decision_note: None,
+    };
+    assert!(matches!(
+        service
+            .decide_reopen(
+                &manager("requester"),
+                &request.id,
+                decision.clone(),
+                true,
+                "manager-decision"
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+    // The owner acting in the auditor profile.
+    let mut auditor = manager("owner-auditor");
     auditor.role = Role::Auditor;
     assert_eq!(
         service

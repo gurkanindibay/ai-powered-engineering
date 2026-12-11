@@ -108,7 +108,11 @@ class DuesYearHeader extends StatelessWidget {
               Text('${year.year} mali yılı', style: textTheme.titleMedium),
               SpStatusBadge(
                 label: fiscalYearStateLabel(year.state),
-                tone: year.isClosing ? SpTone.warning : SpTone.info,
+                tone: switch (year.state) {
+                  'CLOSING' => SpTone.warning,
+                  'CLOSED' || 'AUDITED' || 'LOCKED' => SpTone.success,
+                  _ => SpTone.info,
+                },
               ),
             ],
           ),

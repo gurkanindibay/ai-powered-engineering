@@ -76,6 +76,18 @@ routes! {
     get "/api/v1/auth/sites" => security::list_assigned_sites, SelfOnly;
     get "/api/v1/accountant/board" => handlers::get_accountant_board, SelfOnly;
     post "/api/v1/auth/switch-site" => security::switch_site, SelfOnly;
+    get "/api/v1/auth/profiles" => security::list_profiles, SelfOnly;
+    post "/api/v1/auth/switch-profile" => security::switch_profile, SelfOnly;
+    get "/api/v1/site-admin/professionals" => handlers::list_site_professionals, Require(SiteManage);
+    post "/api/v1/site-admin/professionals" => handlers::invite_site_professional, Require(RoleGrant);
+    post "/api/v1/site-admin/professionals/{user_id}/{role}/resend" => handlers::resend_site_professional, Require(RoleGrant);
+    delete "/api/v1/site-admin/professionals/{user_id}/{role}" => handlers::remove_site_professional, Require(RoleGrant);
+    put "/api/v1/site-admin/professionals/{user_id}/agreement" => handlers::record_site_agreement, Require(RoleGrant);
+    get "/api/v1/saas/sites/{site_id}/professionals" => handlers::saas_list_professionals, Require(TenantManage);
+    post "/api/v1/saas/sites/{site_id}/professionals" => handlers::saas_invite_professional, Require(TenantManage);
+    post "/api/v1/saas/sites/{site_id}/professionals/{user_id}/{role}/resend" => handlers::saas_resend_professional, Require(TenantManage);
+    delete "/api/v1/saas/sites/{site_id}/professionals/{user_id}/{role}" => handlers::saas_remove_professional, Require(TenantManage);
+    put "/api/v1/saas/sites/{site_id}/professionals/{user_id}/agreement" => handlers::saas_record_agreement, Require(TenantManage);
     post "/api/v1/site-admin/roles" => authorization::assign_role, Require(RoleGrant);
     post "/api/v1/site-admin/accountants" => handlers::assign_site_accountant, Require(RoleGrant);
     delete "/api/v1/site-admin/accountants/{user_id}" => handlers::unassign_site_accountant, Require(RoleGrant);
@@ -181,7 +193,7 @@ routes! {
     get "/api/v1/dues/periods/{period_id}/summary" => handlers::billing_period_summary, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
     get "/api/v1/dues/periods/{period_id}/collection" => handlers::billing_period_collection, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
     get "/api/v1/dues/periods/{period_id}/snapshots" => handlers::billing_period_snapshots, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
-    get "/api/v1/dues/periods/{period_id}/closing-pack" => handlers::billing_period_closing_pack, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
+    get "/api/v1/dues/periods/{period_id}/closing-pack" => handlers::billing_period_closing_pack, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodRead]);
     get "/api/v1/dues/close-checks" => handlers::billing_period_close_checks, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose]);
     post "/api/v1/dues/periods/{period_id}/close" => handlers::close_billing_period, Require(PeriodClose);
     post "/api/v1/dues/periods/{period_id}/review" => handlers::review_billing_period, Require(PeriodReview);
@@ -356,6 +368,9 @@ routes! {
     get "/api/v1/adjustments" => handlers::list_adjustments, Require(FinanceRead);
     post "/api/v1/adjustments" => handlers::request_adjustment, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/adjustments/{id}/decide" => handlers::decide_adjustment, Require(AdjustmentApprove);
+    // STORY-07-23: simple or standard site mode (PM-1: only the manager switches)
+    get "/api/v1/site-mode" => handlers::get_site_mode, Require(FinanceRead);
+    put "/api/v1/site-mode" => handlers::update_site_mode, Require(SiteManage);
     // STORY-07-10: the site's accrual schedule
     get "/api/v1/accrual-schedule" => handlers::get_accrual_schedule, Require(FinanceRead);
     put "/api/v1/accrual-schedule" => handlers::update_accrual_schedule, Require(FinanceManage);

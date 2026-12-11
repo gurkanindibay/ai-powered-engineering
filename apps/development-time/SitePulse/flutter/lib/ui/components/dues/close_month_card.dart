@@ -43,13 +43,17 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
   int _generation = 0;
   bool _busy = false;
   bool _evaluationFailed = false;
+  SiteModeStatus? _mode;
 
   @override
   void initState() {
     super.initState();
     if (widget.periods.isEmpty) unawaited(widget.host.loadPeriods());
+    BillingPeriodCloseController.siteModeRevision.addListener(_reload);
     _reloadIfChanged();
   }
+
+  void _reload() => unawaited(_load(_oldestOpen));
 
   @override
   void didUpdateWidget(covariant CloseMonthCard oldWidget) {
@@ -59,6 +63,7 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
 
   @override
   void dispose() {
+    BillingPeriodCloseController.siteModeRevision.removeListener(_reload);
     _closeController.dispose();
     super.dispose();
   }
@@ -84,12 +89,15 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
 
   Future<void> _load(DuesPeriodItem? period) async {
     final generation = ++_generation;
-    final evaluation = period == null || _closedByOther(period)
-        ? null
-        : await _closeController.evaluateClose(period.id);
+    final needsCard = period != null && !_closedByOther(period);
+    final mode = period == null ? null : await _closeController.loadSiteMode();
+    // FB-1: a simple-mode site waiting for its automatic close has no task.
+    final evaluation = needsCard && (mode?.periodTaskDue ?? true)
+        ? await _closeController.evaluateClose(period.id)
+        : null;
     if (!mounted || generation != _generation) return;
     final failed =
-        period != null && !_closedByOther(period) && evaluation == null;
+        needsCard && (mode?.periodTaskDue ?? true) && evaluation == null;
     if (failed) {
       AppLogger.warn(
         'Close evaluation failed for period ${period.id}',
@@ -97,6 +105,7 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
       );
     }
     setState(() {
+      _mode = mode;
       _period = period;
       _evaluation = evaluation;
       _evaluationFailed = failed;
@@ -121,7 +130,9 @@ class _CloseMonthCardState extends State<CloseMonthCard> {
   @override
   Widget build(BuildContext context) {
     final period = _period;
-    if (period == null) return const SizedBox.shrink();
+    if (period == null || !(_mode?.periodTaskDue ?? true)) {
+      return const SizedBox.shrink();
+    }
     if (_closedByOther(period)) {
       // CL-3: the rule stays visible; the manager has nothing to press.
       return Padding(

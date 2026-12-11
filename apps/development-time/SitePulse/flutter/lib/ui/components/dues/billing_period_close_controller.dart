@@ -21,6 +21,41 @@ class BillingPeriodCloseController extends ChangeNotifier {
   PeriodRefusalCode? _lastRefusalCode;
   PeriodRefusalCode? get lastRefusalCode => _lastRefusalCode;
 
+  /// Bumped after a mode switch so open screens read the mode again.
+  static final ValueNotifier<int> siteModeRevision = ValueNotifier<int>(0);
+
+  /// Null when it cannot be read; callers then show the standard presentation,
+  /// which hides nothing.
+  Future<SiteModeStatus?> loadSiteMode() async {
+    try {
+      return await _repo.siteMode();
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Site mode request failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  Future<SiteModeStatus?> switchSiteMode({required bool simple}) async {
+    try {
+      final status = await _repo.updateSiteMode(simple: simple);
+      siteModeRevision.value++;
+      return status;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Site mode update failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
   Future<BillingPeriodClosePolicy?> loadPolicy() async {
     try {
       _policy = await _repo.billingPeriodClosePolicy();

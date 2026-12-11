@@ -25,6 +25,7 @@ import '../year_close/fiscal_year_page.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
 import 'dues_close_wizard.dart';
+import 'site_mode_switch.dart';
 import 'dues_period_pages.dart';
 import 'closed_period_page.dart';
 import 'dues_year_header.dart';
@@ -87,6 +88,8 @@ class DuesPeriodManagementPage extends StatelessWidget {
 }
 
 /// Billing periods of the site with their state and open / close actions.
+///
+/// Shown in the manager cockpit only, so close availability is the manager's.
 class DuesPeriodMatrix extends StatefulWidget {
   final DashboardController controller;
 
@@ -297,12 +300,16 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             testId(
               'period_lifecycle_help',
               Text(
-                'Taslak → tahakkuk edince Açık → ay bitince Kapalı. Dönemler '
+                'Tahakkuk edince Açık → ay bitince Kapalı. Dönemler '
                 'eskiden yeniye sırayla kapanır; yeniden açma en son kapanan '
                 'dönemden başlar. Kapanış yalnızca dönemin raporunu sabitler, '
                 'geç ödemeler yine kabul edilir.',
                 style: textTheme.bodySmall,
               ),
+            ),
+            SiteModeSwitch(
+              controller: _closeController,
+              onChanged: () => unawaited(_loadClosePolicy()),
             ),
             if (_closePolicy case final policy?) ...[
               const SizedBox(height: AppSpacing.sm),

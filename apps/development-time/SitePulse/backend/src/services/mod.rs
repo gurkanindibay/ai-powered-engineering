@@ -32,6 +32,7 @@ pub mod resident_statement;
 pub mod saas_tenant_service;
 pub mod site_admin_service;
 pub mod site_bank_account_service;
+pub mod site_mode_service;
 pub mod unit_store;
 
 // SPEC-009 (payments phase 3).
@@ -65,6 +66,9 @@ pub mod person_record_service;
 pub mod person_service;
 pub mod plan_service;
 pub mod portfolio_service;
+pub mod professional_service;
+pub(crate) mod professional_store;
+pub mod profile_service;
 pub mod reconciliation_store;
 pub mod resident_request_service;
 pub mod sale_clearance_service;

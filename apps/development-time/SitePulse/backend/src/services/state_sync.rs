@@ -15,9 +15,15 @@ use crate::state::AppStateInner;
 pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResult<()> {
     let snap = load_snapshot_from_db(pool).await?;
 
+    let (professional_roles, agreements) =
+        crate::db::professional_repository::load_all(pool).await?;
+    state.user_site_roles = professional_roles;
+    state.accountant_data_agreements = agreements;
     state.sites = snap.sites;
     state.site_accrual_schedules = snap.site_accrual_schedules;
+    state.site_modes = snap.site_modes;
     state.users = snap.users;
+    detach_removed_professionals(state);
     state.units = snap.units;
     state.unit_payer_names = snap.unit_payer_names;
     state.blocks = snap.blocks;
@@ -156,5 +162,68 @@ pub fn collect_provisioned_site_batch(
             })
             .collect(),
         units,
+    }
+}
+
+/// A removed accountant or auditor keeps the stored role but no role row; the
+/// read model drops the site, as removal does, so no site lookup counts them.
+fn detach_removed_professionals(state: &mut AppStateInner) {
+    use crate::models::Role;
+    for user in &mut state.users {
+        if matches!(user.role, Role::Accountant | Role::Auditor)
+            && !state.user_site_roles.iter().any(|row| {
+                row.role == user.role
+                    && same_id(&row.user_id, &user.id)
+                    && same_id(&row.site_id, &user.site_id)
+            })
+        {
+            user.site_id = String::new();
+        }
+    }
+}
+
+#[cfg(test)]
+mod detach_tests {
+    use super::*;
+    use crate::models::{Role, User, UserSiteRoleRecord};
+
+    fn user(id: &str, role: Role) -> User {
+        User {
+            id: id.to_string(),
+            site_id: "1".to_string(),
+            full_name: String::new(),
+            email: format!("{id}@example.test"),
+            phone: String::new(),
+            password_hash: None,
+            role,
+            must_change_password: false,
+            auth_provider: crate::models::AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        }
+    }
+
+    #[test]
+    fn a_removed_auditor_is_not_counted_on_the_site_after_a_reload() {
+        let mut state = AppStateInner {
+            users: vec![
+                user("kept", Role::Auditor),
+                user("removed", Role::Auditor),
+                user("manager", Role::SiteManager),
+            ],
+            user_site_roles: vec![UserSiteRoleRecord {
+                user_id: "kept".to_string(),
+                site_id: "1".to_string(),
+                role: Role::Auditor,
+            }],
+            ..AppStateInner::default()
+        };
+
+        detach_removed_professionals(&mut state);
+
+        let sites: Vec<&str> = state.users.iter().map(|u| u.site_id.as_str()).collect();
+        assert_eq!(sites, ["1", "", "1"]);
     }
 }

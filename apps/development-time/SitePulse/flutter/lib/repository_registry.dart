@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
 
@@ -28,6 +29,7 @@ class RepositoryRegistry {
   static ResidentsRepository Function()? _residents;
   static FiscalYearRepository Function()? _fiscalYears;
   static AccountantRepository Function()? _accountant;
+  static ProfessionalRepository Function()? _professionals;
 
   static void register({
     required PersonRepository Function() person,
@@ -41,6 +43,7 @@ class RepositoryRegistry {
     ResidentsRepository Function()? residents,
     FiscalYearRepository Function()? fiscalYears,
     AccountantRepository Function()? accountant,
+    ProfessionalRepository Function()? professionals,
   }) {
     _person = person;
     _personDirectory = personDirectory;
@@ -53,6 +56,7 @@ class RepositoryRegistry {
     _residents = residents;
     _fiscalYears = fiscalYears;
     _accountant = accountant;
+    _professionals = professionals;
   }
 
   @visibleForTesting
@@ -68,6 +72,7 @@ class RepositoryRegistry {
     _residents = null;
     _fiscalYears = null;
     _accountant = null;
+    _professionals = null;
   }
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
@@ -98,6 +103,9 @@ class RepositoryRegistry {
 
   static AccountantRepository accountant() =>
       _require(_accountant, 'AccountantRepository')();
+
+  static ProfessionalRepository professionals() =>
+      _require(_professionals, 'ProfessionalRepository')();
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();

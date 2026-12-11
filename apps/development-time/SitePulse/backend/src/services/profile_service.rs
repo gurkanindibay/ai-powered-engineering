@@ -1,0 +1,116 @@
+//! Which (site, role) pairs an account may act as (#1056).
+//!
+//! The account's stored role is one profile. Accountant and auditor profiles
+//! come from the role rows alone (the stored one has a row too), so removing a
+//! row removes the access.
+
+use crate::{
+    authorization::{same_site, SecurityError},
+    db::professional_repository,
+    models::{Profile, Role, SiteStatus, User},
+    state::{AppState, AppStateInner},
+};
+
+/// Shown when an account holds no usable profile.
+pub const NO_ACCESS: &str = "No site has given this account access yet. Ask the site manager to add you or to record the data processing agreement.";
+
+fn is_professional(role: Role) -> bool {
+    matches!(role, Role::Accountant | Role::Auditor)
+}
+
+/// Whether `user` holds `role` on the site: the stored role there, or a role row
+/// (an owner chosen as auditor has only the row).
+pub fn holds_site_role(inner: &AppStateInner, user: &User, site_id: &str, role: Role) -> bool {
+    (same_site(&user.site_id, site_id) && user.role == role)
+        || inner.user_site_roles.iter().any(|row| {
+            row.role == role
+                && same_site(&row.site_id, site_id)
+                && crate::auth::same_id(&row.user_id, &user.id)
+        })
+}
+
+/// Accountant and auditor profiles on active sites, in the in-memory store.
+/// An accountant profile needs a recorded data processing agreement (RL-4).
+pub fn professional_profiles_in_memory(inner: &AppStateInner, user: &User) -> Vec<Profile> {
+    let stored = (is_professional(user.role) && !user.site_id.is_empty()).then(|| Profile {
+        site_id: user.site_id.clone(),
+        role: user.role,
+    });
+    let rows = inner
+        .user_site_roles
+        .iter()
+        .filter(|row| is_professional(row.role) && crate::auth::same_id(&row.user_id, &user.id))
+        .map(|row| Profile {
+            site_id: row.site_id.clone(),
+            role: row.role,
+        });
+    let mut profiles: Vec<Profile> = Vec::new();
+    for profile in stored.into_iter().chain(rows) {
+        let active = inner
+            .sites
+            .iter()
+            .any(|s| same_site(&s.id, &profile.site_id) && s.status == SiteStatus::Active);
+        let agreed = profile.role != Role::Accountant
+            || inner.accountant_data_agreements.iter().any(|a| {
+                crate::auth::same_id(&a.user_id, &user.id)
+                    && same_site(&a.site_id, &profile.site_id)
+            });
+        let known = profiles
+            .iter()
+            .any(|p| p.role == profile.role && same_site(&p.site_id, &profile.site_id));
+        if active && agreed && !known {
+            profiles.push(profile);
+        }
+    }
+    profiles
+}
+
+/// Every profile of the account, the stored one first.
+///
+/// # Errors
+/// [`SecurityError::Unavailable`] when the role rows cannot be read.
+pub async fn held_profiles(state: &AppState, user: &User) -> Result<Vec<Profile>, SecurityError> {
+    if user.role == Role::SaasAdmin {
+        return Ok(Vec::new());
+    }
+    let professional = match (state.db_pool(), crate::db::parse_id_to_i64(&user.id)) {
+        (Some(pool), Some(id)) => professional_repository::professional_profiles(pool, id)
+            .await
+            .map(|rows| {
+                rows.into_iter()
+                    .map(|(site_id, role)| Profile { site_id, role })
+                    .collect()
+            })
+            .map_err(|error| {
+                tracing::error!(error = %error, "Profiles could not be read");
+                SecurityError::Unavailable
+            })?,
+        _ => professional_profiles_in_memory(&*state.inner.read().await, user),
+    };
+    let mut profiles = Vec::new();
+    if !is_professional(user.role) && !user.site_id.is_empty() {
+        profiles.push(Profile {
+            site_id: user.site_id.clone(),
+            role: user.role,
+        });
+    }
+    profiles.extend::<Vec<Profile>>(professional);
+    Ok(profiles)
+}
+
+/// The profile a new session starts with: the stored one when it is usable.
+pub fn default_profile<'a>(user: &User, profiles: &'a [Profile]) -> Option<&'a Profile> {
+    profiles
+        .iter()
+        .find(|p| p.role == user.role && same_site(&p.site_id, &user.site_id))
+        .or_else(|| profiles.first())
+}
+
+/// The account as it acts in `profile`: same identity, that site and role.
+pub fn acting_as(user: &User, profile: &Profile) -> User {
+    User {
+        site_id: profile.site_id.clone(),
+        role: profile.role,
+        ..user.clone()
+    }
+}

@@ -23,6 +23,8 @@ pub struct Session {
     pub revoked: bool,
     pub stepped_up_at: Option<DateTime<Utc>>,
     pub site_id: String,
+    /// The profile in use when it is not the account's stored role (#1056).
+    pub active_role: Option<Role>,
 }
 #[derive(Default)]
 pub struct MemorySecurity {
@@ -144,7 +146,17 @@ pub async fn create(
     user: &User,
     unit_id: Option<&str>,
 ) -> Result<Credentials, SecurityError> {
-    site_active(state, user).await?;
+    // A new session starts in the stored profile, or the first one still usable.
+    let acting = if user.role == Role::SaasAdmin {
+        user.clone()
+    } else {
+        let profiles = crate::services::profile_service::held_profiles(state, user).await?;
+        let profile = crate::services::profile_service::default_profile(user, &profiles)
+            .ok_or(SecurityError::Forbidden)?;
+        crate::services::profile_service::acting_as(user, profile)
+    };
+    let active_role = (acting.role != user.role).then_some(acting.role);
+    site_active(state, &acting).await?;
     let session = Session {
         id: Uuid::new_v4().to_string(),
         user_id: user.id.clone(),
@@ -153,10 +165,11 @@ pub async fn create(
         expires_at: Utc::now() + Duration::seconds(REFRESH_SECONDS),
         revoked: false,
         stepped_up_at: None,
-        site_id: user.site_id.clone(),
+        site_id: acting.site_id.clone(),
+        active_role,
     };
-    let result = mint(user, &session, unit_id)?;
-    crate::audit::identify(&user.id, user.role.as_str(), &session.id, &user.site_id);
+    let result = mint(&acting, &session, unit_id)?;
+    crate::audit::identify(&user.id, acting.role.as_str(), &session.id, &acting.site_id);
     let digest = auth::token_digest(&result.refresh_token);
     if let Some(mut client) = crate::db::security_connection(state.db_pool()).await? {
         let user_id =
@@ -165,10 +178,11 @@ pub async fn create(
             None
         } else {
             Some(
-                crate::db::require_id("site", &user.site_id)
+                crate::db::require_id("site", &acting.site_id)
                     .map_err(|_| SecurityError::Unauthenticated)?,
             )
         };
+        let active_role = active_role.map(|role| role.as_str());
         let tx = client
             .transaction()
             .await
@@ -183,8 +197,8 @@ pub async fn create(
                 .await
                 .map_err(|_| SecurityError::Unavailable)?;
         }
-        let inserted=tx.execute("INSERT INTO auth_sessions(id,user_id,auth_version,site_id,expires_at) SELECT $1,id,$3,$4,$5 FROM users WHERE id=$2 AND auth_version=$3 AND password_hash IS NOT DISTINCT FROM $6 AND role=$7 AND is_active AND site_id IS NOT DISTINCT FROM $4 AND google_sub IS NOT DISTINCT FROM $8",
-            &[&session.id,&user_id,&session.version,&site,&session.expires_at,&user.password_hash,&user.role.as_str(),&user.google_sub]).await.map_err(|_|SecurityError::Unavailable)?;
+        let inserted=tx.execute("INSERT INTO auth_sessions(id,user_id,auth_version,site_id,expires_at,active_role) SELECT $1,id,$3,$4,$5,$9 FROM users WHERE id=$2 AND auth_version=$3 AND password_hash IS NOT DISTINCT FROM $6 AND role=$7 AND is_active AND site_id IS NOT DISTINCT FROM $4 AND google_sub IS NOT DISTINCT FROM $8",
+            &[&session.id,&user_id,&session.version,&site,&session.expires_at,&user.password_hash,&user.role.as_str(),&user.google_sub,&active_role]).await.map_err(|_|SecurityError::Unavailable)?;
         if inserted != 1 {
             return Err(SecurityError::Unauthenticated);
         }
@@ -207,21 +221,42 @@ pub async fn create(
 ///
 /// # Errors
 /// Rejects stale, revoked or expired credentials and unavailable dependencies.
+/// The account in the session's profile. A professional profile is checked on
+/// every request, so removing it ends open sessions at once.
+async fn acting_user(
+    state: &AppState,
+    user: &User,
+    session_site_id: Option<String>,
+    active_role: Option<Role>,
+) -> Result<User, SecurityError> {
+    let role = active_role.unwrap_or(user.role);
+    if active_role.is_none() && !matches!(role, Role::Accountant | Role::Auditor) {
+        return Ok(user.clone());
+    }
+    let site_id = session_site_id
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| user.site_id.clone());
+    let profiles = crate::services::profile_service::held_profiles(state, user).await?;
+    profiles
+        .iter()
+        .find(|p| p.role == role && crate::authorization::same_site(&p.site_id, &site_id))
+        .map(|p| crate::services::profile_service::acting_as(user, p))
+        .ok_or(SecurityError::Forbidden)
+}
 pub async fn validate(
     state: &AppState,
     mut claims: Claims,
 ) -> Result<(Claims, bool, bool), SecurityError> {
     let user = user(state, &claims.sub).await?;
     let current_version = version(state, &user).await?;
-    site_active(state, &user).await?;
-    let (step_up, session_site_id) = if let Some(client) =
+    let (step_up, session_site_id, active_role) = if let Some(client) =
         crate::db::security_connection(state.db_pool()).await?
     {
         let id =
             crate::db::require_id("user", &user.id).map_err(|_| SecurityError::Unauthenticated)?;
         let row = client
                 .query_opt(
-                    "SELECT stepped_up_at, site_id::text FROM auth_sessions WHERE id=$1 AND user_id=$2 AND auth_version=$3 AND revoked_at IS NULL AND expires_at>now()",
+                    "SELECT stepped_up_at, site_id::text, active_role FROM auth_sessions WHERE id=$1 AND user_id=$2 AND auth_version=$3 AND revoked_at IS NULL AND expires_at>now()",
                     &[&claims.sid, &id, &current_version],
                 )
                 .await
@@ -230,6 +265,10 @@ pub async fn validate(
         (
             row.get::<_, Option<DateTime<Utc>>>(0),
             row.get::<_, Option<String>>(1),
+            row.get::<_, Option<String>>(2)
+                .map(|role| Role::parse(&role))
+                .transpose()
+                .map_err(|_| SecurityError::Unauthenticated)?,
         )
     } else {
         let store = state.security.lock().await;
@@ -243,32 +282,23 @@ pub async fn validate(
                     && s.fingerprint == fingerprint(&user)
             })
             .ok_or(SecurityError::Unauthenticated)?;
-        (s.stepped_up_at, Some(s.site_id.clone()))
+        (s.stepped_up_at, Some(s.site_id.clone()), s.active_role)
     };
     if current_version != claims.ver {
         return Err(SecurityError::Unauthenticated);
     }
     claims.sub = user.id.clone();
     claims.email = user.email.clone();
-    claims.role = user.role;
-    claims.site_id = if user.role == Role::SaasAdmin {
+    let acting = acting_user(state, &user, session_site_id, active_role).await?;
+    site_active(state, &acting).await?;
+    claims.role = acting.role;
+    claims.site_id = if acting.role == Role::SaasAdmin {
         String::new()
-    } else if user.role == Role::Accountant {
-        let target_site = session_site_id
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| user.site_id.clone());
-        let assigned =
-            crate::services::accountant_service::assigned_sites_for_user(state, &user).await?;
-        let refs: Vec<&str> = assigned.iter().map(String::as_str).collect();
-        if !sitepulse_domain::domain::accountant_access::may_access_site(&refs, &target_site) {
-            return Err(SecurityError::Forbidden);
-        }
-        target_site
     } else {
-        user.site_id.clone()
+        acting.site_id.clone()
     };
     claims.unit_id = crate::services::AuthService::new(state.clone())
-        .resolve_unit_id(&user)
+        .resolve_unit_id(&acting)
         .await
         .map_err(|_| SecurityError::Unavailable)?;
     Ok((
@@ -552,12 +582,12 @@ pub async fn list_assigned_sites(
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<AssignedSiteSummary>>, SecurityError> {
     let user = user(&state, &claims.sub).await?;
-    let site_ids = if user.role == Role::Accountant {
+    let site_ids = if claims.role == Role::Accountant {
         crate::services::accountant_service::assigned_sites_for_user(&state, &user).await?
-    } else if user.site_id.is_empty() {
+    } else if claims.site_id.is_empty() {
         Vec::new()
     } else {
-        vec![user.site_id.clone()]
+        vec![claims.site_id.clone()]
     };
     let inner = state.inner.read().await;
     let sites = site_ids
@@ -639,5 +669,94 @@ pub async fn switch_site(
     );
     Ok(Json(SwitchSiteResponse {
         site_id: target_site_id,
+    }))
+}
+
+/// Every (site, role) the signed-in account can act as.
+pub async fn list_profiles(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+) -> Result<Json<Vec<crate::models::ProfileSummary>>, SecurityError> {
+    let user = user(&state, &claims.sub).await?;
+    let profiles = crate::services::profile_service::held_profiles(&state, &user).await?;
+    let inner = state.inner.read().await;
+    Ok(Json(
+        profiles
+            .into_iter()
+            .map(|profile| crate::models::ProfileSummary {
+                site_name: inner
+                    .sites
+                    .iter()
+                    .find(|s| crate::authorization::same_site(&s.id, &profile.site_id))
+                    .map(|s| s.name.clone())
+                    .unwrap_or_else(|| profile.site_id.clone()),
+                active: profile.role == claims.role
+                    && crate::authorization::same_site(&claims.site_id, &profile.site_id),
+                site_id: profile.site_id,
+                role: profile.role,
+            })
+            .collect(),
+    ))
+}
+
+/// Move the session to another profile the account holds.
+pub async fn switch_profile(
+    State(state): State<AppState>,
+    Extension(claims): Extension<Claims>,
+    Json(input): Json<crate::models::SwitchProfileRequest>,
+) -> Result<Json<crate::models::SwitchProfileResponse>, SecurityError> {
+    let user = user(&state, &claims.sub).await?;
+    let profiles = crate::services::profile_service::held_profiles(&state, &user).await?;
+    let profile = profiles
+        .iter()
+        .find(|p| {
+            p.role == input.role && crate::authorization::same_site(&p.site_id, &input.site_id)
+        })
+        .ok_or(SecurityError::Forbidden)?
+        .clone();
+    let active_role = (profile.role != user.role).then_some(profile.role);
+    if let Some(mut client) = crate::db::security_connection(state.db_pool()).await? {
+        let uid =
+            crate::db::require_id("user", &user.id).map_err(|_| SecurityError::Unauthenticated)?;
+        let site = crate::db::require_id("site", &profile.site_id)
+            .map_err(|_| SecurityError::BadRequest)?;
+        let tx = client
+            .transaction()
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        // tenant-guard: platform — moves one account's session between its own profiles.
+        crate::db::tx_bind_platform(&tx)
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        let updated = tx
+            .execute(
+                "UPDATE auth_sessions SET site_id = $1, active_role = $2 WHERE id = $3 AND user_id = $4 AND revoked_at IS NULL AND expires_at > now()",
+                &[&site, &active_role.map(|role| role.as_str()), &claims.sid, &uid],
+            )
+            .await
+            .map_err(|_| SecurityError::Unavailable)?;
+        if updated != 1 {
+            return Err(SecurityError::Unauthenticated);
+        }
+        tx.commit().await.map_err(|_| SecurityError::Unavailable)?;
+    } else {
+        let mut store = state.security.lock().await;
+        let session = store
+            .sessions
+            .get_mut(&claims.sid)
+            .filter(|s| s.user_id == user.id && !s.revoked && s.expires_at > Utc::now())
+            .ok_or(SecurityError::Unauthenticated)?;
+        session.site_id = profile.site_id.clone();
+        session.active_role = active_role;
+    }
+    tracing::info!(
+        user_id = %user.id,
+        site_id = %profile.site_id,
+        role = profile.role.as_str(),
+        "PROFILE_SWITCHED"
+    );
+    Ok(Json(crate::models::SwitchProfileResponse {
+        site_id: profile.site_id,
+        role: profile.role,
     }))
 }

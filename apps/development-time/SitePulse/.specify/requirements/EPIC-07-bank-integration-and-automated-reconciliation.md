@@ -409,6 +409,41 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
+### STORY-07-22: Accountant and Auditor Accounts
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site manager, SaaS admin, accountant, auditor
+- **Gap today:** The accountant and auditor roles exist, but accounts with them can only be created with SQL.
+- **Requirements:**
+  1. A manager (or a SaaS admin, for any site) invites by e-mail; the person sets their own password
+     through the single-use link, and the answer does not reveal an existing account (RL-7).
+  2. One account holds several roles and sites and switches between them (RL-8).
+  3. The same person is never manager and auditor of one site (RL-9).
+  4. An accountant has no access to a site until the data processing agreement is recorded (RL-4).
+  5. Removing someone ends access to the site at once and keeps the history (RL-7).
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-22-accountant-auditor-accounts.feature`](../features/EPIC-07/STORY-07-22-accountant-auditor-accounts.feature).
+
+---
+
+### STORY-07-23: Site Mode
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site manager, accountant
+- **Gap today:** Every site is shown the accountant's period workflow, and nothing closes by itself unless
+  somebody turns it on.
+- **Requirements:**
+  1. A site is in simple mode while no accountant is assigned and in standard mode while one is; the manager
+     can switch either way, and every switch writes `SITE_MODE_CHANGED` (SM-1, PM-1).
+  2. The mode never changes a lock, a check result, a correction path or a year transition (SM-2).
+  3. In simple mode auto-close is on until the close policy is saved, and the automatic close accepts C7 and
+     C8 with the system reason; C9 and every blocking check still stop it (SM-3).
+  4. A simple-mode manager has no period task until a month's auto-close date has passed with the month still
+     open; the dashboard shows the year card and the close wizard lists only failing and warning checks
+     (SM-4, FB-1).
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-23-site-mode.feature`](../features/EPIC-07/STORY-07-23-site-mode.feature).
+
+---
+
 ## 3. Harness Verification Gates
 
 To ensure financial and security integrity, all code generated for EPIC-07 passes:
