@@ -4,6 +4,7 @@ import '../../testing/test_id.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import '../components/management/management_terms_card.dart';
 import '../components/accountant/accountant_board_view.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/dues/auditor_closed_periods.dart';
@@ -538,6 +539,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             SpPageHeader(title: 'Finans Masası', icon: Icons.account_balance_outlined),
             SizedBox(height: AppSpacing.lg),
+            ManagementTermsCard(),
             AuditorClosedPeriods(),
             SizedBox(height: AppSpacing.lg),
             FinanceHubView(readOnly: true),

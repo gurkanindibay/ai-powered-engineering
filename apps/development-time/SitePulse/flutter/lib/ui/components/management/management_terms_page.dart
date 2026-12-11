@@ -1,0 +1,283 @@
+import 'package:flutter/material.dart';
+import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/management_term_repository.dart';
+
+import '../../../l10n/app_strings.dart';
+import '../../../testing/test_id.dart';
+import '../app_fullscreen_page.dart';
+import '../sp_dialog_pages.dart';
+import '../step_up_prompt.dart';
+
+/// Who manages and audits the site and since when; the manager records the
+/// assembly's election from the decisions book (TM-2, TM-7, TM-12).
+class ManagementTermsPage extends StatefulWidget {
+  const ManagementTermsPage({
+    super.key,
+    required this.repository,
+    this.canManage = false,
+    this.security,
+  });
+
+  final ManagementTermRepository repository;
+  final bool canManage;
+  final AuthSecurityRepository? security;
+
+  @override
+  State<ManagementTermsPage> createState() => _ManagementTermsPageState();
+}
+
+class _ManagementTermsPageState extends State<ManagementTermsPage> {
+  ManagementOverview? _overview;
+  ElectionOptions? _options;
+  ElectionDecision? _decision;
+  final List<ElectionCandidate> _managers = [];
+  final List<ElectionCandidate> _auditors = [];
+  bool _failed = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _failed = false);
+    try {
+      final overview = await widget.repository.overview();
+      final options = widget.canManage
+          ? await widget.repository.electionOptions()
+          : null;
+      if (!mounted) return;
+      setState(() {
+        _overview = overview;
+        _options = options;
+      });
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Management terms page request failed',
+        tag: 'Management',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  /// Runs [action], asking for the password once when the server wants it.
+  Future<void> _save(Future<void> Function() action) async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      try {
+        await action();
+      } on ApiFailure catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted) rethrow;
+        final verified = await showStepUpPrompt(
+          context,
+          reason: AppStrings.managementElectionStepUp,
+          repository: widget.security,
+        );
+        if (!verified) return;
+        await action();
+      }
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = AppStrings.userErrorMessage(error));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _record() => _save(() async {
+    await widget.repository.recordElection(
+      decisionId: _decision!.id,
+      managerUserIds: [for (final person in _managers) person.userId],
+      auditorUserIds: [for (final person in _auditors) person.userId],
+    );
+    _decision = null;
+    _managers.clear();
+    _auditors.clear();
+  });
+
+  Future<void> _pickDecision() async {
+    final picked = await showSpSelection<ElectionDecision>(
+      context: context,
+      title: AppStrings.managementElectionDecision,
+      options: _options!.decisions,
+      labelOf: _decisionLabel,
+      selected: _decision,
+      idOf: (decision) => 'election_decision_${decision.id}',
+    );
+    if (picked != null && mounted) setState(() => _decision = picked);
+  }
+
+  Future<void> _addPerson(List<ElectionCandidate> chosen, String title) async {
+    final picked = await showSpSelection<ElectionCandidate>(
+      context: context,
+      title: title,
+      options: [
+        for (final person in _options!.candidates)
+          if (!chosen.contains(person)) person,
+      ],
+      labelOf: (person) => person.fullName,
+      idOf: (person) => 'election_candidate_${person.userId}',
+    );
+    if (picked != null && mounted) setState(() => chosen.add(picked));
+  }
+
+  static String _decisionLabel(ElectionDecision decision) =>
+      'Karar No ${decision.number} · ${decision.decidedOn} · ${decision.title}';
+
+  @override
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: AppStrings.managementTermsTitle,
+    subtitle: AppStrings.managementTermsSubtitle,
+    maxWidth: 960,
+    child: _body(context),
+  );
+
+  Widget _body(BuildContext context) {
+    if (_failed) {
+      return Column(
+        children: [
+          const Text(AppStrings.managementTermsError),
+          TextButton(onPressed: _load, child: const Text(AppStrings.retry)),
+        ],
+      );
+    }
+    final overview = _overview;
+    if (overview == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final headline = Theme.of(context).textTheme.titleMedium;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (overview.assemblyOverdue)
+          const SpStatusBadge(
+            label: AppStrings.managementAssemblyOverdue,
+            tone: SpTone.warning,
+          ),
+        if (overview.terms.isEmpty) const Text(AppStrings.managementTermsEmpty),
+        for (final term in overview.terms.reversed)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '${term.fullName} · '
+              '${term.isManager ? AppStrings.managementRoleManager : AppStrings.managementRoleAuditor}',
+            ),
+            subtitle: Text(
+              '${term.startsOn} – ${term.endsBefore ?? 'devam ediyor'}',
+            ),
+          ),
+        const SizedBox(height: 16),
+        Text(AppStrings.managementTermLength, style: headline),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (years, label) in const [
+              (1, AppStrings.managementTermOneYear),
+              (2, AppStrings.managementTermTwoYears),
+            ])
+              testId(
+                'management_term_years_$years',
+                ChoiceChip(
+                  key: Key('management_term_years_$years'),
+                  label: Text(label),
+                  selected: overview.termYears == years,
+                  onSelected: !widget.canManage || _saving
+                      ? null
+                      : (_) =>
+                            _save(() => widget.repository.setTermYears(years)),
+                ),
+              ),
+          ],
+        ),
+        if (widget.canManage && _options != null) ..._electionForm(headline),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    );
+  }
+
+  List<Widget> _electionForm(TextStyle? headline) {
+    final canSave =
+        !_saving &&
+        _decision != null &&
+        (_managers.isNotEmpty || _auditors.isNotEmpty);
+    return [
+      const SizedBox(height: 24),
+      Text(AppStrings.managementElectionTitle, style: headline),
+      if (_options!.decisions.isEmpty)
+        const Text(AppStrings.managementElectionNoDecision)
+      else
+        testId(
+          'election_decision',
+          OutlinedButton(
+            key: const Key('election_decision'),
+            onPressed: _pickDecision,
+            child: Text(
+              _decision == null
+                  ? AppStrings.managementElectionDecision
+                  : _decisionLabel(_decision!),
+            ),
+          ),
+        ),
+      _people(
+        'election_add_manager',
+        AppStrings.managementElectionAddManager,
+        _managers,
+      ),
+      _people(
+        'election_add_auditor',
+        AppStrings.managementElectionAddAuditor,
+        _auditors,
+      ),
+      const SizedBox(height: 12),
+      testId(
+        'election_save',
+        FilledButton(
+          key: const Key('election_save'),
+          onPressed: canSave ? _record : null,
+          child: const Text(AppStrings.managementElectionSave),
+        ),
+      ),
+    ];
+  }
+
+  Widget _people(String id, String label, List<ElectionCandidate> chosen) =>
+      Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final person in chosen)
+            InputChip(
+              label: Text(person.fullName),
+              onDeleted: () => setState(() => chosen.remove(person)),
+            ),
+          testId(
+            id,
+            TextButton.icon(
+              key: Key(id),
+              onPressed: () => _addPerson(chosen, label),
+              icon: const Icon(Icons.person_add_alt),
+              label: Text(label),
+            ),
+          ),
+        ],
+      );
+}

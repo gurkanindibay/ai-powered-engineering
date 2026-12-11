@@ -67,6 +67,25 @@ class AppStrings {
   static const directoryRefreshFailed = 'Dizin yenilenemedi';
   static const directoryRefreshFallback =
       'Mevcut kayıtlar gösteriliyor. Daha sonra yeniden deneyin.';
+  static const managementTermsTitle = 'Yönetim dönemleri';
+  static const managementTermsSubtitle = 'Seçilen yönetici ve denetçiler';
+  static const managementAssemblyOverdue = 'Genel kurul yapılmadı';
+  static const managementTermsEmpty = 'Henüz seçim kaydedilmedi.';
+  static const managementTermsError = 'Yönetim dönemleri yüklenemedi.';
+  static const managementTermLength = 'Görev süresi';
+  static const managementTermOneYear = '1 yıl';
+  static const managementTermTwoYears = '2 yıl (yönetim planında yazıyorsa)';
+  static const managementRoleManager = 'Yönetici';
+  static const managementRoleAuditor = 'Denetçi';
+  static const managementElectionTitle = 'Seçim kaydet';
+  static const managementElectionDecision = 'Genel kurul kararını seç';
+  static const managementElectionAddManager = 'Yönetici ekle';
+  static const managementElectionAddAuditor = 'Denetçi ekle';
+  static const managementElectionSave = 'Seçimi kaydet';
+  static const managementElectionNoDecision =
+      'Önce seçim kararını karar defterine işleyin.';
+  static const managementElectionStepUp =
+      'Seçimi kaydetmek için şifrenizi doğrulayın.';
   static const auditorClosedPeriods = 'Kapalı dönemler';
   static const auditorClosedPeriodsEmpty = 'Kapalı dönem bulunamadı.';
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';

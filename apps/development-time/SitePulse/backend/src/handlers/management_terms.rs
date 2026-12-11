@@ -9,7 +9,8 @@ use crate::{
     authorization::AuthzContext,
     error::AppError,
     models::{
-        AccountableTerm, ManagementTermSettings, ManagementTermsResponse, RecordElectionRequest,
+        AccountableTerm, ElectionOptionsResponse, ManagementTermSettings, ManagementTermsResponse,
+        RecordElectionRequest,
     },
     services::{finance_common::Caller, management_term_service as terms},
     state::AppState,
@@ -20,6 +21,13 @@ pub async fn get_management_terms(
     ctx: AuthzContext,
 ) -> Result<Json<ManagementTermsResponse>, AppError> {
     Ok(Json(terms::describe(&state, &ctx.claims.site_id).await?))
+}
+
+pub async fn get_election_options(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+) -> Json<ElectionOptionsResponse> {
+    Json(terms::election_options(&state, &ctx.claims.site_id).await)
 }
 
 pub async fn record_election(

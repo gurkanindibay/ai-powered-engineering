@@ -482,4 +482,10 @@ async fn staff_notices_go_to_the_manager_in_office() {
         .expect("notices");
     assert_eq!(sent.len(), 1);
     assert!(sent[0].dedupe_key.ends_with(":new-mgr"), "{sent:?}");
+
+    let options = terms::election_options(&state, SITE).await;
+    assert_eq!(options.decisions.len(), 1);
+    assert!(options.candidates.iter().any(|c| c.user_id == "new-mgr"));
+    let described = terms::describe(&state, SITE).await.expect("overview");
+    assert_eq!(described.names["new-mgr"], "User new-mgr");
 }
