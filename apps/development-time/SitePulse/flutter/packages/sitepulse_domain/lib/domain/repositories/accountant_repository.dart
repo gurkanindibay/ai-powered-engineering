@@ -10,8 +10,8 @@ abstract class AccountantRepository {
   Future<void> openSite(String siteId);
 
   /// Billing periods of the session's site.
-  /// An empty [siteId] selects the authenticated caller's current site.
-  Future<List<DuesPeriodItem>> periods(String siteId);
+  /// A null [siteId] selects the authenticated caller's current site.
+  Future<List<DuesPeriodItem>> periods(String? siteId);
 
   /// Figures the month close wizard previews; null when they cannot be loaded.
   Future<DuesPeriodSummary?> periodSummary(String periodId);

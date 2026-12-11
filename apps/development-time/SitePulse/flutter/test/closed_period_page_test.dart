@@ -61,7 +61,7 @@ class _Repository implements PaymentsPhase3Repository {
 
 class _PeriodRepository implements AccountantRepository {
   @override
-  Future<List<DuesPeriodItem>> periods(String siteId) async => [
+  Future<List<DuesPeriodItem>> periods(String? siteId) async => [
     DuesPeriodItem(
       id: 'p1',
       siteId: 's1',
@@ -82,7 +82,33 @@ class _PeriodRepository implements AccountantRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _RetryPeriodRepository extends _PeriodRepository {
+  int attempts = 0;
+
+  @override
+  Future<List<DuesPeriodItem>> periods(String? siteId) async {
+    expect(siteId, isNull);
+    if (++attempts == 1) throw StateError('offline');
+    return super.periods(siteId);
+  }
+}
+
 void main() {
+  testWidgets('auditor can retry a failed period list', (tester) async {
+    final periods = _RetryPeriodRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AuditorClosedPeriods(periods: periods)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kapalı dönemler yüklenemedi.'), findsOneWidget);
+    await tester.tap(find.text('Tekrar Dene'));
+    await tester.pumpAndSettle();
+    expect(find.text('2026-01'), findsOneWidget);
+    expect(periods.attempts, 2);
+  });
+
   // covers: SC-07-14-08
   testWidgets('auditor opens a closed month and downloads its pack', (
     tester,

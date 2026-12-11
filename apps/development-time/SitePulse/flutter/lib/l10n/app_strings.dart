@@ -67,6 +67,10 @@ class AppStrings {
   static const directoryRefreshFailed = 'Dizin yenilenemedi';
   static const directoryRefreshFallback =
       'Mevcut kayıtlar gösteriliyor. Daha sonra yeniden deneyin.';
+  static const auditorClosedPeriods = 'Kapalı dönemler';
+  static const auditorClosedPeriodsEmpty = 'Kapalı dönem bulunamadı.';
+  static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
+  static const auditorClosedPeriodsRetry = 'Lütfen yeniden deneyin.';
   static const retry = 'Tekrar Dene';
   static const reloadDirectory = 'Dizini Yeniden Yükle';
   static const sortByUnitAscending = 'Blok ve daire no (artan)';
