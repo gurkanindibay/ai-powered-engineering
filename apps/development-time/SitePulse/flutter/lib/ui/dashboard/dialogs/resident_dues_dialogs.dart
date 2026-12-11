@@ -12,6 +12,7 @@ import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import '../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 void showPaymentDialog(
   BuildContext context,
@@ -286,7 +287,7 @@ void showDuesDetailDialog(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  d.period,
+                                  DuesPeriodLifecycle.monthTitle(d.period, d.periodStatus),
                                   style: TextStyle(
                                     color: AppColors.textPrimary(context),
                                     fontSize: 13,
@@ -373,7 +374,7 @@ void showDuesDetailDialog(
       context: context,
       builder: (ctx) => AppFullscreenPage(
         title: 'Aidat Borç Detayı',
-        subtitle: '${dues.period} • KMK Madde 20 Yasal Gecikme Cetveli',
+        subtitle: '${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)} • KMK Madde 20 Yasal Gecikme Cetveli',
         icon: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -429,7 +430,7 @@ void showDuesDetailDialog(
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    '• Dönem: ${dues.period}',
+                    '• Dönem: ${DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus)}',
                     style: TextStyle(
                       color: AppColors.textPrimary(context),
                       fontSize: 13,

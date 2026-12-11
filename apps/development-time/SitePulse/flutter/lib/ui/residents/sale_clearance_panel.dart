@@ -13,6 +13,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 /// Loads the sale clearance statement of a unit.
 typedef SaleClearanceLoader = Future<SaleClearance> Function(String unitId, DateTime? effectiveDate);
@@ -157,7 +158,7 @@ class _Statement extends StatelessWidget {
           for (final debt in statement.debts)
             _line(
               context,
-              '${debt.period}  (anapara ${formatTry(debt.principal)}, gecikme ${formatTry(debt.fee)})',
+              '${DuesPeriodLifecycle.monthTitle(debt.period, debt.periodStatus)}  (anapara ${formatTry(debt.principal)}, gecikme ${formatTry(debt.fee)})',
               debt.total,
               indent: true,
             ),

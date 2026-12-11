@@ -16,6 +16,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 /// The sum of the selected open items (the designated payment amount).
 Decimal designatedTotal(
@@ -124,7 +125,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
       title: 'Borca itiraz et',
       label: 'İtiraz gerekçesi',
       message:
-          '${item.period} · ${formatTry(item.totalOutstanding)}. İtiraz sonuçlanana kadar bu borç için hatırlatma gönderilmez.',
+          '${DuesPeriodLifecycle.monthTitle(item.period, item.periodStatus)} · ${formatTry(item.totalOutstanding)}. İtiraz sonuçlanana kadar bu borç için hatırlatma gönderilmez.',
       minLength: 5,
     );
     if (reason == null) return;
@@ -205,7 +206,7 @@ class _StatementSelfServiceState extends State<StatementSelfService> {
                 _selected.add(i.dueId);
               }),
               title: Text(
-                '${i.period} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}',
+                '${DuesPeriodLifecycle.monthTitle(i.period, i.periodStatus)} · ${formatTry(i.totalOutstanding)}${_jointDueIds.contains(i.dueId) ? ' · müşterek sorumluluk' : ''}',
                 style: TextStyle(
                   color: AppColors.textPrimary(context),
                   fontSize: SpFontSize.body,

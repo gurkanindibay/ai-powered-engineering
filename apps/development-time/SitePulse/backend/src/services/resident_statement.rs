@@ -4,8 +4,6 @@
 //! receipts; site staff see both. Figures are as of today: the KMK 20 penalty is
 //! accrued to date, amounts are what is still unpaid.
 
-use crate::domain::billing_period::BillingPeriod;
-use crate::models::DuesPeriodStatus;
 use chrono::NaiveDate;
 use rust_decimal::Decimal;
 
@@ -15,6 +13,7 @@ use crate::models::{
     LEDGER_KIND_COLLECTION, REQUEST_APPROVED,
 };
 use crate::services::dues_ledger::{self, DEBTOR_OWNER, DEBTOR_TENANT};
+use crate::services::finance_common::period_status_of;
 use crate::state::AppStateInner;
 
 /// TBK 147/1: periodic payments are time-barred after five years.
@@ -228,23 +227,6 @@ fn create_statement_debtor(
     }
     row.open_items = items;
     row
-}
-
-/// The state of the billing month `period` names, however it is written.
-fn period_status_of(
-    inner: &AppStateInner,
-    site_id: &str,
-    period: &str,
-) -> Option<DuesPeriodStatus> {
-    let month = BillingPeriod::parse(period).ok()?;
-    inner
-        .dues_periods
-        .iter()
-        .find(|existing| {
-            crate::auth::same_id(&existing.site_id, site_id)
-                && BillingPeriod::parse(&existing.period_name).ok() == Some(month)
-        })
-        .map(|existing| existing.status)
 }
 
 /// One person's view of a unit's financial position.

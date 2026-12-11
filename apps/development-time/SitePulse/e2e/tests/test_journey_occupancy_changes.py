@@ -599,13 +599,13 @@ def test_former_and_current_tenant_see_only_their_own_debt(journey_site, page, l
     assert [period for period, _ in selin_rows] == ["Ekim 2026", "Kasım 2026"], "her own periods only"
     assert selin_total == sum(amount for _, amount in selin_rows), selin
     for period, amount in selin_rows:
-        assert f"{period} · {format_try(amount)}" in selin, selin
+        assert f"{period} · AÇIK · {format_try(amount)}" in selin, selin
     assert "Aralık 2026" not in selin, "nothing after her 2026-11-14 share is hers"
 
     # Mert owes only the days he held the unit.
     mert, mert_total, mert_rows = _resident_statement(page, login_page, j, "Mert Kılıç")
     assert [period for period, _ in mert_rows] == ["Kasım 2026"], "the replaced tenant's October debt is not his"
     assert mert_total == sum(amount for _, amount in mert_rows), mert
-    assert f"Kasım 2026 · {format_try(mert_rows[0][1])}" in mert, mert
+    assert f"Kasım 2026 · AÇIK · {format_try(mert_rows[0][1])}" in mert, mert
     assert "Ekim 2026" not in mert, mert
     assert selin_total > mert_total

@@ -535,6 +535,9 @@ pub struct CapitalDuesSummaryDto {
 pub struct DuesSummaryDto {
     pub id: String,
     pub period: String,
+    /// State of the month `period` names; absent when the month has no record.
+    #[serde(default)]
+    pub period_status: Option<super::DuesPeriodStatus>,
     pub principal_amount: Decimal,
     pub delay_penalty: Decimal,
     pub total_amount: Decimal,

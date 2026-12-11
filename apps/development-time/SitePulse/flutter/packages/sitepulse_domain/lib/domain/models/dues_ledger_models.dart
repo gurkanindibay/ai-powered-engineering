@@ -13,6 +13,9 @@ class DuesLiability {
   final DebtorType debtorType;
   final ExpenseType expenseType;
 
+  /// Server state code of the month [period] names, when it has a record.
+  final String? periodStatus;
+
   const DuesLiability({
     required this.id,
     required this.unitId,
@@ -25,6 +28,7 @@ class DuesLiability {
     required this.status,
     this.debtorType = DebtorType.tenant,
     this.expenseType = ExpenseType.operationalDues,
+    this.periodStatus,
   });
 
   DuesLiability copyWith({
@@ -39,6 +43,7 @@ class DuesLiability {
     DebtStatus? status,
     DebtorType? debtorType,
     ExpenseType? expenseType,
+    String? periodStatus,
   }) {
     return DuesLiability(
       id: id ?? this.id,
@@ -52,6 +57,7 @@ class DuesLiability {
       status: status ?? this.status,
       debtorType: debtorType ?? this.debtorType,
       expenseType: expenseType ?? this.expenseType,
+      periodStatus: periodStatus ?? this.periodStatus,
     );
   }
 }

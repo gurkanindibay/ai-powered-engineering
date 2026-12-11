@@ -405,6 +405,7 @@ class AccessLogItem {
 class ClearanceDebtItem {
   final String dueId;
   final String period;
+  final String? periodStatus;
   final String expenseType;
   final DateTime? dueDate;
   final Decimal principal;
@@ -414,6 +415,7 @@ class ClearanceDebtItem {
   const ClearanceDebtItem({
     required this.dueId,
     required this.period,
+    this.periodStatus,
     required this.expenseType,
     this.dueDate,
     required this.principal,
@@ -424,6 +426,7 @@ class ClearanceDebtItem {
   factory ClearanceDebtItem.fromJson(Map<String, dynamic> j) => ClearanceDebtItem(
         dueId: _s(j, 'due_id'),
         period: _s(j, 'period'),
+        periodStatus: j['period_status']?.toString(),
         expenseType: _s(j, 'expense_type'),
         dueDate: _d(j, 'due_date'),
         principal: readDecimal(j, 'principal'),
@@ -551,10 +554,11 @@ class PaymentPromiseItem {
 /// One period's open amount on a debtor row.
 class WorkspacePeriodAmount {
   final String period;
+  final String? periodStatus;
   final Decimal outstanding;
-  const WorkspacePeriodAmount({required this.period, required this.outstanding});
+  const WorkspacePeriodAmount({required this.period, this.periodStatus, required this.outstanding});
   factory WorkspacePeriodAmount.fromJson(Map<String, dynamic> j) =>
-      WorkspacePeriodAmount(period: _s(j, 'period'), outstanding: readDecimal(j, 'outstanding'));
+      WorkspacePeriodAmount(period: _s(j, 'period'), periodStatus: j['period_status']?.toString(), outstanding: readDecimal(j, 'outstanding'));
 }
 
 /// One unit that owes money in the collections workspace.

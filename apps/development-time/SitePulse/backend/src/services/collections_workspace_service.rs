@@ -115,6 +115,7 @@ pub fn build_workspace(
             periods: per_period
                 .into_iter()
                 .map(|(period, outstanding)| WorkspacePeriodAmount {
+                    period_status: period_status_of(inner, site_id, &period),
                     period,
                     outstanding,
                 })
