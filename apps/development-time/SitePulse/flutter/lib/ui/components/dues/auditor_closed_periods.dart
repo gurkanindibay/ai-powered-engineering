@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_skeleton.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -24,7 +28,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
 
   Future<List<DuesPeriodItem>> _load() async {
     final periods = await (widget.periods ?? RepositoryRegistry.accountant())
-        .periods('');
+        .periods(null);
     return periods
         .where((period) => period.periodStatus == DuesPeriodStatus.closed)
         .toList();
@@ -35,21 +39,30 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
     future: _periods,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
-        return TextButton(
-          onPressed: () => setState(() => _periods = _load()),
-          child: const Text('Kapalı dönemler yüklenemedi. Tekrar dene'),
+        return SpGuidanceCard(
+          icon: Icons.error_outline,
+          title: AppStrings.auditorClosedPeriodsError,
+          message: AppStrings.auditorClosedPeriodsRetry,
+          tone: SpTone.danger,
+          action: TextButton.icon(
+            onPressed: () => setState(() {
+              _periods = _load();
+            }),
+            icon: const Icon(Icons.refresh),
+            label: const Text(AppStrings.retry),
+          ),
         );
       }
-      if (!snapshot.hasData) return const CircularProgressIndicator();
+      if (!snapshot.hasData) return const SpSkeletonList();
       final periods = snapshot.data!;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Kapalı dönemler',
+            AppStrings.auditorClosedPeriods,
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          if (periods.isEmpty) const Text('Kapalı dönem bulunamadı.'),
+          if (periods.isEmpty) const Text(AppStrings.auditorClosedPeriodsEmpty),
           for (final period in periods)
             testId(
               'auditor_period_${period.id}',

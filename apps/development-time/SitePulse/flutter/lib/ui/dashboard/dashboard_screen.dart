@@ -1,4 +1,3 @@
-import '../components/dues/auditor_closed_periods.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../payments/finance_hub_page.dart';
 import '../../testing/test_id.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import '../components/accountant/accountant_board_view.dart';
 import '../components/app_fullscreen_page.dart';
+import '../components/dues/auditor_closed_periods.dart';
 import '../components/dues_management_view.dart';
 import '../components/manager_cockpit_view.dart';
 import '../components/profile_role_sheet.dart';

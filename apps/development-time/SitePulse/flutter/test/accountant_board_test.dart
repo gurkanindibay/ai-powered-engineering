@@ -34,7 +34,7 @@ class _FakeAccountantRepository implements AccountantRepository {
   Future<void> openSite(String siteId) async => opened.add(siteId);
 
   @override
-  Future<List<DuesPeriodItem>> periods(String siteId) async => const [];
+  Future<List<DuesPeriodItem>> periods(String? siteId) async => const [];
 
   @override
   Future<DuesPeriodSummary?> periodSummary(String periodId) async => null;
