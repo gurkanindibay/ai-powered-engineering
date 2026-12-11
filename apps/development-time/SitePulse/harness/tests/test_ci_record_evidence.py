@@ -32,7 +32,7 @@ def _job(name: str) -> str:
 class RecordEvidenceJobTools(unittest.TestCase):
     def test_no_bytecode_is_committed(self):
         """Importing a committed .pyc's source rewrites it, so the recorder sees a dirty checkout."""
-        tracked = subprocess.run(["git", "ls-files", "--", "*.pyc"], cwd=PROJECT_ROOT,
+        tracked = subprocess.run(["git", "ls-files", "--", "*.pyc"], cwd=PROJECT_ROOT.parents[2],
                                  capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual(tracked, [])
 
