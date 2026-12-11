@@ -492,3 +492,43 @@ async fn year_close_uses_configured_monthly_review_interval() {
                 && finding.severity == "WARNING"
         }));
 }
+
+#[tokio::test]
+async fn year_end_pack_marks_resolved_findings_as_resolved() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.dues_periods[0].review_status = PeriodReviewStatus::FindingResolved;
+        inner.dues_period_reviews.push(DuesPeriodReviewRecord {
+            site_id: SITE.to_string(),
+            period_id: PERIOD_ID.to_string(),
+            status: PeriodReviewStatus::FindingRaised.as_str().to_string(),
+            comment: Some("Missing invoice".to_string()),
+            reviewed_at: chrono::DateTime::from_timestamp(100, 0).unwrap(),
+        });
+        inner.dues_period_reviews.push(DuesPeriodReviewRecord {
+            site_id: SITE.to_string(),
+            period_id: PERIOD_ID.to_string(),
+            status: PeriodReviewStatus::FindingResolved.as_str().to_string(),
+            comment: Some("Invoice attached".to_string()),
+            reviewed_at: chrono::DateTime::from_timestamp(200, 0).unwrap(),
+        });
+    }
+    let service = FiscalYearCloseService::new(&state);
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = service
+        .close(&manager("manager-close"), 2026, &request, "close-resolved")
+        .await
+        .unwrap();
+    assert!(snapshot
+        .audit_report
+        .expect("audit report")
+        .findings
+        .iter()
+        .any(|finding| {
+            finding.check_id == "T3"
+                && finding.severity == "RESOLVED"
+                && finding.message == "Missing invoice"
+                && finding.reason.as_deref() == Some("Invoice attached")
+        }));
+}

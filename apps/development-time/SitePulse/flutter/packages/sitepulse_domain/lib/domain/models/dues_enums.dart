@@ -85,6 +85,26 @@ enum DuesPeriodStatus {
   }
 }
 
+/// Independent auditor review state for a closed billing period (LC-2).
+enum PeriodReviewStatus {
+  awaitingReview('AWAITING_REVIEW', 'İnceleme bekliyor'),
+  reviewed('REVIEWED', 'İncelendi'),
+  findingRaised('FINDING_RAISED', 'Bulgu bildirildi'),
+  findingResolved('FINDING_RESOLVED', 'Bulgu çözüldü');
+
+  final String code;
+  final String label;
+  const PeriodReviewStatus(this.code, this.label);
+
+  static PeriodReviewStatus fromCode(String? code) =>
+      switch (code?.toUpperCase()) {
+        'REVIEWED' => PeriodReviewStatus.reviewed,
+        'FINDING_RAISED' => PeriodReviewStatus.findingRaised,
+        'FINDING_RESOLVED' => PeriodReviewStatus.findingResolved,
+        _ => PeriodReviewStatus.awaitingReview,
+      };
+}
+
 enum TenantSiteStatus {
   active('ACTIVE', 'Aktif'),
   suspended('SUSPENDED', 'Askıda'),

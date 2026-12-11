@@ -369,7 +369,9 @@ pub(crate) fn build_audit_report(
         })
         .collect();
     for review in &inner.dues_period_reviews {
-        if review.status != "FINDING_RAISED" || !crate::auth::same_id(&review.site_id, site_id) {
+        if review.status != sitepulse_domain::domain::PeriodReviewStatus::FindingRaised.as_str()
+            || !crate::auth::same_id(&review.site_id, site_id)
+        {
             continue;
         }
         let Some(period) = inner.dues_periods.iter().find(|period| {
@@ -382,12 +384,28 @@ pub(crate) fn build_audit_report(
             .ok()
             .is_some_and(|month| month.first_day() >= start_date && month.first_day() <= end_date);
         if in_year {
+            let resolution = inner.dues_period_reviews.iter().find(|other| {
+                crate::auth::same_id(&other.site_id, site_id)
+                    && crate::auth::same_id(&other.period_id, &review.period_id)
+                    && other.status
+                        == sitepulse_domain::domain::PeriodReviewStatus::FindingResolved.as_str()
+                    && other.reviewed_at >= review.reviewed_at
+            });
             findings.push(YearAuditFindingSnapshot {
                 check_id: "T3".to_string(),
                 period_key: Some(period.period_name.clone()),
-                severity: "FINDING".to_string(),
+                severity: if resolution.is_some() {
+                    "RESOLVED".to_string()
+                } else {
+                    "FINDING".to_string()
+                },
                 message: review.comment.clone().unwrap_or_default(),
-                reason: None,
+                reason: resolution.map(|resolved| {
+                    resolved
+                        .comment
+                        .clone()
+                        .unwrap_or_else(|| "Resolved".to_string())
+                }),
             });
         }
     }
@@ -422,8 +440,13 @@ pub(crate) fn missing_review_intervals(
     end: NaiveDate,
 ) -> Vec<String> {
     let months = FiscalYear::months_between(start, end);
-    let interval =
-        usize::from(*inner.auditor_review_intervals.get(site_id).unwrap_or(&3)).clamp(1, 12);
+    let interval = usize::from(
+        *inner
+            .auditor_review_intervals
+            .get(site_id)
+            .unwrap_or(&crate::models::DEFAULT_AUDITOR_REVIEW_INTERVAL_MONTHS),
+    )
+    .clamp(1, 12);
     months
         .chunks(interval)
         .filter_map(|chunk| {
