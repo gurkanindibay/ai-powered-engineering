@@ -60,6 +60,19 @@ class _Repository implements PaymentsPhase3Repository {
 }
 
 class _PeriodRepository implements AccountantRepository {
+  String reviewStatus = 'AWAITING_REVIEW';
+  final List<String> reviews = [];
+
+  @override
+  Future<void> reviewPeriod(
+    String periodId,
+    String status, {
+    String? comment,
+  }) async {
+    reviews.add('$periodId:$status');
+    reviewStatus = status;
+  }
+
   @override
   Future<List<DuesPeriodItem>> periods(String? siteId) async => [
     DuesPeriodItem(
@@ -68,6 +81,7 @@ class _PeriodRepository implements AccountantRepository {
       periodName: '2026-01',
       dueDate: DateTime(2026),
       status: 'CLOSED',
+      reviewStatus: reviewStatus,
     ),
     DuesPeriodItem(
       id: 'p2',
@@ -93,7 +107,57 @@ class _RetryPeriodRepository extends _PeriodRepository {
   }
 }
 
+class _InboxOrderingRepository extends _PeriodRepository {
+  @override
+  Future<List<DuesPeriodItem>> periods(String? siteId) async => [
+    DuesPeriodItem(
+      id: 'p-newer',
+      siteId: 's1',
+      periodName: '2026-01',
+      dueDate: DateTime(2026),
+      status: 'CLOSED',
+      reviewStatus: 'AWAITING_REVIEW',
+    ),
+    DuesPeriodItem(
+      id: 'p-open',
+      siteId: 's1',
+      periodName: '2026-02',
+      dueDate: DateTime(2026, 2),
+      status: 'OPEN',
+    ),
+    DuesPeriodItem(
+      id: 'p-older',
+      siteId: 's1',
+      periodName: '2025-12',
+      dueDate: DateTime(2025, 12),
+      status: 'CLOSED',
+      reviewStatus: 'AWAITING_REVIEW',
+    ),
+  ];
+}
+
 void main() {
+  // covers: SC-07-25-01
+  testWidgets(
+    'auditor inbox lists closed months oldest first and excludes open months',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AuditorClosedPeriods(periods: _InboxOrderingRepository()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2025-12'), findsOneWidget);
+      expect(find.text('2026-01'), findsOneWidget);
+      expect(find.text('2026-02'), findsNothing);
+      final olderY = tester.getTopLeft(find.text('2025-12')).dy;
+      final newerY = tester.getTopLeft(find.text('2026-01')).dy;
+      expect(olderY, lessThan(newerY));
+    },
+  );
+
   testWidgets('auditor can retry a failed period list', (tester) async {
     final periods = _RetryPeriodRepository();
     await tester.pumpWidget(
@@ -107,6 +171,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2026-01'), findsOneWidget);
     expect(periods.attempts, 2);
+  });
+
+  // covers: SC-07-25-02
+  testWidgets('auditor reviews a closed month directly from the inbox', (
+    tester,
+  ) async {
+    final periods = _PeriodRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuditorClosedPeriods(periods: periods, packs: _Repository()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('auditor_review_p1')));
+    await tester.pumpAndSettle();
+    expect(periods.reviews, ['p1:REVIEWED']);
+    expect(find.byKey(const Key('auditor_review_p1')), findsNothing);
+  });
+
+  testWidgets('auditor can raise and resolve a finding', (tester) async {
+    final periods = _PeriodRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuditorClosedPeriods(periods: periods, packs: _Repository()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('auditor_finding_p1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Missing invoice');
+    await tester.pump();
+    await tester.tap(find.text('Bildir'));
+    await tester.pumpAndSettle();
+    expect(periods.reviews, ['p1:FINDING_RAISED']);
+    await tester.tap(find.byKey(const Key('auditor_resolve_p1')));
+    await tester.pumpAndSettle();
+    expect(periods.reviews, ['p1:FINDING_RAISED', 'p1:FINDING_RESOLVED']);
   });
 
   // covers: SC-07-14-08

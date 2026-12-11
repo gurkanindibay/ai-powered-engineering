@@ -351,7 +351,7 @@ async fn auditor_review_waits_for_lifecycle_lock_and_keeps_compare_and_set() {
         &db.period.to_string(),
         sitepulse_backend::models::ReviewDuesPeriodRequest {
             status: sitepulse_domain::domain::PeriodReviewStatus::FindingRaised,
-            comment: None,
+            comment: Some("Stale concurrent finding".to_string()),
         },
         "review-lock-stale-cas",
     )

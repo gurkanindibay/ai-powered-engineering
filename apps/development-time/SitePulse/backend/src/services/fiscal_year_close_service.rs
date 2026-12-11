@@ -241,6 +241,10 @@ fn build_snapshot(
         projects: figures.projects,
         months: year_months(inner, &record.site_id, record.start_date, record.end_date),
         audit_report: Some(super::fiscal_year_pack_service::build_audit_report(
+            inner,
+            &record.site_id,
+            record.start_date,
+            record.end_date,
             record.state,
             record.audit_signature_voided,
             &accepted_warnings,

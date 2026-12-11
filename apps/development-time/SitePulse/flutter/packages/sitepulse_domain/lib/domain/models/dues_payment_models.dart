@@ -262,11 +262,13 @@ class BillingPeriodClosePolicy {
   final bool autoCloseEnabled;
   final int autoCloseDay;
   final int maxOpenPeriods;
+  final int auditorReviewIntervalMonths;
 
   const BillingPeriodClosePolicy({
     required this.autoCloseEnabled,
     required this.autoCloseDay,
     required this.maxOpenPeriods,
+    this.auditorReviewIntervalMonths = 3,
   });
 
   factory BillingPeriodClosePolicy.fromJson(Map<String, dynamic> json) =>
@@ -274,22 +276,28 @@ class BillingPeriodClosePolicy {
         autoCloseEnabled: json['auto_close_enabled'] == true,
         autoCloseDay: (json['auto_close_day'] as num?)?.toInt() ?? 10,
         maxOpenPeriods: (json['max_open_periods'] as num?)?.toInt() ?? 2,
+        auditorReviewIntervalMonths:
+            (json['auditor_review_interval_months'] as num?)?.toInt() ?? 3,
       );
 
   Map<String, dynamic> toJson() => {
     'auto_close_enabled': autoCloseEnabled,
     'auto_close_day': autoCloseDay,
     'max_open_periods': maxOpenPeriods,
+    'auditor_review_interval_months': auditorReviewIntervalMonths,
   };
 
   BillingPeriodClosePolicy copyWith({
     bool? autoCloseEnabled,
     int? autoCloseDay,
     int? maxOpenPeriods,
+    int? auditorReviewIntervalMonths,
   }) => BillingPeriodClosePolicy(
     autoCloseEnabled: autoCloseEnabled ?? this.autoCloseEnabled,
     autoCloseDay: autoCloseDay ?? this.autoCloseDay,
     maxOpenPeriods: maxOpenPeriods ?? this.maxOpenPeriods,
+    auditorReviewIntervalMonths:
+        auditorReviewIntervalMonths ?? this.auditorReviewIntervalMonths,
   );
 }
 

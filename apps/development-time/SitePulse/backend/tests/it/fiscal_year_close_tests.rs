@@ -400,3 +400,95 @@ async fn the_timeline_adds_the_running_year_that_has_no_record_yet() {
     );
     assert_eq!(timeline[0].months.len(), 12);
 }
+
+// covers: SC-07-25-07
+#[tokio::test]
+async fn review_interval_defaults_to_quarterly() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        for period in &mut inner.dues_periods {
+            if !matches!(
+                period.period_name.as_str(),
+                "2026-03" | "2026-06" | "2026-09" | "2026-12"
+            ) {
+                period.review_status = PeriodReviewStatus::AwaitingReview;
+            }
+        }
+    }
+    let billing_service =
+        sitepulse_backend::services::billing_period_service::BillingPeriodService::new(&state);
+    let evaluation = billing_service
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap();
+    let yc5 = evaluation
+        .checks
+        .iter()
+        .find(|check| check.check_id == "YC5")
+        .expect("YC5");
+    assert_eq!(yc5.status, CloseCheckStatus::Passed);
+
+    {
+        let mut inner = state.inner.write().await;
+        for period in &mut inner.dues_periods {
+            if period.period_name == "2026-03" {
+                period.review_status = PeriodReviewStatus::AwaitingReview;
+            }
+        }
+    }
+    let evaluation = billing_service
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap();
+    let yc5 = evaluation
+        .checks
+        .iter()
+        .find(|check| check.check_id == "YC5")
+        .expect("YC5");
+    assert_eq!(yc5.status, CloseCheckStatus::Warning);
+}
+
+// covers: SC-07-25-08
+#[tokio::test]
+async fn year_close_uses_configured_monthly_review_interval() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.auditor_review_intervals.insert(SITE.to_string(), 1);
+        for period in &mut inner.dues_periods {
+            if period.period_name == "2026-02" {
+                period.review_status = PeriodReviewStatus::AwaitingReview;
+            }
+        }
+    }
+    let billing_service =
+        sitepulse_backend::services::billing_period_service::BillingPeriodService::new(&state);
+    let evaluation = billing_service
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap();
+    let yc5 = evaluation
+        .checks
+        .iter()
+        .find(|check| check.check_id == "YC5")
+        .expect("YC5");
+    assert_eq!(yc5.status, CloseCheckStatus::Warning);
+
+    let service = FiscalYearCloseService::new(&state);
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = service
+        .close(&manager("manager-close"), 2026, &request, "close-yc5")
+        .await
+        .unwrap();
+    assert!(snapshot
+        .audit_report
+        .expect("audit report")
+        .findings
+        .iter()
+        .any(|finding| {
+            finding.check_id == "YC5"
+                && finding.period_key.as_deref() == Some("2026-02")
+                && finding.severity == "WARNING"
+        }));
+}

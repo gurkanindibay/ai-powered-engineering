@@ -882,6 +882,168 @@ async fn auditor_review_updates_review_status_without_changing_month_state() {
     );
 }
 
+#[tokio::test]
+async fn finding_requires_a_comment_without_changing_review_status() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-finding".to_string(),
+        email: "auditor-finding@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let result = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::FindingRaised,
+            comment: None,
+        },
+        "finding-without-comment",
+    )
+    .await;
+    assert!(matches!(result, Err(FinanceError::Invalid(_))));
+    assert_eq!(
+        state.inner.read().await.dues_periods[0].review_status,
+        PeriodReviewStatus::AwaitingReview
+    );
+}
+
+// covers: SC-07-25-04
+#[tokio::test]
+async fn resolving_a_finding_sets_finding_resolved_and_keeps_month_closed() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-resolve".to_string(),
+        email: "auditor-resolve@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::FindingRaised,
+            comment: Some("Missing invoice".to_string()),
+        },
+        "raise-finding",
+    )
+    .await
+    .unwrap();
+    let resolved = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::FindingResolved,
+            comment: Some("Invoice attached".to_string()),
+        },
+        "resolve-finding",
+    )
+    .await
+    .unwrap();
+    assert_eq!(resolved.status, DuesPeriodStatus::Closed);
+    assert_eq!(resolved.review_status, PeriodReviewStatus::FindingResolved);
+}
+
+// covers: SC-07-25-05
+#[tokio::test]
+async fn review_is_refused_for_a_month_that_is_not_closed() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-open".to_string(),
+        email: "auditor-open@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let result = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: None,
+        },
+        "review-open-month",
+    )
+    .await;
+    assert!(matches!(result, Err(FinanceError::Conflict(_))));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues_periods[0].status, DuesPeriodStatus::Active);
+    assert_eq!(
+        inner.dues_periods[0].review_status,
+        PeriodReviewStatus::AwaitingReview
+    );
+}
+
+// covers: SC-07-25-06
+#[tokio::test]
+async fn reopened_and_reclosed_month_resets_review_to_awaiting_review() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-1")
+        .await
+        .unwrap();
+    let auditor = Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-ro6".to_string(),
+        email: "auditor-ro6@example.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: None,
+        },
+        "review-1",
+    )
+    .await
+    .unwrap();
+    let request = service
+        .request_reopen(
+            &manager("manager-requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missed supplier invoice for October".to_string(),
+            },
+            "reopen-req",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &manager("manager-approver"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "reopen-approve",
+        )
+        .await
+        .unwrap();
+    let _reclosed = service
+        .close(&manager("manager-close"), PERIOD_ID, "close-2")
+        .await
+        .unwrap();
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues_periods[0].status, DuesPeriodStatus::Closed);
+    assert_eq!(
+        inner.dues_periods[0].review_status,
+        PeriodReviewStatus::AwaitingReview
+    );
+}
+
 // covers: SC-07-12-43
 #[tokio::test]
 async fn auditor_review_rejects_comments_over_500_characters() {

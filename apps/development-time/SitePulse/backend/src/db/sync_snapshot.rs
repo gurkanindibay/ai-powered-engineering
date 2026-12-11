@@ -30,6 +30,8 @@ pub struct DbLoadedSnapshot {
     pub fiscal_year_audit_reports: Vec<crate::models::FiscalYearAuditReport>,
     pub audit_board_unanimity_sites: std::collections::HashSet<String>,
     pub dues_period_snapshots: Vec<DuesPeriodSnapshot>,
+    pub dues_period_reviews: Vec<crate::models::DuesPeriodReviewRecord>,
+    pub auditor_review_intervals: HashMap<String, u8>,
     pub dues_period_reopen_requests: Vec<DuesPeriodReopenRequest>,
     pub payment_entries: Vec<PaymentEntry>,
     pub homeowner_payments: Vec<HomeownerPaymentRecord>,

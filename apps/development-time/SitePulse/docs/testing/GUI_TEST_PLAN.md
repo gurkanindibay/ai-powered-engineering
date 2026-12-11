@@ -143,6 +143,7 @@ Passwords are never written into test files. `e2e/fixtures/actors.example.json` 
 | GUI-07-15 | 07-18 | Accountant | P2 | api:`F7`: both managers invite the accountant with an agreement, activation; SQL: fiscal year 2025 in `CLOSING` | Sign in as the accountant → board shows both sites → filter → open a site → "Mali yıl". DB check: the session's site is the opened one | `accountant_filter_*`, `accountant_status_*`, `accountant_open_*`, `fiscal_year_open` | ✅ |
 | GUI-07-16 | 07-22 | Manager, owner | P2 | seed site 1; SQL: an owner shares the manager's password | Manager invites the owner as auditor (step-up) → owner signs in → switches to auditor and back → manager removes. DB check: `auth_sessions.active_role` | `btn_open_professionals`, `btn_invite_professional`, `invite_*`, `professional_auditor_*`, `profile_*`, `step_up_*` | ✅ |
 | GUI-07-17 | 07-23 | Manager | P1 | api:`F5` | Dashboard shows the year card (no accountant: simple mode) → period management → "Standart mod" → the dashboard no longer shows the card. DB check: `sites.site_mode`, `SITE_MODE_CHANGED` | `cockpit_year_card`, `site_mode_standard` | ✅ |
+| GUI-07-18 | 07-25 | Auditor | P1 | api:`F5` | Review a closed month from the inbox and confirm its review status. | `auditor_review_<id>` | Pending |
 
 ### EPIC-08 Occupancy Lifecycle & Dual Ledger
 | ID | Story | Role | Pri | Arrange | Steps → Expected | Selectors | UI |

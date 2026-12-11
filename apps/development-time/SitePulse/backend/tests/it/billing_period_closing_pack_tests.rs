@@ -222,3 +222,113 @@ async fn a_record_without_a_stored_reason_does_not_claim_there_were_no_warnings(
         ["Bu kapanış kaydında yazılı uyarı gerekçesi bulunmuyor."]
     );
 }
+
+// covers: SC-07-25-03
+#[tokio::test]
+async fn raising_a_finding_records_review_notifies_closer_and_manager_and_updates_packs() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(User {
+            id: "manager-close".to_string(),
+            email: "manager-close@begonya.com".to_string(),
+            password_hash: None,
+            auth_provider: AuthProvider::default(),
+            google_sub: None,
+            avatar_url: None,
+            full_name: "Manager Close".to_string(),
+            phone: "5550000001".to_string(),
+            role: Role::SiteManager,
+            site_id: SITE.to_string(),
+            must_change_password: false,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-v1")
+        .await
+        .unwrap();
+
+    let auditor = sitepulse_backend::services::finance_common::Caller {
+        site_id: SITE.to_string(),
+        user_id: "auditor-1".to_string(),
+        email: "auditor-1@begonya.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let reviewed = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: sitepulse_domain::domain::PeriodReviewStatus::FindingRaised,
+            comment: Some("Missing October invoice".to_string()),
+        },
+        "raise-finding-sc03",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        reviewed.review_status,
+        sitepulse_domain::domain::PeriodReviewStatus::FindingRaised
+    );
+
+    {
+        let inner = state.inner.read().await;
+        assert!(inner.dues_period_reviews.iter().any(|record| {
+            record.period_id == PERIOD_ID
+                && record.status == "FINDING_RAISED"
+                && record.comment.as_deref() == Some("Missing October invoice")
+        }));
+        assert!(inner
+            .finance
+            .notifications
+            .iter()
+            .any(|item| item.category == "PERIOD_FINDING_RAISED"));
+    }
+
+    let closing_pack = service.closing_pack(SITE, PERIOD_ID, None).await.unwrap();
+    assert_eq!(
+        section(&closing_pack.document, "Denetim bulguları").paragraphs,
+        ["Missing October invoice"]
+    );
+
+    {
+        let mut inner = state.inner.write().await;
+        inner.fiscal_years.push(FiscalYearRecord {
+            id: "year-2026".to_string(),
+            site_id: SITE.to_string(),
+            year: 2026,
+            start_month: 1,
+            start_date: chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            end_date: chrono::NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            state: sitepulse_backend::domain::fiscal_year::FiscalYearState::Closing,
+            snapshot_voided: false,
+            audit_signature_voided: false,
+            rejection_flag: false,
+        });
+    }
+    let year_snapshot =
+        sitepulse_backend::services::fiscal_year_pack_service::capture_year_snapshot(
+            &state,
+            SITE,
+            2026,
+            "manager-close@begonya.com",
+            state.now(),
+            FiscalYearSnapshotStatus::Final,
+        )
+        .await
+        .unwrap();
+    assert!(year_snapshot
+        .audit_report
+        .expect("audit report")
+        .findings
+        .iter()
+        .any(|finding| {
+            finding.check_id == "T3"
+                && finding.severity == "FINDING"
+                && finding.message == "Missing October invoice"
+        }));
+}
