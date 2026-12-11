@@ -112,6 +112,13 @@ pub struct OperatingBudget {
     pub interim_deadline: Option<NaiveDate>,
     /// Last service date + 7 days (KMK 37/3 objection window).
     pub objection_deadline: Option<NaiveDate>,
+    /// First day the budget applies, when the assembly named a month later than
+    /// `period_start` without correcting earlier months (TM-11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_from: Option<NaiveDate>,
+    /// A superseded budget stays the basis of due dates before this day (TM-11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded_from: Option<NaiveDate>,
     pub notes: Option<String>,
     pub created_by: String,
     pub created_at: DateTime<Utc>,

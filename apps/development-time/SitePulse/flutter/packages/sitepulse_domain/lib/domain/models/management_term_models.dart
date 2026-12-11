@@ -29,11 +29,23 @@ class ManagementOverview {
 
   /// The management stays in office, but no assembly was held in time.
   final bool assemblyOverdue;
+  final String? assemblyDeadline;
+  final int? planMonth;
+  final String? planArticle;
+
+  /// Escalation codes for the assembly and provisional budget deadlines.
+  final List<String> warnings;
+  final String? provisionalBudgetDeadline;
 
   const ManagementOverview({
     required this.termYears,
     required this.terms,
     required this.assemblyOverdue,
+    this.assemblyDeadline,
+    this.planMonth,
+    this.planArticle,
+    this.warnings = const [],
+    this.provisionalBudgetDeadline,
   });
 
   factory ManagementOverview.fromJson(Map<String, dynamic> json) {
@@ -41,6 +53,17 @@ class ManagementOverview {
     return ManagementOverview(
       termYears: json['term_years'] as int,
       assemblyOverdue: json['assembly_overdue'] as bool,
+      assemblyDeadline: json['assembly_deadline'] as String?,
+      planMonth:
+          (json['assembly_schedule'] as Map<String, dynamic>?)?['plan_month']
+              as int?,
+      planArticle:
+          (json['assembly_schedule'] as Map<String, dynamic>?)?['plan_article']
+              as String?,
+      warnings: (json['warnings'] as List<dynamic>? ?? const [])
+          .map((code) => code as String)
+          .toList(),
+      provisionalBudgetDeadline: json['provisional_budget_deadline'] as String?,
       terms: [
         for (final row in json['terms'] as List<dynamic>)
           ManagementTerm(

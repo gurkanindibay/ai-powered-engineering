@@ -2,8 +2,40 @@
 
 use deadpool_postgres::Pool;
 
-use crate::db::{tx_bind_platform, tx_bind_tenant, DbResult};
-use crate::models::{ManagementTermRecord, Role};
+use crate::db::{require_id, tx_bind_platform, tx_bind_tenant, DbResult};
+use crate::models::{AssemblyScheduleSettings, ManagementTermRecord, Role};
+
+#[derive(Clone)]
+pub enum AssemblyScheduleRepository {
+    Memory,
+    Postgres(Pool),
+}
+
+impl AssemblyScheduleRepository {
+    pub fn for_pool(pool: Option<&Pool>) -> Self {
+        pool.cloned().map_or(Self::Memory, Self::Postgres)
+    }
+
+    pub async fn load(&self, site_id: &str) -> DbResult<Option<AssemblyScheduleSettings>> {
+        match self {
+            Self::Memory => Ok(None),
+            Self::Postgres(pool) => {
+                let site = require_id("site", site_id)?;
+                assembly_schedule(pool, site).await.map(Some)
+            }
+        }
+    }
+
+    pub async fn save(&self, site_id: &str, settings: &AssemblyScheduleSettings) -> DbResult<()> {
+        match self {
+            Self::Memory => Ok(()),
+            Self::Postgres(pool) => {
+                let site = require_id("site", site_id)?;
+                save_assembly_schedule(pool, site, settings).await
+            }
+        }
+    }
+}
 
 const COLUMNS: &str = "site_id::text, user_id::text, role, starts_on, ends_before, decision_ref";
 
@@ -69,11 +101,22 @@ pub async fn save_election(
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     tx_bind_tenant(&tx, site).await?;
-    tx.execute(
-        "SELECT pg_advisory_xact_lock(7709, hashtext($1::bigint::text))",
-        &[&site],
-    )
-    .await?;
+    let saved = save_election_in_tx(&tx, site, seen, terms, recorded_by).await?;
+    if saved {
+        tx.commit().await?;
+    }
+    Ok(saved)
+}
+
+/// Stores an election inside an existing tenant-bound transaction.
+pub(crate) async fn save_election_in_tx(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site: i64,
+    seen: &[ManagementTermRecord],
+    terms: &[ManagementTermRecord],
+    recorded_by: &str,
+) -> DbResult<bool> {
+    lock_election_in_tx(tx, site).await?;
     let current = tx
         .query(&site_query(), &[&site])
         .await?
@@ -102,8 +145,20 @@ pub async fn save_election(
         )
         .await?;
     }
-    tx.commit().await?;
     Ok(true)
+}
+
+/// Serializes a site's election snapshot with other election writers.
+pub(crate) async fn lock_election_in_tx(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site: i64,
+) -> DbResult<()> {
+    tx.execute(
+        "SELECT pg_advisory_xact_lock(7709, hashtext($1::bigint::text))",
+        &[&site],
+    )
+    .await?;
+    Ok(())
 }
 
 pub async fn term_years(pool: &Pool, site: i64) -> DbResult<u8> {
@@ -119,6 +174,43 @@ pub async fn term_years(pool: &Pool, site: i64) -> DbResult<u8> {
         .get(0);
     tx.commit().await?;
     Ok(u8::try_from(years)?)
+}
+
+pub async fn assembly_schedule(pool: &Pool, site: i64) -> DbResult<AssemblyScheduleSettings> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    tx_bind_tenant(&tx, site).await?;
+    let row = tx
+        .query_one(
+            "SELECT assembly_plan_month, assembly_plan_article FROM sites WHERE id = $1",
+            &[&site],
+        )
+        .await?;
+    let month: Option<i16> = row.get(0);
+    let settings = AssemblyScheduleSettings {
+        plan_month: month.map(u8::try_from).transpose()?,
+        plan_article: row.get(1),
+    };
+    tx.commit().await?;
+    Ok(settings)
+}
+
+pub async fn save_assembly_schedule(
+    pool: &Pool,
+    site: i64,
+    settings: &AssemblyScheduleSettings,
+) -> DbResult<()> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    tx_bind_tenant(&tx, site).await?;
+    let month = settings.plan_month.map(i16::from);
+    tx.execute(
+        "UPDATE sites SET assembly_plan_month = $2, assembly_plan_article = $3 WHERE id = $1",
+        &[&site, &month, &settings.plan_article],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn save_term_years(pool: &Pool, site: i64, years: u8) -> DbResult<()> {

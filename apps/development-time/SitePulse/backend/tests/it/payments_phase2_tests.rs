@@ -131,6 +131,40 @@ async fn when_a_draft_budget_is_created_then_unit_shares_follow_land_share_and_e
 }
 
 #[tokio::test]
+async fn interim_budget_refuses_one_kurus_above_the_unrounded_cap() {
+    let state = site_with_two_units().await;
+    let service = OperatingBudgetService::new(state);
+    let budget = service
+        .create_draft(
+            SITE,
+            budget_request(2026, vec![line("PERSONNEL", "48188.17", "LAND_SHARE")]),
+            ACTOR,
+        )
+        .await
+        .unwrap();
+    assert_eq!(budget.increase_rate, Some(d("25.4900")));
+    assert!(matches!(
+        service
+            .issue_interim(SITE, &budget.id, IssueInterimBudgetRequest::default())
+            .await,
+        Err(BudgetError::Conflict(_))
+    ));
+    assert_eq!(service.get(SITE, &budget.id).await.unwrap().status, "DRAFT");
+    let at_cap = service
+        .create_draft(
+            SITE,
+            budget_request(2026, vec![line("PERSONNEL", "48188.16", "LAND_SHARE")]),
+            ACTOR,
+        )
+        .await
+        .unwrap();
+    assert!(service
+        .issue_interim(SITE, &at_cap.id, IssueInterimBudgetRequest::default())
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
 async fn when_an_interim_budget_exceeds_the_revaluation_rate_then_it_is_refused_and_the_assembly_can_approve_it(
 ) {
     let state = site_with_two_units().await;

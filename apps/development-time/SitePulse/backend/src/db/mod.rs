@@ -2,6 +2,7 @@ pub mod accountant_repository;
 pub mod activation_repository;
 pub mod advance_exit_settlement_repository;
 pub mod advance_offset_repository;
+pub mod assembly_budget_repository;
 pub mod auth_repository;
 pub mod bank_account_repository;
 pub mod base;

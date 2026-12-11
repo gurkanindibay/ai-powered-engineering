@@ -129,6 +129,23 @@ class PaymentsPhase3RemoteDatasource {
     });
   }
 
+  Future<List<AccountableManager>> accountableManagers(int year) async {
+    final rows =
+        await _get('/api/v1/fiscal-years/$year/management') as List<dynamic>;
+    final managers = <String, AccountableManager>{};
+    for (final value in rows) {
+      final row = value as Map<String, dynamic>;
+      if (row['role'] == 'SITE_MANAGER') {
+        final manager = AccountableManager.fromJson(row);
+        managers[manager.userId] = manager;
+      }
+    }
+    return managers.values.toList();
+  }
+
+  Future<List<ElectionCandidate>> assemblyElectionCandidates() async =>
+      (await electionOptions()).candidates;
+
   Future<FiscalYearAssemblyDecision> recordFiscalYearAssemblyDecision(
     int year, {
     required String outcome,
@@ -136,6 +153,9 @@ class PaymentsPhase3RemoteDatasource {
     int callNumber = 1,
     int? decisionId,
     String? notes,
+    List<ManagerReleaseDecision> managerReleases = const [],
+    AssemblyElection? election,
+    AssemblyBudgetAdoption? budget,
   }) async {
     final json = await _post('/api/v1/fiscal-years/$year/assembly-decision', {
       'outcome': outcome,
@@ -143,6 +163,11 @@ class PaymentsPhase3RemoteDatasource {
       'call_number': callNumber,
       if (decisionId != null) 'decision_id': decisionId,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      'manager_releases': managerReleases
+          .map((release) => release.toJson())
+          .toList(),
+      if (election != null) 'election': election.toJson(),
+      if (budget != null) 'budget': budget.toJson(),
     }) as Map<String, dynamic>;
     return FiscalYearAssemblyDecision.fromJson(json);
   }
@@ -549,6 +574,13 @@ class PaymentsPhase3RemoteDatasource {
 
   Future<void> setManagementTermYears(int years) async {
     await _put('/api/v1/management-terms/settings', {'term_years': years});
+  }
+
+  Future<void> setAssemblySchedule({int? month, String? article}) async {
+    await _put('/api/v1/management-terms/assembly-schedule', {
+      'plan_month': month,
+      'plan_article': article,
+    });
   }
 
   Future<List<DecisionItem>> decisions() async =>

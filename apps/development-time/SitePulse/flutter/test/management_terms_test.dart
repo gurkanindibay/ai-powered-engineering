@@ -9,11 +9,18 @@ class _FakeTerms implements ManagementTermRepository {
   int termYears = 1;
   List<String>? managers;
   int? decisionId;
+  int? planMonth;
+  String? planArticle;
+  List<String> warnings = const [];
 
   @override
   Future<ManagementOverview> overview() async => ManagementOverview.fromJson({
     'term_years': termYears,
     'assembly_overdue': overdue,
+    'assembly_deadline': '2027-01-31',
+    'warnings': warnings,
+    'provisional_budget_deadline': '2027-03-10',
+    'assembly_schedule': {'plan_month': planMonth, 'plan_article': planArticle},
     'names': {'7': 'Ayşe Yılmaz'},
     'terms': [
       {
@@ -54,6 +61,12 @@ class _FakeTerms implements ManagementTermRepository {
 
   @override
   Future<void> setTermYears(int years) async => termYears = years;
+
+  @override
+  Future<void> setAssemblySchedule({int? month, String? article}) async {
+    planMonth = month;
+    planArticle = article;
+  }
 }
 
 Future<void> _open(
@@ -78,6 +91,46 @@ Future<void> _open(
 }
 
 void main() {
+  testWidgets('shows the deadline escalations', (tester) async {
+    final terms = _FakeTerms()
+      ..warnings = [
+        'ASSEMBLY_OVERDUE',
+        'SECOND_MEETING_DUE',
+        'PROVISIONAL_BUDGET_DUE',
+      ];
+    await _open(tester, terms, canManage: false);
+    expect(
+      find.text('Süre geçti: ikinci toplantı 15 gün içinde yapılmalı'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Geçici işletme projesi için son gün: 2027-03-10'),
+      findsOneWidget,
+    );
+    expect(find.text('Genel kurul yapılmadı'), findsOneWidget);
+  });
+
+  testWidgets('plan month needs an article and can be saved', (tester) async {
+    final terms = _FakeTerms();
+    await _open(tester, terms, canManage: true);
+    await tester.ensureVisible(find.byKey(const Key('assembly_plan_month')));
+    await tester.tap(find.byKey(const Key('assembly_plan_month')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_plan_month_3')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('assembly_schedule_save')));
+    await tester.tap(find.byKey(const Key('assembly_schedule_save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Yönetim planı maddesini girin.'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('assembly_plan_article')),
+      'Madde 12',
+    );
+    await tester.tap(find.byKey(const Key('assembly_schedule_save')));
+    await tester.pumpAndSettle();
+    expect(terms.planMonth, 3);
+    expect(terms.planArticle, 'Madde 12');
+  });
   testWidgets('the manager records an election from a decision', (
     tester,
   ) async {

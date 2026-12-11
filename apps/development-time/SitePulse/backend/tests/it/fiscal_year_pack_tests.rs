@@ -74,6 +74,8 @@ async fn year_fixture() -> AppState {
         interim_issued_on: None,
         interim_deadline: None,
         objection_deadline: None,
+        effective_from: None,
+        superseded_from: None,
         notes: None,
         created_by: "manager@begonya.com".to_string(),
         created_at: now,

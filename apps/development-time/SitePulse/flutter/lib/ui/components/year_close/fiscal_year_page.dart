@@ -2,16 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
+import '../sp_dialog_pages.dart';
+import '../step_up_prompt.dart';
+import 'assembly_budget_section.dart';
 import 'year_close_labels.dart';
 import 'year_close_wizard.dart';
 
@@ -23,11 +30,13 @@ class FiscalYearPage extends StatefulWidget {
     this.repository,
     this.periods,
     this.canRecordAssemblyDecision = true,
+    this.security,
   });
 
   final FiscalYearRepository? repository;
   final PaymentsPhase3Repository? periods;
   final bool canRecordAssemblyDecision;
+  final AuthSecurityRepository? security;
 
   /// The "Mali yıl" action of the billing periods page.
   static Widget entryButton(
@@ -58,6 +67,13 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   int? _selected;
   CloseEvaluation? _checks;
   FiscalYearSnapshot? _snapshot;
+  List<AccountableManager> _managers = const [];
+  final Map<String, bool> _managerReleases = {};
+  List<ElectionCandidate> _candidates = const [];
+  final List<ElectionCandidate> _electedManagers = [];
+  final List<ElectionCandidate> _electedAuditors = [];
+  List<OperatingBudget> _budgets = const [];
+  AssemblyBudgetAdoption? _adoption;
   bool _loading = true;
   bool _failed = false;
   bool _submittingDecision = false;
@@ -106,12 +122,34 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       final snapshot = current?.snapshotVersion == null
           ? null
           : await _repository.fiscalYearSnapshot(current!.year);
+      final managers =
+          (current?.assemblyDecision != null ||
+              (current?.isAudited == true && widget.canRecordAssemblyDecision))
+          ? await _repository.accountableManagers(current!.year)
+          : <AccountableManager>[];
+      final candidates =
+          current?.isAudited == true && widget.canRecordAssemblyDecision
+          ? await _repository.electionCandidates()
+          : <ElectionCandidate>[];
+      final budgets =
+          current?.isAudited == true && widget.canRecordAssemblyDecision
+          ? await _repository.adoptableBudgets(current!.year)
+          : <OperatingBudget>[];
       if (!mounted || generation != _generation) return;
       setState(() {
         _years = years;
+        if (_selected != selected) {
+          _managerReleases.clear();
+          _electedManagers.clear();
+          _electedAuditors.clear();
+          _adoption = null;
+        }
         _selected = selected;
         _checks = checks;
         _snapshot = snapshot;
+        _managers = managers;
+        _candidates = candidates;
+        _budgets = budgets;
         _loading = false;
       });
     } catch (error, stackTrace) {
@@ -177,6 +215,20 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
 
   Future<void> _submitAssemblyDecision(int year) async {
     if (_submittingDecision) return;
+    if (_managers.any(
+      (manager) => !_managerReleases.containsKey(manager.userId),
+    )) {
+      setState(() => _decisionError = 'Her yönetici için ibra sonucunu seçin.');
+      return;
+    }
+    if (_decisionOutcome == 'APPROVED' &&
+        _managerReleases.values.contains(false)) {
+      setState(
+        () => _decisionError =
+            'İbra reddedildiğinde yıl kilitlenemez; ret kararını seçin.',
+      );
+      return;
+    }
     final rawDate = _decisionDateController.text.trim();
     if (_parseIsoDate(rawDate) == null) {
       setState(
@@ -189,14 +241,55 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       _decisionError = null;
     });
     try {
-      await _repository.recordAssemblyDecision(
-        year,
-        outcome: _decisionOutcome,
-        decidedOn: rawDate,
-        callNumber: _callNumber,
-        notes: _decisionNotesController.text.trim(),
-      );
+      Future<void> submit() async {
+        await _repository.recordAssemblyDecision(
+          year,
+          outcome: _decisionOutcome,
+          decidedOn: rawDate,
+          callNumber: _callNumber,
+          notes: _decisionNotesController.text.trim(),
+          managerReleases: [
+            for (final manager in _managers)
+              ManagerReleaseDecision(
+                userId: manager.userId,
+                released: _managerReleases[manager.userId]!,
+              ),
+          ],
+          budget: _adoption,
+          election: _electedManagers.isEmpty && _electedAuditors.isEmpty
+              ? null
+              : AssemblyElection(
+                  managerUserIds: [
+                    for (final person in _electedManagers) person.userId,
+                  ],
+                  auditorUserIds: [
+                    for (final person in _electedAuditors) person.userId,
+                  ],
+                ),
+        );
+      }
+
+      try {
+        await submit();
+      } on ApiFailure catch (error) {
+        if (error.code != 'STEP_UP_REQUIRED' || !mounted) rethrow;
+        final verified = await showStepUpPrompt(
+          context,
+          reason: AppStrings.managementElectionStepUp,
+          repository: widget.security,
+        );
+        if (!mounted) return;
+        if (!verified) {
+          setState(() => _submittingDecision = false);
+          return;
+        }
+        await submit();
+      }
       _decisionNotesController.clear();
+      _managerReleases.clear();
+      _electedManagers.clear();
+      _electedAuditors.clear();
+      _adoption = null;
       if (!mounted) return;
       setState(() => _submittingDecision = false);
       await _load(year);
@@ -207,6 +300,26 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
         _decisionError = AppStrings.userErrorMessage(error);
       });
     }
+  }
+
+  Future<void> _addElectedPerson(
+    List<ElectionCandidate> destination,
+    String title,
+  ) async {
+    final selected = await showSpSelection<ElectionCandidate>(
+      context: context,
+      title: title,
+      options: _candidates
+          .where(
+            (person) =>
+                !_electedManagers.any((item) => item.userId == person.userId) &&
+                !_electedAuditors.any((item) => item.userId == person.userId),
+          )
+          .toList(),
+      labelOf: (person) => person.fullName,
+      idOf: (person) => 'assembly_election_candidate_${person.userId}',
+    );
+    if (selected != null && mounted) setState(() => destination.add(selected));
   }
 
   @override
@@ -326,6 +439,13 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               '${year.assemblyDecision!.isApproved ? 'Onaylandı' : 'Reddedildi'}',
             ),
           ),
+          if (year.assemblyDecision!.adoptedBudget case final adopted?)
+            AdoptedBudgetSummary(adopted: adopted),
+          for (final release in year.assemblyDecision!.managerReleases)
+            Text(
+              '${_managers.where((manager) => manager.userId == release.userId).firstOrNull?.name ?? release.userId} · '
+              '${release.released ? 'İbra edildi' : 'İbra edilmedi'}',
+            ),
         ],
         if (year.isAudited && widget.canRecordAssemblyDecision) ...[
           const SizedBox(height: 24),
@@ -376,6 +496,70 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             ],
           ),
           const SizedBox(height: 12),
+          for (final manager in _managers) ...[
+            Text('${manager.name} — ibra'),
+            Wrap(
+              spacing: 8,
+              children: [
+                testId(
+                  'assembly_release_${manager.userId}_yes',
+                  ChoiceChip(
+                    key: Key('assembly_release_${manager.userId}_yes'),
+                    label: const Text('İbra edildi'),
+                    selected: _managerReleases[manager.userId] == true,
+                    onSelected: (_) =>
+                        setState(() => _managerReleases[manager.userId] = true),
+                  ),
+                ),
+                testId(
+                  'assembly_release_${manager.userId}_no',
+                  ChoiceChip(
+                    key: Key('assembly_release_${manager.userId}_no'),
+                    label: const Text('İbra edilmedi'),
+                    selected: _managerReleases[manager.userId] == false,
+                    onSelected: (_) => setState(
+                      () => _managerReleases[manager.userId] = false,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          const Text('Seçilen yönetici ve denetçi'),
+          for (final person in _electedManagers)
+            InputChip(
+              label: Text('Yönetici: ${person.fullName}'),
+              onDeleted: () => setState(() => _electedManagers.remove(person)),
+            ),
+          testId(
+            'assembly_add_manager',
+            TextButton(
+              key: const Key('assembly_add_manager'),
+              onPressed: () =>
+                  _addElectedPerson(_electedManagers, 'Yönetici seç'),
+              child: const Text('Yönetici ekle'),
+            ),
+          ),
+          for (final person in _electedAuditors)
+            InputChip(
+              label: Text('Denetçi: ${person.fullName}'),
+              onDeleted: () => setState(() => _electedAuditors.remove(person)),
+            ),
+          testId(
+            'assembly_add_auditor',
+            TextButton(
+              key: const Key('assembly_add_auditor'),
+              onPressed: () =>
+                  _addElectedPerson(_electedAuditors, 'Denetçi seç'),
+              child: const Text('Denetçi ekle'),
+            ),
+          ),
+          AssemblyBudgetSection(
+            budgets: _budgets,
+            adoption: _adoption,
+            onChanged: (adoption) => setState(() => _adoption = adoption),
+          ),
           testId(
             'assembly_decision_date',
             TextField(

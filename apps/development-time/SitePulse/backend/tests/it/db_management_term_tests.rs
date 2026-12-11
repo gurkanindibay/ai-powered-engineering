@@ -5,7 +5,7 @@
 use chrono::NaiveDate;
 use sitepulse_backend::{
     db::management_term_repository as repo,
-    models::{ManagementTermRecord, Role},
+    models::{AssemblyScheduleSettings, ManagementTermRecord, Role},
 };
 
 // covers: SC-11-12-03
@@ -81,6 +81,19 @@ async fn an_election_is_stored_and_closed_terms_keep_their_end_date() {
         .await
         .expect("setting");
     assert_eq!(repo::term_years(&pool, site).await.expect("stored"), 2);
+    let schedule = AssemblyScheduleSettings {
+        plan_month: Some(3),
+        plan_article: Some("Article 12".into()),
+    };
+    repo::save_assembly_schedule(&pool, site, &schedule)
+        .await
+        .expect("save assembly schedule");
+    assert_eq!(
+        repo::assembly_schedule(&pool, site)
+            .await
+            .expect("reload schedule"),
+        schedule
+    );
 
     drop(client);
     drop(pool);

@@ -41,6 +41,13 @@ pub struct ManagementTermSettings {
     pub term_years: u8,
 }
 
+/// A management-plan override; both fields are absent to use the legal default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+pub struct AssemblyScheduleSettings {
+    pub plan_month: Option<u8>,
+    pub plan_article: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ManagementTermsResponse {
     pub term_years: u8,
@@ -49,7 +56,15 @@ pub struct ManagementTermsResponse {
     pub names: std::collections::BTreeMap<String, String>,
     /// The management stays in office, but no assembly was held in time (TM-10).
     pub assembly_overdue: bool,
+    #[schema(value_type = Option<String>, format = Date)]
+    pub assembly_deadline: Option<NaiveDate>,
+    pub assembly_schedule: AssemblyScheduleSettings,
     pub warning: Option<String>,
+    /// Escalation codes that apply today (TM-10, TM-11, TM-13).
+    pub warnings: Vec<String>,
+    /// The day the provisional budget in force must reach the assembly (KMK 37).
+    #[schema(value_type = Option<String>, format = Date)]
+    pub provisional_budget_deadline: Option<NaiveDate>,
 }
 
 /// One person accountable for a fiscal year, with the dates inside it (TM-1).
@@ -84,7 +99,7 @@ pub struct ElectionCandidate {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ElectionOptionsResponse {
-    /// Accepted decisions, newest first.
+    /// Decisions eligible to record an election, newest first.
     pub decisions: Vec<ElectionDecision>,
     pub candidates: Vec<ElectionCandidate>,
 }

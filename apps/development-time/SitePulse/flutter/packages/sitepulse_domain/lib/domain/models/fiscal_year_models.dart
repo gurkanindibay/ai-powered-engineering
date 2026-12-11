@@ -32,6 +32,99 @@ class FiscalYearMonth {
       );
 }
 
+class AccountableManager {
+  const AccountableManager({required this.userId, required this.name});
+  final String userId;
+  final String name;
+
+  factory AccountableManager.fromJson(Map<String, dynamic> json) =>
+      AccountableManager(
+        userId: json['user_id'] as String,
+        name: json['full_name'] as String,
+      );
+}
+
+class ManagerReleaseDecision {
+  const ManagerReleaseDecision({required this.userId, required this.released});
+  final String userId;
+  final bool released;
+
+  Map<String, dynamic> toJson() => {
+    'manager_user_id': userId,
+    'released': released,
+  };
+  factory ManagerReleaseDecision.fromJson(Map<String, dynamic> json) =>
+      ManagerReleaseDecision(
+        userId: json['manager_user_id'] as String,
+        released: json['released'] as bool,
+      );
+}
+
+class AssemblyElection {
+  const AssemblyElection({
+    this.managerUserIds = const [],
+    this.auditorUserIds = const [],
+  });
+  final List<String> managerUserIds;
+  final List<String> auditorUserIds;
+  Map<String, dynamic> toJson() => {
+    'manager_user_ids': managerUserIds,
+    'auditor_user_ids': auditorUserIds,
+  };
+}
+
+/// The next budget the assembly adopts with its decision (TM-11).
+class AssemblyBudgetAdoption {
+  const AssemblyBudgetAdoption({
+    required this.budgetId,
+    required this.effectiveMonth,
+    this.correctEarlierMonths = false,
+  });
+  final String budgetId;
+
+  /// `YYYY-MM`, the month the new dues apply from.
+  final String effectiveMonth;
+
+  /// True only when the decision also orders the earlier months corrected.
+  final bool correctEarlierMonths;
+
+  Map<String, dynamic> toJson() => {
+    'budget_id': budgetId,
+    'effective_month': effectiveMonth,
+    'correct_earlier_months': correctEarlierMonths,
+  };
+}
+
+/// What the recorded adoption did to the dues.
+class AdoptedBudget {
+  const AdoptedBudget({
+    required this.budgetId,
+    required this.totalAnnualAmount,
+    required this.effectiveMonth,
+    required this.correctEarlierMonths,
+    required this.adjustmentCount,
+    required this.chargedTotal,
+    required this.creditedTotal,
+  });
+  final String budgetId;
+  final Decimal totalAnnualAmount;
+  final String effectiveMonth;
+  final bool correctEarlierMonths;
+  final int adjustmentCount;
+  final Decimal chargedTotal;
+  final Decimal creditedTotal;
+
+  factory AdoptedBudget.fromJson(Map<String, dynamic> json) => AdoptedBudget(
+    budgetId: json['budget_id'] as String,
+    totalAnnualAmount: readDecimal(json, 'total_annual_amount'),
+    effectiveMonth: json['effective_month'] as String,
+    correctEarlierMonths: json['correct_earlier_months'] as bool? ?? false,
+    adjustmentCount: (json['adjustment_count'] as num?)?.toInt() ?? 0,
+    chargedTotal: readDecimal(json, 'charged_total'),
+    creditedTotal: readDecimal(json, 'credited_total'),
+  );
+}
+
 class FiscalYearAssemblyDecision {
   const FiscalYearAssemblyDecision({
     required this.id,
@@ -42,6 +135,8 @@ class FiscalYearAssemblyDecision {
     required this.decidedOn,
     required this.callNumber,
     this.notes,
+    this.managerReleases = const [],
+    this.adoptedBudget,
   });
 
   final String id;
@@ -54,20 +149,32 @@ class FiscalYearAssemblyDecision {
   final String decidedOn;
   final int callNumber;
   final String? notes;
+  final List<ManagerReleaseDecision> managerReleases;
+  final AdoptedBudget? adoptedBudget;
 
   bool get isApproved => outcome == 'APPROVED';
 
-  factory FiscalYearAssemblyDecision.fromJson(Map<String, dynamic> json) =>
-      FiscalYearAssemblyDecision(
-        id: json['id'] as String,
-        fiscalYear: (json['fiscal_year'] as num).toInt(),
-        decisionId: (json['decision_id'] as num).toInt(),
-        decisionNumber: (json['decision_number'] as num).toInt(),
-        outcome: json['outcome'] as String,
-        decidedOn: json['decided_on'] as String,
-        callNumber: (json['call_number'] as num).toInt(),
-        notes: json['notes'] as String?,
-      );
+  factory FiscalYearAssemblyDecision.fromJson(
+    Map<String, dynamic> json,
+  ) => FiscalYearAssemblyDecision(
+    id: json['id'] as String,
+    fiscalYear: (json['fiscal_year'] as num).toInt(),
+    decisionId: (json['decision_id'] as num).toInt(),
+    decisionNumber: (json['decision_number'] as num).toInt(),
+    outcome: json['outcome'] as String,
+    decidedOn: json['decided_on'] as String,
+    callNumber: (json['call_number'] as num).toInt(),
+    notes: json['notes'] as String?,
+    managerReleases: (json['manager_releases'] as List<dynamic>? ?? const [])
+        .map(
+          (value) =>
+              ManagerReleaseDecision.fromJson(value as Map<String, dynamic>),
+        )
+        .toList(),
+    adoptedBudget: json['adopted_budget'] is Map<String, dynamic>
+        ? AdoptedBudget.fromJson(json['adopted_budget'] as Map<String, dynamic>)
+        : null,
+  );
 }
 
 class FiscalYearOverview {

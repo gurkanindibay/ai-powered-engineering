@@ -25,25 +25,11 @@ use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
 use crate::state::AppState;
 
-/// What approving a correction does to one liability.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CorrectionPlan {
-    pub cancel: bool,
-    pub principal: Decimal,
-    pub penalty: Decimal,
-    pub paid_principal: Decimal,
-    pub paid_penalty: Decimal,
-    /// Late fee taken off the liability.
-    pub penalty_reversed: Decimal,
-    /// Paid amount that moves to the debtor's advance balance.
-    pub advance_credit: Decimal,
-}
-
 fn round2(value: Decimal) -> Decimal {
     value.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
 }
 
-fn credit_note_plan(due: &DuesLiability, amount: Decimal) -> CorrectionPlan {
+pub(crate) fn credit_note_plan(due: &DuesLiability, amount: Decimal) -> CorrectionPlan {
     let principal = due.principal_amount - amount;
     let penalty = round2(due.delay_penalty * principal / due.principal_amount);
     let paid_principal = due.paid_principal.min(principal);
@@ -128,7 +114,7 @@ pub fn plan_correction(
 }
 
 /// Applies a plan to the in-memory liability.
-fn apply_plan(due: &mut DuesLiability, plan: &CorrectionPlan, today: chrono::NaiveDate) {
+pub(crate) fn apply_plan(due: &mut DuesLiability, plan: &CorrectionPlan, today: chrono::NaiveDate) {
     if plan.cancel {
         due.status = DebtStatus::Cancelled;
     } else {

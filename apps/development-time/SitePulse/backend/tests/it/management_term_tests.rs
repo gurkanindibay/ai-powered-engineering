@@ -123,6 +123,37 @@ async fn today(state: &AppState) -> NaiveDate {
     state.clock.today_in("Europe/Istanbul")
 }
 
+#[tokio::test]
+async fn ordinary_rejected_decision_cannot_elect_management() {
+    let state = site().await;
+    let decision = AssemblyService::new(&state)
+        .record_decision(
+            &chair("old-mgr"),
+            serde_json::from_value(json!({
+                "title": "Election",
+                "text": "The election was rejected",
+                "decided_on": today(&state).await,
+                "outcome": "REJECTED"
+            }))
+            .expect("decision request"),
+        )
+        .await
+        .expect("decision recorded");
+    let request = serde_json::from_value(json!({
+        "decision_id": decision.id,
+        "manager_user_ids": ["new-mgr"]
+    }))
+    .expect("election request");
+    let options = terms::election_options(&state, SITE).await;
+    assert!(!options
+        .decisions
+        .iter()
+        .any(|option| option.decision_id == decision.id));
+    let result = terms::record_election(&state, &chair("old-mgr"), request).await;
+    assert!(matches!(result, Err(FinanceError::Conflict(_))));
+    assert!(terms::site_terms(&state, SITE).await.unwrap().is_empty());
+}
+
 /// A date inside last fiscal year, so that year was served by the old holders.
 async fn this_january(state: &AppState) -> NaiveDate {
     NaiveDate::from_ymd_opt(today(state).await.year(), 1, 1).unwrap()
@@ -319,7 +350,16 @@ async fn re_election_starts_a_new_term_and_keeps_access() {
 // covers: SC-11-12-07
 #[tokio::test]
 async fn management_stays_in_office_with_a_warning_when_no_assembly_is_held() {
-    let state = site().await;
+    #[derive(Debug)]
+    struct FixedClock(chrono::DateTime<chrono::Utc>);
+    impl sitepulse_backend::domain::clock::Clock for FixedClock {
+        fn now(&self) -> chrono::DateTime<chrono::Utc> {
+            self.0
+        }
+    }
+    let state = site().await.with_clock(std::sync::Arc::new(FixedClock(
+        "2024-06-15T12:00:00Z".parse().unwrap(),
+    )));
     let long_ago = today(&state)
         .await
         .checked_sub_months(Months::new(15))
@@ -354,6 +394,67 @@ async fn term_length_defaults_to_one_year_and_allows_two() {
         terms::set_term_years(&state, SITE, 3).await,
         Err(FinanceError::Invalid(_))
     ));
+}
+
+#[tokio::test]
+async fn assembly_deadline_uses_fiscal_year_and_requires_a_cited_override() {
+    use sitepulse_backend::models::AssemblyScheduleSettings;
+    let state = site().await;
+    let year = today(&state).await.year();
+    elect(
+        &state,
+        NaiveDate::from_ymd_opt(year, 1, 1).unwrap(),
+        &["new-mgr"],
+        &[],
+    )
+    .await
+    .expect("election");
+    let initial = terms::describe(&state, SITE).await.unwrap();
+    assert_eq!(
+        initial.assembly_deadline,
+        NaiveDate::from_ymd_opt(year + 1, 1, 31)
+    );
+    assert!(matches!(
+        terms::set_assembly_schedule(
+            &state,
+            SITE,
+            AssemblyScheduleSettings {
+                plan_month: Some(3),
+                plan_article: None,
+            }
+        )
+        .await,
+        Err(FinanceError::Invalid(_))
+    ));
+    terms::set_assembly_schedule(
+        &state,
+        SITE,
+        AssemblyScheduleSettings {
+            plan_month: Some(3),
+            plan_article: Some("Article 12".into()),
+        },
+    )
+    .await
+    .unwrap();
+    let revised = terms::describe(&state, SITE).await.unwrap();
+    assert_eq!(
+        revised.assembly_deadline,
+        NaiveDate::from_ymd_opt(year + 1, 3, 31)
+    );
+    assert_eq!(
+        revised.assembly_schedule.plan_article.as_deref(),
+        Some("Article 12")
+    );
+    terms::set_assembly_schedule(&state, SITE, AssemblyScheduleSettings::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        terms::describe(&state, SITE)
+            .await
+            .unwrap()
+            .assembly_deadline,
+        initial.assembly_deadline
+    );
 }
 
 #[tokio::test]
@@ -427,6 +528,15 @@ async fn a_two_year_term_has_each_fiscal_year_approved_on_its_own() {
         let state = state.clone();
         async move {
             let decided_on = today(&state).await;
+            let mut managers: Vec<String> = terms::accountable(&state, SITE, year)
+                .await
+                .expect("accountable managers")
+                .into_iter()
+                .filter(|term| term.role == Role::SiteManager)
+                .map(|term| term.user_id)
+                .collect();
+            managers.sort();
+            managers.dedup();
             record_assembly_decision(
                 &state,
                 &chair("new-mgr"),
@@ -439,6 +549,17 @@ async fn a_two_year_term_has_each_fiscal_year_approved_on_its_own() {
                     title: None,
                     text: None,
                     notes: None,
+                    manager_releases: managers
+                        .into_iter()
+                        .map(
+                            |manager_user_id| sitepulse_backend::models::ManagerReleaseDecision {
+                                manager_user_id,
+                                released: true,
+                            },
+                        )
+                        .collect(),
+                    election: None,
+                    budget: None,
                 },
                 &format!("req-{year}"),
             )

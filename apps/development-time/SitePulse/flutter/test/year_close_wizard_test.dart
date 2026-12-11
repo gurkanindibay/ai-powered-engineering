@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -25,6 +27,15 @@ class _Site {
 
 class _Years implements FiscalYearRepository {
   @override
+  Future<List<OperatingBudget>> adoptableBudgets(int year) async => const [];
+
+  @override
+  Future<List<ElectionCandidate>> electionCandidates() async => const [];
+  @override
+  Future<List<AccountableManager>> accountableManagers(int year) async =>
+      const [];
+
+  @override
   Future<List<FiscalYearOverview>> fiscalYearTimeline() => fiscalYears();
 
   @override
@@ -35,6 +46,9 @@ class _Years implements FiscalYearRepository {
     int callNumber = 1,
     int? decisionId,
     String? notes,
+    List<ManagerReleaseDecision> managerReleases = const [],
+    AssemblyElection? election,
+    AssemblyBudgetAdoption? budget,
   }) => throw UnimplementedError();
 
   _Years(this.site);

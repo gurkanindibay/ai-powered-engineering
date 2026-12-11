@@ -83,12 +83,24 @@ pub async fn save_assembly_decision_in_tx(
     let site = require_id("site", &record.site_id).map_err(FinanceError::Invalid)?;
     let year_id =
         require_id("fiscal_year", &record.fiscal_year_id).map_err(FinanceError::Invalid)?;
+    let manager_releases = tokio_postgres::types::Json(
+        serde_json::to_value(&record.manager_releases)
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?,
+    );
+
+    let adopted_budget = record
+        .adopted_budget
+        .as_ref()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|error| FinanceError::Unavailable(error.to_string()))?
+        .map(tokio_postgres::types::Json);
 
     let row = tx
         .query_one(
             "INSERT INTO fiscal_year_assembly_decisions \
-             (site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at) \
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) \
+             (site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at,manager_releases,adopted_budget) \
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) \
              RETURNING id",
             &[
                 &site,
@@ -102,6 +114,8 @@ pub async fn save_assembly_decision_in_tx(
                 &record.notes,
                 &record.recorded_by,
                 &record.recorded_at,
+                &manager_releases,
+                &adopted_budget,
             ],
         )
         .await

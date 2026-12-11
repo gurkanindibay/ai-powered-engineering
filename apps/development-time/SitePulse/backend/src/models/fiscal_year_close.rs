@@ -139,6 +139,49 @@ impl AssemblyDecisionOutcome {
     }
 }
 
+/// The assembly's separate release vote for one accountable manager (TM-5).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ManagerReleaseDecision {
+    pub manager_user_id: String,
+    pub released: bool,
+}
+
+/// Officers elected by the assembly, effective on the decision date.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssemblyElection {
+    #[serde(default)]
+    pub manager_user_ids: Vec<String>,
+    #[serde(default)]
+    pub auditor_user_ids: Vec<String>,
+}
+
+/// The new year's budget the assembly adopts (TM-5, TM-11).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssemblyBudgetAdoption {
+    /// A draft or provisional (interim) operating budget.
+    pub budget_id: String,
+    /// `YYYY-MM`: the month the decision names; the budget applies from it.
+    pub effective_month: String,
+    /// Whether the decision orders months before `effective_month` corrected.
+    #[serde(default)]
+    pub correct_earlier_months: bool,
+}
+
+/// The budget and dues the assembly adopted, as the record keeps them (TM-5).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AdoptedBudget {
+    pub budget_id: String,
+    pub total_annual_amount: Decimal,
+    pub effective_month: String,
+    pub correct_earlier_months: bool,
+    /// Adjustments posted for months accrued under another basis.
+    pub adjustment_count: u32,
+    /// Sum of the additional charges posted in the open month.
+    pub charged_total: Decimal,
+    /// Sum of the principal credited back.
+    pub credited_total: Decimal,
+}
+
 /// Fiscal-year assembly decision linked to the decisions book (Y4, Y6).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FiscalYearAssemblyDecision {
@@ -152,6 +195,10 @@ pub struct FiscalYearAssemblyDecision {
     pub decided_on: NaiveDate,
     pub call_number: i32,
     pub notes: Option<String>,
+    #[serde(default)]
+    pub manager_releases: Vec<ManagerReleaseDecision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adopted_budget: Option<AdoptedBudget>,
     pub recorded_by: String,
     pub recorded_at: DateTime<Utc>,
 }
@@ -172,6 +219,12 @@ pub struct RecordFiscalYearAssemblyDecisionRequest {
     pub text: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub manager_releases: Vec<ManagerReleaseDecision>,
+    #[serde(default)]
+    pub election: Option<AssemblyElection>,
+    #[serde(default)]
+    pub budget: Option<AssemblyBudgetAdoption>,
 }
 
 /// A fiscal year as the year page and the dashboard card show it.

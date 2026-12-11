@@ -9,8 +9,8 @@ use crate::{
     authorization::AuthzContext,
     error::AppError,
     models::{
-        AccountableTerm, ElectionOptionsResponse, ManagementTermSettings, ManagementTermsResponse,
-        RecordElectionRequest,
+        AccountableTerm, AssemblyScheduleSettings, ElectionOptionsResponse, ManagementTermSettings,
+        ManagementTermsResponse, RecordElectionRequest,
     },
     services::{finance_common::Caller, management_term_service as terms},
     state::AppState,
@@ -45,6 +45,15 @@ pub async fn update_management_term_settings(
     Json(input): Json<ManagementTermSettings>,
 ) -> Result<Json<ManagementTermsResponse>, AppError> {
     terms::set_term_years(&state, &ctx.claims.site_id, input.term_years).await?;
+    Ok(Json(terms::describe(&state, &ctx.claims.site_id).await?))
+}
+
+pub async fn update_assembly_schedule(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Json(input): Json<AssemblyScheduleSettings>,
+) -> Result<Json<ManagementTermsResponse>, AppError> {
+    terms::set_assembly_schedule(&state, &ctx.claims.site_id, input).await?;
     Ok(Json(terms::describe(&state, &ctx.claims.site_id).await?))
 }
 

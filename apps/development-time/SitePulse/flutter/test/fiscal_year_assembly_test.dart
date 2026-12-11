@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -12,6 +16,23 @@ class _FakeYears implements FiscalYearRepository {
   bool rejectionFlag = false;
   String monthStatus = 'CLOSED';
   FiscalYearAssemblyDecision? decision;
+  List<AccountableManager> managers = const [];
+  List<ElectionCandidate> candidates = const [];
+  AssemblyElection? election;
+  List<OperatingBudget> budgets = const [];
+  AssemblyBudgetAdoption? adoption;
+  bool requireStepUp = false;
+  int attempts = 0;
+
+  @override
+  Future<List<AccountableManager>> accountableManagers(int year) async =>
+      managers;
+
+  @override
+  Future<List<OperatingBudget>> adoptableBudgets(int year) async => budgets;
+
+  @override
+  Future<List<ElectionCandidate>> electionCandidates() async => candidates;
 
   @override
   Future<List<FiscalYearOverview>> fiscalYears() async => [
@@ -67,7 +88,20 @@ class _FakeYears implements FiscalYearRepository {
     int callNumber = 1,
     int? decisionId,
     String? notes,
+    List<ManagerReleaseDecision> managerReleases = const [],
+    AssemblyElection? election,
+    AssemblyBudgetAdoption? budget,
   }) async {
+    attempts++;
+    if (requireStepUp && attempts == 1) {
+      throw const ApiFailure(
+        403,
+        'Recent verification required',
+        code: 'STEP_UP_REQUIRED',
+      );
+    }
+    this.election = election;
+    adoption = budget;
     final recorded = FiscalYearAssemblyDecision(
       id: 'dec-1',
       fiscalYear: year,
@@ -77,6 +111,18 @@ class _FakeYears implements FiscalYearRepository {
       decidedOn: decidedOn,
       callNumber: callNumber,
       notes: notes,
+      managerReleases: managerReleases,
+      adoptedBudget: budget == null
+          ? null
+          : AdoptedBudget(
+              budgetId: budget.budgetId,
+              totalAnnualAmount: Decimal.parse('24000'),
+              effectiveMonth: budget.effectiveMonth,
+              correctEarlierMonths: budget.correctEarlierMonths,
+              adjustmentCount: 4,
+              chargedTotal: Decimal.parse('400'),
+              creditedTotal: Decimal.zero,
+            ),
     );
     decision = recorded;
     if (outcome == 'APPROVED') {
@@ -93,7 +139,144 @@ class _FakeYears implements FiscalYearRepository {
 
 class _FakePeriods extends Fake implements PaymentsPhase3Repository {}
 
+class _FakeSecurity extends Fake implements AuthSecurityRepository {
+  @override
+  Future<bool> verifyStepUpPassword(String password) async =>
+      password == 'correct';
+}
+
 void main() {
+  testWidgets('adopts the next budget with its effective month', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _FakeYears()
+      ..budgets = [
+        OperatingBudget.fromJson({
+          'id': 'budget-2027',
+          'fiscal_year': 2027,
+          'status': 'DRAFT',
+          'total_annual_amount': '24000.00',
+          'period_start': '2027-01-01',
+          'period_end': '2027-12-31',
+        }),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_budget_pick')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('assembly_budget_option_budget-2027')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Geçerlilik ayı: 2027-01'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('assembly_budget_month')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_budget_month_2027-03')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_budget_correct_earlier')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_decision_submit')));
+    await tester.pumpAndSettle();
+
+    expect(repo.adoption!.toJson(), {
+      'budget_id': 'budget-2027',
+      'effective_month': '2027-03',
+      'correct_earlier_months': true,
+    });
+    expect(find.byKey(const Key('fiscal_year_adopted_budget')), findsOneWidget);
+    expect(find.textContaining('2027-03 ayından geçerli'), findsOneWidget);
+  });
+
+  testWidgets('election submission retries after password verification', (
+    tester,
+  ) async {
+    final repo = _FakeYears()
+      ..requireStepUp = true
+      ..candidates = const [
+        ElectionCandidate(userId: '3', fullName: 'New Manager'),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: repo,
+          periods: _FakePeriods(),
+          security: _FakeSecurity(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final add = find.byKey(const Key('assembly_add_manager'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('assembly_decision_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('step_up_password')),
+      'correct',
+    );
+    await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+    await tester.pumpAndSettle();
+    expect(repo.attempts, 2);
+    expect(repo.election!.managerUserIds, ['3']);
+  });
+  testWidgets('requires and submits a release vote for every manager', (
+    tester,
+  ) async {
+    final repo = _FakeYears()
+      ..managers = const [
+        AccountableManager(userId: '1', name: 'Manager One'),
+        AccountableManager(userId: '2', name: 'Manager Two'),
+      ]
+      ..candidates = const [
+        ElectionCandidate(userId: '3', fullName: 'New Manager'),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_decision_reject')));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('assembly_decision_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Her yönetici için ibra sonucunu seçin.'), findsOneWidget);
+    final first = find.byKey(const Key('assembly_release_1_no'));
+    await tester.ensureVisible(first);
+    await tester.tap(first);
+    final second = find.byKey(const Key('assembly_release_2_yes'));
+    await tester.ensureVisible(second);
+    await tester.tap(second);
+    final addManager = find.byKey(const Key('assembly_add_manager'));
+    await tester.ensureVisible(addManager);
+    await tester.tap(addManager);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repo.decision!.managerReleases.map((e) => e.released), [
+      false,
+      true,
+    ]);
+    expect(repo.election!.managerUserIds, ['3']);
+  });
+
   testWidgets(
     'Y6 rejection flags AUDITED year and Y4 approval locks year and months',
     (tester) async {
