@@ -1180,6 +1180,146 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/management-terms",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Lists the management terms of the authenticated caller's site.",
+      "evidence": "backend/src/app.rs: handlers::get_management_terms (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management-terms/election-options",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Offers the decisions and candidates of the authenticated caller's site.",
+      "evidence": "backend/src/app.rs: handlers::get_election_options (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management-terms/elections",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Records an election from a decision of the authenticated caller's site; a foreign decision is not found.",
+      "evidence": "backend/src/app.rs: handlers::record_election (Require(RoleGrant))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/management-terms/settings",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Sets the term length of the authenticated caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::update_management_term_settings (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/management-terms/assembly-schedule",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Sets the assembly schedule of the authenticated caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::update_assembly_schedule (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/management",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The path holds a calendar year, resolved inside the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_management (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/management-handovers",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Lists the handovers of the authenticated caller's site.",
+      "evidence": "backend/src/app.rs: handlers::list_management_handovers (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/management-handovers/{handover_id}/acknowledge",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The handover is looked up among the caller's site handovers, so a foreign id is not found.",
+      "evidence": "backend/src/app.rs: handlers::acknowledge_management_handover (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/fiscal-year-settings/audit-board",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Updates the audit board setting of the authenticated caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::update_audit_board_settings (Require(FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/assembly-decision",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The path holds a calendar year, resolved inside the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::get_fiscal_year_assembly_decision (RequireAny(LedgerManageAll, FinanceRead, PeriodClose, GovernanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/assembly-decision",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Records the decision for the named year of the caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::record_fiscal_year_assembly_decision (Require(GovernanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/audit-report",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The path holds a calendar year, resolved inside the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::get_fiscal_year_audit_report (RequireAny(LedgerManageAll, FinanceRead, PeriodClose, PeriodReview))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/audit-report/sign",
+      "applicability": "implicit_tenant_scope",
+      "reason": "Signs the report of the named year of the caller's site only.",
+      "evidence": "backend/src/app.rs: handlers::sign_fiscal_year_audit_report (RequireAny(PeriodReview, PeriodClose, FinanceManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/fiscal-years/{fiscal_year}/audit-report/pdf",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The path holds a calendar year, resolved inside the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::fiscal_year_audit_report_pdf (RequireAny(LedgerManageAll, FinanceRead, PeriodClose, PeriodReview))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/health",
       "applicability": "outside_scope",
       "reason": "Public service health metadata.",
