@@ -543,6 +543,7 @@ async fn db_deliver_prepared_notifications_persists_rows_in_postgresql() {
             &site_id,
             PeriodNotificationEvent::YearClosingStarted,
             sitepulse_backend::services::period_notification_service::RoleNotificationPayload {
+                today: chrono::NaiveDate::from_ymd_opt(2027, 1, 15).expect("valid date"),
                 reference_key: "db-test-2026",
                 subject: "2026 mali yılı kapanış sürecine girdi",
                 body: "DB persistence test",

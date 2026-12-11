@@ -4,6 +4,7 @@ import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart'
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/capital_projects_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/management_term_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase2_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
@@ -28,6 +29,7 @@ class RepositoryRegistry {
   static ReconciliationRepository Function()? _reconciliation;
   static ResidentsRepository Function()? _residents;
   static FiscalYearRepository Function()? _fiscalYears;
+  static ManagementTermRepository Function()? _managementTerms;
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
 
@@ -42,6 +44,7 @@ class RepositoryRegistry {
     ReconciliationRepository Function()? reconciliation,
     ResidentsRepository Function()? residents,
     FiscalYearRepository Function()? fiscalYears,
+    ManagementTermRepository Function()? managementTerms,
     AccountantRepository Function()? accountant,
     ProfessionalRepository Function()? professionals,
   }) {
@@ -55,6 +58,7 @@ class RepositoryRegistry {
     _reconciliation = reconciliation;
     _residents = residents;
     _fiscalYears = fiscalYears;
+    _managementTerms = managementTerms;
     _accountant = accountant;
     _professionals = professionals;
   }
@@ -71,6 +75,7 @@ class RepositoryRegistry {
     _reconciliation = null;
     _residents = null;
     _fiscalYears = null;
+    _managementTerms = null;
     _accountant = null;
     _professionals = null;
   }
@@ -109,6 +114,10 @@ class RepositoryRegistry {
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();
+
+  /// Null when none is registered, so the surrounding screen hides the card.
+  static ManagementTermRepository? managementTermsOrNull() =>
+      _managementTerms?.call();
 
   static T _require<T>(T? value, String name) {
     if (value == null) {

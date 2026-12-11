@@ -332,6 +332,9 @@ pub async fn sign_audit_report(
                 site_id,
                 PeriodNotificationEvent::YearAudited,
                 RoleNotificationPayload {
+                    today: crate::services::management_term_service::today_for(
+                        state, &inner, site_id,
+                    ),
                     reference_key: &ref_key,
                     subject: &format!("{fiscal_year} denetim raporu imzalandı"),
                     body: "Denetim raporu imzalandı (Y3); genel kurul daveti hazırlanabilir.",

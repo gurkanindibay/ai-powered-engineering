@@ -271,24 +271,23 @@ impl PlanService {
         }
         let count = u32::try_from(req.installment_count)
             .map_err(|_| invalid("installment_count must be positive"))?;
+        let today =
+            crate::services::management_term_service::today(&self.state, &caller.site_id).await;
         let (unit, due_ids, total, approver) = self
             .store
             .read(|inner| {
                 let unit = find_unit(inner, &caller.site_id, &req.unit_id)?;
-                let approver = inner
-                    .users
-                    .iter()
-                    .find(|u| {
-                        crate::auth::same_id(&u.id, req.approved_by.trim())
-                            && [Role::SiteManager, Role::Auditor].into_iter().any(|role| {
-                                crate::services::profile_service::holds_site_role(
-                                    inner,
-                                    u,
-                                    &caller.site_id,
-                                    role,
-                                )
-                            })
+                let approver = [Role::SiteManager, Role::Auditor]
+                    .into_iter()
+                    .flat_map(|role| {
+                        crate::services::management_term_service::role_holders(
+                            inner,
+                            &caller.site_id,
+                            role,
+                            today,
+                        )
                     })
+                    .find(|u| crate::auth::same_id(&u.id, req.approved_by.trim()))
                     .ok_or_else(|| {
                         invalid(
                             "approved_by must be another site manager or the auditor of this site",

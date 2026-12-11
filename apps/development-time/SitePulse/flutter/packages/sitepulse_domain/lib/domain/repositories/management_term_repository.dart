@@ -1,0 +1,16 @@
+import '../models/management_term_models.dart';
+
+/// The site's elected management and the recording of elections (TM-2).
+abstract class ManagementTermRepository {
+  Future<ManagementOverview> overview();
+
+  Future<ElectionOptions> electionOptions();
+
+  Future<void> recordElection({
+    required int decisionId,
+    required List<String> managerUserIds,
+    required List<String> auditorUserIds,
+  });
+
+  Future<void> setTermYears(int years);
+}

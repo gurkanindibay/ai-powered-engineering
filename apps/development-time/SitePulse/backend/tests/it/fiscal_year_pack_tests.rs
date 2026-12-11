@@ -401,6 +401,7 @@ async fn y5_reopen_voids_snapshot_across_state_reload() {
             &caller,
             Some(&target),
             "reopen-y5-1",
+            chrono::NaiveDate::from_ymd_opt(2027, 1, 15).expect("valid date"),
         )
         .unwrap();
     }

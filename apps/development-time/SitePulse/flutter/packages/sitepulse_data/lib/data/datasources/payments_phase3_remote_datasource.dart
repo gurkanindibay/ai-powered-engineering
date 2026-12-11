@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:decimal/decimal.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
@@ -541,6 +542,32 @@ class PaymentsPhase3RemoteDatasource {
 
   Future<Map<String, dynamic>> runDunning() async =>
       (await _post('/api/v1/dunning/run')) as Map<String, dynamic>;
+
+  Future<ManagementOverview> managementOverview() async =>
+      ManagementOverview.fromJson(
+        (await _get('/api/v1/management-terms')) as Map<String, dynamic>,
+      );
+
+  Future<ElectionOptions> electionOptions() async => ElectionOptions.fromJson(
+    (await _get('/api/v1/management-terms/election-options'))
+        as Map<String, dynamic>,
+  );
+
+  Future<void> recordElection({
+    required int decisionId,
+    required List<String> managerUserIds,
+    required List<String> auditorUserIds,
+  }) async {
+    await _post('/api/v1/management-terms/elections', {
+      'decision_id': decisionId,
+      'manager_user_ids': managerUserIds,
+      'auditor_user_ids': auditorUserIds,
+    });
+  }
+
+  Future<void> setManagementTermYears(int years) async {
+    await _put('/api/v1/management-terms/settings', {'term_years': years});
+  }
 
   Future<List<DecisionItem>> decisions() async =>
       _rows(await _get('/api/v1/assembly/decisions'))

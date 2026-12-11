@@ -484,14 +484,22 @@ pub async fn get_site_overview(
     let address = site.as_ref().map(|s| s.address.clone()).unwrap_or_default();
 
     // 2. Resolve manager name & email
-    let (manager_name, manager_email) = inner
-        .users
-        .iter()
-        .find(|u| {
-            (!site_id.is_empty() && site_ids_match(&u.site_id, &site_id))
-                && (u.role == Role::SiteManager
-                    || u.email.contains("yonetici")
-                    || u.email.contains("manager"))
+    // The elected manager once a site records elections (TM-2).
+    let today = crate::services::management_term_service::today_for(&state, &inner, &site_id);
+    let elected = crate::services::management_term_service::role_holders(
+        &inner,
+        &site_id,
+        Role::SiteManager,
+        today,
+    );
+    let (manager_name, manager_email) = elected
+        .first()
+        .copied()
+        .or_else(|| {
+            inner.users.iter().find(|u| {
+                (!site_id.is_empty() && site_ids_match(&u.site_id, &site_id))
+                    && (u.email.contains("yonetici") || u.email.contains("manager"))
+            })
         })
         .map(|u| (u.full_name.clone(), u.email.clone()))
         .unwrap_or_else(|| ("Site Yöneticisi".to_string(), String::new()));

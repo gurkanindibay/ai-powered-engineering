@@ -308,6 +308,7 @@ pub async fn record_assembly_decision(
             site_id,
             event,
             RoleNotificationPayload {
+                today: crate::services::management_term_service::today_for(state, &inner, site_id),
                 reference_key: &ref_key,
                 subject: &subject,
                 body: &body,
