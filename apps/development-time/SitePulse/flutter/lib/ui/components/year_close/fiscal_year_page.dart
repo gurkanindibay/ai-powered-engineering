@@ -48,6 +48,12 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   FiscalYearSnapshot? _snapshot;
   bool _loading = true;
   bool _failed = false;
+  bool _submittingDecision = false;
+  String _decisionOutcome = 'APPROVED';
+  int _callNumber = 1;
+  String? _decisionError;
+  late final TextEditingController _decisionDateController;
+  late final TextEditingController _decisionNotesController;
   int _generation = 0;
 
   @override
@@ -55,7 +61,21 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     super.initState();
     _repository = widget.repository ?? RepositoryRegistry.fiscalYears();
     _periods = widget.periods ?? RepositoryRegistry.paymentsPhase3();
+    final now = DateTime.now();
+    final mm = now.month.toString().padLeft(2, '0');
+    final dd = now.day.toString().padLeft(2, '0');
+    _decisionDateController = TextEditingController(
+      text: '${now.year}-$mm-$dd',
+    );
+    _decisionNotesController = TextEditingController();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _decisionDateController.dispose();
+    _decisionNotesController.dispose();
+    super.dispose();
   }
 
   Future<void> _load([int? year]) async {
@@ -107,6 +127,33 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       ),
     );
     if (mounted) await _load(year);
+  }
+
+  Future<void> _submitAssemblyDecision(int year) async {
+    if (_submittingDecision) return;
+    setState(() {
+      _submittingDecision = true;
+      _decisionError = null;
+    });
+    try {
+      await _repository.recordAssemblyDecision(
+        year,
+        outcome: _decisionOutcome,
+        decidedOn: _decisionDateController.text.trim(),
+        callNumber: _callNumber,
+        notes: _decisionNotesController.text.trim(),
+      );
+      _decisionNotesController.clear();
+      if (!mounted) return;
+      setState(() => _submittingDecision = false);
+      await _load(year);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submittingDecision = false;
+        _decisionError = error.toString();
+      });
+    }
   }
 
   @override
@@ -203,6 +250,116 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               key: const Key('year_close_start'),
               onPressed: () => _startClose(year.year),
               child: const Text('Yıl sonu kapanışını başlat'),
+            ),
+          ),
+        ],
+        if (year.rejectionFlag && year.isAudited) ...[
+          const SizedBox(height: 16),
+          testId(
+            'fiscal_year_rejected_banner',
+            const SpStatusBadge(
+              label: 'Genel kurul onaylamadı',
+              tone: SpTone.warning,
+            ),
+          ),
+        ],
+        if (year.assemblyDecision != null) ...[
+          const SizedBox(height: 12),
+          testId(
+            'fiscal_year_assembly_decision_summary',
+            Text(
+              'Karar #${year.assemblyDecision!.decisionNumber} · '
+              '${year.assemblyDecision!.decidedOn} · '
+              '${year.assemblyDecision!.isApproved ? 'Onaylandı' : 'Reddedildi'}',
+            ),
+          ),
+        ],
+        if (year.isAudited) ...[
+          const SizedBox(height: 24),
+          Text(
+            'Genel kurul kararı',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              testId(
+                'assembly_decision_approve',
+                ChoiceChip(
+                  key: const Key('assembly_decision_approve'),
+                  label: const Text('Onayla ve kilitle (Y4)'),
+                  selected: _decisionOutcome == 'APPROVED',
+                  onSelected: (_) =>
+                      setState(() => _decisionOutcome = 'APPROVED'),
+                ),
+              ),
+              testId(
+                'assembly_decision_reject',
+                ChoiceChip(
+                  key: const Key('assembly_decision_reject'),
+                  label: const Text('Reddet (Y6)'),
+                  selected: _decisionOutcome == 'REJECTED',
+                  onSelected: (_) =>
+                      setState(() => _decisionOutcome = 'REJECTED'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('1. Çağrı'),
+                selected: _callNumber == 1,
+                onSelected: (_) => setState(() => _callNumber = 1),
+              ),
+              ChoiceChip(
+                label: const Text('2. Çağrı'),
+                selected: _callNumber == 2,
+                onSelected: (_) => setState(() => _callNumber = 2),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          testId(
+            'assembly_decision_date',
+            TextField(
+              key: const Key('assembly_decision_date'),
+              controller: _decisionDateController,
+              decoration: const InputDecoration(
+                labelText: 'Karar tarihi (YYYY-AA-GG)',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          testId(
+            'assembly_decision_notes',
+            TextField(
+              key: const Key('assembly_decision_notes'),
+              controller: _decisionNotesController,
+              decoration: const InputDecoration(
+                labelText: 'Karar notu (isteğe bağlı)',
+              ),
+            ),
+          ),
+          if (_decisionError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _decisionError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 12),
+          testId(
+            'assembly_decision_submit',
+            FilledButton(
+              key: const Key('assembly_decision_submit'),
+              onPressed: _submittingDecision
+                  ? null
+                  : () => _submitAssemblyDecision(year.year),
+              child: const Text('Kararı kaydet'),
             ),
           ),
         ],

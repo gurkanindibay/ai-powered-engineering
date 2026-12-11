@@ -89,6 +89,15 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
     let snapshot_version = (!record.snapshot_voided)
         .then(|| latest_snapshot(inner, record).map(|snapshot| snapshot.snapshot_version))
         .flatten();
+    let assembly_decision = inner
+        .fiscal_year_assembly_decisions
+        .iter()
+        .filter(|decision| {
+            crate::auth::same_id(&decision.site_id, &record.site_id)
+                && decision.fiscal_year == record.year
+        })
+        .max_by_key(|decision| (decision.recorded_at, decision.id.clone()))
+        .cloned();
     FiscalYearOverview {
         fiscal_year: record.year,
         start_date: record.start_date,
@@ -98,6 +107,8 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
         month_count: u32::try_from(months.len()).unwrap_or(u32::MAX),
         months,
         snapshot_version,
+        rejection_flag: record.rejection_flag,
+        assembly_decision,
     }
 }
 

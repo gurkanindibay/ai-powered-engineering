@@ -384,6 +384,11 @@ class AppStrings {
     if (normalized.contains('findings can only be recorded by an auditor')) {
       return 'Denetim bulguları yalnızca denetçi tarafından kaydedilebilir.';
     }
+    if (normalized.contains(
+      'only a site manager can record the assembly decision for a fiscal year',
+    )) {
+      return 'Mali yıl genel kurul kararını yalnızca site yöneticisi kaydedebilir.';
+    }
     return message;
   }
 }

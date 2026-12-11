@@ -128,6 +128,24 @@ class PaymentsPhase3RemoteDatasource {
     });
   }
 
+  Future<FiscalYearAssemblyDecision> recordFiscalYearAssemblyDecision(
+    int year, {
+    required String outcome,
+    required String decidedOn,
+    int callNumber = 1,
+    int? decisionId,
+    String? notes,
+  }) async {
+    final json = await _post('/api/v1/fiscal-years/$year/assembly-decision', {
+      'outcome': outcome,
+      'decided_on': decidedOn,
+      'call_number': callNumber,
+      if (decisionId != null) 'decision_id': decisionId,
+      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+    }) as Map<String, dynamic>;
+    return FiscalYearAssemblyDecision.fromJson(json);
+  }
+
   Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear) async =>
       CloseEvaluation.fromJson(
         (await _get('/api/v1/dues/close-checks', {

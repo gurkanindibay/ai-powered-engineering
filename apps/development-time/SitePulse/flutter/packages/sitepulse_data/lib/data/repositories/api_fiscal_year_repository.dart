@@ -34,4 +34,21 @@ class ApiFiscalYearRepository implements FiscalYearRepository {
   @override
   Future<void> closeFiscalYear(int year, Map<String, String> reasons) =>
       _datasource.closeFiscalYear(year, reasons);
+
+  @override
+  Future<FiscalYearAssemblyDecision> recordAssemblyDecision(
+    int year, {
+    required String outcome,
+    required String decidedOn,
+    int callNumber = 1,
+    int? decisionId,
+    String? notes,
+  }) => _datasource.recordFiscalYearAssemblyDecision(
+    year,
+    outcome: outcome,
+    decidedOn: decidedOn,
+    callNumber: callNumber,
+    decisionId: decisionId,
+    notes: notes,
+  );
 }

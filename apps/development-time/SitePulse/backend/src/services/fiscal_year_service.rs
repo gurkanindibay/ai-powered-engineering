@@ -93,6 +93,7 @@ pub fn apply_period_reopen(
                     .map_err(|_| conflict("The fiscal year cannot be reopened"))?;
                 year.snapshot_voided = true;
                 year.audit_signature_voided = true;
+                year.rejection_flag = false;
                 reopened_year = Some(year.year);
             }
             FiscalYearState::Open | FiscalYearState::Closing => {}

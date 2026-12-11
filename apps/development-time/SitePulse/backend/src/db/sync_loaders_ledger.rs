@@ -227,6 +227,34 @@ pub(crate) async fn load_ledger_tables(
                     signed_at: row.get(11),
                 });
         }
+        let rows = client
+            .query(
+                "SELECT id,site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at FROM fiscal_year_assembly_decisions ORDER BY site_id,fiscal_year,recorded_at,id",
+                &[],
+            )
+            .await?;
+        for row in rows {
+            let outcome_str: String = row.get(6);
+            let outcome =
+                crate::models::AssemblyDecisionOutcome::parse(&outcome_str).ok_or_else(|| {
+                    format!("Unknown fiscal year assembly decision outcome: {outcome_str}")
+                })?;
+            out.fiscal_year_assembly_decisions
+                .push(crate::models::FiscalYearAssemblyDecision {
+                    id: row.get::<_, i64>(0).to_string(),
+                    site_id: row.get::<_, i64>(1).to_string(),
+                    fiscal_year_id: row.get::<_, i64>(2).to_string(),
+                    fiscal_year: row.get(3),
+                    decision_id: row.get(4),
+                    decision_number: row.get(5),
+                    outcome,
+                    decided_on: row.get(7),
+                    call_number: i32::from(row.get::<_, i16>(8)),
+                    notes: row.get(9),
+                    recorded_by: row.get(10),
+                    recorded_at: row.get(11),
+                });
+        }
         let rows = client.query(
             "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note,self_approved FROM dues_period_reopen_requests ORDER BY id",
             &[],

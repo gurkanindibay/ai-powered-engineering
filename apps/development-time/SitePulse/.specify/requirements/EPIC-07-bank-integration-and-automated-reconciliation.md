@@ -452,6 +452,14 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
+### STORY-07-26: Fiscal Year Assembly Decision Capture (Y4, Y6, T7, FY-5)
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site manager
+- **Requirements:** Records the general assembly's approval (Y4, locking the year and cascading `LOCKED` via T7 to all months, refusing reopens via FY-5 / RC-8) or rejection (Y6, keeping the year `AUDITED` with `rejection_flag` and "Genel kurul onaylamadı"), linked to the decisions book.
+- **Acceptance Criteria:** [`STORY-07-26-assembly-decision.feature`](../features/EPIC-07/STORY-07-26-assembly-decision.feature).
+
+---
+
 ## 3. Harness Verification Gates
 
 To ensure financial and security integrity, all code generated for EPIC-07 passes:
