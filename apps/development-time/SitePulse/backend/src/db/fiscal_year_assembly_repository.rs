@@ -136,7 +136,7 @@ pub async fn save_assembly_decision_in_tx(
                     require_id("dues_period", period_id_str).map_err(FinanceError::Invalid)?;
                 let period_updated = tx
                     .execute(
-                        "UPDATE dues_periods SET status=$3, updated_at=CURRENT_TIMESTAMP \
+                        "UPDATE dues_periods SET status=$3 \
                          WHERE id=$1 AND site_id=$2 AND status=$4",
                         &[&period_id, &site, &locked_str, &closed_str],
                     )
