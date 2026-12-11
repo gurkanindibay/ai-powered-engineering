@@ -107,7 +107,7 @@ pub async fn sign_audit_report(
         }
         if !req.findings.is_empty() {
             return Err(FinanceError::Forbidden(
-                "Only an auditor can sign the audit report".to_string(),
+                "Findings can only be recorded by an auditor".to_string(),
             ));
         }
     } else if caller.role != Role::Auditor {
@@ -134,6 +134,8 @@ pub async fn sign_audit_report(
                 .await
                 .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
         ),
+        // Memory-only mode (used in unit/in-memory integration tests without PostgreSQL)
+        // skips the DB lifecycle lock and does not serialize concurrent signatures.
         None => None,
     };
     let tx = match client.as_mut() {
@@ -156,6 +158,8 @@ pub async fn sign_audit_report(
                 .map_err(FinanceError::Unavailable)?;
             Some(tx)
         }
+        // Memory-only mode (used in unit/in-memory integration tests without PostgreSQL)
+        // skips the DB lifecycle lock and does not serialize concurrent signatures.
         None => None,
     };
 
@@ -207,7 +211,8 @@ pub async fn sign_audit_report(
             });
 
         // Merge findings by id so subsequent sign calls cannot silently drop
-        // previously recorded open blocking findings.
+        // previously recorded open blocking findings. Any active Role::Auditor on
+        // the site may record or resolve a finding by id.
         for incoming in &req.findings {
             if let Some(existing) = report.findings.iter_mut().find(|f| f.id == incoming.id) {
                 *existing = incoming.clone();

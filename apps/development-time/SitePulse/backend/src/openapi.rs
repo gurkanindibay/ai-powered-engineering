@@ -110,6 +110,11 @@ fn add_route_to_paths(paths_map: &mut BTreeMap<String, serde_json::Value>, route
             "{}\n\n**Authorization Policy**: {}\n\nWhen the request status is `WITHDRAWN`, `decided_by` and `decided_at` identify the requester and time of withdrawal. These fields are reused for the withdrawal decision.",
             summary, policy_description
         ));
+    } else if route.path == "/api/v1/fiscal-years/{fiscal_year}/audit-report/sign" {
+        operation["description"] = serde_json::json!(format!(
+            "{}\n\n**Authorization Policy**: {}\n\nSubmitted findings are merged and persisted even when signing is refused with `409 Conflict` because an open blocking finding remains unresolved.",
+            summary, policy_description
+        ));
     }
 
     if method == "post" || method == "put" || method == "patch" {
