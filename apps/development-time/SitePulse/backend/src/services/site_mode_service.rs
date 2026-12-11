@@ -2,6 +2,7 @@
 //! never a lock, a check result, a correction path or a year transition.
 
 use sitepulse_domain::domain::FinanceError;
+use tokio::sync::Mutex;
 
 use crate::{
     authorization::{same_site, SiteId},
@@ -11,6 +12,10 @@ use crate::{
     services::{accountant_service, finance_common::FinanceResult},
     state::{AppState, AppStateInner},
 };
+
+/// Serialises check-and-store, so an assignment and a removal at the same time
+/// cannot leave the mode of the earlier one.
+static MODE_CHANGES: Mutex<()> = Mutex::const_new(());
 
 fn key(site_id: &str) -> String {
     SiteId::parse(site_id).map_or_else(|_| site_id.to_string(), |id| id.as_i64().to_string())
@@ -81,6 +86,16 @@ async fn store(
     Ok(())
 }
 
+/// The record when it already reflects who has an accountant now.
+async fn up_to_date(state: &AppState, site_id: &str, present: bool) -> Option<SiteModeState> {
+    let inner = state.inner.read().await;
+    inner
+        .site_modes
+        .get(&key(site_id))
+        .copied()
+        .filter(|record| record.accountant_present == present)
+}
+
 /// Switches the mode when the site gained or lost its accountant (SM-1). A manual
 /// switch stands until that happens.
 ///
@@ -91,17 +106,12 @@ pub async fn follow_accountant(
     site_id: &str,
     actor: &ModeActor,
 ) -> FinanceResult<SiteModeState> {
+    let _changes = MODE_CHANGES.lock().await;
     let present = has_accountant(state, site_id).await?;
-    let (current, known) = {
-        let inner = state.inner.read().await;
-        (
-            recorded(&inner, site_id),
-            inner.site_modes.contains_key(&key(site_id)),
-        )
-    };
-    if known && current.accountant_present == present {
+    if let Some(current) = up_to_date(state, site_id, present).await {
         return Ok(current);
     }
+    let current = recorded(&*state.inner.read().await, site_id);
     let record = SiteModeState {
         mode: SiteMode::following_accountant(present),
         accountant_present: present,
@@ -129,6 +139,7 @@ pub async fn switch(
     mode: SiteMode,
     actor: &ModeActor,
 ) -> FinanceResult<SiteModeResponse> {
+    let _changes = MODE_CHANGES.lock().await;
     let present = has_accountant(state, site_id).await?;
     let current = recorded(&*state.inner.read().await, site_id);
     let record = SiteModeState {
@@ -140,16 +151,20 @@ pub async fn switch(
     Ok(describe_in(&*state.inner.read().await, site_id))
 }
 
-/// The site's mode and what it means for the manager today.
+/// The site's mode and what it means for the manager today. A change the
+/// assignment missed is applied here and audited as the system's, not the reader's.
 ///
 /// # Errors
 /// Storage failure.
 pub async fn describe(
     state: &AppState,
     site_id: &str,
-    actor: &ModeActor,
+    request_id: &str,
 ) -> FinanceResult<SiteModeResponse> {
-    follow_accountant(state, site_id, actor).await?;
+    let present = has_accountant(state, site_id).await?;
+    if up_to_date(state, site_id, present).await.is_none() {
+        follow_accountant(state, site_id, &ModeActor::service(request_id)).await?;
+    }
     Ok(describe_in(&*state.inner.read().await, site_id))
 }
 

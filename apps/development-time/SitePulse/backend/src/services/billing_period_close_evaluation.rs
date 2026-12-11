@@ -666,5 +666,5 @@ fn accept_simple_mode_warnings(
     }
 }
 
-/// Printed in the closing pack.
+/// Turkish on purpose: user-facing text printed in the closing pack.
 const SIMPLE_MODE_REASON: &str = "Basit mod otomatik kapanışı: sistem tarafından kabul edildi.";

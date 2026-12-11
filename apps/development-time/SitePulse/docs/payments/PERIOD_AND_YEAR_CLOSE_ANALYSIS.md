@@ -550,6 +550,18 @@ Every site runs in one of two modes. The mode changes defaults and presentation 
 | SM-4 | In simple mode the manager-facing state labels are `Açık`, `Kapalı`, `Kilitli`, with `Düzeltiliyor` for `REOPENED` and `DRAFT` hidden. The underlying states and audit events are unchanged. |
 | SM-5 | On a site with exactly one active manager and no accountant, the manager may approve their own correction or waiver with step-up authentication and a written reason. A reopen request can be self-approved only when the site also has no auditor (EC-12); with an auditor, only the auditor approves a reopen. Every self-approval is listed in the year-end pack as "self-approved". |
 
+**Upgrade note for SM-3 (migration V77).** Existing sites with no accountant whose close policy was
+never saved as on now close the previous month automatically on the close day, after the reminder sent
+three days earlier. This includes a site that turned auto-close on and then off again before the
+upgrade. Tell their managers when you deploy, and list them once after the migration with:
+
+```sql
+SELECT id, name FROM sites
+WHERE deleted_at IS NULL AND site_mode = 'SIMPLE' AND NOT auto_close_chosen;
+```
+
+A manager keeps automatic closing off with the switch on the billing period page.
+
 **Friction budget**
 
 Each issue's "Done when" must keep within these limits. A design that exceeds one is changed before it ships, not documented as an exception.
