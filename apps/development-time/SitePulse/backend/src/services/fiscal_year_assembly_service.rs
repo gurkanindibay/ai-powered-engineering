@@ -119,6 +119,44 @@ pub async fn record_assembly_decision(
         None => None,
     };
 
+    {
+        let accountable =
+            crate::services::management_term_service::accountable(state, site_id, fiscal_year)
+                .await?;
+        for (index, release) in req.manager_releases.iter().enumerate() {
+            if release.manager_user_id.trim().is_empty()
+                || req.manager_releases[..index].iter().any(|previous| {
+                    crate::auth::same_id(&previous.manager_user_id, &release.manager_user_id)
+                })
+            {
+                return Err(invalid(
+                    "Each manager must have exactly one release decision",
+                ));
+            }
+            if !accountable.iter().any(|term| {
+                term.role == Role::SiteManager
+                    && crate::auth::same_id(&term.user_id, &release.manager_user_id)
+            }) {
+                return Err(invalid(
+                    "Release decisions must name managers accountable for this fiscal year",
+                ));
+            }
+        }
+        if accountable
+            .iter()
+            .filter(|term| term.role == Role::SiteManager)
+            .any(|term| {
+                !req.manager_releases
+                    .iter()
+                    .any(|release| crate::auth::same_id(&term.user_id, &release.manager_user_id))
+            })
+        {
+            return Err(invalid(
+                "Record a release decision for every accountable manager",
+            ));
+        }
+    }
+
     let (
         fiscal_year_id,
         decision_id,
@@ -308,6 +346,7 @@ pub async fn record_assembly_decision(
         decided_on,
         call_number,
         notes,
+        manager_releases: req.manager_releases,
         recorded_by: caller.actor(),
         recorded_at: now,
     };

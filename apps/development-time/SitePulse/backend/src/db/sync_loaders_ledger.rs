@@ -229,7 +229,7 @@ pub(crate) async fn load_ledger_tables(
         }
         let rows = client
             .query(
-                "SELECT id,site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at FROM fiscal_year_assembly_decisions ORDER BY site_id,fiscal_year,recorded_at,id",
+                "SELECT id,site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at,manager_releases FROM fiscal_year_assembly_decisions ORDER BY site_id,fiscal_year,recorded_at,id",
                 &[],
             )
             .await?;
@@ -253,6 +253,10 @@ pub(crate) async fn load_ledger_tables(
                     notes: row.get(9),
                     recorded_by: row.get(10),
                     recorded_at: row.get(11),
+                    manager_releases: serde_json::from_value(
+                        row.get::<_, tokio_postgres::types::Json<serde_json::Value>>(12)
+                            .0,
+                    )?,
                 });
         }
         let rows = client.query(

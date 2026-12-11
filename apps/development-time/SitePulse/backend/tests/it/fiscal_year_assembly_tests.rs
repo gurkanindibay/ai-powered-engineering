@@ -82,6 +82,86 @@ async fn audited_year_fixture(year_state: FiscalYearState) -> AppState {
 }
 
 #[tokio::test]
+async fn assembly_records_individual_accountable_manager_release_votes() {
+    let state = audited_year_fixture(FiscalYearState::Audited).await;
+    {
+        let mut inner = state.inner.write().await;
+        for id in ["mgr-1", "own-1"] {
+            inner.management_terms.push(ManagementTermRecord {
+                site_id: SITE.to_string(),
+                user_id: id.to_string(),
+                role: Role::SiteManager,
+                starts_on: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+                ends_before: None,
+                decision_ref: "previous election".to_string(),
+            });
+        }
+    }
+    let mut request = RecordFiscalYearAssemblyDecisionRequest {
+        outcome: AssemblyDecisionOutcome::Rejected,
+        decision_id: None,
+        decided_on: Some(NaiveDate::from_ymd_opt(2026, 12, 10).unwrap()),
+        call_number: Some(1),
+        title: None,
+        text: None,
+        notes: None,
+        manager_releases: vec![ManagerReleaseDecision {
+            manager_user_id: "mgr-1".into(),
+            released: false,
+        }],
+    };
+    let mut missing = request.clone();
+    missing.manager_releases.clear();
+    assert!(matches!(
+        record_assembly_decision(&state, &manager("mgr-1"), 2026, missing, "missing").await,
+        Err(FinanceError::Invalid(_))
+    ));
+    assert!(matches!(
+        record_assembly_decision(
+            &state,
+            &manager("mgr-1"),
+            2026,
+            request.clone(),
+            "incomplete"
+        )
+        .await,
+        Err(FinanceError::Invalid(_))
+    ));
+    let mut duplicate = request.clone();
+    duplicate
+        .manager_releases
+        .push(duplicate.manager_releases[0].clone());
+    assert!(matches!(
+        record_assembly_decision(&state, &manager("mgr-1"), 2026, duplicate, "duplicate").await,
+        Err(FinanceError::Invalid(_))
+    ));
+    let mut outsider = request.clone();
+    outsider.manager_releases.push(ManagerReleaseDecision {
+        manager_user_id: "aud-1".into(),
+        released: true,
+    });
+    assert!(matches!(
+        record_assembly_decision(&state, &manager("mgr-1"), 2026, outsider, "outsider").await,
+        Err(FinanceError::Invalid(_))
+    ));
+    request.manager_releases.push(ManagerReleaseDecision {
+        manager_user_id: "own-1".into(),
+        released: true,
+    });
+    let recorded = record_assembly_decision(&state, &manager("mgr-1"), 2026, request, "complete")
+        .await
+        .expect("individual votes recorded");
+    assert_eq!(recorded.manager_releases.len(), 2);
+    assert!(!recorded.manager_releases[0].released);
+    assert!(recorded.manager_releases[1].released);
+    let loaded = get_assembly_decision(&state, SITE, 2026)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(loaded.manager_releases, recorded.manager_releases);
+}
+
+#[tokio::test]
 async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
     let recorded = record_assembly_decision(
@@ -96,6 +176,7 @@ async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
             title: None,
             text: None,
             notes: None,
+            manager_releases: vec![],
         },
         "req-y6-election",
     )
@@ -141,6 +222,7 @@ async fn y4_assembly_approval_locks_year_cascades_t7_and_blocks_reopen_rc8() {
             title: None,
             text: None,
             notes: Some("Unanimous approval by assembly".to_string()),
+            manager_releases: vec![],
         },
         "req-y4-1",
     )
@@ -236,6 +318,7 @@ async fn y4_assembly_approval_links_existing_decisions_book_entry() {
             title: None,
             text: None,
             notes: None,
+            manager_releases: vec![],
         },
         "req-y4-link",
     )
@@ -269,6 +352,7 @@ async fn y6_assembly_rejection_flags_audited_year_and_y5_clears_flag() {
             title: None,
             text: None,
             notes: Some("Expense receipts missing".to_string()),
+            manager_releases: vec![],
         },
         "req-y6-1",
     )
@@ -371,6 +455,7 @@ async fn y4_y6_refuses_non_manager_and_non_audited_states() {
             title: None,
             text: None,
             notes: None,
+            manager_releases: vec![],
         },
         "req-role-err",
     )
@@ -390,6 +475,7 @@ async fn y4_y6_refuses_non_manager_and_non_audited_states() {
             title: None,
             text: None,
             notes: None,
+            manager_releases: vec![],
         },
         "req-state-err",
     )

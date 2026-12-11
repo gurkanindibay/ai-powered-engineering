@@ -58,6 +58,8 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   int? _selected;
   CloseEvaluation? _checks;
   FiscalYearSnapshot? _snapshot;
+  List<AccountableManager> _managers = const [];
+  final Map<String, bool> _managerReleases = {};
   bool _loading = true;
   bool _failed = false;
   bool _submittingDecision = false;
@@ -106,12 +108,19 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       final snapshot = current?.snapshotVersion == null
           ? null
           : await _repository.fiscalYearSnapshot(current!.year);
+      final managers =
+          (current?.assemblyDecision != null ||
+              (current?.isAudited == true && widget.canRecordAssemblyDecision))
+          ? await _repository.accountableManagers(current!.year)
+          : <AccountableManager>[];
       if (!mounted || generation != _generation) return;
       setState(() {
         _years = years;
+        if (_selected != selected) _managerReleases.clear();
         _selected = selected;
         _checks = checks;
         _snapshot = snapshot;
+        _managers = managers;
         _loading = false;
       });
     } catch (error, stackTrace) {
@@ -177,6 +186,12 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
 
   Future<void> _submitAssemblyDecision(int year) async {
     if (_submittingDecision) return;
+    if (_managers.any(
+      (manager) => !_managerReleases.containsKey(manager.userId),
+    )) {
+      setState(() => _decisionError = 'Her yönetici için ibra sonucunu seçin.');
+      return;
+    }
     final rawDate = _decisionDateController.text.trim();
     if (_parseIsoDate(rawDate) == null) {
       setState(
@@ -195,8 +210,16 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
         decidedOn: rawDate,
         callNumber: _callNumber,
         notes: _decisionNotesController.text.trim(),
+        managerReleases: [
+          for (final manager in _managers)
+            ManagerReleaseDecision(
+              userId: manager.userId,
+              released: _managerReleases[manager.userId]!,
+            ),
+        ],
       );
       _decisionNotesController.clear();
+      _managerReleases.clear();
       if (!mounted) return;
       setState(() => _submittingDecision = false);
       await _load(year);
@@ -326,6 +349,11 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               '${year.assemblyDecision!.isApproved ? 'Onaylandı' : 'Reddedildi'}',
             ),
           ),
+          for (final release in year.assemblyDecision!.managerReleases)
+            Text(
+              '${_managers.where((manager) => manager.userId == release.userId).firstOrNull?.name ?? release.userId} · '
+              '${release.released ? 'İbra edildi' : 'İbra edilmedi'}',
+            ),
         ],
         if (year.isAudited && widget.canRecordAssemblyDecision) ...[
           const SizedBox(height: 24),
@@ -376,6 +404,34 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             ],
           ),
           const SizedBox(height: 12),
+          for (final manager in _managers) ...[
+            Text('${manager.name} — ibra'),
+            Wrap(
+              spacing: 8,
+              children: [
+                testId(
+                  'assembly_release_${manager.userId}_yes',
+                  ChoiceChip(
+                    key: Key('assembly_release_${manager.userId}_yes'),
+                    label: const Text('İbra edildi'),
+                    selected: _managerReleases[manager.userId] == true,
+                    onSelected: (_) =>
+                        setState(() => _managerReleases[manager.userId] = true),
+                  ),
+                ),
+                testId(
+                  'assembly_release_${manager.userId}_no',
+                  ChoiceChip(
+                    key: Key('assembly_release_${manager.userId}_no'),
+                    label: const Text('İbra edilmedi'),
+                    selected: _managerReleases[manager.userId] == false,
+                    onSelected: (_) =>
+                        setState(() => _managerReleases[manager.userId] = false),
+                  ),
+                ),
+              ],
+            ),
+          ],
           testId(
             'assembly_decision_date',
             TextField(

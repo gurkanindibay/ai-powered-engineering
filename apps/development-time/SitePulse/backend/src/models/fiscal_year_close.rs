@@ -139,6 +139,13 @@ impl AssemblyDecisionOutcome {
     }
 }
 
+/// The assembly's separate release vote for one accountable manager (TM-5).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ManagerReleaseDecision {
+    pub manager_user_id: String,
+    pub released: bool,
+}
+
 /// Fiscal-year assembly decision linked to the decisions book (Y4, Y6).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FiscalYearAssemblyDecision {
@@ -152,6 +159,8 @@ pub struct FiscalYearAssemblyDecision {
     pub decided_on: NaiveDate,
     pub call_number: i32,
     pub notes: Option<String>,
+    #[serde(default)]
+    pub manager_releases: Vec<ManagerReleaseDecision>,
     pub recorded_by: String,
     pub recorded_at: DateTime<Utc>,
 }
@@ -172,6 +181,8 @@ pub struct RecordFiscalYearAssemblyDecisionRequest {
     pub text: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub manager_releases: Vec<ManagerReleaseDecision>,
 }
 
 /// A fiscal year as the year page and the dashboard card show it.

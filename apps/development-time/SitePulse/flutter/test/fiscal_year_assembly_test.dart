@@ -12,6 +12,11 @@ class _FakeYears implements FiscalYearRepository {
   bool rejectionFlag = false;
   String monthStatus = 'CLOSED';
   FiscalYearAssemblyDecision? decision;
+  List<AccountableManager> managers = const [];
+
+  @override
+  Future<List<AccountableManager>> accountableManagers(int year) async =>
+      managers;
 
   @override
   Future<List<FiscalYearOverview>> fiscalYears() async => [
@@ -67,6 +72,7 @@ class _FakeYears implements FiscalYearRepository {
     int callNumber = 1,
     int? decisionId,
     String? notes,
+    List<ManagerReleaseDecision> managerReleases = const [],
   }) async {
     final recorded = FiscalYearAssemblyDecision(
       id: 'dec-1',
@@ -77,6 +83,7 @@ class _FakeYears implements FiscalYearRepository {
       decidedOn: decidedOn,
       callNumber: callNumber,
       notes: notes,
+      managerReleases: managerReleases,
     );
     decision = recorded;
     if (outcome == 'APPROVED') {
@@ -94,6 +101,40 @@ class _FakeYears implements FiscalYearRepository {
 class _FakePeriods extends Fake implements PaymentsPhase3Repository {}
 
 void main() {
+  testWidgets('requires and submits a release vote for every manager', (
+    tester,
+  ) async {
+    final repo = _FakeYears()
+      ..managers = const [
+        AccountableManager(userId: '1', name: 'Manager One'),
+        AccountableManager(userId: '2', name: 'Manager Two'),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('assembly_decision_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Her yönetici için ibra sonucunu seçin.'), findsOneWidget);
+    final first = find.byKey(const Key('assembly_release_1_no'));
+    await tester.ensureVisible(first);
+    await tester.tap(first);
+    final second = find.byKey(const Key('assembly_release_2_yes'));
+    await tester.ensureVisible(second);
+    await tester.tap(second);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repo.decision!.managerReleases.map((e) => e.released), [
+      false,
+      true,
+    ]);
+  });
+
   testWidgets(
     'Y6 rejection flags AUDITED year and Y4 approval locks year and months',
     (tester) async {

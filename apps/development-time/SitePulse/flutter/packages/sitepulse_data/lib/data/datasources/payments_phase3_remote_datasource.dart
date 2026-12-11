@@ -128,6 +128,20 @@ class PaymentsPhase3RemoteDatasource {
     });
   }
 
+  Future<List<AccountableManager>> accountableManagers(int year) async {
+    final rows =
+        await _get('/api/v1/fiscal-years/$year/management') as List<dynamic>;
+    final managers = <String, AccountableManager>{};
+    for (final value in rows) {
+      final row = value as Map<String, dynamic>;
+      if (row['role'] == 'SITE_MANAGER') {
+        final manager = AccountableManager.fromJson(row);
+        managers[manager.userId] = manager;
+      }
+    }
+    return managers.values.toList();
+  }
+
   Future<FiscalYearAssemblyDecision> recordFiscalYearAssemblyDecision(
     int year, {
     required String outcome,
@@ -135,6 +149,7 @@ class PaymentsPhase3RemoteDatasource {
     int callNumber = 1,
     int? decisionId,
     String? notes,
+    List<ManagerReleaseDecision> managerReleases = const [],
   }) async {
     final json = await _post('/api/v1/fiscal-years/$year/assembly-decision', {
       'outcome': outcome,
@@ -142,6 +157,9 @@ class PaymentsPhase3RemoteDatasource {
       'call_number': callNumber,
       if (decisionId != null) 'decision_id': decisionId,
       if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      'manager_releases': managerReleases
+          .map((release) => release.toJson())
+          .toList(),
     }) as Map<String, dynamic>;
     return FiscalYearAssemblyDecision.fromJson(json);
   }

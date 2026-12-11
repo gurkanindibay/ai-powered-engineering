@@ -36,6 +36,10 @@ class ApiFiscalYearRepository implements FiscalYearRepository {
       _datasource.closeFiscalYear(year, reasons);
 
   @override
+  Future<List<AccountableManager>> accountableManagers(int year) =>
+      _datasource.accountableManagers(year);
+
+  @override
   Future<FiscalYearAssemblyDecision> recordAssemblyDecision(
     int year, {
     required String outcome,
@@ -43,6 +47,7 @@ class ApiFiscalYearRepository implements FiscalYearRepository {
     int callNumber = 1,
     int? decisionId,
     String? notes,
+    List<ManagerReleaseDecision> managerReleases = const [],
   }) => _datasource.recordFiscalYearAssemblyDecision(
     year,
     outcome: outcome,
@@ -50,5 +55,6 @@ class ApiFiscalYearRepository implements FiscalYearRepository {
     callNumber: callNumber,
     decisionId: decisionId,
     notes: notes,
+    managerReleases: managerReleases,
   );
 }

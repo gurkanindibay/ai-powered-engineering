@@ -25,6 +25,10 @@ class _Site {
 
 class _Years implements FiscalYearRepository {
   @override
+  Future<List<AccountableManager>> accountableManagers(int year) async =>
+      const [];
+
+  @override
   Future<List<FiscalYearOverview>> fiscalYearTimeline() => fiscalYears();
 
   @override
@@ -35,6 +39,7 @@ class _Years implements FiscalYearRepository {
     int callNumber = 1,
     int? decisionId,
     String? notes,
+    List<ManagerReleaseDecision> managerReleases = const [],
   }) => throw UnimplementedError();
 
   _Years(this.site);

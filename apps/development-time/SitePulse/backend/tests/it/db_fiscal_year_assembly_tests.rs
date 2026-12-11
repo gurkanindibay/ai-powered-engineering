@@ -43,6 +43,19 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
         .await
         .expect("audited year");
 
+    let manager_id: i64 = client
+        .query_one(
+            "SELECT id FROM users WHERE site_id = $1 ORDER BY id LIMIT 1",
+            &[&site],
+        )
+        .await
+        .expect("seed user")
+        .get(0);
+    client.execute(
+        "INSERT INTO management_terms (site_id,user_id,role,starts_on,decision_ref,recorded_by) VALUES ($1,$2,'SITE_MANAGER','2001-01-01','earlier decision','test')",
+        &[&site, &manager_id],
+    ).await.expect("accountable manager");
+
     let site_id = site.to_string();
     let state = AppState::with_pool(Some(db.pool.clone()));
     state.reload_from_db().await.expect("load read model");
@@ -67,6 +80,10 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
             title: None,
             text: None,
             notes: Some("DB round-trip approval".to_string()),
+            manager_releases: vec![ManagerReleaseDecision {
+                manager_user_id: manager_id.to_string(),
+                released: true,
+            }],
         },
         "req-db-y4",
     )
@@ -81,6 +98,10 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
         .expect("persisted decision");
     assert_eq!(reloaded_decision.decision_id, recorded.decision_id);
     assert_eq!(reloaded_decision.outcome, AssemblyDecisionOutcome::Approved);
+    assert_eq!(
+        reloaded_decision.manager_releases,
+        recorded.manager_releases
+    );
 
     let inner = fresh.inner.read().await;
     let year = inner
@@ -146,6 +167,7 @@ async fn y6_assembly_rejection_persists_flag_and_survives_reload() {
             title: None,
             text: None,
             notes: Some("DB round-trip rejection".to_string()),
+            manager_releases: vec![],
         },
         "req-db-y6",
     )
