@@ -31,6 +31,12 @@ pub async fn insert_decisions_book_entry_in_tx(
     decision: &AssemblyDecision,
 ) -> FinanceResult<i64> {
     let site = require_id("site", &decision.site_id).map_err(FinanceError::Invalid)?;
+    let linked_budget_id = decision
+        .linked_budget_id
+        .as_deref()
+        .map(|id| require_id("budget", id))
+        .transpose()
+        .map_err(FinanceError::Invalid)?;
     let row = tx
         .query_one(
             "INSERT INTO assembly_decisions \
@@ -53,7 +59,7 @@ pub async fn insert_decisions_book_entry_in_tx(
                 &decision.abstain_count,
                 &decision.yes_land_share,
                 &decision.total_land_share,
-                &decision.linked_budget_id,
+                &linked_budget_id,
                 &decision.attachment_ref,
                 &decision.recorded_by,
                 &decision.created_at,
