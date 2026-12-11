@@ -24,6 +24,7 @@ import '../features/residents/view_models/resident_dashboard_load.dart';
 import '../features/residents/view_models/residents_controller.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';

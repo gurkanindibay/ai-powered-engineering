@@ -36,7 +36,7 @@ impl PaymentTrackingService {
             on_behalf_of_tenant,
             settling_role,
             credit_debtor,
-        } = prepare_manual_payment(&req)?;
+        } = prepare_manual_payment(&req, self.state.clock.now())?;
         let (
             unit,
             owner_name,
@@ -510,6 +510,7 @@ impl PaymentTrackingService {
                         re,
                         &receipt.receipt_number,
                         booked_on,
+                        self.state.clock.now(),
                     );
                     adjustment.id = crate::db::finance_records::insert(&*tx, &adjustment)
                         .await
@@ -635,6 +636,7 @@ impl PaymentTrackingService {
                         re,
                         &receipt.receipt_number,
                         booked_on,
+                        self.state.clock.now(),
                     );
                     adjustment.id = next_adjustment_id;
                     next_adjustment_id += 1;

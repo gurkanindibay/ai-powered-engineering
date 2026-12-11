@@ -280,8 +280,8 @@ fn penalty_reevaluation_adjustment(
     re: &PenaltyReevaluation,
     receipt_number: &str,
     booked_on: NaiveDate,
+    now: DateTime<Utc>,
 ) -> crate::models::LedgerAdjustment {
-    let now = crate::e2e_clock::now_utc();
     crate::models::LedgerAdjustment {
         id: 0,
         site_id: site_id.to_string(),

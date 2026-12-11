@@ -19,6 +19,7 @@ pub(super) struct PreparedManualPayment {
 
 pub(super) fn prepare_manual_payment(
     req: &RecordManualPaymentRequest,
+    now: DateTime<Utc>,
 ) -> PaymentResult<PreparedManualPayment> {
     let site_id = req
         .site_id
@@ -26,14 +27,14 @@ pub(super) fn prepare_manual_payment(
         .filter(|site| !site.trim().is_empty())
         .ok_or_else(|| PaymentError::Invalid("site_id is required".to_string()))?;
     let payment_amount = req.amount;
-    let issued_at = req.payment_date.unwrap_or_else(crate::e2e_clock::now_utc);
+    let issued_at = req.payment_date.unwrap_or(now);
     if matches!(
         req.payment_channel,
         PaymentChannel::ManualCash | PaymentChannel::Cash | PaymentChannel::Other
     ) {
         if let Some(reason) = PaymentTrackingService::payment_date_violation(
             issued_at,
-            crate::e2e_clock::now_utc(),
+            now,
             PaymentTrackingService::backdate_window_days(),
         ) {
             return Err(PaymentError::Invalid(reason));

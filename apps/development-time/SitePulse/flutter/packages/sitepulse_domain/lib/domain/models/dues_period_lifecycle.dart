@@ -65,7 +65,11 @@ class DuesPeriodLifecycle {
         candidate,
   ];
 
-  /// CL-3: with an accountant assigned, the manager using this app cannot close.
+  /// CL-3: with an accountant assigned, the site manager cannot close.
+  ///
+  /// This answers for the manager only; the period list that asks it is shown
+  /// to no other role. The accountant closes from `CloseMonthCard`, which takes
+  /// `viewerIsAccountant`.
   bool canClose(DuesPeriodItem period) =>
       period.isActive && !period.accountantCloses;
 

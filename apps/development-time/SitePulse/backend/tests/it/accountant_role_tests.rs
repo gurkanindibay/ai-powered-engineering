@@ -123,6 +123,7 @@ async fn when_accountant_switches_among_assigned_sites_then_unassigned_site_is_r
             .push(open_period("period-s2", "2", "2026-10"));
     }
 
+    crate::accountant_fixtures::record_agreements(&state).await;
     let creds = security::create(&state, &accountant, None).await.unwrap();
     let app = build_router(state.clone());
 
@@ -232,6 +233,7 @@ async fn when_accountant_reads_residents_without_and_with_case_grant_then_contac
         });
     }
 
+    crate::accountant_fixtures::record_agreements(&state).await;
     let mgr_creds = security::create(&state, &manager, None).await.unwrap();
     let acc_creds = security::create(&state, &accountant, None).await.unwrap();
     let app = build_router(state.clone());
@@ -321,6 +323,7 @@ async fn when_site_has_assigned_accountant_then_only_accountant_closes_else_mana
             .push(open_period("period-2", "20", "2025-10"));
     }
 
+    crate::accountant_fixtures::record_agreements(&state).await;
     let svc = BillingPeriodService::new(&state);
     let mgr1_caller = Caller {
         site_id: "10".to_string(),
@@ -372,6 +375,7 @@ async fn when_accountant_acts_under_pm1_then_period_and_year_close_succeed_and_s
             .push(open_period("period-1", "10", "2025-10"));
     }
 
+    crate::accountant_fixtures::record_agreements(&state).await;
     let creds = security::create(&state, &accountant, None).await.unwrap();
     let app = build_router(state.clone());
 
@@ -452,6 +456,7 @@ async fn when_site_has_assigned_accountant_then_system_auto_close_still_closes_p
             .push(open_period("period-1", "10", "2025-10"));
     }
 
+    crate::accountant_fixtures::record_agreements(&state).await;
     let svc = BillingPeriodService::new(&state);
     let sys = Caller::system("10", "period-close-scheduler");
     let closed = svc
@@ -505,6 +510,7 @@ async fn when_accountant_calls_any_person_read_route_without_grant_then_no_conta
         uid
     };
 
+    crate::accountant_fixtures::record_agreements(&state).await;
     let creds = security::create(&state, &accountant, None).await.unwrap();
     let app = build_router(state.clone());
 
@@ -616,6 +622,7 @@ async fn when_site_has_assigned_accountant_then_manual_adjustment_requires_accou
         inner.users.push(manager.clone());
     }
 
+    crate::accountant_fixtures::record_agreements(&state).await;
     let mgr_creds = security::create(&state, &manager, None).await.unwrap();
     let app = build_router(state.clone());
 
@@ -655,6 +662,7 @@ async fn when_periods_are_listed_then_each_says_whether_the_accountant_closes_it
             .dues_periods
             .push(open_period("period-2", "20", "2025-10"));
     }
+    crate::accountant_fixtures::record_agreements(&state).await;
     let app = build_router(state.clone());
 
     for (manager, site_id, expected) in [(manager_s1, "10", true), (manager_s2, "20", false)] {

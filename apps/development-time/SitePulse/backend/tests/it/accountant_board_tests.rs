@@ -111,6 +111,7 @@ async fn board_state() -> (AppState, User) {
             role: Role::Accountant,
         });
     }
+    crate::accountant_fixtures::record_agreements(&state).await;
     (state, accountant)
 }
 

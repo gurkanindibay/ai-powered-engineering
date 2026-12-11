@@ -77,7 +77,8 @@ pub(super) async fn recording_dates(
 ) -> (NaiveDate, NaiveDate) {
     let inner = state.inner.read().await;
     let today = crate::services::finance_common::local_date(&inner, site_id, issued_at);
-    let operating_date = crate::services::finance_common::site_today(&inner, site_id);
+    let operating_date =
+        crate::services::finance_common::local_date(&inner, site_id, state.clock.now());
     let booked_on =
         crate::services::finance_common::open_period_booking_date(&inner, site_id, operating_date);
     (today, booked_on)

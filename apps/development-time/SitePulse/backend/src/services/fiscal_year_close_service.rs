@@ -101,7 +101,24 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
     }
 }
 
+fn stored_years(inner: &AppStateInner, site_id: &str) -> Vec<FiscalYearOverview> {
+    inner
+        .fiscal_years
+        .iter()
+        .filter(|record| crate::auth::same_id(&record.site_id, site_id))
+        .map(|record| overview(inner, record))
+        .collect()
+}
+
+fn newest_first(mut years: Vec<FiscalYearOverview>) -> Vec<FiscalYearOverview> {
+    years.sort_by_key(|year| std::cmp::Reverse(year.fiscal_year));
+    years
+}
+
 /// Overviews of the years that have billing periods but no stored record yet.
+///
+/// These years exist only in this response: the record built for each one is
+/// never saved, and `GET /fiscal-years/{year}` refuses them until Y1 stores one.
 fn running_years(inner: &AppStateInner, site_id: &str) -> Vec<FiscalYearOverview> {
     let start_month = inner
         .sites
@@ -260,23 +277,17 @@ impl<'a> FiscalYearCloseService<'a> {
     /// The site's fiscal years, newest first.
     pub async fn list(&self, site_id: &str) -> Vec<FiscalYearOverview> {
         let inner = self.state.inner.read().await;
-        let mut years: Vec<_> = inner
-            .fiscal_years
-            .iter()
-            .filter(|record| crate::auth::same_id(&record.site_id, site_id))
-            .map(|record| overview(&inner, record))
-            .collect();
-        years.sort_by_key(|year| std::cmp::Reverse(year.fiscal_year));
-        years
+        newest_first(stored_years(&inner, site_id))
     }
 
     /// UX-3 / FY-6: [`Self::list`] plus the running years, which have no stored
     /// record until Y1, newest first.
     pub async fn timeline(&self, site_id: &str) -> Vec<FiscalYearOverview> {
-        let mut years = self.list(site_id).await;
-        years.extend(running_years(&*self.state.inner.read().await, site_id));
-        years.sort_by_key(|year| std::cmp::Reverse(year.fiscal_year));
-        years
+        // One guard, so a Y1 record created meanwhile cannot drop its year.
+        let inner = self.state.inner.read().await;
+        let mut years = stored_years(&inner, site_id);
+        years.extend(running_years(&inner, site_id));
+        newest_first(years)
     }
 
     pub async fn detail(&self, site_id: &str, year: i32) -> FinanceResult<FiscalYearDetail> {
