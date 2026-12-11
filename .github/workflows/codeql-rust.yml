@@ -1,6 +1,8 @@
 name: "CodeQL Advanced (Rust)"
 
 on:
+  # A non-Rust PR may have no Rust CodeQL result. Keep this check optional
+  # so path filtering can skip its runner. The weekly scan covers all of master.
   push:
     branches: [master]
     paths: &rust_inputs
@@ -60,13 +62,13 @@ jobs:
           key: codeql-rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock', '**/rust-toolchain*', '**/.cargo/**', '**/rust-project.json') }}
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v4
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: rust
           build-mode: none
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v4
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: "/language:rust"
 
