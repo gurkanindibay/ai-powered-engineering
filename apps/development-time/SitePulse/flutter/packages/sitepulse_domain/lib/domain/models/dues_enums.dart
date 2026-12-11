@@ -74,6 +74,9 @@ enum DuesPeriodStatus {
   final String label;
   const DuesPeriodStatus(this.code, this.label);
 
+  bool get hasCloseHistory =>
+      this == closed || this == locked || this == reopened;
+
   static DuesPeriodStatus fromCode(String? code) {
     final upper = code?.toUpperCase();
     if (upper == 'CLOSED') return DuesPeriodStatus.closed;

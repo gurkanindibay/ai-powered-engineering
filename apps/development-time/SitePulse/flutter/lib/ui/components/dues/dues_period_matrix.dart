@@ -413,7 +413,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
           runSpacing: AppSpacing.xs,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            if (period.periodStatus == DuesPeriodStatus.closed)
+            if (period.periodStatus.hasCloseHistory)
               testId(
                 'period_details_${period.id}',
                 TextButton(
@@ -531,7 +531,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   Widget _buildFigures(BuildContext context, DuesPeriodItem period) {
     final figures = _collections[period.id];
     if (figures == null) return const SizedBox.shrink();
-    final closed = period.periodStatus == DuesPeriodStatus.closed;
+    final closed = period.periodStatus.hasCloseHistory;
     final theme = Theme.of(context);
     Widget figure(String key, String label, Widget value) => ConstrainedBox(
       constraints: const BoxConstraints(minWidth: 120),
