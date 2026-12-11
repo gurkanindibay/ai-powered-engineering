@@ -20,7 +20,8 @@ use crate::models::{
 };
 use crate::services::capital_project_service::CapitalProjectService;
 use crate::services::finance_common::{
-    find_unit, invalid, same_actor, unit_label, Caller, FinanceError, FinanceResult,
+    find_unit, invalid, period_status_of, same_actor, unit_label, Caller, FinanceError,
+    FinanceResult,
 };
 use crate::services::occupancy_service::OccupancyService;
 use crate::services::{PaymentError, PaymentTrackingService};
@@ -84,6 +85,7 @@ impl SaleClearanceService {
                     (principal + fee > Decimal::ZERO).then(|| ClearanceDebtItem {
                         due_id: due.id.clone(),
                         period: due.period.clone(),
+                        period_status: period_status_of(&inner, &caller.site_id, &due.period),
                         expense_type: due.expense_type.as_str().to_string(),
                         due_date: due.due_date,
                         principal,

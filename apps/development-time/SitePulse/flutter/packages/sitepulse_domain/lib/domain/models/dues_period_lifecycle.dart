@@ -105,6 +105,14 @@ class DuesPeriodLifecycle {
     DuesPeriodStatus.unknown => 'BİLİNMİYOR',
   };
 
+  /// A debt's month with its state label, such as `2026-11 · KAPALI`. A draft
+  /// month, or one with no record, shows the month alone.
+  static String monthTitle(String month, String? statusCode) {
+    if (statusCode == null) return month;
+    final label = stateLabel(DuesPeriodStatus.fromCode(statusCode));
+    return label == null ? month : '$month · $label';
+  }
+
   static const _manager = 'Yönetici';
 
   /// UX-1: whether a month has ended is the server's check, so an open month

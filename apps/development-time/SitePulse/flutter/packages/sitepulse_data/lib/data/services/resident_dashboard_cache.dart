@@ -45,7 +45,9 @@ class ResidentDashboardCache {
       siteId: siteId,
       unitId: unitId,
     );
-    return data == null ? null : ResidentDashboardSnapshot.fromJson(data, unitId);
+    return data == null
+        ? null
+        : ResidentDashboardSnapshot.fromJson(data, unitId);
   }
 
   static Map<String, dynamic>? read({
@@ -149,6 +151,7 @@ class ResidentDashboardSnapshot {
         id: item['id'] as String? ?? '',
         unitId: unitId,
         period: item['period'] as String? ?? '',
+        periodStatus: item['period_status'] as String?,
         principalAmount: readDecimal(item, 'principal_amount'),
         delayPenalty: isPaid
             ? Decimal.zero

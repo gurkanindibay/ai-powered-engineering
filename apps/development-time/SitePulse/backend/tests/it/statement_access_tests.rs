@@ -1009,3 +1009,50 @@ async fn former_owner_who_now_rents_reads_their_owner_and_tenant_sections() {
     assert!(!body.contains("Gül Tanrıverdi"), "{body}");
     assert!(!body.contains("Dan Yılmaz"), "{body}");
 }
+
+// covers: SC-07-21-10
+#[tokio::test]
+async fn when_a_debt_list_is_read_then_each_debt_reports_the_state_of_its_month() {
+    let state = state_after_sale().await;
+    state.inner.write().await.dues_periods.push(DuesPeriod {
+        id: "period-2026-12".to_string(),
+        site_id: SITE.to_string(),
+        period_name: "2026-12".to_string(),
+        due_date: support::site_today(),
+        status: DuesPeriodStatus::Closed,
+        review_status: Default::default(),
+        created_at: None,
+    });
+    let manager = support::token(&state, "usr-site-manager-1", Role::SiteManager, SITE, None).await;
+    let read = |path: String| {
+        let (app, bearer) = (build_router(state.clone()), manager.clone());
+        async move {
+            let (status, body) = call(app, "GET", &path, Some(&bearer), None).await;
+            assert_eq!(status, StatusCode::OK, "{path}: {body}");
+            serde_json::from_str::<serde_json::Value>(&body).expect("JSON body")
+        }
+    };
+
+    let dashboard = read(format!("/api/v1/residents/{UNIT}/dashboard")).await;
+    let dues = dashboard["dues"].as_array().expect("dashboard dues");
+    assert_eq!(dues.len(), 3);
+    assert!(dues.iter().all(|due| due["period_status"] == "CLOSED"));
+
+    let clearance = read(format!("/api/v1/site-admin/units/{UNIT}/sale-clearance")).await;
+    let debts = clearance["debts"].as_array().expect("clearance debts");
+    assert!(!debts.is_empty());
+    assert!(debts.iter().all(|debt| debt["period_status"] == "CLOSED"));
+
+    let workspace = read("/api/v1/collections/workspace".to_string()).await;
+    let periods: Vec<&serde_json::Value> = workspace["rows"]
+        .as_array()
+        .expect("debtor rows")
+        .iter()
+        .filter(|row| row["unit_id"] == UNIT)
+        .flat_map(|row| row["periods"].as_array().expect("row periods"))
+        .collect();
+    assert!(!periods.is_empty());
+    assert!(periods
+        .iter()
+        .all(|month| month["period_status"] == "CLOSED"));
+}

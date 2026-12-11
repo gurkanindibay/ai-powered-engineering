@@ -1738,6 +1738,9 @@ pub struct SetTransitionRequest {
 pub struct ClearanceDebtItem {
     pub due_id: String,
     pub period: String,
+    /// State of the month `period` names; absent when the month has no record.
+    #[serde(default)]
+    pub period_status: Option<super::DuesPeriodStatus>,
     pub expense_type: String,
     pub due_date: NaiveDate,
     pub principal: Decimal,
@@ -1848,6 +1851,9 @@ pub struct SendReminderRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WorkspacePeriodAmount {
     pub period: String,
+    /// State of the month `period` names; absent when the month has no record.
+    #[serde(default)]
+    pub period_status: Option<super::DuesPeriodStatus>,
     pub outstanding: Decimal,
 }
 

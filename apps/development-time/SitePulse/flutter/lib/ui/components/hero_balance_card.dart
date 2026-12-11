@@ -9,6 +9,7 @@ import 'package:sitepulse/ui/design_system/sp_clipboard.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 class HeroBalanceCard extends StatelessWidget {
   final DuesLiability dues;
   final String siteName;
@@ -163,6 +164,18 @@ class HeroBalanceCard extends StatelessWidget {
             ),
           )),
           const SizedBox(height: 8),
+
+          if (dues.period.isNotEmpty && debt > Decimal.zero) ...[
+            testId('hero_debt_month', Text(
+              DuesPeriodLifecycle.monthTitle(dues.period, dues.periodStatus),
+              style: TextStyle(
+                color: AppColors.textSecondary(context),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            )),
+            const SizedBox(height: 8),
+          ],
 
           // ── 4. Status Pill ────────────────────────────────────────────
           if (hasPenalty)

@@ -339,6 +339,23 @@ pub fn site_name(inner: &AppStateInner, site_id: &str) -> String {
         .unwrap_or_else(|| format!("Site {}", site_id))
 }
 
+/// The state of the billing month `period` names, however it is written.
+pub fn period_status_of(
+    inner: &AppStateInner,
+    site_id: &str,
+    period: &str,
+) -> Option<DuesPeriodStatus> {
+    let month = BillingPeriod::parse(period).ok()?;
+    inner
+        .dues_periods
+        .iter()
+        .find(|existing| {
+            crate::auth::same_id(&existing.site_id, site_id)
+                && BillingPeriod::parse(&existing.period_name).ok() == Some(month)
+        })
+        .map(|existing| existing.status)
+}
+
 /// Today in the site's time zone.
 pub fn site_today(inner: &AppStateInner, site_id: &str) -> NaiveDate {
     use crate::domain::clock::Clock;

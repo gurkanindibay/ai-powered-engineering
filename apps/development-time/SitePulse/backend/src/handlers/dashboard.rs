@@ -213,6 +213,9 @@ pub async fn get_resident_dashboard(
         .iter()
         .any(|d| d.status == DebtStatus::Overdue);
 
+    let month_state = |period: &str| {
+        crate::services::finance_common::period_status_of(&inner, &unit.site_id, period)
+    };
     let dues_dtos: Vec<DuesSummaryDto> = inner
         .dues
         .iter()
@@ -222,6 +225,7 @@ pub async fn get_resident_dashboard(
                 DuesSummaryDto {
                     id: d.id.clone(),
                     period: d.period.clone(),
+                    period_status: month_state(&d.period),
                     principal_amount: d.principal_amount,
                     delay_penalty: Decimal::ZERO,
                     total_amount: d.total_amount,
@@ -234,6 +238,7 @@ pub async fn get_resident_dashboard(
                 DuesSummaryDto {
                     id: evaluated.id.clone(),
                     period: evaluated.period.clone(),
+                    period_status: month_state(&evaluated.period),
                     principal_amount: evaluated.principal_amount,
                     delay_penalty: evaluated.delay_penalty,
                     total_amount: evaluated.total_amount,

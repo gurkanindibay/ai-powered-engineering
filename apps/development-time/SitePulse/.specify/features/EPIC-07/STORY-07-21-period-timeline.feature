@@ -57,3 +57,16 @@ Feature: Period timeline
     Given billing months in two fiscal years
     Then each month is listed under its year, newest year first
     And each year names its next step and owner above a 12-month strip
+
+  @SC-07-21-10 @layer:backend @linked @core @role_manager
+  Scenario: UX-8 Every debt list the server returns names the state of each debt's month
+    Given open debts whose billing month is closed
+    When the resident dashboard, the sale clearance and the collections workspace are read
+    Then each debt and each month amount reports the month as closed
+
+  @SC-07-21-11 @layer:flutter @linked @core @role_manager
+  Scenario: UX-8 SM-4 The resident debt screens write each debt's month with its state label
+    Given an open debt in a closed month
+    When the resident opens the balance card, the debt details and the payment dialog
+    Then the month is shown with the label KAPALI
+    And a draft month or one with no record is shown without a label

@@ -16,6 +16,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 import '../../../../testing/test_id.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 
 /// Aging buckets of the workspace, in the order the filter shows them.
 const _buckets = <String, String>{
@@ -428,8 +429,8 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
               const SizedBox(height: 8),
               Text(
                 row.periods
-                    .map((p) => '${p.period} ${formatTry(p.outstanding)}')
-                    .join(' · '),
+                    .map((p) => '${DuesPeriodLifecycle.monthTitle(p.period, p.periodStatus)}: ${formatTry(p.outstanding)}')
+                    .join(' | '),
                 style: muted,
               ),
               Text(

@@ -16,6 +16,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import '../payments/card_payment_panel.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_semantics.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 enum CheckoutPaymentMethod {
   card,
   virtualIban,
@@ -119,7 +120,7 @@ class _PaymentCheckoutDialogState extends State<PaymentCheckoutDialog> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${widget.dues.period} Aidat Ana Parası',
+                            '${DuesPeriodLifecycle.monthTitle(widget.dues.period, widget.dues.periodStatus)} Aidat Ana Parası',
                             style: TextStyle(color: AppColors.textSecondary(context), fontSize: 12),
                             overflow: TextOverflow.ellipsis,
                           ),
