@@ -1,5 +1,7 @@
 name: "CodeQL failure issue"
 
+# Only runs that GitHub creates are reported. A scan that never starts, such as
+# one with an invalid workflow file, raises no event here.
 on:
   workflow_run:
     workflows: ["CodeQL Advanced", "CodeQL Advanced (Rust)"]
@@ -27,9 +29,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SCAN: ${{ github.event.workflow_run.name }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           title="CodeQL scan failed: $SCAN"
-          body="The scan run failed: $RUN_URL"
+          body="The scan run ended with $CONCLUSION on $HEAD_SHA: $RUN_URL"
           # Only the workflow's own issue counts: anyone can open one with this title.
           number=$(gh issue list --state open --author "app/github-actions" --limit 100 \
             --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
