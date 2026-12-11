@@ -5,14 +5,6 @@
 //! ends without a manual step. Sites without a recorded election keep their
 //! stored roles.
 
-use chrono::{Datelike, Months, NaiveDate};
-use sitepulse_domain::domain::{
-    fiscal_year::{FiscalYear, FiscalYearState},
-    management_term::{ManagementRole, ManagementTerm},
-    FinanceError,
-};
-use tokio::sync::Mutex;
-
 use crate::{
     authorization::{same_site, SiteId},
     db::management_term_repository as repo,
@@ -23,11 +15,15 @@ use crate::{
     services::finance_common::{Caller, FinanceResult},
     state::{AppState, AppStateInner},
 };
+use chrono::{Datelike, Months, NaiveDate};
+use sitepulse_domain::domain::{
+    fiscal_year::{FiscalYear, FiscalYearState},
+    management_term::{ManagementRole, ManagementTerm},
+    FinanceError,
+};
 
-/// Serialises read-then-write of a site's terms.
-static ELECTIONS: Mutex<()> = Mutex::const_new(());
-
-const OVERDUE_WARNING: &str = "Genel kurul yapılmadı";
+/// Warning code of an overdue assembly (TM-10); clients localize it.
+const OVERDUE_WARNING: &str = "ASSEMBLY_OVERDUE";
 
 fn unavailable(error: impl std::fmt::Display) -> FinanceError {
     FinanceError::Unavailable(error.to_string())
@@ -88,7 +84,14 @@ pub async fn site_terms(
         .collect())
 }
 
-async fn terms_around(state: &AppState, user: &User) -> FinanceResult<Vec<ManagementTermRecord>> {
+/// The terms of every site the account has a place on, read once per request.
+///
+/// # Errors
+/// Returns [`FinanceError::Unavailable`] when the terms cannot be read.
+pub(crate) async fn terms_around(
+    state: &AppState,
+    user: &User,
+) -> FinanceResult<Vec<ManagementTermRecord>> {
     if let (Some(pool), Some(id)) = (state.db_pool(), crate::db::parse_id_to_i64(&user.id)) {
         return repo::terms_around_user(pool, id).await.map_err(unavailable);
     }
@@ -192,16 +195,14 @@ fn retained_years(
 
 /// Applies the term dates to the profiles an account would otherwise hold.
 ///
-/// # Errors
-/// Returns [`FinanceError::Unavailable`] when the terms cannot be read.
 pub(crate) async fn apply_terms(
     state: &AppState,
     user: &User,
+    terms: &[ManagementTermRecord],
     profiles: &mut Vec<Profile>,
-) -> FinanceResult<()> {
-    let terms = terms_around(state, user).await?;
+) {
     if terms.is_empty() {
-        return Ok(());
+        return;
     }
     let inner = state.inner.read().await;
     let mut seats: Vec<(String, Role)> = profiles
@@ -252,58 +253,46 @@ pub(crate) async fn apply_terms(
             _ => {}
         }
     }
-    Ok(())
 }
 
-/// Whether the account may call `path`. One out of office reaches only its own
-/// sign-in and profile routes and the fiscal years it may still work on.
-///
-/// # Errors
-/// Returns [`FinanceError::Unavailable`] when the terms cannot be read.
-pub(crate) async fn allows_path(
+/// `Some(years)` when the account acts in a role it no longer holds and may
+/// only work on those fiscal years (TM-3, TM-4).
+pub(crate) async fn limited_to_years(
     state: &AppState,
+    terms: &[ManagementTermRecord],
     site_id: &str,
     user_id: &str,
     role: Role,
-    path: &str,
-) -> FinanceResult<bool> {
-    let Some(years) = limited_to_years(state, site_id, user_id, role).await? else {
-        return Ok(true);
-    };
-    Ok(path.starts_with("/api/v1/auth/")
+) -> Option<Vec<i32>> {
+    management_role(role)?;
+    let of_site: Vec<_> = terms
+        .iter()
+        .filter(|t| same_site(&t.site_id, site_id))
+        .cloned()
+        .collect();
+    let inner = state.inner.read().await;
+    let today = today_for(state, &inner, site_id);
+    let holders = holders_on(&of_site, role, today)?;
+    if holders.iter().any(|id| crate::auth::same_id(id, user_id)) {
+        return None;
+    }
+    Some(retained_years(
+        &inner, &of_site, user_id, site_id, role, today,
+    ))
+}
+
+/// The routes open to an account limited to `years`. This is the whole list:
+/// its own sign-in and profile routes under `/api/v1/auth/`, and
+/// `/api/v1/fiscal-years/{year}/...` of those years. Everything else, including
+/// the fiscal-year list, is refused, so a screen for the outgoing management
+/// must work from these routes or extend this list.
+pub(crate) fn path_open_to(years: &[i32], path: &str) -> bool {
+    path.starts_with("/api/v1/auth/")
         || path
             .strip_prefix("/api/v1/fiscal-years/")
             .and_then(|rest| rest.split('/').next())
             .and_then(|year| year.parse::<i32>().ok())
-            .is_some_and(|year| years.contains(&year)))
-}
-
-/// `Some(years)` when the account acts in a role it no longer holds and may
-/// only work on those fiscal years.
-///
-/// # Errors
-/// Returns [`FinanceError::Unavailable`] when the terms cannot be read.
-async fn limited_to_years(
-    state: &AppState,
-    site_id: &str,
-    user_id: &str,
-    role: Role,
-) -> FinanceResult<Option<Vec<i32>>> {
-    if management_role(role).is_none() || site_id.is_empty() {
-        return Ok(None);
-    }
-    let terms = site_terms(state, site_id).await?;
-    let inner = state.inner.read().await;
-    let today = today_for(state, &inner, site_id);
-    let Some(holders) = holders_on(&terms, role, today) else {
-        return Ok(None);
-    };
-    if holders.iter().any(|id| crate::auth::same_id(id, user_id)) {
-        return Ok(None);
-    }
-    Ok(Some(retained_years(
-        &inner, &terms, user_id, site_id, role, today,
-    )))
+            .is_some_and(|year| years.contains(&year))
 }
 
 /// The auditors entitled to sign `year`: those who served in it (TM-4).
@@ -490,6 +479,10 @@ fn elect(
     Ok(())
 }
 
+fn concurrent_election() -> FinanceError {
+    FinanceError::Conflict("Another election was just recorded; please retry".to_string())
+}
+
 /// Records the election in a decisions-book entry (TM-2). Re-electing someone
 /// starts a new term and leaves their access unchanged (TM-7).
 pub async fn record_election(
@@ -510,10 +503,12 @@ pub async fn record_election(
         ));
     }
 
-    let _guard = ELECTIONS.lock().await;
-    let mut terms = site_terms(state, site_id).await?;
+    let seen = site_terms(state, site_id).await?;
+    let mut terms = seen.clone();
     {
         let inner = state.inner.read().await;
+        // The synced read model, also with PostgreSQL: a decision another
+        // instance just recorded is not found until this one has reloaded.
         let decision = inner
             .finance
             .decisions
@@ -567,11 +562,21 @@ pub async fn record_election(
         }
     }
     if let (Some(pool), Ok(site)) = (state.db_pool(), SiteId::parse(site_id)) {
-        repo::save_election(pool, site.as_i64(), &terms, &caller.actor())
+        let saved = repo::save_election(pool, site.as_i64(), &seen, &terms, &caller.actor())
             .await
             .map_err(unavailable)?;
+        if !saved {
+            return Err(concurrent_election());
+        }
     } else {
         let mut inner = state.inner.write().await;
+        let current = inner
+            .management_terms
+            .iter()
+            .filter(|t| same_site(&t.site_id, site_id));
+        if !current.eq(seen.iter()) {
+            return Err(concurrent_election());
+        }
         inner
             .management_terms
             .retain(|t| !same_site(&t.site_id, site_id));
@@ -585,4 +590,30 @@ pub async fn record_election(
         "MANAGEMENT_ELECTION_RECORDED"
     );
     describe(state, site_id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_open_to;
+
+    #[test]
+    fn an_outgoing_account_reaches_only_sign_in_and_its_own_years() {
+        for open in [
+            "/api/v1/auth/me",
+            "/api/v1/auth/logout",
+            "/api/v1/fiscal-years/2026/management",
+            "/api/v1/fiscal-years/2026/audit",
+        ] {
+            assert!(path_open_to(&[2026], open), "{open} should be open");
+        }
+        for closed in [
+            "/api/v1/fiscal-years",
+            "/api/v1/fiscal-years/2027/management",
+            "/api/v1/management-terms",
+            "/api/v1/notifications",
+            "/api/v1/profile",
+        ] {
+            assert!(!path_open_to(&[2026], closed), "{closed} should be refused");
+        }
+    }
 }

@@ -325,7 +325,7 @@ async fn management_stays_in_office_with_a_warning_when_no_assembly_is_held() {
         .expect("election");
     let described = terms::describe(&state, SITE).await.expect("terms");
     assert!(described.assembly_overdue);
-    assert_eq!(described.warning.as_deref(), Some("Genel kurul yapılmadı"));
+    assert_eq!(described.warning.as_deref(), Some("ASSEMBLY_OVERDUE"));
     assert!(roles_of(&state, "new-mgr")
         .await
         .contains(&Role::SiteManager));

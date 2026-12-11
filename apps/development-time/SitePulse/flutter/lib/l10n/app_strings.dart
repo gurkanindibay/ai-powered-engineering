@@ -188,6 +188,9 @@ class AppStrings {
         'Güvenlik hizmetine şu anda ulaşılamıyor.',
       'request conflicts with current state' =>
         'Bu işlem mevcut kayıtla veya durumla çakışıyor.',
+      'assembly_overdue' => 'Genel kurul yapılmadı',
+      'another election was just recorded; please retry' =>
+        'Az önce başka bir seçim kaydedildi. Lütfen tekrar deneyin.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
       'only the requester can withdraw a reopen request' =>

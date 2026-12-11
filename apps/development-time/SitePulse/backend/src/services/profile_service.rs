@@ -7,7 +7,7 @@
 use crate::{
     authorization::{same_site, SecurityError},
     db::professional_repository,
-    models::{Profile, Role, SiteStatus, User},
+    models::{ManagementTermRecord, Profile, Role, SiteStatus, User},
     state::{AppState, AppStateInner},
 };
 
@@ -70,8 +70,20 @@ pub fn professional_profiles_in_memory(inner: &AppStateInner, user: &User) -> Ve
 /// # Errors
 /// [`SecurityError::Unavailable`] when the role rows cannot be read.
 pub async fn held_profiles(state: &AppState, user: &User) -> Result<Vec<Profile>, SecurityError> {
+    Ok(held_profiles_with_terms(state, user).await?.0)
+}
+
+/// [`held_profiles`] and the management terms it read, so a request check needs
+/// no second read.
+///
+/// # Errors
+/// [`SecurityError::Unavailable`] when the role rows or terms cannot be read.
+pub(crate) async fn held_profiles_with_terms(
+    state: &AppState,
+    user: &User,
+) -> Result<(Vec<Profile>, Vec<ManagementTermRecord>), SecurityError> {
     if user.role == Role::SaasAdmin {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let professional = match (state.db_pool(), crate::db::parse_id_to_i64(&user.id)) {
         (Some(pool), Some(id)) => professional_repository::professional_profiles(pool, id)
@@ -95,13 +107,14 @@ pub async fn held_profiles(state: &AppState, user: &User) -> Result<Vec<Profile>
         });
     }
     profiles.extend::<Vec<Profile>>(professional);
-    crate::services::management_term_service::apply_terms(state, user, &mut profiles)
+    let terms = crate::services::management_term_service::terms_around(state, user)
         .await
         .map_err(|error| {
             tracing::error!(error = %error, "Management terms could not be read");
             SecurityError::Unavailable
         })?;
-    Ok(profiles)
+    crate::services::management_term_service::apply_terms(state, user, &terms, &mut profiles).await;
+    Ok((profiles, terms))
 }
 
 /// The profile a new session starts with: the stored one when it is usable.
