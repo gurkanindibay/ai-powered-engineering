@@ -495,7 +495,15 @@ def detect_changed_areas(base: Optional[str] = None, files: Optional[Set[str]] =
         merge_base = subprocess.run(
             ["git", "merge-base", base, "HEAD"], capture_output=True, text=True, cwd=repo_root
         )
-        diff_targets.append(merge_base.stdout.strip() if merge_base.returncode == 0 else base)
+        if merge_base.returncode == 0:
+            diff_targets.append(merge_base.stdout.strip())
+        else:
+            print(
+                f"Warning: no merge base with '{base}'; comparing against it directly, "
+                "which also counts commits that only landed there.",
+                file=sys.stderr,
+            )
+            diff_targets.append(base)
     elif not changed_files:
         diff_targets.extend(["HEAD~1", "origin/master...HEAD"])
 
