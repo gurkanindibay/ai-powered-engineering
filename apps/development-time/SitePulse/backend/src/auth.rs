@@ -726,7 +726,7 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
         Ok(c) => c,
         Err(_) => return SecurityError::Unauthenticated.into_response(),
     };
-    let (mut claims, must_change, stepped_up) =
+    let (mut claims, must_change, stepped_up, term_years) =
         match crate::security::validate(&state, claims).await {
             Ok(c) => c,
             Err(e) => return e.into_response(),
@@ -789,7 +789,7 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
             .collect();
     }
     // Out of office but the year is not locked: that year only (TM-3, TM-4).
-    if let Err(error) = crate::security::within_term(&state, &claims, req.uri().path()).await {
+    if let Err(error) = crate::security::within_term(term_years.as_deref(), req.uri().path()) {
         return error.into_response();
     }
     let required = match policy {

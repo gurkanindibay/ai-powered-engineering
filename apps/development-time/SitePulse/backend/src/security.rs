@@ -218,24 +218,16 @@ pub async fn create(
 }
 
 /// Refuses `path` to an account out of office, outside the years it may still
-/// work on (TM-3, TM-4).
+/// work on (TM-3, TM-4). `years` is the limit [`validate`] found.
 ///
 /// # Errors
-/// [`SecurityError::Forbidden`] outside those years, `Unavailable` when the
-/// terms cannot be read.
-pub(crate) async fn within_term(
-    state: &AppState,
-    claims: &Claims,
-    path: &str,
-) -> Result<(), SecurityError> {
-    use crate::services::management_term_service as terms;
-    match terms::allows_path(state, &claims.site_id, &claims.sub, claims.role, path).await {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(SecurityError::Forbidden),
-        Err(error) => {
-            tracing::error!(error = %error, "Management terms could not be read");
-            Err(SecurityError::Unavailable)
+/// [`SecurityError::Forbidden`] outside those years.
+pub(crate) fn within_term(years: Option<&[i32]>, path: &str) -> Result<(), SecurityError> {
+    match years {
+        Some(years) if !crate::services::management_term_service::path_open_to(years, path) => {
+            Err(SecurityError::Forbidden)
         }
+        _ => Ok(()),
     }
 }
 
@@ -250,27 +242,37 @@ async fn acting_user(
     user: &User,
     session_site_id: Option<String>,
     active_role: Option<Role>,
-) -> Result<User, SecurityError> {
+) -> Result<(User, Option<Vec<i32>>), SecurityError> {
     let role = active_role.unwrap_or(user.role);
     if active_role.is_none()
         && !matches!(role, Role::Accountant | Role::Auditor | Role::SiteManager)
     {
-        return Ok(user.clone());
+        return Ok((user.clone(), None));
     }
     let site_id = session_site_id
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| user.site_id.clone());
-    let profiles = crate::services::profile_service::held_profiles(state, user).await?;
-    profiles
+    let (profiles, terms) =
+        crate::services::profile_service::held_profiles_with_terms(state, user).await?;
+    let acting = profiles
         .iter()
         .find(|p| p.role == role && crate::authorization::same_site(&p.site_id, &site_id))
         .map(|p| crate::services::profile_service::acting_as(user, p))
-        .ok_or(SecurityError::Forbidden)
+        .ok_or(SecurityError::Forbidden)?;
+    let years = crate::services::management_term_service::limited_to_years(
+        state,
+        &terms,
+        &acting.site_id,
+        &user.id,
+        acting.role,
+    )
+    .await;
+    Ok((acting, years))
 }
 pub async fn validate(
     state: &AppState,
     mut claims: Claims,
-) -> Result<(Claims, bool, bool), SecurityError> {
+) -> Result<(Claims, bool, bool, Option<Vec<i32>>), SecurityError> {
     let user = user(state, &claims.sub).await?;
     let current_version = version(state, &user).await?;
     let (step_up, session_site_id, active_role) = if let Some(client) =
@@ -313,7 +315,7 @@ pub async fn validate(
     }
     claims.sub = user.id.clone();
     claims.email = user.email.clone();
-    let acting = acting_user(state, &user, session_site_id, active_role).await?;
+    let (acting, years) = acting_user(state, &user, session_site_id, active_role).await?;
     site_active(state, &acting).await?;
     claims.role = acting.role;
     claims.site_id = if acting.role == Role::SaasAdmin {
@@ -329,6 +331,7 @@ pub async fn validate(
         claims,
         user.must_change_password,
         step_up.is_some_and(|at| at > Utc::now() - Duration::minutes(5)),
+        years,
     ))
 }
 

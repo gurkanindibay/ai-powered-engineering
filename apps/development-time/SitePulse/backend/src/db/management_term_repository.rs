@@ -18,17 +18,16 @@ fn record(row: &tokio_postgres::Row) -> DbResult<ManagementTermRecord> {
     })
 }
 
+fn site_query() -> String {
+    format!("SELECT {COLUMNS} FROM management_terms WHERE site_id = $1 ORDER BY starts_on, role, user_id")
+}
+
 /// Every term of one site.
 pub async fn site_terms(pool: &Pool, site: i64) -> DbResult<Vec<ManagementTermRecord>> {
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     tx_bind_tenant(&tx, site).await?;
-    let rows = tx
-        .query(
-            &format!("SELECT {COLUMNS} FROM management_terms WHERE site_id = $1 ORDER BY starts_on, role, user_id"),
-            &[&site],
-        )
-        .await?;
+    let rows = tx.query(&site_query(), &[&site]).await?;
     tx.commit().await?;
     rows.iter().map(record).collect()
 }
@@ -57,16 +56,33 @@ pub async fn terms_around_user(pool: &Pool, user: i64) -> DbResult<Vec<Managemen
 }
 
 /// Stores the site's terms after an election: new ones, and the end dates of
-/// those the election closed.
+/// those the election closed. A per-site lock makes it safe across instances:
+/// `false`, storing nothing, when the terms are no longer the `seen` ones the
+/// election was worked out from.
 pub async fn save_election(
     pool: &Pool,
     site: i64,
+    seen: &[ManagementTermRecord],
     terms: &[ManagementTermRecord],
     recorded_by: &str,
-) -> DbResult<()> {
+) -> DbResult<bool> {
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     tx_bind_tenant(&tx, site).await?;
+    tx.execute(
+        "SELECT pg_advisory_xact_lock(7709, hashtext($1::bigint::text))",
+        &[&site],
+    )
+    .await?;
+    let current = tx
+        .query(&site_query(), &[&site])
+        .await?
+        .iter()
+        .map(record)
+        .collect::<DbResult<Vec<_>>>()?;
+    if current != seen {
+        return Ok(false);
+    }
     for term in terms {
         let user = crate::db::require_id("user", &term.user_id)?;
         tx.execute(
@@ -87,7 +103,7 @@ pub async fn save_election(
         .await?;
     }
     tx.commit().await?;
-    Ok(())
+    Ok(true)
 }
 
 pub async fn term_years(pool: &Pool, site: i64) -> DbResult<u8> {

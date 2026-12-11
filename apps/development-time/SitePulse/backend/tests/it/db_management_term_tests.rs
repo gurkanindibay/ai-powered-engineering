@@ -36,13 +36,18 @@ async fn an_election_is_stored_and_closed_terms_keep_their_end_date() {
         ends_before: None,
         decision_ref: "Karar No 1".to_string(),
     }];
-    repo::save_election(&pool, site, &terms, "chair")
+    assert!(repo::save_election(&pool, site, &[], &terms, "chair")
         .await
-        .expect("first election");
+        .expect("first election"));
+    let seen = terms.clone();
     terms[0].ends_before = Some(day(3));
-    repo::save_election(&pool, site, &terms, "chair")
+    assert!(repo::save_election(&pool, site, &seen, &terms, "chair")
         .await
-        .expect("second election");
+        .expect("second election"));
+    // Worked out from terms that have changed since: nothing is stored.
+    assert!(!repo::save_election(&pool, site, &seen, &seen, "chair")
+        .await
+        .expect("stale election"));
 
     assert_eq!(repo::site_terms(&pool, site).await.expect("terms"), terms);
     assert_eq!(
