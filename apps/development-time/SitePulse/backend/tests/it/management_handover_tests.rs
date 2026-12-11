@@ -293,6 +293,18 @@ async fn the_year_end_election_hands_the_year_over_to_the_elected_manager() {
     let list = all(&state).await;
     assert_eq!(list.len(), 1);
     let handover = &list[0].handover;
+    // The books of the election date: the fixture's unpaid month is owed and
+    // nothing was collected.
+    assert_eq!(handover.snapshot.as_of, on);
+    assert_eq!(handover.snapshot.cash_balance, Decimal::ZERO);
+    assert_eq!(handover.snapshot.bank_balance, Decimal::ZERO);
+    assert_eq!(handover.snapshot.advances_total, Decimal::ZERO);
+    assert!(!handover.snapshot.open_debts.is_empty());
+    assert!(handover
+        .snapshot
+        .open_debts
+        .iter()
+        .all(|d| d.balance > Decimal::ZERO));
     assert_eq!(handover.kind, HandoverKind::YearEnd);
     assert_eq!(handover.fiscal_year, Some(2026));
     assert_eq!(handover.handover_date, on);
