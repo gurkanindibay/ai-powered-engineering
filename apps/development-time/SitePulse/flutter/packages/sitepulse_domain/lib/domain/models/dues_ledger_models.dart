@@ -43,7 +43,8 @@ class DuesLiability {
     DebtStatus? status,
     DebtorType? debtorType,
     ExpenseType? expenseType,
-    String? periodStatus,
+    // A function, so that a caller can also clear it.
+    String? Function()? periodStatus,
   }) {
     return DuesLiability(
       id: id ?? this.id,
@@ -57,7 +58,7 @@ class DuesLiability {
       status: status ?? this.status,
       debtorType: debtorType ?? this.debtorType,
       expenseType: expenseType ?? this.expenseType,
-      periodStatus: periodStatus ?? this.periodStatus,
+      periodStatus: periodStatus == null ? this.periodStatus : periodStatus(),
     );
   }
 }
