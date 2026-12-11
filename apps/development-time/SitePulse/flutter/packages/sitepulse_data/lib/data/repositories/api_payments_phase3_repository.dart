@@ -58,6 +58,13 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
       _datasource.billingYearCloseChecks(fiscalYear);
 
   @override
+  Future<SiteModeStatus> siteMode() => _datasource.siteMode();
+
+  @override
+  Future<SiteModeStatus> updateSiteMode({required bool simple}) =>
+      _datasource.updateSiteMode(simple: simple);
+
+  @override
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() =>
       _datasource.billingPeriodClosePolicy();
 

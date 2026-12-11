@@ -197,6 +197,7 @@ void main() {
     final repository = await _openCloseDialog(tester, controller);
 
     expect(find.text('Dönem özeti şu an yüklenemedi.'), findsOneWidget);
+    await _tapKey(tester, 'period_close_passed_p1');
     expect(find.textContaining('C10 ·'), findsOneWidget);
 
     await tester.tap(find.text('Vazgeç'));

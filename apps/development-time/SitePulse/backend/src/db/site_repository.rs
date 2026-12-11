@@ -630,7 +630,7 @@ pub async fn save_site_billing_period_close_policy(
     let day = i16::from(policy.auto_close_day);
     let max_open = i16::from(policy.max_open_periods);
     let updated = client.execute(
-        "UPDATE sites SET auto_close_enabled=$2, auto_close_day=$3, max_open_periods=$4 WHERE id=$1 AND deleted_at IS NULL",
+        "UPDATE sites SET auto_close_enabled=$2, auto_close_day=$3, max_open_periods=$4, auto_close_chosen=TRUE WHERE id=$1 AND deleted_at IS NULL",
         &[&id, &enabled, &day, &max_open],
     ).await?;
     if updated == 0 {

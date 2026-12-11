@@ -293,6 +293,33 @@ class BillingPeriodClosePolicy {
   );
 }
 
+/// Simple or standard site mode (SM-1) and what it means for this viewer.
+class SiteModeStatus {
+  const SiteModeStatus({
+    required this.isSimple,
+    this.hasAccountant = false,
+    this.autoCloseEnabled = false,
+    this.periodTaskDue = true,
+    this.canSwitch = false,
+  });
+
+  final bool isSimple;
+  final bool hasAccountant;
+  final bool autoCloseEnabled;
+
+  /// False only while a simple-mode site waits for its automatic close (FB-1).
+  final bool periodTaskDue;
+  final bool canSwitch;
+
+  factory SiteModeStatus.fromJson(Map<String, dynamic> json) => SiteModeStatus(
+    isSimple: json['mode'] == 'SIMPLE',
+    hasAccountant: json['has_accountant'] == true,
+    autoCloseEnabled: json['auto_close_enabled'] == true,
+    periodTaskDue: json['period_task_due'] != false,
+    canSwitch: json['can_switch'] == true,
+  );
+}
+
 DuesPeriodItem? findDuesPeriod(
   Iterable<DuesPeriodItem> periods,
   String periodName,

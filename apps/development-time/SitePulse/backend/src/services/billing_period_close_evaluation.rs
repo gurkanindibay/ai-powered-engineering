@@ -210,6 +210,12 @@ impl<'a> BillingPeriodService<'a> {
                 reason: warning.reason.trim().to_string(),
             });
         }
+        if caller.kind() == CallerKind::System {
+            let inner = self.state.inner.read().await;
+            if site_mode_service::recorded(&inner, &caller.site_id).mode == SiteMode::Simple {
+                accept_simple_mode_warnings(&evaluation.checks, period_id, &mut accepted);
+            }
+        }
         let missing_warning = evaluation.checks.iter().any(|check| {
             check.status == CloseCheckStatus::Warning
                 && !accepted
@@ -636,3 +642,29 @@ fn evaluate_month_close_checks(
         ),
     ]
 }
+
+/// At a simple-mode auto-close C7 and C8 are accepted with the system reason
+/// (SM-3); every other warning and every blocking check still stop the close.
+fn accept_simple_mode_warnings(
+    checks: &[CloseCheckResult],
+    period_id: &str,
+    accepted: &mut Vec<AcceptedCloseWarning>,
+) {
+    for check in checks {
+        if matches!(check.check_id.as_str(), "C7" | "C8")
+            && check.status == CloseCheckStatus::Warning
+            && !accepted
+                .iter()
+                .any(|warning| warning.check_id == check.check_id)
+        {
+            accepted.push(AcceptedCloseWarning {
+                period_id: period_id.to_string(),
+                check_id: check.check_id.clone(),
+                reason: SIMPLE_MODE_REASON.to_string(),
+            });
+        }
+    }
+}
+
+/// Printed in the closing pack.
+const SIMPLE_MODE_REASON: &str = "Basit mod otomatik kapanışı: sistem tarafından kabul edildi.";

@@ -181,6 +181,9 @@ pub struct AppStateInner {
     /// Accrual day, due day, grace period and catch-up limit per site (STORY-07-10); a site
     /// without an entry uses the defaults.
     pub site_accrual_schedules: HashMap<String, crate::domain::accrual_schedule::AccrualSchedule>,
+    /// Simple or standard mode per site (#1001); a site without an entry follows
+    /// its accountant.
+    pub site_modes: HashMap<String, crate::models::SiteModeState>,
     /// Card payment intents through the licensed provider (SPEC-007 R4).
     pub payment_intents: Vec<crate::models::PaymentIntent>,
     /// SPEC-009 aggregates (KVKK, notifications, autopay, expenses, collections, ...).
@@ -256,6 +259,7 @@ impl AppStateInner {
             joint_liability_owners: HashMap::new(),
             dues_source_period: HashMap::new(),
             site_accrual_schedules: HashMap::new(),
+            site_modes: HashMap::new(),
             payment_intents: Vec::new(),
             account_activations: HashMap::new(),
             user_site_roles: Vec::new(),
@@ -767,6 +771,7 @@ impl AppStateInner {
         self.dues_budget_basis.clear();
         self.dues_source_period.clear();
         self.site_accrual_schedules.clear();
+        self.site_modes.clear();
         self.payment_intents.clear();
         self.finance = crate::finance_book::FinanceBook::default();
         self.auto_scheduler_enabled = std::env::var("SITEPULSE_E2E").is_ok_and(|v| v == "true");
@@ -787,6 +792,7 @@ impl AppStateInner {
         self.dues_budget_basis.clear();
         self.dues_source_period.clear();
         self.site_accrual_schedules.clear();
+        self.site_modes.clear();
         self.payment_intents.clear();
         self.finance = crate::finance_book::FinanceBook::default();
 

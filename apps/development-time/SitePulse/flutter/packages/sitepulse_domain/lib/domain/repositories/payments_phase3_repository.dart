@@ -28,6 +28,10 @@ abstract interface class PaymentsPhase3Repository {
 
   Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear);
 
+  Future<SiteModeStatus> siteMode();
+
+  Future<SiteModeStatus> updateSiteMode({required bool simple});
+
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy();
 
   Future<BillingPeriodClosePolicy> updateBillingPeriodClosePolicy(
