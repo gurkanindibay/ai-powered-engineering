@@ -16,9 +16,12 @@ CREATE TABLE IF NOT EXISTS fiscal_year_audit_reports (
     signed_by TEXT,
     signed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_fiscal_year_audit_report UNIQUE (site_id, fiscal_year, snapshot_version)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fiscal_year_audit_report_active
+    ON fiscal_year_audit_reports(site_id, fiscal_year, snapshot_version)
+    WHERE status <> 'VOIDED';
 
 CREATE INDEX IF NOT EXISTS idx_fiscal_year_audit_reports_site_year
     ON fiscal_year_audit_reports(site_id, fiscal_year, snapshot_version DESC);

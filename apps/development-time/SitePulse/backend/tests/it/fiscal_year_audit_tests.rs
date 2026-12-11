@@ -151,8 +151,57 @@ async fn y3_blocking_finding_prevents_audit_report_signature() {
     .await
     .unwrap_err();
     assert!(matches!(err, FinanceError::Conflict(_)));
-    let inner = state.inner.read().await;
-    assert_eq!(inner.fiscal_years[0].state, FiscalYearState::Closed);
+    {
+        let inner = state.inner.read().await;
+        assert_eq!(inner.fiscal_years[0].state, FiscalYearState::Closed);
+        assert_eq!(inner.fiscal_year_audit_reports[0].findings.len(), 1);
+    }
+
+    // A follow-up sign call with empty findings must still be refused.
+    let err2 = sign_audit_report(
+        &state,
+        &auditor("auditor-1"),
+        2026,
+        SignAuditReportRequest {
+            vote: Some(AuditBoardVote::Approve),
+            ..Default::default()
+        },
+        "y3-blocking-2",
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err2, FinanceError::Conflict(_)));
+    assert_eq!(
+        state.inner.read().await.fiscal_years[0].state,
+        FiscalYearState::Closed
+    );
+
+    // Resolving the blocking finding allows signing to succeed.
+    let ok = sign_audit_report(
+        &state,
+        &auditor("auditor-1"),
+        2026,
+        SignAuditReportRequest {
+            vote: Some(AuditBoardVote::Approve),
+            findings: vec![AuditReportFinding {
+                id: "F-1".to_string(),
+                period_key: Some("2026-10".to_string()),
+                severity: "BLOCKING".to_string(),
+                message: "Banka dekontu eksik".to_string(),
+                blocking: true,
+                resolved: true,
+            }],
+            ..Default::default()
+        },
+        "y3-blocking-3",
+    )
+    .await
+    .unwrap();
+    assert_eq!(ok.status, "SIGNED");
+    assert_eq!(
+        state.inner.read().await.fiscal_years[0].state,
+        FiscalYearState::Audited
+    );
 }
 
 // covers: SC-07-24-03
@@ -284,10 +333,11 @@ async fn rl5_unanimity_setting_requires_all_audit_board_members() {
     let state = closed_year_fixture(&["aud-1", "aud-2", "aud-3"]).await;
     save_audit_board_settings(
         &state,
-        SITE,
+        &manager("mgr-1"),
         AuditBoardSettings {
             unanimity_required: true,
         },
+        "unanimity-set",
     )
     .await
     .unwrap();

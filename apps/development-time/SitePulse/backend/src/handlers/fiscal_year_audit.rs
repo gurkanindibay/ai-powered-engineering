@@ -116,9 +116,13 @@ pub async fn update_audit_board_settings(
     ctx: AuthzContext,
     Json(settings): Json<AuditBoardSettings>,
 ) -> Result<Json<AuditBoardSettings>, ApiError> {
-    let saved =
-        fiscal_year_audit_service::save_audit_board_settings(&state, &ctx.claims.site_id, settings)
-            .await
-            .map_err(fail)?;
+    let saved = fiscal_year_audit_service::save_audit_board_settings(
+        &state,
+        &Caller::from_claims(&ctx.claims),
+        settings,
+        &ctx.request_id,
+    )
+    .await
+    .map_err(fail)?;
     Ok(Json(saved))
 }

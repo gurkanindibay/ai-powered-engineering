@@ -1,6 +1,7 @@
 //! Y3 audit report signature (`CLOSED -> AUDITED`), RL-5 three-person audit
 //! board majority/unanimity voting with dissent notes, and RL-3 "no independent review".
 
+use crate::db::billing_period_repository::lock_site_period_lifecycle;
 use crate::db::fiscal_year_audit_repository::FiscalYearAuditRepository;
 use crate::domain::finance_error::FinanceError;
 use crate::domain::fiscal_year::{FiscalYearState, FiscalYearTransition};
@@ -59,19 +60,28 @@ pub async fn get_audit_report(
 /// must sign (`unanimity_required = true`) or a majority suffices (`false`).
 pub async fn save_audit_board_settings(
     state: &AppState,
-    site_id: &str,
+    caller: &Caller,
     settings: AuditBoardSettings,
+    request_id: &str,
 ) -> FinanceResult<AuditBoardSettings> {
+    let site_id = &caller.site_id;
     FiscalYearAuditRepository::for_pool(state.db_pool())
-        .save_unanimity_setting(site_id, settings.unanimity_required)
+        .save_unanimity_setting(
+            &caller.user_id,
+            caller.role.as_str(),
+            site_id,
+            settings.unanimity_required,
+            request_id,
+        )
         .await?;
     let mut inner = state.inner.write().await;
+    inner
+        .audit_board_unanimity_sites
+        .retain(|s| !crate::auth::same_id(s, site_id));
     if settings.unanimity_required {
         inner
             .audit_board_unanimity_sites
             .insert(site_id.to_string());
-    } else {
-        inner.audit_board_unanimity_sites.remove(site_id);
     }
     Ok(settings)
 }
@@ -87,29 +97,17 @@ pub async fn sign_audit_report(
 ) -> FinanceResult<FiscalYearAuditReport> {
     let site_id = &caller.site_id;
     let now = state.now();
-    let repo = FiscalYearAuditRepository::for_pool(state.db_pool());
-
-    let (active_auditors, unanimity_required) = {
-        let inner = state.inner.read().await;
-        let count = inner
-            .users
-            .iter()
-            .filter(|u| crate::auth::same_id(&u.site_id, site_id) && u.role == Role::Auditor)
-            .count();
-        let unanimity = inner.audit_board_unanimity_sites.contains(site_id);
-        (count, unanimity)
-    };
 
     if req.no_independent_review {
-        if active_auditors > 0 {
-            return Err(conflict(
-                "A site with an active auditor cannot record no independent review",
-            ));
-        }
         if !matches!(caller.role, Role::SiteManager | Role::SaasAdmin) {
             return Err(FinanceError::Forbidden(
                 "Only a site manager can record no independent review when no auditor is assigned"
                     .to_string(),
+            ));
+        }
+        if !req.findings.is_empty() {
+            return Err(FinanceError::Forbidden(
+                "Only an auditor can sign the audit report".to_string(),
             ));
         }
     } else if caller.role != Role::Auditor {
@@ -130,20 +128,65 @@ pub async fn sign_audit_report(
         ));
     }
 
-    let mut planned_notifications = Vec::new();
-    let (report, transitioned_to_audited, updated_snapshot) = {
-        let mut inner = state.inner.write().await;
-        let year_idx = inner
+    let mut client = match state.db_pool() {
+        Some(pool) => Some(
+            pool.get()
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
+        ),
+        None => None,
+    };
+    let tx = match client.as_mut() {
+        Some(client) => {
+            let tx = client
+                .transaction()
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            let site =
+                crate::db::base::require_id("site", site_id).map_err(|e| invalid(e.to_string()))?;
+            crate::db::tenant_guard::tx_bind_tenant(&tx, site)
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            lock_site_period_lifecycle(&tx, site)
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+            state
+                .reload_from_db()
+                .await
+                .map_err(FinanceError::Unavailable)?;
+            Some(tx)
+        }
+        None => None,
+    };
+
+    let (mut report, finalized, has_open_blocking, updated_snapshot, planned_notifications) = {
+        let inner = state.inner.read().await;
+        let active_auditors = inner
+            .users
+            .iter()
+            .filter(|u| crate::auth::same_id(&u.site_id, site_id) && u.role == Role::Auditor)
+            .count();
+        if req.no_independent_review && active_auditors > 0 {
+            return Err(conflict(
+                "A site with an active auditor cannot record no independent review",
+            ));
+        }
+        let unanimity_required = inner
+            .audit_board_unanimity_sites
+            .iter()
+            .any(|s| crate::auth::same_id(s, site_id));
+
+        let year = inner
             .fiscal_years
             .iter()
-            .position(|y| crate::auth::same_id(&y.site_id, site_id) && y.year == fiscal_year)
+            .find(|y| crate::auth::same_id(&y.site_id, site_id) && y.year == fiscal_year)
             .ok_or_else(|| not_found("Fiscal year was not found"))?;
-        if inner.fiscal_years[year_idx].state != FiscalYearState::Closed {
+        if year.state != FiscalYearState::Closed {
             return Err(conflict(
                 "Only a CLOSED fiscal year can be signed off for audit (Y3)",
             ));
         }
-        let fiscal_year_id = inner.fiscal_years[year_idx].id.clone();
+        let fiscal_year_id = year.id.clone();
         let snapshot_version = latest_snapshot_version(&inner, site_id, fiscal_year).unwrap_or(1);
 
         let mut report = latest_report(&inner, site_id, fiscal_year)
@@ -163,21 +206,27 @@ pub async fn sign_audit_report(
                 signed_at: None,
             });
 
-        if !req.findings.is_empty() {
-            report.findings = req.findings.clone();
+        // Merge findings by id so subsequent sign calls cannot silently drop
+        // previously recorded open blocking findings.
+        for incoming in &req.findings {
+            if let Some(existing) = report.findings.iter_mut().find(|f| f.id == incoming.id) {
+                *existing = incoming.clone();
+            } else {
+                report.findings.push(incoming.clone());
+            }
         }
         if let Some(summary) = req.summary.clone() {
             report.summary = Some(summary);
         }
 
         // Y3 guard: no open finding marked blocking by the auditor.
-        if report.findings.iter().any(|f| f.blocking && !f.resolved) {
-            return Err(conflict(
-                "The audit report cannot be signed while a blocking finding remains open",
-            ));
-        }
+        // Findings are still persisted below so a subsequent call with empty
+        // findings cannot bypass the guard.
+        let has_open_blocking = report.findings.iter().any(|f| f.blocking && !f.resolved);
 
-        let finalized = if req.no_independent_review {
+        let finalized = if has_open_blocking {
+            false
+        } else if req.no_independent_review {
             report.no_independent_review = true;
             report.status = "SIGNED".to_string();
             report.signed_by = Some(caller.actor());
@@ -211,6 +260,8 @@ pub async fn sign_audit_report(
                 .iter()
                 .filter(|s| s.vote == AuditBoardVote::Dissent)
                 .count();
+            // RL-5: board size is derived from the site's active Role::Auditor roster
+            // (supporting 1-auditor sites as well as 3+ person audit boards).
             let total_board = active_auditors.max(1);
             let reached = if unanimity_required {
                 dissent_count == 0 && approve_count >= total_board
@@ -226,29 +277,16 @@ pub async fn sign_audit_report(
             reached
         };
 
-        if let Some(existing) = inner.fiscal_year_audit_reports.iter_mut().find(|r| {
-            crate::auth::same_id(&r.site_id, site_id)
-                && r.fiscal_year == fiscal_year
-                && r.snapshot_version == report.snapshot_version
-                && r.status != "VOIDED"
-        }) {
-            *existing = report.clone();
-        } else {
-            inner.fiscal_year_audit_reports.push(report.clone());
-        }
-
         let mut updated_snapshot = None;
+        let mut planned_notifications = Vec::new();
         if finalized {
-            let next_state = inner.fiscal_years[year_idx]
-                .state
+            year.state
                 .transition(FiscalYearTransition::Y3Audit)
                 .map_err(|_| conflict("The fiscal year cannot transition to AUDITED"))?;
-            inner.fiscal_years[year_idx].state = next_state;
-            inner.fiscal_years[year_idx].audit_signature_voided = false;
 
             if let Some(snap) = inner
                 .fiscal_year_snapshots
-                .iter_mut()
+                .iter()
                 .filter(|s| {
                     crate::auth::same_id(&s.site_id, site_id)
                         && s.fiscal_year == fiscal_year
@@ -256,8 +294,9 @@ pub async fn sign_audit_report(
                 })
                 .max_by_key(|s| s.snapshot_version)
             {
-                snap.audit_report = Some(to_snapshot_audit_report(&report));
-                updated_snapshot = Some(snap.clone());
+                let mut next_snap = snap.clone();
+                next_snap.audit_report = Some(to_snapshot_audit_report(&report));
+                updated_snapshot = Some(next_snap);
             }
 
             let ref_key = format!("{fiscal_year}:v{}", report.snapshot_version);
@@ -275,21 +314,79 @@ pub async fn sign_audit_report(
             ));
         }
 
-        (report, finalized, updated_snapshot)
+        (
+            report,
+            finalized,
+            has_open_blocking,
+            updated_snapshot,
+            planned_notifications,
+        )
     };
 
-    repo.save_audit_report(
-        &caller.user_id,
-        caller.role.as_str(),
-        &report,
-        transitioned_to_audited,
-        updated_snapshot.as_ref(),
-        request_id,
-    )
-    .await?;
+    if let Some(tx) = tx {
+        let persisted_id = FiscalYearAuditRepository::save_audit_report_in_tx(
+            &tx,
+            &caller.user_id,
+            caller.role.as_str(),
+            &report,
+            finalized,
+            updated_snapshot.as_ref(),
+            request_id,
+        )
+        .await?;
+        report.id = persisted_id;
+        tx.commit()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+    }
+
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(existing) = inner.fiscal_year_audit_reports.iter_mut().find(|r| {
+            crate::auth::same_id(&r.site_id, site_id)
+                && r.fiscal_year == fiscal_year
+                && r.snapshot_version == report.snapshot_version
+                && r.status != "VOIDED"
+        }) {
+            *existing = report.clone();
+        } else {
+            inner.fiscal_year_audit_reports.push(report.clone());
+        }
+
+        if finalized {
+            if let Some(year) = inner
+                .fiscal_years
+                .iter_mut()
+                .find(|y| crate::auth::same_id(&y.site_id, site_id) && y.year == fiscal_year)
+            {
+                year.state = FiscalYearState::Audited;
+                year.audit_signature_voided = false;
+            }
+            if let Some(next_snap) = updated_snapshot {
+                if let Some(snap) = inner
+                    .fiscal_year_snapshots
+                    .iter_mut()
+                    .filter(|s| {
+                        crate::auth::same_id(&s.site_id, site_id)
+                            && s.fiscal_year == fiscal_year
+                            && s.snapshot_version == report.snapshot_version
+                    })
+                    .max_by_key(|s| s.snapshot_version)
+                {
+                    *snap = next_snap;
+                }
+            }
+        }
+    }
 
     if !planned_notifications.is_empty() {
         deliver_prepared_notifications(state, planned_notifications).await;
+    }
+
+    if has_open_blocking {
+        return Err(conflict(
+            "The audit report cannot be signed while a blocking finding remains open",
+        ));
     }
 
     Ok(report)
