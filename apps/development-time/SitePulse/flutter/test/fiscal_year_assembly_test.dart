@@ -138,4 +138,44 @@ void main() {
       expect(find.byKey(const Key('assembly_decision_submit')), findsNothing);
     },
   );
+
+  testWidgets('validates malformed date and hides form when read-only', (
+    tester,
+  ) async {
+    final repo = _FakeYears();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('assembly_decision_date')),
+      '2026-02-31',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('assembly_decision_submit')),
+    );
+    await tester.tap(find.byKey(const Key('assembly_decision_submit')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Geçerli bir karar tarihi girin (YYYY-AA-GG).'),
+      findsOneWidget,
+    );
+    expect(repo.decision, isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: repo,
+          periods: _FakePeriods(),
+          canRecordAssemblyDecision: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('assembly_decision_submit')), findsNothing);
+  });
 }

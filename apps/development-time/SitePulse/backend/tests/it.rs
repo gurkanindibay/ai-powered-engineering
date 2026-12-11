@@ -205,6 +205,9 @@ mod fiscal_year_audit_tests;
 #[path = "it/fiscal_year_assembly_tests.rs"]
 mod fiscal_year_assembly_tests;
 
+#[path = "it/db_fiscal_year_assembly_tests.rs"]
+mod db_fiscal_year_assembly_tests;
+
 #[path = "it/responsibility_transfer_tests.rs"]
 mod responsibility_transfer_tests;
 

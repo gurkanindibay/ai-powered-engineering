@@ -13,6 +13,17 @@ fn unavailable(error: tokio_postgres::Error) -> FinanceError {
     FinanceError::Unavailable(error.to_string())
 }
 
+fn map_unique_conflict(error: tokio_postgres::Error) -> FinanceError {
+    if error
+        .as_db_error()
+        .is_some_and(|db| db.code() == &tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
+    {
+        conflict("Decision number conflicted with a concurrent decisions book entry; please retry")
+    } else {
+        unavailable(error)
+    }
+}
+
 /// Inserts a new decisions-book row inside `tx` when the caller did not link an
 /// existing `decision_id`, returning its generated primary key.
 pub async fn insert_decisions_book_entry_in_tx(
@@ -49,7 +60,7 @@ pub async fn insert_decisions_book_entry_in_tx(
             ],
         )
         .await
-        .map_err(unavailable)?;
+        .map_err(map_unique_conflict)?;
     Ok(row.get(0))
 }
 

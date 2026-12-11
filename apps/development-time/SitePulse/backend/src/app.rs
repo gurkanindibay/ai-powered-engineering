@@ -391,7 +391,7 @@ routes! {
     get "/api/v1/fiscal-years/{fiscal_year}/audit-report/pdf" => handlers::fiscal_year_audit_report_pdf, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReview]);
     put "/api/v1/fiscal-year-settings/audit-board" => handlers::update_audit_board_settings, Require(FinanceManage);
     get "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::get_fiscal_year_assembly_decision, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, GovernanceManage]);
-    post "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::record_fiscal_year_assembly_decision, RequireAny(&[PeriodClose, GovernanceManage, FinanceManage]);
+    post "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::record_fiscal_year_assembly_decision, Require(GovernanceManage);
     // STORY-07-11: accrual corrections (cancel, re-issue, credit note)
     get "/api/v1/accrual-corrections" => handlers::list_corrections, Require(FinanceRead);
     post "/api/v1/accrual-corrections" => handlers::request_correction, RequireAny(&[FinanceManage, AdjustmentPost]);
