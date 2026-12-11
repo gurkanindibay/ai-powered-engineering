@@ -486,6 +486,20 @@ def build(shards: Path, out: Path, task: str | None, history: Path,
     records = ft.load_history(store, 10_000)
     runs = ft.build_runs(records, catalogue, limit=10_000)
     run = next((r for r in runs if r["run_id"] == meta["run_id"]), None)
+    if evidence_out is not None and evidence_runs.is_dir():
+        # Publish current scenario results only when the browser suite came from this attempt.
+        # The neighboring history directory can also contain older executions.
+        scenario_rows = defaultdict(list)
+        if (count and run and run["commit"] == (commit_override or meta["commit"]) and not run["dirty"]
+                and any(s["suite"] == "e2e" and s["status"] == "collected" for s in collection["suites"])):
+            automated = {s.id for s in catalogue.scenarios if s.mode != "pending"}
+            for row in run["scenarios"]:
+                if row["scenario"] in automated:
+                    scenario_rows[row["scenario"]].append(row["status"])
+        (evidence_runs.parent / "current-scenarios.json").write_text(json.dumps({
+            "run_id": str(run_id), "attempt": str(attempt), "commit": commit_override or meta["commit"],
+            "scenarios": {sid: ft.worst(statuses, ft.SCENARIO_ORDER) for sid, statuses in scenario_rows.items()},
+        }), encoding="utf-8")
     markdown = ft.run_markdown(run) if run else (
         f"# Test run {meta['run_id']}\n\nNo execution records were produced "
         f"({len(execution_files)} executions.jsonl file(s) found under {shards}).\n")

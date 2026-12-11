@@ -5,7 +5,7 @@ impl PaymentTrackingService {
     /// (O-8, regulatory report F17). Re-running on the same day replaces that
     /// day's rows. Returns the number of unit/debtor rows written.
     pub async fn snapshot_debt_aging(&self, site_filter: Option<&str>) -> PaymentResult<usize> {
-        self.snapshot_debt_aging_at(site_filter, crate::e2e_clock::now_utc())
+        self.snapshot_debt_aging_at(site_filter, self.state.clock.now())
             .await
             .map_err(|error| PaymentError::Unavailable(error.to_string()))
     }
@@ -95,10 +95,10 @@ impl PaymentTrackingService {
     ) -> PaymentResult<TransferOwnershipResponse> {
         let site_id = req.site_id.unwrap_or_default();
         let unit_id = req.unit_id.clone();
-        let now = crate::e2e_clock::now_utc();
+        let now = self.state.clock.now();
         let mut inner = self.state.inner.write().await;
         // Dates are the site's local dates (an Istanbul evening is already tomorrow in UTC).
-        let today = crate::services::finance_common::site_today(&inner, &site_id);
+        let today = crate::services::finance_common::local_date(&inner, &site_id, now);
         let transfer_date = req.transfer_date.unwrap_or(today);
 
         // Find unit

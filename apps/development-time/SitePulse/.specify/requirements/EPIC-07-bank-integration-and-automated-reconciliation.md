@@ -403,6 +403,22 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
+### STORY-07-22: Accountant and Auditor Accounts
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site manager, SaaS admin, accountant, auditor
+- **Gap today:** The accountant and auditor roles exist, but accounts with them can only be created with SQL.
+- **Requirements:**
+  1. A manager (or a SaaS admin, for any site) invites by e-mail; the person sets their own password
+     through the single-use link, and the answer does not reveal an existing account (RL-7).
+  2. One account holds several roles and sites and switches between them (RL-8).
+  3. The same person is never manager and auditor of one site (RL-9).
+  4. An accountant has no access to a site until the data processing agreement is recorded (RL-4).
+  5. Removing someone ends access to the site at once and keeps the history (RL-7).
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-22-accountant-auditor-accounts.feature`](../features/EPIC-07/STORY-07-22-accountant-auditor-accounts.feature).
+
+---
+
 ## 3. Harness Verification Gates
 
 To ensure financial and security integrity, all code generated for EPIC-07 passes:

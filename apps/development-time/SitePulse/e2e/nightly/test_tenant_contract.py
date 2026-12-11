@@ -201,7 +201,7 @@ def test_fiscal_year_settings_follow_manager_site(api, fresh_two_sites):
 
 def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     """Year page reads and the year close act on the authenticated manager's site."""
-    _, second = fresh_two_sites
+    first, second = fresh_two_sites
     status, body = get_response(api, "/api/v1/fiscal-years", second.token)
     assert status == 200, f"Second-site list returned {status}: {body[:300]}"
     assert json.loads(body) == [], "A new site must not see another site's fiscal years"
@@ -212,6 +212,18 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
     ):
         status, body = get_response(api, path, second.token, method=method)
         assert status == 404, f"{method} {path} returned {status}: {body[:300]}"
+
+    # The year-end pack and the statements read the caller's own site, and a
+    # unit of another site is refused. No year is closed here to read back.
+    unit = api.get_units(first)[0]["id"]
+    for path in (
+        "/api/v1/fiscal-years/2026/year-end-pack",
+        "/api/v1/fiscal-years/2026/unit-statements",
+        f"/api/v1/fiscal-years/2026/units/{unit}/statement",
+        f"/api/v1/fiscal-years/2026/units/{unit}/statement/pdf",
+    ):
+        status, body = get_response(api, path, second.token)
+        assert status in {403, 404}, f"GET {path} returned {status}: {body[:300]}"
 
 
 @pytest.fixture
@@ -792,6 +804,52 @@ def test_person_login_lifecycle_is_site_scoped(api, two_sites):
     assert owner_remove == 204, f"Same-site DELETE {path} returned {owner_remove}"
 
 
+def test_professional_accounts_are_site_scoped(api, actors, two_sites):
+    """Accountant and auditor management and profile switching stay on the caller's own site."""
+    first, second, ids = two_sites
+    for session, password in (
+        (second, "Nightly-Manager-2026!"), (first, actors["manager"]["password"]),
+    ):
+        api.call("POST", "/api/v1/auth/step-up", session.token, body={"password": password})
+    base = "/api/v1/site-admin/professionals"
+    email = "nightly-accountant@example.test"
+    invitation = {"email": email, "full_name": "Nightly Accountant", "role": "ACCOUNTANT"}
+    api.call("POST", base, second.token, body=invitation)
+    holder = next(item for item in api.call("GET", base, second.token) if item["email"] == email)
+
+    assert all(item["email"] != email for item in api.call("GET", base, first.token))
+    item = f"{base}/{holder['user_id']}"
+    for method, path, body in (
+        ("PUT", f"{item}/agreement", {"signed_on": "2026-01-10", "reference": "DPA-NIGHTLY"}),
+        ("POST", f"{item}/ACCOUNTANT/resend", {}),
+        ("DELETE", f"{item}/ACCOUNTANT", None),
+    ):
+        assert_write_is_site_scoped(
+            api, path, second, first, body, success={200, 204}, method=method,
+        )
+
+    # The platform routes take any site, so a site manager is refused all of them.
+    platform = f"/api/v1/saas/sites/{ids['site']}/professionals"
+    for method, path, body in (
+        ("GET", platform, None),
+        ("POST", platform, invitation),
+        ("PUT", f"{platform}/{holder['user_id']}/agreement",
+         {"signed_on": "2026-01-10", "reference": "DPA-NIGHTLY"}),
+        ("POST", f"{platform}/{holder['user_id']}/ACCOUNTANT/resend", {}),
+        ("DELETE", f"{platform}/{holder['user_id']}/ACCOUNTANT", None),
+    ):
+        status, _ = get_response(api, path, first.token, method=method, body=body)
+        assert status == 403, f"{method} {path} returned {status}"
+
+    profiles = api.call("GET", "/api/v1/auth/profiles", first.token)
+    assert all(str(profile["site_id"]) != ids["site"] for profile in profiles)
+    status, _ = get_response(
+        api, "/api/v1/auth/switch-profile", first.token, method="POST",
+        body={"site_id": ids["site"], "role": "SITE_MANAGER"},
+    )
+    assert status in {403, 404}, f"Switching to a site not held returned {status}"
+
+
 def test_person_merge_is_site_scoped(api, two_sites):
     first, second, ids = two_sites
     query = f"?site_id={ids['site']}"
@@ -1089,17 +1147,20 @@ def test_additional_tenant_resource_reads_require_membership(api, stack, actors,
     for actor in (first, first_auditor):
         status, _ = get_response(api, snapshots_path, actor.token)
         assert status in {403, 404}, f"Foreign GET {snapshots_path} returned {status}"
+    # covers: SC-07-14-09
     pack_template = "/api/v1/dues/periods/{period_id}/closing-pack"
     pack_path = pack_template.format(period_id=ids["period"])
     assert "get" in api.call("GET", "/api/v1/openapi.json")["paths"].get(pack_template, {})
-    pack_status, pack_body = get_response(api, pack_path, second.token)
-    assert pack_status == 200, f"Same-site GET {pack_path} returned {pack_status}"
-    assert pack_body.startswith(b"%PDF"), "Same-site closing pack is not a PDF"
-    foreign_pack_status, foreign_pack_body = get_response(api, pack_path, first.token)
-    assert foreign_pack_status in {403, 404}, (
-        f"Foreign GET {pack_path} returned {foreign_pack_status}"
-    )
-    assert not foreign_pack_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
+    for actor in (second, second_auditor):
+        pack_status, pack_body = get_response(api, pack_path, actor.token)
+        assert pack_status == 200, f"Same-site GET {pack_path} returned {pack_status}"
+        assert pack_body.startswith(b"%PDF"), "Same-site closing pack is not a PDF"
+    for actor in (first, first_auditor):
+        foreign_pack_status, foreign_pack_body = get_response(api, pack_path, actor.token)
+        assert foreign_pack_status in {403, 404}, (
+            f"Foreign GET {pack_path} returned {foreign_pack_status}"
+        )
+        assert not foreign_pack_body.startswith(b"%PDF"), "Foreign closing pack response contains a PDF"
     review_path = f"/api/v1/dues/periods/{ids['period']}/review"
     review_body = {"status": "REVIEWED", "comment": "Nightly tenant-scope review"}
     same_site_review_status, _ = get_response(

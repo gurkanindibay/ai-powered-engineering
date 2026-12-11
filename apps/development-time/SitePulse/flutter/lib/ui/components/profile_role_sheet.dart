@@ -8,6 +8,8 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard/dashboard_controller.dart';
 import 'app_fullscreen_page.dart';
 import 'change_password_form.dart';
+import 'professionals/professionals_page.dart';
+import 'professionals/profile_switcher.dart';
 import 'security_center_page.dart';
 
 import 'package:sitepulse_design_system/ui/design_system/brand_marks.dart';
@@ -140,6 +142,28 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
               ),
             ],
           ),
+
+          ProfileSwitcher(
+            load: !widget.controller.isTestMode,
+            onSwitch: (profile) =>
+                widget.controller.switchProfile(profile.siteId, profile.role),
+          ),
+
+          if (session.role == UserRole.siteManager) ...[
+            const SizedBox(height: AppSpacing.md),
+            testId(
+              'btn_open_professionals',
+              OutlinedButton.icon(
+                key: const Key('btn_open_professionals'),
+                onPressed: () => AppFullscreenPage.push<void>(
+                  context: context,
+                  builder: (_) => const ProfessionalsPage(),
+                ),
+                icon: const Icon(Icons.badge_outlined),
+                label: const Text('Muhasebeci ve denetçi'),
+              ),
+            ),
+          ],
 
           if (_showDevTools || widget.controller.isTestMode) ...[
             const SizedBox(height: 20),

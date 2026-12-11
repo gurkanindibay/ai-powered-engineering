@@ -1,5 +1,5 @@
 # SitePulse CI: run verification gates on pull requests, pushes to master, or manually against a real PostgreSQL service.
-# Task status is changed only here (`harness_cli.py verify --record` requires CI=true).
+# Task evidence is recorded from the existing verification jobs on master pushes.
 # Branch protection for master (require this workflow) is a repository setting.
 name: SitePulse CI
 
@@ -801,108 +801,32 @@ jobs:
     if: github.event_name == 'push'
     needs: [verify, test-report]
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    # Same role split as the `rust` job: the gates run as a non-superuser, because a
-    # superuser bypasses row-level security and the tenant isolation tests then fail.
-    env:
-      DB_USER: sitepulse_runtime
-      DB_PASS: ci-runtime-password
-      DB_ADMIN_USER: sitepulse_user
-      DB_ADMIN_PASS: ci-only-password
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: sitepulse_user
-          POSTGRES_PASSWORD: ci-only-password
-          POSTGRES_DB: sitepulse
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U sitepulse_user -d sitepulse"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: apps/development-time/SitePulse/backend
-          cache-on-failure: true
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          flutter-version: "3.47.5"
-          channel: stable
-          cache: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install psql client
-        timeout-minutes: 8
-        uses: ./.github/actions/install-psql
-      - name: Provision the runtime role
-        env:
-          PGPASSWORD: ${{ env.DB_ADMIN_PASS }}
-        run: |
-          psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_ADMIN_USER" -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          -- Production runs the service as a role that is neither superuser, table owner
-          -- nor BYPASSRLS, so row-level security applies to it.
-          CREATE ROLE sitepulse_runtime LOGIN PASSWORD 'ci-runtime-password'
-            NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
-          SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'sitepulse_runtime';
-          SQL
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          tool: cargo-nextest@0.9.152
-      - name: Verify cargo-nextest
-        run: cargo nextest --version
-      - name: Flutter dependencies
-        working-directory: apps/development-time/SitePulse/flutter
-        run: flutter pub get
-      # Scenario gates (scenario:SC-xx-yy-nn) accept the latest recorded execution. Use the
-      # Actions-only payload for this run; nothing here is committed.
+          pattern: sitepulse-suite-*-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/suite-artifacts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.test-report.outputs.evidence_artifact }}
           path: ${{ runner.temp }}/sitepulse-actions-evidence
-      - name: Use this run's e2e results as the execution history
+      - name: Record task evidence from this attempt's results
         env:
           EVIDENCE_RUNS: ${{ runner.temp }}/sitepulse-actions-evidence/${{ needs.test-report.outputs.evidence_path }}
         run: |
-          test -d "$EVIDENCE_RUNS"
-          rm -rf .specify/executions/runs
-          cp -a "$EVIDENCE_RUNS" .specify/executions/runs
-      - name: Record evidence for every task (dependency order)
-        env:
-          CI: "true"
-          # Global gates (build, clippy, analyze, lints) are identical for every task: run once, reuse the pass.
-          SITEPULSE_GATE_CACHE_DIR: ${{ runner.temp }}/gate-cache
-        run: |
-          python3 - <<'PY'
-          import json, subprocess, sys
-          dag = json.load(open(".specify/tasks/task-dag.json"))
-          done, order, tasks = set(), [], {t["id"]: t for t in dag["tasks"]}
-          def visit(t):
-              if t in done: return
-              for d in tasks[t]["depends_on"]: visit(d)
-              done.add(t); order.append(t)
-          for t in tasks: visit(t)
-          failed = []
-          for t in order:
-              if subprocess.run([sys.executable, "harness/harness_cli.py", "verify", "--task", t, "--record"]).returncode != 0:
-                  failed.append(t)
-          print("Failed tasks:", failed or "none")
-          sys.exit(1 if failed else 0)
-          PY
+          python3 scripts/ci_record_task_evidence.py \
+            --artifacts "$RUNNER_TEMP/suite-artifacts" \
+            --browser "${EVIDENCE_RUNS%/runs}/current-scenarios.json" \
+            --output "$RUNNER_TEMP/sitepulse-task-evidence"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: sitepulse-evidence
-          path: |
-            apps/development-time/SitePulse/.specify/evidence/
-            apps/development-time/SitePulse/.specify/tasks/task-dag.json
-          # `.specify` is hidden; include it explicitly so the Pages builder can consume this artifact.
-          include-hidden-files: true
+          path: ${{ runner.temp }}/sitepulse-task-evidence/
           if-no-files-found: warn
           retention-days: 30

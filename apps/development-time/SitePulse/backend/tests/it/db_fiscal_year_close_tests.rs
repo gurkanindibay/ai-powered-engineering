@@ -110,3 +110,162 @@ async fn a_year_close_is_stored_with_its_snapshot_and_survives_a_reload() {
         .await
         .expect("drop test database");
 }
+
+// covers: SC-07-20-06
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn y5_reopen_persists_voided_snapshot_and_reloads_through_sync() {
+    let db = crate::test_db::create("fiscal_year_y5_void").await;
+    let client = db.owner.get().await.expect("test connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("seed site")
+        .get(0);
+    let mut dec_period_id = String::new();
+    for month in 1..=12 {
+        let key = format!("2001-{month:02}");
+        let row = client
+            .query_one(
+                "INSERT INTO dues_periods (site_id, period_name, period_key, due_date, status, review_status)
+                 VALUES ($1, $2::text, $2::text, $3::text::date, 'CLOSED', 'REVIEWED') RETURNING id",
+                &[&site, &key, &format!("{key}-15")],
+            )
+            .await
+            .expect("closed month");
+        if month == 12 {
+            dec_period_id = row.get::<_, i64>(0).to_string();
+        }
+    }
+    client
+        .batch_execute(&format!(
+            "DELETE FROM fiscal_years WHERE site_id = {site};
+             UPDATE site_bank_accounts SET is_active = FALSE WHERE site_id = {site};
+             INSERT INTO fiscal_years (site_id, fiscal_year, start_month, start_date, end_date, status)
+             VALUES ({site}, 2001, 1, '2001-01-01', '2001-12-31', 'CLOSING');"
+        ))
+        .await
+        .expect("a year waiting for Y2");
+
+    let site_id = site.to_string();
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load the read model");
+    let evaluation = BillingPeriodService::new(&state)
+        .evaluate_year_close(&site_id, 2001)
+        .await
+        .expect("year checks");
+    let request = CloseFiscalYearRequest {
+        accepted_warnings: evaluation
+            .checks
+            .iter()
+            .filter(|check| check.status == CloseCheckStatus::Warning)
+            .map(|check| AcceptedYearWarning {
+                check_id: check.check_id.clone(),
+                reason: "Agreed at the board meeting".to_string(),
+            })
+            .collect(),
+    };
+    let manager_caller = Caller {
+        site_id: site_id.clone(),
+        user_id: "101".to_string(),
+        email: "manager-close@begonya.com".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+
+    FiscalYearCloseService::new(&state)
+        .close(&manager_caller, 2001, &request, "db-y2-close")
+        .await
+        .expect("year close");
+
+    let period_service = BillingPeriodService::new(&state);
+    let reopen = period_service
+        .request_reopen(
+            &manager_caller,
+            &dec_period_id,
+            RequestPeriodReopen {
+                reason: "December invoice adjustment".to_string(),
+            },
+            "db-y5-reopen-req",
+        )
+        .await
+        .expect("reopen request");
+
+    let auditor_id: i64 = client
+        .query_one(
+            "INSERT INTO users (site_id,email,role,must_change_password,is_active) VALUES ($1,$2,'AUDITOR',true,true) RETURNING id",
+            &[&site, &"y5-auditor@begonya.com"],
+        )
+        .await
+        .expect("insert auditor user")
+        .get(0);
+
+    let approver = Caller {
+        site_id: site_id.clone(),
+        user_id: auditor_id.to_string(),
+        email: "y5-auditor@begonya.com".to_string(),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    period_service
+        .decide_reopen(
+            &approver,
+            &reopen.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: Some("Approved for Y5 test".to_string()),
+            },
+            true,
+            "db-y5-reopen-decide",
+        )
+        .await
+        .expect("approve reopen");
+
+    let reloaded = AppState::with_pool(Some(db.pool.clone()));
+    reloaded.reload_from_db().await.expect("reload from db");
+    {
+        let inner = reloaded.inner.read().await;
+        let snap = inner
+            .fiscal_year_snapshots
+            .iter()
+            .find(|s| s.fiscal_year == 2001)
+            .expect("reloaded snapshot");
+        assert_eq!(snap.snapshot_status, FiscalYearSnapshotStatus::Voided);
+    }
+
+    let pack = sitepulse_backend::services::fiscal_year_pack_service::year_end_pack(
+        &reloaded, &site_id, 2001, None,
+    )
+    .await
+    .expect("voided pack");
+    assert!(
+        pack.document.title.contains("Geçersiz (Y5)"),
+        "expected voided Y5 title after DB reload, got: {}",
+        pack.document.title
+    );
+    let statements = sitepulse_backend::services::fiscal_year_pack_service::unit_year_statements(
+        &reloaded, &site_id, 2001,
+    )
+    .await
+    .expect("voided statements");
+    assert_eq!(
+        statements[0].snapshot_status,
+        FiscalYearSnapshotStatus::Voided
+    );
+
+    drop(client);
+    let crate::test_db::TestDatabase {
+        name,
+        admin,
+        owner,
+        pool,
+    } = db;
+    drop((state, reloaded, pool, owner));
+    admin
+        .get()
+        .await
+        .expect("admin connection")
+        .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        .await
+        .expect("drop test database");
+}

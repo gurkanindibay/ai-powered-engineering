@@ -176,7 +176,7 @@ impl PaymentTrackingService {
         &self,
         site_id: &str,
     ) -> Result<DebtAgingReport, LedgerReadError> {
-        self.get_debt_aging_report_at(site_id, crate::e2e_clock::now_utc())
+        self.get_debt_aging_report_at(site_id, self.state.clock.now())
             .await
     }
 

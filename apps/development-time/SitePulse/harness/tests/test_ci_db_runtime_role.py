@@ -5,9 +5,8 @@ from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[5] / ".github" / "workflows" / "sitepulse-ci.yml"
 
-# `rust` runs the gates on every PR; `record-evidence` replays them on pushes only,
-# so a difference between the two would not show up before the merge.
-JOBS = ("rust", "record-evidence")
+# Task evidence consumes the results from the job that actually runs these gates.
+JOBS = ("rust",)
 
 
 def job_block(name: str) -> str:

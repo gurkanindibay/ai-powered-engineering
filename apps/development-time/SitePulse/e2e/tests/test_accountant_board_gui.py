@@ -5,19 +5,23 @@ import pytest
 
 from support.flutter import by_id
 from support.journey_gui import journey_site
+from support.professionals import activate, invite, manager_session
 
 ACCOUNTANT_EMAIL = "muhasebe.board@e2e.test"
 
 
-def _accountant_of_two_sites(stack, fixture) -> None:
-    """SQL arrange: no API issues accountant accounts yet; reuses the manager's password hash."""
+ACCOUNTANT_PASSWORD = "Journey-Accountant-5"
+
+
+def _accountant_of_two_sites(api, stack, fixture) -> None:
+    """Both sites' managers invite the same accountant; the year row is SQL arrange."""
+    first = manager_session(api, fixture.manager_email, fixture.manager_password)
+    invite(api, first, ACCOUNTANT_EMAIL, "ACCOUNTANT")
+    activate(api, stack, ACCOUNTANT_EMAIL, ACCOUNTANT_PASSWORD)
+    second = manager_session(api, "mehmet.demir@begonya.com", "mehmet123")
+    invite(api, second, ACCOUNTANT_EMAIL, "ACCOUNTANT")
     site_id = int(fixture.site_id)
     stack.sql(
-        "INSERT INTO users (site_id, email, password_hash, role, must_change_password) "
-        f"SELECT {site_id}, '{ACCOUNTANT_EMAIL}', password_hash, 'ACCOUNTANT', false "
-        f"FROM users WHERE email = '{fixture.manager_email}'; "
-        "INSERT INTO user_site_roles (user_id, site_id, role) "
-        f"SELECT id, 1, 'ACCOUNTANT' FROM users WHERE email = '{ACCOUNTANT_EMAIL}'; "
         f"DELETE FROM fiscal_years WHERE site_id = {site_id}; "
         "INSERT INTO fiscal_years (site_id, fiscal_year, start_month, start_date, end_date, status) "
         f"VALUES ({site_id}, 2025, 1, '2025-01-01', '2025-12-31', 'CLOSING');"
@@ -34,8 +38,8 @@ def test_accountant_works_from_the_board(
 ):
     with journey_site(request, api, actors, stack, "F7") as fixture:
         site_id = int(fixture.site_id)
-        _accountant_of_two_sites(stack, fixture)
-        login_page.login(ACCOUNTANT_EMAIL, fixture.manager_password)
+        _accountant_of_two_sites(api, stack, fixture)
+        login_page.login(ACCOUNTANT_EMAIL, ACCOUNTANT_PASSWORD)
 
         by_id(page, f"accountant_status_{site_id}").wait_for(state="attached")
         by_id(page, "accountant_status_1").wait_for(state="attached")

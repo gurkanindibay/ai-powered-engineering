@@ -1,3 +1,4 @@
+import '../components/dues/auditor_closed_periods.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
 import '../payments/finance_hub_page.dart';
 import '../../testing/test_id.dart';
@@ -536,6 +537,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SpPageHeader(title: 'Finans Masası', icon: Icons.account_balance_outlined),
+            SizedBox(height: AppSpacing.lg),
+            AuditorClosedPeriods(),
             SizedBox(height: AppSpacing.lg),
             FinanceHubView(readOnly: true),
           ],

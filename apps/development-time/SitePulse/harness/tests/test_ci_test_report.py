@@ -390,6 +390,9 @@ class CiTestReportTest(unittest.TestCase):
             # run/attempt path. Evidence stays out of the report directory uploaded to Pages.
             evidence_runs = evidence / "run-45054743421" / "attempt-2" / "runs"
             self.assertTrue(evidence_runs.is_dir())
+            current_scenarios = json.loads((evidence_runs.parent / "current-scenarios.json").read_text())
+            self.assertEqual((current_scenarios["run_id"], current_scenarios["attempt"]), ("45054743421", "2"))
+            self.assertEqual(current_scenarios["scenarios"], {})
             current_runs = list(evidence_runs.rglob("*.jsonl"))
             self.assertEqual(len(current_runs), 1)
             records = [json.loads(line) for line in current_runs[0].read_text(encoding="utf-8").splitlines()]
@@ -422,7 +425,7 @@ class CiTestReportTest(unittest.TestCase):
         self.assertIn('path: ${{ runner.temp }}/sitepulse-actions-evidence/', producer)
         self.assertIn('name: ${{ needs.test-report.outputs.evidence_artifact }}', consumer)
         self.assertIn('needs.test-report.outputs.evidence_path', consumer)
-        self.assertIn('test -d "$EVIDENCE_RUNS"', consumer)
+        self.assertIn('current-scenarios.json', consumer)
         self.assertIn('name: e2e-test-report', producer)
         self.assertIn('path: ${{ runner.temp }}/e2e-test-report/', producer)
         self.assertIn('--rust-enabled "$SITEPULSE_RUST_ENABLED"', producer)

@@ -1,0 +1,83 @@
+name: "CodeQL Advanced (Rust)"
+
+on:
+  # A non-Rust PR may have no Rust CodeQL result. Keep this check optional
+  # so path filtering can skip its runner. The weekly scan covers all of master.
+  push:
+    branches: [master]
+    paths: &rust_inputs
+      - '**/*.rs'
+      - '**/Cargo.toml'
+      - '**/Cargo.lock'
+      - '**/rust-toolchain*'
+      - '**/rust-project.json'
+      - '**/.cargo/**'
+      - 'apps/development-time/SitePulse/backend/**'
+      - '.github/codeql/**'
+      - '.github/workflows/codeql*.yml'
+  pull_request:
+    branches: [master]
+    paths: *rust_inputs
+  schedule:
+    - cron: '44 5 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-rust-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (rust)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      packages: read
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure the Rust extractor cache
+        id: rustc
+        run: |
+          version=$(rustup run stable rustc --version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR=$RUNNER_TEMP/codeql-rust-target" >> "$GITHUB_ENV"
+
+      # Keep Cargo inputs and build-script outputs outside the source tree. CodeQL
+      # still extracts the checkout and runs its full query suite on each scan.
+      - name: Restore Rust extractor cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ${{ env.CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR }}
+          key: codeql-rust-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-${{ hashFiles('**/Cargo.toml', '**/Cargo.lock', '**/rust-toolchain*', '**/.cargo/**', '**/rust-project.json') }}
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: rust
+          build-mode: none
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: "/language:rust"
+
+      - name: Save Rust extractor cache
+        if: github.ref == 'refs/heads/master' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ${{ env.CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR }}
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}

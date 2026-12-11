@@ -32,27 +32,11 @@ pub async fn assigned_sites_for_user(
 
 /// Memory-mode helper for `assigned_sites_for_user`.
 pub fn assigned_sites_in_memory(inner: &crate::state::AppStateInner, user: &User) -> Vec<String> {
-    let mut sites: Vec<String> = Vec::new();
-    let mut push_if_active = |site_id: &str| {
-        let active = inner
-            .sites
-            .iter()
-            .any(|s| same_site(&s.id, site_id) && s.status == crate::models::SiteStatus::Active);
-        if active && !sites.iter().any(|existing| same_site(existing, site_id)) {
-            sites.push(site_id.to_string());
-        }
-    };
-    if user.role == Role::Accountant && !user.site_id.is_empty() {
-        push_if_active(&user.site_id);
-    }
-    for assignment in &inner.user_site_roles {
-        if assignment.role == Role::Accountant
-            && crate::auth::same_id(&assignment.user_id, &user.id)
-        {
-            push_if_active(&assignment.site_id);
-        }
-    }
-    sites
+    crate::services::profile_service::professional_profiles_in_memory(inner, user)
+        .into_iter()
+        .filter(|profile| profile.role == Role::Accountant)
+        .map(|profile| profile.site_id)
+        .collect()
 }
 
 /// Returns whether `site_id` currently has at least one active assigned accountant (CL-3).
@@ -70,27 +54,10 @@ pub async fn site_has_accountant(state: &AppState, site_id: &str) -> Result<bool
 /// Memory-mode helper for `site_has_accountant`.
 /// Note: in-memory `models::dues::User` has no `is_active` field; DB mode filters `u.is_active`.
 pub fn site_has_accountant_in_memory(inner: &crate::state::AppStateInner, site_id: &str) -> bool {
-    let site_active = inner
-        .sites
-        .iter()
-        .any(|s| same_site(&s.id, site_id) && s.status == crate::models::SiteStatus::Active);
-    if !site_active {
-        return false;
-    }
-    let direct = inner
-        .users
-        .iter()
-        .any(|u| u.role == Role::Accountant && same_site(&u.site_id, site_id));
-    if direct {
-        return true;
-    }
-    inner.user_site_roles.iter().any(|r| {
-        r.role == Role::Accountant
-            && same_site(&r.site_id, site_id)
-            && inner
-                .users
-                .iter()
-                .any(|u| crate::auth::same_id(&u.id, &r.user_id))
+    inner.users.iter().any(|user| {
+        assigned_sites_in_memory(inner, user)
+            .iter()
+            .any(|site| same_site(site, site_id))
     })
 }
 
@@ -200,7 +167,12 @@ pub async fn grant_case_contact_access(
     };
 
     if let Some(ref user) = accountant {
-        if user.role != Role::Accountant {
+        let holds_role =
+            user.role == Role::Accountant
+                || state.inner.read().await.user_site_roles.iter().any(|r| {
+                    r.role == Role::Accountant && crate::auth::same_id(&r.user_id, &user.id)
+                });
+        if !holds_role {
             return Err(conflict("Target user is not an accountant"));
         }
         let assigned = assigned_sites_for_user(state, user)

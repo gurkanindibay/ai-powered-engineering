@@ -141,14 +141,30 @@ impl AuthService {
     }
 
     async fn auth_response(&self, user: &User) -> IdentityResult<AuthResponse> {
+        // The response and the session describe the profile the session starts in.
+        let primary = user;
+        let user = &self.default_acting(primary).await?;
         let unit_id = match user.role {
             Role::HomeOwner | Role::HomeResident => self.resolve_unit_id(user).await?,
             _ => None,
         };
-        let credentials = crate::security::create(&self.state, user, unit_id.as_deref())
+        let credentials = crate::security::create(&self.state, primary, unit_id.as_deref())
             .await
             .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
         Ok(create_auth_response(user, unit_id.as_deref(), credentials))
+    }
+
+    async fn default_acting(&self, user: &User) -> IdentityResult<User> {
+        use crate::services::profile_service as profiles;
+        if user.role == Role::SaasAdmin {
+            return Ok(user.clone());
+        }
+        let held = profiles::held_profiles(&self.state, user)
+            .await
+            .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
+        let profile = profiles::default_profile(user, &held)
+            .ok_or_else(|| IdentityError::Forbidden(profiles::NO_ACCESS.to_string()))?;
+        Ok(profiles::acting_as(user, profile))
     }
 
     /// Consumes a unit invite token: it must exist and be unexpired, and it is
@@ -671,10 +687,18 @@ impl AuthService {
         Ok((user, unit_id))
     }
 
-    pub async fn get_current_profile(&self, user_id: &str) -> IdentityResult<UserProfileResponse> {
-        let user = crate::security::user(&self.state, user_id)
+    pub async fn get_current_profile(
+        &self,
+        claims: &crate::auth::Claims,
+    ) -> IdentityResult<UserProfileResponse> {
+        let mut user = crate::security::user(&self.state, &claims.sub)
             .await
             .map_err(map_profile_security_error)?;
+        // The account as the session's profile sees it.
+        if user.role != Role::SaasAdmin {
+            user.role = claims.role;
+            user.site_id = claims.site_id.clone();
+        }
         let unit_id = match user.role {
             Role::HomeOwner | Role::HomeResident => {
                 self.resolve_unit_id(&user).await?.unwrap_or_default()

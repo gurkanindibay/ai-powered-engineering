@@ -48,7 +48,7 @@ class ApiAccountantRepository implements AccountantRepository {
   @override
   Future<List<DuesPeriodItem>> periods(String siteId) async => (await _rows(
     '/api/v1/dues/periods',
-    {'site_id': siteId},
+    siteId.isEmpty ? null : {'site_id': siteId},
   )).map(DuesPeriodItem.fromJson).toList();
 
   @override

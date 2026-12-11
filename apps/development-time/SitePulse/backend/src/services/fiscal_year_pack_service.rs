@@ -243,6 +243,7 @@ pub(crate) fn build_governance_events(
     {
         let date = local_date(inner, site_id, adj.decided_at.unwrap_or(adj.requested_at));
         if date >= start_date && date <= end_date {
+            // LedgerAdjustment has no *_user_id columns yet; switch to ID comparison once added.
             let self_approved = adj
                 .decided_by
                 .as_deref()
@@ -280,6 +281,7 @@ pub(crate) fn build_governance_events(
             } else {
                 "CORRECTION"
             };
+            // AccrualCorrection has no *_user_id columns yet; switch to ID comparison once added.
             let self_approved = corr
                 .decided_by
                 .as_deref()

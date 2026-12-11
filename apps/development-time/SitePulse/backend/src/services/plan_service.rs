@@ -280,8 +280,14 @@ impl PlanService {
                     .iter()
                     .find(|u| {
                         crate::auth::same_id(&u.id, req.approved_by.trim())
-                            && crate::auth::same_id(&u.site_id, &caller.site_id)
-                            && matches!(u.role, Role::SiteManager | Role::Auditor)
+                            && [Role::SiteManager, Role::Auditor].into_iter().any(|role| {
+                                crate::services::profile_service::holds_site_role(
+                                    inner,
+                                    u,
+                                    &caller.site_id,
+                                    role,
+                                )
+                            })
                     })
                     .ok_or_else(|| {
                         invalid(

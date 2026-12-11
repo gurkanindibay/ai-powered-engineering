@@ -392,14 +392,31 @@ impl BillingPeriodRepository {
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
             let caller_id = require_id("user", caller.user_id)
                 .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+            // Auditors and accountants hold the role through role rows, and an
+            // accountant only once the data processing agreement is recorded.
             let roster = tx
                 .query_one(
-                    "SELECT count(*) FILTER (WHERE role = 'SITE_MANAGER')::BIGINT,
+                    // person-scope: site — role holders of the site in $1, ids and roles only
+                    "WITH holders AS (
+                         SELECT id AS user_id, role FROM users
+                          WHERE site_id = $1 AND is_active
+                            AND role NOT IN ('AUDITOR', 'ACCOUNTANT')
+                         UNION
+                         SELECT r.user_id, r.role
+                           FROM user_site_roles r
+                           JOIN users u ON u.id = r.user_id AND u.is_active
+                          WHERE r.site_id = $1
+                            AND (r.role = 'AUDITOR' OR (r.role = 'ACCOUNTANT' AND EXISTS (
+                                    SELECT 1 FROM accountant_data_agreements a
+                                     WHERE a.site_id = r.site_id
+                                       AND a.accountant_user_id = r.user_id
+                                       AND a.revoked_at IS NULL)))
+                     )
+                     SELECT count(*) FILTER (WHERE role = 'SITE_MANAGER')::BIGINT,
                             count(*) FILTER (WHERE role = 'AUDITOR')::BIGINT,
                             count(*) FILTER (WHERE role = 'ACCOUNTANT')::BIGINT,
-                            count(*) FILTER (WHERE id = $2 AND role = $3)::BIGINT
-                       FROM users
-                      WHERE site_id = $1 AND is_active",
+                            count(*) FILTER (WHERE user_id = $2 AND role = $3)::BIGINT
+                       FROM holders",
                     &[&site, &caller_id, &caller.role_str],
                 )
                 .await

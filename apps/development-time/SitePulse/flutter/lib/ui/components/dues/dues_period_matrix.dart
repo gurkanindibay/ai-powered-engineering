@@ -87,6 +87,8 @@ class DuesPeriodManagementPage extends StatelessWidget {
 }
 
 /// Billing periods of the site with their state and open / close actions.
+///
+/// Shown in the manager cockpit only, so close availability is the manager's.
 class DuesPeriodMatrix extends StatefulWidget {
   final DashboardController controller;
 

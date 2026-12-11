@@ -27,6 +27,11 @@ pub async fn get_accountant_board(
     State(state): State<AppState>,
     Extension(claims): Extension<Claims>,
 ) -> Result<Json<Vec<AccountantBoardRow>>, AppError> {
+    if claims.role != crate::models::Role::Accountant {
+        return Err(AppError::forbidden(
+            "Only an accountant has a board across sites",
+        ));
+    }
     let user = crate::security::user(&state, &claims.sub)
         .await
         .map_err(|error| {
