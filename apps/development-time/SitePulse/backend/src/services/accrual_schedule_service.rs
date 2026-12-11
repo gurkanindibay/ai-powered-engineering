@@ -37,6 +37,11 @@ pub async fn save_billing_period_close_policy(
     site.auto_close_enabled = policy.auto_close_enabled;
     site.auto_close_day = policy.auto_close_day;
     site.max_open_periods = policy.max_open_periods;
+    if let Some(interval) = policy.auditor_review_interval_months {
+        inner
+            .auditor_review_intervals
+            .insert(site_id.to_string(), interval);
+    }
     crate::services::site_mode_service::mark_auto_close_chosen(&mut inner, site_id);
     Ok(())
 }

@@ -438,6 +438,14 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
+### STORY-07-24: Auditor Monthly Review
+- **Status:** `PLANNED`
+- **Target Role:** Auditor, site manager
+- **Requirements:** Closed months await auditor review; findings are recorded and reported, and a reopened month requires a new review. The site configures the review interval, quarterly by default (UX-6, T3, LC-2, RO-6, RL-6, FB-5).
+- **Acceptance Criteria:** [`STORY-07-24-auditor-monthly-review.feature`](../features/EPIC-07/STORY-07-24-auditor-monthly-review.feature).
+
+---
+
 ## 3. Harness Verification Gates
 
 To ensure financial and security integrity, all code generated for EPIC-07 passes:

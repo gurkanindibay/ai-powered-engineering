@@ -24,6 +24,7 @@ import '../sp_dialog_pages.dart';
 import '../year_close/fiscal_year_page.dart';
 import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
+import 'billing_period_close_policy_section.dart';
 import 'dues_close_wizard.dart';
 import 'site_mode_switch.dart';
 import 'dues_period_pages.dart';
@@ -345,95 +346,11 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   Widget _buildClosePolicy(
     BuildContext context,
     BillingPeriodClosePolicy policy,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        testId(
-          'billing_period_auto_close_toggle',
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Önceki ayı otomatik kapat'),
-            subtitle: Text(
-              policy.autoCloseEnabled
-                  ? 'Her ayın ${policy.autoCloseDay}. gününde önceki ay '
-                        'kapanır. Yöneticilere 3 gün önce hatırlatma gider.'
-                  : 'Kapalı: dönemleri siz kapatırsınız.',
-            ),
-            value: policy.autoCloseEnabled,
-            onChanged: _savingClosePolicy
-                ? null
-                : (value) => _saveClosePolicy(
-                    (_closePolicy ?? policy).copyWith(autoCloseEnabled: value),
-                  ),
-          ),
-        ),
-        Wrap(
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xs,
-          children: [
-            testId(
-              'billing_period_auto_close_day',
-              TextButton(
-                onPressed: _savingClosePolicy || !policy.autoCloseEnabled
-                    ? null
-                    : () async {
-                        final day = await showSpSelection<int>(
-                          context: context,
-                          title: 'Otomatik kapatma günü',
-                          options: List.generate(25, (index) => index + 4),
-                          labelOf: (value) => 'Ayın $value. günü',
-                          selected: policy.autoCloseDay,
-                          idOf: (value) => 'auto_close_day_$value',
-                        );
-                        if (day != null) {
-                          await _saveClosePolicy(
-                            (_closePolicy ?? policy).copyWith(
-                              autoCloseDay: day,
-                            ),
-                          );
-                        }
-                      },
-                child: Text('Kapatma günü: ayın ${policy.autoCloseDay}.'),
-              ),
-            ),
-            testId(
-              'billing_period_max_open',
-              TextButton(
-                onPressed: _savingClosePolicy
-                    ? null
-                    : () async {
-                        final count = await showSpSelection<int>(
-                          context: context,
-                          title: 'Açık dönem uyarı sınırı',
-                          options: List.generate(12, (index) => index + 1),
-                          labelOf: (value) => '$value dönem',
-                          selected: policy.maxOpenPeriods,
-                          idOf: (value) => 'max_open_periods_$value',
-                        );
-                        if (count != null) {
-                          await _saveClosePolicy(
-                            (_closePolicy ?? policy).copyWith(
-                              maxOpenPeriods: count,
-                            ),
-                          );
-                        }
-                      },
-                child: Text(
-                  'Açık dönem uyarı sınırı: ${policy.maxOpenPeriods}',
-                ),
-              ),
-            ),
-          ],
-        ),
-        Text(
-          'Uyarı sınırından fazla dönem açık kalırsa yöneticilere bildirim '
-          'gönderilir; dönemler kendiliğinden kapanmaz.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    );
-  }
+  ) => BillingPeriodClosePolicySection(
+    policy: _closePolicy ?? policy,
+    saving: _savingClosePolicy,
+    onSave: _saveClosePolicy,
+  );
 
   Widget _buildPeriod(
     BuildContext context,

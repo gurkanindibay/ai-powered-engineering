@@ -71,18 +71,15 @@ impl<'a> BillingPeriodService<'a> {
             })
             && reserve.balance >= rust_decimal::Decimal::ZERO
             && account_report.trial_balance_balanced;
-        // RL-6: quarterly review, counted from the first month of the fiscal year.
-        let review_intervals_complete = month_keys
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| index % 3 == 2 || index + 1 == month_keys.len())
-            .all(|(_, key)| {
-                year_periods.iter().any(|period| {
-                    BillingPeriod::parse(&period.period_name).ok() == Some(*key)
-                        && period.review_status
-                            == sitepulse_domain::domain::PeriodReviewStatus::Reviewed
-                })
-            });
+        let review_intervals_complete =
+            super::super::fiscal_year_pack_service::missing_review_intervals(
+                &inner, site_id, start, end,
+            )
+            .is_empty()
+                && !year_periods.iter().any(|period| {
+                    period.review_status
+                        == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised
+                });
         let next_budget_exists = inner.operating_budgets.iter().any(|budget| {
             crate::auth::same_id(&budget.site_id, site_id)
                 && budget.fiscal_year == year + 1

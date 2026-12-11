@@ -46,12 +46,20 @@ pub async fn review(
             "A review comment cannot be blank",
         ));
     }
+    if request.status == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised
+        && comment.is_none()
+    {
+        return Err(crate::domain::finance_error::invalid(
+            "A finding requires a comment",
+        ));
+    }
     if comment.is_some_and(|value| value.chars().count() > 500) {
         return Err(crate::domain::finance_error::invalid(
             "A review comment cannot exceed 500 characters",
         ));
     }
     let actor_display = caller.actor();
+    let reviewed_at = state.now();
     BillingPeriodRepository::for_pool(state.db_pool())
         .review(
             BillingActor {
@@ -66,7 +74,7 @@ pub async fn review(
                 status: next_review,
                 expected_status: current_review,
                 comment,
-                reviewed_at: state.now(),
+                reviewed_at,
                 request_id,
             },
         )
@@ -86,7 +94,44 @@ pub async fn review(
         ));
     }
     period.review_status = next_review;
-    Ok(period.clone())
+    let result = period.clone();
+    inner
+        .dues_period_reviews
+        .push(crate::models::DuesPeriodReviewRecord {
+            site_id: caller.site_id.clone(),
+            period_id: period_id.to_string(),
+            status: next_review.as_str().to_string(),
+            comment: comment.map(ToString::to_string),
+            reviewed_at,
+        });
+    let planned = if next_review == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised {
+        let closer = inner
+            .dues_period_snapshots
+            .iter()
+            .filter(|snapshot| {
+                crate::auth::same_id(&snapshot.site_id, &caller.site_id)
+                    && crate::auth::same_id(&snapshot.period_id, period_id)
+            })
+            .max_by_key(|snapshot| snapshot.snapshot_version)
+            .map(|snapshot| snapshot.closed_by.as_str());
+        super::period_notification_service::prepare_role_notifications(
+            &inner,
+            &caller.site_id,
+            super::period_notification_service::PeriodNotificationEvent::FindingRaised,
+            super::period_notification_service::RoleNotificationPayload {
+                reference_key: request_id,
+                subject: "Dönem incelemesinde bulgu",
+                body: comment.unwrap_or_default(),
+                requester_ref: None,
+                closer_ref: closer,
+            },
+        )
+    } else {
+        Vec::new()
+    };
+    drop(inner);
+    super::period_notification_service::deliver_prepared_notifications(state, planned).await;
+    Ok(result)
 }
 
 pub async fn withdraw_reopen(

@@ -38,6 +38,13 @@ class _FakeAccountantRepository implements AccountantRepository {
 
   @override
   Future<DuesPeriodSummary?> periodSummary(String periodId) async => null;
+
+  @override
+  Future<void> reviewPeriod(
+    String periodId,
+    String status, {
+    String? comment,
+  }) async {}
 }
 
 void main() {

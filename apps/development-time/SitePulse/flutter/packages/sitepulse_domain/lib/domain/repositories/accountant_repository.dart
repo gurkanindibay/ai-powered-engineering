@@ -13,6 +13,9 @@ abstract class AccountantRepository {
   /// A null [siteId] selects the authenticated caller's current site.
   Future<List<DuesPeriodItem>> periods(String? siteId);
 
+  /// Records an auditor's review of a closed billing period.
+  Future<void> reviewPeriod(String periodId, String status, {String? comment});
+
   /// Figures the month close wizard previews; null when they cannot be loaded.
   Future<DuesPeriodSummary?> periodSummary(String periodId);
 }

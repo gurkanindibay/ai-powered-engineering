@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, NaiveDate, Utc};
 
 use crate::domain::billing_period::BillingPeriod;
-use crate::domain::fiscal_year::FiscalYearState;
+use crate::domain::fiscal_year::{FiscalYear, FiscalYearState};
 use crate::models::{
     AcceptedYearWarning, FiscalYearMonth, FiscalYearSnapshot, FiscalYearSnapshotStatus,
     FiscalYearUnitStatementView, YearAuditFindingSnapshot, YearAuditReportSnapshot,
@@ -63,7 +63,15 @@ pub async fn capture_year_snapshot(
     let figures = year_figures(&inner, site_id, start_date, end_date);
     let months = collect_year_months(&inner, site_id, start_date, end_date);
     let adjustments_and_reopens = build_governance_events(&inner, site_id, start_date, end_date);
-    let audit_report = build_audit_report(year_state, audit_voided, &[]);
+    let audit_report = build_audit_report(
+        &inner,
+        site_id,
+        start_date,
+        end_date,
+        year_state,
+        audit_voided,
+        &[],
+    );
     let next_year_budget = build_next_year_budget(&inner, site_id, fiscal_year);
 
     let snapshot = FiscalYearSnapshot {
@@ -342,11 +350,15 @@ pub(crate) fn build_governance_events(
 }
 
 pub(crate) fn build_audit_report(
+    inner: &AppStateInner,
+    site_id: &str,
+    start_date: NaiveDate,
+    end_date: NaiveDate,
     year_state: FiscalYearState,
     audit_voided: bool,
     accepted_warnings: &[AcceptedYearWarning],
 ) -> YearAuditReportSnapshot {
-    let findings = accepted_warnings
+    let mut findings: Vec<YearAuditFindingSnapshot> = accepted_warnings
         .iter()
         .map(|w| YearAuditFindingSnapshot {
             check_id: w.check_id.clone(),
@@ -356,6 +368,38 @@ pub(crate) fn build_audit_report(
             reason: Some(w.reason.clone()),
         })
         .collect();
+    for review in &inner.dues_period_reviews {
+        if review.status != "FINDING_RAISED" || !crate::auth::same_id(&review.site_id, site_id) {
+            continue;
+        }
+        let Some(period) = inner.dues_periods.iter().find(|period| {
+            crate::auth::same_id(&period.site_id, site_id)
+                && crate::auth::same_id(&period.id, &review.period_id)
+        }) else {
+            continue;
+        };
+        let in_year = BillingPeriod::parse(&period.period_name)
+            .ok()
+            .is_some_and(|month| month.first_day() >= start_date && month.first_day() <= end_date);
+        if in_year {
+            findings.push(YearAuditFindingSnapshot {
+                check_id: "T3".to_string(),
+                period_key: Some(period.period_name.clone()),
+                severity: "FINDING".to_string(),
+                message: review.comment.clone().unwrap_or_default(),
+                reason: None,
+            });
+        }
+    }
+    for key in missing_review_intervals(inner, site_id, start_date, end_date) {
+        findings.push(YearAuditFindingSnapshot {
+            check_id: "YC5".to_string(),
+            period_key: Some(key),
+            severity: "WARNING".to_string(),
+            message: "Auditor review is missing for this interval".to_string(),
+            reason: None,
+        });
+    }
     let audited = matches!(
         year_state,
         FiscalYearState::Audited | FiscalYearState::Locked
@@ -367,6 +411,44 @@ pub(crate) fn build_audit_report(
         summary: audited.then(|| "Denetim raporu onaylandı.".to_string()),
         findings,
     }
+}
+
+/// Returns the last month of each interval without a completed review.
+pub(crate) fn missing_review_intervals(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<String> {
+    let months = FiscalYear::months_between(start, end);
+    let interval =
+        usize::from(*inner.auditor_review_intervals.get(site_id).unwrap_or(&3)).clamp(1, 12);
+    months
+        .chunks(interval)
+        .filter_map(|chunk| {
+            let reviewed = inner.dues_periods.iter().any(|period| {
+                crate::auth::same_id(&period.site_id, site_id)
+                    && BillingPeriod::parse(&period.period_name)
+                        .ok()
+                        .is_some_and(|month| chunk.contains(&month))
+                    && matches!(
+                        period.status,
+                        crate::models::DuesPeriodStatus::Closed
+                            | crate::models::DuesPeriodStatus::Locked
+                    )
+                    && matches!(
+                        period.review_status,
+                        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+                            | sitepulse_domain::domain::PeriodReviewStatus::FindingResolved
+                    )
+            });
+            if reviewed {
+                None
+            } else {
+                chunk.last().map(BillingPeriod::key)
+            }
+        })
+        .collect()
 }
 
 pub(crate) fn build_next_year_budget(

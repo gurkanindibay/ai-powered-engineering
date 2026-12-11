@@ -60,6 +60,7 @@ async fn the_mode_is_stored_and_every_switch_is_audited() {
             auto_close_enabled: false,
             auto_close_day: 10,
             max_open_periods: 2,
+            auditor_review_interval_months: None,
         },
     )
     .await

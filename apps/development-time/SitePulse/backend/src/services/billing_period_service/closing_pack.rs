@@ -106,6 +106,33 @@ fn document(
         sections.extend(diff_sections(inner, previous, snapshot));
     }
     sections.push(warnings_section(snapshot));
+    let next_close = inner
+        .dues_period_snapshots
+        .iter()
+        .filter(|item| {
+            crate::auth::same_id(&item.site_id, &snapshot.site_id)
+                && crate::auth::same_id(&item.period_id, &snapshot.period_id)
+                && item.snapshot_version > snapshot.snapshot_version
+        })
+        .map(|item| item.closed_at)
+        .min();
+    let findings = inner
+        .dues_period_reviews
+        .iter()
+        .filter(|review| {
+            crate::auth::same_id(&review.site_id, &snapshot.site_id)
+                && crate::auth::same_id(&review.period_id, &snapshot.period_id)
+                && review.status == "FINDING_RAISED"
+                && review.reviewed_at >= snapshot.closed_at
+                && next_close.is_none_or(|next| review.reviewed_at < next)
+        })
+        .filter_map(|review| review.comment.clone())
+        .collect();
+    sections.push(paragraphs_section(
+        "Denetim bulguları".to_string(),
+        findings,
+        "Bulgu yok.",
+    ));
     sections.push(units_section(inner, snapshot));
     sections.push(trial_balance_section(snapshot));
     sections.push(journal_section(snapshot));

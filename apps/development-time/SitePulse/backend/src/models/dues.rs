@@ -245,6 +245,16 @@ pub struct ReviewDuesPeriodRequest {
     pub comment: Option<String>,
 }
 
+/// A review event, retained across reopens and loaded from the audit trail.
+#[derive(Debug, Clone)]
+pub struct DuesPeriodReviewRecord {
+    pub site_id: String,
+    pub period_id: String,
+    pub status: String,
+    pub comment: Option<String>,
+    pub reviewed_at: chrono::DateTime<chrono::Utc>,
+}
+
 /// Live collection figures of one billing period. Unlike the close snapshot, these move when a
 /// late payment, a payment reversal or a correction is booked after the period closed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -452,6 +462,9 @@ pub struct BillingPeriodClosePolicy {
     pub auto_close_enabled: bool,
     pub auto_close_day: u8,
     pub max_open_periods: u8,
+    /// Omitted updates preserve the site's existing interval.
+    #[serde(default)]
+    pub auditor_review_interval_months: Option<u8>,
 }
 
 impl Default for BillingPeriodClosePolicy {
@@ -460,6 +473,7 @@ impl Default for BillingPeriodClosePolicy {
             auto_close_enabled: false,
             auto_close_day: 10,
             max_open_periods: 2,
+            auditor_review_interval_months: None,
         }
     }
 }
@@ -471,6 +485,12 @@ impl BillingPeriodClosePolicy {
         }
         if !(1..=24).contains(&self.max_open_periods) {
             return Err("Maximum open periods must be between 1 and 24");
+        }
+        if self
+            .auditor_review_interval_months
+            .is_some_and(|value| !(1..=12).contains(&value))
+        {
+            return Err("Auditor review interval must be between 1 and 12 months");
         }
         Ok(())
     }

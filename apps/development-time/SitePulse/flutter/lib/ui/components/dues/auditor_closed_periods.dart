@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
+import '../../design_system/sp_feedback.dart';
 import '../app_fullscreen_page.dart';
 import 'closed_period_page.dart';
 
@@ -25,13 +26,47 @@ class AuditorClosedPeriods extends StatefulWidget {
 
 class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
   late Future<List<DuesPeriodItem>> _periods = _load();
+  final Set<String> _submitting = {};
+
+  Future<void> _review(
+    DuesPeriodItem period, {
+    String status = 'REVIEWED',
+    String? comment,
+  }) async {
+    setState(() => _submitting.add(period.id));
+    try {
+      await (widget.periods ?? RepositoryRegistry.accountant()).reviewPeriod(
+        period.id,
+        status,
+        comment: comment,
+      );
+      if (!mounted) return;
+      setState(() => _periods = _load());
+    } catch (_) {
+      if (!mounted) return;
+      SpToast.error(context, 'İnceleme kaydedilemedi. Tekrar deneyin.');
+    } finally {
+      if (mounted) setState(() => _submitting.remove(period.id));
+    }
+  }
+
+  Future<void> _finding(DuesPeriodItem period) async {
+    final comment = await AppFullscreenPage.push<String>(
+      context: context,
+      builder: (_) => const _FindingPage(),
+    );
+    if (!mounted || comment == null) return;
+    await _review(period, status: 'FINDING_RAISED', comment: comment);
+  }
 
   Future<List<DuesPeriodItem>> _load() async {
     final periods = await (widget.periods ?? RepositoryRegistry.accountant())
         .periods(null);
-    return periods
+    final closed = periods
         .where((period) => period.periodStatus == DuesPeriodStatus.closed)
         .toList();
+    closed.sort((a, b) => a.periodName.compareTo(b.periodName));
+    return closed;
   }
 
   @override
@@ -64,23 +99,101 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
           ),
           if (periods.isEmpty) const Text(AppStrings.auditorClosedPeriodsEmpty),
           for (final period in periods)
-            testId(
-              'auditor_period_${period.id}',
-              TextButton(
-                key: Key('auditor_period_${period.id}'),
-                onPressed: () => AppFullscreenPage.push<void>(
-                  context: context,
-                  builder: (_) => ClosedPeriodPage(
-                    period: period,
-                    repository:
-                        widget.packs ?? RepositoryRegistry.paymentsPhase3(),
+            Wrap(
+              children: [
+                testId(
+                  'auditor_period_${period.id}',
+                  TextButton(
+                    key: Key('auditor_period_${period.id}'),
+                    onPressed: () => AppFullscreenPage.push<void>(
+                      context: context,
+                      builder: (_) => ClosedPeriodPage(
+                        period: period,
+                        repository:
+                            widget.packs ?? RepositoryRegistry.paymentsPhase3(),
+                      ),
+                    ),
+                    child: Text(period.periodName),
                   ),
                 ),
-                child: Text(period.periodName),
-              ),
+                if (period.reviewStatus == 'AWAITING_REVIEW' ||
+                    period.reviewStatus == 'FINDING_RESOLVED')
+                  testId(
+                    'auditor_review_${period.id}',
+                    TextButton(
+                      key: Key('auditor_review_${period.id}'),
+                      onPressed: _submitting.contains(period.id)
+                          ? null
+                          : () => _review(period),
+                      child: const Text('İncelendi olarak işaretle'),
+                    ),
+                  ),
+                if (period.reviewStatus != 'FINDING_RAISED')
+                  testId(
+                    'auditor_finding_${period.id}',
+                    TextButton(
+                      key: Key('auditor_finding_${period.id}'),
+                      onPressed: _submitting.contains(period.id)
+                          ? null
+                          : () => _finding(period),
+                      child: const Text('Bulgu bildir'),
+                    ),
+                  ),
+                if (period.reviewStatus == 'FINDING_RAISED')
+                  testId(
+                    'auditor_resolve_${period.id}',
+                    TextButton(
+                      key: Key('auditor_resolve_${period.id}'),
+                      onPressed: _submitting.contains(period.id)
+                          ? null
+                          : () => _review(period, status: 'FINDING_RESOLVED'),
+                      child: const Text('Bulgu çözüldü'),
+                    ),
+                  ),
+              ],
             ),
         ],
       );
     },
+  );
+}
+
+class _FindingPage extends StatefulWidget {
+  const _FindingPage();
+
+  @override
+  State<_FindingPage> createState() => _FindingPageState();
+}
+
+class _FindingPageState extends State<_FindingPage> {
+  final _comment = TextEditingController();
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppFullscreenPage(
+    title: 'Bulgu bildir',
+    bottomBar: AppFullscreenPage.buildBottomBar(
+      context: context,
+      children: [
+        FilledButton(
+          onPressed: _comment.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop(context, _comment.text.trim()),
+          child: const Text('Bildir'),
+        ),
+      ],
+    ),
+    child: TextField(
+      controller: _comment,
+      maxLength: 500,
+      maxLines: 5,
+      onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(labelText: 'Bulgu açıklaması'),
+    ),
   );
 }

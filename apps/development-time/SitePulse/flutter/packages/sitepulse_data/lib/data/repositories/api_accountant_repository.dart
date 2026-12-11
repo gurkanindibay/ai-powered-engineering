@@ -52,6 +52,25 @@ class ApiAccountantRepository implements AccountantRepository {
   )).map(DuesPeriodItem.fromJson).toList();
 
   @override
+  Future<void> reviewPeriod(
+    String periodId,
+    String status, {
+    String? comment,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/dues/periods/$periodId/review'),
+          headers: const {'Content-Type': 'application/json'},
+          body: json.encode({
+            'status': status,
+            if (comment != null) 'comment': comment,
+          }),
+        )
+        .timeout(_timeout);
+    _client.decode(response);
+  }
+
+  @override
   Future<DuesPeriodSummary?> periodSummary(String periodId) async {
     try {
       final response = await _client
