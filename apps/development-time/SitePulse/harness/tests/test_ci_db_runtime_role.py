@@ -6,7 +6,7 @@ from pathlib import Path
 WORKFLOW = Path(__file__).resolve().parents[5] / ".github" / "workflows" / "sitepulse-ci.yml"
 
 # Task evidence consumes the results from the job that actually runs these gates.
-JOBS = ("rust",)
+JOBS = ("rust", "rust-coverage")
 
 
 def job_block(name: str) -> str:
