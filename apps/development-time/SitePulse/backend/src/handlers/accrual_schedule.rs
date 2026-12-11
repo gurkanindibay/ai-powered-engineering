@@ -23,7 +23,10 @@ pub async fn get_billing_period_close_policy(
         auto_close_day: site.auto_close_day,
         max_open_periods: site.max_open_periods,
         auditor_review_interval_months: Some(
-            *inner.auditor_review_intervals.get(&site.id).unwrap_or(&3),
+            *inner
+                .auditor_review_intervals
+                .get(&site.id)
+                .unwrap_or(&crate::models::DEFAULT_AUDITOR_REVIEW_INTERVAL_MONTHS),
         ),
     }))
 }

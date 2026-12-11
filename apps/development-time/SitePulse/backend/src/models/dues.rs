@@ -457,6 +457,9 @@ impl FiscalYearSettings {
     }
 }
 
+/// Default auditor review interval in months (RL-6: quarterly per KMK 41).
+pub const DEFAULT_AUDITOR_REVIEW_INTERVAL_MONTHS: u8 = 3;
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct BillingPeriodClosePolicy {
     pub auto_close_enabled: bool,

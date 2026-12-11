@@ -52,7 +52,75 @@ class _PeriodsController extends DashboardController {
       });
 }
 
+class _StateController extends _PeriodsController {
+  @override
+  List<DuesPeriodItem> get duesPeriods => [
+    for (final entry in ['REOPENED', 'LOCKED', 'FUTURE'].indexed)
+      DuesPeriodItem(
+        id: 'state${entry.$1}',
+        siteId: 's1',
+        periodName: '2026-0${entry.$1 + 1}',
+        dueDate: DateTime(2026, entry.$1 + 1, 15),
+        status: entry.$2,
+      ),
+  ];
+
+  @override
+  Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String id) async =>
+      _PeriodsController.figures(id, '300.00');
+}
+
 void main() {
+  // covers: SC-07-12-99
+  testWidgets('lifecycle states appear in the overview and matrix', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = _StateController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                DuesPeriodOverview(
+                  periods: controller.duesPeriods,
+                  selectedMonth: '2026-01',
+                  loadCollection: controller.fetchDuesPeriodCollection,
+                  onSelectMonth: (_) {},
+                  onManage: () {},
+                ),
+                DuesPeriodMatrix(controller: controller),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0 açık'), findsOneWidget);
+    expect(find.text('0 kapalı'), findsOneWidget);
+    expect(find.text('1 düzeltiliyor'), findsOneWidget);
+    expect(find.text('1 kilitli'), findsOneWidget);
+    expect(find.text('1 bilinmiyor'), findsOneWidget);
+    for (final label in ['DÜZELTİLİYOR', 'KİLİTLİ', 'BİLİNMİYOR']) {
+      expect(find.text(label), findsWidgets);
+    }
+    for (final id in ['state1', 'state2']) {
+      for (final action in ['accrue', 'close', 'reopen']) {
+        final button = tester.widget<OutlinedButton>(
+          find.byKey(Key('period_action_${action}_$id')),
+        );
+        expect(button.onPressed, isNull);
+      }
+    }
+    expect(find.text('Kapanıştan sonra'), findsNWidgets(2));
+    for (final id in ['state0', 'state1']) {
+      expect(find.byKey(Key('period_details_$id')), findsOneWidget);
+    }
+  });
+
   // covers: SC-07-12-37
   testWidgets('when the month changes then the overview follows it and still '
       'shows every period', (tester) async {

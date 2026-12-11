@@ -703,7 +703,6 @@ Feature: Billing period lifecycle and close
     When formatted as a conflict message
     Then it includes the RC code, rule ID, message, and alternative action
 
-
   @SC-07-12-99 @layer:flutter @linked @edge @role_manager
   Scenario: UX-1 Reopened and locked months keep their distinct lifecycle states
     Given reopened, locked and unrecognised billing period states

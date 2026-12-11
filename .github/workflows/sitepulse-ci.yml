@@ -237,7 +237,8 @@ jobs:
           retention-days: 30
 
   # Coverage runs beside the gates so the browser suite does not wait for it. `verify` still
-  # requires it.
+  # requires it. It deliberately does not `need` the `rust` job: waiting would add its whole
+  # duration to the run, at the price of spending this job on a commit whose gates fail.
   rust-coverage:
     needs: e2e-plan
     if: needs.e2e-plan.outputs.run_rust == 'true'
@@ -292,9 +293,9 @@ jobs:
           SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'sitepulse_runtime';
           SQL
       - name: Install cargo-llvm-cov
-        run: |
-          curl -LsSf https://github.com/taiki-e/cargo-llvm-cov/releases/latest/download/cargo-llvm-cov-x86_64-unknown-linux-gnu.tar.gz \
-            | tar xzf - -C "${CARGO_HOME:-$HOME/.cargo}/bin"
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-llvm-cov@0.9.2
       - name: Collect Rust coverage
         working-directory: apps/development-time/SitePulse/backend
         run: |
@@ -303,6 +304,8 @@ jobs:
             -c "DROP DATABASE IF EXISTS sitepulse_cov;" -c "CREATE DATABASE sitepulse_cov;"
           cargo llvm-cov clean --workspace
           # One instrumented build (`e2e` is a superset) serves the unit, integration and DB tests.
+          # Code under `cfg(not(feature = "e2e"))` is therefore not measured; keep such blocks
+          # free of behaviour (today only an unused-variable binding in `app.rs`).
           cargo llvm-cov --workspace --no-report --locked --features e2e
           DB_NAME=sitepulse_cov cargo llvm-cov --workspace --no-report --locked --features e2e \
             --test it -- --ignored --test-threads=4

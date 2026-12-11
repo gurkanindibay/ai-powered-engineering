@@ -74,6 +74,9 @@ enum DuesPeriodStatus {
   final String label;
   const DuesPeriodStatus(this.code, this.label);
 
+  bool get hasCloseHistory =>
+      this == closed || this == locked || this == reopened;
+
   static DuesPeriodStatus fromCode(String? code) {
     final upper = code?.toUpperCase();
     if (upper == 'CLOSED') return DuesPeriodStatus.closed;
@@ -83,6 +86,26 @@ enum DuesPeriodStatus {
     if (upper == 'OPEN' || upper == 'ACTIVE') return DuesPeriodStatus.active;
     return DuesPeriodStatus.unknown;
   }
+}
+
+/// Independent auditor review state for a closed billing period (LC-2).
+enum PeriodReviewStatus {
+  awaitingReview('AWAITING_REVIEW', 'İnceleme bekliyor'),
+  reviewed('REVIEWED', 'İncelendi'),
+  findingRaised('FINDING_RAISED', 'Bulgu bildirildi'),
+  findingResolved('FINDING_RESOLVED', 'Bulgu çözüldü');
+
+  final String code;
+  final String label;
+  const PeriodReviewStatus(this.code, this.label);
+
+  static PeriodReviewStatus fromCode(String? code) =>
+      switch (code?.toUpperCase()) {
+        'REVIEWED' => PeriodReviewStatus.reviewed,
+        'FINDING_RAISED' => PeriodReviewStatus.findingRaised,
+        'FINDING_RESOLVED' => PeriodReviewStatus.findingResolved,
+        _ => PeriodReviewStatus.awaitingReview,
+      };
 }
 
 enum TenantSiteStatus {

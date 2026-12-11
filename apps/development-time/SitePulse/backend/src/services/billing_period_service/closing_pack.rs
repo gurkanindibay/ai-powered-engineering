@@ -122,7 +122,8 @@ fn document(
         .filter(|review| {
             crate::auth::same_id(&review.site_id, &snapshot.site_id)
                 && crate::auth::same_id(&review.period_id, &snapshot.period_id)
-                && review.status == "FINDING_RAISED"
+                && review.status
+                    == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised.as_str()
                 && review.reviewed_at >= snapshot.closed_at
                 && next_close.is_none_or(|next| review.reviewed_at < next)
         })

@@ -22,7 +22,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: codeql-${{ github.ref }}
+  # Keep scheduled and manual scans of the same ref from cancelling each other.
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
 
 jobs:
   analyze:

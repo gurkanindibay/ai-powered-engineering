@@ -250,6 +250,9 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
     final closed = count(DuesPeriodStatus.closed);
     final reopened = count(DuesPeriodStatus.reopened);
     final locked = count(DuesPeriodStatus.locked);
+    final draft = count(DuesPeriodStatus.draft);
+    final unknown = count(DuesPeriodStatus.unknown);
+    final openTotal = open + reopened;
     final figures = _collections.values;
     final outstanding = figures.fold(
       Decimal.zero,
@@ -310,7 +313,7 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
               SpStatusBadge(
                 key: const Key('period_summary_open'),
                 label: '$open açık',
-                tone: open > 1 ? SpTone.warning : SpTone.success,
+                tone: openTotal > 1 ? SpTone.warning : SpTone.success,
               ),
             ),
             SpStatusBadge(label: '$closed kapalı', tone: SpTone.neutral),
@@ -321,12 +324,16 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
               ),
             if (locked > 0)
               SpStatusBadge(label: '$locked kilitli', tone: SpTone.neutral),
+            if (draft > 0)
+              SpStatusBadge(label: '$draft taslak', tone: SpTone.warning),
+            if (unknown > 0)
+              SpStatusBadge(label: '$unknown bilinmiyor', tone: SpTone.danger),
           ],
         ),
-        if (open > 1) ...[
+        if (openTotal > 1) ...[
           const SizedBox(height: AppSpacing.xs),
           Text(
-            '$open dönem açık. Eski ayları kapatarak raporlarını sabitleyin.',
+            '$openTotal dönem açık. Eski ayları kapatarak raporlarını sabitleyin.',
             style: textTheme.bodySmall,
           ),
         ],
