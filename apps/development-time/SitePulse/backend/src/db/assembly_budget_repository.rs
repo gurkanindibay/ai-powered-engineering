@@ -56,6 +56,8 @@ async fn insert_charge(
     let key = crate::domain::billing_period::BillingPeriod::parse(&due.period)
         .map_err(|error| format!("invalid posting period {}: {error}", due.period))?
         .key();
+    let grace_days = i32::try_from(due.grace_days)
+        .map_err(|_| format!("grace days {} are out of range", due.grace_days))?;
     let id: i64 = tx
         .query_one(
             r#"
@@ -77,7 +79,7 @@ async fn insert_charge(
                 &due.due_date,
                 &due.debtor_type,
                 &due.expense_type,
-                &i32::try_from(due.grace_days).unwrap_or(0),
+                &grace_days,
                 &charge.source_period_key,
                 &due.effective_due_date,
                 &due.liable_person_id,
