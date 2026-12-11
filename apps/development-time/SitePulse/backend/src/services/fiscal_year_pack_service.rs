@@ -366,6 +366,7 @@ pub(crate) fn build_audit_report(
         signed_at: None,
         summary: audited.then(|| "Denetim raporu onaylandı.".to_string()),
         findings,
+        signatures: Vec::new(),
     }
 }
 

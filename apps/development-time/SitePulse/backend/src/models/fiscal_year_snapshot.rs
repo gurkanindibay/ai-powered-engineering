@@ -93,6 +93,8 @@ pub struct YearAuditReportSnapshot {
     pub summary: Option<String>,
     #[serde(default)]
     pub findings: Vec<YearAuditFindingSnapshot>,
+    #[serde(default)]
+    pub signatures: Vec<super::AuditBoardMemberSignature>,
 }
 
 /// Part 7: next year's operating budget draft line.

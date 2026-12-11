@@ -199,6 +199,9 @@ mod reconciliation_store_consistency_tests;
 #[path = "it/fiscal_year_pack_tests.rs"]
 mod fiscal_year_pack_tests;
 
+#[path = "it/fiscal_year_audit_tests.rs"]
+mod fiscal_year_audit_tests;
+
 #[path = "it/responsibility_transfer_tests.rs"]
 mod responsibility_transfer_tests;
 
