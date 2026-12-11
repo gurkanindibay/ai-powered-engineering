@@ -7,11 +7,15 @@ use axum::{
 use chrono::{Datelike, Days, Months, NaiveDate};
 use serde_json::{json, Value};
 use sitepulse_backend::{
-    domain::FinanceError,
-    models::{AuthProvider, RecordDecisionRequest, Role, User},
+    domain::{fiscal_year::FiscalYearState, FinanceError},
+    models::{
+        AssemblyDecisionOutcome, AuthProvider, FiscalYearRecord, RecordDecisionRequest,
+        RecordFiscalYearAssemblyDecisionRequest, Role, User,
+    },
     services::{
         assembly_service::AssemblyService, finance_common::Caller,
-        management_term_service as terms, profile_service,
+        fiscal_year_assembly_service::record_assembly_decision, management_term_service as terms,
+        notification_service::NotificationService, profile_service,
     },
     state::AppState,
 };
@@ -376,4 +380,106 @@ async fn one_person_cannot_manage_and_audit() {
         elect(&state, today(&state).await, &["old-aud"], &[]).await,
         Err(FinanceError::Conflict(_))
     ));
+}
+
+// covers: SC-11-12-08
+#[tokio::test]
+async fn a_two_year_term_has_each_fiscal_year_approved_on_its_own() {
+    let state = site().await;
+    terms::set_term_years(&state, SITE, 2)
+        .await
+        .expect("setting");
+    let first = this_january(&state).await.year() - 1;
+    let start = NaiveDate::from_ymd_opt(first, 1, 1).unwrap();
+    elect(&state, start, &["new-mgr"], &["new-aud"])
+        .await
+        .expect("election");
+    {
+        let mut inner = state.inner.write().await;
+        for year in [first, first + 1] {
+            inner.fiscal_years.push(FiscalYearRecord {
+                id: format!("fy-{year}"),
+                site_id: SITE.to_string(),
+                year,
+                start_month: 1,
+                start_date: NaiveDate::from_ymd_opt(year, 1, 1).unwrap(),
+                end_date: NaiveDate::from_ymd_opt(year, 12, 31).unwrap(),
+                state: FiscalYearState::Audited,
+                snapshot_voided: false,
+                audit_signature_voided: false,
+                rejection_flag: false,
+            });
+        }
+    }
+    for year in [first, first + 1] {
+        let accountable = terms::accountable(&state, SITE, year)
+            .await
+            .expect("accountable");
+        assert!(
+            accountable
+                .iter()
+                .any(|a| a.user_id == "new-mgr" && a.to.year() == year),
+            "{accountable:?}"
+        );
+    }
+
+    let approve = |year: i32| {
+        let state = state.clone();
+        async move {
+            let decided_on = today(&state).await;
+            record_assembly_decision(
+                &state,
+                &chair("new-mgr"),
+                year,
+                RecordFiscalYearAssemblyDecisionRequest {
+                    outcome: AssemblyDecisionOutcome::Approved,
+                    decision_id: None,
+                    decided_on: Some(decided_on),
+                    call_number: Some(1),
+                    title: None,
+                    text: None,
+                    notes: None,
+                },
+                &format!("req-{year}"),
+            )
+            .await
+            .expect("assembly approval");
+        }
+    };
+    let states = || async {
+        state
+            .inner
+            .read()
+            .await
+            .fiscal_years
+            .iter()
+            .filter(|y| y.site_id == SITE && (first..=first + 1).contains(&y.year))
+            .map(|y| y.state)
+            .collect::<Vec<_>>()
+    };
+    approve(first).await;
+    assert_eq!(
+        states().await,
+        [FiscalYearState::Locked, FiscalYearState::Audited]
+    );
+    approve(first + 1).await;
+    assert_eq!(
+        states().await,
+        [FiscalYearState::Locked, FiscalYearState::Locked]
+    );
+}
+
+// covers: SC-11-12-03
+#[tokio::test]
+async fn staff_notices_go_to_the_manager_in_office() {
+    let state = site().await;
+    elect(&state, today(&state).await, &["new-mgr"], &[])
+        .await
+        .expect("election");
+    let sent = NotificationService::new(&state)
+        .notify_staff(SITE, "TERM_CHECK", "Subject", "Body", "term-check")
+        .await
+        .expect("notices");
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].dedupe_key.ends_with(":new-mgr"), "{sent:?}");
 }

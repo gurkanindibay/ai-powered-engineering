@@ -187,6 +187,11 @@ impl<'a> BillingPeriodService<'a> {
             &caller.site_id,
             super::period_notification_service::PeriodNotificationEvent::ReopenRequested,
             super::period_notification_service::RoleNotificationPayload {
+                today: crate::services::management_term_service::today_for(
+                    self.state,
+                    &inner,
+                    &caller.site_id,
+                ),
                 reference_key: &request.id,
                 subject: &format!("Yeniden açma talebi: {}", period_id),
                 body: &request.reason,
@@ -354,12 +359,18 @@ impl<'a> BillingPeriodService<'a> {
         request.decision_note = req.decision_note;
         request.self_approved = self_decided;
         let response = request.clone();
+        let today = crate::services::management_term_service::today_for(
+            self.state,
+            &inner,
+            &caller.site_id,
+        );
         let mut planned = super::fiscal_year_service::approve_billing_period_reopen(
             &mut inner,
             caller,
             &current,
             req.approve,
             affected_fiscal_year.as_ref(),
+            today,
         )?;
         let event = if req.approve {
             super::period_notification_service::PeriodNotificationEvent::ReopenApproved
@@ -390,6 +401,11 @@ impl<'a> BillingPeriodService<'a> {
                 &caller.site_id,
                 event,
                 super::period_notification_service::RoleNotificationPayload {
+                    today: crate::services::management_term_service::today_for(
+                        self.state,
+                        &inner,
+                        &caller.site_id,
+                    ),
                     reference_key: &response.id,
                     subject: if req.approve {
                         "Yeniden açma talebi onaylandı"

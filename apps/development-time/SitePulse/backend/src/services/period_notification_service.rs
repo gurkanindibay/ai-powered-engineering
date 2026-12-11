@@ -13,6 +13,7 @@ use rust_decimal::Decimal;
 
 use crate::domain::kvkk::DeliveryChannel;
 use crate::models::{DebtStatus, DebtorType, DuesPeriodSnapshot, IndependentUnit, Role, User};
+use crate::services::management_term_service::role_holders;
 use crate::services::notification_service::{Message, NotificationService, Recipient};
 use crate::state::{AppState, AppStateInner};
 
@@ -214,6 +215,7 @@ pub fn prepare_period_close_notifications(
     prev_snapshot: Option<&DuesPeriodSnapshot>,
     current_snapshot: &DuesPeriodSnapshot,
     closer_ref: &str,
+    today: chrono::NaiveDate,
 ) -> Vec<(Recipient, Message)> {
     let mut out = Vec::new();
     let is_reclose = current_snapshot.snapshot_version > 1;
@@ -226,7 +228,7 @@ pub fn prepare_period_close_notifications(
     let version = current_snapshot.snapshot_version;
 
     // 1. Auditor(s)
-    for auditor in site_users_by_role(inner, site_id, Role::Auditor) {
+    for auditor in role_holders(inner, site_id, Role::Auditor, today) {
         let subject = if is_reclose {
             format!(
                 "{} dönemi yeniden kapatıldı (v{}) — yeniden inceleme gerekli",
@@ -236,7 +238,7 @@ pub fn prepare_period_close_notifications(
             format!("{} dönemini inceleyin", period_key)
         };
         out.push((
-            user_to_recipient(&auditor),
+            user_to_recipient(auditor),
             Message {
                 site_id: site_id.to_string(),
                 unit_id: None,
@@ -395,6 +397,8 @@ pub struct RoleNotificationPayload<'a> {
     pub body: &'a str,
     pub requester_ref: Option<&'a str>,
     pub closer_ref: Option<&'a str>,
+    /// The site's local date: managers and auditors are those in office on it.
+    pub today: chrono::NaiveDate,
 }
 
 /// Plans role-targeted notifications for any period or fiscal-year event in the
@@ -418,10 +422,12 @@ pub fn prepare_role_notifications(
 
     for target_role in event.expected_roles() {
         let recipients: Vec<Recipient> = match target_role {
-            PeriodNotificationRole::Auditor => site_users_by_role(inner, site_id, Role::Auditor)
-                .into_iter()
-                .map(|u| user_to_recipient(&u))
-                .collect(),
+            PeriodNotificationRole::Auditor => {
+                role_holders(inner, site_id, Role::Auditor, payload.today)
+                    .into_iter()
+                    .map(user_to_recipient)
+                    .collect()
+            }
             PeriodNotificationRole::Closer => {
                 if let Some(user) = payload
                     .closer_ref
@@ -429,16 +435,16 @@ pub fn prepare_role_notifications(
                 {
                     vec![user_to_recipient(user)]
                 } else {
-                    site_users_by_role(inner, site_id, Role::SiteManager)
+                    role_holders(inner, site_id, Role::SiteManager, payload.today)
                         .into_iter()
-                        .map(|u| user_to_recipient(&u))
+                        .map(user_to_recipient)
                         .collect()
                 }
             }
             PeriodNotificationRole::SiteManager | PeriodNotificationRole::Accountant => {
-                site_users_by_role(inner, site_id, Role::SiteManager)
+                role_holders(inner, site_id, Role::SiteManager, payload.today)
                     .into_iter()
-                    .map(|u| user_to_recipient(&u))
+                    .map(user_to_recipient)
                     .collect()
             }
             PeriodNotificationRole::Owner => site_users_by_role(inner, site_id, Role::HomeOwner)

@@ -32,6 +32,23 @@ pub async fn site_terms(pool: &Pool, site: i64) -> DbResult<Vec<ManagementTermRe
     rows.iter().map(record).collect()
 }
 
+/// Every term of every site, for the platform-wide read model.
+pub(crate) async fn all_terms(
+    client: &deadpool_postgres::Transaction<'_>,
+) -> DbResult<Vec<ManagementTermRecord>> {
+    client
+        .query(
+            &format!(
+                "SELECT {COLUMNS} FROM management_terms ORDER BY site_id, starts_on, role, user_id"
+            ),
+            &[],
+        )
+        .await?
+        .iter()
+        .map(record)
+        .collect()
+}
+
 /// The terms of every site where `user` has ever been elected, including the
 /// other holders' terms: they decide whether a role is governed by terms there.
 pub async fn terms_around_user(pool: &Pool, user: i64) -> DbResult<Vec<ManagementTermRecord>> {

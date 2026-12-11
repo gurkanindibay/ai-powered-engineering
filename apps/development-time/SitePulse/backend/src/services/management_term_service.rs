@@ -114,6 +114,31 @@ pub(crate) fn holders_on(
     )
 }
 
+/// Who is `role` on the site on `today`: the term holders once an election is
+/// recorded, else the accounts holding the role.
+pub(crate) fn role_holders<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    role: Role,
+    today: NaiveDate,
+) -> Vec<&'a User> {
+    let of_site: Vec<_> = inner
+        .management_terms
+        .iter()
+        .filter(|t| same_site(&t.site_id, site_id))
+        .cloned()
+        .collect();
+    let elected = holders_on(&of_site, role, today);
+    inner
+        .users
+        .iter()
+        .filter(|u| match &elected {
+            Some(ids) => ids.iter().any(|id| crate::auth::same_id(id, &u.id)),
+            None => crate::services::profile_service::holds_site_role(inner, u, site_id, role),
+        })
+        .collect()
+}
+
 /// The site's fiscal year `number`, using its recorded start month, and
 /// whether it is locked.
 fn year_of(inner: &AppStateInner, site_id: &str, number: i32) -> Option<(FiscalYear, bool)> {
@@ -479,6 +504,14 @@ fn elect(
     Ok(())
 }
 
+/// Refreshes the read model that notifications and contacts are built from.
+fn replace_site_terms(inner: &mut AppStateInner, site_id: &str, terms: Vec<ManagementTermRecord>) {
+    inner
+        .management_terms
+        .retain(|t| !same_site(&t.site_id, site_id));
+    inner.management_terms.extend(terms);
+}
+
 fn concurrent_election() -> FinanceError {
     FinanceError::Conflict("Another election was just recorded; please retry".to_string())
 }
@@ -568,6 +601,7 @@ pub async fn record_election(
         if !saved {
             return Err(concurrent_election());
         }
+        replace_site_terms(&mut *state.inner.write().await, site_id, terms);
     } else {
         let mut inner = state.inner.write().await;
         let current = inner
@@ -577,10 +611,7 @@ pub async fn record_election(
         if !current.eq(seen.iter()) {
             return Err(concurrent_election());
         }
-        inner
-            .management_terms
-            .retain(|t| !same_site(&t.site_id, site_id));
-        inner.management_terms.extend(terms);
+        replace_site_terms(&mut inner, site_id, terms);
     }
     tracing::info!(
         site_id = %site_id,

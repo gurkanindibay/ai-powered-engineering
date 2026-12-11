@@ -227,6 +227,7 @@ pub(crate) async fn load_ledger_tables(
                     signed_at: row.get(11),
                 });
         }
+        out.management_terms = crate::db::management_term_repository::all_terms(client).await?;
         let rows = client
             .query(
                 "SELECT id,site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at FROM fiscal_year_assembly_decisions ORDER BY site_id,fiscal_year,recorded_at,id",

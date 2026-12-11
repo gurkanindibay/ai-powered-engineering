@@ -21,6 +21,7 @@ use crate::models::{
 };
 use crate::services::finance_common::{debtor_user, invalid, Caller, FinanceResult};
 use crate::services::finance_store::FinanceStore;
+use crate::services::management_term_service;
 use crate::state::AppState;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -278,6 +279,7 @@ impl Message {
 }
 
 pub struct NotificationService {
+    state: AppState,
     store: FinanceStore,
     settings: crate::state::AppSettings,
 }
@@ -285,6 +287,7 @@ pub struct NotificationService {
 impl NotificationService {
     pub fn new(state: &AppState) -> Self {
         Self {
+            state: state.clone(),
             store: FinanceStore::new(state),
             settings: state.settings.clone(),
         }
@@ -411,15 +414,12 @@ impl NotificationService {
         body: &str,
         dedupe_key: &str,
     ) -> FinanceResult<Vec<Notification>> {
+        let today = management_term_service::today(&self.state, site_id).await;
         let managers: Vec<Recipient> = self
             .store
             .read(|inner| {
-                inner
-                    .users
-                    .iter()
-                    .filter(|u| {
-                        u.role == Role::SiteManager && crate::auth::same_id(&u.site_id, site_id)
-                    })
+                management_term_service::role_holders(inner, site_id, Role::SiteManager, today)
+                    .into_iter()
                     .map(|u| Recipient {
                         reference: u.id.clone(),
                         name: u.full_name.clone(),

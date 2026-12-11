@@ -119,6 +119,11 @@ pub async fn review(
             &caller.site_id,
             super::period_notification_service::PeriodNotificationEvent::FindingRaised,
             super::period_notification_service::RoleNotificationPayload {
+                today: crate::services::management_term_service::today_for(
+                    state,
+                    &inner,
+                    &caller.site_id,
+                ),
                 reference_key: request_id,
                 subject: "Dönem incelemesinde bulgu",
                 body: comment.unwrap_or_default(),
