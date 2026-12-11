@@ -70,6 +70,21 @@ class AppStrings {
   static const managementTermsTitle = 'Yönetim dönemleri';
   static const managementTermsSubtitle = 'Seçilen yönetici ve denetçiler';
   static const managementAssemblyOverdue = 'Genel kurul yapılmadı';
+
+  /// Label of a deadline escalation code other than the overdue assembly.
+  static String? managementWarning(String code, String? budgetDeadline) =>
+      switch (code) {
+        'ASSEMBLY_DUE' =>
+          'Genel kurulun yapılacağı son ay: toplantı '
+              've ikinci toplantı tarihini belirleyin',
+        'SECOND_MEETING_DUE' =>
+          'Süre geçti: ikinci toplantı 15 gün içinde yapılmalı',
+        'PROVISIONAL_BUDGET_DUE' =>
+          'Geçici işletme projesi için son gün: $budgetDeadline',
+        'PROVISIONAL_BUDGET_OVERDUE' =>
+          'Geçici işletme projesi süresi doldu ($budgetDeadline)',
+        _ => null,
+      };
   static const managementTermsEmpty = 'Henüz seçim kaydedilmedi.';
   static const managementTermsError = 'Yönetim dönemleri yüklenemedi.';
   static const managementTermLength = 'Görev süresi';
@@ -100,7 +115,8 @@ class AppStrings {
   static const auditorReviewIntervalTitle = 'Denetim inceleme aralığı';
   static const auditorReviewIntervalMonthly = 'Aylık';
   static const auditorReviewIntervalMonthlyRecommended = 'Aylık (önerilen)';
-  static const auditorReviewIntervalQuarterlyDefault = '3 ayda bir (varsayılan)';
+  static const auditorReviewIntervalQuarterlyDefault =
+      '3 ayda bir (varsayılan)';
   static const auditorReviewIntervalSemiAnnual = '6 ayda bir';
   static const auditorReviewIntervalAnnual = 'Yılda bir';
   static const retry = 'Tekrar Dene';
@@ -428,6 +444,36 @@ class AppStrings {
       'only a site manager can record the assembly decision for a fiscal year',
     )) {
       return 'Mali yıl genel kurul kararını yalnızca site yöneticisi kaydedebilir.';
+    }
+    if (normalized.contains(
+      'only a draft or provisional budget can be adopted',
+    )) {
+      return 'Genel kurul kararıyla yalnızca taslak veya geçici bütçe kabul edilebilir.';
+    }
+    if (normalized.contains('must cover the period after the fiscal year')) {
+      return 'Kabul edilen bütçe, karar verilen mali yıldan sonraki dönemi kapsamalı.';
+    }
+    if (normalized.contains(
+      'an approved budget already exists for that year',
+    )) {
+      return 'O yıl için onaylı bir bütçe var; genel kurul kaydı onun yerini alamaz.';
+    }
+    if (normalized.contains('effective month must fall inside')) {
+      return 'Geçerlilik ayı, kabul edilen bütçenin döneminde olmalı.';
+    }
+    if (normalized.contains('has no share in the adopted budget')) {
+      return 'Bir bağımsız bölümün kabul edilen bütçede payı yok; bütçeyi güncelleyin.';
+    }
+    if (normalized.contains('basis of the dues accrued for')) {
+      return 'Tahakkuk etmiş bir aidatın dayanağı belirlenemedi; bütçe kabul edilemiyor.';
+    }
+    if (normalized.contains('before posting the budget adjustments')) {
+      return 'RC-3: İçinde bulunulan dönem kapalı; bütçe farklarını kaydetmeden önce dönemi açın.';
+    }
+    if (normalized.contains(
+      'record a release decision for every accountable',
+    )) {
+      return 'Sorumlu her yönetici için ibra sonucunu seçin.';
     }
     return message;
   }

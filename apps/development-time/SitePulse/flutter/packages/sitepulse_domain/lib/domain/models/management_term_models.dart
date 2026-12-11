@@ -33,6 +33,10 @@ class ManagementOverview {
   final int? planMonth;
   final String? planArticle;
 
+  /// Escalation codes for the assembly and provisional budget deadlines.
+  final List<String> warnings;
+  final String? provisionalBudgetDeadline;
+
   const ManagementOverview({
     required this.termYears,
     required this.terms,
@@ -40,6 +44,8 @@ class ManagementOverview {
     this.assemblyDeadline,
     this.planMonth,
     this.planArticle,
+    this.warnings = const [],
+    this.provisionalBudgetDeadline,
   });
 
   factory ManagementOverview.fromJson(Map<String, dynamic> json) {
@@ -54,6 +60,10 @@ class ManagementOverview {
       planArticle:
           (json['assembly_schedule'] as Map<String, dynamic>?)?['plan_article']
               as String?,
+      warnings: (json['warnings'] as List<dynamic>? ?? const [])
+          .map((code) => code as String)
+          .toList(),
+      provisionalBudgetDeadline: json['provisional_budget_deadline'] as String?,
       terms: [
         for (final row in json['terms'] as List<dynamic>)
           ManagementTerm(

@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -17,6 +18,7 @@ import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../step_up_prompt.dart';
+import 'assembly_budget_section.dart';
 import 'year_close_labels.dart';
 import 'year_close_wizard.dart';
 
@@ -70,6 +72,8 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   List<ElectionCandidate> _candidates = const [];
   final List<ElectionCandidate> _electedManagers = [];
   final List<ElectionCandidate> _electedAuditors = [];
+  List<OperatingBudget> _budgets = const [];
+  AssemblyBudgetAdoption? _adoption;
   bool _loading = true;
   bool _failed = false;
   bool _submittingDecision = false;
@@ -127,6 +131,10 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
           current?.isAudited == true && widget.canRecordAssemblyDecision
           ? await _repository.electionCandidates()
           : <ElectionCandidate>[];
+      final budgets =
+          current?.isAudited == true && widget.canRecordAssemblyDecision
+          ? await _repository.adoptableBudgets(current!.year)
+          : <OperatingBudget>[];
       if (!mounted || generation != _generation) return;
       setState(() {
         _years = years;
@@ -134,12 +142,14 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
           _managerReleases.clear();
           _electedManagers.clear();
           _electedAuditors.clear();
+          _adoption = null;
         }
         _selected = selected;
         _checks = checks;
         _snapshot = snapshot;
         _managers = managers;
         _candidates = candidates;
+        _budgets = budgets;
         _loading = false;
       });
     } catch (error, stackTrace) {
@@ -245,6 +255,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                 released: _managerReleases[manager.userId]!,
               ),
           ],
+          budget: _adoption,
           election: _electedManagers.isEmpty && _electedAuditors.isEmpty
               ? null
               : AssemblyElection(
@@ -278,6 +289,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       _managerReleases.clear();
       _electedManagers.clear();
       _electedAuditors.clear();
+      _adoption = null;
       if (!mounted) return;
       setState(() => _submittingDecision = false);
       await _load(year);
@@ -427,6 +439,8 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               '${year.assemblyDecision!.isApproved ? 'Onaylandı' : 'Reddedildi'}',
             ),
           ),
+          if (year.assemblyDecision!.adoptedBudget case final adopted?)
+            AdoptedBudgetSummary(adopted: adopted),
           for (final release in year.assemblyDecision!.managerReleases)
             Text(
               '${_managers.where((manager) => manager.userId == release.userId).firstOrNull?.name ?? release.userId} · '
@@ -540,6 +554,11 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                   _addElectedPerson(_electedAuditors, 'Denetçi seç'),
               child: const Text('Denetçi ekle'),
             ),
+          ),
+          AssemblyBudgetSection(
+            budgets: _budgets,
+            adoption: _adoption,
+            onChanged: (adoption) => setState(() => _adoption = adoption),
           ),
           testId(
             'assembly_decision_date',

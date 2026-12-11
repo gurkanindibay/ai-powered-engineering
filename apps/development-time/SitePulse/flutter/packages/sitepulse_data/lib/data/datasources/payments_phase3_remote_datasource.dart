@@ -155,6 +155,7 @@ class PaymentsPhase3RemoteDatasource {
     String? notes,
     List<ManagerReleaseDecision> managerReleases = const [],
     AssemblyElection? election,
+    AssemblyBudgetAdoption? budget,
   }) async {
     final json = await _post('/api/v1/fiscal-years/$year/assembly-decision', {
       'outcome': outcome,
@@ -166,6 +167,7 @@ class PaymentsPhase3RemoteDatasource {
           .map((release) => release.toJson())
           .toList(),
       if (election != null) 'election': election.toJson(),
+      if (budget != null) 'budget': budget.toJson(),
     }) as Map<String, dynamic>;
     return FiscalYearAssemblyDecision.fromJson(json);
   }

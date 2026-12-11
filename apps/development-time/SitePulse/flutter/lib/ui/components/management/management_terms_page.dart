@@ -206,6 +206,13 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
             label: AppStrings.managementAssemblyOverdue,
             tone: SpTone.warning,
           ),
+        for (final code in overview.warnings)
+          if (AppStrings.managementWarning(
+                code,
+                overview.provisionalBudgetDeadline,
+              )
+              case final label?)
+            SpStatusBadge(label: label, tone: SpTone.warning),
         if (overview.terms.isEmpty) const Text(AppStrings.managementTermsEmpty),
         for (final term in overview.terms.reversed)
           ListTile(

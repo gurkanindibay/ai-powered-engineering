@@ -208,6 +208,9 @@ mod fiscal_year_pack_tests;
 #[path = "it/fiscal_year_audit_tests.rs"]
 mod fiscal_year_audit_tests;
 
+#[path = "it/assembly_budget_tests.rs"]
+mod assembly_budget_tests;
+
 #[path = "it/fiscal_year_assembly_tests.rs"]
 mod fiscal_year_assembly_tests;
 

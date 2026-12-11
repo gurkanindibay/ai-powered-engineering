@@ -38,7 +38,7 @@ fn push_user(
     });
 }
 
-async fn audited_year_fixture(year_state: FiscalYearState) -> AppState {
+pub(crate) async fn audited_year_fixture(year_state: FiscalYearState) -> AppState {
     let state = fixture(DuesPeriodStatus::Closed, "200.00", "0.00").await;
     let now = state.now();
     {
@@ -79,6 +79,20 @@ async fn audited_year_fixture(year_state: FiscalYearState) -> AppState {
         push_user(&mut inner, "own-1", Role::HomeOwner, now);
     }
     state
+}
+
+/// A release for every manager accountable for 2026 (TM-5).
+pub(crate) async fn release_managers(state: &AppState) -> Vec<ManagerReleaseDecision> {
+    sitepulse_backend::services::management_term_service::accountable(state, SITE, 2026)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|term| term.role == Role::SiteManager)
+        .map(|term| ManagerReleaseDecision {
+            manager_user_id: term.user_id,
+            released: true,
+        })
+        .collect()
 }
 
 async fn add_accountable_manager(state: &AppState) {
@@ -133,6 +147,7 @@ async fn assembly_election_requires_role_grant_and_step_up() {
             manager_user_ids: vec!["own-1".into()],
             auditor_user_ids: vec![],
         }),
+        budget: None,
     };
     let forbidden = record_fiscal_year_assembly_decision(
         State(state.clone()),
@@ -162,10 +177,11 @@ async fn assembly_election_requires_role_grant_and_step_up() {
         .is_empty());
 }
 
+// covers: SC-07-26-13
 #[tokio::test]
-async fn election_requires_accountable_management_history() {
+async fn site_without_recorded_terms_releases_the_managers_in_office() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
-    let request = RecordFiscalYearAssemblyDecisionRequest {
+    let mut request = RecordFiscalYearAssemblyDecisionRequest {
         outcome: AssemblyDecisionOutcome::Approved,
         decision_id: None,
         decided_on: Some(NaiveDate::from_ymd_opt(2026, 12, 10).unwrap()),
@@ -178,22 +194,32 @@ async fn election_requires_accountable_management_history() {
             manager_user_ids: vec!["own-1".into()],
             auditor_user_ids: vec![],
         }),
+        budget: None,
     };
     assert!(matches!(
-        record_assembly_decision(&state, &manager("mgr-1"), 2026, request, "missing-history").await,
-        Err(FinanceError::Conflict(_))
+        record_assembly_decision(&state, &manager("mgr-1"), 2026, request.clone(), "no-ibra").await,
+        Err(FinanceError::Invalid(_))
     ));
-    let inner = state.inner.read().await;
-    assert!(inner.fiscal_year_assembly_decisions.is_empty());
-    assert_eq!(
-        inner
-            .fiscal_years
-            .iter()
-            .find(|year| year.year == 2026)
-            .unwrap()
-            .state,
-        FiscalYearState::Audited
-    );
+    assert!(state
+        .inner
+        .read()
+        .await
+        .fiscal_year_assembly_decisions
+        .is_empty());
+
+    let in_office = release_managers(&state).await;
+    request.manager_releases = in_office.clone();
+    let record = record_assembly_decision(&state, &manager("mgr-1"), 2026, request, "first-terms")
+        .await
+        .expect("the first election is recorded with the decision");
+    assert_eq!(record.manager_releases, in_office);
+    assert!(state
+        .inner
+        .read()
+        .await
+        .management_terms
+        .iter()
+        .any(|term| term.user_id == "own-1"));
 }
 
 #[tokio::test]
@@ -213,6 +239,7 @@ async fn refused_release_prevents_approval_and_year_lock() {
             released: false,
         }],
         election: None,
+        budget: None,
     };
     assert!(matches!(
         record_assembly_decision(&state, &manager("mgr-1"), 2026, request, "refused-release").await,
@@ -251,6 +278,7 @@ async fn rejected_year_records_the_election_in_the_same_operation() {
             manager_user_ids: vec!["own-1".into()],
             auditor_user_ids: vec![],
         }),
+        budget: None,
     };
     let record = record_assembly_decision(&state, &manager("mgr-1"), 2026, request, "election")
         .await
@@ -293,6 +321,7 @@ async fn invalid_election_does_not_record_or_lock_the_year() {
             manager_user_ids: vec!["unknown".into()],
             auditor_user_ids: vec![],
         }),
+        budget: None,
     };
     assert!(matches!(
         record_assembly_decision(&state, &manager("mgr-1"), 2026, request, "bad-election").await,
@@ -340,6 +369,7 @@ async fn assembly_records_individual_accountable_manager_release_votes() {
             released: false,
         }],
         election: None,
+        budget: None,
     };
     let mut missing = request.clone();
     missing.manager_releases.clear();
@@ -407,8 +437,9 @@ async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
             title: None,
             text: None,
             notes: None,
-            manager_releases: vec![],
+            manager_releases: release_managers(&state).await,
             election: None,
+            budget: None,
         },
         "req-y6-election",
     )
@@ -460,8 +491,9 @@ async fn y4_assembly_approval_locks_year_cascades_t7_and_blocks_reopen_rc8() {
             title: None,
             text: None,
             notes: Some("Unanimous approval by assembly".to_string()),
-            manager_releases: vec![],
+            manager_releases: release_managers(&state).await,
             election: None,
+            budget: None,
         },
         "req-y4-1",
     )
@@ -557,8 +589,9 @@ async fn y4_assembly_approval_links_existing_decisions_book_entry() {
             title: None,
             text: None,
             notes: None,
-            manager_releases: vec![],
+            manager_releases: release_managers(&state).await,
             election: None,
+            budget: None,
         },
         "req-y4-link",
     )
@@ -592,8 +625,9 @@ async fn y6_assembly_rejection_flags_audited_year_and_y5_clears_flag() {
             title: None,
             text: None,
             notes: Some("Expense receipts missing".to_string()),
-            manager_releases: vec![],
+            manager_releases: release_managers(&state).await,
             election: None,
+            budget: None,
         },
         "req-y6-1",
     )
@@ -696,8 +730,9 @@ async fn y4_y6_refuses_non_manager_and_non_audited_states() {
             title: None,
             text: None,
             notes: None,
-            manager_releases: vec![],
+            manager_releases: release_managers(&state).await,
             election: None,
+            budget: None,
         },
         "req-role-err",
     )
@@ -717,8 +752,9 @@ async fn y4_y6_refuses_non_manager_and_non_audited_states() {
             title: None,
             text: None,
             notes: None,
-            manager_releases: vec![],
+            manager_releases: release_managers(&state).await,
             election: None,
+            budget: None,
         },
         "req-state-err",
     )

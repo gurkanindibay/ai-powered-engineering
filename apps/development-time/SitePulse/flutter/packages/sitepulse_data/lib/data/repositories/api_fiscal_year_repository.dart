@@ -1,8 +1,10 @@
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 
+import '../datasources/payments_phase2_remote_datasource.dart';
 import '../datasources/payments_phase3_remote_datasource.dart';
 import '../datasources/sitepulse_api_client.dart';
 
@@ -10,8 +12,17 @@ import '../datasources/sitepulse_api_client.dart';
 class ApiFiscalYearRepository implements FiscalYearRepository {
   final PaymentsPhase3RemoteDatasource _datasource;
 
+  final PaymentsPhase2RemoteDatasource _budgets;
+
   ApiFiscalYearRepository({SitePulseApiClient? client})
-    : _datasource = PaymentsPhase3RemoteDatasource(client: client);
+    : _datasource = PaymentsPhase3RemoteDatasource(client: client),
+      _budgets = PaymentsPhase2RemoteDatasource(client: client);
+
+  @override
+  Future<List<OperatingBudget>> adoptableBudgets(int year) async => [
+    for (final budget in await _budgets.budgets())
+      if (budget.isAdoptableAfter(year)) budget,
+  ];
 
   @override
   Future<List<FiscalYearOverview>> fiscalYears() => _datasource.fiscalYears();
@@ -54,6 +65,7 @@ class ApiFiscalYearRepository implements FiscalYearRepository {
     String? notes,
     List<ManagerReleaseDecision> managerReleases = const [],
     AssemblyElection? election,
+    AssemblyBudgetAdoption? budget,
   }) => _datasource.recordFiscalYearAssemblyDecision(
     year,
     outcome: outcome,
@@ -63,5 +75,6 @@ class ApiFiscalYearRepository implements FiscalYearRepository {
     notes: notes,
     managerReleases: managerReleases,
     election: election,
+    budget: budget,
   );
 }

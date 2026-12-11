@@ -15,13 +15,14 @@ use crate::models::{
     AssemblyDecision, AssemblyDecisionOutcome, DuesPeriodStatus, FiscalYearAssemblyDecision,
     RecordFiscalYearAssemblyDecisionRequest, Role,
 };
-use crate::services::finance_common::{
-    conflict, invalid, not_found, site_today, Caller, FinanceResult,
-};
+use crate::services::advance_offset_service::{settle_advances, OffsetScope};
+use crate::services::assembly_budget_service::{self, AdoptionContext};
+use crate::services::finance_common::{conflict, invalid, not_found, Caller, FinanceResult};
 use crate::services::period_notification_service::{
     deliver_prepared_notifications, prepare_role_notifications, PeriodNotificationEvent,
     RoleNotificationPayload,
 };
+use crate::services::unit_store::UnitStore;
 use crate::state::{AppState, AppStateInner};
 
 /// Returns the latest recorded assembly decision for `(site_id, fiscal_year)`, if any.
@@ -211,7 +212,7 @@ pub async fn record_assembly_decision(
             conflict("Only an AUDITED fiscal year can record an assembly decision (Y4/Y6)")
         })?;
 
-        let today = site_today(&inner, site_id);
+        let today = crate::services::management_term_service::today_for(state, &inner, site_id);
         let expected_book_outcome = match req.outcome {
             AssemblyDecisionOutcome::Approved => "ACCEPTED",
             AssemblyDecisionOutcome::Rejected => "REJECTED",
@@ -384,7 +385,43 @@ pub async fn record_assembly_decision(
         None
     };
 
+    let adoption = match &req.budget {
+        Some(input) => {
+            let house_types = crate::services::unit_store::unit_store(state)
+                .get_house_types_for_site(site_id)
+                .await
+                .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+            let inner = state.inner.read().await;
+            let year_end = inner
+                .fiscal_years
+                .iter()
+                .find(|y| crate::auth::same_id(&y.site_id, site_id) && y.year == fiscal_year)
+                .map(|y| y.end_date)
+                .ok_or_else(|| not_found("Fiscal year was not found"))?;
+            Some(assembly_budget_service::plan_adoption(
+                &inner,
+                &AdoptionContext {
+                    site_id,
+                    year_end,
+                    decision_number,
+                    decided_on,
+                    today: crate::services::management_term_service::today_for(
+                        state, &inner, site_id,
+                    ),
+                    now,
+                    actor: &caller.actor(),
+                    house_types: &house_types,
+                },
+                input,
+            )?)
+        }
+        None => None,
+    };
+
     let mut persisted_book_entry = new_book_entry;
+    if let (Some(entry), Some(plan)) = (persisted_book_entry.as_mut(), &adoption) {
+        entry.linked_budget_id = Some(plan.budget_id.clone());
+    }
     let mut record = FiscalYearAssemblyDecision {
         id: format!("{site_id}:{fiscal_year}:{}", now.timestamp_millis()),
         site_id: site_id.to_string(),
@@ -397,10 +434,13 @@ pub async fn record_assembly_decision(
         call_number,
         notes,
         manager_releases: req.manager_releases,
+        adopted_budget: adoption.as_ref().map(|plan| plan.adopted.clone()),
         recorded_by: caller.actor(),
         recorded_at: now,
     };
 
+    let mut charge_ids = Vec::new();
+    let mut correction_ids = Vec::new();
     if let Some(tx) = tx {
         if let Some(ref mut entry) = persisted_book_entry {
             let db_dec_id = insert_decisions_book_entry_in_tx(&tx, entry).await?;
@@ -422,6 +462,14 @@ pub async fn record_assembly_decision(
                 return Err(conflict("Another election was just recorded; please retry"));
             }
         }
+        if let Some(plan) = &adoption {
+            let site = crate::db::base::require_id("site", site_id).map_err(invalid)?;
+            let saved = crate::db::assembly_budget_repository::save_adoption_in_tx(&tx, site, plan)
+                .await
+                .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+            charge_ids = saved.charge_ids;
+            correction_ids = saved.correction_ids;
+        }
         let persisted_id = save_assembly_decision_in_tx(
             &tx,
             &caller.user_id,
@@ -437,6 +485,13 @@ pub async fn record_assembly_decision(
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
     }
 
+    let credited_units: Vec<String> = adoption
+        .iter()
+        .flat_map(|plan| &plan.credits)
+        .filter(|credit| credit.plan.advance_credit > rust_decimal::Decimal::ZERO)
+        .map(|credit| credit.correction.unit_id.clone())
+        .collect();
+
     {
         let mut inner = state.inner.write().await;
         if state.db_pool().is_none()
@@ -451,6 +506,16 @@ pub async fn record_assembly_decision(
         if let Some(terms) = election {
             crate::services::management_term_service::replace_site_terms(
                 &mut inner, site_id, terms,
+            );
+        }
+        if let Some(plan) = adoption {
+            let today = crate::services::management_term_service::today_for(state, &inner, site_id);
+            assembly_budget_service::apply_to_memory(
+                &mut inner,
+                plan,
+                &charge_ids,
+                &correction_ids,
+                today,
             );
         }
         if let Some(entry) = persisted_book_entry {
@@ -481,6 +546,16 @@ pub async fn record_assembly_decision(
         }
     }
 
+    // The decision stands even if offsetting a credited advance fails.
+    for unit_id in credited_units {
+        let scope = OffsetScope::Unit {
+            site_id,
+            unit_id: &unit_id,
+        };
+        if let Err(error) = settle_advances(state, scope).await {
+            tracing::warn!(site_id = %site_id, unit_id = %unit_id, %error, "advance offset after a budget adjustment failed");
+        }
+    }
     deliver_prepared_notifications(state, planned_notifications).await;
     Ok(record)
 }

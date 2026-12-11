@@ -52,14 +52,14 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Then the accountant is refused with Forbidden
     And the manager is refused with Conflict because the year is not AUDITED
 
-  # Pending: Assembly record extension and automated coverage are not implemented.
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in fiscal_year_assembly_tests.rs and assembly_budget_tests.rs.
   @SC-07-26-07 @layer:backend @pending
   Scenario: TM-5 assembly record captures each manager's release and the elected officers and budget
     Given an audited fiscal year has more than one accountable manager
     When the manager records an assembly decision with each manager's ibra result, elected officers and term dates, and the adopted budget and dues
     Then the same assembly record retains each ibra result, election, term date, budget and dues decision
 
-  # Pending: Election and ibra integration are not implemented.
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in fiscal_year_assembly_tests.rs.
   @SC-07-26-08 @layer:backend @pending
   Scenario: TM-9 rejection keeps the year audited while the elected management takes over
     Given an audited fiscal year has an outgoing manager
@@ -68,7 +68,7 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     And the year remains audited and flagged with its pack and findings available
     And the elected management takes over operations on its recorded term date
 
-  # Pending: Assembly-linked provisional budget coverage is not implemented.
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in payments_phase2_tests.rs.
   @SC-07-26-09 @layer:backend @pending
   Scenario: TM-11 provisional dues respect the revaluation cap and decision deadline
     Given a current budget and an official revaluation rate are recorded
@@ -76,7 +76,7 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Then the provisional budget is refused
     And a permitted provisional budget shows the three-month assembly decision deadline
 
-  # Pending: Decision-directed budget effective dates are not implemented.
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in assembly_budget_tests.rs.
   @SC-07-26-10 @layer:backend @pending
   Scenario: TM-11 adopted dues take effect in the decision's named month
     Given provisional dues have accrued before the assembly decision
@@ -84,7 +84,7 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Then the adopted dues apply from that month
     And earlier months remain unchanged
 
-  # Pending: Decision-directed retrospective adjustments are not implemented.
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in assembly_budget_tests.rs.
   @SC-07-26-11 @layer:backend @pending
   Scenario: TM-11 retrospective correction uses adjustments in the open month
     Given provisional dues have accrued before the assembly decision
@@ -92,10 +92,34 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     Then the corrections are posted as adjustments in the open month
     And closed months remain unchanged
 
-  # Pending: Assembly deadline settings and escalation coverage are not implemented.
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in assembly_budget_tests.rs and management_term_tests.rs.
   @SC-07-26-12 @layer:backend @pending
   Scenario: TM-13 assembly deadline follows the legal default until a cited plan override
     Given a fiscal year has ended and no management plan override is recorded
     Then the assembly deadline follows the applicable legal default for the site
     When the manager records a different plan month and cites the plan article
     Then the assembly deadline and escalation warnings use the recorded plan month
+
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in fiscal_year_assembly_tests.rs.
+  @SC-07-26-13 @layer:backend @pending
+  Scenario: TM-5 a site without recorded management terms releases the managers in office
+    Given a site has an AUDITED fiscal year and no recorded management term
+    When the assembly decision is recorded without a release result for a manager in office
+    Then the decision is refused
+    And the decision is recorded once every manager in office has a release result
+
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in assembly_budget_tests.rs.
+  @SC-07-26-14 @layer:backend @pending
+  Scenario: TM-11 lower adopted dues are credited and a paid excess becomes an advance
+    Given provisional dues of the corrected month are partly paid
+    When the assembly adopts lower dues and orders the correction
+    Then each corrected month is reduced by a credit note
+    And an amount already paid above the new dues becomes the unit's advance
+
+  # Pending: End-to-end browser coverage planned in UT-3 (#1009); backend integration tested in assembly_budget_tests.rs.
+  @SC-07-26-15 @layer:backend @pending
+  Scenario: TM-11 a refused budget adoption records nothing
+    Given an audited fiscal year awaits the assembly decision
+    When the decision names a budget that cannot be adopted or a month outside its period
+    Then the decision is refused with the reason
+    And the fiscal year and the dues are unchanged

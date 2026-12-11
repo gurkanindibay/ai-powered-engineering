@@ -13,6 +13,8 @@ mod fiscal_year_snapshot;
 pub use fiscal_year_snapshot::*;
 mod fiscal_year_audit;
 pub use fiscal_year_audit::*;
+mod budget_adoption;
+pub use budget_adoption::*;
 
 macro_rules! impl_sql_for_enum {
     ($t:ty) => {

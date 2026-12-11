@@ -9,6 +9,8 @@ use sitepulse_backend::services::finance_common::Caller;
 use sitepulse_backend::services::fiscal_year_assembly_service::{
     get_assembly_decision, record_assembly_decision,
 };
+use sitepulse_backend::services::management_term_service;
+use sitepulse_backend::services::operating_budget_service::OperatingBudgetService;
 use sitepulse_backend::state::AppState;
 use sitepulse_domain::domain::FiscalYearState;
 
@@ -84,6 +86,7 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
             manager_user_ids: vec![manager_id.to_string()],
             auditor_user_ids: vec![],
         }),
+        budget: None,
     };
     let before = sitepulse_backend::db::management_term_repository::site_terms(&db.pool, site)
         .await
@@ -180,6 +183,16 @@ async fn y6_assembly_rejection_persists_flag_and_survives_reload() {
         unit_id: None,
     };
 
+    let releases = management_term_service::accountable(&state, &site_id, 2002)
+        .await
+        .expect("managers in office")
+        .into_iter()
+        .map(|term| ManagerReleaseDecision {
+            manager_user_id: term.user_id,
+            released: false,
+        })
+        .collect();
+
     record_assembly_decision(
         &state,
         &caller,
@@ -192,8 +205,9 @@ async fn y6_assembly_rejection_persists_flag_and_survives_reload() {
             title: None,
             text: None,
             notes: Some("DB round-trip rejection".to_string()),
-            manager_releases: vec![],
+            manager_releases: releases,
             election: None,
+            budget: None,
         },
         "req-db-y6",
     )
@@ -210,4 +224,199 @@ async fn y6_assembly_rejection_persists_flag_and_survives_reload() {
         .expect("year 2002");
     assert_eq!(year.state, FiscalYearState::Audited);
     assert!(year.rejection_flag);
+}
+
+async fn draft(service: &OperatingBudgetService, site_id: &str, annual: &str) -> OperatingBudget {
+    service
+        .create_draft(
+            site_id,
+            CreateOperatingBudgetRequest {
+                site_id: None,
+                fiscal_year: 2002,
+                period_start: None,
+                period_end: None,
+                notes: None,
+                lines: vec![BudgetLineInput {
+                    category: "CLEANING".to_string(),
+                    description: None,
+                    annual_amount: annual.parse().expect("amount"),
+                    allocation_key: Some("LAND_SHARE".to_string()),
+                    unit_weights: Vec::new(),
+                }],
+            },
+            "mgr-db",
+        )
+        .await
+        .expect("draft budget")
+}
+
+/// Accrues January 2002 for one unit under a provisional budget, pays it when
+/// asked, then adopts a budget `next_annual` with the 2001 approval.
+async fn adopt_over_provisional(tag: &str, next_annual: &str, paid: bool) {
+    let db = crate::test_db::create(tag).await;
+    let client = db.owner.get().await.expect("test connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("seed site")
+        .get(0);
+    client
+        .execute(
+            "INSERT INTO fiscal_years (site_id, fiscal_year, start_month, start_date, end_date, status)
+             VALUES ($1, 2001, 1, '2001-01-01', '2001-12-31', 'AUDITED')",
+            &[&site],
+        )
+        .await
+        .expect("audited year");
+    let site_id = site.to_string();
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load read model");
+
+    let budgets = OperatingBudgetService::new(state.clone());
+    budgets
+        .set_revaluation_rate(RevaluationRate {
+            year: 2002,
+            rate: "900".parse().expect("rate"),
+            source: Some("test".to_string()),
+        })
+        .await
+        .expect("rate");
+    let interim = draft(&budgets, &site_id, "120000.00").await;
+    let interim = budgets
+        .issue_interim(
+            &site_id,
+            &interim.id,
+            IssueInterimBudgetRequest {
+                issued_on: NaiveDate::from_ymd_opt(2002, 1, 1),
+            },
+        )
+        .await
+        .expect("provisional budget");
+    let next = draft(&budgets, &site_id, next_annual).await;
+    let share = interim.unit_shares.first().expect("a unit share");
+    let unit: i64 = share.unit_id.parse().expect("unit id");
+    let paid_amount = if paid {
+        share.monthly_amount
+    } else {
+        rust_decimal::Decimal::ZERO
+    };
+    let budget: i64 = interim.id.parse().expect("budget id");
+    client
+        .execute(
+            "INSERT INTO dues_liabilities
+                 (unit_id, period, period_key, principal_amount, due_date, status, delay_penalty,
+                  debtor_type, expense_type, operating_budget_id, paid_principal, paid_amount)
+             VALUES ($1, '2002-01', '2002-01', $2, '2002-01-15',
+                     CASE WHEN $4::numeric > 0 THEN 'PAID' ELSE 'PENDING' END, 0,
+                     'OWNER', 'OPERATIONAL_DUES', $3, $4, $4)",
+            &[&unit, &share.monthly_amount, &budget, &paid_amount],
+        )
+        .await
+        .expect("accrued January");
+    state.reload_from_db().await.expect("load accrual");
+
+    let releases = management_term_service::accountable(&state, &site_id, 2001)
+        .await
+        .expect("managers in office")
+        .into_iter()
+        .map(|term| ManagerReleaseDecision {
+            manager_user_id: term.user_id,
+            released: true,
+        })
+        .collect();
+    let caller = Caller {
+        site_id: site_id.clone(),
+        user_id: "mgr-db-budget".to_string(),
+        email: "mgr-db-budget@begonya.com".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let record = record_assembly_decision(
+        &state,
+        &caller,
+        2001,
+        RecordFiscalYearAssemblyDecisionRequest {
+            outcome: AssemblyDecisionOutcome::Approved,
+            decision_id: None,
+            decided_on: NaiveDate::from_ymd_opt(2002, 2, 10),
+            call_number: Some(1),
+            title: None,
+            text: None,
+            notes: None,
+            manager_releases: releases,
+            election: None,
+            budget: Some(AssemblyBudgetAdoption {
+                budget_id: next.id.clone(),
+                effective_month: "2002-03".to_string(),
+                correct_earlier_months: true,
+            }),
+        },
+        "req-db-budget",
+    )
+    .await
+    .expect("decision with adopted budget");
+
+    let fresh = AppState::with_pool(Some(db.pool.clone()));
+    fresh.reload_from_db().await.expect("reload after adoption");
+    let inner = fresh.inner.read().await;
+    let stored = inner
+        .fiscal_year_assembly_decisions
+        .iter()
+        .find(|d| d.id == record.id)
+        .expect("stored record");
+    assert_eq!(stored.adopted_budget, record.adopted_budget);
+    let adopted = stored.adopted_budget.as_ref().expect("adopted budget");
+    assert_eq!(adopted.adjustment_count, 1);
+    let status = |id: &str| {
+        inner
+            .operating_budgets
+            .iter()
+            .find(|b| b.id == id)
+            .map(|b| b.status.clone())
+    };
+    assert_eq!(status(&next.id).as_deref(), Some(BUDGET_APPROVED));
+    assert_eq!(status(&interim.id).as_deref(), Some(BUDGET_SUPERSEDED));
+    if adopted.credited_total > rust_decimal::Decimal::ZERO {
+        assert_eq!(adopted.charged_total, rust_decimal::Decimal::ZERO);
+        let correction = inner
+            .finance
+            .corrections
+            .iter()
+            .find(|c| c.unit_id == share.unit_id)
+            .expect("credit note");
+        assert_eq!(correction.amount, adopted.credited_total);
+        assert_eq!(correction.advance_credited, Some(adopted.credited_total));
+        let advance: rust_decimal::Decimal = client
+            .query_one(
+                "SELECT COALESCE(SUM(balance), 0) FROM advance_balances WHERE unit_id = $1",
+                &[&unit],
+            )
+            .await
+            .expect("advance")
+            .get(0);
+        assert!(advance >= adopted.credited_total, "{advance}");
+    } else {
+        let charge = inner
+            .dues
+            .iter()
+            .find(|d| inner.dues_source_period.get(&d.id).map(String::as_str) == Some("2002-01"))
+            .expect("charge for January");
+        assert_eq!(charge.principal_amount, adopted.charged_total);
+        assert_eq!(inner.dues_budget_basis.get(&charge.id), Some(&next.id));
+    }
+    drop(inner);
+    drop(client);
+    db.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn adopted_budget_charges_are_stored_with_the_decision() {
+    adopt_over_provisional("assembly_charge", "240000.00", false).await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn adopted_budget_credits_are_stored_with_the_decision() {
+    adopt_over_provisional("assembly_credit", "60000.00", true).await;
 }

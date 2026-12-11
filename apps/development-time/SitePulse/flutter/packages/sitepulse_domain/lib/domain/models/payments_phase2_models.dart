@@ -335,6 +335,8 @@ class OperatingBudget {
   final List<BudgetUnitShare> unitShares;
   final Set<String> servedUnitIds;
   final List<BudgetObjection> objections;
+  final DateTime? periodStart;
+  final DateTime? periodEnd;
 
   const OperatingBudget({
     required this.id,
@@ -351,7 +353,28 @@ class OperatingBudget {
     required this.unitShares,
     required this.servedUnitIds,
     required this.objections,
+    this.periodStart,
+    this.periodEnd,
   });
+
+  /// The assembly can still adopt it with its decision on [decidedYear].
+  bool isAdoptableAfter(int decidedYear) =>
+      (status == 'DRAFT' || status == 'INTERIM') && fiscalYear > decidedYear;
+
+  /// The months (`YYYY-MM`) the budget covers.
+  List<String> get months {
+    final start = periodStart;
+    final end = periodEnd;
+    if (start == null || end == null) return const [];
+    return [
+      for (
+        var month = DateTime(start.year, start.month);
+        !month.isAfter(end);
+        month = DateTime(month.year, month.month + 1)
+      )
+        '${month.year}-${month.month.toString().padLeft(2, '0')}',
+    ];
+  }
 
   String get statusLabel => budgetStatusLabels[status] ?? status;
   bool get isInForce =>
@@ -374,6 +397,8 @@ class OperatingBudget {
         .map((r) => r['unit_id']?.toString() ?? '')
         .toSet(),
     objections: _list(j['objections']).map(BudgetObjection.fromJson).toList(),
+    periodStart: _date(j['period_start']),
+    periodEnd: _date(j['period_end']),
   );
 }
 

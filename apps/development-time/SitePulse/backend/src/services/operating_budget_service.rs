@@ -128,13 +128,26 @@ pub fn budget_in_force<'a>(
     inner
         .operating_budgets
         .iter()
-        .filter(|b| crate::auth::same_id(&b.site_id, site_id) && b.is_in_force() && b.covers(date))
+        .filter(|b| {
+            crate::auth::same_id(&b.site_id, site_id) && b.covers(date) && applies_on(b, date)
+        })
         .max_by_key(|b| {
             (
                 b.status == BUDGET_FINAL || b.status == BUDGET_APPROVED,
                 b.period_start,
             )
         })
+}
+
+/// Whether `budget` is a legal basis on `date`: in force from its effective day,
+/// or superseded only from a later day (TM-11).
+fn applies_on(budget: &OperatingBudget, date: NaiveDate) -> bool {
+    if budget.effective_from.is_some_and(|from| date < from) {
+        return false;
+    }
+    budget.is_in_force()
+        || (budget.status == BUDGET_SUPERSEDED
+            && budget.superseded_from.is_some_and(|from| date < from))
 }
 
 /// SPEC-009 R1: a site migrating mid-year may accrue the legacy tariff until its
@@ -407,6 +420,8 @@ impl OperatingBudgetService {
                 interim_issued_on: None,
                 interim_deadline: None,
                 objection_deadline: None,
+                effective_from: None,
+                superseded_from: None,
                 notes: req.notes.clone().filter(|n| !n.trim().is_empty()),
                 created_by: actor.to_string(),
                 created_at: Utc::now(),

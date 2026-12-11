@@ -230,7 +230,7 @@ pub(crate) async fn load_ledger_tables(
         out.management_terms = crate::db::management_term_repository::all_terms(client).await?;
         let rows = client
             .query(
-                "SELECT id,site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at,manager_releases FROM fiscal_year_assembly_decisions ORDER BY site_id,fiscal_year,recorded_at,id",
+                "SELECT id,site_id,fiscal_year_id,fiscal_year,decision_id,decision_number,outcome,decided_on,call_number,notes,recorded_by,recorded_at,manager_releases,adopted_budget FROM fiscal_year_assembly_decisions ORDER BY site_id,fiscal_year,recorded_at,id",
                 &[],
             )
             .await?;
@@ -258,6 +258,10 @@ pub(crate) async fn load_ledger_tables(
                         row.get::<_, tokio_postgres::types::Json<serde_json::Value>>(12)
                             .0,
                     )?,
+                    adopted_budget: row
+                        .get::<_, Option<tokio_postgres::types::Json<serde_json::Value>>>(13)
+                        .map(|json| serde_json::from_value(json.0))
+                        .transpose()?,
                 });
         }
         let rows = client.query(

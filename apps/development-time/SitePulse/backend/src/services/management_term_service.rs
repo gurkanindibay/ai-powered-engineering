@@ -345,6 +345,29 @@ pub(crate) async fn auditors_of_year(
     Ok(Some(ids))
 }
 
+/// On a site without recorded elections the accounts holding the manager role
+/// are the managers in office (TM-1).
+fn stored_managers(
+    inner: &AppStateInner,
+    site_id: &str,
+    year: i32,
+    today: NaiveDate,
+) -> Vec<AccountableTerm> {
+    let Some((year, _)) = year_of(inner, site_id, year) else {
+        return Vec::new();
+    };
+    role_holders(inner, site_id, Role::SiteManager, today)
+        .into_iter()
+        .map(|user| AccountableTerm {
+            user_id: user.id.clone(),
+            full_name: user.full_name.clone(),
+            role: Role::SiteManager,
+            from: year.start,
+            to: year.end,
+        })
+        .collect()
+}
+
 /// The managers and auditors accountable for a fiscal year (TM-1).
 pub async fn accountable(
     state: &AppState,
@@ -352,7 +375,11 @@ pub async fn accountable(
     year: i32,
 ) -> FinanceResult<Vec<AccountableTerm>> {
     let terms = site_terms(state, site_id).await?;
+    let today = today(state, site_id).await;
     let inner = state.inner.read().await;
+    if terms.is_empty() {
+        return Ok(stored_managers(&inner, site_id, year, today));
+    }
     Ok(terms
         .iter()
         .filter_map(|record| {
@@ -414,6 +441,7 @@ pub async fn set_term_years(state: &AppState, site_id: &str, years: u8) -> Finan
     Ok(())
 }
 
+use super::assembly_schedule_service::deadlines;
 pub use super::assembly_schedule_service::{assembly_schedule, set_assembly_schedule};
 
 /// The terms, the term length and the overdue-assembly warning (TM-10).
@@ -423,28 +451,13 @@ pub async fn describe(state: &AppState, site_id: &str) -> FinanceResult<Manageme
     let assembly_schedule = assembly_schedule(state, site_id).await?;
     let today = today(state, site_id).await;
     let inner = state.inner.read().await;
-    let start_month = inner
-        .sites
-        .iter()
-        .find(|site| same_site(&site.id, site_id))
-        .map_or(1, |site| site.fiscal_year_start_month);
-    let assembly_deadline = terms
-        .iter()
-        .filter(|t| t.role == Role::SiteManager && in_force(t, today))
-        .map(|t| t.starts_on)
-        .max()
-        .and_then(|start| {
-            let year = start.year()
-                + i32::from(start_month > 1 && start.month() >= u32::from(start_month));
-            FiscalYear::new(year, start_month)
-        })
-        .and_then(|year| {
-            sitepulse_domain::domain::management_term::assembly_deadline(
-                year.end,
-                term_years,
-                assembly_schedule.plan_month,
-            )
-        });
+    let (assembly_deadline, provisional_budget_deadline, warnings) = deadlines(
+        &inner,
+        site_id,
+        &terms,
+        (term_years, assembly_schedule.plan_month),
+        today,
+    );
     let assembly_overdue = assembly_deadline.is_some_and(|deadline| today > deadline);
     let names = terms
         .iter()
@@ -464,6 +477,8 @@ pub async fn describe(state: &AppState, site_id: &str) -> FinanceResult<Manageme
         assembly_deadline,
         assembly_schedule,
         warning: assembly_overdue.then(|| OVERDUE_WARNING.to_string()),
+        warnings,
+        provisional_budget_deadline,
     })
 }
 

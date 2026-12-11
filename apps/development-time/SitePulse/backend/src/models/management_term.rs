@@ -60,6 +60,11 @@ pub struct ManagementTermsResponse {
     pub assembly_deadline: Option<NaiveDate>,
     pub assembly_schedule: AssemblyScheduleSettings,
     pub warning: Option<String>,
+    /// Escalation codes that apply today (TM-10, TM-11, TM-13).
+    pub warnings: Vec<String>,
+    /// The day the provisional budget in force must reach the assembly (KMK 37).
+    #[schema(value_type = Option<String>, format = Date)]
+    pub provisional_budget_deadline: Option<NaiveDate>,
 }
 
 /// One person accountable for a fiscal year, with the dates inside it (TM-1).

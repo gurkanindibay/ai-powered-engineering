@@ -73,6 +73,58 @@ class AssemblyElection {
   };
 }
 
+/// The next budget the assembly adopts with its decision (TM-11).
+class AssemblyBudgetAdoption {
+  const AssemblyBudgetAdoption({
+    required this.budgetId,
+    required this.effectiveMonth,
+    this.correctEarlierMonths = false,
+  });
+  final String budgetId;
+
+  /// `YYYY-MM`, the month the new dues apply from.
+  final String effectiveMonth;
+
+  /// True only when the decision also orders the earlier months corrected.
+  final bool correctEarlierMonths;
+
+  Map<String, dynamic> toJson() => {
+    'budget_id': budgetId,
+    'effective_month': effectiveMonth,
+    'correct_earlier_months': correctEarlierMonths,
+  };
+}
+
+/// What the recorded adoption did to the dues.
+class AdoptedBudget {
+  const AdoptedBudget({
+    required this.budgetId,
+    required this.totalAnnualAmount,
+    required this.effectiveMonth,
+    required this.correctEarlierMonths,
+    required this.adjustmentCount,
+    required this.chargedTotal,
+    required this.creditedTotal,
+  });
+  final String budgetId;
+  final Decimal totalAnnualAmount;
+  final String effectiveMonth;
+  final bool correctEarlierMonths;
+  final int adjustmentCount;
+  final Decimal chargedTotal;
+  final Decimal creditedTotal;
+
+  factory AdoptedBudget.fromJson(Map<String, dynamic> json) => AdoptedBudget(
+    budgetId: json['budget_id'] as String,
+    totalAnnualAmount: readDecimal(json, 'total_annual_amount'),
+    effectiveMonth: json['effective_month'] as String,
+    correctEarlierMonths: json['correct_earlier_months'] as bool? ?? false,
+    adjustmentCount: (json['adjustment_count'] as num?)?.toInt() ?? 0,
+    chargedTotal: readDecimal(json, 'charged_total'),
+    creditedTotal: readDecimal(json, 'credited_total'),
+  );
+}
+
 class FiscalYearAssemblyDecision {
   const FiscalYearAssemblyDecision({
     required this.id,
@@ -84,6 +136,7 @@ class FiscalYearAssemblyDecision {
     required this.callNumber,
     this.notes,
     this.managerReleases = const [],
+    this.adoptedBudget,
   });
 
   final String id;
@@ -97,6 +150,7 @@ class FiscalYearAssemblyDecision {
   final int callNumber;
   final String? notes;
   final List<ManagerReleaseDecision> managerReleases;
+  final AdoptedBudget? adoptedBudget;
 
   bool get isApproved => outcome == 'APPROVED';
 
@@ -117,6 +171,9 @@ class FiscalYearAssemblyDecision {
               ManagerReleaseDecision.fromJson(value as Map<String, dynamic>),
         )
         .toList(),
+    adoptedBudget: json['adopted_budget'] is Map<String, dynamic>
+        ? AdoptedBudget.fromJson(json['adopted_budget'] as Map<String, dynamic>)
+        : null,
   );
 }
 

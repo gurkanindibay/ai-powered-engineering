@@ -90,6 +90,23 @@ pub async fn update_budget_headers(pool: &Pool, budgets: &[OperatingBudget]) -> 
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     super::tx_bind_tenant(&tx, site).await?;
+    update_budget_headers_in_tx(&tx, site, budgets).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Updates budget lifecycle fields in an existing tenant-bound transaction.
+/// All budgets must belong to the tenant that owns the transaction.
+pub async fn update_budget_headers_in_tx(
+    tx: &tokio_postgres::Transaction<'_>,
+    site: i64,
+    budgets: &[OperatingBudget],
+) -> DbResult<()> {
+    for budget in budgets {
+        if require_id("site", &budget.site_id)? != site {
+            return Err("budget belongs to another site".into());
+        }
+    }
     let mut ordered: Vec<&OperatingBudget> = budgets.iter().collect();
     ordered.sort_by_key(|b| !matches!(b.status.as_str(), "SUPERSEDED" | "REJECTED"));
     for b in ordered {
@@ -99,8 +116,8 @@ pub async fn update_budget_headers(pool: &Pool, budgets: &[OperatingBudget]) -> 
                 r#"
                 UPDATE operating_budgets SET status = $2, cap_rate = $3, assembly_decision_ref = $4,
                        assembly_decision_date = $5, interim_issued_on = $6, interim_deadline = $7,
-                       objection_deadline = $8, notes = $9, updated_at = CURRENT_TIMESTAMP
-                WHERE id = $1
+                       objection_deadline = $8, notes = $9, effective_from = $11, superseded_from = $12, updated_at = CURRENT_TIMESTAMP
+                WHERE id = $1 AND site_id = $10
                 "#,
                 &[
                     &id,
@@ -112,6 +129,9 @@ pub async fn update_budget_headers(pool: &Pool, budgets: &[OperatingBudget]) -> 
                     &b.interim_deadline,
                     &b.objection_deadline,
                     &b.notes,
+                    &site,
+                    &b.effective_from,
+                    &b.superseded_from,
                 ],
             )
             .await?;
@@ -119,7 +139,6 @@ pub async fn update_budget_headers(pool: &Pool, budgets: &[OperatingBudget]) -> 
             return Err(format!("operating budget {} not found", b.id).into());
         }
     }
-    tx.commit().await?;
     Ok(())
 }
 
@@ -276,7 +295,7 @@ pub async fn load_budget_snapshot(
             SELECT id, site_id, fiscal_year, period_start, period_end, status, previous_budget_id,
                    baseline_annual_amount, total_annual_amount, increase_rate, cap_rate, assembly_decision_ref,
                    assembly_decision_date, interim_issued_on, interim_deadline, objection_deadline, notes,
-                   created_by, created_at
+                   created_by, created_at, effective_from, superseded_from
             FROM operating_budgets ORDER BY id
             "#,
             &[],
@@ -303,6 +322,8 @@ pub async fn load_budget_snapshot(
             notes: r.get(16),
             created_by: r.get(17),
             created_at: r.get(18),
+            effective_from: r.get(19),
+            superseded_from: r.get(20),
             lines: Vec::new(),
             unit_shares: Vec::new(),
             service_records: Vec::new(),
