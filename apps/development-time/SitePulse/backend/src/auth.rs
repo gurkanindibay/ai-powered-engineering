@@ -789,19 +789,8 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
             .collect();
     }
     // Out of office but the year is not locked: that year only (TM-3, TM-4).
-    match crate::services::management_term_service::limited_to_years(
-        &state,
-        &claims.site_id,
-        &claims.sub,
-        claims.role,
-    )
-    .await
-    {
-        Ok(Some(years)) if !within_years(req.uri().path(), &years) => {
-            return SecurityError::Forbidden.into_response();
-        }
-        Ok(_) => {}
-        Err(_) => return SecurityError::Unavailable.into_response(),
+    if let Err(error) = crate::security::within_term(&state, &claims, req.uri().path()).await {
+        return error.into_response();
     }
     let required = match policy {
         RoutePolicy::Require(permission) => Some(permission),
@@ -876,17 +865,6 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
             next.run(req).await
         })
         .await
-}
-
-/// What an account limited to `years` may still call: its own sign-in and
-/// profile routes, and those fiscal years.
-fn within_years(path: &str, years: &[i32]) -> bool {
-    path.starts_with("/api/v1/auth/")
-        || path
-            .strip_prefix("/api/v1/fiscal-years/")
-            .and_then(|rest| rest.split('/').next())
-            .and_then(|year| year.parse::<i32>().ok())
-            .is_some_and(|year| years.contains(&year))
 }
 
 async fn scope_request(

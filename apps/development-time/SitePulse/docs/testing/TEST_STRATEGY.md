@@ -178,7 +178,7 @@ Targeted PR lanes trade early cross-epic coverage for speed: a regression outsid
 
 | Lane | Trigger | Runs | Blocks merge | Target |
 | --- | --- | --- | --- | --- |
-| Local pre-push | Developer | `run_tests.py --changed --skip-gui`: lints, affected Rust, Flutter by tag | No | Under 3 min |
+| Local pre-push | Developer and agents | `run_tests.py --changed --base origin/master --summary` (add `--skip-db` without PostgreSQL): all lints (harness self-test only when `harness/` or `scripts/` change), Clippy and Flutter analyze when their sources change, affected Rust, Flutter by tag. The full suite is left to CI | No | Under 3 min with a warm build; a cold Rust build takes longer |
 | PR | Every push to a PR | All lints; Rust unit, integration and DB except Flutter-only diffs; Flutter and money fixtures; E2E `smoke or core` plus impact-map picks; changed-lines coverage (Rust and Flutter); mutation in-diff (report-only first) | Yes, except mutation | Critical path 30% below today's measured baseline |
 | Merge to master | Push to master | Everything in PR plus the full E2E suite and Python harness/scripts coverage (`coverage.py`); records evidence and updates traceability | Reverts on red | As today |
 | Nightly | 03:30 UTC | Full mutation catalogue; E2E `edge`; mobile viewport; calendar matrix; volume and tenancy fuzz; flake report | Opens issues | Under 45 min |

@@ -28,6 +28,7 @@ pub struct DbLoadedSnapshot {
     pub fiscal_years: Vec<crate::models::FiscalYearRecord>,
     pub fiscal_year_snapshots: Vec<crate::models::FiscalYearSnapshot>,
     pub fiscal_year_audit_reports: Vec<crate::models::FiscalYearAuditReport>,
+    pub fiscal_year_assembly_decisions: Vec<crate::models::FiscalYearAssemblyDecision>,
     pub audit_board_unanimity_sites: std::collections::HashSet<String>,
     pub dues_period_snapshots: Vec<DuesPeriodSnapshot>,
     pub dues_period_reviews: Vec<crate::models::DuesPeriodReviewRecord>,

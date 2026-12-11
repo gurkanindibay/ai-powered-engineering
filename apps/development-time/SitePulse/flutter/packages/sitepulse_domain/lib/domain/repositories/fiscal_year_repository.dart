@@ -19,4 +19,15 @@ abstract class FiscalYearRepository {
 
   /// [reasons] maps each warning check id to the reason the closer wrote.
   Future<void> closeFiscalYear(int year, Map<String, String> reasons);
+
+  /// Records a Y4 approval (`APPROVED`) or Y6 rejection (`REJECTED`) linked
+  /// to the decisions book.
+  Future<FiscalYearAssemblyDecision> recordAssemblyDecision(
+    int year, {
+    required String outcome,
+    required String decidedOn,
+    int callNumber = 1,
+    int? decisionId,
+    String? notes,
+  });
 }

@@ -255,12 +255,35 @@ pub(crate) async fn apply_terms(
     Ok(())
 }
 
+/// Whether the account may call `path`. One out of office reaches only its own
+/// sign-in and profile routes and the fiscal years it may still work on.
+///
+/// # Errors
+/// Returns [`FinanceError::Unavailable`] when the terms cannot be read.
+pub(crate) async fn allows_path(
+    state: &AppState,
+    site_id: &str,
+    user_id: &str,
+    role: Role,
+    path: &str,
+) -> FinanceResult<bool> {
+    let Some(years) = limited_to_years(state, site_id, user_id, role).await? else {
+        return Ok(true);
+    };
+    Ok(path.starts_with("/api/v1/auth/")
+        || path
+            .strip_prefix("/api/v1/fiscal-years/")
+            .and_then(|rest| rest.split('/').next())
+            .and_then(|year| year.parse::<i32>().ok())
+            .is_some_and(|year| years.contains(&year)))
+}
+
 /// `Some(years)` when the account acts in a role it no longer holds and may
 /// only work on those fiscal years.
 ///
 /// # Errors
 /// Returns [`FinanceError::Unavailable`] when the terms cannot be read.
-pub(crate) async fn limited_to_years(
+async fn limited_to_years(
     state: &AppState,
     site_id: &str,
     user_id: &str,

@@ -27,6 +27,16 @@ class _Years implements FiscalYearRepository {
   @override
   Future<List<FiscalYearOverview>> fiscalYearTimeline() => fiscalYears();
 
+  @override
+  Future<FiscalYearAssemblyDecision> recordAssemblyDecision(
+    int year, {
+    required String outcome,
+    required String decidedOn,
+    int callNumber = 1,
+    int? decisionId,
+    String? notes,
+  }) => throw UnimplementedError();
+
   _Years(this.site);
   final _Site site;
 

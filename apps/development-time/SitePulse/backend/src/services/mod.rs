@@ -50,6 +50,7 @@ pub mod dues_store;
 pub mod dunning_service;
 pub mod finance_common;
 pub mod finance_store;
+pub mod fiscal_year_assembly_service;
 pub mod fiscal_year_audit_service;
 pub mod fiscal_year_close_service;
 pub mod fiscal_year_pack_service;
