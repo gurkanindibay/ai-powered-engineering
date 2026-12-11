@@ -50,6 +50,40 @@ void main() {
   });
 
   // covers: SC-07-21-11
+  testWidgets('the balance card names no month without an open debt', (
+    tester,
+  ) async {
+    final paid = _debt('CLOSED').copyWith(totalAmount: Decimal.zero);
+    final noPeriod = _debt('CLOSED').copyWith(period: '');
+    for (final dues in [paid, noPeriod]) {
+      await _pump(
+        tester,
+        SingleChildScrollView(
+          child: HeroBalanceCard(
+            dues: dues,
+            siteName: 'Begonya',
+            unitName: 'A Blok D:14',
+            isOffline: false,
+            onPayPressed: () {},
+            onDetailPressed: () {},
+          ),
+        ),
+      );
+
+      expect(find.textContaining('KAPALI'), findsNothing);
+    }
+  });
+
+  // covers: SC-07-21-11
+  test('a copy keeps the month state unless the caller replaces it', () {
+    final debt = _debt('CLOSED');
+
+    expect(debt.copyWith().periodStatus, 'CLOSED');
+    expect(debt.copyWith(periodStatus: () => 'OPEN').periodStatus, 'OPEN');
+    expect(debt.copyWith(periodStatus: () => null).periodStatus, isNull);
+  });
+
+  // covers: SC-07-21-11
   testWidgets('the payment dialog writes the debt month with its state', (
     tester,
   ) async {
@@ -76,6 +110,7 @@ void main() {
     );
   });
 
+  // covers: SC-07-21-11
   test(
     'clearance debts and workspace months read the state from the server',
     () {
