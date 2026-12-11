@@ -2,20 +2,20 @@
 Feature: Auditor monthly review
   Closed months await independent review, and a review does not change the month state.
 
-  @SC-07-25-01 @layer:flutter @core @role_auditor
+  @SC-07-25-01 @layer:flutter @linked @core @role_auditor
   Scenario: UX-6 Every closed month awaiting review appears in the inbox
     Given a site has closed months awaiting review and an open month
     When the auditor opens the inbox
     Then every closed month awaiting review is listed
     And the open month is not listed
 
-  @SC-07-25-02 @layer:flutter @core @role_auditor
+  @SC-07-25-02 @layer:flutter @linked @core @role_auditor
   Scenario: FB-5 A clean month is reviewed in one tap
     Given a clean closed month is in the auditor inbox
     When the auditor marks the month reviewed from the inbox
     Then the month is reviewed and no longer awaits review
 
-  @SC-07-25-03 @layer:backend @core @role_auditor
+  @SC-07-25-03 @layer:backend @linked @core @role_auditor
   Scenario: T3 An auditor raises a finding with a comment
     Given a closed month awaiting review
     When its auditor raises a finding with a comment
@@ -23,33 +23,33 @@ Feature: Auditor monthly review
     And the closer and manager are notified
     And the finding appears in the closing pack and year-end pack
 
-  @SC-07-25-04 @layer:backend @edge @role_auditor
+  @SC-07-25-04 @layer:backend @linked @edge @role_auditor
   Scenario: LC-2 Resolving a finding leaves the month closed
     Given a closed month with a finding raised
     When the auditor resolves the finding
     Then the review status is finding resolved
     And the month remains closed
 
-  @SC-07-25-05 @layer:backend @edge @role_auditor
+  @SC-07-25-05 @layer:backend @linked @edge @role_auditor
   Scenario: T3 Review is refused for a month that is not closed
     Given a month that is not closed
     When the auditor attempts to review it
     Then the review is refused and the month is unchanged
 
-  @SC-07-25-06 @layer:backend @edge @role_auditor
+  @SC-07-25-06 @layer:backend @linked @edge @role_auditor
   Scenario: RO-6 A reopened and reclosed month needs a new review
     Given a reviewed closed month
     When the month is reopened and closed again
     Then the earlier review no longer applies
     And the month awaits review in the inbox
 
-  @SC-07-25-07 @layer:backend @core @role_manager
+  @SC-07-25-07 @layer:backend @linked @core @role_manager
   Scenario: RL-6 The review interval defaults to quarterly
     Given a site has no configured review interval
     When its year close checks the auditor reviews
     Then the quarterly review interval is used
 
-  @SC-07-25-08 @layer:backend @edge @role_manager
+  @SC-07-25-08 @layer:backend @linked @edge @role_manager
   Scenario: RL-6 Year close uses the site's configured review interval
     Given a site has configured monthly auditor review
     When a month in the fiscal year has no review
