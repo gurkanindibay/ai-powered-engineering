@@ -3,7 +3,7 @@
 //! Terms are half-open: the election date is included and the next election
 //! date is excluded. An absent end means the person remains in office.
 
-use chrono::NaiveDate;
+use chrono::{Datelike, Months, NaiveDate};
 use thiserror::Error;
 
 use super::fiscal_year::{FiscalYear, FiscalYearState};
@@ -18,6 +18,28 @@ pub enum ManagementRole {
 pub enum ManagementTermError {
     #[error("The next election must be after the start of the term")]
     InvalidEndDate,
+}
+
+/// Last day of the assembly month after a fiscal year (TM-13).
+/// A two-year term moves the assembly to the corresponding month a year later.
+/// A plan month, when supplied, is the first such month on or after that default.
+pub fn assembly_deadline(
+    fiscal_year_end: NaiveDate,
+    term_years: u8,
+    plan_month: Option<u8>,
+) -> Option<NaiveDate> {
+    if !(1..=2).contains(&term_years) || plan_month.is_some_and(|month| !(1..=12).contains(&month))
+    {
+        return None;
+    }
+    let first = fiscal_year_end.succ_opt()?;
+    let default = first.checked_add_months(Months::new(u32::from(term_years - 1) * 12))?;
+    let month = plan_month.map_or(default.month(), u32::from);
+    let year = default.year() + i32::from(month < default.month());
+    let first_of_month = NaiveDate::from_ymd_opt(year, month, 1)?;
+    first_of_month
+        .checked_add_months(Months::new(1))?
+        .pred_opt()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,6 +102,28 @@ mod tests {
 
     fn date(year: i32, month: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(year, month, day).expect("valid fixture date")
+    }
+
+    #[test]
+    fn assembly_deadline_uses_fiscal_boundary_term_length_and_plan_month() {
+        assert_eq!(
+            assembly_deadline(date(2026, 12, 31), 1, None),
+            Some(date(2027, 1, 31))
+        );
+        assert_eq!(
+            assembly_deadline(date(2026, 12, 31), 2, None),
+            Some(date(2028, 1, 31))
+        );
+        assert_eq!(
+            assembly_deadline(date(2026, 6, 30), 1, Some(2)),
+            Some(date(2027, 2, 28))
+        );
+        assert_eq!(
+            assembly_deadline(date(2026, 12, 31), 1, Some(3)),
+            Some(date(2027, 3, 31))
+        );
+        assert_eq!(assembly_deadline(date(2026, 12, 31), 0, None), None);
+        assert_eq!(assembly_deadline(date(2026, 12, 31), 1, Some(13)), None);
     }
 
     #[test]

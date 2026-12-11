@@ -569,6 +569,13 @@ class PaymentsPhase3RemoteDatasource {
     await _put('/api/v1/management-terms/settings', {'term_years': years});
   }
 
+  Future<void> setAssemblySchedule({int? month, String? article}) async {
+    await _put('/api/v1/management-terms/assembly-schedule', {
+      'plan_month': month,
+      'plan_article': article,
+    });
+  }
+
   Future<List<DecisionItem>> decisions() async =>
       _rows(await _get('/api/v1/assembly/decisions'))
           .map(DecisionItem.fromJson)

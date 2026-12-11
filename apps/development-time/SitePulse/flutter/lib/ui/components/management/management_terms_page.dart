@@ -40,11 +40,19 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
   bool _failed = false;
   bool _saving = false;
   String? _error;
+  int? _planMonth;
+  final _planArticle = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _planArticle.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -58,6 +66,8 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
       setState(() {
         _overview = overview;
         _options = options;
+        _planMonth = overview.planMonth;
+        _planArticle.text = overview.planArticle ?? '';
       });
     } catch (error, stackTrace) {
       AppLogger.warn(
@@ -120,6 +130,33 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
       idOf: (decision) => 'election_decision_${decision.id}',
     );
     if (picked != null && mounted) setState(() => _decision = picked);
+  }
+
+  Future<void> _pickPlanMonth() async {
+    final month = await showSpSelection<int>(
+      context: context,
+      title: 'Genel kurul ayı',
+      options: List.generate(13, (index) => index),
+      labelOf: (value) => value == 0 ? 'Yasal varsayılan' : '$value. ay',
+      selected: _planMonth ?? 0,
+      idOf: (value) => 'assembly_plan_month_$value',
+    );
+    if (month != null && mounted)
+      setState(() => _planMonth = month == 0 ? null : month);
+  }
+
+  Future<void> _saveSchedule() async {
+    final article = _planArticle.text.trim();
+    if (_planMonth != null && article.isEmpty) {
+      setState(() => _error = 'Yönetim planı maddesini girin.');
+      return;
+    }
+    await _save(
+      () => widget.repository.setAssemblySchedule(
+        month: _planMonth,
+        article: _planMonth == null ? null : article,
+      ),
+    );
   }
 
   Future<void> _addPerson(List<ElectionCandidate> chosen, String title) async {
@@ -204,6 +241,41 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
               ),
           ],
         ),
+        const SizedBox(height: 16),
+        Text('Genel kurul zamanı', style: headline),
+        if (overview.assemblyDeadline != null)
+          Text('Son tarih: ${overview.assemblyDeadline}'),
+        if (widget.canManage) ...[
+          testId(
+            'assembly_plan_month',
+            OutlinedButton(
+              key: const Key('assembly_plan_month'),
+              onPressed: _saving ? null : _pickPlanMonth,
+              child: Text(
+                _planMonth == null ? 'Yasal varsayılan' : '${_planMonth!}. ay',
+              ),
+            ),
+          ),
+          if (_planMonth != null)
+            testId(
+              'assembly_plan_article',
+              TextField(
+                key: const Key('assembly_plan_article'),
+                controller: _planArticle,
+                decoration: const InputDecoration(
+                  labelText: 'Yönetim planı maddesi',
+                ),
+              ),
+            ),
+          testId(
+            'assembly_schedule_save',
+            TextButton(
+              key: const Key('assembly_schedule_save'),
+              onPressed: _saving ? null : _saveSchedule,
+              child: const Text('Genel kurul zamanını kaydet'),
+            ),
+          ),
+        ],
         if (widget.canManage && _options != null) ..._electionForm(headline),
         if (_error != null)
           Text(

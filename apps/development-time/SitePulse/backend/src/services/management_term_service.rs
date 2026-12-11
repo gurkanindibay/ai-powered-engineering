@@ -16,7 +16,7 @@ use crate::{
     services::finance_common::{Caller, FinanceResult},
     state::{AppState, AppStateInner},
 };
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{Datelike, NaiveDate};
 use sitepulse_domain::domain::{
     fiscal_year::{FiscalYear, FiscalYearState},
     management_term::{ManagementRole, ManagementTerm},
@@ -414,20 +414,38 @@ pub async fn set_term_years(state: &AppState, site_id: &str, years: u8) -> Finan
     Ok(())
 }
 
+pub use super::assembly_schedule_service::{assembly_schedule, set_assembly_schedule};
+
 /// The terms, the term length and the overdue-assembly warning (TM-10).
 pub async fn describe(state: &AppState, site_id: &str) -> FinanceResult<ManagementTermsResponse> {
     let terms = site_terms(state, site_id).await?;
     let term_years = term_years(state, site_id).await?;
+    let assembly_schedule = assembly_schedule(state, site_id).await?;
     let today = today(state, site_id).await;
-    // TODO(#1008): TM-13 replaces this month of grace with the assembly deadline.
-    let assembly_overdue = terms
+    let inner = state.inner.read().await;
+    let start_month = inner
+        .sites
+        .iter()
+        .find(|site| same_site(&site.id, site_id))
+        .map_or(1, |site| site.fiscal_year_start_month);
+    let assembly_deadline = terms
         .iter()
         .filter(|t| t.role == Role::SiteManager && in_force(t, today))
         .map(|t| t.starts_on)
         .max()
-        .and_then(|start| start.checked_add_months(Months::new(u32::from(term_years) * 12 + 1)))
-        .is_some_and(|deadline| today > deadline);
-    let inner = state.inner.read().await;
+        .and_then(|start| {
+            let year = start.year()
+                + i32::from(start_month > 1 && start.month() >= u32::from(start_month));
+            FiscalYear::new(year, start_month)
+        })
+        .and_then(|year| {
+            sitepulse_domain::domain::management_term::assembly_deadline(
+                year.end,
+                term_years,
+                assembly_schedule.plan_month,
+            )
+        });
+    let assembly_overdue = assembly_deadline.is_some_and(|deadline| today > deadline);
     let names = terms
         .iter()
         .filter_map(|t| {
@@ -443,6 +461,8 @@ pub async fn describe(state: &AppState, site_id: &str) -> FinanceResult<Manageme
         term_years,
         terms,
         assembly_overdue,
+        assembly_deadline,
+        assembly_schedule,
         warning: assembly_overdue.then(|| OVERDUE_WARNING.to_string()),
     })
 }

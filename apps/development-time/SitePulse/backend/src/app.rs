@@ -393,6 +393,7 @@ routes! {
     get "/api/v1/management-terms/election-options" => handlers::get_election_options, Require(SiteManage);
     post "/api/v1/management-terms/elections" => handlers::record_election, Require(RoleGrant);
     put "/api/v1/management-terms/settings" => handlers::update_management_term_settings, Require(SiteManage);
+    put "/api/v1/management-terms/assembly-schedule" => handlers::update_assembly_schedule, Require(SiteManage);
     get "/api/v1/fiscal-years/{fiscal_year}/management" => handlers::fiscal_year_management, Require(FinanceRead);
     put "/api/v1/fiscal-year-settings/audit-board" => handlers::update_audit_board_settings, Require(FinanceManage);
     get "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::get_fiscal_year_assembly_decision, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, GovernanceManage]);

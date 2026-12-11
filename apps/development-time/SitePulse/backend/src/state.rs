@@ -203,6 +203,7 @@ pub struct AppStateInner {
     pub management_terms: Vec<crate::models::ManagementTermRecord>,
     /// Configured term length in years per site (TM-12); absent means one.
     pub management_term_years: HashMap<String, u8>,
+    pub assembly_schedule_settings: HashMap<String, crate::models::AssemblyScheduleSettings>,
     /// Current data processing agreements of accountants (RL-4).
     pub accountant_data_agreements: Vec<crate::models::AccountantDataAgreement>,
     /// Time-limited, per-case accountant contact grants (mirroring `accountant_contact_grants`, RL-4).
@@ -277,6 +278,7 @@ impl AppStateInner {
             site_modes: HashMap::new(),
             management_terms: Vec::new(),
             management_term_years: HashMap::new(),
+            assembly_schedule_settings: HashMap::new(),
             payment_intents: Vec::new(),
             account_activations: HashMap::new(),
             user_site_roles: Vec::new(),

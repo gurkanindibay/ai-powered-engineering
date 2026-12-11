@@ -13,4 +13,5 @@ abstract class ManagementTermRepository {
   });
 
   Future<void> setTermYears(int years);
+  Future<void> setAssemblySchedule({int? month, String? article});
 }

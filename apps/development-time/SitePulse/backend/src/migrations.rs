@@ -114,6 +114,7 @@ pub const MIGRATIONS: &[Migration] = &[
     migration!(80, "V80__fiscal_year_assembly_decisions.sql"),
     migration!(81, "V81__management_terms.sql"),
     migration!(82, "V82__assembly_manager_releases.sql"),
+    migration!(83, "V83__assembly_schedule.sql"),
 ];
 
 /// Arbitrary constant for `pg_advisory_lock`, so concurrent instances migrate one at a time.

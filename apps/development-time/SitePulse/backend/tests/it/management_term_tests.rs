@@ -350,7 +350,16 @@ async fn re_election_starts_a_new_term_and_keeps_access() {
 // covers: SC-11-12-07
 #[tokio::test]
 async fn management_stays_in_office_with_a_warning_when_no_assembly_is_held() {
-    let state = site().await;
+    #[derive(Debug)]
+    struct FixedClock(chrono::DateTime<chrono::Utc>);
+    impl sitepulse_backend::domain::clock::Clock for FixedClock {
+        fn now(&self) -> chrono::DateTime<chrono::Utc> {
+            self.0
+        }
+    }
+    let state = site().await.with_clock(std::sync::Arc::new(FixedClock(
+        "2024-06-15T12:00:00Z".parse().unwrap(),
+    )));
     let long_ago = today(&state)
         .await
         .checked_sub_months(Months::new(15))
@@ -385,6 +394,67 @@ async fn term_length_defaults_to_one_year_and_allows_two() {
         terms::set_term_years(&state, SITE, 3).await,
         Err(FinanceError::Invalid(_))
     ));
+}
+
+#[tokio::test]
+async fn assembly_deadline_uses_fiscal_year_and_requires_a_cited_override() {
+    use sitepulse_backend::models::AssemblyScheduleSettings;
+    let state = site().await;
+    let year = today(&state).await.year();
+    elect(
+        &state,
+        NaiveDate::from_ymd_opt(year, 1, 1).unwrap(),
+        &["new-mgr"],
+        &[],
+    )
+    .await
+    .expect("election");
+    let initial = terms::describe(&state, SITE).await.unwrap();
+    assert_eq!(
+        initial.assembly_deadline,
+        NaiveDate::from_ymd_opt(year + 1, 1, 31)
+    );
+    assert!(matches!(
+        terms::set_assembly_schedule(
+            &state,
+            SITE,
+            AssemblyScheduleSettings {
+                plan_month: Some(3),
+                plan_article: None,
+            }
+        )
+        .await,
+        Err(FinanceError::Invalid(_))
+    ));
+    terms::set_assembly_schedule(
+        &state,
+        SITE,
+        AssemblyScheduleSettings {
+            plan_month: Some(3),
+            plan_article: Some("Article 12".into()),
+        },
+    )
+    .await
+    .unwrap();
+    let revised = terms::describe(&state, SITE).await.unwrap();
+    assert_eq!(
+        revised.assembly_deadline,
+        NaiveDate::from_ymd_opt(year + 1, 3, 31)
+    );
+    assert_eq!(
+        revised.assembly_schedule.plan_article.as_deref(),
+        Some("Article 12")
+    );
+    terms::set_assembly_schedule(&state, SITE, AssemblyScheduleSettings::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        terms::describe(&state, SITE)
+            .await
+            .unwrap()
+            .assembly_deadline,
+        initial.assembly_deadline
+    );
 }
 
 #[tokio::test]

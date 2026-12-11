@@ -31,4 +31,8 @@ class ApiManagementTermRepository implements ManagementTermRepository {
   @override
   Future<void> setTermYears(int years) =>
       _datasource.setManagementTermYears(years);
+
+  @override
+  Future<void> setAssemblySchedule({int? month, String? article}) =>
+      _datasource.setAssemblySchedule(month: month, article: article);
 }
