@@ -50,7 +50,7 @@ fn latest_decision<'a>(
         .fiscal_year_assembly_decisions
         .iter()
         .filter(|d| crate::auth::same_id(&d.site_id, site_id) && d.fiscal_year == fiscal_year)
-        .max_by_key(|d| (d.recorded_at, d.id.clone()))
+        .max_by_key(|d| (d.recorded_at, d.decision_number))
 }
 
 fn next_decision_number(inner: &AppStateInner, site_id: &str) -> i32 {

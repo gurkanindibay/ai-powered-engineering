@@ -96,7 +96,7 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
             crate::auth::same_id(&decision.site_id, &record.site_id)
                 && decision.fiscal_year == record.year
         })
-        .max_by_key(|decision| (decision.recorded_at, decision.id.clone()))
+        .max_by_key(|decision| (decision.recorded_at, decision.decision_number))
         .cloned();
     FiscalYearOverview {
         fiscal_year: record.year,

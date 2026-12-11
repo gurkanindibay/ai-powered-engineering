@@ -13,6 +13,17 @@ fn unavailable(error: tokio_postgres::Error) -> FinanceError {
     FinanceError::Unavailable(error.to_string())
 }
 
+fn map_unique_conflict(error: tokio_postgres::Error) -> FinanceError {
+    if error
+        .as_db_error()
+        .is_some_and(|db| db.code() == &tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
+    {
+        conflict("Decision number conflicted with a concurrent decisions book entry; please retry")
+    } else {
+        unavailable(error)
+    }
+}
+
 /// Inserts a new decisions-book row inside `tx` when the caller did not link an
 /// existing `decision_id`, returning its generated primary key.
 pub async fn insert_decisions_book_entry_in_tx(
@@ -20,6 +31,12 @@ pub async fn insert_decisions_book_entry_in_tx(
     decision: &AssemblyDecision,
 ) -> FinanceResult<i64> {
     let site = require_id("site", &decision.site_id).map_err(FinanceError::Invalid)?;
+    let linked_budget_id = decision
+        .linked_budget_id
+        .as_deref()
+        .map(|id| require_id("budget", id))
+        .transpose()
+        .map_err(FinanceError::Invalid)?;
     let row = tx
         .query_one(
             "INSERT INTO assembly_decisions \
@@ -42,14 +59,14 @@ pub async fn insert_decisions_book_entry_in_tx(
                 &decision.abstain_count,
                 &decision.yes_land_share,
                 &decision.total_land_share,
-                &decision.linked_budget_id,
+                &linked_budget_id,
                 &decision.attachment_ref,
                 &decision.recorded_by,
                 &decision.created_at,
             ],
         )
         .await
-        .map_err(unavailable)?;
+        .map_err(map_unique_conflict)?;
     Ok(row.get(0))
 }
 
@@ -119,7 +136,7 @@ pub async fn save_assembly_decision_in_tx(
                     require_id("dues_period", period_id_str).map_err(FinanceError::Invalid)?;
                 let period_updated = tx
                     .execute(
-                        "UPDATE dues_periods SET status=$3, updated_at=CURRENT_TIMESTAMP \
+                        "UPDATE dues_periods SET status=$3 \
                          WHERE id=$1 AND site_id=$2 AND status=$4",
                         &[&period_id, &site, &locked_str, &closed_str],
                     )

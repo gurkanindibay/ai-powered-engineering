@@ -71,7 +71,9 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     title: widget.site.siteName,
     subtitle: 'Ay ve yıl kapanışı',
     maxWidth: 960,
-    actions: [FiscalYearPage.entryButton(context)],
+    actions: [
+      FiscalYearPage.entryButton(context, canRecordAssemblyDecision: false),
+    ],
     child: _body(),
   );
 

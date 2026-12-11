@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
@@ -17,19 +18,30 @@ import 'year_close_wizard.dart';
 /// Year page (UX-9): the month strip, the year state, YC1–YC6 and the
 /// year-end figures once the year is closed.
 class FiscalYearPage extends StatefulWidget {
-  const FiscalYearPage({super.key, this.repository, this.periods});
+  const FiscalYearPage({
+    super.key,
+    this.repository,
+    this.periods,
+    this.canRecordAssemblyDecision = true,
+  });
 
   final FiscalYearRepository? repository;
   final PaymentsPhase3Repository? periods;
+  final bool canRecordAssemblyDecision;
 
   /// The "Mali yıl" action of the billing periods page.
-  static Widget entryButton(BuildContext context) => testId(
+  static Widget entryButton(
+    BuildContext context, {
+    bool canRecordAssemblyDecision = true,
+  }) => testId(
     'fiscal_year_open',
     TextButton(
       key: const Key('fiscal_year_open'),
       onPressed: () => AppFullscreenPage.push<void>(
         context: context,
-        builder: (_) => const FiscalYearPage(),
+        builder: (_) => FiscalYearPage(
+          canRecordAssemblyDecision: canRecordAssemblyDecision,
+        ),
       ),
       child: const Text('Mali yıl'),
     ),
@@ -129,8 +141,49 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     if (mounted) await _load(year);
   }
 
+  static DateTime? _parseIsoDate(String value) {
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(value);
+    if (match == null) return null;
+    final y = int.parse(match.group(1)!);
+    final m = int.parse(match.group(2)!);
+    final d = int.parse(match.group(3)!);
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null ||
+        parsed.year != y ||
+        parsed.month != m ||
+        parsed.day != d) {
+      return null;
+    }
+    return parsed;
+  }
+
+  Future<void> _pickDecisionDate() async {
+    final now = DateTime.now();
+    final initial = _parseIsoDate(_decisionDateController.text.trim()) ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(2000),
+      lastDate: now,
+    );
+    if (picked == null || !mounted) return;
+    final mm = picked.month.toString().padLeft(2, '0');
+    final dd = picked.day.toString().padLeft(2, '0');
+    setState(() {
+      _decisionDateController.text = '${picked.year}-$mm-$dd';
+      _decisionError = null;
+    });
+  }
+
   Future<void> _submitAssemblyDecision(int year) async {
     if (_submittingDecision) return;
+    final rawDate = _decisionDateController.text.trim();
+    if (_parseIsoDate(rawDate) == null) {
+      setState(
+        () => _decisionError = 'Geçerli bir karar tarihi girin (YYYY-AA-GG).',
+      );
+      return;
+    }
     setState(() {
       _submittingDecision = true;
       _decisionError = null;
@@ -139,7 +192,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       await _repository.recordAssemblyDecision(
         year,
         outcome: _decisionOutcome,
-        decidedOn: _decisionDateController.text.trim(),
+        decidedOn: rawDate,
         callNumber: _callNumber,
         notes: _decisionNotesController.text.trim(),
       );
@@ -151,7 +204,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       if (!mounted) return;
       setState(() {
         _submittingDecision = false;
-        _decisionError = error.toString();
+        _decisionError = AppStrings.userErrorMessage(error);
       });
     }
   }
@@ -274,7 +327,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             ),
           ),
         ],
-        if (year.isAudited) ...[
+        if (year.isAudited && widget.canRecordAssemblyDecision) ...[
           const SizedBox(height: 24),
           Text(
             'Genel kurul kararı',
@@ -328,8 +381,13 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             TextField(
               key: const Key('assembly_decision_date'),
               controller: _decisionDateController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Karar tarihi (YYYY-AA-GG)',
+                suffixIcon: IconButton(
+                  tooltip: 'Tarih seç',
+                  onPressed: _pickDecisionDate,
+                  icon: const Icon(Icons.calendar_today_outlined),
+                ),
               ),
             ),
           ),
