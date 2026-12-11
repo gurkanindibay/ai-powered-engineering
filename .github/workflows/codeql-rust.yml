@@ -1,35 +1,18 @@
 name: "CodeQL Advanced (Rust)"
 
 on:
-  # A non-Rust PR may have no Rust CodeQL result. Keep this check optional
-  # so path filtering can skip its runner. The weekly scan covers all of master.
-  push:
-    branches: [master]
-    paths: &rust_inputs
-      - '**/*.rs'
-      - '**/Cargo.toml'
-      - '**/Cargo.lock'
-      - '**/rust-toolchain*'
-      - '**/rust-project.json'
-      - '**/.cargo/**'
-      - 'apps/development-time/SitePulse/backend/**'
-      - '.github/codeql/**'
-      - '.github/workflows/codeql*.yml'
-  pull_request:
-    branches: [master]
-    paths: *rust_inputs
+  # Nightly, not on pushes or pull requests: a scan takes about nine minutes.
+  # codeql-failure.yml opens an issue if a run fails. Run by hand to check a branch.
   schedule:
-    - cron: '44 5 * * 2'
+    - cron: '17 1 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # Keep scheduled and manual scans separate from scans triggered by changes.
-  # During rapid master pushes, Rust results may wait until the latest scan finishes.
+  # Keep scheduled and manual scans of the same ref from cancelling each other.
   group: codeql-rust-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
