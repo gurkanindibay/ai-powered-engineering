@@ -196,6 +196,9 @@ mod db_management_term_tests;
 #[path = "it/management_term_tests.rs"]
 mod management_term_tests;
 
+#[path = "it/management_handover_tests.rs"]
+mod management_handover_tests;
+
 #[path = "it/money_rules_proptest.rs"]
 mod money_rules_proptest;
 

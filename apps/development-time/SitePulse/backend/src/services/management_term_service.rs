@@ -5,12 +5,13 @@
 //! ends without a manual step. Sites without a recorded election keep their
 //! stored roles.
 
+use crate::services::management_handover_service as handover;
 use crate::{
     authorization::{same_site, SiteId},
     db::management_term_repository as repo,
     models::{
         AccountableTerm, ElectionCandidate, ElectionDecision, ElectionOptionsResponse,
-        ManagementTermRecord, ManagementTermsResponse, Profile, RecordElectionRequest, Role, User,
+        ManagementTermRecord, ManagementTermsResponse, RecordElectionRequest, Role, User,
         BEFORE_RECORDED_TERMS,
     },
     services::finance_common::{Caller, FinanceResult},
@@ -30,7 +31,7 @@ fn unavailable(error: impl std::fmt::Display) -> FinanceError {
     FinanceError::Unavailable(error.to_string())
 }
 
-fn management_role(role: Role) -> Option<ManagementRole> {
+pub(crate) fn management_role(role: Role) -> Option<ManagementRole> {
     match role {
         Role::SiteManager => Some(ManagementRole::Manager),
         Role::Auditor => Some(ManagementRole::Auditor),
@@ -38,7 +39,7 @@ fn management_role(role: Role) -> Option<ManagementRole> {
     }
 }
 
-fn term(record: &ManagementTermRecord) -> Option<ManagementTerm> {
+pub(crate) fn term(record: &ManagementTermRecord) -> Option<ManagementTerm> {
     ManagementTerm::new(
         management_role(record.role)?,
         record.starts_on,
@@ -143,7 +144,11 @@ pub(crate) fn role_holders<'a>(
 
 /// The site's fiscal year `number`, using its recorded start month, and
 /// whether it is locked.
-fn year_of(inner: &AppStateInner, site_id: &str, number: i32) -> Option<(FiscalYear, bool)> {
+pub(crate) fn year_of(
+    inner: &AppStateInner,
+    site_id: &str,
+    number: i32,
+) -> Option<(FiscalYear, bool)> {
     let recorded = inner
         .fiscal_years
         .iter()
@@ -174,7 +179,10 @@ fn served(
 }
 
 /// The fiscal years an ended term overlaps.
-fn ended_years(inner: &AppStateInner, record: &ManagementTermRecord) -> Vec<(FiscalYear, bool)> {
+pub(crate) fn ended_years(
+    inner: &AppStateInner,
+    record: &ManagementTermRecord,
+) -> Vec<(FiscalYear, bool)> {
     let Some(end) = record.ends_before else {
         return Vec::new();
     };
@@ -183,144 +191,7 @@ fn ended_years(inner: &AppStateInner, record: &ManagementTermRecord) -> Vec<(Fis
         .collect()
 }
 
-/// The years an account out of office may still work on: those it served in
-/// that are not locked yet (TM-3, TM-4).
-fn retained_years(
-    inner: &AppStateInner,
-    terms: &[ManagementTermRecord],
-    user_id: &str,
-    site_id: &str,
-    role: Role,
-    today: NaiveDate,
-) -> Vec<i32> {
-    let mut years: Vec<i32> = terms
-        .iter()
-        .filter(|t| {
-            t.role == role
-                && same_site(&t.site_id, site_id)
-                && crate::auth::same_id(&t.user_id, user_id)
-        })
-        .flat_map(|record| {
-            let ended = term(record);
-            ended_years(inner, record)
-                .into_iter()
-                .filter(move |(year, locked)| {
-                    let state = if *locked {
-                        FiscalYearState::Locked
-                    } else {
-                        FiscalYearState::Open
-                    };
-                    ended.is_some_and(|t| t.retains_year_close_access(year, state, today))
-                })
-                .map(|(year, _)| year.year)
-        })
-        .collect();
-    years.sort_unstable();
-    years.dedup();
-    years
-}
-
-/// Applies the term dates to the profiles an account would otherwise hold.
-///
-pub(crate) async fn apply_terms(
-    state: &AppState,
-    user: &User,
-    terms: &[ManagementTermRecord],
-    profiles: &mut Vec<Profile>,
-) {
-    if terms.is_empty() {
-        return;
-    }
-    let inner = state.inner.read().await;
-    let mut seats: Vec<(String, Role)> = profiles
-        .iter()
-        .map(|p| (p.site_id.clone(), p.role))
-        .collect();
-    seats.extend(
-        terms
-            .iter()
-            .filter(|t| crate::auth::same_id(&t.user_id, &user.id))
-            .map(|t| (t.site_id.clone(), t.role)),
-    );
-    for (site_id, role) in seats {
-        let of_site: Vec<_> = terms
-            .iter()
-            .filter(|t| same_site(&t.site_id, &site_id))
-            .cloned()
-            .collect();
-        let today = today_for(state, &inner, &site_id);
-        let Some(holders) = holders_on(&of_site, role, today) else {
-            continue;
-        };
-        let holds = holders.iter().any(|id| crate::auth::same_id(id, &user.id))
-            || !retained_years(&inner, &of_site, &user.id, &site_id, role, today).is_empty();
-        let listed = profiles
-            .iter()
-            .position(|p| p.role == role && same_site(&p.site_id, &site_id));
-        match (holds, listed) {
-            (true, None) => profiles.push(Profile { site_id, role }),
-            (false, Some(index)) => {
-                profiles.remove(index);
-                // An owner leaving office is still an owner.
-                let owns = inner.units.iter().any(|u| {
-                    same_site(&u.site_id, &site_id)
-                        && u.owner_user_id
-                            .as_deref()
-                            .is_some_and(|id| crate::auth::same_id(id, &user.id))
-                });
-                let resident =
-                    |p: &Profile| p.role == Role::HomeOwner && same_site(&p.site_id, &site_id);
-                if owns && !profiles.iter().any(resident) {
-                    profiles.push(Profile {
-                        site_id,
-                        role: Role::HomeOwner,
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-}
-
-/// `Some(years)` when the account acts in a role it no longer holds and may
-/// only work on those fiscal years (TM-3, TM-4).
-pub(crate) async fn limited_to_years(
-    state: &AppState,
-    terms: &[ManagementTermRecord],
-    site_id: &str,
-    user_id: &str,
-    role: Role,
-) -> Option<Vec<i32>> {
-    management_role(role)?;
-    let of_site: Vec<_> = terms
-        .iter()
-        .filter(|t| same_site(&t.site_id, site_id))
-        .cloned()
-        .collect();
-    let inner = state.inner.read().await;
-    let today = today_for(state, &inner, site_id);
-    let holders = holders_on(&of_site, role, today)?;
-    if holders.iter().any(|id| crate::auth::same_id(id, user_id)) {
-        return None;
-    }
-    Some(retained_years(
-        &inner, &of_site, user_id, site_id, role, today,
-    ))
-}
-
-/// The routes open to an account limited to `years`. This is the whole list:
-/// its own sign-in and profile routes under `/api/v1/auth/`, and
-/// `/api/v1/fiscal-years/{year}/...` of those years. Everything else, including
-/// the fiscal-year list, is refused, so a screen for the outgoing management
-/// must work from these routes or extend this list.
-pub(crate) fn path_open_to(years: &[i32], path: &str) -> bool {
-    path.starts_with("/api/v1/auth/")
-        || path
-            .strip_prefix("/api/v1/fiscal-years/")
-            .and_then(|rest| rest.split('/').next())
-            .and_then(|year| year.parse::<i32>().ok())
-            .is_some_and(|year| years.contains(&year))
-}
+pub(crate) use super::management_access_service::{apply_terms, limited_to_years, path_open_to};
 
 /// The auditors entitled to sign `year`: those who served in it (TM-4).
 /// `None` when the site has recorded no auditor election.
@@ -366,6 +237,31 @@ fn stored_managers(
             to: year.end,
         })
         .collect()
+}
+
+/// The days each manager served between `start` and `end`, earliest first, from
+/// the recorded terms (TM-8). Empty on a site with no recorded election.
+pub(crate) fn manager_periods(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<(String, NaiveDate, NaiveDate)> {
+    let mut periods: Vec<_> = inner
+        .management_terms
+        .iter()
+        .filter(|t| t.role == Role::SiteManager && same_site(&t.site_id, site_id))
+        .filter_map(|t| {
+            let from = t.starts_on.max(start);
+            let to = t
+                .ends_before
+                .and_then(|date| date.pred_opt())
+                .map_or(end, |last| last.min(end));
+            (from <= to).then(|| (t.user_id.clone(), from, to))
+        })
+        .collect();
+    periods.sort_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)));
+    periods
 }
 
 /// The managers and auditors accountable for a fiscal year (TM-1).
@@ -696,7 +592,8 @@ pub async fn record_election(
     }
 
     let seen = site_terms(state, site_id).await?;
-    let terms = {
+    let now = state.now();
+    let (terms, handover) = {
         let inner = state.inner.read().await;
         // The synced read model, also with PostgreSQL: a decision another
         // instance just recorded is not found until this one has reloaded.
@@ -713,7 +610,7 @@ pub async fn record_election(
                 "A rejected decision elects nobody".to_string(),
             ));
         }
-        prepare_election(
+        let terms = prepare_election(
             &inner,
             site_id,
             &seen,
@@ -721,12 +618,36 @@ pub async fn record_election(
             &auditors,
             decision.decided_on,
             decision.decision_number,
-        )?
+        )?;
+        // A change recorded on its own is a mid-term change (TM-8): the year
+        // stays open.
+        let handover = handover::plan(
+            &inner,
+            &handover::HandoverContext {
+                site_id,
+                kind: crate::models::HandoverKind::Interim,
+                fiscal_year: None,
+                date: decision.decided_on,
+                decision_number: decision.decision_number,
+                seen: &seen,
+                managers: &managers,
+                actor: &caller.actor(),
+                now,
+            },
+        );
+        (terms, handover)
     };
     if let (Some(pool), Ok(site)) = (state.db_pool(), SiteId::parse(site_id)) {
-        let saved = repo::save_election(pool, site.as_i64(), &seen, &terms, &caller.actor())
-            .await
-            .map_err(unavailable)?;
+        let saved = repo::save_election_with_handover(
+            pool,
+            site.as_i64(),
+            &seen,
+            &terms,
+            &caller.actor(),
+            handover.as_ref(),
+        )
+        .await
+        .map_err(unavailable)?;
         if !saved {
             return Err(concurrent_election());
         }
@@ -741,6 +662,9 @@ pub async fn record_election(
             return Err(concurrent_election());
         }
         replace_site_terms(&mut inner, site_id, terms);
+        if let Some(handover) = handover {
+            handover::store_in_memory(&mut inner, handover);
+        }
     }
     tracing::info!(
         site_id = %site_id,
@@ -777,10 +701,12 @@ mod tests {
     }
 
     #[test]
-    fn an_outgoing_account_reaches_only_sign_in_and_its_own_years() {
+    fn an_outgoing_account_reaches_only_sign_in_handovers_and_its_own_years() {
         for open in [
             "/api/v1/auth/me",
             "/api/v1/auth/logout",
+            "/api/v1/management-handovers",
+            "/api/v1/management-handovers/7/acknowledge",
             "/api/v1/fiscal-years/2026/management",
             "/api/v1/fiscal-years/2026/audit",
         ] {
@@ -790,6 +716,7 @@ mod tests {
             "/api/v1/fiscal-years",
             "/api/v1/fiscal-years/2027/management",
             "/api/v1/management-terms",
+            "/api/v1/management-handoversX",
             "/api/v1/notifications",
             "/api/v1/profile",
         ] {

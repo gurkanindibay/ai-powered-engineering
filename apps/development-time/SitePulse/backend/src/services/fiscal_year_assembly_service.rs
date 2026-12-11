@@ -18,6 +18,7 @@ use crate::models::{
 use crate::services::advance_offset_service::{settle_advances, OffsetScope};
 use crate::services::assembly_budget_service::{self, AdoptionContext};
 use crate::services::finance_common::{conflict, invalid, not_found, Caller, FinanceResult};
+use crate::services::management_handover_service;
 use crate::services::period_notification_service::{
     deliver_prepared_notifications, prepare_role_notifications, PeriodNotificationEvent,
     RoleNotificationPayload,
@@ -361,28 +362,41 @@ pub async fn record_assembly_decision(
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
 
-    let election = if let Some(input) = &req.election {
+    let (election, handover) = if let Some(input) = &req.election {
         let mut managers = input.manager_user_ids.clone();
         let mut auditors = input.auditor_user_ids.clone();
         for ids in [&mut managers, &mut auditors] {
             ids.sort();
             ids.dedup();
         }
-        let terms = {
-            let inner = state.inner.read().await;
-            crate::services::management_term_service::prepare_election(
-                &inner,
+        let inner = state.inner.read().await;
+        let terms = crate::services::management_term_service::prepare_election(
+            &inner,
+            site_id,
+            &election_seen,
+            &managers,
+            &auditors,
+            decided_on,
+            decision_number,
+        )?;
+        // The election at the year-end assembly hands the year over (TM-6).
+        let handover = management_handover_service::plan(
+            &inner,
+            &management_handover_service::HandoverContext {
                 site_id,
-                &election_seen,
-                &managers,
-                &auditors,
-                decided_on,
+                kind: crate::models::HandoverKind::YearEnd,
+                fiscal_year: Some(fiscal_year),
+                date: decided_on,
                 decision_number,
-            )?
-        };
-        Some(terms)
+                seen: &election_seen,
+                managers: &managers,
+                actor: &caller.actor(),
+                now,
+            },
+        );
+        (Some(terms), handover)
     } else {
-        None
+        (None, None)
     };
 
     let adoption = match &req.budget {
@@ -461,6 +475,11 @@ pub async fn record_assembly_decision(
             if !saved {
                 return Err(conflict("Another election was just recorded; please retry"));
             }
+            if let Some(handover) = &handover {
+                crate::db::management_handover_repository::insert_in_tx(&tx, site, handover)
+                    .await
+                    .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+            }
         }
         if let Some(plan) = &adoption {
             let site = crate::db::base::require_id("site", site_id).map_err(invalid)?;
@@ -507,6 +526,9 @@ pub async fn record_assembly_decision(
             crate::services::management_term_service::replace_site_terms(
                 &mut inner, site_id, terms,
             );
+            if let (None, Some(handover)) = (state.db_pool(), handover) {
+                management_handover_service::store_in_memory(&mut inner, handover);
+            }
         }
         if let Some(plan) = adoption {
             let today = crate::services::management_term_service::today_for(state, &inner, site_id);

@@ -201,6 +201,9 @@ pub struct AppStateInner {
     /// Elected manager and auditor terms (mirroring `management_terms`, TM-1).
     /// Used only without PostgreSQL, which is otherwise read on every check.
     pub management_terms: Vec<crate::models::ManagementTermRecord>,
+    /// Handovers of management terms (mirroring `management_handovers`, TM-6).
+    /// Used only without PostgreSQL.
+    pub management_handovers: Vec<crate::models::ManagementHandover>,
     /// Configured term length in years per site (TM-12); absent means one.
     pub management_term_years: HashMap<String, u8>,
     pub assembly_schedule_settings: HashMap<String, crate::models::AssemblyScheduleSettings>,
@@ -277,6 +280,7 @@ impl AppStateInner {
             site_accrual_schedules: HashMap::new(),
             site_modes: HashMap::new(),
             management_terms: Vec::new(),
+            management_handovers: Vec::new(),
             management_term_years: HashMap::new(),
             assembly_schedule_settings: HashMap::new(),
             payment_intents: Vec::new(),

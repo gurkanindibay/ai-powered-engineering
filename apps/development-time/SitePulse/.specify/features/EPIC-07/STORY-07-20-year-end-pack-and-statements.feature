@@ -40,3 +40,16 @@ Feature: Year-end pack PDF and final per-unit year statements
     Given a closed fiscal year with a captured draft snapshot
     When a month in that year is reopened (Y5) and state is reloaded from persistence
     Then the year-end pack is labelled "Geçersiz (Y5)" and unit statements report VOIDED
+
+  @SC-07-20-07 @layer:backend @linked
+  Scenario: TM-8 A year with a mid-term change splits the pack's figures by manager
+    Given the management changed on the first of July of the fiscal year
+    When the year is closed
+    Then the year-end pack has a ninth part with each manager's dates, income and expense
+    And the managers' income and expense add up to the year's totals
+
+  @SC-07-20-08 @layer:backend @linked
+  Scenario: TM-8 A re-election or joint managers do not split the pack's figures
+    Given a manager is re-elected in January, or two managers serve the whole year together
+    When the year is closed
+    Then the year-end pack keeps its eight parts

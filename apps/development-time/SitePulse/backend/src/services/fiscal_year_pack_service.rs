@@ -18,6 +18,7 @@ use crate::models::{
     AcceptedYearWarning, FiscalYearMonth, FiscalYearSnapshot, FiscalYearSnapshotStatus,
     FiscalYearUnitStatementView, YearAuditFindingSnapshot, YearAuditReportSnapshot,
     YearBudgetDraftSnapshot, YearBudgetLineSnapshot, YearGovernanceEventSnapshot,
+    YearManagerFigures,
 };
 use crate::services::finance_common::{local_date, not_found, site_name, FinanceResult};
 use crate::services::fiscal_year_snapshot::year_figures;
@@ -73,6 +74,7 @@ pub async fn capture_year_snapshot(
         &[],
     );
     let next_year_budget = build_next_year_budget(&inner, site_id, fiscal_year);
+    let manager_figures = build_manager_figures(&inner, site_id, start_date, end_date);
 
     let snapshot = FiscalYearSnapshot {
         site_id: site_id.to_string(),
@@ -100,6 +102,7 @@ pub async fn capture_year_snapshot(
         adjustments_and_reopens,
         audit_report: Some(audit_report),
         next_year_budget,
+        manager_figures,
     };
     inner.fiscal_year_snapshots.push(snapshot.clone());
     Ok(snapshot)
@@ -475,6 +478,80 @@ pub(crate) fn missing_review_intervals(
         .collect()
 }
 
+/// The stretches of the year with the same managers in office, earliest first;
+/// stretches with nobody in office are left out (TM-8).
+fn manager_segments(
+    periods: &[(String, NaiveDate, NaiveDate)],
+) -> Vec<(Vec<String>, NaiveDate, NaiveDate)> {
+    let mut edges: Vec<NaiveDate> = periods
+        .iter()
+        .flat_map(|(_, from, to)| [Some(*from), to.succ_opt()])
+        .flatten()
+        .collect();
+    edges.sort();
+    edges.dedup();
+    let mut segments: Vec<(Vec<String>, NaiveDate, NaiveDate)> = Vec::new();
+    for pair in edges.windows(2) {
+        let (from, to) = (pair[0], pair[1].pred_opt().unwrap_or(pair[1]));
+        let mut members: Vec<String> = periods
+            .iter()
+            .filter(|(_, start, end)| *start <= from && from <= *end)
+            .map(|(id, _, _)| id.clone())
+            .collect();
+        members.sort();
+        members.dedup();
+        if members.is_empty() {
+            continue;
+        }
+        match segments.last_mut() {
+            Some(last) if last.0 == members && last.2.succ_opt() == Some(from) => last.2 = to,
+            _ => segments.push((members, from, to)),
+        }
+    }
+    segments
+}
+
+/// Splits the year's income and expense by who was in office when management
+/// changed during it (TM-8). Empty when the same managers served all of it:
+/// a re-election, or managers serving together, is not a change.
+pub(crate) fn build_manager_figures(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<YearManagerFigures> {
+    let periods =
+        crate::services::management_term_service::manager_periods(inner, site_id, start, end);
+    let segments = manager_segments(&periods);
+    if segments.len() < 2 {
+        return Vec::new();
+    }
+    segments
+        .into_iter()
+        .map(|(user_ids, from, to)| {
+            let figures = year_figures(inner, site_id, from, to);
+            YearManagerFigures {
+                full_names: user_ids
+                    .iter()
+                    .map(|id| {
+                        inner
+                            .users
+                            .iter()
+                            .find(|u| crate::auth::same_id(&u.id, id))
+                            .map(|u| u.full_name.clone())
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+                user_ids,
+                from,
+                to,
+                total_income: figures.total_income,
+                total_expense: figures.total_expense,
+            }
+        })
+        .collect()
+}
+
 pub(crate) fn build_next_year_budget(
     inner: &AppStateInner,
     site_id: &str,
@@ -542,4 +619,64 @@ fn collect_year_months(
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::manager_segments;
+    use chrono::NaiveDate;
+
+    fn day(month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, month, day).expect("valid date")
+    }
+
+    fn period(id: &str, from: NaiveDate, to: NaiveDate) -> (String, NaiveDate, NaiveDate) {
+        (id.to_string(), from, to)
+    }
+
+    #[test]
+    fn when_a_manager_is_re_elected_then_the_year_has_one_segment() {
+        let segments = manager_segments(&[
+            period("a", day(1, 1), day(1, 14)),
+            period("a", day(1, 15), day(12, 31)),
+        ]);
+        assert_eq!(segments, [(vec!["a".to_string()], day(1, 1), day(12, 31))]);
+    }
+
+    #[test]
+    fn when_managers_serve_together_then_they_share_one_segment() {
+        let segments = manager_segments(&[
+            period("a", day(1, 1), day(12, 31)),
+            period("b", day(1, 1), day(12, 31)),
+        ]);
+        assert_eq!(
+            segments,
+            [(
+                vec!["a".to_string(), "b".to_string()],
+                day(1, 1),
+                day(12, 31)
+            )]
+        );
+    }
+
+    #[test]
+    fn when_the_managers_change_then_each_stretch_is_a_segment() {
+        let segments = manager_segments(&[
+            period("a", day(1, 1), day(6, 30)),
+            period("b", day(7, 1), day(12, 31)),
+        ]);
+        assert_eq!(segments.len(), 2);
+        assert_eq!(segments[0].2, day(6, 30));
+        assert_eq!(segments[1].1, day(7, 1));
+    }
+
+    #[test]
+    fn when_a_co_manager_joins_then_the_stretch_with_both_is_its_own_segment() {
+        let segments = manager_segments(&[
+            period("a", day(1, 1), day(12, 31)),
+            period("b", day(7, 1), day(12, 31)),
+        ]);
+        let members: Vec<_> = segments.iter().map(|s| s.0.len()).collect();
+        assert_eq!(members, [1, 2]);
+    }
 }

@@ -106,6 +106,22 @@ pub struct FiscalYearSnapshot {
     pub audit_report: Option<super::YearAuditReportSnapshot>,
     #[serde(default)]
     pub next_year_budget: Option<super::YearBudgetDraftSnapshot>,
+    /// Each manager's share of the year, when management changed during it (TM-8).
+    #[serde(default)]
+    pub manager_figures: Vec<YearManagerFigures>,
+}
+
+/// What the books show for the days one set of managers was in office (TM-8).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct YearManagerFigures {
+    /// Everyone in office together for these dates: managers who serve jointly
+    /// share one row.
+    pub user_ids: Vec<String>,
+    pub full_names: Vec<String>,
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+    pub total_income: Decimal,
+    pub total_expense: Decimal,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
