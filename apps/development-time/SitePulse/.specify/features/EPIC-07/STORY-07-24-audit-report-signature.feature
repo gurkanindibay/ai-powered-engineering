@@ -1,41 +1,41 @@
-@EPIC-07 @STORY-07-22
+@EPIC-07 @STORY-07-24
 Feature: Audit report signature for the year (Y3)
   Rules Y3, YC5, RL-3, RL-5:
   A closed fiscal year transitions to AUDITED when the auditor (or audit board
   majority/unanimity) signs the audit report with no open blocking findings,
   or when a site without an auditor records "no independent review".
 
-  @SC-07-22-01 @layer:backend @linked
+  @SC-07-24-01 @layer:backend @linked
   Scenario: Y3 single auditor signs audit report and moves year to AUDITED
     Given a closed fiscal year with an active auditor and no blocking findings
     When the auditor signs the audit report
     Then the year moves to AUDITED and the audit report PDF is produced
 
-  @SC-07-22-02 @layer:backend @linked
+  @SC-07-24-02 @layer:backend @linked
   Scenario: Y3 open blocking finding prevents audit report signature
     Given a closed fiscal year with an open blocking audit finding
     When the auditor attempts to sign the audit report
     Then the signature is refused and the year remains CLOSED
 
-  @SC-07-22-03 @layer:backend @linked
+  @SC-07-24-03 @layer:backend @linked
   Scenario: RL-3 no independent review is allowed only when the site has no active auditor
     Given a closed fiscal year on a site with no active auditor
     When the manager records "no independent review"
     Then the year moves to AUDITED with the no independent review flag set
 
-  @SC-07-22-04 @layer:backend @linked
+  @SC-07-24-04 @layer:backend @linked
   Scenario: RL-5 three-person audit board signs by majority and prints dissent notes in the year-end pack
     Given a closed fiscal year with a three-person audit board
     When two members approve and one dissents with a written note
     Then the report becomes SIGNED, the year becomes AUDITED, and Part 6 prints the dissent note
 
-  @SC-07-22-05 @layer:backend @linked
+  @SC-07-24-05 @layer:backend @linked
   Scenario: RL-5 unanimity setting requires all audit board members to approve
     Given a site configured to require audit board unanimity
     When only two of three members approve
     Then the audit report remains PENDING and the year remains CLOSED until all three approve
 
-  @SC-07-22-06 @layer:backend @linked
+  @SC-07-24-06 @layer:backend @linked
   Scenario: Y3 audit report and board settings HTTP endpoints work end-to-end
     Given a closed fiscal year with an active auditor
     When callers configure board settings, sign, fetch JSON, and download the audit report PDF

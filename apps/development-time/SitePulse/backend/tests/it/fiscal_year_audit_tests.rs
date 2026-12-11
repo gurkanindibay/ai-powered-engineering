@@ -1,4 +1,4 @@
-//! STORY-07-22 audit report signature (Y3, YC5, RL-3, RL-5).
+//! STORY-07-24 audit report signature (Y3, YC5, RL-3, RL-5).
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -85,7 +85,7 @@ async fn closed_year_fixture(auditor_ids: &[&str]) -> AppState {
     state
 }
 
-// covers: SC-07-22-01
+// covers: SC-07-24-01
 #[tokio::test]
 async fn y3_single_auditor_signs_audit_report_and_moves_year_to_audited() {
     let state = closed_year_fixture(&["auditor-1"]).await;
@@ -124,7 +124,7 @@ async fn y3_single_auditor_signs_audit_report_and_moves_year_to_audited() {
     assert!(bytes.starts_with(b"%PDF-"));
 }
 
-// covers: SC-07-22-02
+// covers: SC-07-24-02
 #[tokio::test]
 async fn y3_blocking_finding_prevents_audit_report_signature() {
     let state = closed_year_fixture(&["auditor-1"]).await;
@@ -155,7 +155,7 @@ async fn y3_blocking_finding_prevents_audit_report_signature() {
     assert_eq!(inner.fiscal_years[0].state, FiscalYearState::Closed);
 }
 
-// covers: SC-07-22-03
+// covers: SC-07-24-03
 #[tokio::test]
 async fn rl3_no_independent_review_allowed_only_without_active_auditor() {
     let state_with_auditor = closed_year_fixture(&["auditor-1"]).await;
@@ -193,7 +193,7 @@ async fn rl3_no_independent_review_allowed_only_without_active_auditor() {
     assert_eq!(inner.fiscal_years[0].state, FiscalYearState::Audited);
 }
 
-// covers: SC-07-22-04
+// covers: SC-07-24-04
 #[tokio::test]
 async fn rl5_three_person_audit_board_majority_and_dissent_printed_in_pack() {
     let state = closed_year_fixture(&["aud-1", "aud-2", "aud-3"]).await;
@@ -278,7 +278,7 @@ async fn rl5_three_person_audit_board_majority_and_dissent_printed_in_pack() {
         .any(|p| p.contains("Kasa sayımı gecikmeli yapıldı.")));
 }
 
-// covers: SC-07-22-05
+// covers: SC-07-24-05
 #[tokio::test]
 async fn rl5_unanimity_setting_requires_all_audit_board_members() {
     let state = closed_year_fixture(&["aud-1", "aud-2", "aud-3"]).await;
@@ -331,7 +331,7 @@ async fn rl5_unanimity_setting_requires_all_audit_board_members() {
     );
 }
 
-// covers: SC-07-22-06
+// covers: SC-07-24-06
 #[tokio::test]
 async fn y3_audit_report_http_endpoints_work_end_to_end() {
     let state = closed_year_fixture(&["aud-http"]).await;

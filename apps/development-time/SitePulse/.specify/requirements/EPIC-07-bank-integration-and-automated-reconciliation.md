@@ -401,11 +401,11 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-20-year-end-pack-and-statements.feature`](../features/EPIC-07/STORY-07-20-year-end-pack-and-statements.feature).
 
-### STORY-07-22: Audit Report Signature for the Year (Y3)
+### STORY-07-24: Audit Report Signature for the Year (Y3)
 - **Status:** `IMPLEMENTED`
 - **Target Role:** Auditor / Site Manager
 - **Acceptance Criteria:**
-  Executable scenarios: [`STORY-07-22-audit-report-signature.feature`](../features/EPIC-07/STORY-07-22-audit-report-signature.feature).
+  Executable scenarios: [`STORY-07-24-audit-report-signature.feature`](../features/EPIC-07/STORY-07-24-audit-report-signature.feature).
 
 ---
 
