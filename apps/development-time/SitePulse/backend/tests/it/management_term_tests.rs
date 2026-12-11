@@ -144,6 +144,11 @@ async fn ordinary_rejected_decision_cannot_elect_management() {
         "manager_user_ids": ["new-mgr"]
     }))
     .expect("election request");
+    let options = terms::election_options(&state, SITE).await;
+    assert!(!options
+        .decisions
+        .iter()
+        .any(|option| option.decision_id == decision.id));
     let result = terms::record_election(&state, &chair("old-mgr"), request).await;
     assert!(matches!(result, Err(FinanceError::Conflict(_))));
     assert!(terms::site_terms(&state, SITE).await.unwrap().is_empty());

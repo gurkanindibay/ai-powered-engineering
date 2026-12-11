@@ -84,7 +84,7 @@ pub struct ElectionCandidate {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ElectionOptionsResponse {
-    /// Accepted decisions, newest first.
+    /// Decisions eligible to record an election, newest first.
     pub decisions: Vec<ElectionDecision>,
     pub candidates: Vec<ElectionCandidate>,
 }

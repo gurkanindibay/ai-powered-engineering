@@ -499,14 +499,26 @@ impl OperatingBudgetService {
             let mut b = b.clone();
             let year = b.period_start.year();
             let rate = inner.revaluation_rates.get(&year).map(|r| r.rate);
-            if let Some(increase) = b.increase_rate.filter(|i| *i > Decimal::ZERO) {
+            if b.total_annual_amount > b.baseline_annual_amount
+                && b.baseline_annual_amount > Decimal::ZERO
+            {
+                let increase = b.increase_rate.unwrap_or(Decimal::ZERO);
                 let cap = rate.ok_or_else(|| {
                     BudgetError::Conflict(format!(
                         "No revaluation rate (yeniden değerleme oranı) is recorded for {}; an interim increase of {}% cannot be checked. Record the rate or have the assembly approve the budget",
                         year, increase
                     ))
                 })?;
-                if increase > cap {
+                let increase_scaled = (b.total_annual_amount - b.baseline_annual_amount)
+                    .checked_mul(Decimal::from(100))
+                    .ok_or_else(|| {
+                        BudgetError::Invalid("Budget increase is too large to check".into())
+                    })?;
+                let allowed_scaled =
+                    b.baseline_annual_amount.checked_mul(cap).ok_or_else(|| {
+                        BudgetError::Invalid("Budget cap is too large to check".into())
+                    })?;
+                if increase_scaled > allowed_scaled {
                     return Err(BudgetError::Conflict(format!(
                         "The interim budget raises the yearly amount by {}% (₺{:.2} -> ₺{:.2}), above the {} revaluation rate of {}%. KMK 37: only the assembly can approve this increase",
                         increase.round_dp_with_strategy(2, RoundingStrategy::MidpointNearestEven), b.baseline_annual_amount, b.total_annual_amount, year, cap

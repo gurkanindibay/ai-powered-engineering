@@ -182,6 +182,12 @@ async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
     )
     .await
     .expect("rejection recorded");
+    let options =
+        sitepulse_backend::services::management_term_service::election_options(&state, SITE).await;
+    assert!(options
+        .decisions
+        .iter()
+        .any(|decision| decision.decision_id == recorded.decision_id));
     let election = RecordElectionRequest {
         decision_id: recorded.decision_id,
         manager_user_ids: vec!["own-1".to_string()],

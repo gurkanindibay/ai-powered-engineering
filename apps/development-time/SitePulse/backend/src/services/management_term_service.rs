@@ -462,7 +462,21 @@ fn belongs(inner: &AppStateInner, user: &User, site_id: &str) -> bool {
         })
 }
 
-/// What an election form offers: accepted decisions and the site's accounts.
+fn permits_election(
+    inner: &AppStateInner,
+    site_id: &str,
+    decision: &crate::models::AssemblyDecision,
+) -> bool {
+    decision.outcome == "ACCEPTED"
+        || (decision.outcome == "REJECTED"
+            && inner.fiscal_year_assembly_decisions.iter().any(|record| {
+                same_site(&record.site_id, site_id)
+                    && record.decision_id == decision.id
+                    && record.outcome == crate::models::AssemblyDecisionOutcome::Rejected
+            }))
+}
+
+/// What an election form offers: decisions that can elect and the site's accounts.
 /// Residents and owners included: the assembly decides who is elected, so the
 /// form does not narrow the choice by role.
 pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOptionsResponse {
@@ -471,7 +485,7 @@ pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOption
         .finance
         .decisions
         .iter()
-        .filter(|d| same_site(&d.site_id, site_id) && d.outcome == "ACCEPTED")
+        .filter(|d| same_site(&d.site_id, site_id) && permits_election(&inner, site_id, d))
         .map(|d| ElectionDecision {
             decision_id: d.id,
             decision_number: d.decision_number,
@@ -598,12 +612,7 @@ pub async fn record_election(
             .ok_or_else(|| FinanceError::NotFound("Decision was not found".to_string()))?;
         // A Y6 rejection concerns the accounts, not the separate election.
         // Ordinary rejected decisions must still be refused.
-        let rejected_accounts = inner.fiscal_year_assembly_decisions.iter().any(|d| {
-            same_site(&d.site_id, site_id)
-                && d.decision_id == decision.id
-                && d.outcome == crate::models::AssemblyDecisionOutcome::Rejected
-        });
-        if decision.outcome != "ACCEPTED" && !rejected_accounts {
+        if !permits_election(&inner, site_id, decision) {
             return Err(FinanceError::Conflict(
                 "A rejected decision elects nobody".to_string(),
             ));
