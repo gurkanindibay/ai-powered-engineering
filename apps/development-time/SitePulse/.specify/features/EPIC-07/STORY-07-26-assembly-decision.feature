@@ -51,3 +51,51 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     When an accountant or manager attempts to record an assembly decision
     Then the accountant is refused with Forbidden
     And the manager is refused with Conflict because the year is not AUDITED
+
+  # Pending: Assembly record extension and automated coverage are not implemented.
+  @SC-07-26-07 @layer:backend @pending
+  Scenario: TM-5 assembly record captures each manager's release and the elected officers and budget
+    Given an audited fiscal year has more than one accountable manager
+    When the manager records an assembly decision with each manager's ibra result, elected officers and term dates, and the adopted budget and dues
+    Then the same assembly record retains each ibra result, election, term date, budget and dues decision
+
+  # Pending: Election and ibra integration are not implemented.
+  @SC-07-26-08 @layer:backend @pending
+  Scenario: TM-9 rejection keeps the year audited while the elected management takes over
+    Given an audited fiscal year has an outgoing manager
+    When the assembly rejects the accounts and refuses that manager's ibra while electing new management
+    Then the outgoing manager is not released
+    And the year remains audited and flagged with its pack and findings available
+    And the elected management takes over operations on its recorded term date
+
+  # Pending: Assembly-linked provisional budget coverage is not implemented.
+  @SC-07-26-09 @layer:backend @pending
+  Scenario: TM-11 provisional dues respect the revaluation cap and decision deadline
+    Given a current budget and an official revaluation rate are recorded
+    When the manager issues a provisional budget above the permitted cap
+    Then the provisional budget is refused
+    And a permitted provisional budget shows the three-month assembly decision deadline
+
+  # Pending: Decision-directed budget effective dates are not implemented.
+  @SC-07-26-10 @layer:backend @pending
+  Scenario: TM-11 adopted dues take effect in the decision's named month
+    Given provisional dues have accrued before the assembly decision
+    When the assembly adopts a budget effective in a named month without retrospective correction
+    Then the adopted dues apply from that month
+    And earlier months remain unchanged
+
+  # Pending: Decision-directed retrospective adjustments are not implemented.
+  @SC-07-26-11 @layer:backend @pending
+  Scenario: TM-11 retrospective correction uses adjustments in the open month
+    Given provisional dues have accrued before the assembly decision
+    When the assembly explicitly orders correction of earlier months
+    Then the corrections are posted as adjustments in the open month
+    And closed months remain unchanged
+
+  # Pending: Assembly deadline settings and escalation coverage are not implemented.
+  @SC-07-26-12 @layer:backend @pending
+  Scenario: TM-13 assembly deadline follows the legal default until a cited plan override
+    Given a fiscal year has ended and no management plan override is recorded
+    Then the assembly deadline follows the applicable legal default for the site
+    When the manager records a different plan month and cites the plan article
+    Then the assembly deadline and escalation warnings use the recorded plan month

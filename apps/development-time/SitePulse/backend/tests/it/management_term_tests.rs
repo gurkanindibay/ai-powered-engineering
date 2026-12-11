@@ -119,6 +119,32 @@ async fn today(state: &AppState) -> NaiveDate {
     state.clock.today_in("Europe/Istanbul")
 }
 
+#[tokio::test]
+async fn ordinary_rejected_decision_cannot_elect_management() {
+    let state = site().await;
+    let decision = AssemblyService::new(&state)
+        .record_decision(
+            &chair("old-mgr"),
+            serde_json::from_value(json!({
+                "title": "Election",
+                "text": "The election was rejected",
+                "decided_on": today(&state).await,
+                "outcome": "REJECTED"
+            }))
+            .expect("decision request"),
+        )
+        .await
+        .expect("decision recorded");
+    let request = serde_json::from_value(json!({
+        "decision_id": decision.id,
+        "manager_user_ids": ["new-mgr"]
+    }))
+    .expect("election request");
+    let result = terms::record_election(&state, &chair("old-mgr"), request).await;
+    assert!(matches!(result, Err(FinanceError::Conflict(_))));
+    assert!(terms::site_terms(&state, SITE).await.unwrap().is_empty());
+}
+
 /// A date inside last fiscal year, so that year was served by the old holders.
 async fn this_january(state: &AppState) -> NaiveDate {
     NaiveDate::from_ymd_opt(today(state).await.year(), 1, 1).unwrap()

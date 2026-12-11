@@ -515,7 +515,14 @@ pub async fn record_election(
             .iter()
             .find(|d| d.id == request.decision_id && same_site(&d.site_id, site_id))
             .ok_or_else(|| FinanceError::NotFound("Decision was not found".to_string()))?;
-        if decision.outcome != "ACCEPTED" {
+        // A Y6 rejection concerns the accounts, not the separate election.
+        // Ordinary rejected decisions must still be refused.
+        let rejected_accounts = inner.fiscal_year_assembly_decisions.iter().any(|d| {
+            same_site(&d.site_id, site_id)
+                && d.decision_id == decision.id
+                && d.outcome == crate::models::AssemblyDecisionOutcome::Rejected
+        });
+        if decision.outcome != "ACCEPTED" && !rejected_accounts {
             return Err(FinanceError::Conflict(
                 "A rejected decision elects nobody".to_string(),
             ));

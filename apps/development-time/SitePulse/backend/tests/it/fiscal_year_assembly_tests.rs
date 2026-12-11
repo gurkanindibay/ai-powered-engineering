@@ -82,6 +82,49 @@ async fn audited_year_fixture(year_state: FiscalYearState) -> AppState {
 }
 
 #[tokio::test]
+async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
+    let state = audited_year_fixture(FiscalYearState::Audited).await;
+    let recorded = record_assembly_decision(
+        &state,
+        &manager("mgr-1"),
+        2026,
+        RecordFiscalYearAssemblyDecisionRequest {
+            outcome: AssemblyDecisionOutcome::Rejected,
+            decision_id: None,
+            decided_on: Some(NaiveDate::from_ymd_opt(2026, 12, 10).unwrap()),
+            call_number: Some(1),
+            title: None,
+            text: None,
+            notes: None,
+        },
+        "req-y6-election",
+    )
+    .await
+    .expect("rejection recorded");
+    let election = RecordElectionRequest {
+        decision_id: recorded.decision_id,
+        manager_user_ids: vec!["own-1".to_string()],
+        auditor_user_ids: vec![],
+    };
+    let terms = sitepulse_backend::services::management_term_service::record_election(
+        &state,
+        &manager("mgr-1"),
+        election,
+    )
+    .await
+    .expect("election recorded despite rejection of accounts");
+    assert!(terms.terms.iter().any(|term| term.user_id == "own-1"
+        && term.role == Role::SiteManager
+        && term
+            .decision_ref
+            .contains(&recorded.decision_number.to_string())));
+    let inner = state.inner.read().await;
+    let year = inner.fiscal_years.iter().find(|y| y.year == 2026).unwrap();
+    assert_eq!(year.state, FiscalYearState::Audited);
+    assert!(year.rejection_flag);
+}
+
+#[tokio::test]
 async fn y4_assembly_approval_locks_year_cascades_t7_and_blocks_reopen_rc8() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
     let decided_on = NaiveDate::from_ymd_opt(2026, 12, 10).unwrap();
