@@ -38,6 +38,11 @@ class PaymentsPhase3Api {
   static Future<CloseEvaluation> billingYearCloseChecks(int fiscalYear) =>
       _ds.billingYearCloseChecks(fiscalYear);
 
+  static Future<SiteModeStatus> siteMode() => _ds.siteMode();
+
+  static Future<SiteModeStatus> updateSiteMode({required bool simple}) =>
+      _ds.updateSiteMode(simple: simple);
+
   static Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() =>
       _ds.billingPeriodClosePolicy();
 

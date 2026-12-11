@@ -56,8 +56,12 @@ Future<bool> launchCloseWizard(
   final summaries = <String, DuesPeriodSummary?>{};
   final evaluations = <String, CloseEvaluation?>{};
   onBusy?.call(true);
+  var simpleMode = false;
   try {
     await Future.wait([
+      closeController.loadSiteMode().then(
+        (mode) => simpleMode = mode?.isSimple ?? false,
+      ),
       for (final item in periodsToClose) ...[
         host.loadSummary(item.id).then((value) => summaries[item.id] = value),
         closeController
@@ -133,6 +137,7 @@ Future<bool> launchCloseWizard(
       summaries: summaries,
       evaluations: evaluations,
       onClose: submit,
+      simpleMode: simpleMode,
     ),
   );
   if (retry != true || !context.mounted) return closed;
@@ -158,7 +163,11 @@ class DuesCloseWizardPage extends StatefulWidget {
     required this.summaries,
     required this.evaluations,
     required this.onClose,
+    this.simpleMode = false,
   });
+
+  /// Simple mode lists only failing and warning checks (SM-4).
+  final bool simpleMode;
 
   final DuesPeriodItem period;
 
@@ -178,6 +187,9 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   _WizardStep _step = _WizardStep.review;
   CloseWizardResult? _result;
   bool _submitting = false;
+
+  /// Periods whose passed checks are shown (standard mode).
+  final Set<String> _expanded = {};
 
   String get _id => widget.period.id;
 
@@ -327,6 +339,45 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     );
   }
 
+  bool _isPassed(DuesPeriodItem period, CloseCheckResult check) =>
+      check.status == 'PASSED' || _isDeferred(period, check);
+
+  /// Failing and warning checks, then the passed ones as one line that only
+  /// standard mode can open.
+  List<Widget> _checklist(BuildContext context, DuesPeriodItem period) {
+    final checks = _checks(period);
+    final passed = [
+      for (final check in checks)
+        if (_isPassed(period, check)) check,
+    ];
+    final open = _expanded.contains(period.id);
+    final summary = '${passed.length} kontrol geçti.';
+    void toggle() => setState(() {
+      if (!_expanded.remove(period.id)) _expanded.add(period.id);
+    });
+    return [
+      for (final check in checks)
+        if (!_isPassed(period, check)) _check(context, period, check),
+      if (passed.isNotEmpty)
+        testId(
+          'period_close_passed_${period.id}',
+          widget.simpleMode
+              ? Text(summary, key: Key('period_close_passed_${period.id}'))
+              : TextButton.icon(
+                  key: Key('period_close_passed_${period.id}'),
+                  onPressed: toggle,
+                  icon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                  label: Text(summary),
+                ),
+          label: summary,
+          button: !widget.simpleMode,
+          onTap: widget.simpleMode ? null : toggle,
+        ),
+      if (open && !widget.simpleMode)
+        for (final check in passed) _check(context, period, check),
+    ];
+  }
+
   Widget _check(
     BuildContext context,
     DuesPeriodItem period,
@@ -334,7 +385,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   ) {
     final scheme = Theme.of(context).colorScheme;
     final deferred = _isDeferred(period, check);
-    final passed = check.status == 'PASSED' || deferred;
+    final passed = _isPassed(period, check);
     final color = passed
         ? scheme.primary
         : check.isBlocked
@@ -385,7 +436,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         const SizedBox(height: AppSpacing.xs),
         _figures(period),
         const SizedBox(height: AppSpacing.sm),
-        for (final check in _checks(period)) _check(context, period, check),
+        ..._checklist(context, period),
       ],
     ]);
   }

@@ -368,6 +368,9 @@ routes! {
     get "/api/v1/adjustments" => handlers::list_adjustments, Require(FinanceRead);
     post "/api/v1/adjustments" => handlers::request_adjustment, RequireAny(&[FinanceManage, AdjustmentPost]);
     post "/api/v1/adjustments/{id}/decide" => handlers::decide_adjustment, Require(AdjustmentApprove);
+    // STORY-07-23: simple or standard site mode (PM-1: only the manager switches)
+    get "/api/v1/site-mode" => handlers::get_site_mode, Require(FinanceRead);
+    put "/api/v1/site-mode" => handlers::update_site_mode, Require(SiteManage);
     // STORY-07-10: the site's accrual schedule
     get "/api/v1/accrual-schedule" => handlers::get_accrual_schedule, Require(FinanceRead);
     put "/api/v1/accrual-schedule" => handlers::update_accrual_schedule, Require(FinanceManage);

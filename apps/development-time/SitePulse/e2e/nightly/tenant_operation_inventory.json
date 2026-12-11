@@ -270,6 +270,26 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/site-mode",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::get_site_mode (Require(FinanceRead))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/site-mode",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site scope from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::update_site_mode (Require(SiteManage))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/adjustments",
       "applicability": "implicit_tenant_scope",
       "reason": "The operation derives its site or account scope from the authenticated caller.",

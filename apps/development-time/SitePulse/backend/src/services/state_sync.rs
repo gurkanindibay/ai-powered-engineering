@@ -21,6 +21,7 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.accountant_data_agreements = agreements;
     state.sites = snap.sites;
     state.site_accrual_schedules = snap.site_accrual_schedules;
+    state.site_modes = snap.site_modes;
     state.users = snap.users;
     detach_removed_professionals(state);
     state.units = snap.units;

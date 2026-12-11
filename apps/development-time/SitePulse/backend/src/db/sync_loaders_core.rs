@@ -85,6 +85,8 @@ pub(crate) async fn load_core_tables(
         }
     }
 
+    out.site_modes = super::site_mode_repository::load_all(client).await?;
+
     // 2. Load Users
     {
         // person-scope: platform — startup load of every site

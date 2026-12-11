@@ -9,8 +9,8 @@ use serde::Deserialize;
 use crate::{
     authorization::{AuthzContext, SecurityError},
     error::AppError,
-    models::AccountantContactGrant,
-    services::{accountant_service, finance_common::Caller},
+    models::{AccountantContactGrant, ModeActor},
+    services::{accountant_service, finance_common::Caller, site_mode_service},
     state::AppState,
 };
 
@@ -40,6 +40,12 @@ fn default_grant_hours() -> i64 {
     24
 }
 
+/// The site mode follows who has an accountant (SM-1).
+async fn follow_accountant(state: &AppState, ctx: &AuthzContext, site_id: &str) {
+    let actor = ModeActor::user(&ctx.claims.sub, ctx.claims.role.as_str(), &ctx.request_id);
+    site_mode_service::after_accountant_change(state, site_id, actor).await;
+}
+
 /// Assigns an accountant to the caller's site (RL-1).
 pub async fn assign_site_accountant(
     State(state): State<AppState>,
@@ -48,6 +54,7 @@ pub async fn assign_site_accountant(
 ) -> Result<Json<serde_json::Value>, SecurityError> {
     ctx.require(crate::models::Permission::RoleGrant, &ctx.claims.site_id)?;
     accountant_service::assign_accountant_site(&state, &input.user_id, &ctx.claims.site_id).await?;
+    follow_accountant(&state, &ctx, &ctx.claims.site_id).await;
     Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
 }
 
@@ -59,6 +66,7 @@ pub async fn unassign_site_accountant(
 ) -> Result<Json<serde_json::Value>, SecurityError> {
     ctx.require(crate::models::Permission::RoleGrant, &ctx.claims.site_id)?;
     accountant_service::unassign_accountant_site(&state, &user_id, &ctx.claims.site_id).await?;
+    follow_accountant(&state, &ctx, &ctx.claims.site_id).await;
     Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
 }
 
@@ -72,6 +80,7 @@ pub async fn saas_assign_accountant(
         return Err(SecurityError::Forbidden);
     }
     accountant_service::assign_accountant_site(&state, &input.user_id, &input.site_id).await?;
+    follow_accountant(&state, &ctx, &input.site_id).await;
     Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
 }
 
@@ -85,6 +94,7 @@ pub async fn saas_unassign_accountant(
         return Err(SecurityError::Forbidden);
     }
     accountant_service::unassign_accountant_site(&state, &input.user_id, &input.site_id).await?;
+    follow_accountant(&state, &ctx, &input.site_id).await;
     Ok(Json(serde_json::json!({ "status": "SUCCESS" })))
 }
 

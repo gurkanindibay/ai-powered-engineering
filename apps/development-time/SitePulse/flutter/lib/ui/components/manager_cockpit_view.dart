@@ -12,6 +12,7 @@ import '../payments/finance_hub_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'app_fullscreen_page.dart';
 import 'dues/close_month_card.dart';
+import 'year_close/simple_mode_year_card.dart';
 import 'dues/dues_close_wizard.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
@@ -92,6 +93,7 @@ class ManagerCockpitView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.lg),
+        const SimpleModeYearCard(),
         CloseMonthCard(
           periods: controller.duesPeriods,
           host: CloseWizardHost(

@@ -28,6 +28,7 @@ pub mod sale_clearance_repository;
 pub mod site_admin_repository;
 pub mod site_admin_unit_repository;
 pub mod site_admin_unit_update_repository;
+pub mod site_mode_repository;
 pub mod site_repository;
 pub mod sync;
 pub mod sync_loaders_core;

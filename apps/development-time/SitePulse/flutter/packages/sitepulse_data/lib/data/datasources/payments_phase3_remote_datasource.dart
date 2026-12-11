@@ -135,6 +135,17 @@ class PaymentsPhase3RemoteDatasource {
         })) as Map<String, dynamic>,
       );
 
+  Future<SiteModeStatus> siteMode() async => SiteModeStatus.fromJson(
+    (await _get('/api/v1/site-mode')) as Map<String, dynamic>,
+  );
+
+  Future<SiteModeStatus> updateSiteMode({required bool simple}) async =>
+      SiteModeStatus.fromJson(
+        (await _put('/api/v1/site-mode', {
+          'mode': simple ? 'SIMPLE' : 'STANDARD',
+        })) as Map<String, dynamic>,
+      );
+
   Future<BillingPeriodClosePolicy> billingPeriodClosePolicy() async =>
       BillingPeriodClosePolicy.fromJson(
         (await _get('/api/v1/billing-period-close-policy'))
