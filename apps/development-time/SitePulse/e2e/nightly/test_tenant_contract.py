@@ -86,6 +86,7 @@ IMPLICIT_READ_CASES = {
     "/api/v1/accrual-corrections": "correction",
     "/api/v1/accrual-schedule": "schedule",
     "/api/v1/billing-period-close-policy": "close-policy",
+    "/api/v1/site-mode": "site-mode",
     "/api/v1/adjustments": "adjustment",
     "/api/v1/analytics/collections": None,
     "/api/v1/assembly/decisions": "decision",
@@ -1631,6 +1632,9 @@ def arrange_implicit_read(api, stack, manager, ids, arrangement: str | None) -> 
             "auto_close_enabled": True, "auto_close_day": 23, "max_open_periods": 3,
         })
         return "auto_close_day", "23"
+    if arrangement == "site-mode":
+        api.call("PUT", "/api/v1/site-mode", manager.token, body={"mode": "STANDARD"})
+        return "mode", "STANDARD"
     if arrangement == "schedule":
         api.call("PUT", "/api/v1/accrual-schedule", manager.token, body={
             "accrual_day": 27, "due_day": 29, "grace_days": 13, "catch_up_limit_months": 5,

@@ -47,6 +47,8 @@ fn actor(ctx: &AuthzContext, site_id: &str) -> SiteActor {
         site_id: site_id.to_string(),
         user_id: ctx.claims.sub.clone(),
         label: format!("user:{} <{}>", ctx.claims.sub, ctx.claims.email),
+        role: ctx.claims.role,
+        request_id: ctx.request_id.clone(),
     }
 }
 

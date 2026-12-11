@@ -19,7 +19,7 @@ pub async fn get_billing_period_close_policy(
         .find(|site| crate::auth::same_id(&site.id, &ctx.claims.site_id))
         .ok_or_else(|| AppError::not_found("Site was not found"))?;
     Ok(Json(crate::models::BillingPeriodClosePolicy {
-        auto_close_enabled: site.auto_close_enabled,
+        auto_close_enabled: crate::services::site_mode_service::auto_close_enabled_in(&inner, site),
         auto_close_day: site.auto_close_day,
         max_open_periods: site.max_open_periods,
     }))

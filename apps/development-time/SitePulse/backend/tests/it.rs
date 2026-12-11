@@ -100,6 +100,10 @@ mod db_tenant_isolation_tests;
 #[path = "it/db_unit_person_action_cycles_tests.rs"]
 mod db_unit_person_action_cycles_tests;
 
+#[path = "it/db_site_mode_tests.rs"]
+mod db_site_mode_tests;
+#[path = "it/site_mode_tests.rs"]
+mod site_mode_tests;
 #[path = "it/unit_member_error_mapping_tests.rs"]
 mod unit_member_error_mapping_tests;
 

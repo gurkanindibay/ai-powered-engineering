@@ -124,7 +124,7 @@ fn site_row(
     let deadline = open.and_then(|(month, _)| close_deadline(month, close_day));
     let auto_close_date = match (site, open, deadline) {
         (Some(site), Some((month, _)), Some(deadline))
-            if site.auto_close_enabled
+            if crate::services::site_mode_service::auto_close_enabled_in(inner, site)
                 && month.first_day()
                     >= crate::domain::accrual_schedule::previous_period(
                         BillingPeriod::of_date(today),
@@ -179,7 +179,7 @@ fn site_row(
 }
 
 /// The close day in the month after `month`.
-fn close_deadline(month: BillingPeriod, close_day: u32) -> Option<NaiveDate> {
+pub(crate) fn close_deadline(month: BillingPeriod, close_day: u32) -> Option<NaiveDate> {
     let next = month.last_day().succ_opt()?;
     NaiveDate::from_ymd_opt(next.year(), next.month(), close_day.clamp(1, 28))
 }

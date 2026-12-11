@@ -5,11 +5,13 @@ use chrono::NaiveDate;
 use crate::{
     authorization::SiteId,
     models::{
-        DataAgreement, InvitationResponse, InviteProfessionalRequest, ProfessionalAccount, Role,
+        DataAgreement, InvitationResponse, InviteProfessionalRequest, ModeActor,
+        ProfessionalAccount, Role,
     },
     services::{
         account_activation_service::{AccountActivationService, ActivationPurpose},
         professional_store::{NewHolder, ProfessionalStore},
+        site_mode_service,
     },
     state::AppState,
 };
@@ -92,6 +94,9 @@ pub struct SiteActor {
     pub user_id: String,
     /// Written to the agreement as its recorder.
     pub label: String,
+    /// Role and request of the caller, for the audit events the change causes.
+    pub role: Role,
+    pub request_id: String,
 }
 
 pub struct ProfessionalService {
@@ -120,6 +125,12 @@ impl ProfessionalService {
 
     async fn today(&self, site_id: &str) -> NaiveDate {
         crate::services::finance_common::site_today(&*self.state.inner.read().await, site_id)
+    }
+
+    /// The site mode follows who has an accountant (SM-1).
+    async fn follow_accountant(&self, actor: &SiteActor) {
+        let mode_actor = ModeActor::user(&actor.user_id, actor.role.as_str(), &actor.request_id);
+        site_mode_service::after_accountant_change(&self.state, &actor.site_id, mode_actor).await;
     }
 
     /// The site's accountants and auditors.
@@ -188,6 +199,7 @@ impl ProfessionalService {
             None => delivery_service.notify_access_granted(&reference, &granted.name, &email),
         };
         tracing::info!(site_id = %site, user_id = %granted.user_id, role = role.as_str(), "PROFESSIONAL_INVITED");
+        self.follow_accountant(actor).await;
         Ok(InvitationResponse {
             status: "INVITED".to_string(),
             delivery,
@@ -231,6 +243,7 @@ impl ProfessionalService {
         let role = professional_role(role)?;
         self.store().revoke(actor, site, user_id, role).await?;
         tracing::info!(site_id = %site, user_id = %user_id, role = role.as_str(), "PROFESSIONAL_REMOVED");
+        self.follow_accountant(actor).await;
         Ok(())
     }
 
@@ -250,6 +263,7 @@ impl ProfessionalService {
             .record_agreement(actor, site, user_id, &agreement)
             .await?;
         tracing::info!(site_id = %site, user_id = %user_id, "ACCOUNTANT_AGREEMENT_RECORDED");
+        self.follow_accountant(actor).await;
         Ok(())
     }
 }

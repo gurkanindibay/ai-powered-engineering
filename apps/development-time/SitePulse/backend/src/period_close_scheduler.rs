@@ -67,7 +67,7 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
         inner
             .sites
             .iter()
-            .filter(|site| site.auto_close_enabled)
+            .filter(|site| crate::services::site_mode_service::auto_close_enabled_in(&inner, site))
             .map(|site| (site.id.clone(), site.timezone.clone(), site.auto_close_day))
             .collect::<Vec<_>>()
     };

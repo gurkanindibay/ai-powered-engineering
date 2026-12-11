@@ -56,7 +56,7 @@ fn manager_authz(user_id: &str) -> sitepulse_backend::authorization::AuthzContex
     }
 }
 
-async fn add_successful_close_notice(state: &AppState, period_key: &str, date: &str) {
+pub(crate) async fn add_successful_close_notice(state: &AppState, period_key: &str, date: &str) {
     let sent_at = chrono::DateTime::parse_from_rfc3339(&format!("{date}T12:00:00+00:00"))
         .unwrap()
         .to_utc();
