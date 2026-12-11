@@ -48,8 +48,7 @@ Feature: Meetings, quorum, votes and decisions book
     Then the outgoing manager and auditor remain in office
     And the management terms overview warns that the assembly was not held
 
-  # Pending: auditing and approving both years of a term has no automated coverage yet (#1007).
-  @SC-11-12-08 @layer:backend @pending
+  @SC-11-12-08 @layer:backend @linked
   Scenario: TM-12 A two-year management term covers two separately audited fiscal years
     Given a qualifying site has a two-year management term in its management plan
     When the term covers two fiscal years

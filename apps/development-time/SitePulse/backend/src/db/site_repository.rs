@@ -339,7 +339,15 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
                 "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, '-')
                  FROM users u
                  LEFT JOIN persons p ON u.person_id = p.id
-                 WHERE (u.site_id = $1 OR u.site_id::text = $2) AND u.role = 'SITE_MANAGER' AND u.is_active ORDER BY u.id ASC LIMIT 1",
+                 WHERE u.is_active AND CASE
+                     WHEN EXISTS (SELECT 1 FROM management_terms t WHERE t.site_id = $1 AND t.role = 'SITE_MANAGER')
+                     THEN u.id IN (
+                         SELECT t.user_id FROM management_terms t JOIN sites s ON s.id = t.site_id
+                         WHERE t.site_id = $1 AND t.role = 'SITE_MANAGER'
+                           AND t.starts_on <= (now() AT TIME ZONE s.timezone)::date
+                           AND (t.ends_before IS NULL OR t.ends_before > (now() AT TIME ZONE s.timezone)::date))
+                     ELSE (u.site_id = $1 OR u.site_id::text = $2) AND u.role = 'SITE_MANAGER'
+                 END ORDER BY u.id ASC LIMIT 1",
                 &[&id, &id.to_string()],
             )
             .await

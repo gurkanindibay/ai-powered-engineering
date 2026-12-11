@@ -45,6 +45,8 @@ pub struct ManagementTermSettings {
 pub struct ManagementTermsResponse {
     pub term_years: u8,
     pub terms: Vec<ManagementTermRecord>,
+    /// Full name per `user_id` in `terms`.
+    pub names: std::collections::BTreeMap<String, String>,
     /// The management stays in office, but no assembly was held in time (TM-10).
     pub assembly_overdue: bool,
     pub warning: Option<String>,
@@ -61,4 +63,28 @@ pub struct AccountableTerm {
     pub from: NaiveDate,
     #[schema(value_type = String, format = Date)]
     pub to: NaiveDate,
+}
+
+/// A decisions-book entry an election can be recorded from.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ElectionDecision {
+    pub decision_id: i64,
+    pub decision_number: i32,
+    #[schema(value_type = String, format = Date)]
+    pub decided_on: NaiveDate,
+    pub title: String,
+}
+
+/// A person of the site who has an account and can be elected.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ElectionCandidate {
+    pub user_id: String,
+    pub full_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ElectionOptionsResponse {
+    /// Accepted decisions, newest first.
+    pub decisions: Vec<ElectionDecision>,
+    pub candidates: Vec<ElectionCandidate>,
 }

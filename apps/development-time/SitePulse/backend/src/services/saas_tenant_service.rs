@@ -256,10 +256,19 @@ impl SaasTenantService {
             .sites
             .iter()
             .map(|site| {
-                let primary_manager = inner
-                    .users
-                    .iter()
-                    .find(|u| u.site_id == site.id && u.role == Role::SiteManager);
+                let today = crate::services::management_term_service::today_for(
+                    &self.state,
+                    &inner,
+                    &site.id,
+                );
+                let primary_manager = crate::services::management_term_service::role_holders(
+                    &inner,
+                    &site.id,
+                    Role::SiteManager,
+                    today,
+                )
+                .first()
+                .copied();
 
                 let total_units = inner.units.iter().filter(|u| u.site_id == site.id).count();
                 let site_unit_ids: std::collections::HashSet<&str> = inner

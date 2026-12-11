@@ -359,6 +359,11 @@ impl<'a> BillingPeriodService<'a> {
                 prev_snapshot.as_ref(),
                 &snapshot,
                 &caller.user_id,
+                crate::services::management_term_service::today_for(
+                    self.state,
+                    &inner,
+                    &caller.site_id,
+                ),
             );
         drop(inner);
         crate::services::period_notification_service::deliver_prepared_notifications(

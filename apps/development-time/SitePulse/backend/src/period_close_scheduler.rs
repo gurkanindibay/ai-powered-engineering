@@ -206,6 +206,7 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                                 &site_id,
                                 crate::services::period_notification_service::PeriodNotificationEvent::AutoCloseFailed,
                                 crate::services::period_notification_service::RoleNotificationPayload {
+                                    today: crate::services::management_term_service::today_for(state, &inner, &site_id),
                                     reference_key: &ref_key,
                                     subject: "Otomatik dönem kapanışı başarısız",
                                     body: &format!(

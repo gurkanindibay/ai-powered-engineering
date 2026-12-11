@@ -27,7 +27,7 @@ async fn an_election_is_stored_and_closed_terms_keep_their_end_date() {
         .await
         .expect("seeded user");
     let (user, site): (i64, i64) = (row.get(0), row.get(1));
-    let day = |month| NaiveDate::from_ymd_opt(2026, month, 1).expect("valid date");
+    let day = |month| NaiveDate::from_ymd_opt(2020, month, 1).expect("valid date");
     let mut terms = vec![ManagementTermRecord {
         site_id: site.to_string(),
         user_id: user.to_string(),
@@ -41,6 +41,12 @@ async fn an_election_is_stored_and_closed_terms_keep_their_end_date() {
         .expect("first election"));
     let seen = terms.clone();
     terms[0].ends_before = Some(day(3));
+    terms.push(ManagementTermRecord {
+        starts_on: day(3),
+        ends_before: None,
+        decision_ref: "Karar No 2".to_string(),
+        ..terms[0].clone()
+    });
     assert!(repo::save_election(&pool, site, &seen, &terms, "chair")
         .await
         .expect("second election"));
@@ -54,6 +60,20 @@ async fn an_election_is_stored_and_closed_terms_keep_their_end_date() {
         repo::terms_around_user(&pool, user).await.expect("terms"),
         terms
     );
+    // The read model and the platform's site list follow the elected manager.
+    let manager_email: String = client
+        .query_one("SELECT email FROM users WHERE id = $1", &[&user])
+        .await
+        .expect("elected account")
+        .get(0);
+    let summaries = sitepulse_backend::db::fetch_all_saas_site_summaries(&pool)
+        .await
+        .expect("site summaries");
+    let summary = summaries
+        .iter()
+        .find(|s| s.site_id == site.to_string())
+        .expect("the site");
+    assert_eq!(summary.primary_manager_email, manager_email);
     assert_eq!(repo::term_years(&pool, site).await.expect("default"), 1);
     repo::save_term_years(&pool, site, 2)
         .await

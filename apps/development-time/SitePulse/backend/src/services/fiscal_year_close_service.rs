@@ -447,6 +447,11 @@ impl<'a> FiscalYearCloseService<'a> {
             &snapshot.site_id,
             PeriodNotificationEvent::YearClosed,
             RoleNotificationPayload {
+                today: crate::services::management_term_service::today_for(
+                    self.state,
+                    &inner,
+                    &snapshot.site_id,
+                ),
                 reference_key: &format!("{year}:v{}", snapshot.snapshot_version),
                 subject: &format!("{year} hesapları denetime hazır"),
                 body: "Mali yıl kapatıldı ve yıl sonu özeti denetim için hazırlandı.",

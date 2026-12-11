@@ -9,8 +9,9 @@ use crate::{
     authorization::{same_site, SiteId},
     db::management_term_repository as repo,
     models::{
-        AccountableTerm, ManagementTermRecord, ManagementTermsResponse, Profile,
-        RecordElectionRequest, Role, User, BEFORE_RECORDED_TERMS,
+        AccountableTerm, ElectionCandidate, ElectionDecision, ElectionOptionsResponse,
+        ManagementTermRecord, ManagementTermsResponse, Profile, RecordElectionRequest, Role, User,
+        BEFORE_RECORDED_TERMS,
     },
     services::finance_common::{Caller, FinanceResult},
     state::{AppState, AppStateInner},
@@ -112,6 +113,31 @@ pub(crate) fn holders_on(
             .map(|t| t.user_id.clone())
             .collect(),
     )
+}
+
+/// Who is `role` on the site on `today`: the term holders once an election is
+/// recorded, else the accounts holding the role.
+pub(crate) fn role_holders<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    role: Role,
+    today: NaiveDate,
+) -> Vec<&'a User> {
+    let of_site: Vec<_> = inner
+        .management_terms
+        .iter()
+        .filter(|t| same_site(&t.site_id, site_id))
+        .cloned()
+        .collect();
+    let elected = holders_on(&of_site, role, today);
+    inner
+        .users
+        .iter()
+        .filter(|u| match &elected {
+            Some(ids) => ids.iter().any(|id| crate::auth::same_id(id, &u.id)),
+            None => crate::services::profile_service::holds_site_role(inner, u, site_id, role),
+        })
+        .collect()
 }
 
 /// The site's fiscal year `number`, using its recorded start month, and
@@ -400,7 +426,19 @@ pub async fn describe(state: &AppState, site_id: &str) -> FinanceResult<Manageme
         .max()
         .and_then(|start| start.checked_add_months(Months::new(u32::from(term_years) * 12 + 1)))
         .is_some_and(|deadline| today > deadline);
+    let inner = state.inner.read().await;
+    let names = terms
+        .iter()
+        .filter_map(|t| {
+            let user = inner
+                .users
+                .iter()
+                .find(|u| crate::auth::same_id(&u.id, &t.user_id))?;
+            Some((t.user_id.clone(), user.full_name.clone()))
+        })
+        .collect();
     Ok(ManagementTermsResponse {
+        names,
         term_years,
         terms,
         assembly_overdue,
@@ -421,6 +459,38 @@ fn belongs(inner: &AppStateInner, user: &User, site_id: &str) -> bool {
                     .as_deref()
                     .is_some_and(|id| crate::auth::same_id(id, &user.id))
         })
+}
+
+/// What an election form offers: accepted decisions and the site's accounts.
+pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOptionsResponse {
+    let inner = state.inner.read().await;
+    let mut decisions: Vec<ElectionDecision> = inner
+        .finance
+        .decisions
+        .iter()
+        .filter(|d| same_site(&d.site_id, site_id) && d.outcome == "ACCEPTED")
+        .map(|d| ElectionDecision {
+            decision_id: d.id,
+            decision_number: d.decision_number,
+            decided_on: d.decided_on,
+            title: d.title.clone(),
+        })
+        .collect();
+    decisions.sort_by_key(|d| std::cmp::Reverse((d.decided_on, d.decision_number)));
+    let mut candidates: Vec<ElectionCandidate> = inner
+        .users
+        .iter()
+        .filter(|u| u.role != Role::SaasAdmin && belongs(&inner, u, site_id))
+        .map(|u| ElectionCandidate {
+            user_id: u.id.clone(),
+            full_name: u.full_name.clone(),
+        })
+        .collect();
+    candidates.sort_by(|a, b| a.full_name.cmp(&b.full_name));
+    ElectionOptionsResponse {
+        decisions,
+        candidates,
+    }
 }
 
 /// Ends the role's open terms on `date` and starts the elected ones. The first
@@ -477,6 +547,14 @@ fn elect(
         decision_ref: decision_ref.to_string(),
     }));
     Ok(())
+}
+
+/// Refreshes the read model that notifications and contacts are built from.
+fn replace_site_terms(inner: &mut AppStateInner, site_id: &str, terms: Vec<ManagementTermRecord>) {
+    inner
+        .management_terms
+        .retain(|t| !same_site(&t.site_id, site_id));
+    inner.management_terms.extend(terms);
 }
 
 fn concurrent_election() -> FinanceError {
@@ -568,6 +646,7 @@ pub async fn record_election(
         if !saved {
             return Err(concurrent_election());
         }
+        replace_site_terms(&mut *state.inner.write().await, site_id, terms);
     } else {
         let mut inner = state.inner.write().await;
         let current = inner
@@ -577,10 +656,7 @@ pub async fn record_election(
         if !current.eq(seen.iter()) {
             return Err(concurrent_election());
         }
-        inner
-            .management_terms
-            .retain(|t| !same_site(&t.site_id, site_id));
-        inner.management_terms.extend(terms);
+        replace_site_terms(&mut inner, site_id, terms);
     }
     tracing::info!(
         site_id = %site_id,

@@ -69,6 +69,7 @@ pub fn apply_period_reopen(
     caller: &Caller,
     target: Option<&(String, i32)>,
     reopen_request_id: &str,
+    today: chrono::NaiveDate,
 ) -> FinanceResult<
     Vec<(
         crate::services::notification_service::Recipient,
@@ -127,6 +128,7 @@ pub fn apply_period_reopen(
                 &caller.site_id,
                 super::period_notification_service::PeriodNotificationEvent::YearReopened,
                 super::period_notification_service::RoleNotificationPayload {
+                    today,
                     reference_key: &ref_key,
                     subject: &format!("{} yeniden açıldı", year_num),
                     body: "Dönem yeniden açıldığı için mali yıl yeniden açıldı (Y5).",
@@ -145,6 +147,7 @@ pub fn approve_billing_period_reopen(
     request: &DuesPeriodReopenRequest,
     approve: bool,
     target: Option<&(String, i32)>,
+    today: chrono::NaiveDate,
 ) -> FinanceResult<
     Vec<(
         crate::services::notification_service::Recipient,
@@ -166,7 +169,7 @@ pub fn approve_billing_period_reopen(
         .status
         .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
         .map_err(|_| conflict("Only a closed period can be reopened"))?;
-    apply_period_reopen(inner, caller, target, &request.id)
+    apply_period_reopen(inner, caller, target, &request.id, today)
 }
 
 /// Enforces CL-3 / PM-1 for closing a fiscal year: accountant closes, manager is fallback.
@@ -208,7 +211,8 @@ pub async fn save_settings(
             .ok_or_else(|| not_found("Site was not found"))?;
         site.fiscal_year_start_month = settings.start_month;
         site.fiscal_year_start_effective_on = saved.effective_on;
-        let y1_planned = apply_y1_start_notifications(&mut inner, site_id, saved.y1_start);
+        let today = crate::services::management_term_service::today_for(state, &inner, site_id);
+        let y1_planned = apply_y1_start_notifications(&mut inner, site_id, saved.y1_start, today);
         drop(inner);
         super::period_notification_service::deliver_prepared_notifications(state, y1_planned).await;
         return Ok(());
@@ -310,7 +314,8 @@ pub async fn save_settings(
     site.fiscal_year_start_month = settings.start_month;
     site.fiscal_year_start_effective_on =
         matches!(change, StartMonthChange::EndsYear { .. }).then_some(local_date);
-    let y1_planned = apply_y1_start_notifications(&mut inner, site_id, y1_start);
+    let today = crate::services::management_term_service::today_for(state, &inner, site_id);
+    let y1_planned = apply_y1_start_notifications(&mut inner, site_id, y1_start, today);
     drop(inner);
     super::period_notification_service::deliver_prepared_notifications(state, y1_planned).await;
     Ok(())
@@ -320,6 +325,7 @@ fn apply_y1_start_notifications(
     inner: &mut AppStateInner,
     site_id: &str,
     y1_start: Option<crate::db::fiscal_year_repository::FiscalYearStart>,
+    today: chrono::NaiveDate,
 ) -> Vec<(
     crate::services::notification_service::Recipient,
     crate::services::notification_service::Message,
@@ -334,6 +340,7 @@ fn apply_y1_start_notifications(
         site_id,
         super::period_notification_service::PeriodNotificationEvent::YearClosingStarted,
         super::period_notification_service::RoleNotificationPayload {
+            today,
             reference_key: &year_num.to_string(),
             subject: &format!("{} mali yılı kapanış sürecine girdi", year_num),
             body: "Mali yıl başlangıç ayı güncellendi ve kapanış süreci başlatıldı (Y1).",
