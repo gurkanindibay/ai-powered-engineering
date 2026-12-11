@@ -137,7 +137,7 @@ class _InboxOrderingRepository extends _PeriodRepository {
 }
 
 void main() {
-  // covers: SC-07-24-01
+  // covers: SC-07-25-01
   testWidgets(
     'auditor inbox lists closed months oldest first and excludes open months',
     (tester) async {
@@ -173,7 +173,7 @@ void main() {
     expect(periods.attempts, 2);
   });
 
-  // covers: SC-07-24-02
+  // covers: SC-07-25-02
   testWidgets('auditor reviews a closed month directly from the inbox', (
     tester,
   ) async {

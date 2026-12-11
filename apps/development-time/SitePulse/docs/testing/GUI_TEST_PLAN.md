@@ -107,6 +107,7 @@ Passwords are never written into test files. `e2e/fixtures/actors.example.json` 
 | — | 07-16 | — | — | — | **Excluded:** accountant role, site assignments, permissions, and contact-access grants are specified and verified at the backend and API layer (`backend/tests/it/accountant_role_tests.rs`, `e2e/nightly/test_tenant_contract.py`); GUI coverage follows with the accountant UI. | | |
 | — | 07-19 | — | — | — | **Excluded:** auditor role permissions and period reopen approval controls are specified and verified at the backend and API layer (`backend/tests/it/billing_period_lifecycle_tests.rs`, `backend/tests/it/period_refusal_tests.rs`, `e2e/nightly/test_tenant_contract.py`); GUI coverage follows with the period management UI. | | |
 | — | 07-20 | — | — | — | **Excluded:** year-end pack PDF (8 parts) and final per-unit year statements are specified and verified at the backend and API layer (`backend/tests/it/fiscal_year_pack_tests.rs`); GUI coverage follows with the year close wizard (#991). | | |
+| — | 07-24 | — | — | — | **Excluded:** Y3 audit report signature and RL-5 audit board voting are specified and verified at the backend and API layer (`backend/tests/it/fiscal_year_audit_tests.rs`); GUI coverage follows with the auditor UI (#995). | | |
 | — | 12-06 | — | — | — | **Partial (confirmed gap):** unit action pages choose people through the shared person field; covered by Flutter widget tests (`owners_residents_module_test.dart`, `responsible_contact_selection_test.dart`, `unit_registration_person_refs_test.dart`); browser coverage follows with the picker flow. | | |
 
 ### EPIC-04 Invitation & Approval Workflow
@@ -142,7 +143,7 @@ Passwords are never written into test files. `e2e/fixtures/actors.example.json` 
 | GUI-07-15 | 07-18 | Accountant | P2 | api:`F7`: both managers invite the accountant with an agreement, activation; SQL: fiscal year 2025 in `CLOSING` | Sign in as the accountant → board shows both sites → filter → open a site → "Mali yıl". DB check: the session's site is the opened one | `accountant_filter_*`, `accountant_status_*`, `accountant_open_*`, `fiscal_year_open` | ✅ |
 | GUI-07-16 | 07-22 | Manager, owner | P2 | seed site 1; SQL: an owner shares the manager's password | Manager invites the owner as auditor (step-up) → owner signs in → switches to auditor and back → manager removes. DB check: `auth_sessions.active_role` | `btn_open_professionals`, `btn_invite_professional`, `invite_*`, `professional_auditor_*`, `profile_*`, `step_up_*` | ✅ |
 | GUI-07-17 | 07-23 | Manager | P1 | api:`F5` | Dashboard shows the year card (no accountant: simple mode) → period management → "Standart mod" → the dashboard no longer shows the card. DB check: `sites.site_mode`, `SITE_MODE_CHANGED` | `cockpit_year_card`, `site_mode_standard` | ✅ |
-| GUI-07-18 | 07-24 | Auditor | P1 | api:`F5` | Review a closed month from the inbox and confirm its review status. | `auditor_review_<id>` | Pending |
+| GUI-07-18 | 07-25 | Auditor | P1 | api:`F5` | Review a closed month from the inbox and confirm its review status. | `auditor_review_<id>` | Pending |
 
 ### EPIC-08 Occupancy Lifecycle & Dual Ledger
 | ID | Story | Role | Pri | Arrange | Steps → Expected | Selectors | UI |

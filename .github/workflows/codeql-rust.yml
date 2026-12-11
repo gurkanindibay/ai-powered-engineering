@@ -27,6 +27,7 @@ permissions:
 
 concurrency:
   # Keep scheduled and manual scans separate from scans triggered by changes.
+  # During rapid master pushes, Rust results may wait until the latest scan finishes.
   group: codeql-rust-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 

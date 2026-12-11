@@ -401,6 +401,12 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-20-year-end-pack-and-statements.feature`](../features/EPIC-07/STORY-07-20-year-end-pack-and-statements.feature).
 
+### STORY-07-24: Audit Report Signature for the Year (Y3)
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Auditor / Site Manager
+- **Acceptance Criteria:**
+  Executable scenarios: [`STORY-07-24-audit-report-signature.feature`](../features/EPIC-07/STORY-07-24-audit-report-signature.feature).
+
 ---
 
 ### STORY-07-22: Accountant and Auditor Accounts
@@ -438,11 +444,11 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
-### STORY-07-24: Auditor Monthly Review
-- **Status:** `PLANNED`
+### STORY-07-25: Auditor Monthly Review
+- **Status:** `IMPLEMENTED`
 - **Target Role:** Auditor, site manager
 - **Requirements:** Closed months await auditor review; findings are recorded and reported, and a reopened month requires a new review. The site configures the review interval, quarterly by default (UX-6, T3, LC-2, RO-6, RL-6, FB-5).
-- **Acceptance Criteria:** [`STORY-07-24-auditor-monthly-review.feature`](../features/EPIC-07/STORY-07-24-auditor-monthly-review.feature).
+- **Acceptance Criteria:** [`STORY-07-25-auditor-monthly-review.feature`](../features/EPIC-07/STORY-07-25-auditor-monthly-review.feature).
 
 ---
 

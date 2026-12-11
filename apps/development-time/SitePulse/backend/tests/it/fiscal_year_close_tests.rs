@@ -401,7 +401,7 @@ async fn the_timeline_adds_the_running_year_that_has_no_record_yet() {
     assert_eq!(timeline[0].months.len(), 12);
 }
 
-// covers: SC-07-24-07
+// covers: SC-07-25-07
 #[tokio::test]
 async fn review_interval_defaults_to_quarterly() {
     let state = closing_year().await;
@@ -449,7 +449,7 @@ async fn review_interval_defaults_to_quarterly() {
     assert_eq!(yc5.status, CloseCheckStatus::Warning);
 }
 
-// covers: SC-07-24-08
+// covers: SC-07-25-08
 #[tokio::test]
 async fn year_close_uses_configured_monthly_review_interval() {
     let state = closing_year().await;

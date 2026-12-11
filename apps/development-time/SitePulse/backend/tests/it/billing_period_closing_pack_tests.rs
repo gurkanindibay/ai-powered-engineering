@@ -223,7 +223,7 @@ async fn a_record_without_a_stored_reason_does_not_claim_there_were_no_warnings(
     );
 }
 
-// covers: SC-07-24-03
+// covers: SC-07-25-03
 #[tokio::test]
 async fn raising_a_finding_records_review_notifies_closer_and_manager_and_updates_packs() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;

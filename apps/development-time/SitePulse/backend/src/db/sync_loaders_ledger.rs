@@ -202,6 +202,31 @@ pub(crate) async fn load_ledger_tables(
             out.fiscal_year_snapshots
                 .push(serde_json::from_value(content.0)?);
         }
+        let rows = client
+            .query(
+                "SELECT id,site_id,fiscal_year_id,fiscal_year,snapshot_version,no_independent_review,status,summary,findings,signatures,signed_by,signed_at FROM fiscal_year_audit_reports ORDER BY site_id,fiscal_year,snapshot_version",
+                &[],
+            )
+            .await?;
+        for row in rows {
+            let findings_json: tokio_postgres::types::Json<serde_json::Value> = row.get(8);
+            let signatures_json: tokio_postgres::types::Json<serde_json::Value> = row.get(9);
+            out.fiscal_year_audit_reports
+                .push(crate::models::FiscalYearAuditReport {
+                    id: row.get::<_, i64>(0).to_string(),
+                    site_id: row.get::<_, i64>(1).to_string(),
+                    fiscal_year_id: row.get::<_, i64>(2).to_string(),
+                    fiscal_year: row.get(3),
+                    snapshot_version: row.get(4),
+                    no_independent_review: row.get(5),
+                    status: row.get(6),
+                    summary: row.get(7),
+                    findings: serde_json::from_value(findings_json.0)?,
+                    signatures: serde_json::from_value(signatures_json.0)?,
+                    signed_by: row.get(10),
+                    signed_at: row.get(11),
+                });
+        }
         let rows = client.query(
             "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note,self_approved FROM dues_period_reopen_requests ORDER BY id",
             &[],

@@ -910,7 +910,7 @@ async fn finding_requires_a_comment_without_changing_review_status() {
     );
 }
 
-// covers: SC-07-24-04
+// covers: SC-07-25-04
 #[tokio::test]
 async fn resolving_a_finding_sets_finding_resolved_and_keeps_month_closed() {
     let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
@@ -949,7 +949,7 @@ async fn resolving_a_finding_sets_finding_resolved_and_keeps_month_closed() {
     assert_eq!(resolved.review_status, PeriodReviewStatus::FindingResolved);
 }
 
-// covers: SC-07-24-05
+// covers: SC-07-25-05
 #[tokio::test]
 async fn review_is_refused_for_a_month_that_is_not_closed() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
@@ -980,7 +980,7 @@ async fn review_is_refused_for_a_month_that_is_not_closed() {
     );
 }
 
-// covers: SC-07-24-06
+// covers: SC-07-25-06
 #[tokio::test]
 async fn reopened_and_reclosed_month_resets_review_to_awaiting_review() {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;

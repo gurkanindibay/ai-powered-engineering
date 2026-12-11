@@ -112,6 +112,13 @@ pub fn apply_period_reopen(
         }) {
             snapshot.snapshot_status = crate::models::FiscalYearSnapshotStatus::Voided;
         }
+        for report in inner.fiscal_year_audit_reports.iter_mut().filter(|report| {
+            crate::auth::same_id(&report.site_id, &caller.site_id)
+                && report.fiscal_year == year_num
+                && report.status != "VOIDED"
+        }) {
+            report.status = "VOIDED".to_string();
+        }
         let ref_key = format!("{}:{}", year_num, reopen_request_id);
         planned.extend(
             super::period_notification_service::prepare_role_notifications(
