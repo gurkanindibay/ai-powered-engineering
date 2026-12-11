@@ -163,13 +163,35 @@ pub async fn sign_audit_report(
         None => None,
     };
 
+    let year_auditors =
+        crate::services::management_term_service::auditors_of_year(state, site_id, fiscal_year)
+            .await?;
+    if let Some(ids) = &year_auditors {
+        if !req.no_independent_review
+            && !ids
+                .iter()
+                .any(|id| crate::auth::same_id(id, &caller.user_id))
+        {
+            return Err(FinanceError::Forbidden(
+                "Only the auditor in office for this year can sign its report".to_string(),
+            ));
+        }
+    }
+
     let (mut report, finalized, has_open_blocking, updated_snapshot, planned_notifications) = {
         let inner = state.inner.read().await;
-        let active_auditors = inner
-            .users
-            .iter()
-            .filter(|u| crate::auth::same_id(&u.site_id, site_id) && u.role == Role::Auditor)
-            .count();
+        let active_auditors = year_auditors.as_ref().map_or_else(
+            || {
+                inner
+                    .users
+                    .iter()
+                    .filter(|u| {
+                        crate::auth::same_id(&u.site_id, site_id) && u.role == Role::Auditor
+                    })
+                    .count()
+            },
+            Vec::len,
+        );
         if req.no_independent_review && active_auditors > 0 {
             return Err(conflict(
                 "A site with an active auditor cannot record no independent review",

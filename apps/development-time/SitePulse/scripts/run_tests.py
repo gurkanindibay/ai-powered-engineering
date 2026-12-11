@@ -269,6 +269,7 @@ AREAS: Dict[str, AreaSpec] = {
             "dunning::",
             "email::",
             "household_relationship::",
+            "management_term::",
             "joint_liability::",
             "kvkk::",
             "occupancy_proration::",
@@ -286,7 +287,7 @@ AREAS: Dict[str, AreaSpec] = {
         ],
         e2e_markers=["area_residents"],
         path_patterns=[
-            r"backend/crates/sitepulse-domain/src/domain/(?:assembly_vote|dunning|email|household_relationship|joint_liability|kvkk|occupancy_proration|person_matching|phone|tax_id|unit_state)\.rs",
+            r"backend/crates/sitepulse-domain/src/domain/(?:assembly_vote|dunning|email|household_relationship|joint_liability|management_term|kvkk|occupancy_proration|person_matching|phone|tax_id|unit_state)\.rs",
             r"backend/src/services/.*(?:site_admin|registration|invitation|occupancy|lease)",
             r"backend/tests/shared_rules_tests\.rs",
             r"flutter/lib/ui/(?:residents|home_owner_directory|invitation)/",

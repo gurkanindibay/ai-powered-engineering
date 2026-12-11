@@ -1,0 +1,119 @@
+//! Persistence of management terms (#1007).
+
+use deadpool_postgres::Pool;
+
+use crate::db::{tx_bind_platform, tx_bind_tenant, DbResult};
+use crate::models::{ManagementTermRecord, Role};
+
+const COLUMNS: &str = "site_id::text, user_id::text, role, starts_on, ends_before, decision_ref";
+
+fn record(row: &tokio_postgres::Row) -> DbResult<ManagementTermRecord> {
+    Ok(ManagementTermRecord {
+        site_id: row.get(0),
+        user_id: row.get(1),
+        role: Role::parse(&row.get::<_, String>(2))?,
+        starts_on: row.get(3),
+        ends_before: row.get(4),
+        decision_ref: row.get(5),
+    })
+}
+
+/// Every term of one site.
+pub async fn site_terms(pool: &Pool, site: i64) -> DbResult<Vec<ManagementTermRecord>> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    tx_bind_tenant(&tx, site).await?;
+    let rows = tx
+        .query(
+            &format!("SELECT {COLUMNS} FROM management_terms WHERE site_id = $1 ORDER BY starts_on, role, user_id"),
+            &[&site],
+        )
+        .await?;
+    tx.commit().await?;
+    rows.iter().map(record).collect()
+}
+
+/// The terms of every site where `user` has ever been elected, including the
+/// other holders' terms: they decide whether a role is governed by terms there.
+pub async fn terms_around_user(pool: &Pool, user: i64) -> DbResult<Vec<ManagementTermRecord>> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    // tenant-guard: platform — one account's profiles span sites.
+    tx_bind_platform(&tx).await?;
+    let rows = tx
+        .query(
+            // person-scope: identity — terms of the authenticated user's own sites
+            &format!(
+                "SELECT {COLUMNS} FROM management_terms WHERE site_id IN (
+                     SELECT site_id FROM users WHERE id = $1 AND site_id IS NOT NULL
+                     UNION SELECT site_id FROM user_site_roles WHERE user_id = $1
+                     UNION SELECT site_id FROM management_terms WHERE user_id = $1)"
+            ),
+            &[&user],
+        )
+        .await?;
+    tx.commit().await?;
+    rows.iter().map(record).collect()
+}
+
+/// Stores the site's terms after an election: new ones, and the end dates of
+/// those the election closed.
+pub async fn save_election(
+    pool: &Pool,
+    site: i64,
+    terms: &[ManagementTermRecord],
+    recorded_by: &str,
+) -> DbResult<()> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    tx_bind_tenant(&tx, site).await?;
+    for term in terms {
+        let user = crate::db::require_id("user", &term.user_id)?;
+        tx.execute(
+            "INSERT INTO management_terms (site_id,user_id,role,starts_on,ends_before,decision_ref,recorded_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)
+             ON CONFLICT ON CONSTRAINT uq_management_terms
+             DO UPDATE SET ends_before = EXCLUDED.ends_before",
+            &[
+                &site,
+                &user,
+                &term.role.as_str(),
+                &term.starts_on,
+                &term.ends_before,
+                &term.decision_ref,
+                &recorded_by,
+            ],
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+pub async fn term_years(pool: &Pool, site: i64) -> DbResult<u8> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    tx_bind_tenant(&tx, site).await?;
+    let years: i16 = tx
+        .query_one(
+            "SELECT management_term_years FROM sites WHERE id = $1",
+            &[&site],
+        )
+        .await?
+        .get(0);
+    tx.commit().await?;
+    Ok(u8::try_from(years)?)
+}
+
+pub async fn save_term_years(pool: &Pool, site: i64, years: u8) -> DbResult<()> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    tx_bind_tenant(&tx, site).await?;
+    tx.execute(
+        "UPDATE sites SET management_term_years = $2 WHERE id = $1",
+        &[&site, &i16::from(years)],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}

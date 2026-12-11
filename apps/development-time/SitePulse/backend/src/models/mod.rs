@@ -619,5 +619,7 @@ mod payments_admin;
 pub use payments_admin::*;
 mod professional;
 pub use professional::*;
+mod management_term;
+pub use management_term::*;
 mod site_mode;
 pub use site_mode::*;

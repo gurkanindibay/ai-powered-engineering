@@ -16,6 +16,7 @@ pub mod fiscal_year_assembly_repository;
 pub mod fiscal_year_audit_repository;
 pub mod fiscal_year_close_repository;
 pub mod fiscal_year_repository;
+pub mod management_term_repository;
 pub mod occupancy_repository;
 pub mod payment_intent_repository;
 pub mod payment_ops_repository;

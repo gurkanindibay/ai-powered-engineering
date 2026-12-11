@@ -389,6 +389,10 @@ routes! {
     get "/api/v1/fiscal-years/{fiscal_year}/audit-report" => handlers::get_fiscal_year_audit_report, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReview]);
     post "/api/v1/fiscal-years/{fiscal_year}/audit-report/sign" => handlers::sign_fiscal_year_audit_report, RequireAny(&[PeriodReview, PeriodClose, FinanceManage]);
     get "/api/v1/fiscal-years/{fiscal_year}/audit-report/pdf" => handlers::fiscal_year_audit_report_pdf, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReview]);
+    get "/api/v1/management-terms" => handlers::get_management_terms, Require(FinanceRead);
+    post "/api/v1/management-terms/elections" => handlers::record_election, Require(RoleGrant);
+    put "/api/v1/management-terms/settings" => handlers::update_management_term_settings, Require(SiteManage);
+    get "/api/v1/fiscal-years/{fiscal_year}/management" => handlers::fiscal_year_management, Require(FinanceRead);
     put "/api/v1/fiscal-year-settings/audit-board" => handlers::update_audit_board_settings, Require(FinanceManage);
     get "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::get_fiscal_year_assembly_decision, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, GovernanceManage]);
     post "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::record_fiscal_year_assembly_decision, Require(GovernanceManage);

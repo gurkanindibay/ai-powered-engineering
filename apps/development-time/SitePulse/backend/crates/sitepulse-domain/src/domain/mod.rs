@@ -17,6 +17,7 @@ pub mod fiscal_year;
 pub mod household_relationship;
 pub mod iban;
 pub mod ids;
+pub mod management_term;
 pub mod period_lifecycle;
 pub mod period_refusal;
 pub mod person_matching;

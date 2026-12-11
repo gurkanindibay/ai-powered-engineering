@@ -1,0 +1,68 @@
+//! PostgreSQL coverage for management terms (#1007).
+//!
+//! Run with `cargo nextest run --locked --profile db --test it -E 'test(/db_management_term_tests::/)' --run-ignored ignored-only`.
+
+use chrono::NaiveDate;
+use sitepulse_backend::{
+    db::management_term_repository as repo,
+    models::{ManagementTermRecord, Role},
+};
+
+// covers: SC-11-12-03
+#[tokio::test]
+#[ignore = "requires PostgreSQL and DB_PASS"]
+async fn an_election_is_stored_and_closed_terms_keep_their_end_date() {
+    let crate::test_db::TestDatabase {
+        name,
+        admin,
+        owner,
+        pool,
+    } = crate::test_db::create("management_terms").await;
+    let client = owner.get().await.expect("test connection");
+    let row = client
+        .query_one(
+            "SELECT id, site_id FROM users WHERE site_id IS NOT NULL ORDER BY id LIMIT 1",
+            &[],
+        )
+        .await
+        .expect("seeded user");
+    let (user, site): (i64, i64) = (row.get(0), row.get(1));
+    let day = |month| NaiveDate::from_ymd_opt(2026, month, 1).expect("valid date");
+    let mut terms = vec![ManagementTermRecord {
+        site_id: site.to_string(),
+        user_id: user.to_string(),
+        role: Role::SiteManager,
+        starts_on: day(1),
+        ends_before: None,
+        decision_ref: "Karar No 1".to_string(),
+    }];
+    repo::save_election(&pool, site, &terms, "chair")
+        .await
+        .expect("first election");
+    terms[0].ends_before = Some(day(3));
+    repo::save_election(&pool, site, &terms, "chair")
+        .await
+        .expect("second election");
+
+    assert_eq!(repo::site_terms(&pool, site).await.expect("terms"), terms);
+    assert_eq!(
+        repo::terms_around_user(&pool, user).await.expect("terms"),
+        terms
+    );
+    assert_eq!(repo::term_years(&pool, site).await.expect("default"), 1);
+    repo::save_term_years(&pool, site, 2)
+        .await
+        .expect("setting");
+    assert_eq!(repo::term_years(&pool, site).await.expect("stored"), 2);
+
+    drop(client);
+    drop(pool);
+    drop(owner);
+    admin
+        .get()
+        .await
+        .expect("admin connection")
+        .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
+        .await
+        .expect("drop test database");
+}

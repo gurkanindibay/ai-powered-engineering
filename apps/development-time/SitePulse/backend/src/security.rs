@@ -217,6 +217,28 @@ pub async fn create(
     Ok(result)
 }
 
+/// Refuses `path` to an account out of office, outside the years it may still
+/// work on (TM-3, TM-4).
+///
+/// # Errors
+/// [`SecurityError::Forbidden`] outside those years, `Unavailable` when the
+/// terms cannot be read.
+pub(crate) async fn within_term(
+    state: &AppState,
+    claims: &Claims,
+    path: &str,
+) -> Result<(), SecurityError> {
+    use crate::services::management_term_service as terms;
+    match terms::allows_path(state, &claims.site_id, &claims.sub, claims.role, path).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(SecurityError::Forbidden),
+        Err(error) => {
+            tracing::error!(error = %error, "Management terms could not be read");
+            Err(SecurityError::Unavailable)
+        }
+    }
+}
+
 /// Check a session and refresh the request's identity from current storage.
 ///
 /// # Errors
@@ -230,7 +252,9 @@ async fn acting_user(
     active_role: Option<Role>,
 ) -> Result<User, SecurityError> {
     let role = active_role.unwrap_or(user.role);
-    if active_role.is_none() && !matches!(role, Role::Accountant | Role::Auditor) {
+    if active_role.is_none()
+        && !matches!(role, Role::Accountant | Role::Auditor | Role::SiteManager)
+    {
         return Ok(user.clone());
     }
     let site_id = session_site_id

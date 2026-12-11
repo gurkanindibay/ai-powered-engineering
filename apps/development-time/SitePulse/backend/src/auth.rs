@@ -788,6 +788,10 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
             })
             .collect();
     }
+    // Out of office but the year is not locked: that year only (TM-3, TM-4).
+    if let Err(error) = crate::security::within_term(&state, &claims, req.uri().path()).await {
+        return error.into_response();
+    }
     let required = match policy {
         RoutePolicy::Require(permission) => Some(permission),
         RoutePolicy::RequireAny(options) => {

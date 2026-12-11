@@ -95,6 +95,12 @@ pub async fn held_profiles(state: &AppState, user: &User) -> Result<Vec<Profile>
         });
     }
     profiles.extend::<Vec<Profile>>(professional);
+    crate::services::management_term_service::apply_terms(state, user, &mut profiles)
+        .await
+        .map_err(|error| {
+            tracing::error!(error = %error, "Management terms could not be read");
+            SecurityError::Unavailable
+        })?;
     Ok(profiles)
 }
 

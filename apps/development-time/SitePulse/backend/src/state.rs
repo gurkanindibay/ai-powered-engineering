@@ -198,6 +198,11 @@ pub struct AppStateInner {
         HashMap<String, crate::services::account_activation_service::MemoryActivation>,
     /// Multi-site role assignments (mirroring `user_site_roles`, RL-1).
     pub user_site_roles: Vec<crate::models::UserSiteRoleRecord>,
+    /// Elected manager and auditor terms (mirroring `management_terms`, TM-1).
+    /// Used only without PostgreSQL, which is otherwise read on every check.
+    pub management_terms: Vec<crate::models::ManagementTermRecord>,
+    /// Configured term length in years per site (TM-12); absent means one.
+    pub management_term_years: HashMap<String, u8>,
     /// Current data processing agreements of accountants (RL-4).
     pub accountant_data_agreements: Vec<crate::models::AccountantDataAgreement>,
     /// Time-limited, per-case accountant contact grants (mirroring `accountant_contact_grants`, RL-4).
@@ -270,6 +275,8 @@ impl AppStateInner {
             dues_source_period: HashMap::new(),
             site_accrual_schedules: HashMap::new(),
             site_modes: HashMap::new(),
+            management_terms: Vec::new(),
+            management_term_years: HashMap::new(),
             payment_intents: Vec::new(),
             account_activations: HashMap::new(),
             user_site_roles: Vec::new(),

@@ -403,7 +403,7 @@ The manager is re-appointed every year at the legal annual meeting (KMK 34: "Yö
 | TM-1 | Every fiscal year records its accountable management: the manager(s) and auditor(s) in office during that year, each with a date range. |
 | TM-2 | Manager and auditor roles are time-bound. A role starts on its election date and ends on the next election, both taken from the assembly record. Access changes on those dates, never by hand. |
 | TM-3 | The outgoing manager stays responsible for closing their year. Until the year is `LOCKED`, they keep read access and year-close access to that year only, even after the new manager starts. |
-| TM-4 | The audit report for a year is signed by the auditor in office for that year. A newly elected auditor cannot sign the previous year. |
+| TM-4 | The audit report for a year is signed by the auditor in office for that year. A newly elected auditor cannot sign the previous year. So an outgoing auditor keeps access to that year, and no other, until it is `LOCKED`. |
 | TM-5 | The assembly record (Y4 and Y6) captures: approval or rejection of the accounts, ibra per manager, election of the manager and auditor with term dates, and the adopted budget and dues for the new year. |
 | TM-6 | Y4 generates the handover pack (devir teslim tutanağı): bank and cash balances at the handover date, open debts by unit, advances, pending corrections, disputes, collection cases, payment plans, expenses awaiting approval, and documents. Outgoing and incoming managers each acknowledge it in the app. |
 | TM-7 | Re-election of the same person still produces the handover pack and a new term. Access does not change. |

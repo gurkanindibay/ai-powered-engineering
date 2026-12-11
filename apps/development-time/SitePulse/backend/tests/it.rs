@@ -190,6 +190,12 @@ mod test_db;
 #[path = "it/support/mod.rs"]
 mod support;
 
+#[path = "it/db_management_term_tests.rs"]
+mod db_management_term_tests;
+
+#[path = "it/management_term_tests.rs"]
+mod management_term_tests;
+
 #[path = "it/money_rules_proptest.rs"]
 mod money_rules_proptest;
 

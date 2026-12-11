@@ -1,0 +1,64 @@
+//! Elected management terms and the requests that record them (#1007).
+
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::Role;
+
+/// `decision_ref` of the term assumed for whoever held a role before the first
+/// recorded election.
+pub const BEFORE_RECORDED_TERMS: &str = "Before the first recorded election";
+
+/// One person's term in office; `ends_before` is the next election date.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct ManagementTermRecord {
+    pub site_id: String,
+    pub user_id: String,
+    #[schema(value_type = String)]
+    pub role: Role,
+    #[schema(value_type = String, format = Date)]
+    pub starts_on: NaiveDate,
+    #[schema(value_type = Option<String>, format = Date)]
+    pub ends_before: Option<NaiveDate>,
+    pub decision_ref: String,
+}
+
+/// The election recorded in an assembly decision (TM-2, TM-7).
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct RecordElectionRequest {
+    /// The decisions-book entry; the terms start on its date.
+    pub decision_id: i64,
+    #[serde(default)]
+    pub manager_user_ids: Vec<String>,
+    #[serde(default)]
+    pub auditor_user_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, ToSchema)]
+pub struct ManagementTermSettings {
+    /// 1 year (KMK 34), or 2 where the management plan says so (TM-12).
+    pub term_years: u8,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ManagementTermsResponse {
+    pub term_years: u8,
+    pub terms: Vec<ManagementTermRecord>,
+    /// The management stays in office, but no assembly was held in time (TM-10).
+    pub assembly_overdue: bool,
+    pub warning: Option<String>,
+}
+
+/// One person accountable for a fiscal year, with the dates inside it (TM-1).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AccountableTerm {
+    pub user_id: String,
+    pub full_name: String,
+    #[schema(value_type = String)]
+    pub role: Role,
+    #[schema(value_type = String, format = Date)]
+    pub from: NaiveDate,
+    #[schema(value_type = String, format = Date)]
+    pub to: NaiveDate,
+}
