@@ -86,6 +86,8 @@ pub use fiscal_year_pack::*;
 
 mod fiscal_year_audit;
 pub use fiscal_year_audit::*;
+mod fiscal_year_assembly;
+pub use fiscal_year_assembly::*;
 
 #[cfg(feature = "e2e")]
 pub mod e2e_control;

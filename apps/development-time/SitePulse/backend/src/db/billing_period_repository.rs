@@ -521,7 +521,7 @@ impl BillingPeriodRepository {
                     let updated = tx.execute(
                         "UPDATE fiscal_years SET status=$3, \
                          snapshot_voided=TRUE, \
-                         audit_signature_voided=TRUE,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND site_id=$2 AND status=$4",
+                         audit_signature_voided=TRUE, rejection_flag=FALSE, updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND site_id=$2 AND status=$4",
                         &[&fiscal_year_id, &site, &next_status, &year_status],
                     )
                     .await

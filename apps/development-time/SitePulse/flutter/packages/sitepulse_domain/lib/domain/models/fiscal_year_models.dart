@@ -32,6 +32,44 @@ class FiscalYearMonth {
       );
 }
 
+class FiscalYearAssemblyDecision {
+  const FiscalYearAssemblyDecision({
+    required this.id,
+    required this.fiscalYear,
+    required this.decisionId,
+    required this.decisionNumber,
+    required this.outcome,
+    required this.decidedOn,
+    required this.callNumber,
+    this.notes,
+  });
+
+  final String id;
+  final int fiscalYear;
+  final int decisionId;
+  final int decisionNumber;
+
+  /// APPROVED or REJECTED.
+  final String outcome;
+  final String decidedOn;
+  final int callNumber;
+  final String? notes;
+
+  bool get isApproved => outcome == 'APPROVED';
+
+  factory FiscalYearAssemblyDecision.fromJson(Map<String, dynamic> json) =>
+      FiscalYearAssemblyDecision(
+        id: json['id'] as String,
+        fiscalYear: (json['fiscal_year'] as num).toInt(),
+        decisionId: (json['decision_id'] as num).toInt(),
+        decisionNumber: (json['decision_number'] as num).toInt(),
+        outcome: json['outcome'] as String,
+        decidedOn: json['decided_on'] as String,
+        callNumber: (json['call_number'] as num).toInt(),
+        notes: json['notes'] as String?,
+      );
+}
+
 class FiscalYearOverview {
   const FiscalYearOverview({
     required this.year,
@@ -39,6 +77,8 @@ class FiscalYearOverview {
     required this.closedMonthCount,
     required this.months,
     this.snapshotVersion,
+    this.rejectionFlag = false,
+    this.assemblyDecision,
   });
 
   final int year;
@@ -50,8 +90,12 @@ class FiscalYearOverview {
 
   /// Null before the year close and after a reopen voided it.
   final int? snapshotVersion;
+  final bool rejectionFlag;
+  final FiscalYearAssemblyDecision? assemblyDecision;
 
   bool get isClosing => state == 'CLOSING';
+  bool get isAudited => state == 'AUDITED';
+  bool get isLocked => state == 'LOCKED';
 
   factory FiscalYearOverview.fromJson(Map<String, dynamic> json) =>
       FiscalYearOverview(
@@ -62,6 +106,12 @@ class FiscalYearOverview {
             .map((e) => FiscalYearMonth.fromJson(e as Map<String, dynamic>))
             .toList(),
         snapshotVersion: (json['snapshot_version'] as num?)?.toInt(),
+        rejectionFlag: json['rejection_flag'] as bool? ?? false,
+        assemblyDecision: json['assembly_decision'] is Map<String, dynamic>
+            ? FiscalYearAssemblyDecision.fromJson(
+                json['assembly_decision'] as Map<String, dynamic>,
+              )
+            : null,
       );
 }
 

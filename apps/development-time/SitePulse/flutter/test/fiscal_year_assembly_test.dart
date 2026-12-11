@@ -1,0 +1,141 @@
+import 'package:decimal/decimal.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+
+class _FakeYears implements FiscalYearRepository {
+  String yearState = 'AUDITED';
+  bool rejectionFlag = false;
+  String monthStatus = 'CLOSED';
+  FiscalYearAssemblyDecision? decision;
+
+  @override
+  Future<List<FiscalYearOverview>> fiscalYears() async => [
+    FiscalYearOverview(
+      year: 2026,
+      state: yearState,
+      closedMonthCount: 1,
+      snapshotVersion: 1,
+      rejectionFlag: rejectionFlag,
+      assemblyDecision: decision,
+      months: [
+        FiscalYearMonth(
+          periodKey: '2026-12',
+          periodId: 'p-12',
+          status: monthStatus,
+          reviewStatus: 'REVIEWED',
+        ),
+      ],
+    ),
+  ];
+
+  @override
+  Future<List<FiscalYearOverview>> fiscalYearTimeline() => fiscalYears();
+
+  @override
+  Future<FiscalYearSnapshot?> fiscalYearSnapshot(int year) async =>
+      FiscalYearSnapshot(
+        year: year,
+        version: 1,
+        totalIncome: Decimal.parse('1200'),
+        totalExpense: Decimal.parse('900'),
+        reserveBalance: Decimal.parse('100'),
+        debtors: const [],
+      );
+
+  @override
+  Future<CloseEvaluation> yearCloseChecks(int year) =>
+      throw UnimplementedError();
+
+  @override
+  Future<FiscalYearSnapshot> yearClosePreview(int year) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> closeFiscalYear(int year, Map<String, String> reasons) =>
+      throw UnimplementedError();
+
+  @override
+  Future<FiscalYearAssemblyDecision> recordAssemblyDecision(
+    int year, {
+    required String outcome,
+    required String decidedOn,
+    int callNumber = 1,
+    int? decisionId,
+    String? notes,
+  }) async {
+    final recorded = FiscalYearAssemblyDecision(
+      id: 'dec-1',
+      fiscalYear: year,
+      decisionId: 42,
+      decisionNumber: 7,
+      outcome: outcome,
+      decidedOn: decidedOn,
+      callNumber: callNumber,
+      notes: notes,
+    );
+    decision = recorded;
+    if (outcome == 'APPROVED') {
+      yearState = 'LOCKED';
+      rejectionFlag = false;
+      monthStatus = 'LOCKED';
+    } else {
+      yearState = 'AUDITED';
+      rejectionFlag = true;
+    }
+    return recorded;
+  }
+}
+
+class _FakePeriods extends Fake implements PaymentsPhase3Repository {}
+
+void main() {
+  testWidgets(
+    'Y6 rejection flags AUDITED year and Y4 approval locks year and months',
+    (tester) async {
+      final repo = _FakeYears();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2026 · Denetlendi'), findsOneWidget);
+      expect(find.byKey(const Key('assembly_decision_submit')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('assembly_decision_reject')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('assembly_decision_notes')),
+        'Belgeler eksik',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('assembly_decision_submit')),
+      );
+      await tester.tap(find.byKey(const Key('assembly_decision_submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Genel kurul onaylamadı'), findsOneWidget);
+      expect(find.text('2026 · Denetlendi'), findsOneWidget);
+      expect(find.textContaining('Karar #7'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('assembly_decision_approve')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('assembly_decision_submit')),
+      );
+      await tester.tap(find.byKey(const Key('assembly_decision_submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2026 · Kilitli'), findsOneWidget);
+      expect(find.text('2026-12 · Kilitli · incelendi'), findsOneWidget);
+      expect(find.text('Genel kurul onaylamadı'), findsNothing);
+      expect(find.byKey(const Key('assembly_decision_submit')), findsNothing);
+    },
+  );
+}

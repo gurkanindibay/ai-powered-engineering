@@ -114,6 +114,66 @@ pub struct CloseFiscalYearRequest {
     pub accepted_warnings: Vec<AcceptedYearWarning>,
 }
 
+/// Outcome of a fiscal-year assembly decision (Y4 approve or Y6 reject).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum AssemblyDecisionOutcome {
+    Approved,
+    Rejected,
+}
+
+impl AssemblyDecisionOutcome {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Approved => "APPROVED",
+            Self::Rejected => "REJECTED",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "APPROVED" => Some(Self::Approved),
+            "REJECTED" => Some(Self::Rejected),
+            _ => None,
+        }
+    }
+}
+
+/// Fiscal-year assembly decision linked to the decisions book (Y4, Y6).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FiscalYearAssemblyDecision {
+    pub id: String,
+    pub site_id: String,
+    pub fiscal_year_id: String,
+    pub fiscal_year: i32,
+    pub decision_id: i64,
+    pub decision_number: i32,
+    pub outcome: AssemblyDecisionOutcome,
+    pub decided_on: NaiveDate,
+    pub call_number: i32,
+    pub notes: Option<String>,
+    pub recorded_by: String,
+    pub recorded_at: DateTime<Utc>,
+}
+
+/// Request to record a Y4 approval or Y6 rejection for an `AUDITED` fiscal year.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecordFiscalYearAssemblyDecisionRequest {
+    pub outcome: AssemblyDecisionOutcome,
+    #[serde(default)]
+    pub decision_id: Option<i64>,
+    #[serde(default)]
+    pub decided_on: Option<NaiveDate>,
+    #[serde(default)]
+    pub call_number: Option<i32>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
 /// A fiscal year as the year page and the dashboard card show it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FiscalYearOverview {
@@ -126,6 +186,10 @@ pub struct FiscalYearOverview {
     pub months: Vec<FiscalYearMonth>,
     /// The valid year snapshot version; absent before Y2 and after a reopen.
     pub snapshot_version: Option<i32>,
+    #[serde(default)]
+    pub rejection_flag: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembly_decision: Option<FiscalYearAssemblyDecision>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
