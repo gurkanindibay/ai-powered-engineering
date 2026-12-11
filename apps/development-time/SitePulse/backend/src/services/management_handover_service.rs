@@ -146,6 +146,7 @@ fn item(
         unit_id: unit_id.map(ToString::to_string),
         unit_label: unit_id.map(|unit| label_of(inner, unit)),
         reference,
+        installments: None,
         status: status.to_string(),
         amount,
     }
@@ -196,6 +197,10 @@ fn documents(inner: &AppStateInner, site_id: &str) -> Vec<HandoverDocument> {
 /// What each unit held in advance on `as_of`: the advance its receipts added up
 /// to that day, less what offset its debts (the same reading as the year
 /// snapshot's unit balances).
+///
+/// Offsets carry no date of their own, so an advance used after `as_of` against
+/// a debt due on or before it still lowers the unit's advance here. The year
+/// snapshot has the same limit.
 fn advances_on(inner: &AppStateInner, site_id: &str, as_of: NaiveDate) -> Vec<HandoverAdvance> {
     let mut held = std::collections::BTreeMap::<String, Decimal>::new();
     for receipt in inner
@@ -327,12 +332,13 @@ pub(crate) fn capture(
             .plans
             .iter()
             .filter(|p| same_site(&p.site_id, site_id) && p.status == PLAN_ACTIVE)
-            .map(|p| {
-                item(
+            .map(|p| HandoverItem {
+                installments: Some(p.installment_count),
+                ..item(
                     inner,
                     p.id,
                     Some(&p.unit_id),
-                    p.due_ids.join(", "),
+                    String::new(),
                     &p.status,
                     Some(p.total_amount),
                 )

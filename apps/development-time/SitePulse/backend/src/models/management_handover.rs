@@ -84,8 +84,12 @@ pub struct HandoverItem {
     pub id: i64,
     pub unit_id: Option<String>,
     pub unit_label: Option<String>,
-    /// What the record is about: an invoice number, a period, a reason.
+    /// What the record is about: an invoice number, a period, a reason. Empty
+    /// for a payment plan, which is described by its debts and `installments`.
     pub reference: String,
+    /// The number of installments of a payment plan, for the client to word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installments: Option<i32>,
     pub status: String,
     #[schema(value_type = Option<String>)]
     pub amount: Option<Decimal>,
