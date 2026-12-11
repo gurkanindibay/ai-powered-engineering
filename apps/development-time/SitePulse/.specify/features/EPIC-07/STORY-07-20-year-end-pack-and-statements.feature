@@ -47,3 +47,9 @@ Feature: Year-end pack PDF and final per-unit year statements
     When the year is closed
     Then the year-end pack has a ninth part with each manager's dates, income and expense
     And the managers' income and expense add up to the year's totals
+
+  @SC-07-20-08 @layer:backend @linked
+  Scenario: TM-8 A re-election or joint managers do not split the pack's figures
+    Given a manager is re-elected in January, or two managers serve the whole year together
+    When the year is closed
+    Then the year-end pack keeps its eight parts

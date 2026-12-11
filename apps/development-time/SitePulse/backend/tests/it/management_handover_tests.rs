@@ -4,7 +4,8 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
+use rust_decimal::Decimal;
 use sitepulse_backend::{
     domain::{fiscal_year::FiscalYearState, FinanceError},
     models::{
@@ -13,7 +14,7 @@ use sitepulse_backend::{
         Role,
     },
     services::{
-        fiscal_year_assembly_service::record_assembly_decision,
+        finance_common::Caller, fiscal_year_assembly_service::record_assembly_decision,
         management_handover_service as handovers,
     },
     state::AppState,
@@ -23,8 +24,19 @@ use tower::ServiceExt;
 use crate::billing_period_lifecycle_tests::SITE;
 use crate::management_term_tests::{chair, elect, roles_of, site, today};
 
+/// Someone who is not a manager or auditor, so every handover is theirs to read.
+fn viewer() -> Caller {
+    Caller {
+        role: Role::Accountant,
+        ..chair("viewer")
+    }
+}
+
 async fn all(state: &AppState) -> Vec<ManagementHandoverView> {
-    handovers::list(state, SITE).await.expect("list").handovers
+    handovers::list(state, &viewer())
+        .await
+        .expect("list")
+        .handovers
 }
 
 async fn lock_every_year(state: &AppState) {
@@ -296,4 +308,117 @@ async fn the_year_end_election_hands_the_year_over_to_the_elected_manager() {
             ("own-1", HandoverSide::Incoming)
         ]
     );
+}
+
+fn advance_receipt(
+    number: i64,
+    on: NaiveDate,
+    amount: &str,
+) -> sitepulse_backend::models::PaymentReceipt {
+    serde_json::from_value(serde_json::json!({
+        "id": number,
+        "site_id": SITE,
+        "unit_id": crate::billing_period_lifecycle_tests::UNIT,
+        "receipt_number": format!("TAH-{number}"),
+        "sequence_number": number,
+        "payer_name": "Payer",
+        "payer_role": "OWNER",
+        "total_amount": amount,
+        "payment_channel": "CASH",
+        "allocated_principal": "0.00",
+        "allocated_penalty": "0.00",
+        "allocated_advance": amount,
+        "is_rent_offset_eligible": false,
+        "verification_hash": format!("hash-{number}"),
+        "issued_at": format!("{on}T09:00:00Z"),
+    }))
+    .expect("receipt")
+}
+
+// covers: SC-11-12-18
+#[tokio::test]
+async fn advances_are_those_of_the_election_date_even_when_it_is_entered_later() {
+    let state = site().await;
+    let on = today(&state).await.checked_sub_days(Days::new(10)).unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        // Received before the election date, and after it.
+        inner.payment_receipts.push(advance_receipt(
+            9001,
+            on.checked_sub_days(Days::new(3)).unwrap(),
+            "200.00",
+        ));
+        inner.payment_receipts.push(advance_receipt(
+            9002,
+            on.checked_add_days(Days::new(5)).unwrap(),
+            "500.00",
+        ));
+    }
+    elect(&state, on, &["new-mgr"], &[])
+        .await
+        .expect("backdated election");
+
+    let snapshot = all(&state).await[0].handover.snapshot.clone();
+    assert_eq!(snapshot.advances.len(), 1);
+    assert_eq!(
+        snapshot.advances[0].unit_id,
+        crate::billing_period_lifecycle_tests::UNIT
+    );
+    assert_eq!(snapshot.advances[0].amount, Decimal::new(20000, 2));
+    assert_eq!(snapshot.advances_total, Decimal::new(20000, 2));
+}
+
+// covers: SC-11-12-19
+#[tokio::test]
+async fn an_outgoing_manager_reads_only_the_handovers_that_name_them() {
+    let state = site().await;
+    lock_every_year(&state).await;
+    let today = today(&state).await;
+    elect(
+        &state,
+        today.checked_sub_days(Days::new(10)).unwrap(),
+        &["new-mgr"],
+        &[],
+    )
+    .await
+    .expect("first change");
+    // Handing over from new-mgr to someone else, which old-mgr has no part in.
+    elect(&state, today, &["new-aud"], &[])
+        .await
+        .expect("second change");
+
+    let theirs = handovers::list(&state, &chair("old-mgr"))
+        .await
+        .expect("out of office, but named on the first");
+    assert_eq!(theirs.handovers.len(), 1);
+    assert!(theirs.handovers[0]
+        .handover
+        .parties
+        .iter()
+        .any(|p| p.user_id == "old-mgr"));
+    assert_eq!(all(&state).await.len(), 2);
+}
+
+// covers: SC-11-12-20
+#[tokio::test]
+async fn an_outgoing_auditor_cannot_read_the_handovers() {
+    let state = site().await;
+    elect(&state, today(&state).await, &["new-mgr"], &["new-aud"])
+        .await
+        .expect("election");
+    assert_eq!(all(&state).await.len(), 1);
+    let auditor = Caller {
+        role: Role::Auditor,
+        ..chair("old-aud")
+    };
+    assert!(matches!(
+        handovers::list(&state, &auditor).await,
+        Err(FinanceError::Forbidden(_))
+    ));
+    // The auditor in office is not out of office.
+    let elected = Caller {
+        role: Role::Auditor,
+        ..chair("new-aud")
+    };
+    assert!(handovers::list(&state, &elected).await.is_ok());
 }

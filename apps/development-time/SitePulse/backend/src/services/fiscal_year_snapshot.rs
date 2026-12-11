@@ -122,7 +122,7 @@ fn account_lines<'a>(
 
 /// What each unit's debts show as paid beyond its receipts: offsets from an
 /// advance carry no date or receipt of their own.
-fn advance_offsets(
+pub(crate) fn advance_offsets(
     inner: &AppStateInner,
     site_id: &str,
     end: NaiveDate,

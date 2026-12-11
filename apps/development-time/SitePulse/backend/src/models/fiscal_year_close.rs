@@ -111,11 +111,13 @@ pub struct FiscalYearSnapshot {
     pub manager_figures: Vec<YearManagerFigures>,
 }
 
-/// What the books show for the days one manager was in office (TM-8).
+/// What the books show for the days one set of managers was in office (TM-8).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct YearManagerFigures {
-    pub user_id: String,
-    pub full_name: String,
+    /// Everyone in office together for these dates: managers who serve jointly
+    /// share one row.
+    pub user_ids: Vec<String>,
+    pub full_names: Vec<String>,
     pub from: NaiveDate,
     pub to: NaiveDate,
     pub total_income: Decimal,

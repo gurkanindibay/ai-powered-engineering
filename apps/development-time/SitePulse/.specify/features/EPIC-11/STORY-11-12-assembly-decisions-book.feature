@@ -113,3 +113,22 @@ Feature: Meetings, quorum, votes and decisions book
     When the election is recorded on its own
     Then an interim handover is recorded with the books on the change date
     And no fiscal year is closed
+
+  @SC-11-12-18 @layer:backend @linked
+  Scenario: TM-6 Advances in the handover are those of the election date
+    Given the election is entered ten days after its date
+    And a unit paid an advance before that date and another after it
+    When the handover is recorded
+    Then it lists only the advance paid before the election date
+
+  @SC-11-12-19 @layer:backend @linked
+  Scenario: TM-3 An outgoing manager reads only the handovers that name them
+    Given the outgoing manager has not acknowledged and a later handover does not name them
+    When the outgoing manager lists the handovers
+    Then only the handover that names them is shown
+
+  @SC-11-12-20 @layer:backend @linked
+  Scenario: TM-4 An outgoing auditor cannot read the handovers
+    Given an auditor has been replaced
+    When the outgoing auditor lists the handovers
+    Then the request is refused

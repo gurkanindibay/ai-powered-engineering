@@ -490,7 +490,7 @@ fn part9_manager_figures(snapshot: &FiscalYearSnapshot) -> DocSection {
                 .iter()
                 .map(|m| {
                     vec![
-                        m.full_name.clone(),
+                        m.full_names.join(", "),
                         m.from.format("%d.%m.%Y").to_string(),
                         m.to.format("%d.%m.%Y").to_string(),
                         try_amount(m.total_income),

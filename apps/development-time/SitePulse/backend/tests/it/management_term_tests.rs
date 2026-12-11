@@ -285,12 +285,13 @@ async fn outgoing_manager_keeps_only_the_unlocked_year_they_served() {
     assert!(roles_of(&state, "old-mgr")
         .await
         .contains(&Role::SiteManager));
-    let handover = sitepulse_backend::services::management_handover_service::list(&state, SITE)
-        .await
-        .expect("handovers")
-        .handovers[0]
-        .handover
-        .id;
+    let handover =
+        sitepulse_backend::services::management_handover_service::list(&state, &chair("old-mgr"))
+            .await
+            .expect("handovers")
+            .handovers[0]
+            .handover
+            .id;
     sitepulse_backend::services::management_handover_service::acknowledge(
         &state,
         &chair("old-mgr"),

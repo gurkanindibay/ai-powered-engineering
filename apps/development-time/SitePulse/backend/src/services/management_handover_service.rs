@@ -17,13 +17,13 @@ use crate::{
     },
     services::{
         accounting_service::book_lines,
-        finance_common::{label_of, Caller, FinanceResult},
-        fiscal_year_snapshot::year_figures,
-        management_term_service::holders_on,
+        finance_common::{label_of, local_date, Caller, FinanceResult},
+        fiscal_year_snapshot::{advance_offsets, year_figures},
+        management_term_service::{holders_on, year_of},
     },
     state::{AppState, AppStateInner},
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use sitepulse_domain::domain::{double_entry as de, FinanceError};
 
@@ -96,13 +96,13 @@ fn parties(outgoing: &[String], incoming: &[String]) -> Vec<HandoverParty> {
     all
 }
 
-/// The year a mid-term change falls in.
+/// The year a mid-term change falls in, as recorded or as the site's start
+/// month would give it.
 fn year_containing(inner: &AppStateInner, site_id: &str, date: NaiveDate) -> Option<i32> {
-    inner
-        .fiscal_years
-        .iter()
-        .find(|y| same_site(&y.site_id, site_id) && y.start_date <= date && date <= y.end_date)
-        .map(|y| y.year)
+    (date.year() - 1..=date.year())
+        .filter_map(|number| year_of(inner, site_id, number).map(|(year, _)| year))
+        .find(|year| year.start <= date && date <= year.end)
+        .map(|year| year.year)
 }
 
 /// Works out the handover of an election, without storing it. `None` when the
@@ -193,6 +193,50 @@ fn documents(inner: &AppStateInner, site_id: &str) -> Vec<HandoverDocument> {
     documents
 }
 
+/// What each unit held in advance on `as_of`: the advance its receipts added up
+/// to that day, less what offset its debts (the same reading as the year
+/// snapshot's unit balances).
+fn advances_on(inner: &AppStateInner, site_id: &str, as_of: NaiveDate) -> Vec<HandoverAdvance> {
+    let mut held = std::collections::BTreeMap::<String, Decimal>::new();
+    for receipt in inner
+        .payment_receipts
+        .iter()
+        .filter(|r| same_site(&r.site_id, site_id))
+        .filter(|r| local_date(inner, site_id, r.issued_at) <= as_of)
+    {
+        let change = if receipt.payment_channel == crate::models::PaymentChannel::InterLedger {
+            -(receipt.allocated_principal + receipt.allocated_penalty)
+        } else {
+            receipt.allocated_advance
+        };
+        let sign = if receipt.receipt_type == crate::models::LEDGER_KIND_REVERSAL {
+            -Decimal::ONE
+        } else {
+            Decimal::ONE
+        };
+        *held.entry(receipt.unit_id.clone()).or_default() += sign * change;
+    }
+    for (unit_id, offset) in advance_offsets(inner, site_id, as_of) {
+        *held.entry(unit_id).or_default() -= offset;
+    }
+    let mut advances: Vec<HandoverAdvance> =
+        held.into_iter()
+            .filter(|(unit_id, amount)| {
+                *amount > Decimal::ZERO
+                    && inner.units.iter().any(|u| {
+                        same_site(&u.site_id, site_id) && crate::auth::same_id(&u.id, unit_id)
+                    })
+            })
+            .map(|(unit_id, amount)| HandoverAdvance {
+                unit_label: label_of(inner, &unit_id),
+                unit_id,
+                amount,
+            })
+            .collect();
+    advances.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
+    advances
+}
+
 /// Freezes the books on `as_of` and the open work at `now` (TM-6).
 pub(crate) fn capture(
     inner: &AppStateInner,
@@ -214,28 +258,14 @@ pub(crate) fn capture(
             })
             .sum()
     };
-    let mut advances: Vec<HandoverAdvance> = inner
-        .units
-        .iter()
-        .filter(|unit| same_site(&unit.site_id, site_id))
-        .filter_map(|unit| {
-            let held = inner.advance_balances.get(&unit.id)?.total();
-            (held > Decimal::ZERO).then(|| HandoverAdvance {
-                unit_id: unit.id.clone(),
-                unit_label: label_of(inner, &unit.id),
-                amount: held,
-            })
-        })
-        .collect();
-    advances.sort_by(|a, b| a.unit_label.cmp(&b.unit_label));
-
+    let advances = advances_on(inner, site_id, as_of);
     let book = &inner.finance;
     HandoverSnapshot {
         as_of,
         captured_at: now,
         cash_balance: balance(de::CASH, false),
         bank_balance: balance(de::BANK, false),
-        advances_total: balance(de::ADVANCES_RECEIVED, true),
+        advances_total: advances.iter().map(|a| a.amount).sum(),
         open_debts: year_figures(inner, site_id, as_of, as_of)
             .debtors
             .into_iter()
@@ -302,7 +332,7 @@ pub(crate) fn capture(
                     inner,
                     p.id,
                     Some(&p.unit_id),
-                    format!("{} installments", p.installment_count),
+                    p.due_ids.join(", "),
                     &p.status,
                     Some(p.total_amount),
                 )
@@ -374,12 +404,37 @@ async fn site_handovers(state: &AppState, site_id: &str) -> FinanceResult<Vec<Ma
     Ok(all)
 }
 
-/// The site's handovers, newest first.
+/// The site's handovers, newest first. An account out of office sees only the
+/// handovers that name it (TM-3), and an auditor out of office none (TM-4).
 ///
 /// # Errors
-/// [`FinanceError::Unavailable`] when they cannot be read.
-pub async fn list(state: &AppState, site_id: &str) -> FinanceResult<ManagementHandoversResponse> {
-    let handovers = site_handovers(state, site_id).await?;
+/// [`FinanceError::Unavailable`] when they cannot be read and
+/// [`FinanceError::Forbidden`] for an auditor out of office.
+pub async fn list(state: &AppState, caller: &Caller) -> FinanceResult<ManagementHandoversResponse> {
+    let site_id = caller.site_id.as_str();
+    let mut handovers = site_handovers(state, site_id).await?;
+    let terms = crate::services::management_term_service::site_terms(state, site_id).await?;
+    let out_of_office = crate::services::management_term_service::limited_to_years(
+        state,
+        &terms,
+        site_id,
+        &caller.user_id,
+        caller.role,
+    )
+    .await
+    .is_some();
+    if out_of_office {
+        if caller.role != Role::SiteManager {
+            return Err(FinanceError::Forbidden(
+                "An account out of office cannot read the handovers".to_string(),
+            ));
+        }
+        handovers.retain(|h| {
+            h.parties
+                .iter()
+                .any(|p| crate::auth::same_id(&p.user_id, &caller.user_id))
+        });
+    }
     let inner = state.inner.read().await;
     Ok(ManagementHandoversResponse {
         handovers: handovers.into_iter().map(|h| view(&inner, h)).collect(),

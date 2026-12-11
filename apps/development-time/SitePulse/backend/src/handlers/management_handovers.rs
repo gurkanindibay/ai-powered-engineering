@@ -17,7 +17,8 @@ pub async fn list_management_handovers(
     State(state): State<AppState>,
     ctx: AuthzContext,
 ) -> Result<Json<ManagementHandoversResponse>, AppError> {
-    Ok(Json(handovers::list(&state, &ctx.claims.site_id).await?))
+    let caller = Caller::from_claims(&ctx.claims);
+    Ok(Json(handovers::list(&state, &caller).await?))
 }
 
 pub async fn acknowledge_management_handover(

@@ -228,6 +228,8 @@ class AppStrings {
         'Az önce başka bir seçim kaydedildi. Lütfen tekrar deneyin.',
       'only the outgoing and incoming managers acknowledge a handover' =>
         'Devir teslim tutanağını yalnızca giden ve gelen yönetici onaylayabilir.',
+      'an account out of office cannot read the handovers' =>
+        'Görevden ayrılan hesap devir teslim tutanaklarını okuyamaz.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
       'only the requester can withdraw a reopen request' =>

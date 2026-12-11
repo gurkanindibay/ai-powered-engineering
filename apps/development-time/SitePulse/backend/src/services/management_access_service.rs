@@ -143,8 +143,9 @@ pub(crate) async fn limited_to_years(
 }
 
 /// The routes open to an account limited to `years`. This is the whole list:
-/// its own sign-in and profile routes under `/api/v1/auth/`, and
-/// `/api/v1/fiscal-years/{year}/...` of those years. Everything else, including
+/// its own sign-in and profile routes under `/api/v1/auth/`, the handover
+/// routes under `/api/v1/management-handovers` (which answer only with what
+/// names the caller), and `/api/v1/fiscal-years/{year}/...` of those years. Everything else, including
 /// the fiscal-year list, is refused, so a screen for the outgoing management
 /// must work from these routes or extend this list.
 pub(crate) fn path_open_to(years: &[i32], path: &str) -> bool {

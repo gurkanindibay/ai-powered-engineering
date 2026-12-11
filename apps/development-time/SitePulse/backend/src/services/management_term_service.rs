@@ -144,7 +144,11 @@ pub(crate) fn role_holders<'a>(
 
 /// The site's fiscal year `number`, using its recorded start month, and
 /// whether it is locked.
-fn year_of(inner: &AppStateInner, site_id: &str, number: i32) -> Option<(FiscalYear, bool)> {
+pub(crate) fn year_of(
+    inner: &AppStateInner,
+    site_id: &str,
+    number: i32,
+) -> Option<(FiscalYear, bool)> {
     let recorded = inner
         .fiscal_years
         .iter()
@@ -697,10 +701,12 @@ mod tests {
     }
 
     #[test]
-    fn an_outgoing_account_reaches_only_sign_in_and_its_own_years() {
+    fn an_outgoing_account_reaches_only_sign_in_handovers_and_its_own_years() {
         for open in [
             "/api/v1/auth/me",
             "/api/v1/auth/logout",
+            "/api/v1/management-handovers",
+            "/api/v1/management-handovers/7/acknowledge",
             "/api/v1/fiscal-years/2026/management",
             "/api/v1/fiscal-years/2026/audit",
         ] {
@@ -710,6 +716,7 @@ mod tests {
             "/api/v1/fiscal-years",
             "/api/v1/fiscal-years/2027/management",
             "/api/v1/management-terms",
+            "/api/v1/management-handoversX",
             "/api/v1/notifications",
             "/api/v1/profile",
         ] {
