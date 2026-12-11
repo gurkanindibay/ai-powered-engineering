@@ -44,7 +44,7 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       setState(() => _periods = _load());
     } catch (_) {
       if (!mounted) return;
-      SpToast.error(context, 'İnceleme kaydedilemedi. Tekrar deneyin.');
+      SpToast.error(context, AppStrings.auditorReviewSaveFailed);
     } finally {
       if (mounted) setState(() => _submitting.remove(period.id));
     }
@@ -56,7 +56,11 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
       builder: (_) => const _FindingPage(),
     );
     if (!mounted || comment == null) return;
-    await _review(period, status: 'FINDING_RAISED', comment: comment);
+    await _review(
+      period,
+      status: PeriodReviewStatus.findingRaised.code,
+      comment: comment,
+    );
   }
 
   Future<List<DuesPeriodItem>> _load() async {
@@ -99,58 +103,79 @@ class _AuditorClosedPeriodsState extends State<AuditorClosedPeriods> {
           ),
           if (periods.isEmpty) const Text(AppStrings.auditorClosedPeriodsEmpty),
           for (final period in periods)
-            Wrap(
-              children: [
-                testId(
-                  'auditor_period_${period.id}',
-                  TextButton(
-                    key: Key('auditor_period_${period.id}'),
-                    onPressed: () => AppFullscreenPage.push<void>(
-                      context: context,
-                      builder: (_) => ClosedPeriodPage(
-                        period: period,
-                        repository:
-                            widget.packs ?? RepositoryRegistry.paymentsPhase3(),
+            Builder(
+              builder: (context) {
+                final reviewStatus = PeriodReviewStatus.fromCode(
+                  period.reviewStatus,
+                );
+                return Wrap(
+                  children: [
+                    testId(
+                      'auditor_period_${period.id}',
+                      TextButton(
+                        key: Key('auditor_period_${period.id}'),
+                        onPressed: () => AppFullscreenPage.push<void>(
+                          context: context,
+                          builder: (_) => ClosedPeriodPage(
+                            period: period,
+                            repository:
+                                widget.packs ??
+                                RepositoryRegistry.paymentsPhase3(),
+                          ),
+                        ),
+                        child: Text(period.periodName),
                       ),
                     ),
-                    child: Text(period.periodName),
-                  ),
-                ),
-                if (period.reviewStatus == 'AWAITING_REVIEW' ||
-                    period.reviewStatus == 'FINDING_RESOLVED')
-                  testId(
-                    'auditor_review_${period.id}',
-                    TextButton(
-                      key: Key('auditor_review_${period.id}'),
-                      onPressed: _submitting.contains(period.id)
-                          ? null
-                          : () => _review(period),
-                      child: const Text('İncelendi olarak işaretle'),
-                    ),
-                  ),
-                if (period.reviewStatus != 'FINDING_RAISED')
-                  testId(
-                    'auditor_finding_${period.id}',
-                    TextButton(
-                      key: Key('auditor_finding_${period.id}'),
-                      onPressed: _submitting.contains(period.id)
-                          ? null
-                          : () => _finding(period),
-                      child: const Text('Bulgu bildir'),
-                    ),
-                  ),
-                if (period.reviewStatus == 'FINDING_RAISED')
-                  testId(
-                    'auditor_resolve_${period.id}',
-                    TextButton(
-                      key: Key('auditor_resolve_${period.id}'),
-                      onPressed: _submitting.contains(period.id)
-                          ? null
-                          : () => _review(period, status: 'FINDING_RESOLVED'),
-                      child: const Text('Bulgu çözüldü'),
-                    ),
-                  ),
-              ],
+                    if (reviewStatus == PeriodReviewStatus.awaitingReview ||
+                        reviewStatus == PeriodReviewStatus.findingResolved)
+                      testId(
+                        'auditor_review_${period.id}',
+                        TextButton(
+                          key: Key('auditor_review_${period.id}'),
+                          onPressed: _submitting.contains(period.id)
+                              ? null
+                              : () => _review(
+                                  period,
+                                  status: PeriodReviewStatus.reviewed.code,
+                                ),
+                          child: const Text(
+                            AppStrings.auditorReviewMarkReviewed,
+                          ),
+                        ),
+                      ),
+                    if (reviewStatus != PeriodReviewStatus.findingRaised)
+                      testId(
+                        'auditor_finding_${period.id}',
+                        TextButton(
+                          key: Key('auditor_finding_${period.id}'),
+                          onPressed: _submitting.contains(period.id)
+                              ? null
+                              : () => _finding(period),
+                          child: const Text(
+                            AppStrings.auditorReviewRaiseFinding,
+                          ),
+                        ),
+                      ),
+                    if (reviewStatus == PeriodReviewStatus.findingRaised)
+                      testId(
+                        'auditor_resolve_${period.id}',
+                        TextButton(
+                          key: Key('auditor_resolve_${period.id}'),
+                          onPressed: _submitting.contains(period.id)
+                              ? null
+                              : () => _review(
+                                  period,
+                                  status:
+                                      PeriodReviewStatus.findingResolved.code,
+                                ),
+                          child: const Text(
+                            AppStrings.auditorReviewResolveFinding,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
         ],
       );
@@ -176,7 +201,7 @@ class _FindingPageState extends State<_FindingPage> {
 
   @override
   Widget build(BuildContext context) => AppFullscreenPage(
-    title: 'Bulgu bildir',
+    title: AppStrings.auditorReviewRaiseFinding,
     bottomBar: AppFullscreenPage.buildBottomBar(
       context: context,
       children: [
@@ -184,7 +209,7 @@ class _FindingPageState extends State<_FindingPage> {
           onPressed: _comment.text.trim().isEmpty
               ? null
               : () => Navigator.pop(context, _comment.text.trim()),
-          child: const Text('Bildir'),
+          child: const Text(AppStrings.auditorReviewSubmitFinding),
         ),
       ],
     ),
@@ -193,7 +218,9 @@ class _FindingPageState extends State<_FindingPage> {
       maxLength: 500,
       maxLines: 5,
       onChanged: (_) => setState(() {}),
-      decoration: const InputDecoration(labelText: 'Bulgu açıklaması'),
+      decoration: const InputDecoration(
+        labelText: AppStrings.auditorReviewFindingCommentLabel,
+      ),
     ),
   );
 }

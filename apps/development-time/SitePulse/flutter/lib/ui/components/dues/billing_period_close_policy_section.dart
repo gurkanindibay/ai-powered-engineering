@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
+import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../sp_dialog_pages.dart';
 
@@ -96,13 +97,13 @@ class BillingPeriodClosePolicySection extends StatelessWidget {
                     : () async {
                         final months = await showSpSelection<int>(
                           context: context,
-                          title: 'Denetim inceleme aralığı',
+                          title: AppStrings.auditorReviewIntervalTitle,
                           options: const [1, 3, 6, 12],
                           labelOf: (value) => switch (value) {
-                            1 => 'Aylık (önerilen)',
-                            3 => '3 ayda bir (varsayılan)',
-                            6 => '6 ayda bir',
-                            12 => 'Yılda bir',
+                            1 => AppStrings.auditorReviewIntervalMonthlyRecommended,
+                            3 => AppStrings.auditorReviewIntervalQuarterlyDefault,
+                            6 => AppStrings.auditorReviewIntervalSemiAnnual,
+                            12 => AppStrings.auditorReviewIntervalAnnual,
                             _ => '$value ayda bir',
                           },
                           selected: policy.auditorReviewIntervalMonths,
@@ -118,7 +119,7 @@ class BillingPeriodClosePolicySection extends StatelessWidget {
                       },
                 child: Text(
                   'Denetim aralığı: '
-                  '${policy.auditorReviewIntervalMonths == 1 ? 'Aylık' : '${policy.auditorReviewIntervalMonths} ayda bir'}',
+                  '${policy.auditorReviewIntervalMonths == 1 ? AppStrings.auditorReviewIntervalMonthly : '${policy.auditorReviewIntervalMonths} ayda bir'}',
                 ),
               ),
             ),
