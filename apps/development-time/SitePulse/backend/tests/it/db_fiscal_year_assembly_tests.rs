@@ -45,7 +45,7 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
 
     let manager_id: i64 = client
         .query_one(
-            "SELECT id FROM users WHERE site_id = $1 ORDER BY id LIMIT 1",
+            "SELECT id FROM users WHERE site_id = $1 AND role = 'SITE_MANAGER' ORDER BY id LIMIT 1",
             &[&site],
         )
         .await
@@ -68,27 +68,45 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
         unit_id: None,
     };
 
-    let recorded = record_assembly_decision(
-        &state,
-        &caller,
-        2001,
-        RecordFiscalYearAssemblyDecisionRequest {
-            outcome: AssemblyDecisionOutcome::Approved,
-            decision_id: None,
-            decided_on: Some(NaiveDate::from_ymd_opt(2002, 1, 20).unwrap()),
-            call_number: Some(1),
-            title: None,
-            text: None,
-            notes: Some("DB round-trip approval".to_string()),
-            manager_releases: vec![ManagerReleaseDecision {
-                manager_user_id: manager_id.to_string(),
-                released: true,
-            }],
-        },
-        "req-db-y4",
-    )
-    .await
-    .expect("Y4 DB approval");
+    let request = RecordFiscalYearAssemblyDecisionRequest {
+        outcome: AssemblyDecisionOutcome::Approved,
+        decision_id: None,
+        decided_on: Some(NaiveDate::from_ymd_opt(2002, 1, 20).unwrap()),
+        call_number: Some(1),
+        title: None,
+        text: None,
+        notes: Some("DB round-trip approval".to_string()),
+        manager_releases: vec![ManagerReleaseDecision {
+            manager_user_id: manager_id.to_string(),
+            released: true,
+        }],
+        election: Some(AssemblyElection {
+            manager_user_ids: vec![manager_id.to_string()],
+            auditor_user_ids: vec![],
+        }),
+    };
+    let before = sitepulse_backend::db::management_term_repository::site_terms(&db.pool, site)
+        .await
+        .expect("original terms");
+    client.batch_execute(
+        "CREATE FUNCTION reject_test_assembly() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END; $$;
+         CREATE TRIGGER reject_test_assembly BEFORE INSERT ON fiscal_year_assembly_decisions FOR EACH ROW EXECUTE FUNCTION reject_test_assembly();"
+    ).await.expect("install failure trigger");
+    assert!(matches!(
+        record_assembly_decision(&state, &caller, 2001, request.clone(), "req-db-failure").await,
+        Err(sitepulse_backend::domain::finance_error::FinanceError::Unavailable(_))
+    ));
+    assert_eq!(
+        sitepulse_backend::db::management_term_repository::site_terms(&db.pool, site)
+            .await
+            .expect("terms after rollback"),
+        before
+    );
+    client.batch_execute("DROP TRIGGER reject_test_assembly ON fiscal_year_assembly_decisions; DROP FUNCTION reject_test_assembly();")
+        .await.expect("remove failure trigger");
+    let recorded = record_assembly_decision(&state, &caller, 2001, request, "req-db-y4")
+        .await
+        .expect("Y4 DB approval");
 
     let fresh = AppState::with_pool(Some(db.pool.clone()));
     fresh.reload_from_db().await.expect("reload after Y4");
@@ -98,6 +116,13 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
         .expect("persisted decision");
     assert_eq!(reloaded_decision.decision_id, recorded.decision_id);
     assert_eq!(reloaded_decision.outcome, AssemblyDecisionOutcome::Approved);
+    let terms = sitepulse_backend::db::management_term_repository::site_terms(&db.pool, site)
+        .await
+        .expect("reloaded election");
+    assert!(terms
+        .iter()
+        .any(|term| term.user_id == manager_id.to_string()
+            && term.starts_on == NaiveDate::from_ymd_opt(2002, 1, 20).unwrap()));
     assert_eq!(
         reloaded_decision.manager_releases,
         recorded.manager_releases
@@ -168,6 +193,7 @@ async fn y6_assembly_rejection_persists_flag_and_survives_reload() {
             text: None,
             notes: Some("DB round-trip rejection".to_string()),
             manager_releases: vec![],
+            election: None,
         },
         "req-db-y6",
     )

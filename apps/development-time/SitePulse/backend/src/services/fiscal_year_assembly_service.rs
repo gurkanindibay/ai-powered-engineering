@@ -119,10 +119,35 @@ pub async fn record_assembly_decision(
         None => None,
     };
 
+    if let Some(transaction) = &tx {
+        let site = crate::db::base::require_id("site", site_id).map_err(invalid)?;
+        crate::db::management_term_repository::lock_election_in_tx(transaction, site)
+            .await
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+    }
+    let election_seen =
+        crate::services::management_term_service::site_terms(state, site_id).await?;
+
     {
         let accountable =
             crate::services::management_term_service::accountable(state, site_id, fiscal_year)
                 .await?;
+        if req.election.is_some()
+            && !accountable
+                .iter()
+                .any(|term| term.role == Role::SiteManager)
+        {
+            return Err(conflict(
+                "Record the fiscal year's accountable management before recording an election",
+            ));
+        }
+        if req.outcome == AssemblyDecisionOutcome::Approved
+            && req.manager_releases.iter().any(|release| !release.released)
+        {
+            return Err(conflict(
+                "A fiscal year cannot be locked when a manager's release was refused (TM-9)",
+            ));
+        }
         for (index, release) in req.manager_releases.iter().enumerate() {
             if release.manager_user_id.trim().is_empty()
                 || req.manager_releases[..index].iter().any(|previous| {
@@ -335,6 +360,30 @@ pub async fn record_assembly_decision(
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
 
+    let election = if let Some(input) = &req.election {
+        let mut managers = input.manager_user_ids.clone();
+        let mut auditors = input.auditor_user_ids.clone();
+        for ids in [&mut managers, &mut auditors] {
+            ids.sort();
+            ids.dedup();
+        }
+        let terms = {
+            let inner = state.inner.read().await;
+            crate::services::management_term_service::prepare_election(
+                &inner,
+                site_id,
+                &election_seen,
+                &managers,
+                &auditors,
+                decided_on,
+                decision_number,
+            )?
+        };
+        Some(terms)
+    } else {
+        None
+    };
+
     let mut persisted_book_entry = new_book_entry;
     let mut record = FiscalYearAssemblyDecision {
         id: format!("{site_id}:{fiscal_year}:{}", now.timestamp_millis()),
@@ -358,6 +407,21 @@ pub async fn record_assembly_decision(
             entry.id = db_dec_id;
             record.decision_id = db_dec_id;
         }
+        if let Some(terms) = &election {
+            let site = crate::db::base::require_id("site", site_id).map_err(invalid)?;
+            let saved = crate::db::management_term_repository::save_election_in_tx(
+                &tx,
+                site,
+                &election_seen,
+                terms,
+                &caller.actor(),
+            )
+            .await
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+            if !saved {
+                return Err(conflict("Another election was just recorded; please retry"));
+            }
+        }
         let persisted_id = save_assembly_decision_in_tx(
             &tx,
             &caller.user_id,
@@ -375,6 +439,20 @@ pub async fn record_assembly_decision(
 
     {
         let mut inner = state.inner.write().await;
+        if state.db_pool().is_none()
+            && !inner
+                .management_terms
+                .iter()
+                .filter(|term| crate::auth::same_id(&term.site_id, site_id))
+                .eq(election_seen.iter())
+        {
+            return Err(conflict("Another election was just recorded; please retry"));
+        }
+        if let Some(terms) = election {
+            crate::services::management_term_service::replace_site_terms(
+                &mut inner, site_id, terms,
+            );
+        }
         if let Some(entry) = persisted_book_entry {
             inner.finance.decisions.push(entry);
         }

@@ -558,6 +558,7 @@ async fn a_two_year_term_has_each_fiscal_year_approved_on_its_own() {
                             },
                         )
                         .collect(),
+                    election: None,
                 },
                 &format!("req-{year}"),
             )

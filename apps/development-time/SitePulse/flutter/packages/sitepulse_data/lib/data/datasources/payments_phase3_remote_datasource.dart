@@ -143,6 +143,9 @@ class PaymentsPhase3RemoteDatasource {
     return managers.values.toList();
   }
 
+  Future<List<ElectionCandidate>> assemblyElectionCandidates() async =>
+      (await electionOptions()).candidates;
+
   Future<FiscalYearAssemblyDecision> recordFiscalYearAssemblyDecision(
     int year, {
     required String outcome,
@@ -151,6 +154,7 @@ class PaymentsPhase3RemoteDatasource {
     int? decisionId,
     String? notes,
     List<ManagerReleaseDecision> managerReleases = const [],
+    AssemblyElection? election,
   }) async {
     final json = await _post('/api/v1/fiscal-years/$year/assembly-decision', {
       'outcome': outcome,
@@ -161,6 +165,7 @@ class PaymentsPhase3RemoteDatasource {
       'manager_releases': managerReleases
           .map((release) => release.toJson())
           .toList(),
+      if (election != null) 'election': election.toJson(),
     }) as Map<String, dynamic>;
     return FiscalYearAssemblyDecision.fromJson(json);
   }

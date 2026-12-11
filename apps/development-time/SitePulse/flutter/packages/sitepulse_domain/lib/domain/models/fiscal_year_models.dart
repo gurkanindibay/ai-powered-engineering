@@ -60,6 +60,19 @@ class ManagerReleaseDecision {
       );
 }
 
+class AssemblyElection {
+  const AssemblyElection({
+    this.managerUserIds = const [],
+    this.auditorUserIds = const [],
+  });
+  final List<String> managerUserIds;
+  final List<String> auditorUserIds;
+  Map<String, dynamic> toJson() => {
+    'manager_user_ids': managerUserIds,
+    'auditor_user_ids': auditorUserIds,
+  };
+}
+
 class FiscalYearAssemblyDecision {
   const FiscalYearAssemblyDecision({
     required this.id,

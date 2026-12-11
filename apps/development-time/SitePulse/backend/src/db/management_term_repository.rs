@@ -101,11 +101,22 @@ pub async fn save_election(
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     tx_bind_tenant(&tx, site).await?;
-    tx.execute(
-        "SELECT pg_advisory_xact_lock(7709, hashtext($1::bigint::text))",
-        &[&site],
-    )
-    .await?;
+    let saved = save_election_in_tx(&tx, site, seen, terms, recorded_by).await?;
+    if saved {
+        tx.commit().await?;
+    }
+    Ok(saved)
+}
+
+/// Stores an election inside an existing tenant-bound transaction.
+pub(crate) async fn save_election_in_tx(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site: i64,
+    seen: &[ManagementTermRecord],
+    terms: &[ManagementTermRecord],
+    recorded_by: &str,
+) -> DbResult<bool> {
+    lock_election_in_tx(tx, site).await?;
     let current = tx
         .query(&site_query(), &[&site])
         .await?
@@ -134,8 +145,20 @@ pub async fn save_election(
         )
         .await?;
     }
-    tx.commit().await?;
     Ok(true)
+}
+
+/// Serializes a site's election snapshot with other election writers.
+pub(crate) async fn lock_election_in_tx(
+    tx: &deadpool_postgres::Transaction<'_>,
+    site: i64,
+) -> DbResult<()> {
+    tx.execute(
+        "SELECT pg_advisory_xact_lock(7709, hashtext($1::bigint::text))",
+        &[&site],
+    )
+    .await?;
+    Ok(())
 }
 
 pub async fn term_years(pool: &Pool, site: i64) -> DbResult<u8> {

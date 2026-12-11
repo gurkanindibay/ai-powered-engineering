@@ -587,7 +587,11 @@ fn elect(
 }
 
 /// Refreshes the read model that notifications and contacts are built from.
-fn replace_site_terms(inner: &mut AppStateInner, site_id: &str, terms: Vec<ManagementTermRecord>) {
+pub(crate) fn replace_site_terms(
+    inner: &mut AppStateInner,
+    site_id: &str,
+    terms: Vec<ManagementTermRecord>,
+) {
     inner
         .management_terms
         .retain(|t| !same_site(&t.site_id, site_id));
@@ -596,6 +600,64 @@ fn replace_site_terms(inner: &mut AppStateInner, site_id: &str, terms: Vec<Manag
 
 fn concurrent_election() -> FinanceError {
     FinanceError::Conflict("Another election was just recorded; please retry".to_string())
+}
+
+/// Computes a site's terms without writing them, so callers can persist the
+/// election together with the assembly decision that authorized it.
+pub(crate) fn prepare_election(
+    inner: &AppStateInner,
+    site_id: &str,
+    seen: &[ManagementTermRecord],
+    managers: &[String],
+    auditors: &[String],
+    date: NaiveDate,
+    decision_number: i32,
+) -> FinanceResult<Vec<ManagementTermRecord>> {
+    if managers.is_empty() && auditors.is_empty() {
+        return Err(FinanceError::Invalid(
+            "Name the elected manager or auditor".to_string(),
+        ));
+    }
+    for id in managers.iter().chain(auditors) {
+        if !inner
+            .users
+            .iter()
+            .any(|u| crate::auth::same_id(&u.id, id) && belongs(inner, u, site_id))
+        {
+            return Err(FinanceError::NotFound(
+                "The elected person has no account on this site".to_string(),
+            ));
+        }
+    }
+    let mut terms = seen.to_vec();
+    let reference = format!("Karar No {decision_number}");
+    for (role, elected) in [(Role::SiteManager, managers), (Role::Auditor, auditors)] {
+        if !elected.is_empty() {
+            elect(inner, &mut terms, site_id, role, elected, date, &reference)?;
+        }
+    }
+    let in_office = |role: Role| {
+        holders_on(&terms, role, date).unwrap_or_else(|| {
+            inner
+                .users
+                .iter()
+                .filter(|u| {
+                    crate::services::profile_service::holds_site_role(inner, u, site_id, role)
+                })
+                .map(|u| u.id.clone())
+                .collect()
+        })
+    };
+    let auditing = in_office(Role::Auditor);
+    if in_office(Role::SiteManager)
+        .iter()
+        .any(|id| auditing.iter().any(|a| crate::auth::same_id(a, id)))
+    {
+        return Err(FinanceError::Conflict(
+            "A site manager cannot also be the auditor of the same site".to_string(),
+        ));
+    }
+    Ok(terms)
 }
 
 /// Records the election in a decisions-book entry (TM-2). Re-electing someone
@@ -619,8 +681,7 @@ pub async fn record_election(
     }
 
     let seen = site_terms(state, site_id).await?;
-    let mut terms = seen.clone();
-    {
+    let terms = {
         let inner = state.inner.read().await;
         // The synced read model, also with PostgreSQL: a decision another
         // instance just recorded is not found until this one has reloaded.
@@ -637,47 +698,16 @@ pub async fn record_election(
                 "A rejected decision elects nobody".to_string(),
             ));
         }
-        for id in managers.iter().chain(&auditors) {
-            let eligible = inner
-                .users
-                .iter()
-                .any(|u| crate::auth::same_id(&u.id, id) && belongs(&inner, u, site_id));
-            if !eligible {
-                return Err(FinanceError::NotFound(
-                    "The elected person has no account on this site".to_string(),
-                ));
-            }
-        }
-        let date = decision.decided_on;
-        let reference = format!("Karar No {}", decision.decision_number);
-        for (role, elected) in [(Role::SiteManager, &managers), (Role::Auditor, &auditors)] {
-            if !elected.is_empty() {
-                elect(&inner, &mut terms, site_id, role, elected, date, &reference)?;
-            }
-        }
-        // Nobody audits their own management (#1056).
-        let in_office = |role: Role| {
-            holders_on(&terms, role, date).unwrap_or_else(|| {
-                inner
-                    .users
-                    .iter()
-                    .filter(|u| {
-                        crate::services::profile_service::holds_site_role(&inner, u, site_id, role)
-                    })
-                    .map(|u| u.id.clone())
-                    .collect()
-            })
-        };
-        let auditing = in_office(Role::Auditor);
-        if in_office(Role::SiteManager)
-            .iter()
-            .any(|id| auditing.iter().any(|a| crate::auth::same_id(a, id)))
-        {
-            return Err(FinanceError::Conflict(
-                "A site manager cannot also be the auditor of the same site".to_string(),
-            ));
-        }
-    }
+        prepare_election(
+            &inner,
+            site_id,
+            &seen,
+            &managers,
+            &auditors,
+            decision.decided_on,
+            decision.decision_number,
+        )?
+    };
     if let (Some(pool), Ok(site)) = (state.db_pool(), SiteId::parse(site_id)) {
         let saved = repo::save_election(pool, site.as_i64(), &seen, &terms, &caller.actor())
             .await

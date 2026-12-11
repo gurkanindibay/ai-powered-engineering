@@ -1,5 +1,6 @@
 import '../models/dues_models.dart';
 import '../models/fiscal_year_models.dart';
+import '../models/management_term_models.dart';
 
 /// Year page and year close wizard (UX-9, Y2).
 abstract class FiscalYearRepository {
@@ -21,6 +22,7 @@ abstract class FiscalYearRepository {
   Future<void> closeFiscalYear(int year, Map<String, String> reasons);
 
   Future<List<AccountableManager>> accountableManagers(int year);
+  Future<List<ElectionCandidate>> electionCandidates();
 
   /// Records a Y4 approval (`APPROVED`) or Y6 rejection (`REJECTED`) linked
   /// to the decisions book.
@@ -32,5 +34,6 @@ abstract class FiscalYearRepository {
     int? decisionId,
     String? notes,
     List<ManagerReleaseDecision> managerReleases = const [],
+    AssemblyElection? election,
   });
 }

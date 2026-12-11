@@ -146,6 +146,15 @@ pub struct ManagerReleaseDecision {
     pub released: bool,
 }
 
+/// Officers elected by the assembly, effective on the decision date.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssemblyElection {
+    #[serde(default)]
+    pub manager_user_ids: Vec<String>,
+    #[serde(default)]
+    pub auditor_user_ids: Vec<String>,
+}
+
 /// Fiscal-year assembly decision linked to the decisions book (Y4, Y6).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FiscalYearAssemblyDecision {
@@ -183,6 +192,8 @@ pub struct RecordFiscalYearAssemblyDecisionRequest {
     pub notes: Option<String>,
     #[serde(default)]
     pub manager_releases: Vec<ManagerReleaseDecision>,
+    #[serde(default)]
+    pub election: Option<AssemblyElection>,
 }
 
 /// A fiscal year as the year page and the dashboard card show it.

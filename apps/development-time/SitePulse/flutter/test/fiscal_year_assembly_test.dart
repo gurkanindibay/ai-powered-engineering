@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
@@ -13,10 +16,17 @@ class _FakeYears implements FiscalYearRepository {
   String monthStatus = 'CLOSED';
   FiscalYearAssemblyDecision? decision;
   List<AccountableManager> managers = const [];
+  List<ElectionCandidate> candidates = const [];
+  AssemblyElection? election;
+  bool requireStepUp = false;
+  int attempts = 0;
 
   @override
   Future<List<AccountableManager>> accountableManagers(int year) async =>
       managers;
+
+  @override
+  Future<List<ElectionCandidate>> electionCandidates() async => candidates;
 
   @override
   Future<List<FiscalYearOverview>> fiscalYears() async => [
@@ -73,7 +83,17 @@ class _FakeYears implements FiscalYearRepository {
     int? decisionId,
     String? notes,
     List<ManagerReleaseDecision> managerReleases = const [],
+    AssemblyElection? election,
   }) async {
+    attempts++;
+    if (requireStepUp && attempts == 1) {
+      throw const ApiFailure(
+        403,
+        'Recent verification required',
+        code: 'STEP_UP_REQUIRED',
+      );
+    }
+    this.election = election;
     final recorded = FiscalYearAssemblyDecision(
       id: 'dec-1',
       fiscalYear: year,
@@ -100,7 +120,50 @@ class _FakeYears implements FiscalYearRepository {
 
 class _FakePeriods extends Fake implements PaymentsPhase3Repository {}
 
+class _FakeSecurity extends Fake implements AuthSecurityRepository {
+  @override
+  Future<bool> verifyStepUpPassword(String password) async =>
+      password == 'correct';
+}
+
 void main() {
+  testWidgets('election submission retries after password verification', (
+    tester,
+  ) async {
+    final repo = _FakeYears()
+      ..requireStepUp = true
+      ..candidates = const [
+        ElectionCandidate(userId: '3', fullName: 'New Manager'),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: repo,
+          periods: _FakePeriods(),
+          security: _FakeSecurity(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final add = find.byKey(const Key('assembly_add_manager'));
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('assembly_decision_submit'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('step_up_password')),
+      'correct',
+    );
+    await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+    await tester.pumpAndSettle();
+    expect(repo.attempts, 2);
+    expect(repo.election!.managerUserIds, ['3']);
+  });
   testWidgets('requires and submits a release vote for every manager', (
     tester,
   ) async {
@@ -108,12 +171,17 @@ void main() {
       ..managers = const [
         AccountableManager(userId: '1', name: 'Manager One'),
         AccountableManager(userId: '2', name: 'Manager Two'),
+      ]
+      ..candidates = const [
+        ElectionCandidate(userId: '3', fullName: 'New Manager'),
       ];
     await tester.pumpWidget(
       MaterialApp(
         home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_decision_reject')));
     await tester.pumpAndSettle();
     final submit = find.byKey(const Key('assembly_decision_submit'));
     await tester.ensureVisible(submit);
@@ -126,6 +194,12 @@ void main() {
     final second = find.byKey(const Key('assembly_release_2_yes'));
     await tester.ensureVisible(second);
     await tester.tap(second);
+    final addManager = find.byKey(const Key('assembly_add_manager'));
+    await tester.ensureVisible(addManager);
+    await tester.tap(addManager);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
@@ -133,6 +207,7 @@ void main() {
       false,
       true,
     ]);
+    expect(repo.election!.managerUserIds, ['3']);
   });
 
   testWidgets(
