@@ -34,6 +34,8 @@ pub struct ReopenDecision<'a> {
     pub self_approved: bool,
     pub stepped_up: bool,
     pub decided_at: chrono::DateTime<chrono::Utc>,
+    /// The site's calendar date, which decides who is in office (TM-2).
+    pub today: chrono::NaiveDate,
     pub decision_note: Option<&'a str>,
 }
 
@@ -353,6 +355,7 @@ impl BillingPeriodRepository {
             self_approved,
             stepped_up,
             decided_at,
+            today,
             decision_note,
         } = decision;
         let Self::Postgres(pool) = self else {
@@ -397,7 +400,7 @@ impl BillingPeriodRepository {
             let roster = tx
                 .query_one(
                     // person-scope: site — role holders of the site in $1, ids and roles only
-                    "WITH holders AS (
+                    "WITH assigned AS (
                          SELECT id AS user_id, role FROM users
                           WHERE site_id = $1 AND is_active
                             AND role NOT IN ('AUDITOR', 'ACCOUNTANT')
@@ -411,13 +414,23 @@ impl BillingPeriodRepository {
                                      WHERE a.site_id = r.site_id
                                        AND a.accountant_user_id = r.user_id
                                        AND a.revoked_at IS NULL)))
+                     ),
+                     holders AS (
+                         SELECT user_id, role FROM assigned s
+                          WHERE NOT EXISTS (SELECT 1 FROM management_terms g
+                                             WHERE g.site_id = $1 AND g.role = s.role)
+                         UNION
+                         SELECT t.user_id, t.role FROM management_terms t
+                           JOIN users u ON u.id = t.user_id AND u.is_active
+                          WHERE t.site_id = $1 AND t.starts_on <= $4
+                            AND (t.ends_before IS NULL OR t.ends_before > $4)
                      )
                      SELECT count(*) FILTER (WHERE role = 'SITE_MANAGER')::BIGINT,
                             count(*) FILTER (WHERE role = 'AUDITOR')::BIGINT,
                             count(*) FILTER (WHERE role = 'ACCOUNTANT')::BIGINT,
                             count(*) FILTER (WHERE user_id = $2 AND role = $3)::BIGINT
                        FROM holders",
-                    &[&site, &caller_id, &caller.role_str],
+                    &[&site, &caller_id, &caller.role_str, &today],
                 )
                 .await
                 .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

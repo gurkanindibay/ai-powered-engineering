@@ -381,6 +381,24 @@ class AppStrings {
     if (normalized.contains('only an auditor can sign the audit report')) {
       return 'Denetim raporunu yalnızca denetçi imzalayabilir.';
     }
+    if (normalized.contains('only the auditor in office for this year')) {
+      return 'Bu yılın raporunu yalnızca o yıl görevde olan denetçi imzalayabilir.';
+    }
+    if (normalized.contains('a management term is one year')) {
+      return 'Görev süresi bir yıl, yönetim planı öngörüyorsa iki yıldır.';
+    }
+    if (normalized.contains('name the elected manager or auditor')) {
+      return 'Seçilen yöneticiyi veya denetçiyi belirtin.';
+    }
+    if (normalized.contains('a rejected decision elects nobody')) {
+      return 'Reddedilen karar ile seçim yapılamaz.';
+    }
+    if (normalized.contains('the elected person has no account on this site')) {
+      return 'Seçilen kişinin bu sitede hesabı yok.';
+    }
+    if (normalized.contains('an election on or after this decision')) {
+      return 'Bu karar tarihinde veya sonrasında zaten bir seçim kayıtlı.';
+    }
     if (normalized.contains('findings can only be recorded by an auditor')) {
       return 'Denetim bulguları yalnızca denetçi tarafından kaydedilebilir.';
     }

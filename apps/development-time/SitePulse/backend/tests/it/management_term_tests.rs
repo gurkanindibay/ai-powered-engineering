@@ -1,0 +1,379 @@
+//! Management terms from the assembly record (#1007, TM-1–TM-4, TM-7, TM-10, TM-12).
+
+use axum::{
+    body::{to_bytes, Body},
+    http::{Request, StatusCode},
+};
+use chrono::{Datelike, Days, Months, NaiveDate};
+use serde_json::{json, Value};
+use sitepulse_backend::{
+    domain::FinanceError,
+    models::{AuthProvider, RecordDecisionRequest, Role, User},
+    services::{
+        assembly_service::AssemblyService, finance_common::Caller,
+        management_term_service as terms, profile_service,
+    },
+    state::AppState,
+};
+use tower::ServiceExt;
+
+use crate::billing_period_lifecycle_tests::{fixture, SITE};
+
+fn account(id: &str, role: Role) -> User {
+    User {
+        id: id.to_string(),
+        site_id: SITE.to_string(),
+        full_name: format!("User {id}"),
+        email: format!("{id}@begonya.com"),
+        phone: String::new(),
+        password_hash: None,
+        role,
+        must_change_password: false,
+        auth_provider: AuthProvider::Local,
+        google_sub: None,
+        avatar_url: None,
+        created_at: "2020-01-01T00:00:00Z".parse().expect("fixed instant"),
+        person_id: None,
+    }
+}
+
+async fn site() -> AppState {
+    let state = fixture(
+        sitepulse_backend::models::DuesPeriodStatus::Closed,
+        "200.00",
+        "0.00",
+    )
+    .await;
+    let mut inner = state.inner.write().await;
+    inner.users.retain(|u| u.site_id != SITE);
+    for (id, role) in [
+        ("old-mgr", Role::SiteManager),
+        ("old-aud", Role::Auditor),
+        ("new-mgr", Role::HomeResident),
+        ("new-aud", Role::HomeResident),
+    ] {
+        inner.users.push(account(id, role));
+    }
+    drop(inner);
+    state
+}
+
+fn chair(user: &str) -> Caller {
+    Caller {
+        site_id: SITE.to_string(),
+        user_id: user.to_string(),
+        email: format!("{user}@begonya.com"),
+        role: Role::SiteManager,
+        unit_id: None,
+    }
+}
+
+async fn elect(
+    state: &AppState,
+    on: NaiveDate,
+    managers: &[&str],
+    auditors: &[&str],
+) -> Result<(), FinanceError> {
+    let decision = AssemblyService::new(state)
+        .record_decision(
+            &chair("old-mgr"),
+            serde_json::from_value::<RecordDecisionRequest>(json!({
+                "title": "Yönetici ve denetçi seçimi",
+                "text": "Genel kurul seçimi",
+                "decided_on": on,
+            }))
+            .expect("decision request"),
+        )
+        .await
+        .expect("decision recorded");
+    let request = serde_json::from_value(json!({
+        "decision_id": decision.id,
+        "manager_user_ids": managers,
+        "auditor_user_ids": auditors,
+    }))
+    .expect("election request");
+    terms::record_election(state, &chair("old-mgr"), request)
+        .await
+        .map(|_| ())
+}
+
+async fn roles_of(state: &AppState, id: &str) -> Vec<Role> {
+    let user = state
+        .inner
+        .read()
+        .await
+        .users
+        .iter()
+        .find(|u| u.id == id)
+        .cloned()
+        .expect("user");
+    profile_service::held_profiles(state, &user)
+        .await
+        .expect("profiles")
+        .into_iter()
+        .map(|p| p.role)
+        .collect()
+}
+
+async fn today(state: &AppState) -> NaiveDate {
+    state.clock.today_in("Europe/Istanbul")
+}
+
+/// A date inside last fiscal year, so that year was served by the old holders.
+async fn this_january(state: &AppState) -> NaiveDate {
+    NaiveDate::from_ymd_opt(today(state).await.year(), 1, 1).unwrap()
+}
+
+// covers: SC-11-12-03
+#[tokio::test]
+async fn election_dates_move_access_without_a_manual_step() {
+    let state = site().await;
+    let tomorrow = today(&state).await.checked_add_days(Days::new(1)).unwrap();
+    // The decisions book cannot hold a future date, so the term is set directly.
+    elect(&state, today(&state).await, &["new-mgr"], &["new-aud"])
+        .await
+        .expect("election");
+    {
+        let mut inner = state.inner.write().await;
+        for term in &mut inner.management_terms {
+            if term.ends_before.is_some() {
+                term.ends_before = Some(tomorrow);
+            } else {
+                term.starts_on = tomorrow;
+            }
+        }
+    }
+    assert!(!roles_of(&state, "new-mgr")
+        .await
+        .contains(&Role::SiteManager));
+    assert!(roles_of(&state, "old-mgr")
+        .await
+        .contains(&Role::SiteManager));
+
+    let mut inner = state.inner.write().await;
+    for term in &mut inner.management_terms {
+        if term.ends_before.is_some() {
+            term.ends_before = Some(tomorrow.pred_opt().unwrap());
+        } else {
+            term.starts_on = tomorrow.pred_opt().unwrap();
+        }
+    }
+    drop(inner);
+    assert!(roles_of(&state, "new-mgr")
+        .await
+        .contains(&Role::SiteManager));
+    assert!(roles_of(&state, "new-aud").await.contains(&Role::Auditor));
+}
+
+// covers: SC-11-12-02
+#[tokio::test]
+async fn fiscal_year_lists_who_was_accountable_and_when() {
+    let state = site().await;
+    let handover = this_january(&state).await;
+    elect(&state, handover, &["new-mgr"], &["new-aud"])
+        .await
+        .expect("election");
+    let last_year = terms::accountable(&state, SITE, handover.year() - 1)
+        .await
+        .expect("accountable");
+    let ids: Vec<_> = last_year.iter().map(|t| t.user_id.as_str()).collect();
+    assert!(ids.contains(&"old-mgr") && ids.contains(&"old-aud"));
+    assert!(!ids.contains(&"new-mgr"));
+    assert!(last_year.iter().all(|t| t.to < handover));
+}
+
+// covers: SC-11-12-04
+#[tokio::test]
+async fn outgoing_manager_keeps_only_the_unlocked_year_they_served() {
+    let state = site().await;
+    let handover = this_january(&state).await;
+    elect(&state, handover, &["new-mgr"], &[])
+        .await
+        .expect("election");
+    let served = handover.year() - 1;
+    let years = |state: AppState| async move {
+        terms::describe(&state, SITE).await.expect("terms");
+        roles_of(&state, "old-mgr").await
+    };
+    assert!(years(state.clone()).await.contains(&Role::SiteManager));
+
+    let token = crate::support::token(&state, "old-mgr", Role::SiteManager, SITE, None).await;
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let status = |path: String| {
+        let app = app.clone();
+        let token = token.clone();
+        async move {
+            app.oneshot(
+                Request::builder()
+                    .uri(path)
+                    .header("Authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+        }
+    };
+    assert_ne!(
+        status(format!("/api/v1/fiscal-years/{served}")).await,
+        StatusCode::FORBIDDEN
+    );
+    for path in [
+        format!("/api/v1/fiscal-years/{}", served + 1),
+        "/api/v1/management-terms".to_string(),
+        "/api/v1/site-admin/persons".to_string(),
+    ] {
+        assert_eq!(status(path).await, StatusCode::FORBIDDEN);
+    }
+
+    // Locking every served year ends the access.
+    let mut inner = state.inner.write().await;
+    for number in 2019..=served {
+        inner
+            .fiscal_years
+            .push(sitepulse_backend::models::FiscalYearRecord {
+                id: format!("fy-{number}"),
+                site_id: SITE.to_string(),
+                year: number,
+                start_month: 1,
+                start_date: NaiveDate::from_ymd_opt(number, 1, 1).unwrap(),
+                end_date: NaiveDate::from_ymd_opt(number, 12, 31).unwrap(),
+                state: sitepulse_backend::domain::FiscalYearState::Locked,
+                snapshot_voided: false,
+                audit_signature_voided: false,
+                rejection_flag: false,
+            });
+    }
+    drop(inner);
+    assert!(!roles_of(&state, "old-mgr")
+        .await
+        .contains(&Role::SiteManager));
+}
+
+// covers: SC-11-12-05
+#[tokio::test]
+async fn only_the_auditor_who_served_the_year_may_sign_it() {
+    let state = site().await;
+    let handover = this_january(&state).await;
+    elect(&state, handover, &[], &["new-aud"])
+        .await
+        .expect("election");
+    assert!(roles_of(&state, "old-aud").await.contains(&Role::Auditor));
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let sign = |token: String| {
+        let app = app.clone();
+        let year = handover.year() - 1;
+        async move {
+            let response = app
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(format!("/api/v1/fiscal-years/{year}/audit-report/sign"))
+                        .header("Authorization", format!("Bearer {token}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(r#"{"vote":"APPROVE"}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let body = to_bytes(response.into_body(), 4096).await.unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&body).unwrap_or_default(),
+            )
+        }
+    };
+    let new = crate::support::token(&state, "new-aud", Role::Auditor, SITE, None).await;
+    let (status, body) = sign(new).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    // The old auditor passes the term check; this fixture has no closed year to sign.
+    let old = crate::support::token(&state, "old-aud", Role::Auditor, SITE, None).await;
+    let (status, body) = sign(old).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+// covers: SC-11-12-06
+#[tokio::test]
+async fn re_election_starts_a_new_term_and_keeps_access() {
+    let state = site().await;
+    elect(&state, this_january(&state).await, &["old-mgr"], &[])
+        .await
+        .expect("election");
+    let recorded = terms::site_terms(&state, SITE).await.expect("terms");
+    assert_eq!(recorded.len(), 2);
+    assert!(roles_of(&state, "old-mgr")
+        .await
+        .contains(&Role::SiteManager));
+    assert!(matches!(
+        elect(&state, this_january(&state).await, &["new-mgr"], &[]).await,
+        Err(FinanceError::Conflict(_))
+    ));
+}
+
+// covers: SC-11-12-07
+#[tokio::test]
+async fn management_stays_in_office_with_a_warning_when_no_assembly_is_held() {
+    let state = site().await;
+    let long_ago = today(&state)
+        .await
+        .checked_sub_months(Months::new(15))
+        .unwrap();
+    elect(&state, long_ago, &["new-mgr"], &["new-aud"])
+        .await
+        .expect("election");
+    let described = terms::describe(&state, SITE).await.expect("terms");
+    assert!(described.assembly_overdue);
+    assert_eq!(described.warning.as_deref(), Some("Genel kurul yapılmadı"));
+    assert!(roles_of(&state, "new-mgr")
+        .await
+        .contains(&Role::SiteManager));
+
+    terms::set_term_years(&state, SITE, 2)
+        .await
+        .expect("setting");
+    assert!(
+        !terms::describe(&state, SITE)
+            .await
+            .expect("terms")
+            .assembly_overdue
+    );
+}
+
+// covers: SC-11-12-09
+#[tokio::test]
+async fn term_length_defaults_to_one_year_and_allows_two() {
+    let state = site().await;
+    assert_eq!(terms::term_years(&state, SITE).await.expect("years"), 1);
+    assert!(matches!(
+        terms::set_term_years(&state, SITE, 3).await,
+        Err(FinanceError::Invalid(_))
+    ));
+}
+
+#[tokio::test]
+async fn an_open_term_counts_for_every_later_fiscal_year() {
+    let state = site().await;
+    let long_ago = today(&state)
+        .await
+        .checked_sub_months(Months::new(48))
+        .unwrap();
+    elect(&state, long_ago, &[], &["new-aud"])
+        .await
+        .expect("election");
+    let last_year = terms::accountable(&state, SITE, today(&state).await.year() - 1)
+        .await
+        .expect("accountable");
+    assert_eq!(last_year.len(), 1);
+    assert_eq!(last_year[0].user_id, "new-aud");
+}
+
+#[tokio::test]
+async fn one_person_cannot_manage_and_audit() {
+    let state = site().await;
+    assert!(matches!(
+        elect(&state, today(&state).await, &["old-aud"], &[]).await,
+        Err(FinanceError::Conflict(_))
+    ));
+}

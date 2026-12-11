@@ -299,7 +299,15 @@ impl<'a> BillingPeriodService<'a> {
         }
         if self.state.pool.is_none() {
             let inner = self.state.inner.read().await;
-            authorize_reopen(caller, &inner, self_decided && req.approve, stepped_up)?;
+            let today =
+                super::management_term_service::today_for(self.state, &inner, &caller.site_id);
+            authorize_reopen(
+                caller,
+                &inner,
+                today,
+                self_decided && req.approve,
+                stepped_up,
+            )?;
         }
         let affected_fiscal_year = super::fiscal_year_service::period_reopen_target(
             self.state,
@@ -325,6 +333,7 @@ impl<'a> BillingPeriodService<'a> {
                     self_approved: self_decided,
                     stepped_up,
                     decided_at: now,
+                    today: super::management_term_service::today(self.state, &caller.site_id).await,
                     decision_note: req.decision_note.as_deref(),
                 },
                 audit_request_id,
@@ -613,19 +622,43 @@ fn has_later_closed_period(inner: &AppStateInner, site_id: &str, period: &DuesPe
 fn authorize_reopen(
     caller: &Caller,
     inner: &AppStateInner,
+    today: chrono::NaiveDate,
     self_approval: bool,
     stepped_up: bool,
 ) -> FinanceResult<()> {
-    let users: Vec<_> = inner
-        .users
+    let terms: Vec<_> = inner
+        .management_terms
         .iter()
-        .filter(|user| crate::auth::same_id(&user.site_id, &caller.site_id))
+        .filter(|t| crate::authorization::same_site(&t.site_id, &caller.site_id))
+        .cloned()
         .collect();
-    if self_approval
-        && !users.iter().any(|user| {
-            user.role == crate::models::Role::SiteManager
-                && crate::auth::same_id(&user.id, &caller.user_id)
+    // Who holds a role: the term dates once an election is recorded, else the account.
+    let holders = |role: crate::models::Role| -> Vec<String> {
+        super::management_term_service::holders_on(&terms, role, today).unwrap_or_else(|| {
+            inner
+                .users
+                .iter()
+                .filter(|user| {
+                    if role == crate::models::Role::SiteManager {
+                        user.role == role && crate::auth::same_id(&user.site_id, &caller.site_id)
+                    } else {
+                        crate::services::profile_service::holds_site_role(
+                            inner,
+                            user,
+                            &caller.site_id,
+                            role,
+                        )
+                    }
+                })
+                .map(|user| user.id.clone())
+                .collect()
         })
+    };
+    let managers = holders(crate::models::Role::SiteManager);
+    if self_approval
+        && !managers
+            .iter()
+            .any(|id| crate::auth::same_id(id, &caller.user_id))
     {
         return Err(FinanceError::Forbidden("Permission denied".to_string()));
     }
@@ -636,22 +669,11 @@ fn authorize_reopen(
     };
     let has_accountant =
         crate::services::accountant_service::site_has_accountant_in_memory(inner, &caller.site_id);
-    let has_auditor = inner.users.iter().any(|user| {
-        crate::services::profile_service::holds_site_role(
-            inner,
-            user,
-            &caller.site_id,
-            crate::models::Role::Auditor,
-        )
-    });
     authorize_reopen_approval(ReopenApprovalContext {
         approver,
-        has_auditor,
+        has_auditor: !holders(crate::models::Role::Auditor).is_empty(),
         has_accountant,
-        active_managers: users
-            .iter()
-            .filter(|user| user.role == crate::models::Role::SiteManager)
-            .count(),
+        active_managers: managers.len(),
         is_requester: self_approval,
         stepped_up,
     })

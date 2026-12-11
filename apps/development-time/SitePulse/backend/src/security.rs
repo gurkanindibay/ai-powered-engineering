@@ -230,7 +230,9 @@ async fn acting_user(
     active_role: Option<Role>,
 ) -> Result<User, SecurityError> {
     let role = active_role.unwrap_or(user.role);
-    if active_role.is_none() && !matches!(role, Role::Accountant | Role::Auditor) {
+    if active_role.is_none()
+        && !matches!(role, Role::Accountant | Role::Auditor | Role::SiteManager)
+    {
         return Ok(user.clone());
     }
     let site_id = session_site_id

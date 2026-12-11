@@ -56,15 +56,15 @@ impl ManagementTerm {
         self.starts_on <= year.end && self.ends_before.is_none_or(|end| end > year.start)
     }
 
-    /// Outgoing managers retain only year-specific read and close access until lock.
+    /// Outgoing managers (TM-3) and auditors, who must still sign their year
+    /// (TM-4), retain year-specific access until the year is locked.
     pub fn retains_year_close_access(
         &self,
         year: &FiscalYear,
         state: FiscalYearState,
         today: NaiveDate,
     ) -> bool {
-        self.role == ManagementRole::Manager
-            && self.ends_before.is_some_and(|end| today >= end)
+        self.ends_before.is_some_and(|end| today >= end)
             && self.served_in(year)
             && state != FiscalYearState::Locked
     }
