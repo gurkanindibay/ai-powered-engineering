@@ -10182,7 +10182,7 @@
         ]
       },
       "post": {
-        "description": "POST fiscal-years {fiscal_year} assembly-decision\n\n**Authorization Policy**: Requires any of the permissions: `PeriodClose, GovernanceManage, FinanceManage`.",
+        "description": "POST fiscal-years {fiscal_year} assembly-decision\n\n**Authorization Policy**: Requires explicit permission `GovernanceManage`.",
         "parameters": [
           {
             "description": "Identifier parameter `fiscal_year`",
