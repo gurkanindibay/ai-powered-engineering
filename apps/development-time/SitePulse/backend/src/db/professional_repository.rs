@@ -261,7 +261,8 @@ pub async fn resend(
     })
 }
 
-/// Ends the role: the row, the agreement and the open sessions on this site go.
+/// Ends the role: the row, the agreement and the sessions acting in it on this
+/// site go. The person's sessions in other roles stay signed in.
 /// Returns `false` when the account did not hold the role.
 pub async fn remove(
     pool: &Pool,
@@ -291,9 +292,11 @@ pub async fn remove(
         .await?;
     }
     tx.execute(
-        "UPDATE auth_sessions SET revoked_at = now()
-         WHERE user_id = $1 AND site_id = $2 AND revoked_at IS NULL",
-        &[&user, &site],
+        "UPDATE auth_sessions s SET revoked_at = now()
+           FROM users u
+          WHERE u.id = s.user_id AND s.user_id = $1 AND s.site_id = $2 AND s.revoked_at IS NULL
+            AND COALESCE(s.active_role, u.role) = $3",
+        &[&user, &site, &role.as_str()],
     )
     .await?;
     tx.commit().await?;

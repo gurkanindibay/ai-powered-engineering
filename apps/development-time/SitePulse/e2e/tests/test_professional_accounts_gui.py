@@ -111,3 +111,88 @@ def test_an_owner_auditor_decides_reopens_in_the_database(request, api, actors, 
         status, answer = raw_call(api, "POST", decide, owner.token, {"approve": True})
         assert status == 200, f"The owner-auditor approves: {status} {answer}"
 
+
+
+def _professionals(api, actors, stack, site: int = 1):
+    """A signed-in platform administrator and that site's professionals route."""
+    saas = api.login(**actors["saas"])
+    api.call("POST", "/api/v1/auth/step-up", saas.token, body={"password": actors["saas"]["password"]})
+    return saas, f"/api/v1/saas/sites/{site}/professionals"
+
+
+@pytest.mark.role_saas
+def test_the_platform_administrator_manages_professionals_in_the_database(api, actors, stack):
+    saas, base = _professionals(api, actors, stack)
+    email = "platform-accountant@e2e.test"
+    answer = api.call("POST", base, saas.token, body={
+        "email": email, "full_name": "Platform Accountant", "role": "ACCOUNTANT",
+    })
+    assert answer["status"] == "INVITED"
+    holder = next(item for item in api.call("GET", base, saas.token) if item["email"] == email)
+    item = f"{base}/{holder['user_id']}"
+
+    for method, path, body in (
+        ("PUT", f"{item}/agreement", {"signed_on": "2025-01-05", "reference": "DPA-SAAS"}),
+        ("POST", f"{item}/ACCOUNTANT/resend", {}),
+        ("DELETE", f"{item}/ACCOUNTANT", None),
+    ):
+        status, text = raw_call(api, method, path, saas.token, body)
+        assert status in {200, 204}, f"{method} {path}: {status} {text}"
+    assert all(item["email"] != email for item in api.call("GET", base, saas.token))
+
+
+@pytest.mark.role_saas
+def test_the_database_refuses_a_manager_as_auditor_of_the_same_site(api, actors, stack):
+    saas, base = _professionals(api, actors, stack)
+    status, text = raw_call(api, "POST", base, saas.token, {
+        "email": MANAGER_EMAIL, "full_name": "Site Manager", "role": "AUDITOR",
+    })
+    assert status == 409 and "cannot also be the auditor" in text, f"{status} {text}"
+
+    # The other direction: a site's auditor is never made its manager.
+    api.call("POST", base, saas.token, body={
+        "email": "platform-auditor@e2e.test", "full_name": "Platform Auditor", "role": "AUDITOR",
+    })
+    with pytest.raises(Exception) as refusal:
+        stack.sql("UPDATE users SET role = 'SITE_MANAGER' WHERE email = 'platform-auditor@e2e.test';")
+    assert "cannot also be the auditor" in str(refusal.value)
+
+
+@pytest.mark.role_saas
+def test_an_address_of_a_deactivated_account_is_invited_like_any_other(api, actors, stack):
+    saas, base = _professionals(api, actors, stack)
+    invitation = {"email": "left-earlier@e2e.test", "full_name": "Left Earlier", "role": "AUDITOR"}
+    api.call("POST", base, saas.token, body=invitation)
+    stack.sql(f"UPDATE users SET is_active = false WHERE email = '{invitation['email']}';")
+    stack.restart_backend()
+    saas, base = _professionals(api, actors, stack)
+
+    status, text = raw_call(api, "POST", base, saas.token, invitation)
+
+    assert status == 200 and '"INVITED"' in text, f"{status} {text}"
+
+
+@pytest.mark.role_manager
+def test_removing_a_role_keeps_the_persons_other_sessions(api, actors, stack):
+    manager = manager_session(api, MANAGER_EMAIL, MANAGER_PASSWORD)
+    owner_email, owner_id = stack.sql(
+        "SELECT email || '|' || id FROM users WHERE role = 'HOME_OWNER' AND site_id = 1 "
+        "AND is_active AND password_hash IS NOT NULL ORDER BY id LIMIT 1;"
+    ).split("|")
+    stack.sql(
+        "UPDATE users SET password_hash = (SELECT password_hash FROM users "
+        f"WHERE email = '{MANAGER_EMAIL}'), must_change_password = false WHERE id = {int(owner_id)};"
+    )
+    invite(api, manager, owner_email, "AUDITOR")
+    as_owner = api.login(owner_email, MANAGER_PASSWORD)
+    as_auditor = api.login(owner_email, MANAGER_PASSWORD)
+    api.call(
+        "POST", "/api/v1/auth/switch-profile", as_auditor.token,
+        body={"site_id": "1", "role": "AUDITOR"},
+    )
+
+    api.call("DELETE", f"/api/v1/site-admin/professionals/{owner_id}/AUDITOR", manager.token)
+
+    assert raw_call(api, "GET", "/api/v1/auth/me", as_auditor.token)[0] == 401
+    status, text = raw_call(api, "GET", "/api/v1/auth/me", as_owner.token)
+    assert status == 200, f"The owner session must survive: {status} {text}"

@@ -199,16 +199,23 @@ impl ProfessionalStore {
                 remove_in_memory(&mut inner, user_id, &actor.site_id, role);
             }
             Self::Memory(state) => {
-                {
+                let stored_role = {
                     let mut inner = state.inner.write().await;
                     if !remove_in_memory(&mut inner, user_id, &actor.site_id, role) {
                         return Err(not_found());
                     }
-                }
+                    inner
+                        .users
+                        .iter()
+                        .find(|u| crate::auth::same_id(&u.id, user_id))
+                        .map(|u| u.role)
+                };
                 let mut store = state.security.lock().await;
+                // Only the sessions acting in the removed role end.
                 for session in store.sessions.values_mut().filter(|s| {
                     crate::auth::same_id(&s.user_id, user_id)
                         && same_site(&s.site_id, &actor.site_id)
+                        && s.active_role.or(stored_role) == Some(role)
                 }) {
                     session.revoked = true;
                 }
