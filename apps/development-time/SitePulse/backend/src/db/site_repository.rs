@@ -334,6 +334,8 @@ pub async fn fetch_all_saas_site_summaries(pool: &Pool) -> DbResult<Vec<SaasSite
             .unwrap_or(PlanType::Standard);
         let license_end_date: Option<NaiveDate> = row.get(6);
 
+        // As `role_holders`: a site with manager terms but none in force has no
+        // manager, rather than falling back to the stored role.
         let manager_row = client
             .query_opt(
                 "SELECT COALESCE(p.full_name, 'Site Manager'), u.email, COALESCE(p.phone, '-')

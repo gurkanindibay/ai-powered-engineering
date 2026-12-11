@@ -116,7 +116,8 @@ pub(crate) fn holders_on(
 }
 
 /// Who is `role` on the site on `today`: the term holders once an election is
-/// recorded, else the accounts holding the role.
+/// recorded, else the accounts holding the role. A recorded site with no term in
+/// force has no holder: there is no fallback to the stored role (TM-2).
 pub(crate) fn role_holders<'a>(
     inner: &'a AppStateInner,
     site_id: &str,
@@ -462,6 +463,8 @@ fn belongs(inner: &AppStateInner, user: &User, site_id: &str) -> bool {
 }
 
 /// What an election form offers: accepted decisions and the site's accounts.
+/// Residents and owners included: the assembly decides who is elected, so the
+/// form does not narrow the choice by role.
 pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOptionsResponse {
     let inner = state.inner.read().await;
     let mut decisions: Vec<ElectionDecision> = inner
@@ -670,7 +673,27 @@ pub async fn record_election(
 
 #[cfg(test)]
 mod tests {
-    use super::path_open_to;
+    use super::{holders_on, path_open_to};
+    use crate::models::{ManagementTermRecord, Role};
+    use chrono::NaiveDate;
+
+    #[test]
+    fn a_recorded_role_with_no_term_in_force_has_no_holder() {
+        let day = |month| NaiveDate::from_ymd_opt(2026, month, 1).expect("valid date");
+        let ended = [ManagementTermRecord {
+            site_id: "1".to_string(),
+            user_id: "7".to_string(),
+            role: Role::SiteManager,
+            starts_on: day(1),
+            ends_before: Some(day(3)),
+            decision_ref: "Karar No 1".to_string(),
+        }];
+        assert_eq!(
+            holders_on(&ended, Role::SiteManager, day(4)),
+            Some(Vec::new())
+        );
+        assert_eq!(holders_on(&ended, Role::Auditor, day(4)), None);
+    }
 
     #[test]
     fn an_outgoing_account_reaches_only_sign_in_and_its_own_years() {
