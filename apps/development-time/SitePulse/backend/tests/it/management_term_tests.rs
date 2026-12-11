@@ -453,6 +453,15 @@ async fn a_two_year_term_has_each_fiscal_year_approved_on_its_own() {
         let state = state.clone();
         async move {
             let decided_on = today(&state).await;
+            let mut managers: Vec<String> = terms::accountable(&state, SITE, year)
+                .await
+                .expect("accountable managers")
+                .into_iter()
+                .filter(|term| term.role == Role::SiteManager)
+                .map(|term| term.user_id)
+                .collect();
+            managers.sort();
+            managers.dedup();
             record_assembly_decision(
                 &state,
                 &chair("new-mgr"),
@@ -465,6 +474,15 @@ async fn a_two_year_term_has_each_fiscal_year_approved_on_its_own() {
                     title: None,
                     text: None,
                     notes: None,
+                    manager_releases: managers
+                        .into_iter()
+                        .map(
+                            |manager_user_id| sitepulse_backend::models::ManagerReleaseDecision {
+                                manager_user_id,
+                                released: true,
+                            },
+                        )
+                        .collect(),
                 },
                 &format!("req-{year}"),
             )
