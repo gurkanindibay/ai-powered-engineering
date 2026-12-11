@@ -29,7 +29,7 @@ pub async fn year_end_pack(
         FiscalYearSnapshotStatus::Voided => " – Geçersiz (Y5)",
     };
 
-    let sections = vec![
+    let mut sections = vec![
         part1_income_expense(snapshot),
         part2_unit_statements(snapshot),
         part3_debtors(snapshot),
@@ -39,6 +39,10 @@ pub async fn year_end_pack(
         part7_next_year_budget(snapshot),
         part8_month_history(&inner, snapshot),
     ];
+    // Only a year in which management changed has a ninth part (TM-8).
+    if !snapshot.manager_figures.is_empty() {
+        sections.push(part9_manager_figures(snapshot));
+    }
 
     Ok(YearEndPack {
         filename: format!(
@@ -461,6 +465,39 @@ fn part8_month_history(inner: &AppStateInner, snapshot: &FiscalYearSnapshot) -> 
                 "Denetim".to_string(),
             ],
             rows,
+        }),
+    }
+}
+
+fn part9_manager_figures(snapshot: &FiscalYearSnapshot) -> DocSection {
+    DocSection {
+        heading: Some("9. Yönetici bazında rakamlar".to_string()),
+        rows: Vec::new(),
+        paragraphs: vec![
+            "Yıl içinde yönetim değiştiği için gelir ve gider görev süresine göre ayrılmıştır."
+                .to_string(),
+        ],
+        table: Some(DocTable {
+            headers: vec![
+                "Yönetici".to_string(),
+                "Başlangıç".to_string(),
+                "Bitiş".to_string(),
+                "Gelir".to_string(),
+                "Gider".to_string(),
+            ],
+            rows: snapshot
+                .manager_figures
+                .iter()
+                .map(|m| {
+                    vec![
+                        m.full_name.clone(),
+                        m.from.format("%d.%m.%Y").to_string(),
+                        m.to.format("%d.%m.%Y").to_string(),
+                        try_amount(m.total_income),
+                        try_amount(m.total_expense),
+                    ]
+                })
+                .collect(),
         }),
     }
 }

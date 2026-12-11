@@ -58,3 +58,58 @@ Feature: Meetings, quorum, votes and decisions book
   Scenario: TM-12 Management term defaults to one year
     Given a site has no management term setting
     Then its management term is one year
+
+  @SC-11-12-10 @layer:backend @linked
+  Scenario: TM-6 The year-end election hands the year over to the elected manager
+    Given the assembly records an approved year with the election of a new manager
+    When the decision is saved
+    Then a year-end handover is recorded with the books on the election date
+    And it names the manager who was in office as outgoing and the elected manager as incoming
+
+  @SC-11-12-11 @layer:backend @linked
+  Scenario: TM-6 The outgoing and incoming managers each acknowledge the handover
+    Given a handover names an outgoing and an incoming manager
+    When the outgoing manager acknowledges it
+    Then the handover is still waiting for the incoming manager
+    When the incoming manager acknowledges it
+    Then the handover is acknowledged by both
+    And repeating an acknowledgement changes nothing
+
+  @SC-11-12-12 @layer:backend @linked
+  Scenario: TM-6 Only the managers named on a handover can acknowledge it
+    Given a handover names an outgoing and an incoming manager
+    When anyone else tries to acknowledge it
+    Then the acknowledgement is refused
+
+  @SC-11-12-13 @layer:backend @linked
+  Scenario: TM-6 The handover snapshot does not change after it is recorded
+    Given a handover recorded while a unit owes dues
+    When the unit pays afterwards
+    Then the handover still shows the debt of the handover date
+
+  @SC-11-12-14 @layer:backend @linked
+  Scenario: TM-6 The outgoing manager keeps access to the handover until acknowledging it
+    Given a manager was replaced and all years they served are locked
+    Then the outgoing manager can open the handover and nothing else
+    When the outgoing manager acknowledges it
+    Then the outgoing manager no longer holds the manager role
+
+  @SC-11-12-15 @layer:backend @linked
+  Scenario: TM-6 An election of an auditor alone produces no handover
+    Given an assembly elects an auditor and no manager
+    When the election is recorded
+    Then no handover is recorded
+
+  @SC-11-12-16 @layer:backend @linked
+  Scenario: TM-7 Re-electing the same manager still produces a handover
+    Given the assembly re-elects the manager in office
+    When the election is recorded
+    Then a handover names the manager as outgoing and incoming
+    And one acknowledgement covers both sides
+
+  @SC-11-12-17 @layer:backend @linked
+  Scenario: TM-8 A mid-term change records an interim handover and leaves the year open
+    Given a manager resigns and an extraordinary assembly elects a successor
+    When the election is recorded on its own
+    Then an interim handover is recorded with the books on the change date
+    And no fiscal year is closed

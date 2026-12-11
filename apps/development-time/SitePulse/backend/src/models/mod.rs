@@ -623,5 +623,7 @@ mod professional;
 pub use professional::*;
 mod management_term;
 pub use management_term::*;
+mod management_handover;
+pub use management_handover::*;
 mod site_mode;
 pub use site_mode::*;

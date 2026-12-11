@@ -226,6 +226,8 @@ class AppStrings {
       'assembly_overdue' => 'Genel kurul yapılmadı',
       'another election was just recorded; please retry' =>
         'Az önce başka bir seçim kaydedildi. Lütfen tekrar deneyin.',
+      'only the outgoing and incoming managers acknowledge a handover' =>
+        'Devir teslim tutanağını yalnızca giden ve gelen yönetici onaylayabilir.',
       'only an auditor can review a closed period' =>
         'Kapalı dönemi yalnızca denetçi inceleyebilir.',
       'only the requester can withdraw a reopen request' =>

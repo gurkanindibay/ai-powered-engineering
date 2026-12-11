@@ -98,11 +98,27 @@ pub async fn save_election(
     terms: &[ManagementTermRecord],
     recorded_by: &str,
 ) -> DbResult<bool> {
+    save_election_with_handover(pool, site, seen, terms, recorded_by, None).await
+}
+
+/// [`save_election`], with the handover the election causes stored in the same
+/// transaction (TM-6): neither is kept without the other.
+pub async fn save_election_with_handover(
+    pool: &Pool,
+    site: i64,
+    seen: &[ManagementTermRecord],
+    terms: &[ManagementTermRecord],
+    recorded_by: &str,
+    handover: Option<&crate::models::ManagementHandover>,
+) -> DbResult<bool> {
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     tx_bind_tenant(&tx, site).await?;
     let saved = save_election_in_tx(&tx, site, seen, terms, recorded_by).await?;
     if saved {
+        if let Some(handover) = handover {
+            crate::db::management_handover_repository::insert_in_tx(&tx, site, handover).await?;
+        }
         tx.commit().await?;
     }
     Ok(saved)

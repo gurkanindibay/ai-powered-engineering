@@ -132,6 +132,76 @@ async fn year_fixture() -> AppState {
     state
 }
 
+// covers: SC-07-20-07
+#[tokio::test]
+async fn a_mid_term_change_splits_the_year_end_pack_by_manager() {
+    let state = year_fixture().await;
+    let change = NaiveDate::from_ymd_opt(2026, 7, 1).unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        for (user, starts_on, ends_before) in [
+            (
+                "mgr-a",
+                NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+                Some(change),
+            ),
+            ("mgr-b", change, None),
+        ] {
+            inner.management_terms.push(ManagementTermRecord {
+                site_id: SITE.to_string(),
+                user_id: user.to_string(),
+                role: Role::SiteManager,
+                starts_on,
+                ends_before,
+                decision_ref: "Karar No 1".to_string(),
+            });
+        }
+    }
+    let snapshot = capture_year_snapshot(
+        &state,
+        SITE,
+        2026,
+        &manager("accountant-1").actor(),
+        state.now(),
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+
+    let split = &snapshot.manager_figures;
+    assert_eq!(split.len(), 2);
+    assert_eq!(
+        (split[0].user_id.as_str(), split[0].from, split[0].to),
+        (
+            "mgr-a",
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 6, 30).unwrap()
+        )
+    );
+    assert_eq!(
+        (split[1].user_id.as_str(), split[1].from, split[1].to),
+        (
+            "mgr-b",
+            change,
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()
+        )
+    );
+    let income: Decimal = split.iter().map(|m| m.total_income).sum();
+    let expense: Decimal = split.iter().map(|m| m.total_expense).sum();
+    assert_eq!(income, snapshot.total_income);
+    assert_eq!(expense, snapshot.total_expense);
+
+    let pack = year_end_pack(&state, SITE, 2026, None).await.unwrap();
+    let headings: Vec<&str> = pack
+        .document
+        .sections
+        .iter()
+        .filter_map(|s| s.heading.as_deref())
+        .collect();
+    assert_eq!(headings.len(), 9);
+    assert!(headings[8].starts_with("9. "));
+}
+
 // covers: SC-07-20-01
 #[tokio::test]
 async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {

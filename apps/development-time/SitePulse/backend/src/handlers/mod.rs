@@ -27,6 +27,8 @@ use crate::state::AppState;
 
 mod accrual_schedule;
 pub use accrual_schedule::*;
+mod management_handovers;
+pub use management_handovers::*;
 mod management_terms;
 pub use management_terms::*;
 mod site_mode;

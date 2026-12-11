@@ -19,6 +19,8 @@ pub mod dues_ledger;
 pub mod home_resident_invitation_service;
 pub mod kuveyt_turk_service;
 pub mod ledger_application;
+pub mod management_access_service;
+pub mod management_handover_service;
 pub mod management_term_service;
 pub mod mt940_engine;
 pub mod occupancy_service;

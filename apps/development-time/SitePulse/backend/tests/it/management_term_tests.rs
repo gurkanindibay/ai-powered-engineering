@@ -41,7 +41,7 @@ fn account(id: &str, role: Role) -> User {
     }
 }
 
-async fn site() -> AppState {
+pub(crate) async fn site() -> AppState {
     let state = fixture(
         sitepulse_backend::models::DuesPeriodStatus::Closed,
         "200.00",
@@ -62,7 +62,7 @@ async fn site() -> AppState {
     state
 }
 
-fn chair(user: &str) -> Caller {
+pub(crate) fn chair(user: &str) -> Caller {
     Caller {
         site_id: SITE.to_string(),
         user_id: user.to_string(),
@@ -72,7 +72,7 @@ fn chair(user: &str) -> Caller {
     }
 }
 
-async fn elect(
+pub(crate) async fn elect(
     state: &AppState,
     on: NaiveDate,
     managers: &[&str],
@@ -101,7 +101,7 @@ async fn elect(
         .map(|_| ())
 }
 
-async fn roles_of(state: &AppState, id: &str) -> Vec<Role> {
+pub(crate) async fn roles_of(state: &AppState, id: &str) -> Vec<Role> {
     let user = state
         .inner
         .read()
@@ -119,7 +119,7 @@ async fn roles_of(state: &AppState, id: &str) -> Vec<Role> {
         .collect()
 }
 
-async fn today(state: &AppState) -> NaiveDate {
+pub(crate) async fn today(state: &AppState) -> NaiveDate {
     state.clock.today_in("Europe/Istanbul")
 }
 
@@ -281,6 +281,23 @@ async fn outgoing_manager_keeps_only_the_unlocked_year_they_served() {
             });
     }
     drop(inner);
+    // The seat stays for the handover until it is acknowledged (#1010).
+    assert!(roles_of(&state, "old-mgr")
+        .await
+        .contains(&Role::SiteManager));
+    let handover = sitepulse_backend::services::management_handover_service::list(&state, SITE)
+        .await
+        .expect("handovers")
+        .handovers[0]
+        .handover
+        .id;
+    sitepulse_backend::services::management_handover_service::acknowledge(
+        &state,
+        &chair("old-mgr"),
+        handover,
+    )
+    .await
+    .expect("acknowledged");
     assert!(!roles_of(&state, "old-mgr")
         .await
         .contains(&Role::SiteManager));

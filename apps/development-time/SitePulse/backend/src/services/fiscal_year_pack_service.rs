@@ -18,6 +18,7 @@ use crate::models::{
     AcceptedYearWarning, FiscalYearMonth, FiscalYearSnapshot, FiscalYearSnapshotStatus,
     FiscalYearUnitStatementView, YearAuditFindingSnapshot, YearAuditReportSnapshot,
     YearBudgetDraftSnapshot, YearBudgetLineSnapshot, YearGovernanceEventSnapshot,
+    YearManagerFigures,
 };
 use crate::services::finance_common::{local_date, not_found, site_name, FinanceResult};
 use crate::services::fiscal_year_snapshot::year_figures;
@@ -73,6 +74,7 @@ pub async fn capture_year_snapshot(
         &[],
     );
     let next_year_budget = build_next_year_budget(&inner, site_id, fiscal_year);
+    let manager_figures = build_manager_figures(&inner, site_id, start_date, end_date);
 
     let snapshot = FiscalYearSnapshot {
         site_id: site_id.to_string(),
@@ -100,6 +102,7 @@ pub async fn capture_year_snapshot(
         adjustments_and_reopens,
         audit_report: Some(audit_report),
         next_year_budget,
+        manager_figures,
     };
     inner.fiscal_year_snapshots.push(snapshot.clone());
     Ok(snapshot)
@@ -470,6 +473,40 @@ pub(crate) fn missing_review_intervals(
                 None
             } else {
                 chunk.last().map(BillingPeriod::key)
+            }
+        })
+        .collect()
+}
+
+/// Splits the year's income and expense by manager when management changed
+/// during it (TM-8). Empty when one manager, or none on record, served it all.
+pub(crate) fn build_manager_figures(
+    inner: &AppStateInner,
+    site_id: &str,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Vec<YearManagerFigures> {
+    let periods =
+        crate::services::management_term_service::manager_periods(inner, site_id, start, end);
+    if periods.len() < 2 {
+        return Vec::new();
+    }
+    periods
+        .into_iter()
+        .map(|(user_id, from, to)| {
+            let figures = year_figures(inner, site_id, from, to);
+            YearManagerFigures {
+                full_name: inner
+                    .users
+                    .iter()
+                    .find(|u| crate::auth::same_id(&u.id, &user_id))
+                    .map(|u| u.full_name.clone())
+                    .unwrap_or_default(),
+                user_id,
+                from,
+                to,
+                total_income: figures.total_income,
+                total_expense: figures.total_expense,
             }
         })
         .collect()

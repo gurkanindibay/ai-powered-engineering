@@ -395,6 +395,8 @@ routes! {
     put "/api/v1/management-terms/settings" => handlers::update_management_term_settings, Require(SiteManage);
     put "/api/v1/management-terms/assembly-schedule" => handlers::update_assembly_schedule, Require(SiteManage);
     get "/api/v1/fiscal-years/{fiscal_year}/management" => handlers::fiscal_year_management, Require(FinanceRead);
+    get "/api/v1/management-handovers" => handlers::list_management_handovers, Require(FinanceRead);
+    post "/api/v1/management-handovers/{handover_id}/acknowledge" => handlers::acknowledge_management_handover, Require(FinanceRead);
     put "/api/v1/fiscal-year-settings/audit-board" => handlers::update_audit_board_settings, Require(FinanceManage);
     get "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::get_fiscal_year_assembly_decision, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, GovernanceManage]);
     post "/api/v1/fiscal-years/{fiscal_year}/assembly-decision" => handlers::record_fiscal_year_assembly_decision, Require(GovernanceManage);
