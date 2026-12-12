@@ -7,28 +7,40 @@ Feature: Usability release gates
   # Pending: UT-1 task A is a facilitated session on staging; no automated step observes unaided completion yet (#1003)
   @SC-07-27-01 @pending @core @role_manager
   Scenario: UT-1 UT-2 RC-1 A manager records a late cash payment for a closed month unaided
-    Given Kasım 2026 is closed and holds an unpaid debt
-    And today is 10 Aralık 2026, after the close
-    When the manager records the cash the resident paid on 28 Kasım
+    Given Eylül 2026 is closed and holds an unpaid debt
+    And today is 19 Kasım 2026, after the close
+    When the manager records the cash the resident paid on 28 Eylül
     Then the refusal names RC-1 and offers today's date with the value date kept
     And the manager records it in at most two taps from the refusal without help
-    And the debt is settled and Kasım 2026 stays closed
+    And the debt is settled and Eylül 2026 stays closed
 
   # Pending: UT-1 task B is a facilitated session on staging; the tap budget and unaided completion need a person (#1003)
   @SC-07-27-02 @pending @core @role_manager
   Scenario: UT-1 UT-2 FB-2 FB-6 A manager clears a blocked auto-close and closes the month in one wizard session
-    Given Aralık 2026 is open with one failing close check
-    When the manager opens the close wizard and follows the failing check to its fix screen
-    Then the RC-10 message names the failing check
+    Given Ekim 2026 has ended and is open with one blocking close check
+    And Kasım 2026 is the current month and has not ended
+    When the manager opens the close wizard and clears the blocking check
+    Then the wizard names the blocking check and the RC-10 count before it passes
     And once the check passes the month closes in at most three taps from the dashboard
+    And Kasım 2026 offers no close action
     And the closed month shows its next action and owner without a state name
 
   # Pending: UT-3 is a facilitated session on staging with the UT-1 group; the year close needs a person to run it unaided (#1009)
   @SC-07-27-03 @pending @core @role_manager
   Scenario: UT-3 UT-2 FB-4 FB-6 The same group closes a year through the recorded assembly approval
-    Given every month of 2026 is closed and the assembly decision is not recorded
-    When the manager starts the year close from the year page
-    Then the remaining months and the year close in one wizard session
-    And the assembly decision is recorded
+    Given Eylül to Kasım 2026 are closed and Aralık 2026 is open in a closing fiscal year
+    When the manager closes the remaining month and the year
+    Then the remaining month and the year close in one wizard session
+    And the year becomes audited
+    And a manager records the assembly decision
+    And an accountant is offered no assembly form
     And the year page shows its next action and owner without a state name
-    And every participant finishes without help
+    And every participant finishes the parts their role allows without help
+
+  # Pending: FB-1 is observed by the facilitator at a pinned auto-close day in the UT-1 session (#1003)
+  @SC-07-27-04 @pending @core @role_manager
+  Scenario: UT-1 FB-1 A passing month auto-closes with no manager period action
+    Given a simple-mode site whose ended month passes every close check and auto-close is on
+    When the auto-close day passes
+    Then the month closes without a manager period action
+    And the dashboard asks the manager for no period action
