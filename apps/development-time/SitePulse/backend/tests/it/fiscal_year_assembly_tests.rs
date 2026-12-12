@@ -258,6 +258,8 @@ async fn refused_release_prevents_approval_and_year_lock() {
     );
 }
 
+// covers: SC-07-26-07
+// covers: SC-07-26-08
 #[tokio::test]
 async fn rejected_year_records_the_election_in_the_same_operation() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
@@ -340,6 +342,7 @@ async fn invalid_election_does_not_record_or_lock_the_year() {
     );
 }
 
+// covers: SC-07-26-07
 #[tokio::test]
 async fn assembly_records_individual_accountable_manager_release_votes() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
@@ -422,6 +425,7 @@ async fn assembly_records_individual_accountable_manager_release_votes() {
     assert_eq!(loaded.manager_releases, recorded.manager_releases);
 }
 
+// covers: SC-07-26-08
 #[tokio::test]
 async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
@@ -474,6 +478,9 @@ async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
     assert!(year.rejection_flag);
 }
 
+// covers: SC-07-26-01
+// covers: SC-07-26-02
+// covers: SC-07-26-03
 #[tokio::test]
 async fn y4_assembly_approval_locks_year_cascades_t7_and_blocks_reopen_rc8() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
@@ -558,6 +565,7 @@ async fn y4_assembly_approval_locks_year_cascades_t7_and_blocks_reopen_rc8() {
     }
 }
 
+// covers: SC-07-26-01
 #[tokio::test]
 async fn y4_assembly_approval_links_existing_decisions_book_entry() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
@@ -608,6 +616,8 @@ async fn y4_assembly_approval_links_existing_decisions_book_entry() {
     assert_eq!(fetched.map(|d| d.decision_id), Some(book_entry.id));
 }
 
+// covers: SC-07-26-04
+// covers: SC-07-26-05
 #[tokio::test]
 async fn y6_assembly_rejection_flags_audited_year_and_y5_clears_flag() {
     let state = audited_year_fixture(FiscalYearState::Audited).await;
@@ -707,6 +717,7 @@ async fn y6_assembly_rejection_flags_audited_year_and_y5_clears_flag() {
     assert!(!after_y5.overview.rejection_flag);
 }
 
+// covers: SC-07-26-06
 #[tokio::test]
 async fn y4_y6_refuses_non_manager_and_non_audited_states() {
     let state = audited_year_fixture(FiscalYearState::Closed).await;

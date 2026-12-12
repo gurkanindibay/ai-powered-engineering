@@ -77,3 +77,9 @@ Feature: Fiscal year close
     Given YC3 blocks the year close for a bank account without a statement
     When the manager enters the statement balance and saves it
     Then the balance is recorded for that account and the year checks are read again
+
+  @SC-07-17-14 @layer:backend @linked @edge @role_manager
+  Scenario: YC3 checks the account held at the year end after a replacement
+    Given the site replaced its bank account after the fiscal year ended
+    When the accountant records the year-end statement balance of the replaced account
+    Then YC3 passes without a statement for the new account

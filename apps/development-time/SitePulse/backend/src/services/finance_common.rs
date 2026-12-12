@@ -445,13 +445,17 @@ pub fn site_today_at(
     site_id: &str,
     now: chrono::DateTime<Utc>,
 ) -> NaiveDate {
-    let tz = inner
+    crate::scheduler::site_local_date(&site_timezone(inner, site_id), now)
+}
+
+/// The site's time zone name, or the default one.
+pub fn site_timezone(inner: &AppStateInner, site_id: &str) -> String {
+    inner
         .sites
         .iter()
         .find(|s| crate::auth::same_id(&s.id, site_id))
         .map(|s| s.timezone.clone())
-        .unwrap_or_else(crate::models::default_site_timezone);
-    crate::scheduler::site_local_date(&tz, now)
+        .unwrap_or_else(crate::models::default_site_timezone)
 }
 
 /// A timestamp's calendar date in the site's time zone (receipts are stored in

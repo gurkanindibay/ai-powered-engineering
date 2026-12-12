@@ -48,14 +48,36 @@ impl SiteBankAccountService {
             .map(Self::to_response))
     }
 
-    /// Every active account of the site, from PostgreSQL when there is one: the
-    /// in-memory list is not loaded for a database-backed state.
+    /// Every active account of the site.
     pub async fn active_accounts(
         &self,
         site_id: &str,
     ) -> Result<Vec<SiteBankAccount>, BankAccountError> {
+        let mut accounts = self.all_accounts(site_id).await?;
+        accounts.retain(|a| a.is_active);
+        Ok(accounts)
+    }
+
+    /// The accounts the site held at the end of `day` in its `timezone` (YC3).
+    /// A replaced account still answers for the days before its replacement.
+    pub async fn accounts_held_on(
+        &self,
+        site_id: &str,
+        day: chrono::NaiveDate,
+        timezone: &str,
+    ) -> Result<Vec<SiteBankAccount>, BankAccountError> {
+        let local = |at| crate::scheduler::site_local_date(timezone, at);
+        let mut accounts = self.all_accounts(site_id).await?;
+        accounts
+            .retain(|a| local(a.created_at) <= day && (a.is_active || local(a.updated_at) > day));
+        Ok(accounts)
+    }
+
+    /// Every account of the site, replaced ones included, from PostgreSQL when
+    /// there is one: the in-memory list is not loaded for a database-backed state.
+    async fn all_accounts(&self, site_id: &str) -> Result<Vec<SiteBankAccount>, BankAccountError> {
         if let Some(ref pool) = self.state.pool {
-            return crate::db::list_active_site_bank_accounts(pool, site_id)
+            return crate::db::list_site_bank_accounts(pool, site_id)
                 .await
                 .map_err(|error| BankAccountError::Unavailable(error.to_string()));
         }
@@ -63,7 +85,7 @@ impl SiteBankAccountService {
         Ok(inner
             .site_bank_accounts
             .iter()
-            .filter(|a| crate::auth::same_id(&a.site_id, site_id) && a.is_active)
+            .filter(|a| crate::auth::same_id(&a.site_id, site_id))
             .cloned()
             .collect())
     }

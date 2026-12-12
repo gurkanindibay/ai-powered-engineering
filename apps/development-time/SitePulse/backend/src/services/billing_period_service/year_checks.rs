@@ -23,8 +23,12 @@ impl<'a> BillingPeriodService<'a> {
         let bank_ledger_balance = AccountingService::new(self.state)
             .bank_ledger_balance(site_id, end)
             .await;
+        let timezone = {
+            let inner = self.state.inner.read().await;
+            crate::services::finance_common::site_timezone(&inner, site_id)
+        };
         let bank_accounts = SiteBankAccountService::new(self.state.clone())
-            .active_accounts(site_id)
+            .accounts_held_on(site_id, end, &timezone)
             .await
             .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
         let balances = AccountingService::new(self.state)
@@ -168,7 +172,7 @@ impl<'a> BillingPeriodService<'a> {
 
 /// YC3: why the year-end bank balances do not match the statements, if they do not.
 ///
-/// Every active site bank account needs a reconciliation run on the year-end date
+/// Every site bank account held at the year end needs a reconciliation run on the year-end date
 /// that carries its statement closing balance. The ledger keeps one bank balance for
 /// the site, so those statement balances together must equal it.
 fn bank_balance_failure(

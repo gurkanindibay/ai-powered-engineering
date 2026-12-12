@@ -52,6 +52,9 @@ mod billing_period_tests;
 #[path = "it/capital_apportionment_tests.rs"]
 mod capital_apportionment_tests;
 
+#[path = "it/close_check_rule_tests.rs"]
+mod close_check_rule_tests;
+
 #[path = "it/contract_golden_tests.rs"]
 mod contract_golden_tests;
 
@@ -94,6 +97,9 @@ mod db_period_snapshot_tests;
 
 #[path = "it/db_scheduler_owner_tests.rs"]
 mod db_scheduler_owner_tests;
+
+#[path = "it/db_period_status_tests.rs"]
+mod db_period_status_tests;
 
 #[path = "it/db_site_local_date_tests.rs"]
 mod db_site_local_date_tests;
