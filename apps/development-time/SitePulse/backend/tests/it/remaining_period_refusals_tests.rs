@@ -104,6 +104,7 @@ async fn setup_closed_nov_open_dec() -> AppState {
         closed_by: "usr-site-manager-1".to_string(),
         closed_at,
         accepted_warnings: Vec::new(),
+        change_note: None,
     }];
     inner.dues.push(DuesLiability {
         id: "due-nov-1".to_string(),

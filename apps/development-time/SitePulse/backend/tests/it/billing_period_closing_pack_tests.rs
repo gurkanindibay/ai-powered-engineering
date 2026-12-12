@@ -9,7 +9,9 @@ use sitepulse_backend::services::receipt_document::{
 };
 use sitepulse_backend::state::AppState;
 
-use crate::billing_period_lifecycle_tests::{fixture, liability, manager, PERIOD_ID, SITE, UNIT};
+use crate::billing_period_lifecycle_tests::{
+    fixture, liability, manager, reclose_request, PERIOD_ID, SITE, UNIT,
+};
 
 fn section<'a>(document: &'a TextDocument, heading: &str) -> &'a DocSection {
     document
@@ -57,6 +59,7 @@ fn accept_dispute(reason: &str) -> ClosePeriodRequest {
             check_id: "C9".to_string(),
             reason: reason.to_string(),
         }],
+        change_note: None,
     }
 }
 
@@ -141,7 +144,12 @@ async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_
         .dues
         .push(liability("due-oct-late", "25.00", "0.00"));
     service
-        .close(&manager("manager-close"), PERIOD_ID, "close-v2")
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-v2",
+            &reclose_request("A late due was added after the reopen"),
+        )
         .await
         .unwrap();
 
@@ -149,6 +157,8 @@ async fn re_closing_yields_a_revised_pack_with_the_difference_from_the_previous_
 
     assert_eq!(revised.filename, "kapanis-paketi-2026-10-v2");
     assert!(revised.document.title.ends_with("Revize v2"));
+    let note = section(&revised.document, "Ne değişti");
+    assert_eq!(note.paragraphs[0], "A late due was added after the reopen");
     let reopen = section(&revised.document, "Yeniden açma gerekçesi");
     assert_eq!(reopen.paragraphs[0], "Gerekçe: Missed supplier invoice");
     let totals = section(&revised.document, "Toplam farkları (v1 → v2)")

@@ -70,6 +70,7 @@ async fn accepted_warning_reasons_survive_a_reload_after_close() {
         closed_by: "system".to_string(),
         closed_at: Utc.with_ymd_and_hms(2000, 2, 10, 12, 0, 0).unwrap(),
         accepted_warnings: accepted.clone(),
+        change_note: None,
     };
 
     let mut writer = db.pool.get().await.expect("application connection");

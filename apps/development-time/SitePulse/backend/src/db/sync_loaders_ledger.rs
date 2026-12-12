@@ -140,7 +140,7 @@ pub(crate) async fn load_ledger_tables(
     // 4c. Frozen close reports and pending four-eyes reopen requests.
     {
         let rows = client.query(
-            "SELECT site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at,accepted_warnings FROM dues_period_snapshots ORDER BY period_id,snapshot_version",
+            "SELECT site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at,accepted_warnings,change_note FROM dues_period_snapshots ORDER BY period_id,snapshot_version",
             &[],
         ).await?;
         for row in rows {
@@ -165,6 +165,7 @@ pub(crate) async fn load_ledger_tables(
                 closed_by: row.get(12),
                 closed_at: row.get(13),
                 accepted_warnings: serde_json::from_value(accepted_warnings.0)?,
+                change_note: row.get(15),
             };
             out.dues_period_snapshots.push(snapshot);
         }

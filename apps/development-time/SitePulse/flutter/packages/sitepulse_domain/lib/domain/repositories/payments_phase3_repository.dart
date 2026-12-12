@@ -14,14 +14,17 @@ abstract interface class PaymentsPhase3Repository {
   /// The closing pack PDF for one closing record of the month.
   Future<List<int>> closingPackPdf(String periodId, int version);
 
+  /// [changeNote] is the "what changed" note a reopened month must carry.
   Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   });
 
   Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   });
 
   Future<CloseEvaluation> billingPeriodCloseChecks(String periodId);

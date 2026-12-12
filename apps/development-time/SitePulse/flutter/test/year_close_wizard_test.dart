@@ -133,6 +133,7 @@ class _Periods extends Fake implements PaymentsPhase3Repository {
   Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     site.monthWarnings = acceptedWarnings;
     site.monthClosed = true;

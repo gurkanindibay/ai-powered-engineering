@@ -12,6 +12,7 @@ class PeriodSnapshot {
     required this.collected,
     required this.outstanding,
     required this.corrections,
+    this.changeNote,
   });
 
   final int version;
@@ -22,6 +23,9 @@ class PeriodSnapshot {
   final Decimal outstanding;
   final Decimal corrections;
 
+  /// The "what changed" note written when the month was closed again.
+  final String? changeNote;
+
   factory PeriodSnapshot.fromJson(Map<String, dynamic> json) => PeriodSnapshot(
     version: (json['snapshot_version'] as num).toInt(),
     closedBy: json['closed_by'] as String,
@@ -30,5 +34,6 @@ class PeriodSnapshot {
     collected: readDecimal(json, 'collected'),
     outstanding: readDecimal(json, 'outstanding'),
     corrections: readDecimal(json, 'corrections'),
+    changeNote: json['change_note'] as String?,
   );
 }

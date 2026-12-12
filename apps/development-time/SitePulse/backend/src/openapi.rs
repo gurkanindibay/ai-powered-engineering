@@ -278,7 +278,8 @@ fn standard_responses(method: &str, path: &str, policy: RoutePolicy) -> serde_js
                             "snapshot_version": {"type": "integer"}, "closed_by": {"type": "string"},
                             "closed_at": {"type": "string", "format": "date-time"},
                             "accrued": {"type": "string"}, "collected": {"type": "string"},
-                            "outstanding": {"type": "string"}, "corrections": {"type": "string"}
+                            "outstanding": {"type": "string"}, "corrections": {"type": "string"},
+                            "change_note": {"type": "string", "nullable": true}
                         }
                     }
                 }}}

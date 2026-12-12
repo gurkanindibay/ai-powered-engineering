@@ -103,6 +103,13 @@ fn document(
         if let Some(reopen) = reopen {
             sections.push(reopen_section(reopen));
         }
+        if let Some(note) = &snapshot.change_note {
+            sections.push(paragraphs_section(
+                "Ne değişti".into(),
+                vec![note.clone()],
+                "",
+            ));
+        }
         sections.extend(diff_sections(inner, previous, snapshot));
     }
     sections.push(warnings_section(snapshot));
@@ -514,6 +521,7 @@ mod tests {
             closed_by: "system".to_string(),
             closed_at: Default::default(),
             accepted_warnings: Vec::new(),
+            change_note: None,
         }
     }
 

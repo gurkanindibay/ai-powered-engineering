@@ -65,6 +65,7 @@ class _Repository implements PaymentsPhase3Repository {
   Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     if (failCloseWith != null) {
       throw Exception(failCloseWith);

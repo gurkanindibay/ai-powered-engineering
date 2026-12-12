@@ -32,6 +32,7 @@ class _CloseRepository implements PaymentsPhase3Repository {
   final Map<String, CloseEvaluation?>? evaluations;
   final List<String> closed = [];
   List<AcceptedCloseWarning> receivedWarnings = const [];
+  String? receivedChangeNote;
   Object? closeThroughError;
   Object? closeError;
 
@@ -72,19 +73,26 @@ class _CloseRepository implements PaymentsPhase3Repository {
   Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     if (closeError != null) throw closeError!;
     closed.add(periodId);
     receivedWarnings = acceptedWarnings;
+    receivedChangeNote = changeNote;
   }
 
   @override
   Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     if (closeThroughError != null) throw closeThroughError!;
-    await closeBillingPeriod(periodId, acceptedWarnings: acceptedWarnings);
+    await closeBillingPeriod(
+      periodId,
+      acceptedWarnings: acceptedWarnings,
+      changeNote: changeNote,
+    );
   }
 
   @override
@@ -249,6 +257,53 @@ void main() {
     expect(repository.receivedWarnings.single.checkId, 'C9');
     expect(repository.receivedWarnings.single.periodId, 'p1');
     expect(repository.receivedWarnings.single.reason, 'Reviewed with resident');
+  });
+
+  // covers: SC-07-14-13
+  testWidgets('when a reopened month closes then a what-changed note is '
+      'required and sent', (tester) async {
+    final controller = _controller(
+      periods: [
+        DuesPeriodItem(
+          id: 'p1',
+          siteId: 's1',
+          periodName: 'Ekim 2026',
+          dueDate: DateTime(2026, 10, 31),
+          status: 'REOPENED',
+        ),
+      ],
+    );
+    final repository = await _openCloseDialog(tester, controller);
+
+    await _tapKey(tester, 'period_close_next_p1');
+    expect(
+      find.byKey(const Key('period_close_change_note_p1')),
+      findsOneWidget,
+    );
+    await _tapKey(tester, 'period_close_next_p1');
+    expect(find.text('En az 10 karakter yazın.'), findsOneWidget);
+    expect(find.byKey(const Key('period_close_confirm_p1')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('period_close_change_note_p1')),
+      'Late supplier invoice added',
+    );
+    await _tapKey(tester, 'period_close_next_p1');
+    await _tapKey(tester, 'period_close_confirm_p1');
+    expect(repository.closed, ['p1']);
+    expect(repository.receivedChangeNote, 'Late supplier invoice added');
+  });
+
+  // covers: SC-07-14-13
+  testWidgets('when an open month closes then no change note is asked', (
+    tester,
+  ) async {
+    final repository = await _openCloseDialog(tester, _controller());
+
+    expect(find.byKey(const Key('period_close_change_note_p1')), findsNothing);
+    await _tapKey(tester, 'period_close_next_p1');
+    await _tapKey(tester, 'period_close_confirm_p1');
+    expect(repository.receivedChangeNote, isNull);
   });
 
   // covers: SC-07-15-05

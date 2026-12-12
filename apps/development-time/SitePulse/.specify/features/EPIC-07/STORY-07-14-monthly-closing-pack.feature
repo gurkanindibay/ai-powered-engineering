@@ -58,3 +58,35 @@ Feature: Monthly closing pack
     Given an auditor and a closed month in a different site
     When the auditor requests that month's closing pack
     Then the request is refused without returning a PDF
+
+  @SC-07-14-10 @layer:backend @linked @core @role_manager
+  Scenario: T6 Closing a reopened month again requires a what-changed note
+    Given a closed month that was reopened
+    When the manager closes it again without a note, or with a note under ten characters
+    Then the close is refused and the month stays reopened
+
+  @SC-07-14-11 @layer:backend @linked @core @role_manager
+  Scenario: T6 The what-changed note is stored on the new closing record and listed in the month history
+    Given a reopened month
+    When the manager closes it again with a what-changed note
+    Then the new closing record holds the trimmed note
+    And the month history shows the note on that version and none on the first close
+
+  @SC-07-14-12 @layer:backend @linked @edge @role_manager
+  Scenario: T6 A first close needs no what-changed note
+    Given an open month that was never closed
+    When the manager closes it
+    Then the closing record carries no note
+
+  @SC-07-14-13 @layer:flutter @linked @core @role_manager
+  Scenario: T6 The close wizard asks for the note only for a reopened month and sends it
+    Given a reopened month and an open month
+    When the manager walks through the close wizard of each
+    Then only the reopened month asks for a note of at least ten characters
+    And the entered note is sent with the close request
+
+  @SC-07-14-14 @layer:flutter @linked @core @role_auditor
+  Scenario: T6 The month history shows the what-changed note of a re-close
+    Given a month closed twice with a note on the second close
+    When an auditor opens the month
+    Then the history lists the note under the second version

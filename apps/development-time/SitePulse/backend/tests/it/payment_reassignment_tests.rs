@@ -122,6 +122,7 @@ async fn setup_two_period_fixture(clock_at: DateTime<Utc>) -> AppState {
         closed_by: "usr-site-manager-1".to_string(),
         closed_at,
         accepted_warnings: Vec::new(),
+        change_note: None,
     }];
     inner.dues.push(DuesLiability {
         id: "due-nov-a".to_string(),

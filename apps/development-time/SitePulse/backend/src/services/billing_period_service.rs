@@ -54,7 +54,7 @@ impl<'a> BillingPeriodService<'a> {
         period_id: &str,
         request_id: &str,
     ) -> FinanceResult<DuesPeriodSnapshot> {
-        self.close_with_warnings(caller, period_id, request_id, &[], true)
+        self.close_with_warnings(caller, period_id, request_id, &[], None, true)
             .await
     }
 
@@ -70,6 +70,7 @@ impl<'a> BillingPeriodService<'a> {
             period_id,
             request_id,
             &request.accepted_warnings,
+            request.change_note.as_deref(),
             true,
         )
         .await

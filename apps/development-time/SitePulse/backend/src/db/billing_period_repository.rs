@@ -142,8 +142,8 @@ impl BillingPeriodRepository {
         let journal_entries = json(snapshot.journal_entries.as_slice())?;
         let accepted_warnings = json(snapshot.accepted_warnings.as_slice())?;
         tx.execute(
-            "INSERT INTO dues_period_snapshots (site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at,accepted_warnings) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
-            &[&site,&id,&snapshot.period_key,&snapshot.accrued,&snapshot.collected,&snapshot.outstanding,&snapshot.corrections,&per_unit,&trial_balance,&account_report,&journal_entries,&snapshot.snapshot_version,&snapshot.closed_by,&snapshot.closed_at,&accepted_warnings],
+            "INSERT INTO dues_period_snapshots (site_id,period_id,period_key,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,snapshot_version,closed_by,closed_at,accepted_warnings,change_note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
+            &[&site,&id,&snapshot.period_key,&snapshot.accrued,&snapshot.collected,&snapshot.outstanding,&snapshot.corrections,&per_unit,&trial_balance,&account_report,&journal_entries,&snapshot.snapshot_version,&snapshot.closed_by,&snapshot.closed_at,&accepted_warnings,&snapshot.change_note],
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -243,7 +243,7 @@ impl BillingPeriodRepository {
         let account_report = json(&snapshot.account_report)?;
         let journal_entries = json(snapshot.journal_entries.as_slice())?;
         let accepted_warnings = json(snapshot.accepted_warnings.as_slice())?;
-        tx.execute("INSERT INTO dues_period_snapshots (site_id,period_id,period_key,snapshot_version,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,closed_by,closed_at,accepted_warnings) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)", &[&site,&id,&snapshot.period_key,&snapshot.snapshot_version,&snapshot.accrued,&snapshot.collected,&snapshot.outstanding,&snapshot.corrections,&per_unit,&trial_balance,&account_report,&journal_entries,&snapshot.closed_by,&snapshot.closed_at,&accepted_warnings]).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx.execute("INSERT INTO dues_period_snapshots (site_id,period_id,period_key,snapshot_version,accrued,collected,outstanding,corrections,per_unit,trial_balance,account_report,journal_entries,closed_by,closed_at,accepted_warnings,change_note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)", &[&site,&id,&snapshot.period_key,&snapshot.snapshot_version,&snapshot.accrued,&snapshot.collected,&snapshot.outstanding,&snapshot.corrections,&per_unit,&trial_balance,&account_report,&journal_entries,&snapshot.closed_by,&snapshot.closed_at,&accepted_warnings,&snapshot.change_note]).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx.execute("INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,$2,$3,$4,$5,'DUES_PERIOD_CLOSED','dues_period',$6,'SUCCESS',jsonb_build_object('period_key',$7::text,'snapshot_version',$8::int))", &[&request_id,&caller.actor_kind,&caller.user_id,&caller.role_str,&site,&snapshot.period_id,&snapshot.period_key,&snapshot.snapshot_version]).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         Ok(())
     }
