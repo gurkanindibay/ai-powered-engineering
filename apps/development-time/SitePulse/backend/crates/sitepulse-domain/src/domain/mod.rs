@@ -31,9 +31,9 @@ pub use apportionment::{apportion, ApportionmentError};
 pub use email::{EmailError, NormalizedEmail};
 pub use finance_error::{conflict, invalid, not_found, FinanceError, FinanceResult};
 pub use fiscal_year::{
-    parse_start_month, plan_start_month_change, ExistingFiscalYear, FiscalYear, FiscalYearState,
-    FiscalYearTransition, FiscalYearTransitionError, InvalidStartMonth, StartMonthChange,
-    StartMonthChangeError,
+    first_year_after_change, parse_start_month, plan_start_month_change, ExistingFiscalYear,
+    FiscalYear, FiscalYearState, FiscalYearTransition, FiscalYearTransitionError,
+    InvalidStartMonth, StartMonthChange, StartMonthChangeError,
 };
 pub use iban::{IbanError, TrIban};
 pub use ids::{parse_id_to_i64, same_id};

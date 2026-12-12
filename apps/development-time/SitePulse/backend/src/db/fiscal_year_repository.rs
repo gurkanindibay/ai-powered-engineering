@@ -60,6 +60,28 @@ impl FiscalYearRepository {
         };
         start_closing_postgres(pool, site_id, year, request_id).await
     }
+
+    /// Clears a start-month effective date whose first year can never be
+    /// stored, so a later year is not blocked by it (FY-7).
+    pub async fn clear_effective_on(
+        &self,
+        site_id: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let Self::Postgres(pool) = self else {
+            return Ok(());
+        };
+        let site = require_id("site", site_id)?;
+        let mut client = pool.get().await?;
+        let tx = client.transaction().await?;
+        tx_bind_tenant(&tx, site).await?;
+        tx.execute(
+            "UPDATE sites SET fiscal_year_start_effective_on=NULL WHERE id=$1 AND deleted_at IS NULL",
+            &[&site],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
 }
 
 async fn start_closing_postgres(
@@ -203,6 +225,7 @@ async fn save_fiscal_year_settings_postgres(
             .collect::<Result<Vec<_>, FinanceError>>()?;
         let change = plan_start_month_change(
             current_month,
+            settings.start_month,
             effective_start,
             local_date,
             &existing,
