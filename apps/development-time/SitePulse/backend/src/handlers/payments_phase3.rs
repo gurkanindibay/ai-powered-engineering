@@ -52,11 +52,25 @@ fn api_error(status: StatusCode, message: String) -> ApiError {
 }
 
 fn fail(e: FinanceError) -> ApiError {
+    if let FinanceError::StepUp(msg) = e {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "status": "ERROR",
+                "code": "STEP_UP_REQUIRED",
+                "message": msg,
+                "error": {
+                    "code": "STEP_UP_REQUIRED",
+                    "message": msg,
+                },
+            })),
+        );
+    }
     let status = match e {
         FinanceError::NotFound(_) => StatusCode::NOT_FOUND,
         FinanceError::Invalid(_) => StatusCode::BAD_REQUEST,
         FinanceError::Conflict(_) => StatusCode::CONFLICT,
-        FinanceError::Forbidden(_) => StatusCode::FORBIDDEN,
+        FinanceError::Forbidden(_) | FinanceError::StepUp(_) => StatusCode::FORBIDDEN,
         FinanceError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
     };
     if status == StatusCode::SERVICE_UNAVAILABLE {

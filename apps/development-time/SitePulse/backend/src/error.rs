@@ -257,7 +257,7 @@ impl From<crate::services::finance_common::FinanceError> for AppError {
             FinanceError::NotFound(msg) => AppError::NotFound(msg),
             FinanceError::Invalid(msg) => AppError::Validation(msg, None),
             FinanceError::Conflict(msg) => AppError::Conflict(msg),
-            FinanceError::Forbidden(msg) => AppError::Forbidden(msg),
+            FinanceError::Forbidden(msg) | FinanceError::StepUp(msg) => AppError::Forbidden(msg),
             FinanceError::Unavailable(msg) => AppError::Unavailable(msg),
         }
     }
@@ -420,7 +420,7 @@ impl From<crate::services::payment_tracking_service::PaymentError> for AppError 
             PaymentError::Invalid(msg) => AppError::Validation(msg, None),
             PaymentError::NotFound(msg) => AppError::NotFound(msg),
             PaymentError::Conflict(msg) => AppError::Conflict(msg),
-            PaymentError::Forbidden(msg) => AppError::Forbidden(msg),
+            PaymentError::Forbidden(msg) | PaymentError::StepUp(msg) => AppError::Forbidden(msg),
             PaymentError::Unavailable(msg) => AppError::Unavailable(sanitized(
                 "Payment storage is temporarily unavailable",
                 &msg,

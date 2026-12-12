@@ -19,7 +19,9 @@ fn refusal(error: FinanceError, site_id: &str) -> AppError {
         FinanceError::Invalid(message) => AppError::validation(message),
         FinanceError::NotFound(message) => AppError::not_found(message),
         FinanceError::Conflict(message) => AppError::conflict(message),
-        FinanceError::Forbidden(message) => AppError::forbidden(message),
+        FinanceError::Forbidden(message) | FinanceError::StepUp(message) => {
+            AppError::forbidden(message)
+        }
         FinanceError::Unavailable(message) => {
             tracing::error!(error = %message, site_id, "Fiscal year request failed");
             AppError::internal("The fiscal year request could not be completed")

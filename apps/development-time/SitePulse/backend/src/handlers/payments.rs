@@ -14,9 +14,16 @@ pub(crate) fn payment_error_status(e: crate::services::PaymentError) -> (StatusC
         ),
         PaymentError::Conflict(msg) => (StatusCode::CONFLICT, msg),
         PaymentError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
-        PaymentError::Forbidden(msg) => (StatusCode::FORBIDDEN, msg),
+        PaymentError::Forbidden(msg) | PaymentError::StepUp(msg) => (StatusCode::FORBIDDEN, msg),
         PaymentError::Invalid(msg) => (StatusCode::BAD_REQUEST, msg),
     }
+}
+
+fn payment_error_response(e: crate::services::PaymentError) -> axum::response::Response {
+    if matches!(e, crate::services::PaymentError::StepUp(_)) {
+        return crate::authorization::SecurityError::StepUp.into_response();
+    }
+    payment_error_status(e).into_response()
 }
 
 /// Records a payment sent/recorded by a homeowner inside the application.
@@ -749,8 +756,10 @@ pub async fn decide_payment_reassignment(
     ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
     Json(mut payload): Json<crate::models::DecidePaymentReassignmentRequest>,
-) -> Result<Json<crate::models::PaymentReassignment>, (StatusCode, String)> {
-    crate::tenancy::TenantScope::from_claims(&ctx.claims).pin_opt(&mut payload.site_id)?;
+) -> Result<Json<crate::models::PaymentReassignment>, axum::response::Response> {
+    crate::tenancy::TenantScope::from_claims(&ctx.claims)
+        .pin_opt(&mut payload.site_id)
+        .map_err(|e| e.into_response())?;
     let site_id = payload
         .site_id
         .clone()
@@ -759,7 +768,7 @@ pub async fn decide_payment_reassignment(
     let decided = service
         .decide_payment_reassignment(&site_id, &id, payload, &ctx)
         .await
-        .map_err(payment_error_status)?;
+        .map_err(payment_error_response)?;
     Ok(Json(decided))
 }
 

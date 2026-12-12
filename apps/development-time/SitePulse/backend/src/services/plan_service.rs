@@ -233,7 +233,14 @@ impl PlanService {
                     decision.approve,
                     stepped_up,
                 )
-                .map_err(|e| FinanceError::Forbidden(e.to_string()))?;
+                .map_err(|e| match e {
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::StepUpRequired => {
+                        FinanceError::StepUp(e.to_string())
+                    }
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::FourEyesRequired => {
+                        FinanceError::Forbidden(e.to_string())
+                    }
+                })?;
                 Ok((found, self_approved))
             })
             .await?;

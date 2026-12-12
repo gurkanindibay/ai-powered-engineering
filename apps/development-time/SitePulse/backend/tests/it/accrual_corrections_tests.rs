@@ -1178,11 +1178,38 @@ async fn sole_manager_self_approves_correction_with_step_up_even_with_auditor_bu
         .await
         .unwrap();
 
-    // Without step-up, self-approval is refused.
+    // Without step-up, self-approval is refused with StepUp (and HTTP STEP_UP_REQUIRED).
     let without_step_up = corrections
         .decide_with_step_up(&solo, requested.id, approve(), false)
         .await;
-    assert!(matches!(without_step_up, Err(FinanceError::Forbidden(_))));
+    assert!(matches!(without_step_up, Err(FinanceError::StepUp(_))));
+    let token = sitepulse_backend::auth::issue_token(
+        &solo.user_id,
+        &solo.email,
+        Role::SiteManager,
+        SITE,
+        None,
+    )
+    .unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.site_id = SITE.to_string();
+    claims.role = Role::SiteManager;
+    let auth_ctx = sitepulse_backend::authorization::AuthzContext {
+        claims,
+        permissions: Permission::permissions_for_role(Role::SiteManager),
+        request_id: "sm5-step-up-http".to_string(),
+        stepped_up: false,
+    };
+    let (status, axum::Json(body)) = sitepulse_backend::handlers::decide_correction(
+        axum::extract::State(state.clone()),
+        auth_ctx,
+        axum::extract::Path(requested.id),
+        axum::Json(approve()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "STEP_UP_REQUIRED");
 
     // With step-up, sole manager self-approves even when an auditor is present.
     let approved = corrections

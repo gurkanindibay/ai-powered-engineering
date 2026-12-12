@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:intl/intl.dart';
 
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -10,6 +11,7 @@ import 'package:sitepulse/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
 import '../components/sp_dialog_pages.dart';
+import '../components/step_up_prompt.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
@@ -74,12 +76,35 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   void _refresh() => setState(() => _reload++);
 
-  Future<void> _run(Future<void> Function() action, String success) async {
+  Future<void> _run(
+    Future<void> Function() action,
+    String success, {
+    String? stepUpReason,
+  }) async {
     try {
       await action();
       if (!mounted) return;
       SpToast.success(context, success);
       _refresh();
+    } on ApiException catch (e) {
+      if (e.code == 'STEP_UP_REQUIRED' && mounted) {
+        final verified = await showStepUpPrompt(
+          context,
+          reason: stepUpReason ?? 'Bu onay için şifrenizi doğrulayın.',
+        );
+        if (!verified || !mounted) return;
+        try {
+          await action();
+          if (!mounted) return;
+          SpToast.success(context, success);
+          _refresh();
+          return;
+        } catch (retryError) {
+          if (mounted) SpToast.error(context, AppStrings.userErrorMessage(retryError));
+          return;
+        }
+      }
+      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     } catch (e) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
     }
@@ -280,7 +305,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             amount: a.amount,
             badge: const SpStatusBadge(label: 'PENDING', tone: SpTone.warning),
             actions: [
-              if (_manage) _Action('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.')),
+              if (_manage) _Action('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
               if (_manage) _Action('adjustment_reject_${a.id}', 'Reddet', () => _run(() => _repo.decideAdjustment(a.id, false), 'Reddedildi.')),
             ],
           ),
@@ -305,7 +330,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             badge: SpStatusBadge(label: r.status, tone: _tone(r.status)),
             actions: [
               if (r.isPending) ...[
-                _Action('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.')),
+                _Action('reopen_approve_${r.id}', 'Onayla', () => _run(() => _repo.decideBillingPeriodReopen(r.id, true), 'Dönem yeniden açıldı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
                 _Action('reopen_reject_${r.id}', 'Reddet', () => _run(() => _repo.decideBillingPeriodReopen(r.id, false), 'Talep reddedildi.')),
               ],
             ],

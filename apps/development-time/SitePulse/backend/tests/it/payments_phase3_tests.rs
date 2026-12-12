@@ -3100,7 +3100,7 @@ async fn sole_manager_self_approves_waiver_with_step_up_and_blocked_by_accountan
         .await
         .unwrap();
 
-    // Without step-up, self-approval is refused.
+    // Without step-up, self-approval is refused with StepUp (and HTTP STEP_UP_REQUIRED).
     assert!(matches!(
         plans
             .decide_adjustment_with_step_up(
@@ -3113,8 +3113,38 @@ async fn sole_manager_self_approves_waiver_with_step_up_and_blocked_by_accountan
                 false,
             )
             .await,
-        Err(FinanceError::Forbidden(_))
+        Err(FinanceError::StepUp(_))
     ));
+    let token = sitepulse_backend::auth::issue_token(
+        &solo.user_id,
+        &solo.email,
+        Role::SiteManager,
+        SITE,
+        None,
+    )
+    .unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.site_id = SITE.to_string();
+    claims.role = Role::SiteManager;
+    let auth_ctx = sitepulse_backend::authorization::AuthzContext {
+        claims,
+        permissions: Permission::permissions_for_role(Role::SiteManager),
+        request_id: "sm5-adj-step-up-http".to_string(),
+        stepped_up: false,
+    };
+    let (status, axum::Json(body)) = sitepulse_backend::handlers::decide_adjustment(
+        axum::extract::State(state.clone()),
+        auth_ctx,
+        axum::extract::Path(adj.id),
+        axum::Json(DecideRequest {
+            approve: true,
+            note: None,
+        }),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "STEP_UP_REQUIRED");
 
     // With step-up, sole manager self-approves and records self_approved = true.
     let approved = plans

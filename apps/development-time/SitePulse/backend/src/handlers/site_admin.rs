@@ -404,7 +404,9 @@ fn correction_error(error: FinanceError) -> AppError {
         FinanceError::NotFound(message) => AppError::not_found(message),
         FinanceError::Invalid(message) => AppError::validation(message),
         FinanceError::Conflict(message) => AppError::conflict(message),
-        FinanceError::Forbidden(message) => AppError::forbidden(message),
+        FinanceError::Forbidden(message) | FinanceError::StepUp(message) => {
+            AppError::forbidden(message)
+        }
         FinanceError::Unavailable(message) => AppError::unavailable(message),
     }
 }

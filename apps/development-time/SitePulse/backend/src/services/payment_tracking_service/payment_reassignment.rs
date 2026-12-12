@@ -210,7 +210,7 @@ impl PaymentTrackingService {
                     "CR-5: Four-eyes approval requires a different actor than the requester"
                         .to_string(),
                 ),
-                FourEyesApprovalError::StepUpRequired => PaymentError::Forbidden(err.to_string()),
+                FourEyesApprovalError::StepUpRequired => PaymentError::StepUp(err.to_string()),
             })?;
             let original = inner
                 .payment_receipts

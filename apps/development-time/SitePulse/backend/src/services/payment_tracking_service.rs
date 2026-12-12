@@ -27,6 +27,8 @@ pub enum PaymentError {
     #[error("{0}")]
     Forbidden(String),
     #[error("{0}")]
+    StepUp(String),
+    #[error("{0}")]
     Unavailable(String),
 }
 
