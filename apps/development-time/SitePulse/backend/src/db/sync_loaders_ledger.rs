@@ -142,6 +142,45 @@ pub(crate) async fn load_ledger_tables(
         });
     }
 
+    // RL-5: the open monthly board round lives on the period row so a restart keeps it.
+    for row in client
+        .query(
+            "SELECT id, site_id, review_votes FROM dues_periods WHERE review_votes <> '[]'::jsonb",
+            &[],
+        )
+        .await?
+    {
+        let period_id = row.get::<_, i64>(0).to_string();
+        let site_id = row.get::<_, i64>(1).to_string();
+        let votes: tokio_postgres::types::Json<serde_json::Value> = row.get(2);
+        let Some(votes) = votes.0.as_array() else {
+            continue;
+        };
+        for vote in votes {
+            let Some(user_id) = vote.get("user_id").and_then(|value| value.as_str()) else {
+                continue;
+            };
+            let Some(target_status) = vote
+                .get("target_status")
+                .and_then(|value| value.as_str())
+                .and_then(sitepulse_domain::domain::PeriodReviewStatus::parse)
+            else {
+                continue;
+            };
+            out.dues_period_review_votes
+                .push(crate::models::DuesPeriodReviewVote {
+                    site_id: site_id.clone(),
+                    period_id: period_id.clone(),
+                    user_id: user_id.to_string(),
+                    target_status,
+                    note: vote
+                        .get("note")
+                        .and_then(|value| value.as_str())
+                        .map(ToString::to_string),
+                });
+        }
+    }
+
     // 4c. Frozen close reports and pending four-eyes reopen requests.
     {
         let rows = client.query(

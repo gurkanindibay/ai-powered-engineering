@@ -1,7 +1,9 @@
 //! Auditor review and requester withdrawal operations for billing periods.
 
 use crate::{
-    db::billing_period_repository::{BillingActor, BillingPeriodRepository, PeriodReviewUpdate},
+    db::billing_period_repository::{
+        BillingActor, BillingPeriodRepository, BoardReviewOutcome, BoardReviewRequest,
+    },
     domain::finance_error::{conflict, not_found, FinanceError, FinanceResult},
     models::{
         DuesPeriod, DuesPeriodReopenRequest, DuesPeriodStatus, ReviewDuesPeriodRequest, Role,
@@ -22,24 +24,6 @@ pub async fn review(
             "Only an auditor can review a closed period".to_string(),
         ));
     }
-    let (current_state, current_review) = {
-        let inner = state.inner.read().await;
-        let period = inner
-            .dues_periods
-            .iter()
-            .find(|period| {
-                crate::auth::same_id(&period.site_id, &caller.site_id)
-                    && crate::auth::same_id(&period.id, period_id)
-            })
-            .ok_or_else(|| not_found("Billing period was not found"))?;
-        (period.status, period.review_status)
-    };
-    current_state
-        .transition(sitepulse_domain::domain::PeriodTransition::Review)
-        .map_err(|_| conflict("Only a closed period can be reviewed"))?;
-    let next_review = current_review
-        .transition(request.status)
-        .map_err(|_| conflict("The review status transition is not allowed"))?;
     let comment = request.comment.as_deref().map(str::trim);
     if comment.is_some_and(str::is_empty) {
         return Err(crate::domain::finance_error::invalid(
@@ -58,79 +42,189 @@ pub async fn review(
             "A review comment cannot exceed 500 characters",
         ));
     }
+    let (current_state, current_review, board_size, unanimity, round) = {
+        let inner = state.inner.read().await;
+        let period = inner
+            .dues_periods
+            .iter()
+            .find(|period| {
+                crate::auth::same_id(&period.site_id, &caller.site_id)
+                    && crate::auth::same_id(&period.id, period_id)
+            })
+            .ok_or_else(|| not_found("Billing period was not found"))?;
+        // RL-5: the audit board is the site's active auditors. A one-auditor site
+        // keeps the single-signature behaviour.
+        let board_size = inner
+            .users
+            .iter()
+            .filter(|user| {
+                crate::auth::same_id(&user.site_id, &caller.site_id) && user.role == Role::Auditor
+            })
+            .count();
+        let unanimity = inner
+            .audit_board_unanimity_sites
+            .iter()
+            .any(|site| crate::auth::same_id(site, &caller.site_id));
+        let round = inner
+            .dues_period_review_votes
+            .iter()
+            .filter(|vote| {
+                crate::auth::same_id(&vote.site_id, &caller.site_id)
+                    && crate::auth::same_id(&vote.period_id, period_id)
+            })
+            .map(|vote| sitepulse_domain::domain::PeriodBoardVote {
+                user_id: vote.user_id.clone(),
+                target: vote.target_status,
+                note: vote.note.clone(),
+            })
+            .collect::<Vec<_>>();
+        (
+            period.status,
+            period.review_status,
+            board_size,
+            unanimity,
+            round,
+        )
+    };
+    current_state
+        .transition(sitepulse_domain::domain::PeriodTransition::Review)
+        .map_err(|_| conflict("Only a closed period can be reviewed"))?;
+    current_review
+        .transition(request.status)
+        .map_err(|_| conflict("The review status transition is not allowed"))?;
+    let caller_vote = sitepulse_domain::domain::PeriodBoardVote {
+        user_id: caller.user_id.clone(),
+        target: request.status,
+        note: comment.map(ToString::to_string),
+    };
     let actor_display = caller.actor();
     let reviewed_at = state.now();
-    BillingPeriodRepository::for_pool(state.db_pool())
-        .review(
-            BillingActor {
-                actor_kind: "USER",
-                site_id: &caller.site_id,
-                user_id: &caller.user_id,
-                role_str: caller.role.as_str(),
-                actor_display: &actor_display,
-            },
-            period_id,
-            PeriodReviewUpdate {
-                status: next_review,
+    let actor = BillingActor {
+        actor_kind: "USER",
+        site_id: &caller.site_id,
+        user_id: &caller.user_id,
+        role_str: caller.role.as_str(),
+        actor_display: &actor_display,
+    };
+    let repository = BillingPeriodRepository::for_pool(state.db_pool());
+    let outcome = match repository
+        .board_review(
+            actor,
+            BoardReviewRequest {
+                period_id,
                 expected_status: current_review,
-                comment,
-                reviewed_at,
+                caller_vote: caller_vote.clone(),
+                board_size,
+                unanimity,
+                voted_at: reviewed_at,
                 request_id,
             },
         )
-        .await?;
+        .await?
+    {
+        Some(outcome) => outcome,
+        // Memory-only mode: the same rule decides the round from `AppState`.
+        None => {
+            let plan = sitepulse_domain::domain::plan_board_review(
+                current_review,
+                board_size,
+                unanimity,
+                &round,
+                caller_vote,
+            )
+            .map_err(|_| conflict("The review status transition is not allowed"))?;
+            BoardReviewOutcome {
+                review_status: plan
+                    .applied
+                    .as_ref()
+                    .map_or(current_review, |applied| applied.status),
+                votes: if plan.applied.is_some() {
+                    Vec::new()
+                } else {
+                    plan.votes
+                },
+                applied: plan.applied,
+            }
+        }
+    };
     let mut inner = state.inner.write().await;
-    let period = inner
-        .dues_periods
-        .iter_mut()
-        .find(|period| {
-            crate::auth::same_id(&period.site_id, &caller.site_id)
-                && crate::auth::same_id(&period.id, period_id)
-        })
-        .ok_or_else(|| not_found("Billing period was not found"))?;
-    if period.status != DuesPeriodStatus::Closed || period.review_status != current_review {
-        return Err(conflict(
-            "The period review changed before the update completed",
-        ));
-    }
-    period.review_status = next_review;
-    let result = period.clone();
-    inner
-        .dues_period_reviews
-        .push(crate::models::DuesPeriodReviewRecord {
-            site_id: caller.site_id.clone(),
-            period_id: period_id.to_string(),
-            status: next_review.as_str().to_string(),
-            comment: comment.map(ToString::to_string),
-            reviewed_at,
-        });
-    let planned = if next_review == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised {
-        let closer = inner
-            .dues_period_snapshots
-            .iter()
-            .filter(|snapshot| {
-                crate::auth::same_id(&snapshot.site_id, &caller.site_id)
-                    && crate::auth::same_id(&snapshot.period_id, period_id)
+    let result = {
+        let period = inner
+            .dues_periods
+            .iter_mut()
+            .find(|period| {
+                crate::auth::same_id(&period.site_id, &caller.site_id)
+                    && crate::auth::same_id(&period.id, period_id)
             })
-            .max_by_key(|snapshot| snapshot.snapshot_version)
-            .map(|snapshot| snapshot.closed_by.as_str());
-        super::period_notification_service::prepare_role_notifications(
-            &inner,
-            &caller.site_id,
-            super::period_notification_service::PeriodNotificationEvent::FindingRaised,
-            super::period_notification_service::RoleNotificationPayload {
-                today: crate::services::management_term_service::today_for(
-                    state,
-                    &inner,
-                    &caller.site_id,
-                ),
-                reference_key: request_id,
-                subject: "Dönem incelemesinde bulgu",
-                body: comment.unwrap_or_default(),
-                requester_ref: None,
-                closer_ref: closer,
-            },
-        )
+            .ok_or_else(|| not_found("Billing period was not found"))?;
+        // The state must not change under a call that was planned against an
+        // earlier review status (the same compare-and-set the database applies).
+        if period.status != DuesPeriodStatus::Closed || period.review_status != current_review {
+            return Err(conflict(
+                "The period review changed before the update completed",
+            ));
+        }
+        if let Some(applied) = &outcome.applied {
+            period.review_status = applied.status;
+        }
+        period.clone()
+    };
+    // The committed round replaces the stored one, so memory and PostgreSQL agree.
+    inner.dues_period_review_votes.retain(|vote| {
+        !(crate::auth::same_id(&vote.site_id, &caller.site_id)
+            && crate::auth::same_id(&vote.period_id, period_id))
+    });
+    for vote in &outcome.votes {
+        inner
+            .dues_period_review_votes
+            .push(crate::models::DuesPeriodReviewVote {
+                site_id: caller.site_id.clone(),
+                period_id: period_id.to_string(),
+                user_id: vote.user_id.clone(),
+                target_status: vote.target,
+                note: vote.note.clone(),
+            });
+    }
+    let planned = if let Some(applied) = &outcome.applied {
+        inner
+            .dues_period_reviews
+            .push(crate::models::DuesPeriodReviewRecord {
+                site_id: caller.site_id.clone(),
+                period_id: period_id.to_string(),
+                status: applied.status.as_str().to_string(),
+                comment: applied.note.clone(),
+                reviewed_at,
+            });
+        if applied.status == sitepulse_domain::domain::PeriodReviewStatus::FindingRaised {
+            let closer = inner
+                .dues_period_snapshots
+                .iter()
+                .filter(|snapshot| {
+                    crate::auth::same_id(&snapshot.site_id, &caller.site_id)
+                        && crate::auth::same_id(&snapshot.period_id, period_id)
+                })
+                .max_by_key(|snapshot| snapshot.snapshot_version)
+                .map(|snapshot| snapshot.closed_by.as_str());
+            super::period_notification_service::prepare_role_notifications(
+                &inner,
+                &caller.site_id,
+                super::period_notification_service::PeriodNotificationEvent::FindingRaised,
+                super::period_notification_service::RoleNotificationPayload {
+                    today: crate::services::management_term_service::today_for(
+                        state,
+                        &inner,
+                        &caller.site_id,
+                    ),
+                    reference_key: request_id,
+                    subject: "Dönem incelemesinde bulgu",
+                    body: applied.note.as_deref().unwrap_or_default(),
+                    requester_ref: None,
+                    closer_ref: closer,
+                },
+            )
+        } else {
+            Vec::new()
+        }
     } else {
         Vec::new()
     };

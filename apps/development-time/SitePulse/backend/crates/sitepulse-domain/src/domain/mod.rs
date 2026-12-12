@@ -37,7 +37,10 @@ pub use fiscal_year::{
 };
 pub use iban::{IbanError, TrIban};
 pub use ids::{parse_id_to_i64, same_id};
-pub use period_lifecycle::{PeriodReviewStatus, PeriodState, PeriodTransition, TransitionError};
+pub use period_lifecycle::{
+    plan_board_review, AppliedBoardReview, BoardReviewPlan, PeriodBoardVote, PeriodReviewStatus,
+    PeriodState, PeriodTransition, TransitionError,
+};
 pub use period_refusal::{PeriodRefusal, PeriodRefusalCode};
 pub use person_matching::{
     clean_email, clean_name, clean_phone, match_reasons, name_key, national_id_digits, phone_key,

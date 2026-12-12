@@ -996,6 +996,166 @@ async fn review_is_refused_for_a_month_that_is_not_closed() {
     );
 }
 
+// covers: SC-07-25-09
+#[tokio::test]
+async fn a_three_member_audit_board_reviews_a_month_by_majority() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_auditors(&state, &["auditor-a", "auditor-b", "auditor-c"]).await;
+    let a = auditor("auditor-a");
+    let b = auditor("auditor-b");
+
+    let first = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &a,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: Some("Reconciled to the bank statement".to_string()),
+        },
+        "board-review-a",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        first.review_status,
+        PeriodReviewStatus::AwaitingReview,
+        "one member of three cannot review the month alone"
+    );
+    {
+        let inner = state.inner.read().await;
+        assert_eq!(inner.dues_period_review_votes.len(), 1);
+        assert_eq!(inner.dues_period_reviews.len(), 0);
+    }
+
+    let second = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &b,
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: None,
+        },
+        "board-review-b",
+    )
+    .await
+    .unwrap();
+    assert_eq!(second.review_status, PeriodReviewStatus::Reviewed);
+    let inner = state.inner.read().await;
+    assert!(
+        inner.dues_period_review_votes.is_empty(),
+        "the applied round is over and the next round starts empty"
+    );
+    assert_eq!(
+        inner.dues_period_reviews.last().unwrap().comment.as_deref(),
+        Some("Reconciled to the bank statement"),
+        "the first written note of the approved outcome is recorded"
+    );
+}
+
+// covers: SC-07-25-10
+#[tokio::test]
+async fn a_unanimity_site_needs_every_audit_board_member_to_review() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_auditors(&state, &["auditor-a", "auditor-b", "auditor-c"]).await;
+    state
+        .inner
+        .write()
+        .await
+        .audit_board_unanimity_sites
+        .insert(SITE.to_string());
+    for (index, member) in ["auditor-a", "auditor-b"].into_iter().enumerate() {
+        let reviewed = sitepulse_backend::services::billing_period_review_service::review(
+            &state,
+            &auditor(member),
+            PERIOD_ID,
+            ReviewDuesPeriodRequest {
+                status: PeriodReviewStatus::Reviewed,
+                comment: None,
+            },
+            &format!("unanimous-review-{index}"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            reviewed.review_status,
+            PeriodReviewStatus::AwaitingReview,
+            "unanimity waits for the third member"
+        );
+    }
+    let reviewed = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor("auditor-c"),
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: None,
+        },
+        "unanimous-review-c",
+    )
+    .await
+    .unwrap();
+    assert_eq!(reviewed.review_status, PeriodReviewStatus::Reviewed);
+}
+
+// covers: SC-07-25-11
+#[tokio::test]
+async fn a_month_finding_needs_its_own_board_majority_and_keeps_the_dissent_note() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_auditors(&state, &["auditor-a", "auditor-b", "auditor-c"]).await;
+    sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor("auditor-a"),
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: None,
+        },
+        "finding-board-a",
+    )
+    .await
+    .unwrap();
+    let first_finding = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor("auditor-b"),
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::FindingRaised,
+            comment: Some("Supplier invoice missing".to_string()),
+        },
+        "finding-board-b",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        first_finding.review_status,
+        PeriodReviewStatus::AwaitingReview,
+        "one finding of three does not decide the round"
+    );
+    let raised = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor("auditor-c"),
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::FindingRaised,
+            comment: Some("October receipt missing".to_string()),
+        },
+        "finding-board-c",
+    )
+    .await
+    .unwrap();
+    assert_eq!(raised.review_status, PeriodReviewStatus::FindingRaised);
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner.dues_period_reviews.last().unwrap().comment.as_deref(),
+        Some("Supplier invoice missing"),
+        "the finding keeps the note that started it"
+    );
+    assert!(
+        inner.dues_period_review_votes.is_empty(),
+        "the decided round no longer holds open votes"
+    );
+}
+
 // covers: SC-07-25-06
 #[tokio::test]
 async fn reopened_and_reclosed_month_resets_review_to_awaiting_review() {
@@ -1062,6 +1222,77 @@ async fn reopened_and_reclosed_month_resets_review_to_awaiting_review() {
     assert_eq!(
         inner.dues_periods[0].review_status,
         PeriodReviewStatus::AwaitingReview
+    );
+}
+
+// covers: SC-07-25-06
+#[tokio::test]
+async fn reclosing_a_month_discards_an_open_board_round() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    set_auditors(&state, &["auditor-a", "auditor-b", "auditor-c"]).await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-round")
+        .await
+        .unwrap();
+    sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor("auditor-a"),
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: None,
+        },
+        "round-vote-a",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        state.inner.read().await.dues_period_review_votes.len(),
+        1,
+        "one board vote leaves the round open"
+    );
+    let request = service
+        .request_reopen(
+            &manager("manager-requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "A late invoice arrived after the review started".to_string(),
+            },
+            "round-reopen-request",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &auditor("auditor-a"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "round-reopen-approve",
+        )
+        .await
+        .unwrap();
+    service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "round-reclose",
+            &reclose_request("Late invoice entered after the reopen"),
+        )
+        .await
+        .unwrap();
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner.dues_periods[0].review_status,
+        PeriodReviewStatus::AwaitingReview
+    );
+    assert!(
+        inner.dues_period_review_votes.is_empty(),
+        "a reclosed month starts a new board round"
     );
 }
 
@@ -2190,6 +2421,34 @@ async fn set_site_managers(state: &AppState, managers: &[&str]) {
         .retain(|user| !(user.site_id == SITE && user.role == Role::SiteManager));
     for id in managers {
         inner.users.push(site_manager_user(id));
+    }
+}
+
+fn auditor_user(user_id: &str) -> User {
+    User {
+        role: Role::Auditor,
+        ..site_manager_user(user_id)
+    }
+}
+
+/// Replaces the site's auditors so the RL-5 board size is deterministic.
+async fn set_auditors(state: &AppState, auditors: &[&str]) {
+    let mut inner = state.inner.write().await;
+    inner
+        .users
+        .retain(|user| !(user.site_id == SITE && user.role == Role::Auditor));
+    for id in auditors {
+        inner.users.push(auditor_user(id));
+    }
+}
+
+fn auditor(user_id: &str) -> Caller {
+    Caller {
+        site_id: SITE.to_string(),
+        user_id: user_id.to_string(),
+        email: format!("{user_id}@begonya.com"),
+        role: Role::Auditor,
+        unit_id: None,
     }
 }
 
