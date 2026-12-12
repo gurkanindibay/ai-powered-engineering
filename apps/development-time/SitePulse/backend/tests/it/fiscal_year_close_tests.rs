@@ -846,3 +846,52 @@ async fn yc6_warns_until_the_next_years_budget_draft_exists() {
         CloseCheckStatus::Passed
     );
 }
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_blocks_when_the_reserve_fund_is_overdrawn() {
+    let state = closing_year().await;
+    assert_eq!(
+        year_check_of(&state, "YC4").await.status,
+        CloseCheckStatus::Passed
+    );
+
+    // A balanced entry that takes more out of the reserve than was ever put in.
+    {
+        let mut inner = state.inner.write().await;
+        inner.finance.journal_entries.push(
+            serde_json::from_value(serde_json::json!({
+                "id": 900, "site_id": SITE, "entry_date": "2026-10-10", "kind": "MANUAL",
+                "description": "Reserve overdraw", "created_by": "manager",
+                "created_at": "2026-10-10T00:00:00Z"
+            }))
+            .expect("journal entry"),
+        );
+        for (id, account, debit, credit) in [
+            (
+                901,
+                sitepulse_backend::domain::double_entry::RESERVE_FUND,
+                "500000.00",
+                "0.00",
+            ),
+            (
+                902,
+                sitepulse_backend::domain::double_entry::BANK,
+                "0.00",
+                "500000.00",
+            ),
+        ] {
+            inner.finance.journal_lines.push(
+                serde_json::from_value(serde_json::json!({
+                    "id": id, "entry_id": 900, "account_code": account,
+                    "debit": debit, "credit": credit
+                }))
+                .expect("journal line"),
+            );
+        }
+    }
+    assert_eq!(
+        year_check_of(&state, "YC4").await.status,
+        CloseCheckStatus::Blocked
+    );
+}
