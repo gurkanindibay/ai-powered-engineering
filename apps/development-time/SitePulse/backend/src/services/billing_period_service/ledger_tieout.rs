@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use rust_decimal::Decimal;
 
-use crate::models::{CapitalProject, CapitalProjectStatus, DebtStatus};
+use crate::models::{CapitalProject, CapitalProjectStatus, DebtStatus, ExpenseType};
 use crate::services::accounting_service::TieOutBalances;
 use crate::services::receipt_document::try_amount;
 use crate::state::AppStateInner;
@@ -116,6 +116,7 @@ fn collected_on_dues(inner: &AppStateInner, site_id: &str, title: &str) -> Decim
         .iter()
         .filter(|due| {
             due.status != DebtStatus::Cancelled
+                && due.expense_type == ExpenseType::CapitalDues
                 && units.contains(due.unit_id.as_str())
                 && due.period.starts_with(&prefix)
         })

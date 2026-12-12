@@ -390,7 +390,7 @@ fn part6_audit_report(snapshot: &FiscalYearSnapshot) -> DocSection {
 fn part7_next_year_budget(snapshot: &FiscalYearSnapshot) -> DocSection {
     match &snapshot.next_year_budget {
         Some(budget) => DocSection {
-            heading: Some("7. Gelecek yıl işletme projesi taslağı".to_string()),
+            heading: Some("7. Gelecek yıl işletme projesi".to_string()),
             rows: vec![
                 ("Bütçe yılı".to_string(), budget.fiscal_year.to_string()),
                 ("Durum".to_string(), budget.status.clone()),
@@ -417,11 +417,9 @@ fn part7_next_year_budget(snapshot: &FiscalYearSnapshot) -> DocSection {
             }),
         },
         None => DocSection {
-            heading: Some("7. Gelecek yıl işletme projesi taslağı".to_string()),
+            heading: Some("7. Gelecek yıl işletme projesi".to_string()),
             rows: Vec::new(),
-            paragraphs: vec![
-                "Gelecek yıl için işletme projesi taslağı bulunmamaktadır.".to_string()
-            ],
+            paragraphs: vec!["Gelecek yıl için işletme projesi bulunmamaktadır.".to_string()],
             table: None,
         },
     }

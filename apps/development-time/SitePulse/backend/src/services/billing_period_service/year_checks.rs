@@ -1,9 +1,7 @@
 //! YC1–YC6: the checks of a fiscal year close, over the year's own months (FY-7).
 
 use super::*;
-use crate::models::{
-    CapitalProject, SiteBankAccount, BUDGET_APPROVED, BUDGET_DRAFT, BUDGET_FINAL, BUDGET_INTERIM,
-};
+use crate::models::{CapitalProject, SiteBankAccount, BUDGET_LIVE_STATUSES};
 use crate::services::bank_matching_service::statement_closing_balance;
 use crate::services::fiscal_year_close_service::fiscal_window;
 use crate::services::site_bank_account_service::SiteBankAccountService;
@@ -85,8 +83,7 @@ impl<'a> BillingPeriodService<'a> {
         let next_budget_exists = inner.operating_budgets.iter().any(|budget| {
             crate::auth::same_id(&budget.site_id, site_id)
                 && budget.fiscal_year == year + 1
-                && [BUDGET_DRAFT, BUDGET_INTERIM, BUDGET_APPROVED, BUDGET_FINAL]
-                    .contains(&budget.status.as_str())
+                && BUDGET_LIVE_STATUSES.contains(&budget.status.as_str())
         });
         let mut checks = vec![
             year_check(
@@ -160,9 +157,8 @@ impl<'a> BillingPeriodService<'a> {
         let site = site_id
             .parse::<i64>()
             .map_err(|_| invalid("Invalid site id"))?;
-        // tenant-guard: platform — the query is filtered to the caller's site.
         let mut client = pool.get().await.map_err(|e| unavailable(e.to_string()))?;
-        let tx = crate::db::begin_platform_read(&mut client)
+        let tx = crate::db::begin_tenant_read(&mut client, site)
             .await
             .map_err(|e| unavailable(e.to_string()))?;
         let projects = crate::db::capital_project_repository::load_projects(&tx, Some(site))
