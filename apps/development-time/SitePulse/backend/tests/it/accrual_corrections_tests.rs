@@ -534,6 +534,24 @@ async fn when_a_credit_note_is_approved_then_the_amount_and_the_late_fee_drop_in
 async fn when_the_requester_approves_their_own_correction_then_it_is_forbidden_and_nothing_changes()
 {
     let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(User {
+            id: "usr-site-manager-2".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Second Manager".to_string(),
+            email: "usr-site-manager-2@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
     push_due(&state, liability("f-1", "1400.00", today())).await;
     let corrections = CorrectionService::new(&state);
     let requested = corrections
