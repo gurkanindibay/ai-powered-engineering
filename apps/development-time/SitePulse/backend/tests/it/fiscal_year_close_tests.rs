@@ -727,7 +727,7 @@ async fn a_balance_only_run_reports_no_ledger_mismatch() {
     assert_eq!(run.bank_closing_balance, Some(d("10.00")));
 }
 
-// ---- YC2, YC4, YC5, YC6: each passes on the clean year, then one fact changes ----
+// ---- YC2, YC4, YC5 and YC6, each against the clean closing year ----
 
 async fn year_check_of(state: &AppState, check_id: &str) -> CloseCheckResult {
     sitepulse_backend::services::billing_period_service::BillingPeriodService::new(state)
@@ -830,4 +830,19 @@ async fn yc6_warns_until_the_next_years_budget_draft_exists() {
     let check = year_check_of(&state, "YC6").await;
     assert_eq!(check.status, CloseCheckStatus::Warning);
     assert!(check.reason_required);
+
+    state.inner.write().await.operating_budgets.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "budget-2027", "site_id": SITE, "fiscal_year": 2027,
+            "period_start": "2027-01-01", "period_end": "2027-12-31", "status": "DRAFT",
+            "baseline_annual_amount": "1200.00", "total_annual_amount": "1200.00",
+            "created_by": "manager", "created_at": "2026-12-01T00:00:00Z",
+            "lines": [], "unit_shares": [], "service_records": [], "objections": []
+        }))
+        .expect("budget draft"),
+    );
+    assert_eq!(
+        year_check_of(&state, "YC6").await.status,
+        CloseCheckStatus::Passed
+    );
 }

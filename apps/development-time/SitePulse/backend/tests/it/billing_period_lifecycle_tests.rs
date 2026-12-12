@@ -3176,31 +3176,30 @@ async fn sole_manager_with_an_accountant_cannot_approve_their_own_reopen_request
     crate::accountant_fixtures::record_agreements(&state).await;
     let service = BillingPeriodService::new(&state);
 
-    let outcome = async {
-        let request = service
-            .request_reopen(
-                &manager("requester"),
-                PERIOD_ID,
-                RequestPeriodReopen {
-                    reason: "Missing supplier invoice discovered".to_string(),
-                },
-                "own-request",
-            )
-            .await?;
-        service
-            .decide_reopen(
-                &manager("requester"),
-                &request.id,
-                DecidePeriodReopen {
-                    approve: true,
-                    decision_note: None,
-                },
-                true,
-                "own-decision",
-            )
-            .await
-    }
-    .await;
+    let request = service
+        .request_reopen(
+            &manager("requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missing supplier invoice discovered".to_string(),
+            },
+            "own-request",
+        )
+        .await
+        .expect("the manager may raise the request");
+
+    let outcome = service
+        .decide_reopen(
+            &manager("requester"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "own-decision",
+        )
+        .await;
 
     assert!(matches!(outcome, Err(FinanceError::Forbidden(_))));
 }

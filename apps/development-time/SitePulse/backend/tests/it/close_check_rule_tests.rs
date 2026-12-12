@@ -1,5 +1,6 @@
-//! One test per month close check (C1–C10): the check passes on a clean month,
-//! then one fact changes and it blocks or warns.
+//! Month close checks C1, C3, C4, C7, C8 and C10: each passes on a clean month,
+//! then one fact changes and it blocks or warns. C2, C5, C6 and C9 are asserted in
+//! `billing_period_lifecycle_tests.rs` (C5 also in `db_period_close_bank_tests.rs`).
 
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use sitepulse_backend::models::*;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::state::AppState;
 
-use crate::billing_period_lifecycle_tests::{fixture, PERIOD_ID, SITE, UNIT};
+use crate::billing_period_lifecycle_tests::{fixture, manager, PERIOD_ID, SITE, UNIT};
 
 #[derive(Debug)]
 struct FixedClock(DateTime<Utc>);
@@ -21,19 +22,36 @@ impl Clock for FixedClock {
     }
 }
 
-fn clock(year: i32, month: u32, day: u32) -> Arc<FixedClock> {
+fn instant(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> Arc<FixedClock> {
     Arc::new(FixedClock(
-        Utc.with_ymd_and_hms(year, month, day, 12, 0, 0)
+        Utc.with_ymd_and_hms(year, month, day, hour, minute, 0)
             .single()
             .expect("valid instant"),
     ))
+}
+
+/// Closes the month accepting one warning and expects the snapshot to record it.
+async fn assert_reason_is_recorded(state: &AppState, check_id: &str) {
+    let request = ClosePeriodRequest {
+        accepted_warnings: vec![AcceptedCloseWarning {
+            period_id: PERIOD_ID.to_string(),
+            check_id: check_id.to_string(),
+            reason: "Decided by the manager".to_string(),
+        }],
+        change_note: None,
+    };
+    let snapshot = BillingPeriodService::new(state)
+        .close_with_request(&manager("manager-close"), PERIOD_ID, check_id, &request)
+        .await
+        .expect("close with the accepted warning");
+    assert_eq!(snapshot.accepted_warnings, request.accepted_warnings);
 }
 
 /// October 2026, settled, seen from November: one unit, one accrual.
 async fn clean_month() -> AppState {
     let state = fixture(DuesPeriodStatus::Active, "100.00", "100.00")
         .await
-        .with_clock(clock(2026, 11, 19));
+        .with_clock(instant(2026, 11, 19, 12, 0));
     state
         .inner
         .write()
@@ -65,8 +83,13 @@ async fn c1_blocks_before_the_month_has_ended() {
     let state = clean_month().await;
     assert_eq!(status_of(&state, "C1").await, CloseCheckStatus::Passed);
 
-    let state = state.with_clock(clock(2026, 10, 31));
+    // 23:30 on 31 October in Istanbul: the month has not ended there.
+    let state = state.with_clock(instant(2026, 10, 31, 20, 30));
     assert_eq!(status_of(&state, "C1").await, CloseCheckStatus::Blocked);
+
+    // 00:30 on 1 November in Istanbul, still 31 October in UTC.
+    let state = state.with_clock(instant(2026, 10, 31, 21, 30));
+    assert_eq!(status_of(&state, "C1").await, CloseCheckStatus::Passed);
 }
 
 // covers: SC-07-12-65
@@ -114,6 +137,7 @@ async fn c7_warns_while_a_waiver_waits_for_approval() {
         "requested_at": "2026-11-01T00:00:00Z", "status": REQUEST_PENDING, "self_approved": false
     })));
     assert_eq!(status_of(&state, "C7").await, CloseCheckStatus::Warning);
+    assert_reason_is_recorded(&state, "C7").await;
 }
 
 // covers: SC-07-12-70
@@ -135,6 +159,7 @@ async fn c8_warns_while_an_expense_of_the_month_waits_for_approval() {
             "approvals": [], "created_by": "manager", "created_at": "2026-10-05T00:00:00Z"
         })));
     assert_eq!(status_of(&state, "C8").await, CloseCheckStatus::Warning);
+    assert_reason_is_recorded(&state, "C8").await;
 }
 
 // covers: SC-07-12-71
