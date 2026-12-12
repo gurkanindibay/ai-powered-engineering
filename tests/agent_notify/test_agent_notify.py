@@ -132,7 +132,10 @@ class AgentNotifyTests(unittest.TestCase):
             rc_miss = agent_notify.main(["resolve", "--ref", "#0000"], env=env)
         self.assertEqual(rc_miss, 1)
 
-    def test_peers_excludes_self(self) -> None:
+    def test_peers_excludes_self_and_expired_reservations(self) -> None:
+        now = datetime.now(timezone.utc)
+        fresh = now.isoformat()
+        stale_idle = (now - timedelta(days=4)).isoformat()
         self.names_state.write_text(
             json.dumps(
                 {
@@ -143,6 +146,7 @@ class AgentNotifyTests(unittest.TestCase):
                             "harness": "antigravity",
                             "session": "s1",
                             "issues": [1107],
+                            "updated_at": fresh,
                         },
                         {
                             "name": "Alparslan",
@@ -150,6 +154,15 @@ class AgentNotifyTests(unittest.TestCase):
                             "harness": "claude",
                             "session": "s2",
                             "issues": [1108],
+                            "updated_at": fresh,
+                        },
+                        {
+                            "name": "Stale Agent",
+                            "model": "claude-haiku-5-5",
+                            "harness": "claude",
+                            "session": "s3",
+                            "issues": [],
+                            "updated_at": stale_idle,
                         },
                     ]
                 }

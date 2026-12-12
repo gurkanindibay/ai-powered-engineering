@@ -149,6 +149,7 @@ def post_notice(
                 and existing.get("ref") == clean_ref
                 and existing.get("message") == clean_message
             ):
+                # Returning inside _locked_state still rewrites the file so the prune pass above persists.
                 return existing, False
         notice = {
             "id": uuid.uuid4().hex[:8],
@@ -208,6 +209,23 @@ def resolve_notices(
     return resolved
 
 
+def _agent_is_alive(entry: dict, now: datetime) -> bool:
+    if not entry.get("updated_at"):
+        return True
+    try:
+        import agent_names
+    except ImportError:
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import agent_names
+    try:
+        normalized = {"issues": entry.get("issues") or [], "updated_at": entry["updated_at"]}
+        return agent_names.alive(normalized, now)
+    except (KeyError, ValueError):
+        return False
+
+
 def list_peers(names_state_path: Path, *, exclude_session: str | None = None) -> list[dict]:
     if not names_state_path.exists():
         return []
@@ -218,9 +236,12 @@ def list_peers(names_state_path: Path, *, exclude_session: str | None = None) ->
     entries = data.get("reservations") or data.get("agents") or []
     if isinstance(entries, dict):
         entries = list(entries.values())
+    now = _now()
     peers = []
     for entry in entries:
         if not isinstance(entry, dict):
+            continue
+        if not _agent_is_alive(entry, now):
             continue
         session = entry.get("session") or ""
         if exclude_session and session == exclude_session:
