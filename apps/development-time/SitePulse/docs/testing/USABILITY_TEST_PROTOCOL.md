@@ -54,7 +54,7 @@ Read the preset's cheat sheet against the tables below; where it lacks a conditi
 
 | Item | State | Why / where |
 | --- | --- | --- |
-| `Eylül 2026` | Closed, with at least one unpaid debt (`A-2`, `A-4` or `A-5` in the `F7` cheat sheet) and its payer named | Task A's closed month |
+| `Eylül 2026` | Closed, with at least one unpaid debt (`A-3` or `A-5` in the `F7` cheat sheet; `A-2` and `A-4` are already paid for September) and its payer named | Task A's closed month |
 | `Ekim 2026` | Ended and open, with at least one blocking close check | Task B's blocked month; with auto-close on, `Ekim`'s day-10 auto-close already failed on this check |
 | `Kasım 2026` | Current month, open, not ended | Proves the dashboard offers no close action for a month that has not ended |
 | Site A | Small site, no accountant, simple mode with auto-close on (set it in the site's period settings if the preset has it off) | Manager sessions |
@@ -78,7 +78,7 @@ The fiscal year `2026` must be `CLOSING`, with one month still open so the year-
 | `Aralık 2026` | Ended (`2026-12-31`) and still open, with no blocking check | The remaining month the wizard closes; `FB-4` |
 | Fiscal year `2026` | `CLOSING` | `Y1` moves it when the clock passes the year end |
 | Auto-close | Off for this session (the manager chose manual month close in the site settings) | Otherwise the system would close `Aralık` before the session |
-| Yield checks | `YC1`–`YC6` show no blocker in the year page | Run the check list in prep and resolve each one; record what you changed |
+| Year-close checks | `YC1`–`YC6` show no blocker in the year page | Run the check list in prep and resolve each one; record what you changed |
 | `YC3` | Year-end statement balances recorded for the site's bank accounts | `YC3` compares each account's ledger balance with its statement |
 | `YC6` | A `2027` operating budget exists in draft | `YC6` accepts a draft next-year budget |
 | Auditor | None assigned | `RL-3` "no independent review" is only allowed when the site has no active auditor |
@@ -177,7 +177,7 @@ Task C has two parts, split by the product's role rules. `C1` is for every parti
 | --- | --- | --- |
 | C1.1 | The remaining month (`Aralık 2026`) and the year close in one wizard session | FB-4 |
 | C1.2 | The year close states what it froze (snapshot) in words the participant understands | Y2 |
-| C1.3 | After the year closes, the year page shows `AUDITED` as the next step and no state name is needed to continue | Y3, FB-6 |
+| C1.3 | After the year closes, the year page names its next action and owner (record the audit sign-off) without the observer relying on a state name | Y3, FB-6 |
 | C2.1 | A manager records the assembly decision (approval) and the year locks | Y4, T7 |
 | C2.2 | The accountant's row records that the form is not offered to the accountant, and why | Y4 role gate |
 | C2.3 | No participant needs help to finish the parts their role allows | UT-2 |
@@ -205,7 +205,7 @@ One row per participant per task, plus the facilitator's two observations. Keep 
 | P4 (accountant) | A | | | | | | | | | |
 | P4 (accountant) | B | | | | | | | | | |
 | P4 (accountant) | C1 | | | | | | | | | |
-| P4 (accountant) | C2 | | | | | | | | | |
+| P4 (accountant) | C2 | N/A | — | — | — | — | — | — | — | Not offered to an accountant (C2.2); do not score as a failure |
 
 **FB-1 observation (facilitator, after Task B, UT-1 only):** advance the clock to the next auto-close day (`python3 scripts/pm_workbench.py clock set 2026-12-10 --json`) and tick the scheduler. Record whether the passing month (`Kasım 2026`) closed itself with no manager period action and whether the dashboard asks for anything else. A request for a period action here is a finding against `FB-1`.
 
