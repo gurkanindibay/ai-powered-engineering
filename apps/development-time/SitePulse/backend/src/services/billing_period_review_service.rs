@@ -42,7 +42,7 @@ pub async fn review(
             "A review comment cannot exceed 500 characters",
         ));
     }
-    let (current_state, current_review, board_size, unanimity, round) = {
+    let (current_state, current_review, board_size, unanimity) = {
         let inner = state.inner.read().await;
         let period = inner
             .dues_periods
@@ -65,26 +65,7 @@ pub async fn review(
             .audit_board_unanimity_sites
             .iter()
             .any(|site| crate::auth::same_id(site, &caller.site_id));
-        let round = inner
-            .dues_period_review_votes
-            .iter()
-            .filter(|vote| {
-                crate::auth::same_id(&vote.site_id, &caller.site_id)
-                    && crate::auth::same_id(&vote.period_id, period_id)
-            })
-            .map(|vote| sitepulse_domain::domain::PeriodBoardVote {
-                user_id: vote.user_id.clone(),
-                target: vote.target_status,
-                note: vote.note.clone(),
-            })
-            .collect::<Vec<_>>();
-        (
-            period.status,
-            period.review_status,
-            board_size,
-            unanimity,
-            round,
-        )
+        (period.status, period.review_status, board_size, unanimity)
     };
     current_state
         .transition(sitepulse_domain::domain::PeriodTransition::Review)
@@ -107,7 +88,7 @@ pub async fn review(
         actor_display: &actor_display,
     };
     let repository = BillingPeriodRepository::for_pool(state.db_pool());
-    let outcome = match repository
+    let outcome = repository
         .board_review(
             actor,
             BoardReviewRequest {
@@ -120,13 +101,63 @@ pub async fn review(
                 request_id,
             },
         )
-        .await?
-    {
-        Some(outcome) => outcome,
-        // Memory-only mode: the same rule decides the round from `AppState`.
+        .await?;
+    let mut inner = state.inner.write().await;
+    let position = inner
+        .dues_periods
+        .iter()
+        .position(|period| {
+            crate::auth::same_id(&period.site_id, &caller.site_id)
+                && crate::auth::same_id(&period.id, period_id)
+        })
+        .ok_or_else(|| not_found("Billing period was not found"))?;
+    if inner.dues_periods[position].status != DuesPeriodStatus::Closed {
+        return Err(conflict(
+            "The period review changed before the update completed",
+        ));
+    }
+    let outcome = match outcome {
+        Some(outcome) => {
+            if inner.dues_periods[position].review_status != current_review {
+                // A later call on this instance already moved the state past this
+                // round. The vote (and any outcome) is committed in PostgreSQL, so
+                // the call is not failed and the newer round is not overwritten.
+                let result = inner.dues_periods[position].clone();
+                drop(inner);
+                return Ok(result);
+            }
+            outcome
+        }
         None => {
+            // Memory-only mode: decide the round under the same write lock, from
+            // the current state, so two votes cannot plan against one snapshot.
+            let board_size = inner
+                .users
+                .iter()
+                .filter(|user| {
+                    crate::auth::same_id(&user.site_id, &caller.site_id)
+                        && user.role == Role::Auditor
+                })
+                .count();
+            let unanimity = inner
+                .audit_board_unanimity_sites
+                .iter()
+                .any(|site| crate::auth::same_id(site, &caller.site_id));
+            let round = inner
+                .dues_period_review_votes
+                .iter()
+                .filter(|vote| {
+                    crate::auth::same_id(&vote.site_id, &caller.site_id)
+                        && crate::auth::same_id(&vote.period_id, period_id)
+                })
+                .map(|vote| sitepulse_domain::domain::PeriodBoardVote {
+                    user_id: vote.user_id.clone(),
+                    target: vote.target_status,
+                    note: vote.note.clone(),
+                })
+                .collect::<Vec<_>>();
             let plan = sitepulse_domain::domain::plan_board_review(
-                current_review,
+                inner.dues_periods[position].review_status,
                 board_size,
                 unanimity,
                 &round,
@@ -137,7 +168,9 @@ pub async fn review(
                 review_status: plan
                     .applied
                     .as_ref()
-                    .map_or(current_review, |applied| applied.status),
+                    .map_or(inner.dues_periods[position].review_status, |applied| {
+                        applied.status
+                    }),
                 votes: if plan.applied.is_some() {
                     Vec::new()
                 } else {
@@ -147,28 +180,10 @@ pub async fn review(
             }
         }
     };
-    let mut inner = state.inner.write().await;
-    let result = {
-        let period = inner
-            .dues_periods
-            .iter_mut()
-            .find(|period| {
-                crate::auth::same_id(&period.site_id, &caller.site_id)
-                    && crate::auth::same_id(&period.id, period_id)
-            })
-            .ok_or_else(|| not_found("Billing period was not found"))?;
-        // The state must not change under a call that was planned against an
-        // earlier review status (the same compare-and-set the database applies).
-        if period.status != DuesPeriodStatus::Closed || period.review_status != current_review {
-            return Err(conflict(
-                "The period review changed before the update completed",
-            ));
-        }
-        if let Some(applied) = &outcome.applied {
-            period.review_status = applied.status;
-        }
-        period.clone()
-    };
+    if let Some(applied) = &outcome.applied {
+        inner.dues_periods[position].review_status = applied.status;
+    }
+    let result = inner.dues_periods[position].clone();
     // The committed round replaces the stored one, so memory and PostgreSQL agree.
     inner.dues_period_review_votes.retain(|vote| {
         !(crate::auth::same_id(&vote.site_id, &caller.site_id)

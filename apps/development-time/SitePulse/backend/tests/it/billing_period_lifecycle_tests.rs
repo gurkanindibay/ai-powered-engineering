@@ -1225,6 +1225,47 @@ async fn reopened_and_reclosed_month_resets_review_to_awaiting_review() {
     );
 }
 
+// covers: SC-07-25-09
+#[tokio::test]
+async fn two_votes_on_one_in_memory_instance_both_count() {
+    let state = fixture(DuesPeriodStatus::Closed, "100.00", "0.00").await;
+    set_auditors(&state, &["auditor-a", "auditor-b", "auditor-c"]).await;
+    let first_auditor = auditor("auditor-a");
+    let second_auditor = auditor("auditor-b");
+    let reviewed = |status: PeriodReviewStatus| ReviewDuesPeriodRequest {
+        status,
+        comment: None,
+    };
+    let (first, second) = tokio::join!(
+        sitepulse_backend::services::billing_period_review_service::review(
+            &state,
+            &first_auditor,
+            PERIOD_ID,
+            reviewed(PeriodReviewStatus::Reviewed),
+            "memory-board-a",
+        ),
+        sitepulse_backend::services::billing_period_review_service::review(
+            &state,
+            &second_auditor,
+            PERIOD_ID,
+            reviewed(PeriodReviewStatus::Reviewed),
+            "memory-board-b",
+        ),
+    );
+    first.expect("the first in-memory vote is recorded");
+    second.expect("the second in-memory vote is counted");
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner.dues_periods[0].review_status,
+        PeriodReviewStatus::Reviewed,
+        "the two votes reach the majority on the shared state"
+    );
+    assert!(
+        inner.dues_period_review_votes.is_empty(),
+        "the applied round is over"
+    );
+}
+
 // covers: SC-07-25-06
 #[tokio::test]
 async fn reclosing_a_month_discards_an_open_board_round() {
