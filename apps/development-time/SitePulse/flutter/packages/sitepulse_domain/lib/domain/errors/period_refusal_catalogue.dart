@@ -18,6 +18,9 @@ enum PeriodRefusalCode {
   final String ruleId;
 }
 
+/// Outcome of a request that a period rule can refuse.
+typedef RefusableResult = ({bool ok, PeriodRefusalCode? refusal});
+
 class PeriodRefusalMessage {
   const PeriodRefusalMessage({
     required this.code,

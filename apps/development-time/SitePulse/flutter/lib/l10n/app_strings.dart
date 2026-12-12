@@ -5,6 +5,7 @@
 /// (`flutter gen-l10n`) without touching every screen. Screen-specific copy
 /// still lives with its screen.
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 class AppStrings {
   const AppStrings._();
@@ -205,6 +206,9 @@ class AppStrings {
 
   /// Localizes known English database and service messages before they reach the UI.
   static String localizeBackendMessage(String message) {
+    // Period refusals (RC-1..RC-10) always resolve through the catalogue (FB-3).
+    final refusal = PeriodRefusalCatalogue.resolve(message);
+    if (refusal != null) return refusal.messageTr;
     final normalized = message.toLowerCase();
     final fixedSecurityMessage = switch (normalized) {
       'security context missing' =>
@@ -365,12 +369,6 @@ class AppStrings {
     if (normalized.contains('recent password verification is required')) {
       return 'Devam etmek için parolanızı yeniden doğrulayın.';
     }
-    if (normalized.contains('rc-7: reopen later billing periods first')) {
-      return 'Önce daha sonraki kapalı dönemler yeniden açılmalı.';
-    }
-    if (normalized.contains('rc-8: a locked fiscal year cannot be reopened')) {
-      return 'Kilitli yıl yeniden açılamaz; düzeltmeyi açık döneme kaydedin.';
-    }
     if (normalized.contains(
       'the operator reversing the payment must be known',
     )) {
@@ -470,9 +468,6 @@ class AppStrings {
     }
     if (normalized.contains('basis of the dues accrued for')) {
       return 'Tahakkuk etmiş bir aidatın dayanağı belirlenemedi; bütçe kabul edilemiyor.';
-    }
-    if (normalized.contains('before posting the budget adjustments')) {
-      return 'RC-3: İçinde bulunulan dönem kapalı; bütçe farklarını kaydetmeden önce dönemi açın.';
     }
     if (normalized.contains(
       'record a release decision for every accountable',
