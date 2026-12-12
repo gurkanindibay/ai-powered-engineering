@@ -849,7 +849,7 @@ Summary of post-approval edits made during implementation and settled in #1115:
 
 - **FY-7 (#1016):** Fiscal-year definition and boundary-change serialization rules.
 - **DP-2, EC-4 (#1017):** Arrival/booking date vs. bank value date enforcement in closed/locked months.
-- **YC4, YC5 (#1018):** Added provisional limits note for YC4/YC5; the stale YC5 part was removed in #1115 once YC5 checked review intervals and raised findings.
+- **YC4, YC5 (#1018):** Added provisional limits note for YC4/YC5; the stale YC5 part was removed in #1115 once YC5 checked review intervals and raised findings. The YC4 part was replaced by the tie-out description in #1113.
 - **RL-4, RL-7–RL-9 (#1071):** Accountant and auditor invitation, single-use activation, immediate removal, and manager/auditor role-conflict rules.
 - **SM-3 (#1078):** Simple-mode auto-close default, C7/C8 system acceptance (`"Basit mod otomatik kapanışı: sistem tarafından kabul edildi."`), and V77 upgrade note.
 - **TM-4 (#1092):** Outgoing auditor retains access to their term's fiscal year until `LOCKED`.
