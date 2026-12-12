@@ -294,6 +294,39 @@ void main() {
     expect(find.byKey(const Key('finance_tab_requests')), findsNothing);
   });
 
+  testWidgets('when a reopen approval is refused with RC-7 then the hub says '
+      'where to request the months together', (tester) async {
+    ApiClient.transport = MockClient((request) async {
+      final path = request.url.path;
+      if (request.method != 'GET') {
+        return http.Response(
+          jsonEncode({
+            'error': {'code': 'CONFLICT', 'message': 'RC-7: Reopen later billing periods first'},
+          }),
+          409,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
+      if (path.contains('reopen')) {
+        return _json([
+          {
+            'id': 'r1', 'period_id': 'p1', 'period_name': 'Eylül 2026', 'requested_by': 'Ayşe',
+            'reason': 'Hatalı tahakkuk yeniden düzeltilecek', 'status': 'PENDING',
+          },
+        ]);
+      }
+      return _json([]);
+    });
+    await tester.pumpWidget(_app(const FinanceHubView()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('finance_tab_requests')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reopen_approve_r1')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('aidat dönemleri tablosundan birlikte isteyin'), findsOneWidget);
+  });
+
   testWidgets('the collections workspace lists debtors and offers the four actions', (tester) async {
     // covers: SC-11-15-05
     final requests = <Uri>[];
