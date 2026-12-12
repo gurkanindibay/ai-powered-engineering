@@ -22,7 +22,7 @@ use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
 use crate::services::fiscal_year_close_service::fiscal_window;
-use crate::services::site_bank_account_service::SiteBankAccountService;
+use crate::services::site_bank_account_service::{held_on, SiteBankAccountService};
 use crate::state::{AppState, AppStateInner};
 
 pub const FEED_PROVIDERS: [&str; 3] = ["SANDBOX", "STATEMENT_FILE", "KUVEYT_TURK"];
@@ -422,21 +422,20 @@ impl BankMatchingService {
             }
         }
         if let Some(account_id) = req.site_bank_account_id.as_deref() {
-            // A replaced account still takes the statements of the days it was held.
-            let accounts = SiteBankAccountService::new(self.store.state().clone());
+            // A statement balance (balance_only) is for an account held on that
+            // date. A run with lines also accepts the active account, which may
+            // have been entered in SitePulse after the business date.
             let timezone = self.timezone(&caller.site_id).await;
-            let known = accounts
-                .active_accounts(&caller.site_id)
+            let known = SiteBankAccountService::new(self.store.state().clone())
+                .all_accounts(&caller.site_id)
                 .await
                 .map_err(|error| FinanceError::Unavailable(error.to_string()))?
-                .into_iter()
-                .chain(
-                    accounts
-                        .accounts_held_on(&caller.site_id, req.business_date, &timezone)
-                        .await
-                        .map_err(|error| FinanceError::Unavailable(error.to_string()))?,
-                )
-                .any(|account| crate::auth::same_id(&account.id, account_id));
+                .iter()
+                .any(|account| {
+                    crate::auth::same_id(&account.id, account_id)
+                        && (held_on(account, req.business_date, &timezone)
+                            || (account.is_active && !req.balance_only))
+                });
             if !known {
                 return Err(invalid(
                     "site_bank_account_id is not an account of this site on that date",
@@ -507,7 +506,7 @@ impl BankMatchingService {
         Ok(self.store.insert(run, col::bank_reconciliations).await?)
     }
 
-    /// Every active account of the site with its statement balance at the end of
+    /// Every account held at the year end with its statement balance at the end of
     /// fiscal year `year`.
     pub async fn year_end_statements(
         &self,

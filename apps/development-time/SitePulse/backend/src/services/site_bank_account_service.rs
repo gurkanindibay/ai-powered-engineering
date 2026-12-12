@@ -15,6 +15,13 @@ pub enum BankAccountError {
     Unavailable(String),
 }
 
+/// Whether the site held the account at the end of `day` in its `timezone`.
+/// `created_at` is when the account was entered in SitePulse.
+pub(crate) fn held_on(account: &SiteBankAccount, day: chrono::NaiveDate, timezone: &str) -> bool {
+    let local = |at| crate::scheduler::site_local_date(timezone, at);
+    local(account.created_at) <= day && (account.is_active || local(account.updated_at) > day)
+}
+
 /// Service responsible for reading and updating the active bank account for a site.
 /// Invariant: at most one active `SiteBankAccount` exists per site and `account_type`
 /// (operational and capital reserve).
@@ -66,16 +73,17 @@ impl SiteBankAccountService {
         day: chrono::NaiveDate,
         timezone: &str,
     ) -> Result<Vec<SiteBankAccount>, BankAccountError> {
-        let local = |at| crate::scheduler::site_local_date(timezone, at);
         let mut accounts = self.all_accounts(site_id).await?;
-        accounts
-            .retain(|a| local(a.created_at) <= day && (a.is_active || local(a.updated_at) > day));
+        accounts.retain(|a| held_on(a, day, timezone));
         Ok(accounts)
     }
 
     /// Every account of the site, replaced ones included, from PostgreSQL when
     /// there is one: the in-memory list is not loaded for a database-backed state.
-    async fn all_accounts(&self, site_id: &str) -> Result<Vec<SiteBankAccount>, BankAccountError> {
+    pub(crate) async fn all_accounts(
+        &self,
+        site_id: &str,
+    ) -> Result<Vec<SiteBankAccount>, BankAccountError> {
         if let Some(ref pool) = self.state.pool {
             return crate::db::list_site_bank_accounts(pool, site_id)
                 .await

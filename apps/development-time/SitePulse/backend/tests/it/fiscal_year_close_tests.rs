@@ -726,3 +726,62 @@ async fn a_balance_only_run_reports_no_ledger_mismatch() {
     assert_eq!(run.details["balance_only"], true);
     assert_eq!(run.bank_closing_balance, Some(d("10.00")));
 }
+
+fn utc(year: i32, month: u32, day: u32, hour: u32) -> chrono::DateTime<chrono::Utc> {
+    date(year, month, day)
+        .and_hms_opt(hour, 0, 0)
+        .expect("time")
+        .and_utc()
+}
+
+// covers: SC-07-17-15
+#[tokio::test]
+async fn yc3_skips_an_account_first_entered_after_the_year_end() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut account = bank_account("a1", "Bank One");
+        account.created_at = utc(2027, 1, 10, 12);
+        inner.site_bank_accounts.push(account);
+    }
+    assert_eq!(yc3(&state).await.status, CloseCheckStatus::Passed);
+}
+
+// covers: SC-07-17-16
+#[tokio::test]
+async fn yc3_uses_the_site_local_date_of_a_replacement() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        // 22:00 UTC on 31 December is 1 January in Istanbul: still held at year end.
+        let mut held = bank_account("a1", "Held Bank");
+        held.is_active = false;
+        held.updated_at = utc(2026, 12, 31, 22);
+        let mut gone = bank_account("a2", "Gone Bank");
+        gone.is_active = false;
+        gone.updated_at = utc(2026, 12, 30, 12);
+        inner.site_bank_accounts.push(held);
+        inner.site_bank_accounts.push(gone);
+    }
+    let check = yc3(&state).await;
+    assert_eq!(check.accounts, vec!["Held Bank (TR00-a1)".to_string()]);
+
+    let refused =
+        sitepulse_backend::services::bank_matching_service::BankMatchingService::new(&state)
+            .daily_reconciliation(
+                &manager("user-1"),
+                DailyReconciliationRequest {
+                    business_date: date(2026, 12, 31),
+                    bank_closing_balance: Some(Decimal::ZERO),
+                    site_bank_account_id: Some("a2".to_string()),
+                    balance_only: true,
+                    lines: vec![],
+                },
+            )
+            .await;
+    let message = refused.expect_err("not held at year end").to_string();
+    assert!(
+        message.contains("not an account of this site on that date"),
+        "{message}"
+    );
+}
