@@ -153,30 +153,14 @@ pub(crate) async fn load_ledger_tables(
         let period_id = row.get::<_, i64>(0).to_string();
         let site_id = row.get::<_, i64>(1).to_string();
         let votes: tokio_postgres::types::Json<serde_json::Value> = row.get(2);
-        let Some(votes) = votes.0.as_array() else {
-            continue;
-        };
-        for vote in votes {
-            let Some(user_id) = vote.get("user_id").and_then(|value| value.as_str()) else {
-                continue;
-            };
-            let Some(target_status) = vote
-                .get("target_status")
-                .and_then(|value| value.as_str())
-                .and_then(sitepulse_domain::domain::PeriodReviewStatus::parse)
-            else {
-                continue;
-            };
+        for vote in super::review_vote_json::round_votes(&votes.0) {
             out.dues_period_review_votes
                 .push(crate::models::DuesPeriodReviewVote {
                     site_id: site_id.clone(),
                     period_id: period_id.clone(),
-                    user_id: user_id.to_string(),
-                    target_status,
-                    note: vote
-                        .get("note")
-                        .and_then(|value| value.as_str())
-                        .map(ToString::to_string),
+                    user_id: vote.user_id,
+                    target_status: vote.target,
+                    note: vote.note,
                 });
         }
     }

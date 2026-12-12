@@ -590,11 +590,21 @@ async fn concurrent_board_votes_from_two_processes_are_not_lost() {
             "concurrent-vote-b",
         ),
     );
-    first.expect("the first member's vote is recorded");
-    let applied = second.expect("the second member's vote reaches the majority");
+    let first = first.expect("the first member's vote is recorded");
+    let second = second.expect("the second member's vote is recorded");
+    let statuses = [first.review_status, second.review_status];
+    let reviewed = statuses
+        .iter()
+        .filter(|status| **status == sitepulse_domain::domain::PeriodReviewStatus::Reviewed)
+        .count();
+    let awaiting = statuses
+        .iter()
+        .filter(|status| **status == sitepulse_domain::domain::PeriodReviewStatus::AwaitingReview)
+        .count();
     assert_eq!(
-        applied.review_status,
-        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+        (reviewed, awaiting),
+        (1, 1),
+        "either member may reach the majority first, but both votes count"
     );
 
     let reloaded = AppState::with_pool(Some(db.pool.clone()));
