@@ -3267,3 +3267,99 @@ async fn y1_catch_up_creates_no_year_the_site_never_billed() {
     );
     assert!(state.inner.read().await.fiscal_years.is_empty());
 }
+
+// covers: SC-07-17-20
+#[tokio::test]
+async fn a_late_y1_keeps_the_pending_start_of_a_short_year() {
+    use sitepulse_domain::domain::FiscalYearState;
+
+    let state = fixture(DuesPeriodStatus::Active, "", "").await;
+    let effective = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        let mut site = fiscal_year_site();
+        site.fiscal_year_start_month = 4;
+        site.fiscal_year_start_effective_on = Some(effective);
+        inner.sites.push(site);
+        inner.fiscal_years.clear();
+        for (year, status) in [
+            (2025, FiscalYearState::Open),
+            (2026, FiscalYearState::Closed),
+        ] {
+            inner.fiscal_years.push(fiscal_year_record(
+                year,
+                1,
+                NaiveDate::from_ymd_opt(year, 1, 1).unwrap(),
+                NaiveDate::from_ymd_opt(year, 12, 31).unwrap(),
+                status,
+            ));
+        }
+    }
+    let at = |value: &str| {
+        chrono::DateTime::parse_from_rfc3339(value)
+            .unwrap()
+            .to_utc()
+    };
+
+    let during = sitepulse_backend::scheduler::run_fiscal_year_start(
+        &state,
+        at("2027-02-05T12:00:00+00:00"),
+    )
+    .await;
+    assert_eq!(during, 1);
+    assert_eq!(
+        state.inner.read().await.sites[0].fiscal_year_start_effective_on,
+        Some(effective)
+    );
+
+    sitepulse_backend::scheduler::run_fiscal_year_start(&state, at("2027-04-01T12:00:00+00:00"))
+        .await;
+    let inner = state.inner.read().await;
+    let short_year = inner
+        .fiscal_years
+        .iter()
+        .find(|year| year.year == 2027)
+        .unwrap();
+    assert_eq!(short_year.start_date, effective);
+    assert_eq!(short_year.state, FiscalYearState::Closing);
+    assert_eq!(inner.sites[0].fiscal_year_start_effective_on, None);
+}
+
+// covers: SC-07-17-21
+#[tokio::test]
+async fn y1_returns_a_reopened_ended_year_to_closing_and_keeps_its_pack_void() {
+    let state = fixture(DuesPeriodStatus::Active, "", "").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id == SITE);
+        inner.fiscal_years.clear();
+        let mut reopened = fiscal_year_record(
+            2026,
+            1,
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Open,
+        );
+        reopened.snapshot_voided = true;
+        reopened.audit_signature_voided = true;
+        inner.fiscal_years.push(reopened);
+    }
+    let later = chrono::DateTime::parse_from_rfc3339("2027-03-05T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+
+    sitepulse_backend::scheduler::run_fiscal_year_start(&state, later).await;
+
+    let inner = state.inner.read().await;
+    let year = inner
+        .fiscal_years
+        .iter()
+        .find(|year| year.year == 2026)
+        .unwrap();
+    assert_eq!(
+        year.state,
+        sitepulse_domain::domain::FiscalYearState::Closing
+    );
+    assert!(year.snapshot_voided && year.audit_signature_voided);
+}

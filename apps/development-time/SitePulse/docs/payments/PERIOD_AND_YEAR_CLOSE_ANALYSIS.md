@@ -680,7 +680,7 @@ TM-1–TM-13 (management term and handover) are defined in the Management term a
 | PY-2 | Moving a payment to another account is a reversal and a new payment, dated today. |
 | RT-1 | Responsibility transfer: four-eyes; credit and new debt in the open month, both linked to the closed month; paid parts go to the original debtor's advance. |
 | FY-1 | A fiscal year has the states `OPEN`, `CLOSING`, `CLOSED`, `AUDITED`, `LOCKED`. Any transition other than Y1–Y6 is refused. |
-| FY-2 | Reopening a month of a year that is `CLOSED` or `AUDITED` returns the year to `OPEN` (Y5) and voids its pack and audit signature. A year in `CLOSING` stays `CLOSING`; YC1 fails until the month is re-closed. A `LOCKED` year refuses the reopen (FY-5). |
+| FY-2 | Reopening a month of a year that is `CLOSED` or `AUDITED` returns the year to `OPEN` (Y5) and voids its pack and audit signature. The scheduler moves an ended year back to `CLOSING` on its next run (Y1), reopened years included. A year in `CLOSING` stays `CLOSING`; YC1 fails until the month is re-closed. A `LOCKED` year refuses the reopen (FY-5). |
 | FY-3 | The year-end pack holds the parts listed under Fiscal year close. |
 | FY-4 | Unpaid debts are never moved at year end. They appear as the new year's opening balance. |
 | FY-5 | `LOCKED` is final. Corrections to a locked year are adjustments in an open month. |

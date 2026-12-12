@@ -117,7 +117,7 @@ async fn start_closing_postgres(
         .await?;
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) \
-             VALUES ($1,'SYSTEM','scheduler','SYSTEM',$2,'FISCAL_YEAR_CLOSING_STARTED','fiscal_year',$3,'SUCCESS',jsonb_build_object('fiscal_year',$4::int,'start_date',$5::date,'end_date',$6::date))",
+             VALUES ($1,'SERVICE','scheduler','scheduler',$2,'FISCAL_YEAR_CLOSING_STARTED','fiscal_year',$3,'SUCCESS',jsonb_build_object('fiscal_year',$4::int,'start_date',$5::date,'end_date',$6::date))",
             &[&request_id, &site, &started.id, &year_number, &year.start, &year.end],
         )
         .await?;
@@ -295,7 +295,7 @@ async fn record_fiscal_year_y1(
     actor_id: &str,
 ) -> Result<(), sitepulse_domain::domain::FinanceError> {
     tx.execute(
-        "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'SYSTEM',$2,'SYSTEM',$3,'FISCAL_YEAR_CLOSING_STARTED','fiscal_year',$4,'SUCCESS',jsonb_build_object('fiscal_year',$5::int,'start_date',$6::date,'end_date',$7::date))",
+        "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'SERVICE',$2,'scheduler',$3,'FISCAL_YEAR_CLOSING_STARTED','fiscal_year',$4,'SUCCESS',jsonb_build_object('fiscal_year',$5::int,'start_date',$6::date,'end_date',$7::date))",
         &[&uuid::Uuid::new_v4().to_string(), &actor_id, &site_id, &year_id.to_string(), &year.year, &year.start, &year.end],
     )
     .await
