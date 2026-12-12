@@ -987,6 +987,270 @@ async fn yc6_accepts_every_live_next_year_budget_status_and_no_other() {
     }
 }
 
+async fn yc4(state: &AppState) -> CloseCheckResult {
+    sitepulse_backend::services::billing_period_service::BillingPeriodService::new(state)
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap()
+        .checks
+        .into_iter()
+        .find(|check| check.check_id == "YC4")
+        .expect("YC4")
+}
+
+async fn post_journal(state: &AppState, kind: &str, debit: &str, credit: &str) {
+    let line = |account: &str, debit: Decimal, credit: Decimal| JournalLineInput {
+        account_code: account.to_string(),
+        debit,
+        credit,
+    };
+    sitepulse_backend::services::accounting_service::AccountingService::new(state)
+        .create_journal_entry(
+            &manager("user-1"),
+            CreateJournalEntryRequest {
+                entry_date: Some(date(2026, 12, 1)),
+                kind: Some(kind.to_string()),
+                description: "Year-end tie-out entry".to_string(),
+                lines: vec![
+                    line(debit, d("50.00"), Decimal::ZERO),
+                    line(credit, Decimal::ZERO, d("50.00")),
+                ],
+            },
+        )
+        .await
+        .expect("journal entry");
+}
+
+/// A "Roof" project whose record says it collected `recorded` while its only
+/// installment due was paid 100.00.
+async fn with_roof_project(state: &AppState, recorded: &str) {
+    let mut inner = state.inner.write().await;
+    let mut due = liability("due-roof", "100.00", "100.00");
+    due.period = "Roof: Taksit 1/1".to_string();
+    due.expense_type = ExpenseType::CapitalDues;
+    inner.dues.push(due);
+    inner.capital_projects.push(CapitalProject {
+        id: "cproj-roof".to_string(),
+        site_id: SITE.to_string(),
+        title: "Roof".to_string(),
+        category: CapitalProjectCategory::Elevator,
+        description: None,
+        total_budget: d("100.00"),
+        allocation_basis: AllocationBasis::ByLandShare,
+        target_start_date: date(2026, 1, 1),
+        target_completion_date: None,
+        contractor_name: None,
+        contractor_tax_no: None,
+        contractor_iban: None,
+        contract_amount: None,
+        status: CapitalProjectStatus::Active,
+        collected_amount: d(recorded),
+        disbursed_amount: Decimal::ZERO,
+        remaining_fund_balance: d(recorded),
+        total_units_count: 1,
+        installments_count: 1,
+        created_at: None,
+    });
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_passes_when_projects_and_reserve_agree_with_the_ledger() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    post_journal(&state, "RESERVE_ALLOCATION", "690", "549").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Passed, "{}", check.message);
+    assert!(check.accounts.is_empty());
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_a_project_whose_record_differs_from_the_ledger() {
+    let state = closing_year().await;
+    with_roof_project(&state, "130.00").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert_eq!(
+        check.accounts,
+        ["Roof: kayıtta tahsilat ₺130,00, ödeme ₺0,00; defterde tahsilat ₺100,00, ödeme ₺0,00"]
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_reserve_postings_outside_the_reserve_entries() {
+    let state = closing_year().await;
+    post_journal(&state, "GENERAL", "690", "549").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert_eq!(
+        check.accounts,
+        ["Yedek akçe: defter ₺50,00, yedek akçe kayıtları ₺0,00"]
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_capital_expenditure_that_belongs_to_no_project() {
+    let state = closing_year().await;
+    post_journal(&state, "GENERAL", "770.90", "102").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert_eq!(
+        check.accounts,
+        ["Bir projeye bağlı olmayan demirbaş gideri: ₺50,00"]
+    );
+}
+
+/// Pays `amount` to the contractor of the project `id`, on 10 December.
+async fn pay_contractor(state: &AppState, id: &str, amount: &str) {
+    let mut inner = state.inner.write().await;
+    let project = inner
+        .capital_projects
+        .iter_mut()
+        .find(|project| project.id == id)
+        .expect("project");
+    project.disbursed_amount += d(amount);
+    inner
+        .capital_disbursements
+        .push(CapitalContractorDisbursement {
+            id: format!("cdis-{id}"),
+            project_id: id.to_string(),
+            milestone_name: "Final".to_string(),
+            invoice_number: None,
+            amount: d(amount),
+            disbursement_date: date(2026, 12, 10),
+            recipient_name: "Contractor".to_string(),
+            recipient_iban: "TR00".to_string(),
+            payment_reference: None,
+            disbursement_method: DisbursementMethod::BankTransfer,
+            notes: None,
+            created_at: None,
+        });
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_passes_with_a_contractor_payment_in_the_ledger() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    pay_contractor(&state, "cproj-roof", "70.00").await;
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.status,
+        CloseCheckStatus::Passed,
+        "{:?}",
+        check.accounts
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_passes_for_two_projects_that_share_a_title() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut second = inner.capital_projects[0].clone();
+        second.id = "cproj-roof-2".to_string();
+        second.collected_amount = d("60.00");
+        inner.capital_projects.push(second);
+        let mut due = liability("due-roof-2", "60.00", "60.00");
+        due.period = "Roof: Taksit 2/2".to_string();
+        due.expense_type = ExpenseType::CapitalDues;
+        inner.dues.push(due);
+    }
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.status,
+        CloseCheckStatus::Passed,
+        "{:?}",
+        check.accounts
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_a_payment_missing_from_a_closed_month_journal() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    // December is closed with a journal captured before the payment was known.
+    state
+        .inner
+        .write()
+        .await
+        .dues_period_snapshots
+        .push(empty_closing_record("period-2026-12", "2026-12"));
+    pay_contractor(&state, "cproj-roof", "70.00").await;
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.accounts,
+        ["Deftere işlenmemiş yüklenici ödemesi (Roof): ₺70,00"]
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_ignores_a_cancelled_capital_due() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut due = liability("due-roof-void", "100.00", "40.00");
+        due.period = "Roof: Taksit 9/9".to_string();
+        due.expense_type = ExpenseType::CapitalDues;
+        due.status = DebtStatus::Cancelled;
+        inner.dues.push(due);
+    }
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.status,
+        CloseCheckStatus::Passed,
+        "{:?}",
+        check.accounts
+    );
+}
+
+fn empty_closing_record(period_id: &str, key: &str) -> DuesPeriodSnapshot {
+    DuesPeriodSnapshot {
+        site_id: SITE.to_string(),
+        period_id: period_id.to_string(),
+        period_key: key.to_string(),
+        accrued: Decimal::ZERO,
+        collected: Decimal::ZERO,
+        outstanding: Decimal::ZERO,
+        corrections: Decimal::ZERO,
+        per_unit: Vec::new(),
+        trial_balance: TrialBalance {
+            site_id: SITE.to_string(),
+            from: None,
+            to: None,
+            rows: Vec::new(),
+            total_debit: Decimal::ZERO,
+            total_credit: Decimal::ZERO,
+            balanced: true,
+        },
+        account_report: DuesPeriodSummary {
+            period_id: period_id.to_string(),
+            period_key: key.to_string(),
+            status: DuesPeriodStatus::Closed,
+            review_status: Default::default(),
+            accrued: Decimal::ZERO,
+            collected: Decimal::ZERO,
+            outstanding: Decimal::ZERO,
+            corrections: Decimal::ZERO,
+            per_unit: Vec::new(),
+        },
+        journal_entries: Vec::new(),
+        snapshot_version: 1,
+        closed_by: "system".to_string(),
+        closed_at: chrono::DateTime::UNIX_EPOCH,
+        accepted_warnings: Vec::new(),
+        change_note: None,
+    }
+}
+
 // covers: SC-07-17-19
 #[tokio::test]
 async fn a_newer_rejected_budget_does_not_replace_the_approved_one_in_the_pack() {

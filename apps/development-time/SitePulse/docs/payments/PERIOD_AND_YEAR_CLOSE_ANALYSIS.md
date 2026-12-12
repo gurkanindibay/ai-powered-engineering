@@ -363,7 +363,16 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 | YC5 | Every review interval of the year has an auditor review and no finding is open. The interval is a site setting (RL-6): quarterly by default (KMK 41: every 3 months unless the plan says otherwise), monthly recommended. Each missing review is listed as a finding in the year-end pack. It warns and never blocks, because only the auditor can clear it. | Warning, reason required |
 | YC6 | The next year's operating budget (işletme projesi) exists: draft, interim, approved or final. A rejected or superseded budget does not count. | Warning |
 
-**Current implementation limits (PR #1018).** YC4 currently checks that the reserve balance is nonnegative, active capital-project balances match their collected-minus-disbursed formula, and the trial balance is balanced. It does not yet reconcile the reserve balance to reserve ledger entries. This is a provisional approximation, not a change to the normative YC4 requirement above. Replace it when reserve-ledger reconciliation is modeled.
+**How YC4 ties out (#1113).** The ledger has no account per project and no separate reserve register, so both sides are derived:
+
+- Reserve fund: the balance of account 549 at the year end equals what the reserve allocation, reserve use and opening entries add up to, and is not negative.
+- Each active capital project: the collected and paid-out figures of the project record equal what was paid on its installment dues and the contractor payments the ledger posts.
+- Capital expenditure (770.90) holds nothing that belongs to no project.
+- The trial balance is balanced.
+
+Each difference is named in the check. Project records are cumulative, so they are compared as of the close. Projects with the same title are compared together, and cancelled dues count on neither side.
+
+A month closed before contractor payments were loaded at startup, or a payment recorded with a date in an already closed month, is missing from that month's captured journal. YC4 names it as a payment missing from the ledger. To clear it, reopen that month and close it again.
 
 **Current implementation limits (PR #1124).** YC3 needs a year-end statement balance for every bank account held at the year end, but the ledger keeps one bank balance for the whole site. YC3 therefore compares the sum of the statements with that balance: opposite differences between accounts cancel out, and a mismatch names every one of those accounts. A reconciliation run for one account likewise compares its lines with the whole site's ledger movement. YC3 checks the accounts held at the end of the year-end date: an account replaced after it still takes its year-end statement, and the account that replaced it is first checked the following year (decided for #1128). The date an account is held from is the date it was entered in SitePulse, not the date the bank opened it: a site that enters its first account after the year end has no bank check for that year, even with a nonzero ledger bank balance. The app can configure only one active account per site, so the sum equals that account's balance today; a per-account ledger balance, needed once a second account can exist, stays tracked in #1128.
 
@@ -840,7 +849,7 @@ Summary of post-approval edits made during implementation (edits named in #1115 
 
 - **FY-7 (#1016):** Fiscal-year definition and boundary-change serialization rules.
 - **DP-2, EC-4 (#1017):** Arrival/booking date vs. bank value date enforcement in closed/locked months (DP-2), and refused accrual runs for closed months linking to a supplementary charge in the open month (EC-4, CR-4).
-- **YC4, YC5 (#1018):** Added provisional limits note for YC4/YC5; the stale YC5 part was removed in #1115 once YC5 checked review intervals and raised findings.
+- **YC4, YC5 (#1018):** Added provisional limits note for YC4/YC5; the stale YC4 part was replaced by the tie-out description in #1113, and the stale YC5 part was removed in #1115 once YC5 checked review intervals and raised findings.
 - **RL-4, RL-7–RL-9 (#1071):** Accountant and auditor invitation, single-use activation, immediate removal, and manager/auditor role-conflict rules.
 - **SM-3 (#1078):** Simple-mode auto-close default, C7/C8 system acceptance (`"Basit mod otomatik kapanışı: sistem tarafından kabul edildi."`), and V77 upgrade note.
 - **TM-4 (#1092):** Outgoing auditor retains access to their term's fiscal year until `LOCKED`.

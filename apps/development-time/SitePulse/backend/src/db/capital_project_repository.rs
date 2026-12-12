@@ -1,8 +1,9 @@
 //! PostgreSQL repository helpers for capital projects, installments, and contractor disbursements.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use deadpool_postgres::Pool;
+use deadpool_postgres::{GenericClient, Pool};
 use rust_decimal::Decimal;
+use tokio_postgres::Row;
 use tracing::warn;
 
 use crate::models::{
@@ -30,6 +31,97 @@ fn capital_db_error(
         "Capital project persistence failed"
     );
     CapitalProjectDbError::Unavailable(format!("Capital project {operation} failed"))
+}
+
+const PROJECT_QUERY: &str = r#"
+            SELECT
+                cp.id, cp.site_id, cp.title, cp.category, cp.description, cp.total_budget,
+                cp.allocation_basis, cp.target_start_date, cp.target_completion_date,
+                cp.contractor_name, cp.contractor_tax_no, cp.contractor_iban,
+                cp.contract_amount, cp.status, cp.created_at,
+                COALESCE((
+                    SELECT SUM(paid_amount) FROM dues_liabilities
+                    WHERE capital_project_id = cp.id AND status <> 'CANCELLED'
+                ), 0.00) as collected_amount,
+                COALESCE((
+                    SELECT SUM(amount) FROM capital_contractor_disbursements
+                    WHERE project_id = cp.id
+                ), 0.00) as disbursed_amount,
+                (SELECT COUNT(*) FROM capital_project_installments WHERE project_id = cp.id) as installments_count
+            FROM capital_projects cp
+            WHERE $1::bigint IS NULL OR cp.site_id = $1
+            ORDER BY cp.created_at DESC
+            "#;
+
+const DISBURSEMENT_COLUMNS: &str = "id, project_id, milestone_name, invoice_number, amount, \
+    disbursement_date, recipient_name, recipient_iban, payment_reference, disbursement_method, \
+    notes, created_at";
+
+fn project_from_row(r: &Row) -> CapitalProject {
+    let id_num: i64 = r.get("id");
+    let collected: Decimal = r.get("collected_amount");
+    let disbursed: Decimal = r.get("disbursed_amount");
+    let installments: i64 = r.get("installments_count");
+    CapitalProject {
+        id: id_num.to_string(),
+        site_id: r.get::<_, i64>("site_id").to_string(),
+        title: r.get("title"),
+        category: r.get("category"),
+        description: r.get("description"),
+        total_budget: r.get("total_budget"),
+        allocation_basis: r.get("allocation_basis"),
+        target_start_date: r.get("target_start_date"),
+        target_completion_date: r.get("target_completion_date"),
+        contractor_name: r.get("contractor_name"),
+        contractor_tax_no: r.get("contractor_tax_no"),
+        contractor_iban: r.get("contractor_iban"),
+        contract_amount: r.get("contract_amount"),
+        status: r.get("status"),
+        collected_amount: collected,
+        disbursed_amount: disbursed,
+        remaining_fund_balance: collected - disbursed,
+        total_units_count: 12,
+        installments_count: installments,
+        created_at: r.get("created_at"),
+    }
+}
+
+fn disbursement_from_row(r: &Row) -> CapitalContractorDisbursement {
+    let id_num: i64 = r.get("id");
+    let project_id: i64 = r.get("project_id");
+    CapitalContractorDisbursement {
+        id: id_num.to_string(),
+        project_id: project_id.to_string(),
+        milestone_name: r.get("milestone_name"),
+        invoice_number: r.get("invoice_number"),
+        amount: r.get("amount"),
+        disbursement_date: r.get("disbursement_date"),
+        recipient_name: r.get("recipient_name"),
+        recipient_iban: r.get("recipient_iban"),
+        payment_reference: r.get("payment_reference"),
+        disbursement_method: r.get("disbursement_method"),
+        notes: r.get("notes"),
+        created_at: r.get("created_at"),
+    }
+}
+
+/// Every project of one site (or of all sites), reporting query errors.
+pub async fn load_projects(
+    client: &impl GenericClient,
+    site_id: Option<i64>,
+) -> Result<Vec<CapitalProject>, tokio_postgres::Error> {
+    let rows = client.query(PROJECT_QUERY, &[&site_id]).await?;
+    Ok(rows.iter().map(project_from_row).collect())
+}
+
+/// Every contractor disbursement, for the boot snapshot.
+pub async fn load_disbursements(
+    client: &impl GenericClient,
+) -> Result<Vec<CapitalContractorDisbursement>, tokio_postgres::Error> {
+    let query =
+        format!("SELECT {DISBURSEMENT_COLUMNS} FROM capital_contractor_disbursements ORDER BY id");
+    let rows = client.query(&query, &[]).await?;
+    Ok(rows.iter().map(disbursement_from_row).collect())
 }
 
 pub async fn insert_project_in_db(
@@ -165,62 +257,10 @@ pub async fn list_projects_in_db(pool: &Pool, site_id: &str) -> Vec<CapitalProje
     let Ok(client) = tx_res else {
         return projects;
     };
-    let Ok(rows) = client
-        .query(
-            r#"
-            SELECT
-                cp.id, cp.site_id, cp.title, cp.category, cp.description, cp.total_budget,
-                cp.allocation_basis, cp.target_start_date, cp.target_completion_date,
-                cp.contractor_name, cp.contractor_tax_no, cp.contractor_iban,
-                cp.contract_amount, cp.status, cp.created_at,
-                COALESCE((
-                    SELECT SUM(paid_amount) FROM dues_liabilities
-                    WHERE capital_project_id = cp.id
-                ), 0.00) as collected_amount,
-                COALESCE((
-                    SELECT SUM(amount) FROM capital_contractor_disbursements
-                    WHERE project_id = cp.id
-                ), 0.00) as disbursed_amount,
-                (SELECT COUNT(*) FROM capital_project_installments WHERE project_id = cp.id) as installments_count
-            FROM capital_projects cp
-            WHERE $1::bigint IS NULL OR cp.site_id = $1
-            ORDER BY cp.created_at DESC
-            "#,
-            &[&site_opt],
-        )
-        .await
-    else {
+    let Ok(rows) = client.query(PROJECT_QUERY, &[&site_opt]).await else {
         return projects;
     };
-    for r in rows {
-        let id_num: i64 = r.get("id");
-        let total_b: Decimal = r.get("total_budget");
-        let coll_b: Decimal = r.get("collected_amount");
-        let disb_b: Decimal = r.get("disbursed_amount");
-        let inst_c: i64 = r.get("installments_count");
-        projects.push(CapitalProject {
-            id: id_num.to_string(),
-            site_id: r.get::<_, i64>("site_id").to_string(),
-            title: r.get("title"),
-            category: r.get("category"),
-            description: r.get("description"),
-            total_budget: total_b,
-            allocation_basis: r.get("allocation_basis"),
-            target_start_date: r.get("target_start_date"),
-            target_completion_date: r.get("target_completion_date"),
-            contractor_name: r.get("contractor_name"),
-            contractor_tax_no: r.get("contractor_tax_no"),
-            contractor_iban: r.get("contractor_iban"),
-            contract_amount: r.get("contract_amount"),
-            status: r.get("status"),
-            collected_amount: coll_b,
-            disbursed_amount: disb_b,
-            remaining_fund_balance: coll_b - disb_b,
-            total_units_count: 12,
-            installments_count: inst_c,
-            created_at: r.get("created_at"),
-        });
-    }
+    projects.extend(rows.iter().map(project_from_row));
     projects
 }
 
@@ -424,7 +464,7 @@ pub async fn record_disbursement_in_db(
             r#"
             SELECT
                 COALESCE((SELECT SUM(paid_amount) FROM dues_liabilities
-                          WHERE capital_project_id = $1), 0.00) AS collected,
+                          WHERE capital_project_id = $1 AND status <> 'CANCELLED'), 0.00) AS collected,
                 COALESCE((SELECT SUM(amount) FROM capital_contractor_disbursements
                           WHERE project_id = $1), 0.00) AS disbursed
             "#,
@@ -512,23 +552,6 @@ pub async fn list_disbursements_in_db(
     else {
         return list;
     };
-    for r in rows {
-        let id_num: i64 = r.get("id");
-        let p_id_num: i64 = r.get("project_id");
-        list.push(CapitalContractorDisbursement {
-            id: id_num.to_string(),
-            project_id: p_id_num.to_string(),
-            milestone_name: r.get("milestone_name"),
-            invoice_number: r.get("invoice_number"),
-            amount: r.get("amount"),
-            disbursement_date: r.get("disbursement_date"),
-            recipient_name: r.get("recipient_name"),
-            recipient_iban: r.get("recipient_iban"),
-            payment_reference: r.get("payment_reference"),
-            disbursement_method: r.get("disbursement_method"),
-            notes: r.get("notes"),
-            created_at: r.get("created_at"),
-        });
-    }
+    list.extend(rows.iter().map(disbursement_from_row));
     list
 }
