@@ -220,6 +220,18 @@ The manual lane answers a question no automated lane answers: **can a person do 
 
 The manual lane reads the same reference clock, the same expected totals and the same invariants as the automated lanes, so a disagreement between them is itself a finding: either the product drifted from the catalogue or the catalogue is stale.
 
+### Usability gate (UT-1–UT-4)
+
+Four rules decide when a slice may reach real sites: people who have not been trained on SitePulse must finish the slice's tasks unaided, inside the friction budget. The runnable kit lives in [USABILITY_TEST_PROTOCOL.md](USABILITY_TEST_PROTOCOL.md); it names the participants, the seeded starting state, the task scripts, the pass rule and the finding template.
+
+| Gate | Session | Releases |
+| --- | --- | --- |
+| UT-1 | Late cash payment for a closed month, blocked auto-close cleared and the month closed | Slice 2 ([#1003](https://github.com/gurkanindibay/ai-powered-engineering/issues/1003)) |
+| UT-3 | The same group closes a year through the recorded assembly approval | Slice 3 ([#1009](https://github.com/gurkanindibay/ai-powered-engineering/issues/1009)) |
+| UT-4 | A closed-month move-out and responsibility transfer | Slice 6 (no issue opened yet) |
+
+A failed task becomes an issue against the rule or screen that caused it, and the slice waits for it. A pass is a release gate only: it never marks a scenario verified, so the usability scenarios stay `@pending` until a named CI test proves the rule.
+
 ## Quality signals and gates
 
 Four signals measure whether the tests are strong, not just numerous. Each has one owner script, one lane and one threshold that tightens over the roadmap.
