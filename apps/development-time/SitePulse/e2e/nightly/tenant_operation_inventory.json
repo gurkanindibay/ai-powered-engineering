@@ -611,7 +611,7 @@
       "reason": "The operation derives its site from the authenticated caller.",
       "evidence": "backend/src/app.rs: handlers::year_end_statements (Require(ReconciliationConfirm))",
       "runtime_tests": [
-        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+        "e2e/nightly/test_tenant_contract.py::test_year_end_statements_follow_manager_site"
       ]
     },
     {
@@ -993,7 +993,7 @@
       "reason": "Route accepts a billing period ID owned by the caller's site.",
       "evidence": "backend/src/app.rs: handlers::billing_period_reopen_impact (RequireAny(LedgerManageAll, PeriodClose))",
       "runtime_tests": [
-        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+        "e2e/nightly/test_tenant_contract.py::test_reopen_impact_follows_manager_site"
       ]
     },
     {
@@ -1003,7 +1003,7 @@
       "reason": "Route accepts a billing period ID owned by the caller's site.",
       "evidence": "backend/src/app.rs: handlers::request_billing_period_reopen_with_later (RequireAny(LedgerManageAll, PeriodClose))",
       "runtime_tests": [
-        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+        "e2e/nightly/test_tenant_contract.py::test_reopen_with_later_months_follows_manager_site"
       ]
     },
     {
