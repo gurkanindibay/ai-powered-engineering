@@ -96,3 +96,17 @@ Feature: Fiscal year close
     When the accountant evaluates the year close checks
     Then YC3 asks for the statement of the replaced account
     And a statement balance for an account replaced before that date is refused
+
+  @SC-07-17-17 @layer:backend @linked @edge @role_manager
+  Scenario: Y1 catches up a fiscal year that ended while the scheduler was not running
+    Given an ended fiscal year is still open some days after it ended
+    When the scheduler runs
+    Then the year is closing
+    And running the scheduler again changes nothing
+
+  @SC-07-17-18 @layer:backend @linked @edge @role_manager
+  Scenario: Y1 catch-up creates no year the site never billed
+    Given a site with no billing month in the ended fiscal year
+    When the scheduler runs after the first day of the new year
+    Then no fiscal year is created
+

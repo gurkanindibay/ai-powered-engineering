@@ -3203,3 +3203,67 @@ async fn sole_manager_with_an_accountant_cannot_approve_their_own_reopen_request
 
     assert!(matches!(outcome, Err(FinanceError::Forbidden(_))));
 }
+
+// covers: SC-07-17-17
+#[tokio::test]
+async fn y1_is_caught_up_on_a_later_day_and_only_once() {
+    let state = fixture(DuesPeriodStatus::Active, "", "").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id == SITE);
+        inner.fiscal_years.clear();
+        inner.fiscal_years.push(fiscal_year_record(
+            2025,
+            1,
+            NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Open,
+        ));
+    }
+    let later = chrono::DateTime::parse_from_rfc3339("2027-01-05T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+
+    let started = sitepulse_backend::scheduler::run_fiscal_year_start(&state, later).await;
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, later).await,
+        0
+    );
+    let inner = state.inner.read().await;
+    // The stored 2025 year and the billed 2026 year without a row.
+    assert_eq!(started, 2);
+    let mut years: Vec<_> = inner
+        .fiscal_years
+        .iter()
+        .map(|year| (year.year, year.state))
+        .collect();
+    years.sort_by_key(|(year, _)| *year);
+    assert_eq!(
+        years,
+        vec![
+            (2025, sitepulse_domain::domain::FiscalYearState::Closing),
+            (2026, sitepulse_domain::domain::FiscalYearState::Closing),
+        ]
+    );
+}
+
+// covers: SC-07-17-18
+#[tokio::test]
+async fn y1_catch_up_creates_no_year_the_site_never_billed() {
+    let state = fixture(DuesPeriodStatus::Active, "", "").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.retain(|site| site.id == SITE);
+        inner.fiscal_years.clear();
+        inner.dues_periods.clear();
+    }
+    let later = chrono::DateTime::parse_from_rfc3339("2027-01-05T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, later).await,
+        0
+    );
+    assert!(state.inner.read().await.fiscal_years.is_empty());
+}

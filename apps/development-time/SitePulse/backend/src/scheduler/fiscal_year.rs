@@ -1,10 +1,73 @@
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{NaiveDate, Utc};
+use sitepulse_domain::domain::{FiscalYear, FiscalYearState};
 
 use super::site_local_date;
-use crate::state::AppState;
+use crate::domain::billing_period::BillingPeriod;
+use crate::state::{AppState, AppStateInner};
 
-/// Starts Y1 for sites whose configured fiscal year ended at today's local boundary.
-/// A unique `(site_id, fiscal_year)` row makes the minute scheduler idempotent.
+/// How many ended years without a stored row the catch-up looks back.
+const CATCH_UP_YEARS: i32 = 5;
+
+/// The ended fiscal years of a site that still wait for Y1 on `local_date`.
+///
+/// Every stored year that ended and is `OPEN` is due, including one a Y5 reopen
+/// returned to `OPEN`. An ended year without a row is due on the day after it
+/// ends, and later only when the site billed a month of it, so a site never
+/// gets a closing year from before it used SitePulse.
+fn due_years(
+    inner: &AppStateInner,
+    site_id: &str,
+    start_month: u8,
+    effective_start: Option<NaiveDate>,
+    local_date: NaiveDate,
+) -> Vec<FiscalYear> {
+    let stored: Vec<_> = inner
+        .fiscal_years
+        .iter()
+        .filter(|record| crate::auth::same_id(&record.site_id, site_id))
+        .collect();
+    let mut due: Vec<FiscalYear> = stored
+        .iter()
+        .filter(|record| record.state == FiscalYearState::Open && record.end_date < local_date)
+        .map(|record| FiscalYear {
+            year: record.year,
+            start_month: record.start_month,
+            start: record.start_date,
+            end: record.end_date,
+        })
+        .collect();
+    let Some(current) = FiscalYear::containing(local_date, start_month) else {
+        return due;
+    };
+    for back in 1..=CATCH_UP_YEARS {
+        let Some(year) =
+            FiscalYear::new_with_effective_start(current.year - back, start_month, effective_start)
+        else {
+            continue;
+        };
+        let has_row = stored.iter().any(|record| {
+            record.year == year.year
+                || (record.start_date <= year.end && record.end_date >= year.start)
+        });
+        if has_row || year.end >= local_date {
+            continue;
+        }
+        let months = FiscalYear::months_between(year.start, year.end);
+        let billed = inner.dues_periods.iter().any(|period| {
+            crate::auth::same_id(&period.site_id, site_id)
+                && BillingPeriod::parse(&period.period_name)
+                    .is_ok_and(|month| months.contains(&month))
+        });
+        if billed || year.y1_due_on() == Some(local_date) {
+            due.push(year);
+        }
+    }
+    due
+}
+
+/// Starts Y1 for every ended fiscal year that is still `OPEN`, so a day on which
+/// the scheduler did not run is caught up later. A unique `(site_id, fiscal_year)`
+/// row makes the minute scheduler idempotent.
 pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>) -> usize {
     let sites: Vec<(String, String, u8, Option<NaiveDate>)> = {
         let inner = state.inner.read().await;
@@ -25,39 +88,17 @@ pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>)
     let repository =
         crate::db::fiscal_year_repository::FiscalYearRepository::for_pool(state.pool.as_ref());
     let mut started = 0;
-    for (site_id, timezone, start_month, effective_start) in sites {
-        let local_date = site_local_date(&timezone, now);
-        if local_date.day() != 1 || local_date.month() != u32::from(start_month) {
-            continue;
-        }
-        let fiscal_year_number = if start_month == 1 {
-            let Some(year) = local_date.year().checked_sub(1) else {
-                continue;
-            };
-            year
-        } else {
-            local_date.year()
-        };
-        let Some(year) = sitepulse_domain::domain::FiscalYear::new_with_effective_start(
-            fiscal_year_number,
-            start_month,
-            effective_start,
-        ) else {
-            continue;
-        };
-        if year.y1_due_on() != Some(local_date) {
-            continue;
-        }
-        if state.db_pool().is_none() {
-            let inner = state.inner.read().await;
-            if inner.fiscal_years.iter().any(|existing| {
-                crate::auth::same_id(&existing.site_id, &site_id)
-                    && existing.year == year.year
-                    && existing.state != sitepulse_domain::domain::FiscalYearState::Open
-            }) {
-                continue;
+    let mut due = Vec::new();
+    {
+        let inner = state.inner.read().await;
+        for (site_id, timezone, start_month, effective_start) in sites {
+            let local_date = site_local_date(&timezone, now);
+            for year in due_years(&inner, &site_id, start_month, effective_start, local_date) {
+                due.push((site_id.clone(), year));
             }
         }
+    }
+    for (site_id, year) in due {
         let request_id = uuid::Uuid::new_v4().to_string();
         let persisted = match repository.start_closing(&site_id, year, &request_id).await {
             Ok(started) => started,
@@ -100,7 +141,12 @@ pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>)
                     .iter_mut()
                     .find(|site| crate::auth::same_id(&site.id, &site_id))
                 {
-                    site.fiscal_year_start_effective_on = None;
+                    if site
+                        .fiscal_year_start_effective_on
+                        .is_some_and(|effective| effective <= persisted_year.year.end)
+                    {
+                        site.fiscal_year_start_effective_on = None;
+                    }
                 }
                 started += 1;
             }
