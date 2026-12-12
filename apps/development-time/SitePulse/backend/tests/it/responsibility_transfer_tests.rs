@@ -269,16 +269,35 @@ async fn cr3_four_eyes_enforced_on_responsibility_transfer() {
         .await
         .unwrap();
 
-    let refused = corrections
-        .decide(
-            &first_manager(),
-            requested.id,
-            DecideRequest {
-                approve: true,
-                note: None,
-            },
-        )
-        .await;
+    let refused = {
+        let mut inner = state.inner.write().await;
+        inner.users.push(sitepulse_backend::models::User {
+            id: "usr-site-manager-2".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Second Manager".to_string(),
+            email: "usr-site-manager-2@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: sitepulse_backend::models::AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+        drop(inner);
+        corrections
+            .decide(
+                &first_manager(),
+                requested.id,
+                DecideRequest {
+                    approve: true,
+                    note: None,
+                },
+            )
+            .await
+    };
     assert!(matches!(refused, Err(FinanceError::Forbidden(_))));
 }
 

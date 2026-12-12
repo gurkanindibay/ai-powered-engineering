@@ -14,7 +14,9 @@ fn refusal(error: FinanceError) -> AppError {
         FinanceError::Invalid(message) => AppError::validation(message),
         FinanceError::NotFound(message) => AppError::not_found(message),
         FinanceError::Conflict(message) => AppError::conflict(message),
-        FinanceError::Forbidden(message) => AppError::forbidden(message),
+        FinanceError::Forbidden(message) | FinanceError::StepUp(message) => {
+            AppError::forbidden(message)
+        }
         FinanceError::Unavailable(message) => {
             tracing::error!(error = %message, "Accountant board request failed");
             AppError::internal("The accountant board could not be loaded")

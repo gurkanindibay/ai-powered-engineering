@@ -254,11 +254,11 @@ pub(crate) fn build_governance_events(
     {
         let date = local_date(inner, site_id, adj.decided_at.unwrap_or(adj.requested_at));
         if date >= start_date && date <= end_date {
-            // LedgerAdjustment has no *_user_id columns yet; switch to ID comparison once added.
-            let self_approved = adj
-                .decided_by
-                .as_deref()
-                .is_some_and(|d| d.trim().eq_ignore_ascii_case(adj.requested_by.trim()));
+            let self_approved = adj.self_approved
+                || adj
+                    .decided_by
+                    .as_deref()
+                    .is_some_and(|d| d.trim().eq_ignore_ascii_case(adj.requested_by.trim()));
             events.push(YearGovernanceEventSnapshot {
                 event_kind: format!("ADJUSTMENT ({})", adj.kind),
                 reference_id: adj.id.to_string(),
@@ -292,11 +292,11 @@ pub(crate) fn build_governance_events(
             } else {
                 "CORRECTION"
             };
-            // AccrualCorrection has no *_user_id columns yet; switch to ID comparison once added.
-            let self_approved = corr
-                .decided_by
-                .as_deref()
-                .is_some_and(|d| d.trim().eq_ignore_ascii_case(corr.requested_by.trim()));
+            let self_approved = corr.self_approved
+                || corr
+                    .decided_by
+                    .as_deref()
+                    .is_some_and(|d| d.trim().eq_ignore_ascii_case(corr.requested_by.trim()));
             events.push(YearGovernanceEventSnapshot {
                 event_kind: format!("{kind} ({})", corr.kind),
                 reference_id: corr.id.to_string(),
@@ -345,6 +345,33 @@ pub(crate) fn build_governance_events(
                 requested_by: req.requested_by.clone(),
                 decided_by: req.decided_by.clone(),
                 decided_at: req.decided_at,
+                self_approved,
+            });
+        }
+    }
+    for pr in inner
+        .finance
+        .payment_reassignments
+        .iter()
+        .filter(|r| crate::auth::same_id(&r.site_id, site_id) && r.status == "APPROVED")
+    {
+        let date = local_date(inner, site_id, pr.decided_at.unwrap_or(pr.requested_at));
+        if date >= start_date && date <= end_date {
+            let self_approved = pr.self_approved
+                || pr
+                    .decided_by
+                    .as_deref()
+                    .is_some_and(|d| d.trim().eq_ignore_ascii_case(pr.requested_by.trim()));
+            events.push(YearGovernanceEventSnapshot {
+                event_kind: "PAYMENT_REASSIGNMENT".to_string(),
+                reference_id: pr.id.clone(),
+                period_key: None,
+                unit_id: Some(pr.target_unit_id.clone()),
+                amount: Some(pr.amount),
+                reason: pr.reason.clone(),
+                requested_by: pr.requested_by.clone(),
+                decided_by: pr.decided_by.clone(),
+                decided_at: pr.decided_at,
                 self_approved,
             });
         }

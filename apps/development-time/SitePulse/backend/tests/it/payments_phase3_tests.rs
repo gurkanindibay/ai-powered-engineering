@@ -3035,3 +3035,204 @@ async fn when_a_unit_has_a_plan_or_a_case_then_the_debtor_row_shows_it() {
     assert!(planned.total_outstanding > planned.plan_outstanding);
     assert_eq!(planned.case_id, None);
 }
+
+// covers: SC-07-11-10
+// covers: SC-07-11-12
+#[tokio::test]
+async fn sole_manager_self_approves_waiver_with_step_up_and_blocked_by_accountant() {
+    let state = fixture().await;
+    push_due(
+        &state,
+        liability(
+            "sm5-wv-1",
+            "d-14",
+            "Temmuz",
+            "1000.00",
+            days_ago(90),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    {
+        let mut inner = state.inner.write().await;
+        let due = inner.dues.iter_mut().find(|d| d.id == "sm5-wv-1").unwrap();
+        due.delay_penalty = d("150.00");
+        due.total_amount = d("1150.00");
+        inner
+            .users
+            .retain(|u| u.role != Role::SiteManager && u.role != Role::Accountant);
+        inner.users.push(User {
+            id: "solo-mgr".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Solo Manager".to_string(),
+            email: "solo-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
+    let solo = Caller {
+        site_id: SITE.into(),
+        user_id: "solo-mgr".into(),
+        email: "solo-mgr@example.com".into(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let plans = PlanService::new(&state);
+    let adj = plans
+        .request_adjustment(
+            &solo,
+            RequestAdjustmentRequest {
+                due_id: "sm5-wv-1".into(),
+                kind: "PENALTY_WAIVER".into(),
+                amount: None,
+                reason: "Board approved late fee waiver".into(),
+            },
+            "MANUAL",
+        )
+        .await
+        .unwrap();
+
+    // Without step-up, self-approval is refused with StepUp (and HTTP STEP_UP_REQUIRED).
+    assert!(matches!(
+        plans
+            .decide_adjustment_with_step_up(
+                &solo,
+                adj.id,
+                DecideRequest {
+                    approve: true,
+                    note: None,
+                },
+                false,
+            )
+            .await,
+        Err(FinanceError::StepUp(_))
+    ));
+    let token = sitepulse_backend::auth::issue_token(
+        &solo.user_id,
+        &solo.email,
+        Role::SiteManager,
+        SITE,
+        None,
+    )
+    .unwrap();
+    let mut claims = sitepulse_backend::auth::verify_token(&token).unwrap();
+    claims.site_id = SITE.to_string();
+    claims.role = Role::SiteManager;
+    let auth_ctx = sitepulse_backend::authorization::AuthzContext {
+        claims,
+        permissions: Permission::permissions_for_role(Role::SiteManager),
+        request_id: "sm5-adj-step-up-http".to_string(),
+        stepped_up: false,
+    };
+    let (status, axum::Json(body)) = sitepulse_backend::handlers::decide_adjustment(
+        axum::extract::State(state.clone()),
+        auth_ctx,
+        axum::extract::Path(adj.id),
+        axum::Json(DecideRequest {
+            approve: true,
+            note: None,
+        }),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["code"], "STEP_UP_REQUIRED");
+
+    // With step-up, sole manager self-approves and records self_approved = true.
+    let approved = plans
+        .decide_adjustment_with_step_up(
+            &solo,
+            adj.id,
+            DecideRequest {
+                approve: true,
+                note: Some("SM-5 step-up".into()),
+            },
+            true,
+        )
+        .await
+        .unwrap();
+    assert!(approved.self_approved);
+    assert_eq!(approved.status, REQUEST_APPROVED);
+
+    // Assigning an accountant blocks self-approval of a subsequent waiver even with step-up.
+    push_due(
+        &state,
+        liability(
+            "sm5-wv-2",
+            "d-14",
+            "Ağustos",
+            "1000.00",
+            days_ago(60),
+            DebtorType::Owner,
+            ExpenseType::OperationalDues,
+        ),
+    )
+    .await;
+    {
+        let mut inner = state.inner.write().await;
+        let due = inner.dues.iter_mut().find(|d| d.id == "sm5-wv-2").unwrap();
+        due.delay_penalty = d("100.00");
+        due.total_amount = d("1100.00");
+    }
+    let adj2 = plans
+        .request_adjustment(
+            &solo,
+            RequestAdjustmentRequest {
+                due_id: "sm5-wv-2".into(),
+                kind: "PENALTY_WAIVER".into(),
+                amount: None,
+                reason: "Second waiver request".into(),
+            },
+            "MANUAL",
+        )
+        .await
+        .unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(User {
+            id: "site-acc".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Site Accountant".to_string(),
+            email: "acc@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::Accountant,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+        inner
+            .accountant_data_agreements
+            .push(AccountantDataAgreement {
+                user_id: "site-acc".to_string(),
+                site_id: SITE.to_string(),
+                signed_on: NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                reference: "DPA-TEST".to_string(),
+            });
+    }
+    assert!(matches!(
+        plans
+            .decide_adjustment_with_step_up(
+                &solo,
+                adj2.id,
+                DecideRequest {
+                    approve: true,
+                    note: None,
+                },
+                true,
+            )
+            .await,
+        Err(FinanceError::Forbidden(_))
+    ));
+}

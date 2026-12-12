@@ -725,4 +725,108 @@ void main() {
       expect(find.text(formatTry(d('150.00'))), findsNWidgets(4));
     },
   );
+
+  testWidgets(
+    'finance hub prompts step-up on STEP_UP_REQUIRED and retries adjustment approval once',
+    (tester) async {
+      var decideCalls = 0;
+      var stepUpCalls = 0;
+      ApiClient.transport = MockClient((request) async {
+        if (request.method == 'GET') {
+          if (request.url.path == '/api/v1/adjustments') {
+            return _json([
+              {
+                'id': 77,
+                'site_id': 'site-1',
+                'unit_id': 'd-14',
+                'due_id': 'due-1',
+                'kind': 'PENALTY_WAIVER',
+                'amount': '150.00',
+                'reason': 'Board approved waiver',
+                'source': 'MANUAL',
+                'requested_by': 'solo@example.com',
+                'requested_at': '2026-10-01T10:00:00Z',
+                'status': 'PENDING',
+              },
+            ]);
+          }
+          return _json([]);
+        }
+        if (request.url.path == '/api/v1/adjustments/77/decide') {
+          decideCalls++;
+          if (decideCalls == 1) {
+            return _json({
+              'error': {'code': 'STEP_UP_REQUIRED', 'message': 'Step-up required'},
+            }, 403);
+          }
+          return _json({'id': 77, 'status': 'APPROVED'}, 200);
+        }
+        if (request.url.path == '/api/v1/auth/step-up') {
+          stepUpCalls++;
+          return _json({'verified': true}, 200);
+        }
+        return _json({}, 200);
+      });
+
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: FinanceHubPage(
+          siteName: 'A Blok',
+          repository: ApiPaymentsPhase3Repository(),
+          initialSection: FinanceSection.collections,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('adjustment_approve_77')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('step_up_password')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('step_up_password')), 'secret123');
+      await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+      await tester.pumpAndSettle();
+
+      expect(stepUpCalls, 1);
+      expect(decideCalls, 2);
+
+      // Cancelling the step-up prompt stops without retrying decide.
+      decideCalls = 0;
+      ApiClient.transport = MockClient((request) async {
+        if (request.method == 'GET') {
+          if (request.url.path == '/api/v1/adjustments') {
+            return _json([
+              {
+                'id': 77,
+                'site_id': 'site-1',
+                'unit_id': 'd-14',
+                'due_id': 'due-1',
+                'kind': 'PENALTY_WAIVER',
+                'amount': '150.00',
+                'reason': 'Board approved waiver',
+                'source': 'MANUAL',
+                'requested_by': 'solo@example.com',
+                'requested_at': '2026-10-01T10:00:00Z',
+                'status': 'PENDING',
+              },
+            ]);
+          }
+          return _json([]);
+        }
+        if (request.url.path == '/api/v1/adjustments/77/decide') {
+          decideCalls++;
+          return _json({
+            'error': {'code': 'STEP_UP_REQUIRED', 'message': 'Step-up required'},
+          }, 403);
+        }
+        return _json({}, 200);
+      });
+
+      await tester.tap(find.byKey(const Key('adjustment_approve_77')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('step_up_password')), findsOneWidget);
+      Navigator.of(tester.element(find.byKey(const Key('step_up_password')))).pop(false);
+      await tester.pumpAndSettle();
+      expect(decideCalls, 1);
+    },
+  );
 }

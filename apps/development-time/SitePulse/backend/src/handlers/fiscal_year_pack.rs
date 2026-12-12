@@ -34,7 +34,7 @@ fn fail(e: FinanceError) -> ApiError {
         FinanceError::NotFound(_) => StatusCode::NOT_FOUND,
         FinanceError::Invalid(_) => StatusCode::BAD_REQUEST,
         FinanceError::Conflict(_) => StatusCode::CONFLICT,
-        FinanceError::Forbidden(_) => StatusCode::FORBIDDEN,
+        FinanceError::Forbidden(_) | FinanceError::StepUp(_) => StatusCode::FORBIDDEN,
         FinanceError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
     };
     (

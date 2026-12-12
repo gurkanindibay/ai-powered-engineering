@@ -80,7 +80,9 @@ pub async fn update_fiscal_year_settings(
                 FinanceError::Invalid(message) => AppError::validation(message),
                 FinanceError::NotFound(message) => AppError::not_found(message),
                 FinanceError::Conflict(message) => AppError::conflict(message),
-                FinanceError::Forbidden(message) => AppError::forbidden(message),
+                FinanceError::Forbidden(message) | FinanceError::StepUp(message) => {
+                    AppError::forbidden(message)
+                }
                 FinanceError::Unavailable(message) => {
                     tracing::error!(error = %message, site_id = %ctx.claims.site_id, "Fiscal year settings could not be saved");
                     AppError::internal("Fiscal year settings could not be saved")

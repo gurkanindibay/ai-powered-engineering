@@ -1182,6 +1182,8 @@ pub struct LedgerAdjustment {
     /// Explicit ledger date for adjustments that must not reopen a closed month.
     #[serde(default)]
     pub booked_on: Option<NaiveDate>,
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 /// A requested, then approved or rejected, correction of one accrued liability
@@ -1223,6 +1225,8 @@ pub struct AccrualCorrection {
     pub replacement_shares: Vec<CorrectionReplacementShare>,
     #[serde(default)]
     pub replacement_due_ids: Vec<String>,
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

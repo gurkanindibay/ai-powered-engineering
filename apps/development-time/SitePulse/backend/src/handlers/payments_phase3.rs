@@ -52,11 +52,25 @@ fn api_error(status: StatusCode, message: String) -> ApiError {
 }
 
 fn fail(e: FinanceError) -> ApiError {
+    if let FinanceError::StepUp(msg) = e {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "status": "ERROR",
+                "code": "STEP_UP_REQUIRED",
+                "message": msg,
+                "error": {
+                    "code": "STEP_UP_REQUIRED",
+                    "message": msg,
+                },
+            })),
+        );
+    }
     let status = match e {
         FinanceError::NotFound(_) => StatusCode::NOT_FOUND,
         FinanceError::Invalid(_) => StatusCode::BAD_REQUEST,
         FinanceError::Conflict(_) => StatusCode::CONFLICT,
-        FinanceError::Forbidden(_) => StatusCode::FORBIDDEN,
+        FinanceError::Forbidden(_) | FinanceError::StepUp(_) => StatusCode::FORBIDDEN,
         FinanceError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
     };
     if status == StatusCode::SERVICE_UNAVAILABLE {
@@ -1382,7 +1396,7 @@ pub async fn decide_adjustment(
     Json(req): Json<DecideRequest>,
 ) -> ApiResult<LedgerAdjustment> {
     ok(PlanService::new(&state)
-        .decide_adjustment(&caller(&ctx), id, req)
+        .decide_adjustment_with_step_up(&caller(&ctx), id, req, ctx.stepped_up)
         .await)
 }
 
@@ -1420,7 +1434,7 @@ pub async fn decide_correction(
     Json(req): Json<DecideRequest>,
 ) -> ApiResult<AccrualCorrection> {
     ok(CorrectionService::new(&state)
-        .decide(&caller(&ctx), id, req)
+        .decide_with_step_up(&caller(&ctx), id, req, ctx.stepped_up)
         .await)
 }
 

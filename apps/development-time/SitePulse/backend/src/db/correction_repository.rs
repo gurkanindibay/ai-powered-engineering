@@ -57,13 +57,15 @@ pub async fn reject_accrual_correction(
     let changed = tx
         .execute(
             "UPDATE accrual_corrections
-             SET status = 'REJECTED', decided_by = $2, decided_at = $3, decision_note = $4
+             SET status = 'REJECTED', decided_by = $2, decided_at = $3, decision_note = $4,
+                 self_approved = $5
              WHERE id = $1 AND status = 'PENDING'",
             &[
                 &correction.id,
                 &correction.decided_by,
                 &correction.decided_at,
                 &correction.decision_note,
+                &correction.self_approved,
             ],
         )
         .await?;
@@ -93,7 +95,7 @@ pub async fn apply_accrual_correction(
             UPDATE accrual_corrections
             SET status = 'APPROVED', decided_by = $2, decided_at = $3, decision_note = $4,
                 principal_before = $5, penalty_before = $6, paid_before = $7,
-                penalty_reversed = $8, advance_credited = $9
+                penalty_reversed = $8, advance_credited = $9, self_approved = $10
             WHERE id = $1 AND status = 'PENDING'
             "#,
             &[
@@ -106,6 +108,7 @@ pub async fn apply_accrual_correction(
                 &c.paid_before,
                 &c.penalty_reversed,
                 &c.advance_credited,
+                &c.self_approved,
             ],
         )
         .await?;

@@ -128,6 +128,7 @@ async fn year_fixture() -> AppState {
         principal_before: None,
         penalty_before: None,
         booked_on: Some(NaiveDate::from_ymd_opt(2026, 10, 20).unwrap()),
+        self_approved: true,
     });
     drop(inner);
     state
