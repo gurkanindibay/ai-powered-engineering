@@ -29,6 +29,7 @@ pub mod person_repository;
 pub mod professional_repository;
 pub mod reconciliation_repository;
 pub mod registration_repository;
+pub mod review_vote_json;
 pub mod sale_clearance_repository;
 pub mod site_admin_repository;
 pub mod site_admin_unit_repository;

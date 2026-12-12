@@ -5,6 +5,7 @@ use sitepulse_domain::domain::reopen_approval::{
     authorize_reopen_approval, ReopenApprovalContext, ReopenApprover,
 };
 
+use super::review_vote_json::{round_votes, round_votes_json};
 use crate::{
     db::{base::require_id, tenant_guard::tx_bind_tenant},
     domain::finance_error::{conflict, FinanceError, FinanceResult},
@@ -752,49 +753,6 @@ impl BillingPeriodRepository {
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         Ok(())
     }
-}
-
-/// The JSON array a monthly review round is stored as (RL-5), on the period row
-/// and on the applied review event.
-fn round_votes_json(round: &[sitepulse_domain::domain::PeriodBoardVote]) -> serde_json::Value {
-    serde_json::Value::Array(
-        round
-            .iter()
-            .map(|vote| {
-                serde_json::json!({
-                    "user_id": vote.user_id,
-                    "target_status": vote.target.as_str(),
-                    "note": vote.note,
-                })
-            })
-            .collect(),
-    )
-}
-
-/// Reads the open round stored on a period row; unknown entries are skipped.
-fn round_votes(json: &serde_json::Value) -> Vec<sitepulse_domain::domain::PeriodBoardVote> {
-    json.as_array()
-        .map(|votes| {
-            votes
-                .iter()
-                .filter_map(|vote| {
-                    let user_id = vote.get("user_id")?.as_str()?;
-                    let target = vote
-                        .get("target_status")
-                        .and_then(|value| value.as_str())
-                        .and_then(sitepulse_domain::domain::PeriodReviewStatus::parse)?;
-                    Some(sitepulse_domain::domain::PeriodBoardVote {
-                        user_id: user_id.to_string(),
-                        target,
-                        note: vote
-                            .get("note")
-                            .and_then(|value| value.as_str())
-                            .map(ToString::to_string),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 fn json<T: serde::Serialize + ?Sized>(
