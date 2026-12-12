@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
 
 CloseCheckResult _check(String id, String status) => CloseCheckResult(
   checkId: id,
@@ -22,6 +23,8 @@ CloseCheckResult _check(String id, String status) => CloseCheckResult(
 class _Site {
   bool monthClosed = false;
   bool yearClosed = false;
+  int statementAccounts = 0;
+  final Map<String, Decimal> statements = {};
   String? refuseYearCloseWith;
   List<AcceptedCloseWarning>? monthWarnings;
   String? changeNote;
@@ -106,6 +109,13 @@ class _Years implements FiscalYearRepository {
     canClose: site.monthClosed,
     checks: [
       _check('YC1', site.monthClosed ? 'PASSED' : 'BLOCKED'),
+      if (site.statementAccounts > 0)
+        _check(
+          'YC3',
+          site.statements.length == site.statementAccounts
+              ? 'PASSED'
+              : 'BLOCKED',
+        ),
       _check('YC6', 'WARNING'),
     ],
   );
@@ -150,6 +160,32 @@ class _Periods extends Fake implements PaymentsPhase3Repository {
     this.site.changeNote = changeNote;
     site.monthClosed = true;
   }
+}
+
+class _Statements implements StatementBalanceRepository {
+  _Statements(this.site);
+  final _Site site;
+
+  @override
+  Future<YearEndStatementBalances> yearEndStatements(int year) async =>
+      YearEndStatementBalances(
+        businessDate: '2026-12-31',
+        accounts: [
+          for (var i = 1; i <= site.statementAccounts; i++)
+            StatementBalanceAccount(
+              id: '$i',
+              bankName: 'Bank $i',
+              iban: 'TR$i',
+            ),
+        ],
+      );
+
+  @override
+  Future<void> recordStatementBalance({
+    required String accountId,
+    required String businessDate,
+    required Decimal closingBalance,
+  }) async => site.statements[accountId] = closingBalance;
 }
 
 Future<void> _tap(WidgetTester tester, String key) async {
@@ -203,6 +239,35 @@ void main() {
       yearCheckText(check),
       'Yıl sonu banka bakiyeleri ekstre ile tutmalı.\nHesaplar: Bank Two (TR00)',
     );
+  });
+
+  // covers: SC-07-17-13
+  testWidgets('saving one account keeps what was typed for the other and '
+      'reads the year checks again', (tester) async {
+    final site = _Site()..statementAccounts = 2;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _Years(site),
+          periods: _Periods(site),
+          statements: _Statements(site),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _write(tester, 'statement_balance_1', '10,00');
+    await _write(tester, 'statement_balance_2', '20,00');
+
+    await _tap(tester, 'statement_balance_save_1');
+    expect(find.text('20,00'), findsOneWidget);
+    await _tap(tester, 'statement_balance_save_2');
+
+    expect(site.statements, {
+      '1': Decimal.parse('10'),
+      '2': Decimal.parse('20'),
+    });
+    // YC3 passes once both are recorded, so the card is gone.
+    expect(find.byKey(const Key('statement_balance_1')), findsNothing);
   });
 
   // covers: SC-07-17-09

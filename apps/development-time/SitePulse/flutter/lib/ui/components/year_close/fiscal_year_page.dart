@@ -174,6 +174,24 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     }
   }
 
+  /// Reads the year checks again without the loading spinner, so balances typed
+  /// for other accounts stay on screen.
+  Future<void> _refreshChecks(int year) async {
+    final generation = _generation;
+    try {
+      final checks = await _repository.yearCloseChecks(year);
+      if (!mounted || generation != _generation) return;
+      setState(() => _checks = checks);
+    } catch (error) {
+      AppLogger.warn(
+        'Fiscal year checks could not be read again',
+        tag: 'YearClose',
+        error: error,
+      );
+      if (mounted && generation == _generation) await _load(year);
+    }
+  }
+
   Future<void> _startClose(int year) async {
     await AppFullscreenPage.push<bool>(
       context: context,
@@ -412,7 +430,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               key: ValueKey<int>(year.year),
               year: year.year,
               repository: _statements!,
-              onSaved: () => _load(year.year),
+              onSaved: () => _refreshChecks(year.year),
             ),
           ],
         ],

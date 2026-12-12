@@ -654,6 +654,7 @@ async fn a_reconciliation_run_for_an_unknown_account_is_refused() {
                     business_date: date(2026, 12, 31),
                     bank_closing_balance: Some(Decimal::ZERO),
                     site_bank_account_id: Some("nope".to_string()),
+                    balance_only: false,
                     lines: vec![],
                 },
             )
@@ -694,4 +695,34 @@ async fn year_end_statements_list_every_active_account_with_its_recorded_balance
         .map(|account| (account.id.as_str(), account.closing_balance))
         .collect();
     assert_eq!(balances, vec![("a1", None), ("a2", Some(d("12.50")))]);
+}
+
+#[tokio::test]
+async fn a_balance_only_run_reports_no_ledger_mismatch() {
+    let state = closing_year().await;
+    state
+        .inner
+        .write()
+        .await
+        .site_bank_accounts
+        .push(bank_account("a1", "Bank One"));
+
+    let run = sitepulse_backend::services::bank_matching_service::BankMatchingService::new(&state)
+        .daily_reconciliation(
+            &manager("user-1"),
+            DailyReconciliationRequest {
+                business_date: date(2026, 12, 31),
+                bank_closing_balance: Some(d("10.00")),
+                site_bank_account_id: Some("a1".to_string()),
+                balance_only: true,
+                lines: vec![],
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(run.difference, Decimal::ZERO);
+    assert_eq!(run.ledger_movement, Decimal::ZERO);
+    assert_eq!(run.details["balance_only"], true);
+    assert_eq!(run.bank_closing_balance, Some(d("10.00")));
 }
