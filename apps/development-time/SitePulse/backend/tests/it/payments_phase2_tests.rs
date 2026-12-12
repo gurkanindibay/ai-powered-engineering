@@ -164,6 +164,7 @@ async fn interim_budget_refuses_one_kurus_above_the_unrounded_cap() {
         .is_ok());
 }
 
+// covers: SC-07-26-09
 #[tokio::test]
 async fn when_an_interim_budget_exceeds_the_revaluation_rate_then_it_is_refused_and_the_assembly_can_approve_it(
 ) {
@@ -210,6 +211,7 @@ async fn when_an_interim_budget_exceeds_the_revaluation_rate_then_it_is_refused_
     );
 }
 
+// covers: SC-07-26-09
 #[tokio::test]
 async fn when_an_interim_budget_is_within_the_cap_then_it_is_in_force_with_a_three_month_deadline()
 {

@@ -423,4 +423,42 @@ void main() {
     );
     expect(repository.closed, isEmpty);
   });
+
+  // covers: SC-07-12-78
+  testWidgets('when close through stops on new warnings then the manager is '
+      'told to reopen the close page', (tester) async {
+    final periods = [
+      for (final (id, name, month) in [
+        ('p0', 'Eylül 2026', 9),
+        ('p1', 'Ekim 2026', 10),
+      ])
+        DuesPeriodItem(
+          id: id,
+          siteId: 's1',
+          periodName: name,
+          dueDate: DateTime(2026, month, 28),
+          status: 'ACTIVE',
+        ),
+    ];
+    final repository = await _openCloseDialog(
+      tester,
+      _controller(periods: periods),
+    );
+    repository.closeThroughError = ApiException(
+      statusCode: 409,
+      message: 'New warnings need a reason',
+    );
+
+    await _tapKey(tester, 'period_close_next_p1');
+    await _tapKey(tester, 'period_close_confirm_p1');
+
+    expect(
+      find.text(
+        'Bazı dönemler kapanmış olabilir. Yeni uyarıları incelemek için '
+        'kapatma ekranını yeniden açın.',
+      ),
+      findsOneWidget,
+    );
+    expect(repository.closed, isEmpty);
+  });
 }
