@@ -613,6 +613,8 @@ Each refusal is written once, here, and used by the backend error code and the F
 | UT-3 | Before Slice 3 is released, the same group closes a year through to the recorded assembly approval. UT-2 applies. |
 | UT-4 | Before Slice 6 is released, the same group reports a move-out that happened in a closed month and completes the responsibility transfer (RC-5). UT-2 applies. |
 
+The sessions run from a documented kit: [USABILITY_TEST_PROTOCOL.md](../testing/USABILITY_TEST_PROTOCOL.md) names the participants, the starting state, the task scripts, the pass rule and the finding workflow.
+
 ## Edge cases
 
 Each case has exactly one outcome. Where the user is refused, the message names the rule and the allowed alternative.
@@ -860,6 +862,7 @@ Summary of post-approval edits made during implementation (edits named in #1115 
 - **YC3 (#1124, #1131, #1140, #1141):** Added and refined the YC3 implementation limits note for per-account year-end bank statement reconciliation.
 - **RL-5 (#1142):** Monthly period reviews and findings now follow the audit board majority (or unanimity) rule; each member's vote and dissent note are kept in the audit trail, and a one-auditor site keeps the single-signature path.
 - **#1115:** Removed stale YC5 limits note; aligned rejected reopen notifications to `Requester` only (matching T5 and the backend); documented SM-3 system reason text and manager-only `FinanceManage` requirement for bulk tariff correction; filed follow-up fixes for RL-5 monthly review board majority (#1142), Y1 scheduler catch-up (#1143), YC6 non-draft operating budgets (#1144), and year-end pack PDF localization (#1145).
+- **UT-1, UT-3 (#1003, #1009):** Added the usability test kit ([USABILITY_TEST_PROTOCOL.md](../testing/USABILITY_TEST_PROTOCOL.md)) and the `@pending` scenarios it runs; no rule text changed.
 
 ## Sources
 
