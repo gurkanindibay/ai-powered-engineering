@@ -53,11 +53,13 @@ jobs:
       - name: Configure isolated stack dependencies
         run: |
           echo "FLUTTER_ROOT=$(dirname "$(dirname "$(command -v flutter)")")" >> "$GITHUB_ENV"
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
+      - uses: ./.github/actions/install-psql
       - name: Install Cucumber and browser dependencies
         working-directory: apps/development-time/SitePulse/e2e-cucumber
         run: |
+          # The runner image's Microsoft apt source answers 403 now and then, which fails every
+          # apt-get update, including the one playwright --with-deps runs. Nothing here installs from it.
+          sudo grep -lsr packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f || true
           npm ci
           npx playwright install --with-deps chromium
           npm run lint:money

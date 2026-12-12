@@ -227,6 +227,136 @@ def test_fiscal_years_follow_manager_site(api, fresh_two_sites):
         assert status in {403, 404}, f"GET {path} returned {status}: {body[:300]}"
 
 
+MANAGEMENT_OPERATIONS = (
+    ("GET", "/api/v1/management-terms"),
+    ("GET", "/api/v1/management-terms/election-options"),
+    ("POST", "/api/v1/management-terms/elections"),
+    ("PUT", "/api/v1/management-terms/settings"),
+    ("PUT", "/api/v1/management-terms/assembly-schedule"),
+    ("GET", "/api/v1/fiscal-years/{fiscal_year}/management"),
+    ("GET", "/api/v1/management-handovers"),
+    ("POST", "/api/v1/management-handovers/{handover_id}/acknowledge"),
+    ("PUT", "/api/v1/fiscal-year-settings/audit-board"),
+    ("GET", "/api/v1/fiscal-years/{fiscal_year}/assembly-decision"),
+    ("POST", "/api/v1/fiscal-years/{fiscal_year}/assembly-decision"),
+    ("GET", "/api/v1/fiscal-years/{fiscal_year}/audit-report"),
+    ("POST", "/api/v1/fiscal-years/{fiscal_year}/audit-report/sign"),
+    ("GET", "/api/v1/fiscal-years/{fiscal_year}/audit-report/pdf"),
+)
+EMPTY_HANDOVER_SNAPSHOT = {
+    "as_of": "2026-11-20", "captured_at": "2026-11-20T00:00:00Z",
+    "cash_balance": "0.00", "bank_balance": "0.00", "advances_total": "0.00",
+    "open_debts": [], "advances": [], "pending_corrections": [], "disputes": [],
+    "collection_cases": [], "payment_plans": [], "expenses_awaiting_approval": [],
+    "documents": [],
+}
+
+
+def test_management_governance_follows_manager_site(api, stack, fresh_two_sites):
+    """Management terms, handovers, audit settings and the year's assembly decision stay on the caller's site."""
+    first, second = fresh_two_sites
+    paths = api.call("GET", "/api/v1/openapi.json")["paths"]
+    for method, path in MANAGEMENT_OPERATIONS:
+        assert method.lower() in paths.get(path, {}), f"{method} {path} is missing from generated OpenAPI"
+
+    def read(path: str, session) -> dict | list:
+        status, body = get_response(api, path, session.token)
+        assert status == 200, f"GET {path} returned {status}: {body[:300]}"
+        return json.loads(body)
+
+    def write(method: str, path: str, session, body=None) -> tuple[int, bytes]:
+        return get_response(api, path, session.token, method=method, body=body)
+
+    first_site, second_site = str(first.user["site_id"]), str(second.user["site_id"])
+
+    # Terms and election candidates belong to the caller's own site.
+    first_terms = read("/api/v1/management-terms", first)
+    second_terms = read("/api/v1/management-terms", second)
+    assert {term["site_id"] for term in first_terms["terms"]} <= {first_site}
+    assert {term["site_id"] for term in second_terms["terms"]} <= {second_site}
+    candidates = {
+        label: {row["user_id"] for row in read("/api/v1/management-terms/election-options", session)["candidates"]}
+        for label, session in (("first", first), ("second", second))
+    }
+    assert not candidates["first"] & candidates["second"], "Election candidates are shared across sites"
+    year_terms = {
+        label: {row["user_id"] for row in read("/api/v1/fiscal-years/2026/management", session)}
+        for label, session in (("first", first), ("second", second))
+    }
+    assert not year_terms["first"] & year_terms["second"], "Accountable managers are shared across sites"
+
+    # A decision of the first site cannot elect anyone for the second site.
+    marker = "Nightly management election decision"
+    decision = api.call("POST", "/api/v1/assembly/decisions", first.token, body={
+        "decided_on": date.today().isoformat(), "title": marker, "text": marker,
+    })
+    api.call("POST", "/api/v1/auth/step-up", second.token, body={"password": "Nightly-Manager-2026!"})
+    status, body = write("POST", "/api/v1/management-terms/elections", second, {
+        "decision_id": decision["id"], "manager_user_ids": [str(second.user["id"])],
+    })
+    assert status == 404, f"Foreign decision election returned {status}: {body[:300]}"
+    assert read("/api/v1/management-terms", first)["terms"] == first_terms["terms"]
+    assert read("/api/v1/management-terms", second)["terms"] == second_terms["terms"]
+
+    # Term length and the assembly schedule change the caller's site only.
+    assert first_terms["term_years"] != 2
+    status, body = write("PUT", "/api/v1/management-terms/settings", second, {"term_years": 2})
+    assert status == 200, f"Second-site term settings returned {status}: {body[:300]}"
+    assert json.loads(body)["term_years"] == 2
+    assert read("/api/v1/management-terms", first)["term_years"] == first_terms["term_years"]
+    schedule = {"plan_month": 3, "plan_article": "Nightly plan article"}
+    status, body = write("PUT", "/api/v1/management-terms/assembly-schedule", second, schedule)
+    assert status == 200, f"Second-site assembly schedule returned {status}: {body[:300]}"
+    assert json.loads(body)["assembly_schedule"] == schedule
+    assert read("/api/v1/management-terms", first)["assembly_schedule"] == first_terms["assembly_schedule"]
+
+    # A handover is visible to, and acknowledged by, its own site only.
+    snapshot = json.dumps(EMPTY_HANDOVER_SNAPSHOT)
+    handover_id = int(stack.sql(
+        "WITH h AS (INSERT INTO management_handovers "
+        "(site_id, kind, handover_date, decision_number, snapshot, recorded_by) "
+        f"VALUES ({int(first_site)}, 'INTERIM', DATE '2026-11-20', 1, '{snapshot}'::jsonb, 'nightly') "
+        "RETURNING id), p AS (INSERT INTO management_handover_parties (site_id, handover_id, user_id, side) "
+        f"SELECT {int(first_site)}, id, {int(first.user['id'])}, 'INCOMING' FROM h) SELECT id FROM h;"
+    ).strip())
+    listed = {row["id"]: row for row in read("/api/v1/management-handovers", first)["handovers"]}
+    assert handover_id in listed, "The first site does not see its own handover"
+    assert handover_id not in {row["id"] for row in read("/api/v1/management-handovers", second)["handovers"]}
+    acknowledge = f"/api/v1/management-handovers/{handover_id}/acknowledge"
+    status, body = write("POST", acknowledge, second)
+    assert status in {403, 404}, f"Foreign acknowledgement returned {status}: {body[:300]}"
+    status, body = write("POST", acknowledge, first)
+    assert status == 200, f"Same-site acknowledgement returned {status}: {body[:300]}"
+    assert json.loads(body)["acknowledged"] is True
+
+    # The audit board setting is stored per site.
+    status, body = write("PUT", "/api/v1/fiscal-year-settings/audit-board", second, {"unanimity_required": True})
+    assert status == 200, f"Second-site audit board returned {status}: {body[:300]}"
+    assert json.loads(body)["unanimity_required"] is True
+    flags = {
+        site: stack.sql(f"SELECT audit_board_unanimity_required FROM sites WHERE id = {int(site)};").strip()
+        for site in (first_site, second_site)
+    }
+    assert flags == {first_site: "f", second_site: "t"}, f"Audit board flag leaked across sites: {flags}"
+
+    # The second site has no fiscal year 2026, so the year's audit report and
+    # assembly decision are not found there, however they are asked. Recording
+    # a decision validates the request body before it looks the year up, so
+    # that call is refused as invalid or as not found, and records nothing.
+    year = "/api/v1/fiscal-years/2026"
+    for method, path, payload, refusals in (
+        ("GET", f"{year}/assembly-decision", None, {404}),
+        ("POST", f"{year}/assembly-decision", {"outcome": "APPROVED"}, {400, 404}),
+        ("GET", f"{year}/audit-report", None, {404}),
+        ("POST", f"{year}/audit-report/sign", {"no_independent_review": True}, {404}),
+        ("GET", f"{year}/audit-report/pdf", None, {404}),
+    ):
+        status, body = write(method, path, second, payload)
+        assert status in refusals, f"{method} {path} returned {status}: {body[:300]}"
+    status, body = write("GET", f"{year}/assembly-decision", second)
+    assert status == 404, f"A refused decision left a record: {status} {body[:300]}"
+
+
 @pytest.fixture
 def fresh_two_sites(api, actors):
     """Create a second site without fiscal activity so its setting can transition."""
