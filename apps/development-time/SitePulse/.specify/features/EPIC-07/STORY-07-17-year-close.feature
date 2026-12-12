@@ -110,3 +110,17 @@ Feature: Fiscal year close
     When the scheduler runs after the first day of the new year
     Then no fiscal year is created
 
+  @SC-07-17-19 @layer:backend @linked @edge @role_manager
+  Scenario: Y1 catch-up keeps a pending start month change for a later short year
+    Given an older fiscal year is still open and a later start date is pending
+    When the scheduler catches up the older year
+    Then the pending start date is kept
+    And the short year starts at its own boundary and clears the pending date
+
+  @SC-07-17-20 @layer:backend @linked @edge @role_manager
+  Scenario: Y1 returns a reopened ended year to closing and keeps its pack void
+    Given a fiscal year was reopened by a month reopen after it ended
+    When the scheduler runs
+    Then the year is closing
+    And its snapshot and audit signature stay void
+

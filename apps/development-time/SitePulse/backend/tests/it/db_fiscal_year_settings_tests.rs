@@ -78,3 +78,125 @@ async fn billing_periods_without_a_fiscal_year_row_still_block_a_midyear_change(
         .await
         .expect("drop test database");
 }
+
+// covers: SC-07-17-19
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn a_late_y1_keeps_the_stored_start_of_a_short_year() {
+    let db = crate::test_db::create("y1_effective_on").await;
+    let client = db.owner.get().await.expect("test connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("seed site")
+        .get(0);
+    client
+        .batch_execute(&format!(
+            "UPDATE sites SET fiscal_year_start_month = 4, fiscal_year_start_effective_on = '2027-01-01' WHERE id = {site};
+             DELETE FROM fiscal_years WHERE site_id = {site};"
+        ))
+        .await
+        .expect("a pending short year");
+    let repository = FiscalYearRepository::for_pool(Some(&db.pool));
+    let effective_on = || async {
+        client
+            .query_one(
+                "SELECT fiscal_year_start_effective_on FROM sites WHERE id = $1",
+                &[&site],
+            )
+            .await
+            .expect("read the site")
+            .get::<_, Option<NaiveDate>>(0)
+    };
+    let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).expect("valid date");
+
+    let older = sitepulse_domain::domain::FiscalYear {
+        year: 2025,
+        start_month: 1,
+        start: date(2025, 1, 1),
+        end: date(2025, 12, 31),
+    };
+    repository
+        .start_closing(&site.to_string(), older, "late-y1")
+        .await
+        .expect("start the older year");
+    assert_eq!(effective_on().await, Some(date(2027, 1, 1)));
+
+    let short = sitepulse_domain::domain::FiscalYear {
+        year: 2027,
+        start_month: 4,
+        start: date(2027, 1, 1),
+        end: date(2027, 3, 31),
+    };
+    repository
+        .start_closing(&site.to_string(), short, "short-y1")
+        .await
+        .expect("start the short year");
+    assert_eq!(effective_on().await, None);
+
+    drop(client);
+    db.drop_db().await;
+}
+
+// covers: SC-07-12-48
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn y1_from_a_start_month_change_is_audited_as_a_service_action() {
+    let db = crate::test_db::create("y1_settings_audit").await;
+    let client = db.owner.get().await.expect("test connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("seed site")
+        .get(0);
+    client
+        .batch_execute(&format!(
+            "UPDATE sites SET fiscal_year_start_month = 1, fiscal_year_start_effective_on = NULL WHERE id = {site};
+             DELETE FROM fiscal_years WHERE site_id = {site};
+             INSERT INTO fiscal_years (site_id, fiscal_year, start_month, start_date, end_date, status)
+             VALUES ({site}, 2026, 1, DATE '2026-01-01', DATE '2026-12-31', 'OPEN');"
+        ))
+        .await
+        .expect("an open year ending today");
+
+    let saved = FiscalYearRepository::for_pool(Some(&db.pool))
+        .save_settings(
+            &site.to_string(),
+            FiscalYearSettings {
+                start_month: 3,
+                effective_on: None,
+            },
+            NaiveDate::from_ymd_opt(2027, 1, 1).expect("valid date"),
+        )
+        .await
+        .expect("the short year starts closing");
+    assert_eq!(
+        saved.y1_start.map(|start| start.year.year),
+        Some(2026),
+        "the year ending on 1 January starts closing"
+    );
+
+    let status: String = client
+        .query_one(
+            "SELECT status FROM fiscal_years WHERE site_id = $1 AND fiscal_year = 2026",
+            &[&site],
+        )
+        .await
+        .expect("read the year")
+        .get(0);
+    assert_eq!(status, "CLOSING");
+    let audit = client
+        .query_one(
+            "SELECT actor_kind, actor_role FROM audit_events \
+             WHERE site_id = $1 AND action = 'FISCAL_YEAR_CLOSING_STARTED'",
+            &[&site],
+        )
+        .await
+        .expect("the Y1 audit event is stored");
+    let kind: String = audit.get(0);
+    let role: String = audit.get(1);
+    assert_eq!((kind.as_str(), role.as_str()), ("SERVICE", "scheduler"));
+
+    drop(client);
+    db.drop_db().await;
+}
