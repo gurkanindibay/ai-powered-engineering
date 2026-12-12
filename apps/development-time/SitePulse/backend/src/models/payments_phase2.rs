@@ -15,6 +15,9 @@ pub const BUDGET_APPROVED: &str = "APPROVED";
 pub const BUDGET_FINAL: &str = "FINAL";
 pub const BUDGET_REJECTED: &str = "REJECTED";
 pub const BUDGET_SUPERSEDED: &str = "SUPERSEDED";
+/// Statuses of a budget that still stands: not rejected and not replaced.
+pub const BUDGET_LIVE_STATUSES: [&str; 4] =
+    [BUDGET_DRAFT, BUDGET_INTERIM, BUDGET_APPROVED, BUDGET_FINAL];
 
 /// Budget lines' expense categories (they match the future expense module).
 pub const BUDGET_CATEGORIES: [&str; 11] = [

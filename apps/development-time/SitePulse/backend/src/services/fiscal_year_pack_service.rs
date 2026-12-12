@@ -587,7 +587,11 @@ pub(crate) fn build_next_year_budget(
     inner
         .operating_budgets
         .iter()
-        .filter(|b| crate::auth::same_id(&b.site_id, site_id) && b.fiscal_year == fiscal_year + 1)
+        .filter(|b| {
+            crate::auth::same_id(&b.site_id, site_id)
+                && b.fiscal_year == fiscal_year + 1
+                && crate::models::BUDGET_LIVE_STATUSES.contains(&b.status.as_str())
+        })
         .max_by_key(|b| b.created_at)
         .map(|b| YearBudgetDraftSnapshot {
             budget_id: b.id.clone(),
