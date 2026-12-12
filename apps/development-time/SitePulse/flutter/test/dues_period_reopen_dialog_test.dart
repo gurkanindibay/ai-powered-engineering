@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 
 class _PeriodsController extends DashboardController {
   _PeriodsController(this._periods) : super(startAuthenticated: true);
@@ -20,6 +22,53 @@ class _PeriodsController extends DashboardController {
   }
 }
 
+/// Only the reopen calls are implemented; anything else is a test bug.
+class _ReopenRepository implements PaymentsPhase3Repository {
+  ReopenImpact? impact;
+  final List<({String periodId, String reason})> togetherRequests = [];
+
+  @override
+  Future<ReopenImpact> reopenImpact(
+    String periodId, {
+    bool includeLaterMonths = false,
+  }) async => impact ?? (throw StateError('no preview'));
+
+  @override
+  Future<Map<String, dynamic>> requestBillingPeriodReopenWithLaterMonths(
+    String periodId,
+    String reason,
+  ) async {
+    togetherRequests.add((periodId: periodId, reason: reason));
+    return {};
+  }
+
+  @override
+  Future<List<PeriodReopenRequest>> periodReopenRequests({
+    String? status,
+  }) async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+ReopenImpact _impact({
+  int units = 3,
+  int threshold = 10,
+  List<ReopenImpactPeriod> later = const [],
+}) => ReopenImpact(
+  periodKey: '2026-09',
+  laterClosedPeriods: later,
+  affectedUnitCount: units,
+  affectedUnits: [
+    for (var i = 1; i <= units; i++)
+      ReopenImpactUnit(unitId: 'u$i', unitNumber: i),
+  ],
+  threshold: threshold,
+  exceedsThreshold: units > threshold,
+  suggestAdjustment: units > threshold,
+);
+
 _PeriodsController _controller() => _PeriodsController([
   DuesPeriodItem(
     id: 'p1',
@@ -32,13 +81,19 @@ _PeriodsController _controller() => _PeriodsController([
 
 Future<void> _openReopenPage(
   WidgetTester tester,
-  _PeriodsController controller,
-) async {
+  _PeriodsController controller, [
+  _ReopenRepository? repository,
+]) async {
   await tester.binding.setSurfaceSize(const Size(1200, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(body: DuesPeriodMatrix(controller: controller)),
+      home: Scaffold(
+        body: DuesPeriodMatrix(
+          controller: controller,
+          repository: repository ?? _ReopenRepository(),
+        ),
+      ),
     ),
   );
   await tester.tap(find.byKey(const Key('period_action_reopen_p1')));
@@ -88,5 +143,86 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('period_reopen_reason_p1')), findsNothing);
     expect(controller.reopenRequests, isEmpty);
+  });
+
+  // covers: SC-07-19-07
+  testWidgets('when a reopen would change sent statements then the affected '
+      'units are listed and nothing warns below the threshold', (tester) async {
+    final controller = _controller();
+    await _openReopenPage(
+      tester,
+      controller,
+      _ReopenRepository()..impact = _impact(units: 3),
+    );
+
+    expect(find.byKey(const Key('period_reopen_impact_p1')), findsOneWidget);
+    expect(find.textContaining('daire sayısı: 3'), findsOneWidget);
+    expect(
+      find.byKey(const Key('period_reopen_impact_warning_p1')),
+      findsNothing,
+    );
+  });
+
+  // covers: SC-07-19-07
+  testWidgets('when affected units exceed the threshold then it warns, asks '
+      'for a longer reason and still lets the request go', (tester) async {
+    final controller = _controller();
+    await _openReopenPage(
+      tester,
+      controller,
+      _ReopenRepository()..impact = _impact(units: 11),
+    );
+
+    expect(
+      find.byKey(const Key('period_reopen_impact_warning_p1')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('önceki dönem düzeltmesi'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
+      'Kısa neden',
+    );
+    await tester.tap(find.text('İstek gönder'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('en az 20 karakterlik'), findsOneWidget);
+    expect(controller.reopenRequests, isEmpty);
+
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
+      'On bir dairenin özeti düzeltilecek',
+    );
+    await tester.tap(find.text('İstek gönder'));
+    await tester.pumpAndSettle();
+    expect(controller.reopenRequests, [
+      (periodId: 'p1', reason: 'On bir dairenin özeti düzeltilecek'),
+    ]);
+  });
+
+  // covers: SC-07-19-08
+  testWidgets('when later months are closed then one request covers them '
+      'together', (tester) async {
+    final controller = _controller();
+    final repository = _ReopenRepository()
+      ..impact = _impact(
+        later: const [ReopenImpactPeriod(periodId: 'p2', periodKey: '2026-10')],
+      );
+    await _openReopenPage(tester, controller, repository);
+
+    expect(
+      find.byKey(const Key('period_reopen_later_months_p1')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('İkisini tek talepte'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
+      'İki ay birlikte düzeltilecek',
+    );
+    await tester.tap(find.text('İstek gönder'));
+    await tester.pumpAndSettle();
+
+    expect(controller.reopenRequests, isEmpty);
+    expect(repository.togetherRequests, [
+      (periodId: 'p1', reason: 'İki ay birlikte düzeltilecek'),
+    ]);
   });
 }

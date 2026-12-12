@@ -265,7 +265,7 @@ pub(crate) async fn load_ledger_tables(
                 });
         }
         let rows = client.query(
-            "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note,self_approved FROM dues_period_reopen_requests ORDER BY id",
+            "SELECT id,site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,decided_by,decided_by_user_id,decided_at,decision_note,self_approved,additional_period_ids FROM dues_period_reopen_requests ORDER BY id",
             &[],
         ).await?;
         for row in rows {
@@ -276,6 +276,11 @@ pub(crate) async fn load_ledger_tables(
                     period_id: row.get::<_, i64>(2).to_string(),
                     period_name: None,
                     reason: row.get(3),
+                    additional_period_ids: row
+                        .get::<_, Vec<i64>>(13)
+                        .into_iter()
+                        .map(|id| id.to_string())
+                        .collect(),
                     requested_by: row.get(4),
                     requested_by_user_id: row.get(5),
                     requested_at: row.get(6),

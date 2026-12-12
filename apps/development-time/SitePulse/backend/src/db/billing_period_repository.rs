@@ -253,6 +253,7 @@ impl BillingPeriodRepository {
         caller: BillingActor<'_>,
         period_id: &str,
         request: &RequestPeriodReopen,
+        additional_period_ids: &[String],
         requested_at: chrono::DateTime<chrono::Utc>,
         audit_request_id: &str,
     ) -> FinanceResult<Option<String>> {
@@ -262,6 +263,11 @@ impl BillingPeriodRepository {
         let site =
             require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let period = require_id("billing period", period_id)
+            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let additional = additional_period_ids
+            .iter()
+            .map(|id| require_id("billing period", id))
+            .collect::<Result<Vec<i64>, _>>()
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let mut client = pool
             .get()
@@ -311,8 +317,8 @@ impl BillingPeriodRepository {
         // could never be granted; refuse it up front instead of parking it.
         let later_closed: bool = tx
             .query_one(
-                "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status IN ('CLOSED','LOCKED','REOPENED'))",
-                &[&period, &site],
+                "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status IN ('CLOSED','LOCKED','REOPENED') AND later.id <> ALL($3::bigint[]))",
+                &[&period, &site, &additional],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?
@@ -325,8 +331,8 @@ impl BillingPeriodRepository {
         }
         let row = tx
             .query_one(
-                "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status) VALUES ($1,$2,$3,$4,$5,$6,'PENDING') RETURNING id",
-                &[&site,&period,&request.reason,&caller.actor_display,&caller.user_id,&requested_at],
+                "INSERT INTO dues_period_reopen_requests (site_id,period_id,reason,requested_by,requested_by_user_id,requested_at,status,additional_period_ids) VALUES ($1,$2,$3,$4,$5,$6,'PENDING',$7) RETURNING id",
+                &[&site,&period,&request.reason,&caller.actor_display,&caller.user_id,&requested_at,&additional],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
@@ -366,6 +372,12 @@ impl BillingPeriodRepository {
         let id = require_id("reopen request", &request.id)
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let period = require_id("billing period", &request.period_id)
+            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let approved_additional = request
+            .additional_period_ids
+            .iter()
+            .map(|id| require_id("billing period", id))
+            .collect::<Result<Vec<i64>, _>>()
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let mut client = pool
             .get()
@@ -459,8 +471,8 @@ impl BillingPeriodRepository {
         if approve {
             let later_closed: bool = tx
                 .query_one(
-                    "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status IN ('CLOSED','LOCKED','REOPENED'))",
-                    &[&period, &site],
+                    "SELECT EXISTS (SELECT 1 FROM dues_periods target JOIN dues_periods later ON later.site_id=target.site_id AND later.period_key > target.period_key WHERE target.id=$1 AND target.site_id=$2 AND later.status IN ('CLOSED','LOCKED','REOPENED') AND later.id <> ALL($3::bigint[]))",
+                    &[&period, &site, &approved_additional],
                 )
                 .await
                 .map_err(|e| FinanceError::Unavailable(e.to_string()))?
@@ -576,6 +588,19 @@ impl BillingPeriodRepository {
                 .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
             if changed != 1 {
                 return Err(conflict("The period is no longer closed"));
+            }
+            if !approved_additional.is_empty() {
+                let expected = i64::try_from(approved_additional.len()).unwrap_or(i64::MAX);
+                let changed_more = tx
+                    .execute(
+                        "UPDATE dues_periods SET status='REOPENED' WHERE id = ANY($1::bigint[]) AND site_id=$2 AND status='CLOSED'",
+                        &[&approved_additional, &site],
+                    )
+                    .await
+                    .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+                if i64::try_from(changed_more).unwrap_or(-1) != expected {
+                    return Err(conflict("A later period is no longer closed"));
+                }
             }
         }
         let action = if approve {

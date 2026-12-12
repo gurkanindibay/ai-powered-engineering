@@ -139,7 +139,8 @@ void main() {
       find.byKey(Key('period_action_reopen_$id')),
     );
     expect(reopen('p1').onPressed, isNotNull);
-    expect(reopen('p2').onPressed, isNull);
+    // RC-7: a month with later closed months is asked together with them.
+    expect(reopen('p2').onPressed, isNotNull);
     final guidance = tester.widget<Text>(
       find.byKey(const Key('period_guidance_p2')),
     );

@@ -199,6 +199,8 @@ routes! {
     post "/api/v1/dues/periods/{period_id}/review" => handlers::review_billing_period, Require(PeriodReview);
     post "/api/v1/dues/periods/{period_id}/close-through" => handlers::close_billing_periods_through, Require(PeriodClose);
     post "/api/v1/dues/periods/{period_id}/reopen" => handlers::request_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);
+    post "/api/v1/dues/periods/{period_id}/reopen-with-later-months" => handlers::request_billing_period_reopen_with_later, RequireAny(&[LedgerManageAll, PeriodClose]);
+    get "/api/v1/dues/periods/{period_id}/reopen-impact" => handlers::billing_period_reopen_impact, RequireAny(&[LedgerManageAll, PeriodClose]);
     get "/api/v1/dues/period-reopen-requests" => handlers::list_billing_period_reopen_requests, RequireAny(&[LedgerManageAll, FinanceRead, PeriodClose, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/decide" => handlers::decide_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodReopenApprove]);
     post "/api/v1/dues/period-reopen-requests/{request_id}/withdraw" => handlers::withdraw_billing_period_reopen, RequireAny(&[LedgerManageAll, PeriodClose]);

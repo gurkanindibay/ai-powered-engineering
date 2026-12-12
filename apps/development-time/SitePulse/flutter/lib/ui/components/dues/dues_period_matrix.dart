@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
@@ -464,7 +465,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
             _buildPeriodActionButton(
               id: 'period_action_reopen_${period.id}',
               label: 'Yeniden açma iste',
-              enabled: lifecycle.canRequestReopen(period),
+              enabled:
+                  lifecycle.canRequestReopen(period) ||
+                  lifecycle.canRequestReopenTogether(period),
               onPressed: () => _requestBillingPeriodReopen(context, period),
             ),
             if (pendingReopen)
@@ -679,19 +682,63 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     ]);
   }
 
+  /// RO-1 / RC-7: one request for the month and every later closed month.
+  Future<bool> _requestReopenWithLaterMonths(
+    PaymentsPhase3Repository repository,
+    String periodId,
+    String reason,
+  ) async {
+    try {
+      await repository.requestBillingPeriodReopenWithLaterMonths(
+        periodId,
+        reason,
+      );
+      await controller.fetchDuesPeriods();
+      return true;
+    } catch (error, stackTrace) {
+      AppLogger.warn(
+        'Billing period reopen request with later months failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
+    }
+  }
+
   Future<void> _requestBillingPeriodReopen(
     BuildContext context,
     DuesPeriodItem period,
   ) async {
-    final reason = await showSpPage<String>(
+    final repository = widget.repository ?? RepositoryRegistry.paymentsPhase3();
+    ReopenImpact? impact;
+    try {
+      impact = await repository.reopenImpact(
+        period.id,
+        includeLaterMonths: true,
+      );
+    } catch (error, stackTrace) {
+      // The request form still works without the preview.
+      AppLogger.warn(
+        'Reopen impact preview failed',
+        tag: 'DuesPeriods',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+    if (!context.mounted) return;
+    final choice = await showSpPage<DuesReopenChoice>(
       context: context,
-      builder: (_) => DuesReopenReasonPage(periodId: period.id),
+      builder: (_) => DuesReopenReasonPage(periodId: period.id, impact: impact),
     );
-    if (reason == null || !context.mounted) return;
-    final succeeded = await controller.requestDuesPeriodReopen(
-      period.id,
-      reason,
-    );
+    if (choice == null || !context.mounted) return;
+    final succeeded = choice.includeLaterMonths
+        ? await _requestReopenWithLaterMonths(
+            repository,
+            period.id,
+            choice.reason,
+          )
+        : await controller.requestDuesPeriodReopen(period.id, choice.reason);
     if (!context.mounted) return;
     if (succeeded) {
       await _loadPendingReopenRequests();

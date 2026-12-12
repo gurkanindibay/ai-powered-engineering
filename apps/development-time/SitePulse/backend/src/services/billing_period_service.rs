@@ -4,6 +4,7 @@
 mod close_evaluation;
 mod closing_pack;
 mod history;
+mod reopen_impact;
 mod year_checks;
 
 use crate::{
@@ -81,6 +82,30 @@ impl<'a> BillingPeriodService<'a> {
         req: RequestPeriodReopen,
         request_id: &str,
     ) -> FinanceResult<DuesPeriodReopenRequest> {
+        self.request_reopen_covering(caller, period_id, req, request_id, false)
+            .await
+    }
+
+    /// RO-1 / RC-7: requests the month and every later closed month as one request.
+    pub async fn request_reopen_with_later_months(
+        &self,
+        caller: &Caller,
+        period_id: &str,
+        req: RequestPeriodReopen,
+        request_id: &str,
+    ) -> FinanceResult<DuesPeriodReopenRequest> {
+        self.request_reopen_covering(caller, period_id, req, request_id, true)
+            .await
+    }
+
+    async fn request_reopen_covering(
+        &self,
+        caller: &Caller,
+        period_id: &str,
+        req: RequestPeriodReopen,
+        request_id: &str,
+        include_later_months: bool,
+    ) -> FinanceResult<DuesPeriodReopenRequest> {
         require_manager_or_accountant(caller)?;
         let reason = req.reason.trim();
         if reason.chars().count() < 20 {
@@ -88,8 +113,11 @@ impl<'a> BillingPeriodService<'a> {
                 "A reason of at least twenty characters is required",
             ));
         }
-        super::fiscal_year_service::period_reopen_target_for_period(self.state, caller, period_id)
-            .await?;
+        let anchor_year = super::fiscal_year_service::period_reopen_target_for_period(
+            self.state, caller, period_id,
+        )
+        .await?;
+        let additional_period_ids: Vec<String>;
         {
             let inner = self.state.inner.read().await;
             let period = find_period(&inner, &caller.site_id, period_id)
@@ -106,12 +134,13 @@ impl<'a> BillingPeriodService<'a> {
                 &caller.site_id,
                 &period.period_name,
             )?;
-            if has_later_closed_period(&inner, &caller.site_id, period) {
-                return Err(conflict(
-                    sitepulse_domain::domain::PeriodRefusalCode::Rc7
-                        .format_conflict("Reopen later billing periods first"),
-                ));
-            }
+            additional_period_ids = reopen_impact::later_months_to_request_together(
+                &inner,
+                &caller.site_id,
+                period,
+                include_later_months,
+                anchor_year.as_ref(),
+            )?;
             if inner.dues_period_reopen_requests.iter().any(|request| {
                 crate::auth::same_id(&request.site_id, &caller.site_id)
                     && request.status == "PENDING"
@@ -136,6 +165,7 @@ impl<'a> BillingPeriodService<'a> {
                 },
                 period_id,
                 &normalized_request,
+                &additional_period_ids,
                 now,
                 request_id,
             )
@@ -157,6 +187,7 @@ impl<'a> BillingPeriodService<'a> {
             period_id: period_id.to_string(),
             period_name: None,
             reason: reason.to_string(),
+            additional_period_ids,
             requested_by: caller.actor(),
             requested_by_user_id: Some(caller.user_id.clone()),
             requested_at: now,
@@ -295,7 +326,15 @@ impl<'a> BillingPeriodService<'a> {
             let inner = self.state.inner.read().await;
             let period = find_period(&inner, &caller.site_id, &current.period_id)
                 .ok_or_else(|| not_found("Billing period was not found"))?;
-            if has_later_closed_period(&inner, &caller.site_id, period) {
+            if later_closed_periods(&inner, &caller.site_id, period)
+                .iter()
+                .any(|later| {
+                    !current
+                        .additional_period_ids
+                        .iter()
+                        .any(|id| crate::auth::same_id(id, &later.id))
+                })
+            {
                 return Err(conflict(
                     sitepulse_domain::domain::PeriodRefusalCode::Rc7
                         .format_conflict("Reopen later billing periods first"),
@@ -620,18 +659,31 @@ fn find_period<'a>(
 
 /// True when a month after `period` is closed. Periods reopen newest first,
 /// mirroring the oldest-first close order, so such a period cannot reopen yet.
-fn has_later_closed_period(inner: &AppStateInner, site_id: &str, period: &DuesPeriod) -> bool {
+/// The site's months after `period` that are closed, locked or reopened (RC-7).
+pub(crate) fn later_closed_periods<'a>(
+    inner: &'a AppStateInner,
+    site_id: &str,
+    period: &DuesPeriod,
+) -> Vec<&'a DuesPeriod> {
     let Ok(month) = BillingPeriod::parse(&period.period_name) else {
-        return false;
+        return Vec::new();
     };
-    inner.dues_periods.iter().any(|later| {
-        crate::auth::same_id(&later.site_id, site_id)
-            && matches!(
-                later.status,
-                DuesPeriodStatus::Closed | DuesPeriodStatus::Locked | DuesPeriodStatus::Reopened
-            )
-            && BillingPeriod::parse(&later.period_name).is_ok_and(|candidate| candidate > month)
-    })
+    let mut later: Vec<&DuesPeriod> = inner
+        .dues_periods
+        .iter()
+        .filter(|later| {
+            crate::auth::same_id(&later.site_id, site_id)
+                && matches!(
+                    later.status,
+                    DuesPeriodStatus::Closed
+                        | DuesPeriodStatus::Locked
+                        | DuesPeriodStatus::Reopened
+                )
+                && BillingPeriod::parse(&later.period_name).is_ok_and(|candidate| candidate > month)
+        })
+        .collect();
+    later.sort_by(|a, b| a.period_name.cmp(&b.period_name));
+    later
 }
 
 /// Enforces the reopen approval policy against the site's in-memory roster.
