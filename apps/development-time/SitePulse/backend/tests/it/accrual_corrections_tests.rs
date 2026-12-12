@@ -315,7 +315,7 @@ async fn when_a_paid_month_is_split_then_approval_reissues_both_roles_and_credit
                 is_active: false,
                 exit_balance: Decimal::ZERO,
                 notes: None,
-                created_at: Utc::now(),
+                created_at: chrono::DateTime::UNIX_EPOCH,
             }],
         );
     }
@@ -439,7 +439,7 @@ async fn when_tenant_leaves_without_notice_then_split_and_later_accrual_correcti
                 is_active: false,
                 exit_balance: Decimal::ZERO,
                 notes: None,
-                created_at: Utc::now(),
+                created_at: chrono::DateTime::UNIX_EPOCH,
             }],
         );
         let unit_obj = inner
@@ -1123,4 +1123,149 @@ async fn corrections_round_trip_through_postgresql() {
         .await;
     assert!(tb.balanced);
     test_db.drop_db().await;
+}
+
+// covers: SC-07-11-10
+// covers: SC-07-11-11
+// covers: SC-07-11-12
+#[tokio::test]
+async fn sole_manager_self_approves_correction_with_step_up_even_with_auditor_but_not_with_accountant_or_second_manager(
+) {
+    let state = fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        // Keep a single active manager on the site and remove any accountant.
+        inner
+            .users
+            .retain(|u| u.role != Role::SiteManager && u.role != Role::Accountant);
+        inner.users.push(User {
+            id: "solo-mgr".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Solo Manager".to_string(),
+            email: "solo-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+        // Add an auditor: auditors do not have AdjustmentApprove, so SM-5 still applies.
+        inner.users.push(User {
+            id: "site-auditor".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Site Auditor".to_string(),
+            email: "auditor@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::Auditor,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
+    push_due(&state, liability("sm5-1", "1400.00", today())).await;
+    let solo = manager("solo-mgr");
+    let corrections = CorrectionService::new(&state);
+    let requested = corrections
+        .request(&solo, request("sm5-1", "CANCEL", None, "duplicate accrual"))
+        .await
+        .unwrap();
+
+    // Without step-up, self-approval is refused.
+    let without_step_up = corrections
+        .decide_with_step_up(&solo, requested.id, approve(), false)
+        .await;
+    assert!(matches!(without_step_up, Err(FinanceError::Forbidden(_))));
+
+    // With step-up, sole manager self-approves even when an auditor is present.
+    let approved = corrections
+        .decide_with_step_up(&solo, requested.id, approve(), true)
+        .await
+        .unwrap();
+    assert_eq!(approved.status, REQUEST_APPROVED);
+    assert!(approved.self_approved);
+
+    // Part 5 of the year-end pack lists the self-approved correction tagged [self-approved].
+    let inner = state.inner.read().await;
+    let events = sitepulse_backend::services::fiscal_year_pack_service::build_governance_events(
+        &inner,
+        SITE,
+        NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2035, 12, 31).unwrap(),
+    );
+    let corr_event = events
+        .iter()
+        .find(|e| e.reference_id == approved.id.to_string())
+        .expect("self-approved correction in Part 5");
+    assert!(corr_event.self_approved);
+    drop(inner);
+
+    // Adding a second active manager blocks self-approval even with step-up.
+    push_due(&state, liability("sm5-2", "1400.00", today())).await;
+    let req2 = corrections
+        .request(&solo, request("sm5-2", "CANCEL", None, "another error"))
+        .await
+        .unwrap();
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(User {
+            id: "second-mgr".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Second Manager".to_string(),
+            email: "second-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
+    let blocked_by_second = corrections
+        .decide_with_step_up(&solo, req2.id, approve(), true)
+        .await;
+    assert!(matches!(blocked_by_second, Err(FinanceError::Forbidden(_))));
+
+    // Removing the second manager but adding an accountant also blocks self-approval.
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.retain(|u| u.id != "second-mgr");
+        inner.users.push(User {
+            id: "site-acc".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Site Accountant".to_string(),
+            email: "acc@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::Accountant,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+        inner
+            .accountant_data_agreements
+            .push(AccountantDataAgreement {
+                user_id: "site-acc".to_string(),
+                site_id: SITE.to_string(),
+                signed_on: NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                reference: "DPA-TEST".to_string(),
+            });
+    }
+    let blocked_by_acc = corrections
+        .decide_with_step_up(&solo, req2.id, approve(), true)
+        .await;
+    assert!(matches!(blocked_by_acc, Err(FinanceError::Forbidden(_))));
 }

@@ -1382,7 +1382,7 @@ pub async fn decide_adjustment(
     Json(req): Json<DecideRequest>,
 ) -> ApiResult<LedgerAdjustment> {
     ok(PlanService::new(&state)
-        .decide_adjustment(&caller(&ctx), id, req)
+        .decide_adjustment_with_step_up(&caller(&ctx), id, req, ctx.stepped_up)
         .await)
 }
 
@@ -1420,7 +1420,7 @@ pub async fn decide_correction(
     Json(req): Json<DecideRequest>,
 ) -> ApiResult<AccrualCorrection> {
     ok(CorrectionService::new(&state)
-        .decide(&caller(&ctx), id, req)
+        .decide_with_step_up(&caller(&ctx), id, req, ctx.stepped_up)
         .await)
 }
 

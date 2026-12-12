@@ -62,3 +62,26 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given a manager records a move-out dated in a closed month
     When the RC-5 refusal is returned
     Then the UI displays the Turkish RC-5 message with the CR-3 responsibility transfer action
+
+  @SC-07-11-10 @layer:backend @linked @core @role_manager
+  Scenario: SM-5 Sole manager without an accountant self-approves a correction, waiver, or payment reassignment with step-up
+    Given a site with one active manager and no accountant
+    And the manager has requested a correction, a penalty waiver, and a payment reassignment with written reasons
+    When the manager approves each request without step-up authentication
+    Then each approval is refused
+    When the manager approves each request after step-up authentication
+    Then each request is approved with self_approved recorded as true
+    And Part 5 of the year-end pack lists each self-approved action tagged with "self-approved"
+
+  @SC-07-11-11 @layer:backend @linked @core @role_manager
+  Scenario: SM-5 Site with an auditor still allows sole-manager self-approval of corrections and waivers
+    Given a site with one active manager, an auditor, and no accountant
+    And the manager has requested a correction and a waiver
+    When the manager approves both after step-up authentication
+    Then both are approved with self_approved recorded as true
+
+  @SC-07-11-12 @layer:backend @linked @core @role_manager
+  Scenario: SM-5 Second active manager or assigned accountant blocks self-approval of corrections and waivers
+    Given a site with a second active manager or an assigned accountant
+    When the requesting manager tries to self-approve a correction or waiver with step-up
+    Then the self-approval is refused under four-eyes

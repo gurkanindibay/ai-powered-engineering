@@ -195,7 +195,7 @@ finance_record!(LedgerAdjustment, "ledger_adjustments", {
     site_id: id, unit_id: id, due_id: id, kind: plain, amount: plain, reason: plain,
     source: plain, requested_by: plain, requested_at: plain, status: plain,
     decided_by: plain, decided_at: plain, decision_note: plain, principal_before: plain,
-    penalty_before: plain, booked_on: plain,
+    penalty_before: plain, booked_on: plain, self_approved: plain,
 });
 finance_record!(AccrualCorrection, "accrual_corrections", {
     site_id: id, unit_id: id, due_id: id, period: plain, debtor_type: plain, kind: plain,
@@ -204,6 +204,7 @@ finance_record!(AccrualCorrection, "accrual_corrections", {
     decided_at: plain, decision_note: plain, principal_before: plain, penalty_before: plain,
     paid_before: plain, penalty_reversed: plain, advance_credited: plain,
     replacement_due_id: opt_id, replacement_shares: json, replacement_due_ids: json,
+    self_approved: plain,
 });
 finance_record!(LateFeeAccrual, "late_fee_accruals", {
     site_id: id, due_id: id, accrual_date: plain, booked_on: plain, outstanding_principal: plain,

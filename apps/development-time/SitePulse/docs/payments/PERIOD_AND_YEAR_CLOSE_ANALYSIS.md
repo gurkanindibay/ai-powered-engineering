@@ -449,7 +449,7 @@ Every action on a period has one role that does it and, where money changes, a d
 | Record the assembly approval (locks the year) | Yes | No | No | No |
 | Change auto-close and open-month limit | Yes | Yes | No | No |
 | Switch site mode (simple or standard) | Yes | No | No | No |
-| Self-approve a correction or waiver (one manager, no accountant, SM-5) | Yes, with step-up and reason | No | No | No |
+| Self-approve a correction, responsibility transfer, waiver, or payment reassignment (one manager, no accountant, SM-5) | Yes, with step-up and reason | No | No | No |
 | Self-approve a reopen (one manager, no accountant and no auditor, SM-5, EC-12) | Yes, with step-up and reason | No | No | No |
 
 ## UX per role
@@ -548,7 +548,7 @@ Every site runs in one of two modes. The mode changes defaults and presentation 
 | SM-2 | The mode never changes a lock, a check result, a correction path or a year transition. It only changes the defaults and presentation listed in the Site modes table. |
 | SM-3 | In simple mode auto-close is on by default, and at auto-close C7 and C8 warnings are accepted with the system reason, which the closing pack prints. C9 and every blocking check still stop the close. |
 | SM-4 | In simple mode the manager-facing state labels are `Açık`, `Kapalı`, `Kilitli`, with `Düzeltiliyor` for `REOPENED` and `DRAFT` hidden. The underlying states and audit events are unchanged. |
-| SM-5 | On a site with exactly one active manager and no accountant, the manager may approve their own correction or waiver with step-up authentication and a written reason. A reopen request can be self-approved only when the site also has no auditor (EC-12); with an auditor, only the auditor approves a reopen. Every self-approval is listed in the year-end pack as "self-approved". |
+| SM-5 | On a site with exactly one active manager and no accountant, the manager may approve their own correction (including responsibility transfers), waiver/write-off, or payment reassignment with step-up authentication and a written reason. Responsibility transfers use the correction workflow (`EC-7`, `EC-8`) and payment reassignments require `PaymentReverse` (held only by managers), so excluding them would block single-manager sites. A reopen request can be self-approved only when the site also has no auditor (EC-12); with an auditor, only the auditor approves a reopen. Every self-approval is listed in part 5 of the year-end pack as "self-approved". |
 
 **Upgrade note for SM-3 (migration V77).** Existing sites with no accountant whose close policy was
 never saved as on now close the previous month automatically on the close day, after the reminder sent
