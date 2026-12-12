@@ -86,7 +86,7 @@ impl<'a> BillingPeriodService<'a> {
                 && budget.fiscal_year == year + 1
                 && budget.status == "DRAFT"
         });
-        let checks = vec![
+        let mut checks = vec![
             year_check(
                 "YC1",
                 CloseCheckSeverity::Blocking,
@@ -103,9 +103,10 @@ impl<'a> BillingPeriodService<'a> {
                 "YC3",
                 CloseCheckSeverity::Blocking,
                 bank_failure.is_none(),
-                &bank_failure.unwrap_or_else(|| {
-                    "Year-end bank balances must reconcile to the bank statement.".to_string()
-                }),
+                bank_failure.as_ref().map_or(
+                    "Year-end bank balances must reconcile to the bank statement.",
+                    |(message, _)| message.as_str(),
+                ),
             ),
             year_check(
                 "YC4",
@@ -126,6 +127,12 @@ impl<'a> BillingPeriodService<'a> {
                 "The next year's operating budget draft should exist.",
             ),
         ];
+        if let (Some((_, accounts)), Some(yc3)) = (
+            bank_failure,
+            checks.iter_mut().find(|check| check.check_id == "YC3"),
+        ) {
+            yc3.accounts = accounts;
+        }
         let can_close = checks
             .iter()
             .all(|check| check.status != CloseCheckStatus::Blocked);
@@ -150,7 +157,7 @@ fn bank_balance_failure(
     site_id: &str,
     year_end: chrono::NaiveDate,
     ledger_balance: rust_decimal::Decimal,
-) -> Option<String> {
+) -> Option<(String, Vec<String>)> {
     if accounts.is_empty() {
         return None;
     }
@@ -179,10 +186,8 @@ fn bank_balance_failure(
         }
     }
     if !missing.is_empty() {
-        return Some(format!(
-            "No year-end statement balance for: {}.",
-            missing.join(", ")
-        ));
+        let message = format!("No year-end statement balance for: {}.", missing.join(", "));
+        return Some((message, missing));
     }
     if statement_total == ledger_balance {
         return None;
@@ -190,11 +195,12 @@ fn bank_balance_failure(
     let names = accounts
         .iter()
         .map(|account| format!("{} ({})", account.bank_name, account.iban))
-        .collect::<Vec<_>>()
-        .join(", ");
-    Some(format!(
-        "Year-end statement balances {statement_total} differ from the ledger bank balance {ledger_balance} for: {names}."
-    ))
+        .collect::<Vec<_>>();
+    let message = format!(
+        "Year-end statement balances {statement_total} differ from the ledger bank balance {ledger_balance} for: {}.",
+        names.join(", ")
+    );
+    Some((message, names))
 }
 
 fn year_check(
@@ -217,5 +223,6 @@ fn year_check(
         message: message.to_string(),
         reason_required: warning && !passed,
         accepted_reason: None,
+        accounts: Vec::new(),
     }
 }
