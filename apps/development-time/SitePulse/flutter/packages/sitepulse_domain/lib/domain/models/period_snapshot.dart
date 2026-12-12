@@ -2,6 +2,12 @@ import 'package:decimal/decimal.dart';
 
 import '../formatting/json_decimal.dart';
 
+/// Shortest "what changed" note the server accepts when a month is closed again.
+const int minChangeNoteLength = 10;
+
+bool isValidChangeNote(String? note) =>
+    (note?.trim().runes.length ?? 0) >= minChangeNoteLength;
+
 /// Financial values captured at a particular closing, never live values.
 class PeriodSnapshot {
   const PeriodSnapshot({

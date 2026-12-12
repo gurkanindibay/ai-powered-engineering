@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
@@ -57,8 +58,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
   final _changeNote = TextEditingController();
 
   bool get _changeNoteWritten =>
-      _controller.reopenedMonths.isEmpty ||
-      _changeNote.text.trim().runes.length >= 10;
+      _controller.reopenedMonths.isEmpty || isValidChangeNote(_changeNote.text);
 
   TextEditingController _reason(String key) =>
       _reasons.putIfAbsent(key, TextEditingController.new);
@@ -219,7 +219,9 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
             decoration: InputDecoration(
               labelText:
                   'Ne değişti? (${_controller.reopenedMonths.join(', ')})',
-              helperText: 'Yeniden açılan aylar için en az 10 karakter yazın.',
+              helperText:
+                  'Yeniden açılan aylar için en az $minChangeNoteLength '
+                  'karakter yazın.',
             ),
             onChanged: (_) => setState(() {}),
           ),

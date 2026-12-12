@@ -532,26 +532,6 @@ class DashboardController extends ChangeNotifier {
   Future<DuesPeriodCollection?> fetchDuesPeriodCollection(String periodId) =>
       PaymentsPhase3Api.billingPeriodCollectionOrNull(periodId);
 
-  Future<bool> closeDuesPeriod(String periodId) async {
-    try {
-      await PaymentsPhase3Api.closeBillingPeriod(periodId);
-      await fetchDuesPeriods();
-      await fetchSiteManagerOverview(
-        siteId: _currentManagedSite?.id,
-        period: _selectedDuesMonth,
-      );
-      return true;
-    } catch (error, stackTrace) {
-      AppLogger.warn(
-        'Billing period close request failed',
-        tag: 'DuesPeriods',
-        error: error,
-        stackTrace: stackTrace,
-      );
-      return false;
-    }
-  }
-
   // period-refusal: shown by dues_reopen_refusal.dart
   Future<RefusableResult> requestDuesPeriodReopen(
     String periodId,
