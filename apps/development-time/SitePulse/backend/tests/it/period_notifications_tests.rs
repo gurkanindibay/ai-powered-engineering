@@ -5,9 +5,10 @@ use rust_decimal::Decimal;
 use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::models::{
-    CommunicationConsent, DebtStatus, DebtorType, DecidePeriodReopen, DuesLiability, DuesPeriod,
-    DuesPeriodStatus, ExpenseType, FiscalYearRecord, FiscalYearSettings, RequestPeriodReopen, Role,
-    NOTIFY_BLOCKED, NOTIFY_SENT,
+    AccountantDataAgreement, AuthProvider, CommunicationConsent, DebtStatus, DebtorType,
+    DecidePeriodReopen, DuesLiability, DuesPeriod, DuesPeriodReopenRequest, DuesPeriodStatus,
+    ExpenseType, FiscalYearRecord, FiscalYearSettings, Notification, RequestPeriodReopen, Role,
+    User, UserSiteRoleRecord, NOTIFY_BLOCKED, NOTIFY_SENT,
 };
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::Caller;
@@ -149,7 +150,7 @@ async fn setup_close_fixture() -> AppState {
 // covers: SC-02-04-03
 #[test]
 fn nt1_covers_every_row_of_both_notification_tables() {
-    assert_eq!(PeriodNotificationEvent::ALL.len(), 15);
+    assert_eq!(PeriodNotificationEvent::ALL.len(), 14);
     for event in PeriodNotificationEvent::ALL {
         assert!(!event.expected_roles().is_empty());
         assert!(!event.category().is_empty());
@@ -570,5 +571,202 @@ async fn db_deliver_prepared_notifications_persists_rows_in_postgresql() {
     assert!(
         count >= 1,
         "expected persisted notification row in PostgreSQL"
+    );
+}
+
+// covers: SC-02-04-08
+#[tokio::test]
+async fn cl6_reminders_go_to_accountant_closer_and_repeat_daily_when_overdue() {
+    use chrono::TimeZone;
+    let state = setup_close_fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(site) = inner.sites.iter_mut().find(|s| s.id == SITE) {
+            site.auto_close_enabled = true;
+            site.auto_close_day = 10;
+        }
+        inner.users.push(User {
+            id: "usr-acc-1".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Site Accountant".to_string(),
+            email: "acc@begonya.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::Accountant,
+            must_change_password: false,
+            auth_provider: AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+        inner.user_site_roles.push(UserSiteRoleRecord {
+            user_id: "usr-acc-1".to_string(),
+            site_id: SITE.to_string(),
+            role: Role::Accountant,
+        });
+        inner
+            .accountant_data_agreements
+            .push(AccountantDataAgreement {
+                user_id: "usr-acc-1".to_string(),
+                site_id: SITE.to_string(),
+                signed_on: chrono::NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                reference: "DPA-TEST".to_string(),
+            });
+    }
+
+    // 3 days before day 10 -> 2026-12-07: sends 3-day reminder to the accountant closer only.
+    let day7 = chrono::Utc.with_ymd_and_hms(2026, 12, 7, 9, 0, 0).unwrap();
+    sitepulse_backend::scheduler::run_automatic_period_closes(&state, day7).await;
+    {
+        let inner = state.inner.read().await;
+        let reminders: Vec<_> = inner
+            .finance
+            .notifications
+            .iter()
+            .filter(|n| n.category == "PERIOD_CLOSE_DEADLINE")
+            .collect();
+        assert_eq!(reminders.len(), 1);
+        assert_eq!(reminders[0].recipient_ref, "usr-acc-1");
+    }
+
+    // Day 11 (overdue) and Day 12 (next day): daily overdue reminder to the accountant closer.
+    // Turn off auto-close so the period stays open and triggers daily overdue reminders.
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(site) = inner.sites.iter_mut().find(|s| s.id == SITE) {
+            site.auto_close_enabled = false;
+        }
+    }
+    let day11 = chrono::Utc.with_ymd_and_hms(2026, 12, 11, 9, 0, 0).unwrap();
+    sitepulse_backend::scheduler::run_automatic_period_closes(&state, day11).await;
+    let day12 = chrono::Utc.with_ymd_and_hms(2026, 12, 12, 9, 0, 0).unwrap();
+    sitepulse_backend::scheduler::run_automatic_period_closes(&state, day12).await;
+
+    let inner = state.inner.read().await;
+    let overdue_for_acc: Vec<_> = inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| {
+            n.category == "PERIOD_CLOSE_DEADLINE"
+                && n.recipient_ref == "usr-acc-1"
+                && n.dedupe_key.contains(":overdue:")
+        })
+        .collect();
+    assert_eq!(overdue_for_acc.len(), 2);
+}
+
+// covers: SC-02-04-09
+#[tokio::test]
+async fn ro4_ec14_reopened_month_sends_daily_reminder_to_closer() {
+    use chrono::TimeZone;
+    let state = setup_close_fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(p) = inner
+            .dues_periods
+            .iter_mut()
+            .find(|p| p.id == "per-2026-11")
+        {
+            p.status = DuesPeriodStatus::Reopened;
+        }
+    }
+
+    let day1 = chrono::Utc.with_ymd_and_hms(2026, 12, 5, 9, 0, 0).unwrap();
+    let day2 = chrono::Utc.with_ymd_and_hms(2026, 12, 6, 9, 0, 0).unwrap();
+    sitepulse_backend::scheduler::run_automatic_period_closes(&state, day1).await;
+    // Running twice on day 1 deduplicates; running on day 2 sends a second daily reminder.
+    sitepulse_backend::scheduler::run_automatic_period_closes(&state, day1).await;
+    sitepulse_backend::scheduler::run_automatic_period_closes(&state, day2).await;
+
+    let inner = state.inner.read().await;
+    let reopened_notices: Vec<_> = inner
+        .finance
+        .notifications
+        .iter()
+        .filter(|n| n.category == "PERIOD_CLOSE_DEADLINE" && n.dedupe_key.contains(":reopened:"))
+        .collect();
+    assert_eq!(reopened_notices.len(), 2);
+    assert!(reopened_notices
+        .iter()
+        .all(|n| n.recipient_ref == "usr-site-manager-1"));
+}
+
+// covers: SC-02-04-10
+#[tokio::test]
+async fn auto_close_failure_notice_lists_failing_checks() {
+    use chrono::TimeZone;
+    let state = setup_close_fixture().await;
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(site) = inner.sites.iter_mut().find(|s| s.id == SITE) {
+            site.auto_close_enabled = true;
+            site.auto_close_day = 10;
+        }
+        // Seed a 3-day-old close reminder so day 10 attempts auto-close, and add an
+        // unallocated collection (C2 blocker) so auto-close fails.
+        inner.finance.notifications.push(Notification {
+            id: 9001,
+            site_id: SITE.to_string(),
+            unit_id: None,
+            recipient_ref: "usr-site-manager-1".to_string(),
+            recipient_name: "Site Manager".to_string(),
+            channel: "PUSH".to_string(),
+            category: "PERIOD_CLOSE_DEADLINE".to_string(),
+            subject: "Billing period closes soon".to_string(),
+            body: "3-day notice".to_string(),
+            dedupe_key: format!("period-close-reminder:{SITE}:2026-11:2026-12-07:mgr"),
+            status: NOTIFY_SENT.to_string(),
+            block_reason: None,
+            provider_ref: None,
+            created_at: chrono::Utc.with_ymd_and_hms(2026, 12, 7, 9, 0, 0).unwrap(),
+            sent_at: Some(chrono::Utc.with_ymd_and_hms(2026, 12, 7, 9, 0, 0).unwrap()),
+        });
+        // Add a closed earlier period and a pending reopen request (C4 blocker) on it so auto-close fails.
+        inner.dues_periods.push(DuesPeriod {
+            id: "per-2026-10".to_string(),
+            site_id: SITE.to_string(),
+            period_name: "2026-10".to_string(),
+            due_date: date("2026-10-15"),
+            status: DuesPeriodStatus::Closed,
+            review_status: Default::default(),
+            created_at: Some(Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap()),
+        });
+        inner
+            .dues_period_reopen_requests
+            .push(DuesPeriodReopenRequest {
+                id: "reopen-block-1".to_string(),
+                site_id: SITE.to_string(),
+                period_id: "per-2026-10".to_string(),
+                period_name: Some("2026-10".to_string()),
+                reason: "Pending reopen blocks C4".to_string(),
+                requested_by: "usr-site-manager-1".to_string(),
+                requested_by_user_id: Some("usr-site-manager-1".to_string()),
+                requested_at: chrono::Utc.with_ymd_and_hms(2026, 12, 6, 9, 0, 0).unwrap(),
+                status: "PENDING".to_string(),
+                decided_by: None,
+                decided_at: None,
+                decision_note: None,
+                self_approved: false,
+                additional_period_ids: vec![],
+            });
+    }
+
+    let day10 = chrono::Utc.with_ymd_and_hms(2026, 12, 10, 9, 0, 0).unwrap();
+    let closed = sitepulse_backend::scheduler::run_automatic_period_closes(&state, day10).await;
+    assert_eq!(closed, 0);
+
+    let inner = state.inner.read().await;
+    let failure_notice = inner
+        .finance
+        .notifications
+        .iter()
+        .find(|n| n.category == "PERIOD_AUTO_CLOSE_FAILED")
+        .expect("AutoCloseFailed notification");
+    assert!(
+        failure_notice.body.contains("C4"),
+        "expected failing check C4 in body, got: {}",
+        failure_notice.body
     );
 }

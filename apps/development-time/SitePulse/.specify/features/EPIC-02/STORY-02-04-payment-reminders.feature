@@ -16,7 +16,7 @@ Feature: Targeted payment reminder and resident direct messaging
 
   @SC-02-04-03 @layer:backend @linked @core @role_manager
   Scenario: NT-1 Period and fiscal-year notification tables map every event to its exact target roles
-    Given all 15 period and fiscal-year notification events across both tables
+    Given all 14 period and fiscal-year notification events across both tables
     When the expected roles for each event are queried
     Then every row of both tables maps to the exact listed roles
 
@@ -45,3 +45,21 @@ Feature: Targeted payment reminder and resident direct messaging
     Given fiscal-year close, audit, lock, assembly rejection, finding raised, and year-end pack transitions
     When those transitions are triggered
     Then each transition dispatches its NT-1 notification to the listed roles
+
+  @SC-02-04-08 @layer:backend @linked @core @role_manager
+  Scenario: CL-6 Three-day and daily overdue close reminders go to the closer
+    Given a site with an assigned accountant and an open prior billing period
+    When the scheduler runs 3 days before the close day and again after the close day passes
+    Then the 3-day reminder and daily overdue reminders are sent to the assigned accountant as closer
+
+  @SC-02-04-09 @layer:backend @linked @core @role_manager
+  Scenario: RO-4 EC-14 Reopened month waiting for re-close sends a daily reminder to the closer
+    Given a site with a reopened billing period
+    When the scheduler runs on consecutive days
+    Then the closer receives one reminder per day until the month is re-closed
+
+  @SC-02-04-10 @layer:backend @linked @core @role_manager
+  Scenario: Auto-close failure notice lists the failing checks
+    Given a site whose previous month has a blocking close check on auto-close day
+    When the automatic close fails
+    Then the AutoCloseFailed notification body lists the failing check IDs and messages

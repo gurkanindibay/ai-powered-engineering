@@ -28,7 +28,6 @@ pub enum PeriodNotificationEvent {
     ReopenRequested,
     ReopenApproved,
     ReopenRejected,
-    YearEndPackReady,
     YearClosingStarted,
     YearClosed,
     YearAudited,
@@ -50,7 +49,7 @@ pub enum PeriodNotificationRole {
 }
 
 impl PeriodNotificationEvent {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 14] = [
         Self::CloseDeadline,
         Self::AutoCloseFailed,
         Self::MonthClosed,
@@ -59,7 +58,6 @@ impl PeriodNotificationEvent {
         Self::ReopenRequested,
         Self::ReopenApproved,
         Self::ReopenRejected,
-        Self::YearEndPackReady,
         Self::YearClosingStarted,
         Self::YearClosed,
         Self::YearAudited,
@@ -80,7 +78,6 @@ impl PeriodNotificationEvent {
             Self::ReopenRequested => &[Auditor, SiteManager],
             Self::ReopenApproved => &[Requester, Closer],
             Self::ReopenRejected => &[Requester],
-            Self::YearEndPackReady => &[Auditor, SiteManager],
             Self::YearClosingStarted => &[Accountant, SiteManager],
             Self::YearClosed => &[Auditor, SiteManager],
             Self::YearAudited => &[SiteManager, Accountant],
@@ -100,7 +97,6 @@ impl PeriodNotificationEvent {
             Self::ReopenRequested => "PERIOD_REOPEN_REQUESTED",
             Self::ReopenApproved => "PERIOD_REOPEN_APPROVED",
             Self::ReopenRejected => "PERIOD_REOPEN_REJECTED",
-            Self::YearEndPackReady => "YEAR_END_PACK_READY",
             Self::YearClosingStarted => "FISCAL_YEAR_CLOSING_STARTED",
             Self::YearClosed => "FISCAL_YEAR_CLOSED",
             Self::YearAudited => "FISCAL_YEAR_AUDITED",
@@ -404,12 +400,12 @@ pub struct RoleNotificationPayload<'a> {
 /// Plans role-targeted notifications for any period or fiscal-year event in the
 /// NT-1 tables.
 ///
-/// Note on role mapping: SitePulse's `Role` enum does not yet have a separate
-/// `Accountant` variant, so `Accountant` (and `Closer` when no specific closer
-/// actor is known) map to `Role::SiteManager`. For `ReopenApproved`, when
-/// `closer_ref` resolves to the user who closed the superseded snapshot, only
-/// that closer is targeted. For `ReopenRequested`, `requester_ref` is excluded
-/// so only the Auditor or the other manager receives the alert.
+/// `Closer` resolves to `closer_ref` when a specific actor is known; otherwise
+/// it targets the site's assigned accountant(s) (CL-3), or the site manager(s)
+/// when no accountant is assigned. `Accountant` targets assigned accountants and
+/// falls back to the site manager(s) when no accountant is assigned.
+/// `ReopenRequested` excludes `requester_ref` so only the Auditor or the other
+/// manager receives the alert.
 pub fn prepare_role_notifications(
     inner: &AppStateInner,
     site_id: &str,
@@ -435,17 +431,33 @@ pub fn prepare_role_notifications(
                 {
                     vec![user_to_recipient(user)]
                 } else {
-                    role_holders(inner, site_id, Role::SiteManager, payload.today)
-                        .into_iter()
-                        .map(user_to_recipient)
-                        .collect()
+                    let accountants = site_users_by_role(inner, site_id, Role::Accountant);
+                    if accountants.is_empty() {
+                        role_holders(inner, site_id, Role::SiteManager, payload.today)
+                            .into_iter()
+                            .map(user_to_recipient)
+                            .collect()
+                    } else {
+                        accountants.iter().map(user_to_recipient).collect()
+                    }
                 }
             }
-            PeriodNotificationRole::SiteManager | PeriodNotificationRole::Accountant => {
+            PeriodNotificationRole::SiteManager => {
                 role_holders(inner, site_id, Role::SiteManager, payload.today)
                     .into_iter()
                     .map(user_to_recipient)
                     .collect()
+            }
+            PeriodNotificationRole::Accountant => {
+                let accountants = site_users_by_role(inner, site_id, Role::Accountant);
+                if accountants.is_empty() {
+                    role_holders(inner, site_id, Role::SiteManager, payload.today)
+                        .into_iter()
+                        .map(user_to_recipient)
+                        .collect()
+                } else {
+                    accountants.iter().map(user_to_recipient).collect()
+                }
             }
             PeriodNotificationRole::Owner => site_users_by_role(inner, site_id, Role::HomeOwner)
                 .into_iter()

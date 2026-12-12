@@ -509,9 +509,8 @@ Every month always shows three things: its state, the one next action, and who o
 | Finding raised | Closer, manager |
 | Reopen requested | Auditor, or the other manager |
 | Reopen approved or rejected | Requester, closer |
-| Year-end pack ready | Auditor, manager |
 
-Year notifications follow the Y1–Y6 table under Fiscal year close; together the two tables are the complete list (NT-1).
+Year notifications follow the Y1–Y6 table under Fiscal year close (`Y2` year-closed carries the year-end pack ready notice to Auditor and manager); together the two tables are the complete list (NT-1).
 
 ## Usability and simple mode
 

@@ -89,46 +89,51 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                 .map(|period| period.id.clone())
         };
         let reminder_day = u32::from(close_day.saturating_sub(3));
-        if local.day() >= reminder_day {
-            if let Some(period_id) = &target_id {
-                let prefix = format!("period-close-reminder:{}:{}:", site_id, target.key());
-                let notified_at = {
+        let legacy_prefix = format!("period-close-reminder:{}:{}:", site_id, target.key());
+        let deadline_prefix = format!(
+            "{}:close-deadline:{}:",
+            crate::services::period_notification_service::PeriodNotificationEvent::CloseDeadline
+                .category(),
+            target.key()
+        );
+        if local.day() >= reminder_day && target_id.is_some() {
+            let already_notified = {
+                let inner = state.inner.read().await;
+                inner.finance.notifications.iter().any(|notice| {
+                    notice.status == crate::models::NOTIFY_SENT
+                        && (notice.dedupe_key.starts_with(&legacy_prefix)
+                            || (crate::auth::same_id(&notice.site_id, &site_id)
+                                && notice.dedupe_key.starts_with(&deadline_prefix)))
+                })
+            };
+            if !already_notified {
+                let planned = {
                     let inner = state.inner.read().await;
-                    let notifications = inner
-                        .finance
-                        .notifications
-                        .iter()
-                        .filter(|notice| {
-                            notice.dedupe_key.starts_with(&prefix)
-                                && notice.status == crate::models::NOTIFY_SENT
-                        })
-                        .filter_map(|notice| notice.sent_at.or(Some(notice.created_at)))
-                        .max();
-                    notifications
+                    let ref_key = format!("close-deadline:{}:{}", target.key(), local);
+                    crate::services::period_notification_service::prepare_role_notifications(
+                        &inner,
+                        &site_id,
+                        crate::services::period_notification_service::PeriodNotificationEvent::CloseDeadline,
+                        crate::services::period_notification_service::RoleNotificationPayload {
+                            today: crate::services::management_term_service::today_for(
+                                state, &inner, &site_id,
+                            ),
+                            reference_key: &ref_key,
+                            subject: "Billing period closes soon",
+                            body: "The previous billing period is scheduled to close in three days. Review it before the automatic close.",
+                            requester_ref: None,
+                            closer_ref: None,
+                        },
+                    )
                 };
-                if notified_at.is_none() {
-                    let key = format!("{}{}", prefix, local);
-                    match crate::services::notification_service::NotificationService::new(state)
-                        .notify_staff(
-                            &site_id,
-                            crate::services::period_notification_service::PeriodNotificationEvent::CloseDeadline.category(),
-                            "Billing period closes soon",
-                            "The previous billing period is scheduled to close in three days. Review it before the automatic close.",
-                            &key,
-                        )
-                        .await
-                    {
-                        Ok(notices) if !notices.is_empty() && notices.iter().all(|n| n.status == crate::models::NOTIFY_SENT) => {}
-                        Ok(_) => {}
-                        Err(error) => tracing::error!(site_id, period_id, error = %error, "Billing period close reminder failed"),
-                    }
-                }
+                crate::services::period_notification_service::deliver_prepared_notifications(
+                    state, planned,
+                )
+                .await;
             }
         }
         if local.day() >= u32::from(close_day) {
             if let Some(period_id) = target_id {
-                let reminder_prefix =
-                    format!("period-close-reminder:{}:{}:", site_id, target.key());
                 let notice_is_old_enough = {
                     let inner = state.inner.read().await;
                     inner
@@ -136,8 +141,10 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                         .notifications
                         .iter()
                         .filter(|notice| {
-                            notice.dedupe_key.starts_with(&reminder_prefix)
-                                && notice.status == crate::models::NOTIFY_SENT
+                            notice.status == crate::models::NOTIFY_SENT
+                                && (notice.dedupe_key.starts_with(&legacy_prefix)
+                                    || (crate::auth::same_id(&notice.site_id, &site_id)
+                                        && notice.dedupe_key.starts_with(&deadline_prefix)))
                         })
                         .filter_map(|notice| notice.sent_at.or(Some(notice.created_at)))
                         .max()
@@ -198,6 +205,27 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                     Ok(snapshots) => closed += snapshots.len(),
                     Err(error) => {
                         tracing::error!(site_id, period_id, error = %error, "Automatic billing period close failed");
+                        let failing = match crate::services::billing_period_service::BillingPeriodService::new(state)
+                            .evaluate_close_checks(&site_id, Some(&period_id), None)
+                            .await
+                        {
+                            Ok(eval) => eval
+                                .checks
+                                .into_iter()
+                                .filter(|c| c.status != crate::models::CloseCheckStatus::Passed)
+                                .map(|c| format!("{}: {}", c.check_id, c.message))
+                                .collect::<Vec<_>>(),
+                            Err(_) => Vec::new(),
+                        };
+                        let body = if failing.is_empty() {
+                            format!("{} dönemi otomatik kapatılamadı: {}", target.key(), error)
+                        } else {
+                            format!(
+                                "{} dönemi otomatik kapatılamadı. Başarısız kontroller: {}",
+                                target.key(),
+                                failing.join("; ")
+                            )
+                        };
                         let planned = {
                             let inner = state.inner.read().await;
                             let ref_key = format!("{}:{}", period_id, local);
@@ -209,10 +237,7 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                                     today: crate::services::management_term_service::today_for(state, &inner, &site_id),
                                     reference_key: &ref_key,
                                     subject: "Otomatik dönem kapanışı başarısız",
-                                    body: &format!(
-                                        "{} dönemi otomatik kapatılamadı. Lütfen dönem kapanış koşullarını kontrol edin.",
-                                        target.key()
-                                    ),
+                                    body: &body,
                                     requester_ref: None,
                                     closer_ref: None,
                                 },
@@ -227,5 +252,108 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
             }
         }
     }
+    send_overdue_and_reopened_reminders(state, now).await;
     closed
+}
+
+/// Sends daily reminders to each site's closer for overdue open months (CL-6)
+/// and reopened months waiting to be re-closed (RO-4, EC-14).
+async fn send_overdue_and_reopened_reminders(state: &AppState, now: chrono::DateTime<Utc>) {
+    use crate::models::DuesPeriodStatus;
+    use crate::services::period_notification_service::{
+        deliver_prepared_notifications, prepare_role_notifications, PeriodNotificationEvent,
+        RoleNotificationPayload,
+    };
+
+    let sites: Vec<(String, String, u8)> = {
+        let inner = state.inner.read().await;
+        inner
+            .sites
+            .iter()
+            .map(|s| (s.id.clone(), s.timezone.clone(), s.auto_close_day))
+            .collect()
+    };
+
+    for (site_id, timezone, close_day) in sites {
+        let local = crate::domain::clock::local_date(&timezone, now);
+        let current = BillingPeriod::of_date(local);
+        let target = crate::domain::accrual_schedule::previous_period(current);
+
+        let (overdue_periods, reopened_periods) = {
+            let inner = state.inner.read().await;
+            let mut overdue = Vec::new();
+            let mut reopened = Vec::new();
+            for period in inner
+                .dues_periods
+                .iter()
+                .filter(|p| crate::auth::same_id(&p.site_id, &site_id))
+            {
+                if period.status == DuesPeriodStatus::Reopened {
+                    reopened.push(period.period_name.clone());
+                } else if period.status.is_open()
+                    && local.day() >= u32::from(close_day)
+                    && BillingPeriod::parse(&period.period_name).is_ok_and(|m| m <= target)
+                {
+                    overdue.push(period.period_name.clone());
+                }
+            }
+            overdue.sort();
+            reopened.sort();
+            (overdue, reopened)
+        };
+
+        if !overdue_periods.is_empty() {
+            let planned = {
+                let inner = state.inner.read().await;
+                let ref_key = format!("overdue:{}:{}", site_id, local);
+                let body = format!(
+                    "Kapanışı geciken açık dönem(ler): {}. Lütfen dönem kapanışını tamamlayın.",
+                    overdue_periods.join(", ")
+                );
+                prepare_role_notifications(
+                    &inner,
+                    &site_id,
+                    PeriodNotificationEvent::CloseDeadline,
+                    RoleNotificationPayload {
+                        today: crate::services::management_term_service::today_for(
+                            state, &inner, &site_id,
+                        ),
+                        reference_key: &ref_key,
+                        subject: "Dönem kapanışı gecikti",
+                        body: &body,
+                        requester_ref: None,
+                        closer_ref: None,
+                    },
+                )
+            };
+            deliver_prepared_notifications(state, planned).await;
+        }
+
+        if !reopened_periods.is_empty() {
+            let planned = {
+                let inner = state.inner.read().await;
+                let ref_key = format!("reopened:{}:{}", site_id, local);
+                let body = format!(
+                    "Yeniden açılan dönem(ler) henüz tekrar kapatılmadı: {}. Lütfen düzeltme sonrası yeniden kapatın.",
+                    reopened_periods.join(", ")
+                );
+                prepare_role_notifications(
+                    &inner,
+                    &site_id,
+                    PeriodNotificationEvent::CloseDeadline,
+                    RoleNotificationPayload {
+                        today: crate::services::management_term_service::today_for(
+                            state, &inner, &site_id,
+                        ),
+                        reference_key: &ref_key,
+                        subject: "Yeniden açılan dönem kapatılmayı bekliyor",
+                        body: &body,
+                        requester_ref: None,
+                        closer_ref: None,
+                    },
+                )
+            };
+            deliver_prepared_notifications(state, planned).await;
+        }
+    }
 }
