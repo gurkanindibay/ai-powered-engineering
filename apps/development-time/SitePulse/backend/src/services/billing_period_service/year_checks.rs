@@ -1,7 +1,7 @@
 //! YC1–YC6: the checks of a fiscal year close, over the year's own months (FY-7).
 
 use super::*;
-use crate::models::{SiteBankAccount, BUDGET_LIVE_STATUSES};
+use crate::models::{CapitalProject, SiteBankAccount, BUDGET_LIVE_STATUSES};
 use crate::services::bank_matching_service::statement_closing_balance;
 use crate::services::fiscal_year_close_service::fiscal_window;
 use crate::services::site_bank_account_service::SiteBankAccountService;
@@ -20,9 +20,6 @@ impl<'a> BillingPeriodService<'a> {
         let account_report = AccountingService::new(self.state)
             .account_report(site_id, year)
             .await?;
-        let reserve = AccountingService::new(self.state)
-            .reserve_fund(site_id, year)
-            .await;
         let bank_ledger_balance = AccountingService::new(self.state)
             .bank_ledger_balance(site_id, end)
             .await;
@@ -34,6 +31,10 @@ impl<'a> BillingPeriodService<'a> {
             .accounts_held_on(site_id, end, &timezone)
             .await
             .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+        let balances = AccountingService::new(self.state)
+            .tie_out_balances(site_id, end)
+            .await;
+        let records = self.project_records(site_id).await?;
         let inner = self.state.inner.read().await;
         let year_periods = inner
             .dues_periods
@@ -64,19 +65,12 @@ impl<'a> BillingPeriodService<'a> {
         });
         let bank_failure =
             bank_balance_failure(&inner, &bank_accounts, site_id, end, bank_ledger_balance);
-        let projects_reconcile = inner
-            .capital_projects
-            .iter()
-            .filter(|project| {
-                crate::auth::same_id(&project.site_id, site_id)
-                    && project.status != crate::models::CapitalProjectStatus::Cancelled
-            })
-            .all(|project| {
-                project.remaining_fund_balance
-                    == project.collected_amount - project.disbursed_amount
-            })
-            && reserve.balance >= rust_decimal::Decimal::ZERO
-            && account_report.trial_balance_balanced;
+        let projects = records.unwrap_or_else(|| inner.capital_projects.clone());
+        let mut differences =
+            ledger_tieout::ledger_differences(&inner, &projects, site_id, &balances);
+        if !account_report.trial_balance_balanced {
+            differences.push("Mizan dengede değil".to_string());
+        }
         let review_intervals_complete =
             super::super::fiscal_year_pack_service::missing_review_intervals(
                 &inner, site_id, start, end,
@@ -116,7 +110,7 @@ impl<'a> BillingPeriodService<'a> {
             year_check(
                 "YC4",
                 CloseCheckSeverity::Blocking,
-                projects_reconcile,
+                differences.is_empty(),
                 "Reserve and capital project balances must agree with the ledger.",
             ),
             year_check(
@@ -138,6 +132,9 @@ impl<'a> BillingPeriodService<'a> {
         ) {
             yc3.accounts = accounts;
         }
+        if let Some(yc4) = checks.iter_mut().find(|check| check.check_id == "YC4") {
+            yc4.accounts = differences;
+        }
         let can_close = checks
             .iter()
             .all(|check| check.status != CloseCheckStatus::Blocked);
@@ -148,6 +145,27 @@ impl<'a> BillingPeriodService<'a> {
             can_close,
             checks,
         })
+    }
+
+    /// Project records as PostgreSQL holds them now; `None` without a database,
+    /// where the in-memory projects are the record.
+    async fn project_records(&self, site_id: &str) -> FinanceResult<Option<Vec<CapitalProject>>> {
+        let Some(pool) = self.state.db_pool() else {
+            return Ok(None);
+        };
+        let unavailable = |error: String| FinanceError::Unavailable(error);
+        let site = site_id
+            .parse::<i64>()
+            .map_err(|_| invalid("Invalid site id"))?;
+        let mut client = pool.get().await.map_err(|e| unavailable(e.to_string()))?;
+        let tx = crate::db::begin_tenant_read(&mut client, site)
+            .await
+            .map_err(|e| unavailable(e.to_string()))?;
+        let projects = crate::db::capital_project_repository::load_projects(&tx, Some(site))
+            .await
+            .map_err(|e| unavailable(e.to_string()))?;
+        tx.commit().await.map_err(|e| unavailable(e.to_string()))?;
+        Ok(Some(projects))
     }
 }
 

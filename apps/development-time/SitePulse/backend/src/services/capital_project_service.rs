@@ -602,7 +602,8 @@ impl CapitalProjectService {
                     .dues
                     .iter()
                     .filter(|due| {
-                        due.paid_principal > Decimal::ZERO
+                        due.status != DebtStatus::Cancelled
+                            && due.paid_principal > Decimal::ZERO
                             && due.period.starts_with(&project_period_prefix)
                     })
                     .map(|due| due.paid_principal + due.paid_penalty)

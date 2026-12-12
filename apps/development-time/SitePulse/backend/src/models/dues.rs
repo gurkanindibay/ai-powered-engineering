@@ -196,7 +196,8 @@ pub struct CloseCheckResult {
     pub reason_required: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accepted_reason: Option<String>,
-    /// The bank accounts a failed YC3 is about, as "bank name (IBAN)".
+    /// What a failed check is about: the bank accounts of YC3, as "bank name (IBAN)",
+    /// or the ledger differences of YC4.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accounts: Vec<String>,
 }

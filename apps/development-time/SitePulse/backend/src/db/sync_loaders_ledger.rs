@@ -13,6 +13,11 @@ pub(crate) async fn load_ledger_tables(
     client: &Transaction<'_>,
     out: &mut DbLoadedSnapshot,
 ) -> DbResult<()> {
+    // Capital projects and their contractor payments post to the ledger (YC4).
+    out.capital_projects = super::capital_project_repository::load_projects(client, None).await?;
+    out.capital_disbursements =
+        super::capital_project_repository::load_disbursements(client).await?;
+
     // 4. Load Dues Liabilities
     {
         let rows = client.query("SELECT id, unit_id, period, principal_amount, due_date, status, delay_penalty, paid_principal, paid_penalty, debtor_type, expense_type, penalty_accrued_through, grace_days, effective_due_date, source_period, liable_person_id FROM dues_liabilities d WHERE d.status <> 'CANCELLED' AND EXISTS (SELECT 1 FROM units u WHERE u.id = d.unit_id AND u.deleted_at IS NULL) ORDER BY d.id",

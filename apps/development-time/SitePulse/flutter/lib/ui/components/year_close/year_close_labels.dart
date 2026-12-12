@@ -29,8 +29,12 @@ String yearCheckLabel(String checkId) => switch (checkId) {
   _ => checkId,
 };
 
-/// The label of a year check, with the bank accounts it failed for.
+/// The label of a year check, with what it failed for.
 String yearCheckText(CloseCheckResult check) => [
   yearCheckLabel(check.checkId),
-  if (check.accounts.isNotEmpty) 'Hesaplar: ${check.accounts.join(', ')}',
+  if (check.accounts.isNotEmpty)
+    // A ledger difference holds commas of its own, so each gets a line.
+    check.checkId == 'YC4'
+        ? 'Farklar:\n${check.accounts.join('\n')}'
+        : 'Hesaplar: ${check.accounts.join(', ')}',
 ].join('\n');

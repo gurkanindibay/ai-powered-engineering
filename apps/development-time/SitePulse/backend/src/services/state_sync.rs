@@ -45,6 +45,8 @@ pub async fn load_all_from_db(pool: &Pool, state: &mut AppStateInner) -> DbResul
     state.payment_entries = snap.payment_entries;
     state.homeowner_payments = snap.homeowner_payments;
     state.payment_receipts = snap.payment_receipts;
+    state.capital_projects = snap.capital_projects;
+    state.capital_disbursements = snap.capital_disbursements;
     state.pending_registrations = snap.pending_registrations;
     state.unit_members = snap.unit_members;
     state.unit_occupancies = snap.unit_occupancies;
