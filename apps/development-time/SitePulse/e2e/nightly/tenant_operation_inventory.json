@@ -605,6 +605,16 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/bank-matching/year-end-statements",
+      "applicability": "implicit_tenant_scope",
+      "reason": "The operation derives its site from the authenticated caller.",
+      "evidence": "backend/src/app.rs: handlers::year_end_statements (Require(ReconciliationConfirm))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_implicit_reads_follow_manager_site"
+      ]
+    },
+    {
       "method": "POST",
       "path": "/api/v1/bank/kuveyt-turk/configure",
       "applicability": "outside_scope",
@@ -972,6 +982,26 @@
       "applicability": "tenant_reference",
       "reason": "Route accepts tenant resource path parameter period_id.",
       "evidence": "backend/src/app.rs: handlers::request_billing_period_reopen (Require(LedgerManageAll))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/dues/periods/{period_id}/reopen-impact",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts a billing period ID owned by the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::billing_period_reopen_impact (RequireAny(LedgerManageAll, PeriodClose))",
+      "runtime_tests": [
+        "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/dues/periods/{period_id}/reopen-with-later-months",
+      "applicability": "tenant_reference",
+      "reason": "Route accepts a billing period ID owned by the caller's site.",
+      "evidence": "backend/src/app.rs: handlers::request_billing_period_reopen_with_later (RequireAny(LedgerManageAll, PeriodClose))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_additional_tenant_resource_reads_require_membership"
       ]
