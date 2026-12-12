@@ -2994,6 +2994,35 @@ async fn the_what_changed_note_is_stored_and_shown_in_the_month_history() {
     );
 }
 
+// covers: SC-07-14-10
+#[tokio::test]
+async fn close_through_refuses_a_missing_note_before_closing_any_month() {
+    let state = reopened_month().await;
+    {
+        let mut inner = state.inner.write().await;
+        let earlier = DuesPeriod {
+            id: "period-sep-2026".to_string(),
+            period_name: "2026-09".to_string(),
+            status: DuesPeriodStatus::Active,
+            ..inner.dues_periods[0].clone()
+        };
+        inner.dues_periods.push(earlier);
+    }
+    let service = BillingPeriodService::new(&state);
+    let refused = service
+        .close_through(&manager("manager-close"), PERIOD_ID, "batch-no-note")
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, FinanceError::Invalid(message) if message.contains("what-changed")));
+    assert!(state
+        .inner
+        .read()
+        .await
+        .dues_periods
+        .iter()
+        .all(|period| period.status != DuesPeriodStatus::Closed));
+}
+
 // covers: SC-07-14-12
 #[tokio::test]
 async fn a_first_close_needs_no_what_changed_note() {

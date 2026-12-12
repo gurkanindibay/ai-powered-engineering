@@ -461,6 +461,21 @@ impl<'a> BillingPeriodService<'a> {
             rows.sort_by_key(|(month, _)| *month);
             rows
         };
+        // Refused before the first month closes, so a missing note leaves nothing half done.
+        let reopens_again = {
+            let inner = self.state.inner.read().await;
+            periods.iter().any(|(_, id)| {
+                find_period(&inner, &caller.site_id, id)
+                    .is_some_and(|period| period.status == DuesPeriodStatus::Reopened)
+            })
+        };
+        if reopens_again {
+            reclose_change_note(
+                sitepulse_domain::domain::PeriodTransition::Reclose,
+                caller,
+                change_note,
+            )?;
+        }
         let mut snapshots = Vec::with_capacity(periods.len());
         let mut refresh_state = true;
         for (_, id) in periods.drain(..) {

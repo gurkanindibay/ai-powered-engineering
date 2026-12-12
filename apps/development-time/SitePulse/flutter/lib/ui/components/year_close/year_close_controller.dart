@@ -65,15 +65,24 @@ class YearCloseController extends ChangeNotifier {
     await _refresh();
   }, initial: true);
 
+  /// Months that were reopened; closing them again needs a "what changed" note.
+  List<String> get reopenedMonths => [
+    for (final open in openMonths)
+      if (open.month.status == 'REOPENED') open.month.periodKey,
+  ];
+
   /// Closes every open month through the last one of this year, oldest first.
-  Future<void> closeRemainingMonths(List<AcceptedCloseWarning> warnings) =>
-      _run('Aylar kapatılamadı.', () async {
-        await periods.closeBillingPeriodsThrough(
-          openMonths.last.month.periodId!,
-          acceptedWarnings: warnings,
-        );
-        await _refresh();
-      });
+  Future<void> closeRemainingMonths(
+    List<AcceptedCloseWarning> warnings, {
+    String? changeNote,
+  }) => _run('Aylar kapatılamadı.', () async {
+    await periods.closeBillingPeriodsThrough(
+      openMonths.last.month.periodId!,
+      acceptedWarnings: warnings,
+      changeNote: changeNote,
+    );
+    await _refresh();
+  });
 
   Future<void> closeYear(Map<String, String> reasons) =>
       _run('Yıl kapatılamadı.', () async {

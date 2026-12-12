@@ -229,9 +229,12 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   String _reasonKey(String periodId, String checkId) => '$periodId::$checkId';
 
   /// T6: a reopened month needs a "what changed" note before it closes again.
-  bool get _needsChangeNote => widget.periodsToClose.any(
-    (period) => period.periodStatus == DuesPeriodStatus.reopened,
-  );
+  List<String> get _reopenedMonths => [
+    for (final period in widget.periodsToClose)
+      if (period.periodStatus == DuesPeriodStatus.reopened) period.periodName,
+  ];
+
+  bool get _needsChangeNote => _reopenedMonths.isNotEmpty;
 
   bool get _hasInputStep => _reasons.isNotEmpty || _needsChangeNote;
 
@@ -465,9 +468,9 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
       key: _formKey,
       child: _column([
         if (_needsChangeNote) ...[
-          const Text(
-            'Bu ay yeniden açıldı. Revize kapanış paketine basılacak "ne '
-            'değişti" notunu yazın.',
+          Text(
+            'Yeniden açılan: ${_reopenedMonths.join(', ')}. Revize kapanış '
+            'paketine basılacak "ne değişti" notunu yazın.',
           ),
           const SizedBox(height: AppSpacing.xs),
           testId(
@@ -531,6 +534,10 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         const SizedBox(height: AppSpacing.sm),
         for (final warning in accepted)
           Text('${warning.checkId}: ${warning.reason}'),
+      ],
+      if (_needsChangeNote) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Text('Ne değişti: ${_changeNote.text.trim()}'),
       ],
       const SizedBox(height: AppSpacing.sm),
       testId(

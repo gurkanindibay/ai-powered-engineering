@@ -240,10 +240,11 @@ class PaymentsPhase3RemoteDatasource {
   Future<Map<String, dynamic>> requestBillingPeriodReopenWithLaterMonths(
     String periodId,
     String reason,
-  ) async => (await _post(
-    '/api/v1/dues/periods/$periodId/reopen-with-later-months',
-    {'reason': reason},
-  )) as Map<String, dynamic>;
+  ) async =>
+      (await _post('/api/v1/dues/periods/$periodId/reopen-with-later-months', {
+            'reason': reason,
+          }))
+          as Map<String, dynamic>;
 
   /// Units whose sent statements a reopen could change (RO-7).
   Future<ReopenImpact> reopenImpact(
@@ -251,8 +252,9 @@ class PaymentsPhase3RemoteDatasource {
     bool includeLaterMonths = false,
   }) async => ReopenImpact.fromJson(
     (await _get('/api/v1/dues/periods/$periodId/reopen-impact', {
-      'include_later_months': includeLaterMonths.toString(),
-    })) as Map<String, dynamic>,
+          'include_later_months': includeLaterMonths.toString(),
+        }))
+        as Map<String, dynamic>,
   );
 
   Future<List<PeriodReopenRequest>> periodReopenRequests({

@@ -22,6 +22,8 @@ class _Site {
   bool monthClosed = false;
   bool yearClosed = false;
   List<AcceptedCloseWarning>? monthWarnings;
+  String? changeNote;
+  bool monthReopened = false;
   Map<String, String>? yearReasons;
 }
 
@@ -85,7 +87,11 @@ class _Years implements FiscalYearRepository {
         FiscalYearMonth(
           periodKey: '2026-12',
           periodId: '12',
-          status: site.monthClosed ? 'CLOSED' : 'OPEN',
+          status: site.monthClosed
+              ? 'CLOSED'
+              : site.monthReopened
+              ? 'REOPENED'
+              : 'OPEN',
         ),
       ],
     ),
@@ -136,6 +142,7 @@ class _Periods extends Fake implements PaymentsPhase3Repository {
     String? changeNote,
   }) async {
     site.monthWarnings = acceptedWarnings;
+    this.site.changeNote = changeNote;
     site.monthClosed = true;
   }
 }
@@ -158,6 +165,28 @@ bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
 
 void main() {
+  // covers: SC-07-14-13
+  testWidgets('a reopened month needs a what-changed note to close', (
+    tester,
+  ) async {
+    final site = _Site()..monthReopened = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'year_close_start');
+    await _write(tester, 'year_close_reason_2026-12_C9', 'İtiraz inceleniyor');
+    expect(_enabled(tester, 'year_close_close_months'), isFalse);
+
+    await _write(tester, 'year_close_change_note', 'short');
+    expect(_enabled(tester, 'year_close_close_months'), isFalse);
+    await _write(tester, 'year_close_change_note', 'Late supplier invoice');
+    await _tap(tester, 'year_close_close_months');
+    expect(site.changeNote, 'Late supplier invoice');
+  });
+
   // covers: SC-07-17-09
   testWidgets('closes the open month and the year in one wizard session', (
     tester,

@@ -289,6 +289,10 @@ void main() {
       'Late supplier invoice added',
     );
     await _tapKey(tester, 'period_close_next_p1');
+    expect(
+      find.text('Ne değişti: Late supplier invoice added'),
+      findsOneWidget,
+    );
     await _tapKey(tester, 'period_close_confirm_p1');
     expect(repository.closed, ['p1']);
     expect(repository.receivedChangeNote, 'Late supplier invoice added');
