@@ -201,17 +201,41 @@ pub enum StartMonthChangeError {
     NoYearEndingToday,
     #[error("Fiscal year start month cannot change while another year is OPEN or CLOSING")]
     AnotherYearActive,
+    #[error("Fiscal year start month {0} is not a calendar month")]
+    NewStartMonthOutOfRange(u8),
+    #[error("The first fiscal year under the new start month would end in {0}, a year that already has a fiscal year")]
+    FirstYearReusesEndingYear(i32),
+}
+
+/// The first fiscal year under `start_month` when the setting takes effect on
+/// `effective_start` (FY-7): it starts on the change date and ends with the
+/// natural year that contains that date.
+pub fn first_year_after_change(start_month: u8, effective_start: NaiveDate) -> Option<FiscalYear> {
+    let natural = FiscalYear::containing(effective_start, start_month)?;
+    if natural.start == effective_start {
+        return Some(natural);
+    }
+    FiscalYear::new_with_effective_start(natural.year, start_month, Some(effective_start))
 }
 
 /// FY-7: whether a site may change its start month today. `years` are the
 /// site's stored fiscal years; both persistence paths decide through here.
+///
+/// A change is refused when the first year under the new month would end in the
+/// same calendar year as the year ending today. Fiscal years are named for the
+/// calendar year in which they end, so that first year would reuse a number the
+/// site has already stored and could never be created.
 pub fn plan_start_month_change(
     current_month: u8,
+    new_month: u8,
     effective_start: Option<NaiveDate>,
     today: NaiveDate,
     years: &[ExistingFiscalYear],
     has_billing_activity: bool,
 ) -> Result<StartMonthChange, StartMonthChangeError> {
+    if !(1..=12).contains(&new_month) {
+        return Err(StartMonthChangeError::NewStartMonthOutOfRange(new_month));
+    }
     if years.is_empty() && !has_billing_activity {
         return Ok(StartMonthChange::Unrestricted);
     }
@@ -241,6 +265,11 @@ pub fn plan_start_month_change(
     });
     if another_is_active {
         return Err(StartMonthChangeError::AnotherYearActive);
+    }
+    let first = first_year_after_change(new_month, today)
+        .ok_or(StartMonthChangeError::NewStartMonthOutOfRange(new_month))?;
+    if first.year == year.year || years.iter().any(|existing| existing.year == first.year) {
+        return Err(StartMonthChangeError::FirstYearReusesEndingYear(first.year));
     }
     Ok(StartMonthChange::EndsYear { year, stored })
 }
@@ -272,32 +301,83 @@ mod tests {
             state: Some(FiscalYearState::Open),
         };
         let other = ExistingFiscalYear {
-            year: 2027,
-            start: day(2027, 1, 1),
-            end: day(2027, 12, 31),
+            year: 2028,
+            start: day(2028, 1, 1),
+            end: day(2028, 12, 31),
             ..year_2026
         };
         let boundary = day(2027, 1, 1);
 
         assert_eq!(
-            plan_start_month_change(1, None, boundary, &[year_2026], false),
+            plan_start_month_change(1, 4, None, boundary, &[year_2026], false),
             Ok(StartMonthChange::EndsYear {
                 year: FiscalYear::new(2026, 1).expect("valid year"),
                 stored: Some(0),
             })
         );
         assert_eq!(
-            plan_start_month_change(1, None, boundary, &[year_2026, other], false),
+            plan_start_month_change(1, 4, None, boundary, &[year_2026, other], false),
             Err(StartMonthChangeError::AnotherYearActive)
         );
         assert_eq!(
-            plan_start_month_change(1, None, day(2026, 10, 15), &[], true),
+            plan_start_month_change(1, 4, None, day(2026, 10, 15), &[], true),
             Err(StartMonthChangeError::NotAtBoundary)
         );
         assert_eq!(
-            plan_start_month_change(1, None, day(2026, 10, 15), &[], false),
+            plan_start_month_change(1, 4, None, day(2026, 10, 15), &[], false),
             Ok(StartMonthChange::Unrestricted)
         );
+    }
+
+    #[test]
+    // covers: SC-07-12-48
+    fn a_change_that_would_reuse_the_ending_year_is_refused() {
+        let april_2027 = ExistingFiscalYear {
+            year: 2027,
+            start_month: 4,
+            start: day(2026, 4, 1),
+            end: day(2027, 3, 31),
+            state: Some(FiscalYearState::Open),
+        };
+        assert_eq!(
+            plan_start_month_change(4, 1, None, day(2027, 4, 1), &[april_2027], false),
+            Err(StartMonthChangeError::FirstYearReusesEndingYear(2027))
+        );
+        assert_eq!(
+            plan_start_month_change(4, 5, None, day(2027, 4, 1), &[april_2027], false),
+            Err(StartMonthChangeError::FirstYearReusesEndingYear(2027))
+        );
+        assert_eq!(
+            plan_start_month_change(4, 13, None, day(2027, 4, 1), &[april_2027], false),
+            Err(StartMonthChangeError::NewStartMonthOutOfRange(13))
+        );
+    }
+
+    #[test]
+    // covers: SC-07-12-48
+    fn a_change_to_an_earlier_month_with_a_distinct_first_year_is_allowed() {
+        let april_2027 = ExistingFiscalYear {
+            year: 2027,
+            start_month: 4,
+            start: day(2026, 4, 1),
+            end: day(2027, 3, 31),
+            state: Some(FiscalYearState::Open),
+        };
+        assert_eq!(
+            plan_start_month_change(4, 3, None, day(2027, 4, 1), &[april_2027], false),
+            Ok(StartMonthChange::EndsYear {
+                year: FiscalYear::new(2027, 4).expect("valid year"),
+                stored: Some(0),
+            })
+        );
+        let first = first_year_after_change(1, day(2027, 4, 1)).expect("first year");
+        assert_eq!(first.year, 2027);
+        assert_eq!(first.start, day(2027, 4, 1));
+        assert_eq!(first.end, day(2027, 12, 31));
+        let distinct = first_year_after_change(3, day(2027, 4, 1)).expect("first year");
+        assert_eq!(distinct.year, 2028);
+        assert_eq!(distinct.start, day(2027, 4, 1));
+        assert_eq!(distinct.end, day(2028, 2, 29));
     }
 
     #[test]

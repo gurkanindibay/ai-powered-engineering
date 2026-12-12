@@ -2868,6 +2868,106 @@ async fn fiscal_year_start_month_changes_only_at_a_clear_year_boundary() {
     assert!(error.to_string().contains("OPEN or CLOSING"));
 }
 
+// covers: SC-07-12-48
+#[tokio::test]
+async fn a_start_month_change_that_would_reuse_the_ending_year_is_refused() {
+    let mut state = fixture(DuesPeriodStatus::Active, "", "").await;
+    state.clock = Arc::new(FixedClock(
+        chrono::DateTime::parse_from_rfc3339("2027-04-01T12:00:00+00:00")
+            .unwrap()
+            .to_utc(),
+    ));
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        let mut site = fiscal_year_site();
+        site.fiscal_year_start_month = 4;
+        inner.sites.push(site);
+        inner.fiscal_years.clear();
+        inner.fiscal_years.push(fiscal_year_record(
+            2027,
+            4,
+            NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2027, 3, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Open,
+        ));
+    }
+
+    let error = sitepulse_backend::services::fiscal_year_service::save_settings(
+        &state,
+        SITE,
+        FiscalYearSettings {
+            start_month: 1,
+            effective_on: None,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("already has a fiscal year"));
+
+    let inner = state.inner.read().await;
+    let site = inner.sites.iter().find(|site| site.id == SITE).unwrap();
+    assert_eq!(site.fiscal_year_start_month, 4);
+    assert_eq!(site.fiscal_year_start_effective_on, None);
+    assert_eq!(
+        inner.fiscal_years[0].state,
+        sitepulse_domain::domain::FiscalYearState::Open
+    );
+}
+
+// covers: SC-07-12-48
+#[tokio::test]
+async fn a_stale_effective_start_is_cleared_and_later_years_resume() {
+    let state = fixture(DuesPeriodStatus::Active, "", "").await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        let mut site = fiscal_year_site();
+        site.fiscal_year_start_month = 1;
+        site.fiscal_year_start_effective_on = Some(NaiveDate::from_ymd_opt(2027, 4, 1).unwrap());
+        inner.sites.push(site);
+        inner.fiscal_years.clear();
+        inner.fiscal_years.push(fiscal_year_record(
+            2027,
+            4,
+            NaiveDate::from_ymd_opt(2026, 4, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2027, 3, 31).unwrap(),
+            sitepulse_domain::domain::FiscalYearState::Locked,
+        ));
+    }
+    let later = chrono::DateTime::parse_from_rfc3339("2029-01-01T12:00:00+00:00")
+        .unwrap()
+        .to_utc();
+
+    assert_eq!(
+        sitepulse_backend::scheduler::run_fiscal_year_start(&state, later).await,
+        1
+    );
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner
+            .sites
+            .iter()
+            .find(|site| site.id == SITE)
+            .unwrap()
+            .fiscal_year_start_effective_on,
+        None
+    );
+    let year = inner
+        .fiscal_years
+        .iter()
+        .find(|year| year.year == 2028)
+        .expect("the first year under January resumes");
+    assert_eq!(
+        year.start_date,
+        NaiveDate::from_ymd_opt(2028, 1, 1).unwrap()
+    );
+    assert_eq!(
+        year.state,
+        sitepulse_domain::domain::FiscalYearState::Closing
+    );
+}
+
 // covers: SC-07-12-50
 #[tokio::test]
 async fn a_site_without_billing_periods_changes_its_fiscal_year_start_month_on_any_day() {

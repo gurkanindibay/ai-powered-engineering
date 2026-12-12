@@ -1,5 +1,5 @@
 use chrono::{NaiveDate, Utc};
-use sitepulse_domain::domain::{FiscalYear, FiscalYearState};
+use sitepulse_domain::domain::{first_year_after_change, FiscalYear, FiscalYearState};
 
 use super::site_local_date;
 use crate::domain::billing_period::BillingPeriod;
@@ -89,12 +89,47 @@ pub async fn run_fiscal_year_start(state: &AppState, now: chrono::DateTime<Utc>)
         crate::db::fiscal_year_repository::FiscalYearRepository::for_pool(state.pool.as_ref());
     let mut started = 0;
     let mut due = Vec::new();
+    let mut stale_effective = Vec::new();
     {
         let inner = state.inner.read().await;
         for (site_id, timezone, start_month, effective_start) in sites {
             let local_date = site_local_date(&timezone, now);
+            let effective_start = match effective_start {
+                Some(effective)
+                    if inner.fiscal_years.iter().any(|record| {
+                        crate::auth::same_id(&record.site_id, &site_id)
+                            && first_year_after_change(start_month, effective)
+                                .is_some_and(|first| first.year == record.year)
+                    }) =>
+                {
+                    stale_effective.push(site_id.clone());
+                    None
+                }
+                other => other,
+            };
             for year in due_years(&inner, &site_id, start_month, effective_start, local_date) {
                 due.push((site_id.clone(), year));
+            }
+        }
+    }
+    for site_id in stale_effective {
+        match repository.clear_effective_on(&site_id).await {
+            Ok(()) => {
+                let mut inner = state.inner.write().await;
+                if let Some(site) = inner
+                    .sites
+                    .iter_mut()
+                    .find(|site| crate::auth::same_id(&site.id, &site_id))
+                {
+                    site.fiscal_year_start_effective_on = None;
+                }
+                tracing::warn!(
+                    site_id,
+                    "cleared a fiscal year effective start that no stored year can consume"
+                );
+            }
+            Err(error) => {
+                tracing::error!(site_id, error = %error, "could not clear a stale fiscal year effective start");
             }
         }
     }

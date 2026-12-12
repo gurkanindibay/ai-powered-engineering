@@ -97,7 +97,7 @@ Feature: Billing period lifecycle and close
     And a LOCKED fiscal year refuses the reopen
 
   @SC-07-12-48 @layer:backend @linked @edge @role_manager
-  Scenario: FY-7 changes at the boundary preserve Y1 in either scheduler order
+  Scenario: FY-7 boundary changes preserve Y1, keep the first year storable and clear an unusable effective start
     Given the current fiscal year ends today and no other fiscal year is OPEN or CLOSING
     When the manager changes the fiscal year start month before the scheduler runs
     Then Y1 starts for the ending year under the previous start month
@@ -108,6 +108,12 @@ Feature: Billing period lifecycle and close
     When the manager changes the fiscal year start month
     Then the same CLOSING year is reused
     And the first year under the new setting is short
+    Given the first year under the new setting would end in the same calendar year as the ending year
+    When the manager changes the fiscal year start month
+    Then the change is refused and no effective start date is stored
+    Given an effective start date whose first year number is already stored
+    When the scheduler runs after that first year's end
+    Then the effective start date is cleared and the next year starts on its natural boundary
 
   @SC-07-12-14 @layer:backend @linked @core @role_manager
   Scenario: Closing a month is blocked while an earlier period remains open

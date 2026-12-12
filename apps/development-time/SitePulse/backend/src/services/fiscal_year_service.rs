@@ -270,6 +270,7 @@ pub async fn save_settings(
         .any(|period| crate::auth::same_id(&period.site_id, site_id));
     let change = plan_start_month_change(
         current_month,
+        settings.start_month,
         current_effective_start,
         local_date,
         &existing,
