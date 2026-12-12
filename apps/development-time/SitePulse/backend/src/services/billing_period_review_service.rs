@@ -1,7 +1,9 @@
 //! Auditor review and requester withdrawal operations for billing periods.
 
 use crate::{
-    db::billing_period_repository::{BillingActor, BillingPeriodRepository, PeriodReviewUpdate},
+    db::billing_period_repository::{
+        BillingActor, BillingPeriodRepository, BoardReviewOutcome, BoardReviewRequest,
+    },
     domain::finance_error::{conflict, not_found, FinanceError, FinanceResult},
     models::{
         DuesPeriod, DuesPeriodReopenRequest, DuesPeriodStatus, ReviewDuesPeriodRequest, Role,
@@ -90,18 +92,11 @@ pub async fn review(
     current_review
         .transition(request.status)
         .map_err(|_| conflict("The review status transition is not allowed"))?;
-    let plan = sitepulse_domain::domain::plan_board_review(
-        current_review,
-        board_size,
-        unanimity,
-        &round,
-        sitepulse_domain::domain::PeriodBoardVote {
-            user_id: caller.user_id.clone(),
-            target: request.status,
-            note: comment.map(ToString::to_string),
-        },
-    )
-    .map_err(|_| conflict("The review status transition is not allowed"))?;
+    let caller_vote = sitepulse_domain::domain::PeriodBoardVote {
+        user_id: caller.user_id.clone(),
+        target: request.status,
+        note: comment.map(ToString::to_string),
+    };
     let actor_display = caller.actor();
     let reviewed_at = state.now();
     let actor = BillingActor {
@@ -112,47 +107,46 @@ pub async fn review(
         actor_display: &actor_display,
     };
     let repository = BillingPeriodRepository::for_pool(state.db_pool());
-    let votes = plan
-        .votes
-        .iter()
-        .map(
-            |vote| crate::db::billing_period_repository::BoardVoteRecord {
-                user_id: &vote.user_id,
-                target: vote.target,
-                note: vote.note.as_deref(),
-            },
-        )
-        .collect::<Vec<_>>();
-    repository
-        .record_review_vote(
+    let outcome = match repository
+        .board_review(
             actor,
-            crate::db::billing_period_repository::ReviewVote {
+            BoardReviewRequest {
                 period_id,
-                round: &votes,
-                target: request.status,
-                note: comment,
+                expected_status: current_review,
+                caller_vote: caller_vote.clone(),
+                board_size,
+                unanimity,
                 voted_at: reviewed_at,
                 request_id,
             },
         )
-        .await?;
-    let applied = plan.applied.clone();
-    if let Some(applied) = &applied {
-        repository
-            .review(
-                actor,
-                period_id,
-                PeriodReviewUpdate {
-                    status: applied.status,
-                    expected_status: current_review,
-                    comment: applied.note.as_deref(),
-                    reviewed_at,
-                    request_id,
-                    votes: &votes,
-                },
+        .await?
+    {
+        Some(outcome) => outcome,
+        // Memory-only mode: the same rule decides the round from `AppState`.
+        None => {
+            let plan = sitepulse_domain::domain::plan_board_review(
+                current_review,
+                board_size,
+                unanimity,
+                &round,
+                caller_vote,
             )
-            .await?;
-    }
+            .map_err(|_| conflict("The review status transition is not allowed"))?;
+            BoardReviewOutcome {
+                review_status: plan
+                    .applied
+                    .as_ref()
+                    .map_or(current_review, |applied| applied.status),
+                votes: if plan.applied.is_some() {
+                    Vec::new()
+                } else {
+                    plan.votes
+                },
+                applied: plan.applied,
+            }
+        }
+    };
     let mut inner = state.inner.write().await;
     let result = {
         let period = inner
@@ -163,22 +157,35 @@ pub async fn review(
                     && crate::auth::same_id(&period.id, period_id)
             })
             .ok_or_else(|| not_found("Billing period was not found"))?;
-        if period.status != DuesPeriodStatus::Closed {
+        // The state must not change under a call that was planned against an
+        // earlier review status (the same compare-and-set the database applies).
+        if period.status != DuesPeriodStatus::Closed || period.review_status != current_review {
             return Err(conflict(
                 "The period review changed before the update completed",
             ));
         }
-        if let Some(applied) = &applied {
+        if let Some(applied) = &outcome.applied {
             period.review_status = applied.status;
         }
         period.clone()
     };
-    let planned = if let Some(applied) = &applied {
-        // The round reached its outcome: it is recorded and the next round starts empty.
-        inner.dues_period_review_votes.retain(|vote| {
-            !(crate::auth::same_id(&vote.site_id, &caller.site_id)
-                && crate::auth::same_id(&vote.period_id, period_id))
-        });
+    // The committed round replaces the stored one, so memory and PostgreSQL agree.
+    inner.dues_period_review_votes.retain(|vote| {
+        !(crate::auth::same_id(&vote.site_id, &caller.site_id)
+            && crate::auth::same_id(&vote.period_id, period_id))
+    });
+    for vote in &outcome.votes {
+        inner
+            .dues_period_review_votes
+            .push(crate::models::DuesPeriodReviewVote {
+                site_id: caller.site_id.clone(),
+                period_id: period_id.to_string(),
+                user_id: vote.user_id.clone(),
+                target_status: vote.target,
+                note: vote.note.clone(),
+            });
+    }
+    let planned = if let Some(applied) = &outcome.applied {
         inner
             .dues_period_reviews
             .push(crate::models::DuesPeriodReviewRecord {
@@ -219,21 +226,6 @@ pub async fn review(
             Vec::new()
         }
     } else {
-        // The round is still open: this member's earlier vote is replaced.
-        inner.dues_period_review_votes.retain(|vote| {
-            !(crate::auth::same_id(&vote.site_id, &caller.site_id)
-                && crate::auth::same_id(&vote.period_id, period_id)
-                && crate::auth::same_id(&vote.user_id, &caller.user_id))
-        });
-        inner
-            .dues_period_review_votes
-            .push(crate::models::DuesPeriodReviewVote {
-                site_id: caller.site_id.clone(),
-                period_id: period_id.to_string(),
-                user_id: caller.user_id.clone(),
-                target_status: request.status,
-                note: comment.map(ToString::to_string),
-            });
         Vec::new()
     };
     drop(inner);

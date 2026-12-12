@@ -361,6 +361,35 @@ async fn auditor_review_waits_for_lifecycle_lock_and_keeps_compare_and_set() {
         state.inner.read().await.dues_periods[0].review_status,
         sitepulse_domain::domain::PeriodReviewStatus::Reviewed
     );
+    // A refused stale call must not leave a vote or a SUCCESS audit event behind.
+    let client = db
+        .owner
+        .get()
+        .await
+        .expect("stale review assertion connection");
+    let stored: serde_json::Value = client
+        .query_one(
+            "SELECT review_votes FROM dues_periods WHERE id=$1",
+            &[&db.period],
+        )
+        .await
+        .expect("read the stored round")
+        .get(0);
+    assert_eq!(
+        stored,
+        serde_json::json!([]),
+        "a refused vote leaves the stored round untouched"
+    );
+    let refused_events: i64 = client
+        .query_one(
+            "SELECT COUNT(*) FROM audit_events
+              WHERE action='DUES_PERIOD_REVIEW_VOTED' AND request_id=$1",
+            &[&"review-lock-stale-cas"],
+        )
+        .await
+        .expect("count refused vote events")
+        .get(0);
+    assert_eq!(refused_events, 0, "a refused vote writes no audit event");
     db.drop_db().await;
 }
 
@@ -483,6 +512,112 @@ async fn monthly_board_votes_persist_and_reload_until_the_round_is_applied() {
         changes["votes"].as_array().map(Vec::len),
         Some(2),
         "both members' votes stay in the audit trail"
+    );
+    db.drop_db().await;
+}
+
+// covers: SC-07-25-09
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn concurrent_board_votes_from_two_processes_are_not_lost() {
+    let db = TestDb::create("period_board_concurrent").await;
+    let mut client = db.owner.get().await.expect("auditor setup connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let mut auditors = Vec::new();
+    for name in ["auditor-a", "auditor-b", "auditor-c"] {
+        let id: i64 = tx
+            .query_one(
+                "INSERT INTO users (site_id,email,role,must_change_password,is_active)
+                 VALUES ($1,$2,'AUDITOR',true,true) RETURNING id",
+                &[&db.site, &format!("{name}@sitepulse.test")],
+            )
+            .await
+            .expect("create an audit board member")
+            .get(0);
+        auditors.push(id);
+    }
+    tx.commit().await.expect("commit the audit board");
+
+    // Two application instances load the same open round, then both members vote.
+    let first_state = AppState::with_pool(Some(db.pool.clone()));
+    first_state
+        .reload_from_db()
+        .await
+        .expect("load first state");
+    let manager = Caller {
+        site_id: db.site.to_string(),
+        user_id: "period-manager".to_string(),
+        email: "manager@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    BillingPeriodService::new(&first_state)
+        .close(&manager, &db.period.to_string(), "concurrent-board-close")
+        .await
+        .expect("close the month");
+    let second_state = AppState::with_pool(Some(db.pool.clone()));
+    second_state
+        .reload_from_db()
+        .await
+        .expect("load second state");
+    let period_id = db.period.to_string();
+    let member = |id: &i64| Caller {
+        site_id: db.site.to_string(),
+        user_id: id.to_string(),
+        email: format!("auditor{id}@sitepulse.test"),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let first_member = member(&auditors[0]);
+    let second_member = member(&auditors[1]);
+    let vote = || sitepulse_backend::models::ReviewDuesPeriodRequest {
+        status: sitepulse_domain::domain::PeriodReviewStatus::Reviewed,
+        comment: None,
+    };
+    let (first, second) = tokio::join!(
+        sitepulse_backend::services::billing_period_review_service::review(
+            &first_state,
+            &first_member,
+            &period_id,
+            vote(),
+            "concurrent-vote-a",
+        ),
+        sitepulse_backend::services::billing_period_review_service::review(
+            &second_state,
+            &second_member,
+            &period_id,
+            vote(),
+            "concurrent-vote-b",
+        ),
+    );
+    first.expect("the first member's vote is recorded");
+    let applied = second.expect("the second member's vote reaches the majority");
+    assert_eq!(
+        applied.review_status,
+        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+    );
+
+    let reloaded = AppState::with_pool(Some(db.pool.clone()));
+    reloaded.reload_from_db().await.expect("reload the outcome");
+    assert_eq!(
+        reloaded.inner.read().await.dues_periods[0].review_status,
+        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+    );
+    let client = db.owner.get().await.expect("audit connection");
+    let changes: serde_json::Value = client
+        .query_one(
+            "SELECT changes FROM audit_events
+              WHERE action='DUES_PERIOD_REVIEWED' AND resource_id=$1
+              ORDER BY event_id DESC LIMIT 1",
+            &[&period_id],
+        )
+        .await
+        .expect("read the applied review event")
+        .get(0);
+    assert_eq!(
+        changes["votes"].as_array().map(Vec::len),
+        Some(2),
+        "neither member's vote was overwritten"
     );
     db.drop_db().await;
 }

@@ -133,7 +133,7 @@ pub fn plan_board_review(
     let board_size = board_size.max(1);
     let mut round: Vec<PeriodBoardVote> = votes
         .iter()
-        .filter(|vote| vote.user_id != caller_vote.user_id)
+        .filter(|vote| !super::ids::same_id(&vote.user_id, &caller_vote.user_id))
         .cloned()
         .collect();
     round.push(caller_vote);
@@ -386,6 +386,58 @@ mod tests {
             second_round.applied, None,
             "one member cannot move a reviewed month"
         );
+    }
+
+    #[test]
+    // covers: SC-07-25-09
+    fn one_member_voting_twice_does_not_reach_a_majority_on_a_three_member_board() {
+        let first = plan_board_review(
+            PeriodReviewStatus::AwaitingReview,
+            3,
+            false,
+            &[],
+            vote("auditor-1", PeriodReviewStatus::Reviewed, None),
+        )
+        .expect("a legal vote");
+        let again = plan_board_review(
+            PeriodReviewStatus::AwaitingReview,
+            3,
+            false,
+            &first.votes,
+            vote("auditor-1", PeriodReviewStatus::Reviewed, None),
+        )
+        .expect("a legal vote");
+        assert_eq!(again.applied, None);
+        assert_eq!(
+            again.votes.len(),
+            1,
+            "a repeated vote replaces, never doubles"
+        );
+    }
+
+    #[test]
+    // covers: SC-07-25-11
+    fn a_member_changing_the_vote_replaces_the_earlier_target_and_note() {
+        let first = plan_board_review(
+            PeriodReviewStatus::AwaitingReview,
+            3,
+            false,
+            &[],
+            vote("usr-1", PeriodReviewStatus::Reviewed, Some("looks fine")),
+        )
+        .expect("a legal vote");
+        let changed = plan_board_review(
+            PeriodReviewStatus::AwaitingReview,
+            3,
+            false,
+            &first.votes,
+            vote("1", PeriodReviewStatus::FindingRaised, Some("late invoice")),
+        )
+        .expect("a legal vote");
+        assert_eq!(changed.applied, None);
+        assert_eq!(changed.votes.len(), 1, "a prefixed id is the same member");
+        assert_eq!(changed.votes[0].target, PeriodReviewStatus::FindingRaised);
+        assert_eq!(changed.votes[0].note.as_deref(), Some("late invoice"));
     }
 
     #[test]

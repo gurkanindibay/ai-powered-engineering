@@ -39,33 +39,23 @@ pub struct ReopenDecision<'a> {
     pub decision_note: Option<&'a str>,
 }
 
-pub struct PeriodReviewUpdate<'a> {
-    pub status: sitepulse_domain::domain::PeriodReviewStatus,
-    pub expected_status: sitepulse_domain::domain::PeriodReviewStatus,
-    pub comment: Option<&'a str>,
-    pub reviewed_at: chrono::DateTime<chrono::Utc>,
-    pub request_id: &'a str,
-    /// RL-5: the board round that reached `status`, recorded on the applied event
-    /// so every member's vote, including dissent notes, stays in the audit trail.
-    pub votes: &'a [BoardVoteRecord<'a>],
-}
-
-/// One member's vote as written to the audit trail (RL-5).
-#[derive(Debug, Clone, Copy)]
-pub struct BoardVoteRecord<'a> {
-    pub user_id: &'a str,
-    pub target: sitepulse_domain::domain::PeriodReviewStatus,
-    pub note: Option<&'a str>,
-}
-
-/// One member's vote call: the round it produced and the vote itself (RL-5).
-pub struct ReviewVote<'a> {
+/// One board review call (RL-5): the member's vote and the board it is counted against.
+pub struct BoardReviewRequest<'a> {
     pub period_id: &'a str,
-    pub round: &'a [BoardVoteRecord<'a>],
-    pub target: sitepulse_domain::domain::PeriodReviewStatus,
-    pub note: Option<&'a str>,
+    pub expected_status: sitepulse_domain::domain::PeriodReviewStatus,
+    pub caller_vote: sitepulse_domain::domain::PeriodBoardVote,
+    pub board_size: usize,
+    pub unanimity: bool,
     pub voted_at: chrono::DateTime<chrono::Utc>,
     pub request_id: &'a str,
+}
+
+/// The authoritative outcome of one board review call (RL-5).
+pub struct BoardReviewOutcome {
+    pub review_status: sitepulse_domain::domain::PeriodReviewStatus,
+    /// The open round after the call; empty when `applied` is set.
+    pub votes: Vec<sitepulse_domain::domain::PeriodBoardVote>,
+    pub applied: Option<sitepulse_domain::domain::AppliedBoardReview>,
 }
 
 /// Serializes every transaction that can change a site's open/closed period set.
@@ -180,79 +170,28 @@ impl BillingPeriodRepository {
         Ok(())
     }
 
-    pub async fn review(
-        &self,
-        caller: BillingActor<'_>,
-        period_id: &str,
-        update: PeriodReviewUpdate<'_>,
-    ) -> FinanceResult<()> {
-        let PeriodReviewUpdate {
-            status,
-            expected_status,
-            comment,
-            reviewed_at,
-            request_id,
-            votes,
-        } = update;
-        let Self::Postgres(pool) = self else {
-            return Ok(());
-        };
-        let site =
-            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
-        let period = require_id("billing period", period_id)
-            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
-        let mut client = pool
-            .get()
-            .await
-            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        let tx = client
-            .transaction()
-            .await
-            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        tx_bind_tenant(&tx, site)
-            .await
-            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        lock_site_period_lifecycle(&tx, site)
-            .await
-            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        let changed = tx.execute(
-            "UPDATE dues_periods SET review_status=$3,review_votes='[]'::jsonb WHERE id=$1 AND site_id=$2 AND status='CLOSED' AND review_status=$4",
-            &[&period, &site, &status.as_str(), &expected_status.as_str()],
-        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        if changed != 1 {
-            return Err(conflict("Only a closed period can be reviewed"));
-        }
-        let votes = json(&round_votes_json(votes))?;
-        tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEWED','dues_period',$5,'SUCCESS',jsonb_build_object('review_status',$6::text,'comment',$7::text,'reviewed_at',$8::timestamptz,'votes',$9::jsonb))",
-            &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &status.as_str(), &comment, &reviewed_at, &votes],
-        ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        tx.commit()
-            .await
-            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        Ok(())
-    }
-
-    /// Records one audit board member's vote in the current monthly review round (RL-5).
+    /// Records one board member's monthly review vote and, when the round reaches
+    /// its outcome, applies it, all in one lifecycle-locked transaction (RL-5).
     ///
-    /// The round lives on the period row so a restart keeps it, and every vote is
-    /// also appended to the audit trail. A round that reaches its majority is
-    /// cleared by the applied review. Memory-only mode keeps the vote in `AppState`.
-    pub async fn record_review_vote(
+    /// The round is read from `dues_periods.review_votes`, never from the caller's
+    /// snapshot, so two members voting at once cannot overwrite each other; a stale
+    /// call is refused before it writes a vote or an audit event.
+    pub async fn board_review(
         &self,
         caller: BillingActor<'_>,
-        vote: ReviewVote<'_>,
-    ) -> FinanceResult<()> {
-        let ReviewVote {
+        request: BoardReviewRequest<'_>,
+    ) -> FinanceResult<Option<BoardReviewOutcome>> {
+        let BoardReviewRequest {
             period_id,
-            round,
-            target,
-            note,
+            expected_status,
+            caller_vote,
+            board_size,
+            unanimity,
             voted_at,
             request_id,
-        } = vote;
+        } = request;
         let Self::Postgres(pool) = self else {
-            return Ok(());
+            return Ok(None);
         };
         let site =
             require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
@@ -272,16 +211,61 @@ impl BillingPeriodRepository {
         lock_site_period_lifecycle(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        let votes = json(&round_votes_json(round))?;
-        let changed = tx
-            .execute(
-                "UPDATE dues_periods SET review_votes=$3::jsonb WHERE id=$1 AND site_id=$2 AND status='CLOSED'",
-                &[&period, &site, &votes],
+        let row = tx
+            .query_opt(
+                "SELECT status, review_status, review_votes FROM dues_periods WHERE id=$1 AND site_id=$2 FOR UPDATE",
+                &[&period, &site],
             )
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        if changed != 1 {
+        let Some(row) = row else {
             return Err(conflict("Only a closed period can be reviewed"));
+        };
+        let status: String = row.get(0);
+        if status != "CLOSED" {
+            return Err(conflict("Only a closed period can be reviewed"));
+        }
+        let current = sitepulse_domain::domain::PeriodReviewStatus::parse(&row.get::<_, String>(1))
+            .ok_or_else(|| conflict("The stored review status is unknown"))?;
+        if current != expected_status {
+            return Err(conflict(
+                "The period review changed before the update completed",
+            ));
+        }
+        let stored: tokio_postgres::types::Json<serde_json::Value> = row.get(2);
+        let round = round_votes(&stored.0);
+        let target = caller_vote.target;
+        let note = caller_vote.note.clone();
+        let plan = sitepulse_domain::domain::plan_board_review(
+            current,
+            board_size,
+            unanimity,
+            &round,
+            caller_vote,
+        )
+        .map_err(|_| conflict("The review status transition is not allowed"))?;
+        let changed = match &plan.applied {
+            Some(applied) => tx
+                .execute(
+                    "UPDATE dues_periods SET review_status=$3,review_votes='[]'::jsonb WHERE id=$1 AND site_id=$2 AND status='CLOSED' AND review_status=$4",
+                    &[&period, &site, &applied.status.as_str(), &current.as_str()],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?,
+            None => {
+                let votes = json(&round_votes_json(&plan.votes))?;
+                tx.execute(
+                    "UPDATE dues_periods SET review_votes=$3::jsonb WHERE id=$1 AND site_id=$2 AND status='CLOSED' AND review_status=$4",
+                    &[&period, &site, &votes, &current.as_str()],
+                )
+                .await
+                .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+            }
+        };
+        if changed != 1 {
+            return Err(conflict(
+                "The period review changed before the update completed",
+            ));
         }
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEW_VOTED','dues_period',$5,'SUCCESS',jsonb_build_object('target_status',$6::text,'note',$7::text,'voted_at',$8::timestamptz))",
@@ -289,10 +273,30 @@ impl BillingPeriodRepository {
         )
         .await
         .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if let Some(applied) = &plan.applied {
+            let votes = json(&round_votes_json(&plan.votes))?;
+            tx.execute(
+                "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEWED','dues_period',$5,'SUCCESS',jsonb_build_object('review_status',$6::text,'comment',$7::text,'reviewed_at',$8::timestamptz,'votes',$9::jsonb))",
+                &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &applied.status.as_str(), &applied.note, &voted_at, &votes],
+            )
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        }
         tx.commit()
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
-        Ok(())
+        Ok(Some(BoardReviewOutcome {
+            review_status: plan
+                .applied
+                .as_ref()
+                .map_or(current, |applied| applied.status),
+            votes: if plan.applied.is_some() {
+                Vec::new()
+            } else {
+                plan.votes
+            },
+            applied: plan.applied,
+        }))
     }
 
     /// Persists a snapshot while the caller holds this transaction's site lifecycle lock.
@@ -752,7 +756,7 @@ impl BillingPeriodRepository {
 
 /// The JSON array a monthly review round is stored as (RL-5), on the period row
 /// and on the applied review event.
-fn round_votes_json(round: &[BoardVoteRecord<'_>]) -> serde_json::Value {
+fn round_votes_json(round: &[sitepulse_domain::domain::PeriodBoardVote]) -> serde_json::Value {
     serde_json::Value::Array(
         round
             .iter()
@@ -765,6 +769,32 @@ fn round_votes_json(round: &[BoardVoteRecord<'_>]) -> serde_json::Value {
             })
             .collect(),
     )
+}
+
+/// Reads the open round stored on a period row; unknown entries are skipped.
+fn round_votes(json: &serde_json::Value) -> Vec<sitepulse_domain::domain::PeriodBoardVote> {
+    json.as_array()
+        .map(|votes| {
+            votes
+                .iter()
+                .filter_map(|vote| {
+                    let user_id = vote.get("user_id")?.as_str()?;
+                    let target = vote
+                        .get("target_status")
+                        .and_then(|value| value.as_str())
+                        .and_then(sitepulse_domain::domain::PeriodReviewStatus::parse)?;
+                    Some(sitepulse_domain::domain::PeriodBoardVote {
+                        user_id: user_id.to_string(),
+                        target,
+                        note: vote
+                            .get("note")
+                            .and_then(|value| value.as_str())
+                            .map(ToString::to_string),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn json<T: serde::Serialize + ?Sized>(

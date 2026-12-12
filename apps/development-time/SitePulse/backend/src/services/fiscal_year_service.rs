@@ -184,6 +184,15 @@ pub fn approve_billing_period_reopen(
             .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
             .map_err(|_| conflict("Only a closed period can be reopened"))?;
     }
+    // RL-5: a reopened month starts a new review round, matching the cleared
+    // `dues_periods.review_votes` in the same transaction.
+    for period_id in std::iter::once(&request.period_id).chain(request.additional_period_ids.iter())
+    {
+        inner.dues_period_review_votes.retain(|vote| {
+            !(crate::auth::same_id(&vote.site_id, &caller.site_id)
+                && crate::auth::same_id(&vote.period_id, period_id))
+        });
+    }
     apply_period_reopen(inner, caller, target, &request.id, today)
 }
 
