@@ -5,7 +5,7 @@
     "fixed-sleep-calls": 2,
     "scenario-over-cap-tests": 7,
     "unwrap-only-tests": 3,
-    "utc-now-backend-test-reads": 42,
+    "utc-now-backend-test-reads": 40,
     "wait-only-gui-tests": 3,
     "weak-only-tests": 6
   },
