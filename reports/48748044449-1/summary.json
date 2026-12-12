@@ -1,0 +1,22 @@
+{
+  "attempt": "1",
+  "commit": "878416c2d385405d287f2212cc1bb3d501fb3659",
+  "generated_at": "2026-12-11T09:03:34Z",
+  "junit": {
+    "errors": 0,
+    "failures": 0,
+    "files": 8,
+    "passed": 352,
+    "seconds": 3169.7,
+    "skipped": 0,
+    "tests": 352
+  },
+  "run_id": "48748044449",
+  "run_number": 2210,
+  "scenario_counts": {
+    "PASS": 373
+  },
+  "scenarios_covered": "267/713",
+  "schema": 1,
+  "status": "PASS"
+}
