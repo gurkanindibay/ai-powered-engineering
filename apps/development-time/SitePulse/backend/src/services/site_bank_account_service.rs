@@ -16,7 +16,8 @@ pub enum BankAccountError {
 }
 
 /// Service responsible for reading and updating the active bank account for a site.
-/// Invariant: at most one `SiteBankAccount` with `is_active == true` exists per site.
+/// Invariant: at most one active `SiteBankAccount` exists per site and `account_type`
+/// (operational and capital reserve).
 pub struct SiteBankAccountService {
     state: AppState,
 }

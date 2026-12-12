@@ -621,6 +621,7 @@ async fn yc3_names_an_account_without_a_year_end_statement() {
     let check = yc3(&state).await;
     assert_eq!(check.status, CloseCheckStatus::Blocked);
     assert!(check.message.contains("Bank Two") && !check.message.contains("Bank One"));
+    assert_eq!(check.accounts, vec!["Bank Two (TR00-a2)".to_string()]);
 }
 
 // covers: SC-07-12-74

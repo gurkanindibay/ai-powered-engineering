@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
+import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
@@ -157,6 +158,19 @@ bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
 
 void main() {
+  test('a failed YC3 lists the accounts the server named', () {
+    final check = CloseCheckResult.fromJson(const {
+      'check_id': 'YC3',
+      'status': 'BLOCKED',
+      'accounts': ['Bank Two (TR00)'],
+    });
+
+    expect(
+      yearCheckText(check),
+      'Yıl sonu banka bakiyeleri ekstre ile tutmalı.\nHesaplar: Bank Two (TR00)',
+    );
+  });
+
   // covers: SC-07-17-09
   testWidgets('closes the open month and the year in one wizard session', (
     tester,

@@ -394,7 +394,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                   : check.needsReason
                   ? 'Uyarı'
                   : 'Geçti'}: '
-              '${yearCheckLabel(check.checkId)}',
+              '${yearCheckText(check)}',
             ),
         ],
         if (_snapshot != null) ...[
