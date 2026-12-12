@@ -39,8 +39,7 @@ Feature: Period reopen approvals and auditor precedence
     Then the second request is refused
     And the original request remains pending
 
-  # Pending: accountant roles and site assignments are tracked by issue 998.
-  @SC-07-19-06 @layer:backend @pending @role_manager
+  @SC-07-19-06 @layer:backend @linked @role_manager
   Scenario: EC-17 accountant requests and manager approves with step-up
     Given a site has one manager, an accountant and no auditor
     When the accountant requests a reopen

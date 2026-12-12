@@ -277,6 +277,7 @@ void main() {
     expect(repo.election!.managerUserIds, ['3']);
   });
 
+  // covers: SC-07-26-04
   testWidgets(
     'Y6 rejection flags AUDITED year and Y4 approval locks year and months',
     (tester) async {
