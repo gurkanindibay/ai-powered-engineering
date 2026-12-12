@@ -71,7 +71,7 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Then each approval is refused
     When the manager approves each request after step-up authentication
     Then each request is approved with self_approved recorded as true
-    And Part 5 of the year-end pack lists each self-approved action tagged with "self-approved"
+    And Part 5 of the year-end pack lists each self-approved action tagged with "kendi onayı"
 
   @SC-07-11-11 @layer:backend @linked @core @role_manager
   Scenario: SM-5 Site with an auditor still allows sole-manager self-approval of corrections and waivers

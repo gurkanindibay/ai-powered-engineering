@@ -8,7 +8,7 @@ use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::models::*;
 use sitepulse_backend::services::fiscal_year_pack_service::{
     capture_year_snapshot, finalize_year_snapshot, unit_year_statement, unit_year_statement_pdf,
-    unit_year_statements, year_end_pack,
+    unit_year_statements, year_end_pack, YearEndPack,
 };
 use sitepulse_backend::services::receipt_document::render_text_document;
 use sitepulse_backend::state::AppState;
@@ -294,6 +294,20 @@ async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
         .paragraphs
         .iter()
         .any(|p| p.contains("no independent review")));
+    assert_part8_review_labels(&pack);
+    let pdf_bytes = render_text_document(&pack.document).unwrap();
+    assert!(pdf_bytes.starts_with(b"%PDF-"));
+}
+
+/// Part 8 must print a Turkish review label for the months of the year, never a raw status code,
+/// and at least one month must carry a real label so an all-"—" column cannot pass unnoticed.
+fn assert_part8_review_labels(pack: &YearEndPack) {
+    const LABELS: [&str; 4] = [
+        "İnceleme bekliyor",
+        "İncelendi",
+        "Bulgu bildirildi",
+        "Bulgu çözüldü",
+    ];
     let review_column: Vec<&str> = pack.document.sections[7]
         .table
         .as_ref()
@@ -303,21 +317,16 @@ async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
         .map(|row| row[4].as_str())
         .collect();
     assert!(!review_column.is_empty());
-    for cell in review_column {
+    for cell in &review_column {
         assert!(
-            [
-                "—",
-                "İnceleme bekliyor",
-                "İncelendi",
-                "Bulgu var",
-                "Bulgu giderildi"
-            ]
-            .contains(&cell),
+            *cell == "—" || LABELS.contains(cell),
             "part 8 review column must use Turkish labels, got {cell}"
         );
     }
-    let pdf_bytes = render_text_document(&pack.document).unwrap();
-    assert!(pdf_bytes.starts_with(b"%PDF-"));
+    assert!(
+        review_column.contains(&"İnceleme bekliyor"),
+        "an unreviewed closed month prints its label, got {review_column:?}"
+    );
 }
 
 // covers: SC-07-20-02
@@ -350,6 +359,7 @@ async fn year_end_pack_lists_every_self_approval_sm5_ec12() {
         .paragraphs
         .iter()
         .all(|p| !p.contains("self-approved")));
+    assert_part8_review_labels(&pack);
 }
 
 // covers: SC-07-20-03
