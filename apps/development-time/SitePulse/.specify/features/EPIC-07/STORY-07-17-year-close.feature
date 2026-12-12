@@ -110,3 +110,9 @@ Feature: Fiscal year close
     When the scheduler runs after the first day of the new year
     Then no fiscal year is created
 
+  @SC-07-17-19 @layer:backend @linked @core @role_manager
+  Scenario: YC6 passes for an adopted next-year budget and the pack shows it
+    Given fiscal year "2026" has an approved operating budget for "2027" and a newer rejected one
+    When the accountant evaluates the year close checks and closes the year
+    Then YC6 passes
+    And the year-end pack shows the approved budget
