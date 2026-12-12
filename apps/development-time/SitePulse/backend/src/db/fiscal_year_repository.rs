@@ -110,8 +110,9 @@ async fn start_closing_postgres(
     });
     if let Some(started) = &started {
         tx.execute(
-            "UPDATE sites SET fiscal_year_start_effective_on=NULL WHERE id=$1 AND fiscal_year_start_effective_on IS NOT NULL",
-            &[&site],
+            // An older year caught up late must not end a later short first year.
+            "UPDATE sites SET fiscal_year_start_effective_on=NULL WHERE id=$1 AND fiscal_year_start_effective_on <= $2",
+            &[&site, &year.end],
         )
         .await?;
         tx.execute(
