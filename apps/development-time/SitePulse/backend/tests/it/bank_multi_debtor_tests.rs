@@ -212,7 +212,7 @@ async fn when_held_transfer_approved_for_tenant_then_settles_active_tenant_charg
                     is_active: true,
                     exit_balance: Decimal::ZERO,
                     notes: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: chrono::DateTime::UNIX_EPOCH,
                 },
                 OccupancyHistoryItem {
                     id: 2,
@@ -227,7 +227,7 @@ async fn when_held_transfer_approved_for_tenant_then_settles_active_tenant_charg
                     is_active: false,
                     exit_balance: Decimal::ZERO,
                     notes: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: chrono::DateTime::UNIX_EPOCH,
                 },
                 OccupancyHistoryItem {
                     id: 3,
@@ -242,7 +242,7 @@ async fn when_held_transfer_approved_for_tenant_then_settles_active_tenant_charg
                     is_active: true,
                     exit_balance: Decimal::ZERO,
                     notes: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: chrono::DateTime::UNIX_EPOCH,
                 },
             ],
         );
@@ -323,7 +323,7 @@ async fn when_held_transfer_approved_by_person_name_then_settles_that_person() {
                     is_active: false,
                     exit_balance: Decimal::ZERO,
                     notes: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: chrono::DateTime::UNIX_EPOCH,
                 },
                 OccupancyHistoryItem {
                     id: 3,
@@ -338,7 +338,7 @@ async fn when_held_transfer_approved_by_person_name_then_settles_that_person() {
                     is_active: true,
                     exit_balance: Decimal::ZERO,
                     notes: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: chrono::DateTime::UNIX_EPOCH,
                 },
             ],
         );
@@ -424,7 +424,7 @@ async fn when_unit_has_duplicate_tenant_names_then_assigning_by_person_id_settle
                     is_active: false,
                     exit_balance: Decimal::ZERO,
                     notes: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: chrono::DateTime::UNIX_EPOCH,
                 },
                 OccupancyHistoryItem {
                     id: 3,
@@ -439,7 +439,7 @@ async fn when_unit_has_duplicate_tenant_names_then_assigning_by_person_id_settle
                     is_active: true,
                     exit_balance: Decimal::ZERO,
                     notes: None,
-                    created_at: chrono::Utc::now(),
+                    created_at: chrono::DateTime::UNIX_EPOCH,
                 },
             ],
         );
