@@ -19,11 +19,29 @@ pub(crate) fn payment_error_status(e: crate::services::PaymentError) -> (StatusC
     }
 }
 
-fn payment_error_response(e: crate::services::PaymentError) -> axum::response::Response {
-    if matches!(e, crate::services::PaymentError::StepUp(_)) {
-        return crate::authorization::SecurityError::StepUp.into_response();
+fn payment_error_json(e: crate::services::PaymentError) -> (StatusCode, Json<serde_json::Value>) {
+    if let crate::services::PaymentError::StepUp(msg) = e {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({
+                "status": "ERROR",
+                "code": "STEP_UP_REQUIRED",
+                "message": msg,
+                "error": {
+                    "code": "STEP_UP_REQUIRED",
+                    "message": msg,
+                },
+            })),
+        );
     }
-    payment_error_status(e).into_response()
+    let (status, msg) = payment_error_status(e);
+    (
+        status,
+        Json(serde_json::json!({
+            "status": "ERROR",
+            "message": msg,
+        })),
+    )
 }
 
 /// Records a payment sent/recorded by a homeowner inside the application.
@@ -756,10 +774,18 @@ pub async fn decide_payment_reassignment(
     ctx: crate::authorization::AuthzContext,
     Path(id): Path<String>,
     Json(mut payload): Json<crate::models::DecidePaymentReassignmentRequest>,
-) -> Result<Json<crate::models::PaymentReassignment>, axum::response::Response> {
+) -> Result<Json<crate::models::PaymentReassignment>, (StatusCode, Json<serde_json::Value>)> {
     crate::tenancy::TenantScope::from_claims(&ctx.claims)
         .pin_opt(&mut payload.site_id)
-        .map_err(|e| e.into_response())?;
+        .map_err(|e| {
+            (
+                e.status,
+                Json(serde_json::json!({
+                    "status": "ERROR",
+                    "message": e.message,
+                })),
+            )
+        })?;
     let site_id = payload
         .site_id
         .clone()
@@ -768,7 +794,7 @@ pub async fn decide_payment_reassignment(
     let decided = service
         .decide_payment_reassignment(&site_id, &id, payload, &ctx)
         .await
-        .map_err(payment_error_response)?;
+        .map_err(payment_error_json)?;
     Ok(Json(decided))
 }
 

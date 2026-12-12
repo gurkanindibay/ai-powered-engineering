@@ -694,7 +694,7 @@ async fn sole_manager_self_approves_payment_reassignment_with_step_up() {
         .await
         .unwrap_err();
     assert!(matches!(without_step_up, PaymentError::StepUp(_)));
-    let err_resp = sitepulse_backend::handlers::decide_payment_reassignment(
+    let (status, axum::Json(err_json)) = sitepulse_backend::handlers::decide_payment_reassignment(
         axum::extract::State(state.clone()),
         auth.clone(),
         axum::extract::Path(req.id.clone()),
@@ -706,11 +706,7 @@ async fn sole_manager_self_approves_payment_reassignment_with_step_up() {
     )
     .await
     .unwrap_err();
-    assert_eq!(err_resp.status(), axum::http::StatusCode::FORBIDDEN);
-    let err_bytes = axum::body::to_bytes(err_resp.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let err_json: serde_json::Value = serde_json::from_slice(&err_bytes).unwrap();
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
     assert_eq!(err_json["error"]["code"], "STEP_UP_REQUIRED");
 
     auth.stepped_up = true;
