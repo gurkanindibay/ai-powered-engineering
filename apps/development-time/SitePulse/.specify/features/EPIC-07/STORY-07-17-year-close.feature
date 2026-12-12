@@ -65,3 +65,15 @@ Feature: Fiscal year close
     Given an accountant is assigned to the site
     Then the manager sees the year close checks but is refused when closing
     And the accountant closes the year
+
+  @SC-07-17-12 @layer:backend @linked @core @role_manager
+  Scenario: YC3 lists every active bank account with its year-end statement balance
+    Given a closing fiscal year and two active bank accounts
+    When the year-end statement balances are read
+    Then each account is listed with the balance recorded on the year-end date
+
+  @SC-07-17-13 @layer:flutter @linked @core @role_manager
+  Scenario: YC3 the manager records a year-end statement balance from the fiscal year page
+    Given YC3 blocks the year close for a bank account without a statement
+    When the manager enters the statement balance and saves it
+    Then the balance is recorded for that account and the year checks are read again

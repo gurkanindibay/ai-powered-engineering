@@ -1511,6 +1511,21 @@ pub async fn daily_reconciliation(
     )
 }
 
+#[derive(Debug, Deserialize)]
+pub struct StatementYearQuery {
+    pub year: i32,
+}
+
+pub async fn year_end_statements(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Query(query): Query<StatementYearQuery>,
+) -> ApiResult<YearEndStatementBalances> {
+    ok(BankMatchingService::new(&state)
+        .year_end_statements(&ctx.claims.site_id, query.year)
+        .await)
+}
+
 pub async fn reconciliation_runs(
     State(state): State<AppState>,
     ctx: AuthzContext,

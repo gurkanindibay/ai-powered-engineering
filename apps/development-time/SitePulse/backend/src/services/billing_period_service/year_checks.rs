@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::models::SiteBankAccount;
+use crate::services::bank_matching_service::statement_closing_balance;
 use crate::services::fiscal_year_close_service::fiscal_window;
 use crate::services::site_bank_account_service::SiteBankAccountService;
 
@@ -164,22 +165,7 @@ fn bank_balance_failure(
     let mut missing = Vec::new();
     let mut statement_total = rust_decimal::Decimal::ZERO;
     for account in accounts {
-        let statement = inner
-            .finance
-            .bank_reconciliations
-            .iter()
-            .filter(|run| {
-                crate::auth::same_id(&run.site_id, site_id)
-                    && run.business_date == year_end
-                    // A later run without a closing balance does not hide a statement.
-                    && run.bank_closing_balance.is_some()
-                    && run
-                        .site_bank_account_id
-                        .as_deref()
-                        .is_some_and(|id| crate::auth::same_id(id, &account.id))
-            })
-            .max_by_key(|run| run.id)
-            .and_then(|run| run.bank_closing_balance);
+        let statement = statement_closing_balance(inner, site_id, &account.id, year_end);
         match statement {
             Some(balance) => statement_total += balance,
             None => missing.push(format!("{} ({})", account.bank_name, account.iban)),

@@ -12,6 +12,7 @@ import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/residents_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
 
 /// Composition hooks connecting abstract domain repository interfaces to concrete
 /// `lib/data/` implementations at application startup without adding `data/`
@@ -29,6 +30,7 @@ class RepositoryRegistry {
   static ReconciliationRepository Function()? _reconciliation;
   static ResidentsRepository Function()? _residents;
   static FiscalYearRepository Function()? _fiscalYears;
+  static StatementBalanceRepository Function()? _statementBalances;
   static ManagementTermRepository Function()? _managementTerms;
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
@@ -44,6 +46,7 @@ class RepositoryRegistry {
     ReconciliationRepository Function()? reconciliation,
     ResidentsRepository Function()? residents,
     FiscalYearRepository Function()? fiscalYears,
+    StatementBalanceRepository Function()? statementBalances,
     ManagementTermRepository Function()? managementTerms,
     AccountantRepository Function()? accountant,
     ProfessionalRepository Function()? professionals,
@@ -58,6 +61,7 @@ class RepositoryRegistry {
     _reconciliation = reconciliation;
     _residents = residents;
     _fiscalYears = fiscalYears;
+    _statementBalances = statementBalances;
     _managementTerms = managementTerms;
     _accountant = accountant;
     _professionals = professionals;
@@ -75,6 +79,7 @@ class RepositoryRegistry {
     _reconciliation = null;
     _residents = null;
     _fiscalYears = null;
+    _statementBalances = null;
     _managementTerms = null;
     _accountant = null;
     _professionals = null;
@@ -114,6 +119,10 @@ class RepositoryRegistry {
 
   static FiscalYearRepository fiscalYears() =>
       _require(_fiscalYears, 'FiscalYearRepository')();
+
+  /// Null when none is registered, so the surrounding screen hides the card.
+  static StatementBalanceRepository? statementBalancesOrNull() =>
+      _statementBalances?.call();
 
   /// Null when none is registered, so the surrounding screen hides the card.
   static ManagementTermRepository? managementTermsOrNull() =>

@@ -5613,6 +5613,73 @@
         ]
       }
     },
+    "/api/v1/bank-matching/year-end-statements": {
+      "get": {
+        "description": "GET bank-matching year-end-statements\n\n**Authorization Policy**: Requires explicit permission `ReconciliationConfirm`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET bank-matching year-end-statements",
+        "tags": [
+          "Banking & Reconciliation"
+        ]
+      }
+    },
     "/api/v1/bank/kuveyt-turk/configure": {
       "post": {
         "description": "POST bank kuveyt-turk configure\n\n**Authorization Policy**: Requires explicit permission `PlatformIntegrationConfigure`.",
