@@ -1,9 +1,9 @@
-import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'dues_reopen_refusal.dart';
 import 'dart:async';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_period_lifecycle.dart';
@@ -687,54 +687,32 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
   }
 
   /// RO-1 / RC-7: one request for the month and every later closed month.
-  Future<bool> _requestReopenWithLaterMonths(
+  // period-refusal: shown by dues_reopen_refusal.dart
+  Future<RefusableResult> _requestReopenWithLaterMonths(
     PaymentsPhase3Repository repository,
     String periodId,
     String reason,
   ) async {
-    _lastReopenRefusal = null;
     try {
       await repository.requestBillingPeriodReopenWithLaterMonths(
         periodId,
         reason,
       );
       await controller.fetchDuesPeriods();
-      return true;
+      return (ok: true, refusal: null);
     } catch (error, stackTrace) {
-      _lastReopenRefusal = PeriodRefusalCatalogue.parseCode(error.toString());
       AppLogger.warn(
         'Billing period reopen request with later months failed',
         tag: 'DuesPeriods',
         error: error,
         stackTrace: stackTrace,
       );
-      return false;
+      return (
+        ok: false,
+        refusal: PeriodRefusalCatalogue.parseCode(error.toString()),
+      );
     }
   }
-
-  PeriodRefusalCode? _lastReopenRefusal;
-
-  /// FB-3: catalogue text for a refused reopen, with its alternative action.
-  void _showReopenFailure(
-    BuildContext context,
-    PaymentsPhase3Repository repository,
-    DuesPeriodItem period,
-    String reason,
-    PeriodRefusalCode? code,
-  ) => showReopenRefusal(
-    context,
-    code: code,
-    requestTogether: () =>
-        _requestReopenWithLaterMonths(repository, period.id, reason),
-    onTogetherSucceeded: _loadPendingReopenRequests,
-    onTogetherRefused: () => _showReopenFailure(
-      context,
-      repository,
-      period,
-      reason,
-      _lastReopenRefusal,
-    ),
-  );
 
   Future<void> _requestBillingPeriodReopen(
     BuildContext context,
@@ -762,7 +740,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       builder: (_) => DuesReopenReasonPage(periodId: period.id, impact: impact),
     );
     if (choice == null || !context.mounted) return;
-    final succeeded = choice.includeLaterMonths
+    final result = choice.includeLaterMonths
         ? await _requestReopenWithLaterMonths(
             repository,
             period.id,
@@ -770,7 +748,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
           )
         : await controller.requestDuesPeriodReopen(period.id, choice.reason);
     if (!context.mounted) return;
-    if (succeeded) {
+    if (result.ok) {
       await _loadPendingReopenRequests();
       if (!context.mounted) return;
       SpToast.show(
@@ -783,14 +761,15 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         ),
       );
     } else {
-      _showReopenFailure(
+      showReopenRefusal(
         context,
-        repository,
-        period,
-        choice.reason,
-        choice.includeLaterMonths
-            ? _lastReopenRefusal
-            : controller.lastReopenRefusal,
+        code: result.refusal,
+        requestTogether: () => _requestReopenWithLaterMonths(
+          repository,
+          period.id,
+          choice.reason,
+        ),
+        onTogetherSucceeded: _loadPendingReopenRequests,
       );
     }
   }

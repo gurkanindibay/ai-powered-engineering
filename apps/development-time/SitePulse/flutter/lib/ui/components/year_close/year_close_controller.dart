@@ -119,7 +119,7 @@ class YearCloseController extends ChangeNotifier {
       );
       final code = PeriodRefusalCatalogue.parseCode(cause.toString());
       if (code != null) {
-        error = '$failure (${code.code})';
+        error = '$failure ${PeriodRefusalCatalogue.forCode(code).messageTr}';
       } else if (cause is ApiException && cause.isPermissionDenied) {
         // Say why: e.g. only the assigned accountant closes the year (PM-1).
         error = AppStrings.userErrorMessage(cause);

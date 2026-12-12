@@ -9,6 +9,7 @@ import '../../../repository_registry.dart';
 
 enum CloseThroughResult { success, conflict, failure }
 
+// period-refusal: shown by dues_close_wizard.dart
 class BillingPeriodCloseController extends ChangeNotifier {
   BillingPeriodCloseController({PaymentsPhase3Repository? repository})
     : _repository = repository;

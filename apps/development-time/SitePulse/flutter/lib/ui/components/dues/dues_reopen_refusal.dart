@@ -5,13 +5,14 @@ import '../../design_system/sp_feedback.dart';
 
 /// FB-3: shows the catalogue text of a refused reopen request. RC-7 offers the
 /// allowed alternative (the month and its later months in one request), which
-/// reuses the reason already entered so it is one tap away.
+/// reuses the reason already entered so it is one tap away. The alternative is
+/// offered once: a refused combined request shows its text without an action.
 void showReopenRefusal(
   BuildContext context, {
   required PeriodRefusalCode? code,
-  required Future<bool> Function() requestTogether,
+  required Future<RefusableResult> Function() requestTogether,
   required Future<void> Function() onTogetherSucceeded,
-  required VoidCallback onTogetherRefused,
+  bool offerAlternative = true,
 }) {
   if (code == null) {
     SpToast.error(
@@ -24,14 +25,20 @@ void showReopenRefusal(
   SpToast.error(
     context,
     refusal.messageTr,
-    action: code == PeriodRefusalCode.rc7
+    action: offerAlternative && code == PeriodRefusalCode.rc7
         ? SnackBarAction(
             label: refusal.alternativeLabelTr,
             onPressed: () async {
-              final ok = await requestTogether();
+              final result = await requestTogether();
               if (!context.mounted) return;
-              if (!ok) {
-                onTogetherRefused();
+              if (!result.ok) {
+                showReopenRefusal(
+                  context,
+                  code: result.refusal,
+                  requestTogether: requestTogether,
+                  onTogetherSucceeded: onTogetherSucceeded,
+                  offerAlternative: false,
+                );
                 return;
               }
               await onTogetherSucceeded();

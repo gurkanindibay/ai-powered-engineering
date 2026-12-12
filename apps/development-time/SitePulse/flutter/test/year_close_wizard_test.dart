@@ -21,6 +21,7 @@ CloseCheckResult _check(String id, String status) => CloseCheckResult(
 class _Site {
   bool monthClosed = false;
   bool yearClosed = false;
+  String? refuseYearCloseWith;
   List<AcceptedCloseWarning>? monthWarnings;
   Map<String, String>? yearReasons;
 }
@@ -111,6 +112,9 @@ class _Years implements FiscalYearRepository {
 
   @override
   Future<void> closeFiscalYear(int year, Map<String, String> reasons) async {
+    if (site.refuseYearCloseWith != null) {
+      throw Exception(site.refuseYearCloseWith);
+    }
     site.yearReasons = reasons;
     site.yearClosed = true;
   }
@@ -198,5 +202,30 @@ void main() {
     expect(find.textContaining('Yıl kapandı'), findsOneWidget);
     expect(find.text('Yıl sonu özeti · v1'), findsOneWidget);
     expect(find.byKey(const Key('year_close_start')), findsNothing);
+  });
+
+  testWidgets('when the year close is refused then the catalogue text is shown, '
+      'not the bare code', (tester) async {
+    final site = _Site()
+      ..monthClosed = true
+      ..refuseYearCloseWith = 'RC-10: 1 check is blocking';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'year_close_start');
+    await _tap(tester, 'year_close_to_preview');
+    await _tap(tester, 'year_close_to_warnings');
+    await _write(tester, 'year_close_reason_YC6', 'Taslak ocakta hazırlanacak');
+    await _tap(tester, 'year_close_to_confirm');
+    await _tap(tester, 'year_close_confirm');
+
+    expect(
+      find.textContaining('Kapanış engelleri var. Engelleri inceleyin.'),
+      findsWidgets,
+    );
+    expect(find.textContaining('(RC-10)'), findsNothing);
   });
 }

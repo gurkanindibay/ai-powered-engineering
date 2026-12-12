@@ -1,8 +1,8 @@
-import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import '../components/sp_effective_date_field.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'dart:async';
 import 'dart:ui' show Brightness;
@@ -552,24 +552,26 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
-  /// Period refusal (RC-N) of the last failed reopen request, if any (FB-3).
-  PeriodRefusalCode? lastReopenRefusal;
-
-  Future<bool> requestDuesPeriodReopen(String periodId, String reason) async {
-    lastReopenRefusal = null;
+  // period-refusal: shown by dues_reopen_refusal.dart
+  Future<RefusableResult> requestDuesPeriodReopen(
+    String periodId,
+    String reason,
+  ) async {
     try {
       await PaymentsPhase3Api.requestBillingPeriodReopen(periodId, reason);
       await fetchDuesPeriods();
-      return true;
+      return (ok: true, refusal: null);
     } catch (error, stackTrace) {
-      lastReopenRefusal = PeriodRefusalCatalogue.parseCode(error.toString());
       AppLogger.warn(
         'Billing period reopen request failed',
         tag: 'DuesPeriods',
         error: error,
         stackTrace: stackTrace,
       );
-      return false;
+      return (
+        ok: false,
+        refusal: PeriodRefusalCatalogue.parseCode(error.toString()),
+      );
     }
   }
 
@@ -1829,7 +1831,10 @@ class DashboardController extends ChangeNotifier {
         return {
           'success': false,
           'error': 'Dönem aidatı tahakkuk ettirilemedi: ${response.statusCode} - $errText',
-          'message': 'İşlem başarısız: Sunucu ${response.statusCode} döndürdü.',
+          'message': extractErrorMessage(
+            response,
+            fallback: 'İşlem başarısız: Sunucu ${response.statusCode} döndürdü.',
+          ),
         };
       }
     } catch (e) {

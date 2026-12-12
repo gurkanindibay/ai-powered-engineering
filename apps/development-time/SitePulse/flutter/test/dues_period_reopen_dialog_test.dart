@@ -12,7 +12,7 @@ class _PeriodsController extends DashboardController {
 
   final List<DuesPeriodItem> _periods;
   final List<({String periodId, String reason})> reopenRequests = [];
-  bool refuseWithRc7 = false;
+  PeriodRefusalCode? refuseWith;
 
   @override
   List<DuesPeriodItem> get duesPeriods => _periods;
@@ -23,19 +23,19 @@ class _PeriodsController extends DashboardController {
   Future<void> fetchDuesPeriods() async {}
 
   @override
-  Future<bool> requestDuesPeriodReopen(String periodId, String reason) async {
+  Future<RefusableResult> requestDuesPeriodReopen(
+    String periodId,
+    String reason,
+  ) async {
     reopenRequests.add((periodId: periodId, reason: reason));
-    if (refuseWithRc7) {
-      lastReopenRefusal = PeriodRefusalCode.rc7;
-      return false;
-    }
-    return true;
+    return (ok: refuseWith == null, refusal: refuseWith);
   }
 }
 
 /// Only the reopen calls are implemented; anything else is a test bug.
 class _ReopenRepository implements PaymentsPhase3Repository {
   ReopenImpact? impact;
+  String? refuseTogetherWith;
   final List<({String periodId, String reason})> togetherRequests = [];
 
   @override
@@ -50,6 +50,7 @@ class _ReopenRepository implements PaymentsPhase3Repository {
     String reason,
   ) async {
     togetherRequests.add((periodId: periodId, reason: reason));
+    if (refuseTogetherWith != null) throw Exception(refuseTogetherWith);
     return {};
   }
 
@@ -242,7 +243,7 @@ void main() {
       'catalogue text and the together-action keep the entered reason', (
     tester,
   ) async {
-    final controller = _controller()..refuseWithRc7 = true;
+    final controller = _controller()..refuseWith = PeriodRefusalCode.rc7;
     final repository = _ReopenRepository();
     await _openReopenPage(tester, controller, repository);
     await tester.enterText(
@@ -263,5 +264,44 @@ void main() {
     expect(repository.togetherRequests, [
       (periodId: 'p1', reason: 'Hatalı tahakkuk yeniden düzeltilecek'),
     ]);
+  });
+
+  // covers: SC-07-19-08
+  testWidgets('when the combined request is refused too then its text is '
+      'shown without the action', (tester) async {
+    final controller = _controller()..refuseWith = PeriodRefusalCode.rc7;
+    final repository = _ReopenRepository()
+      ..refuseTogetherWith = 'RC-7: Reopen later billing periods first';
+    await _openReopenPage(tester, controller, repository);
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
+      'Hatalı tahakkuk yeniden düzeltilecek',
+    );
+    await tester.tap(find.text('İstek gönder'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('İkisini birlikte iste'));
+    await tester.pumpAndSettle();
+
+    expect(repository.togetherRequests, hasLength(1));
+    expect(
+      find.textContaining('önce sonraki kapalı dönem açılmalı'),
+      findsOneWidget,
+    );
+    expect(find.text('İkisini birlikte iste'), findsNothing);
+  });
+
+  testWidgets('when a reopen is refused with RC-8 then the catalogue text is '
+      'shown without an action', (tester) async {
+    final controller = _controller()..refuseWith = PeriodRefusalCode.rc8;
+    await _openReopenPage(tester, controller);
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
+      'Hatalı tahakkuk yeniden düzeltilecek',
+    );
+    await tester.tap(find.text('İstek gönder'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('kilitli; genel kurul onayladı'), findsOneWidget);
+    expect(find.byType(SnackBarAction), findsNothing);
   });
 }

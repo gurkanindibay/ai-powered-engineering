@@ -8,6 +8,7 @@ from scripts.period_refusal_lint import (
     ROOT,
     RUST_CATALOGUE,
     run_lint,
+    scan_flutter_file,
     scan_service_file,
 )
 
@@ -59,3 +60,43 @@ class PeriodRefusalLintTests(unittest.TestCase):
             self.assertEqual(len(findings), 1)
             self.assertEqual(findings[0].rule, "missing-rc-code")
             self.assertEqual(findings[0].file, "backend/src/db/billing_period_repository.rs")
+
+
+class ScreenBypassTests(unittest.TestCase):
+    IMPORT = "import 'package:x/period_refusal_catalogue.dart';\n"
+
+    def _scan(self, source: str, siblings: dict[str, str] | None = None):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lib = root / "flutter" / "lib"
+            lib.mkdir(parents=True)
+            for name, text in (siblings or {}).items():
+                (lib / name).write_text(text, encoding="utf-8")
+            target = lib / "screen.dart"
+            target.write_text(source, encoding="utf-8")
+            return scan_flutter_file(target, root)
+
+    def test_flags_hand_written_refusal_text(self):
+        findings = self._scan("final text = 'RC-7: earlier';\n")
+        self.assertEqual([f.rule for f in findings], ["screen-bypasses-catalogue"])
+
+    def test_importing_the_catalogue_does_not_exempt_a_file(self):
+        parse = "final c = PeriodRefusalCatalogue.parseCode(e);\n"
+        self.assertEqual(len(self._scan(self.IMPORT + parse)), 1)
+        self.assertEqual(len(self._scan(self.IMPORT + "f('RC-9');\n")), 1)
+
+    def test_passes_a_file_that_shows_the_catalogue_text(self):
+        source = self.IMPORT + (
+            "final c = PeriodRefusalCatalogue.parseCode(e);\n"
+            "show(PeriodRefusalCatalogue.forCode(c!).messageTr);\n"
+        )
+        self.assertEqual(self._scan(source), [])
+
+    def test_hand_off_passes_only_when_the_named_file_shows_the_text(self):
+        source = (
+            "// period-refusal: shown by view.dart\n"
+            "final c = PeriodRefusalCatalogue.parseCode(e);\n"
+        )
+        shows = {"view.dart": "PeriodRefusalCatalogue.forCode(c);\n"}
+        self.assertEqual(self._scan(source, shows), [])
+        self.assertEqual(len(self._scan(source, {"view.dart": "\n"})), 1)
