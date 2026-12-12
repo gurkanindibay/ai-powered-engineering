@@ -1094,6 +1094,10 @@ pub struct DailyReconciliationRequest {
     /// The site bank account the lines and closing balance come from.
     #[serde(default)]
     pub site_bank_account_id: Option<String>,
+    /// Records only the account's statement closing balance: no lines are
+    /// compared with the ledger.
+    #[serde(default)]
+    pub balance_only: bool,
     pub lines: Vec<BankLine>,
 }
 

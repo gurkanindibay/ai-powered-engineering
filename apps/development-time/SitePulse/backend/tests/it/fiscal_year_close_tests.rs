@@ -654,6 +654,7 @@ async fn a_reconciliation_run_for_an_unknown_account_is_refused() {
                     business_date: date(2026, 12, 31),
                     bank_closing_balance: Some(Decimal::ZERO),
                     site_bank_account_id: Some("nope".to_string()),
+                    balance_only: false,
                     lines: vec![],
                 },
             )
@@ -811,4 +812,34 @@ async fn yc4_names_capital_expenditure_that_belongs_to_no_project() {
         check.accounts,
         ["Capital expenditure not assigned to a project: 50.00"]
     );
+}
+
+#[tokio::test]
+async fn a_balance_only_run_reports_no_ledger_mismatch() {
+    let state = closing_year().await;
+    state
+        .inner
+        .write()
+        .await
+        .site_bank_accounts
+        .push(bank_account("a1", "Bank One"));
+
+    let run = sitepulse_backend::services::bank_matching_service::BankMatchingService::new(&state)
+        .daily_reconciliation(
+            &manager("user-1"),
+            DailyReconciliationRequest {
+                business_date: date(2026, 12, 31),
+                bank_closing_balance: Some(d("10.00")),
+                site_bank_account_id: Some("a1".to_string()),
+                balance_only: true,
+                lines: vec![],
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(run.difference, Decimal::ZERO);
+    assert_eq!(run.ledger_movement, Decimal::ZERO);
+    assert_eq!(run.details["balance_only"], true);
+    assert_eq!(run.bank_closing_balance, Some(d("10.00")));
 }

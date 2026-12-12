@@ -1825,6 +1825,7 @@ async fn when_the_daily_reconciliation_runs_then_differences_and_unmatched_lines
                 business_date: today(),
                 bank_closing_balance: Some(d("51050.00")),
                 site_bank_account_id: None,
+                balance_only: false,
                 lines: vec![
                     BankLine {
                         reference: Some(receipt.receipt_number.clone()),

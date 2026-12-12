@@ -40,6 +40,7 @@ class ApiStatementBalanceRepository implements StatementBalanceRepository {
         'bank_closing_balance': closingBalance.toString(),
         'site_bank_account_id': accountId,
         'lines': const <Object>[],
+        'balance_only': true,
       }),
     );
     if (response.statusCode != 200 && response.statusCode != 201) {
