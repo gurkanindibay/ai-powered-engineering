@@ -340,6 +340,13 @@ impl<'a> BillingPeriodService<'a> {
                         .format_conflict("Reopen later billing periods first"),
                 ));
             }
+            // Every month the request carries must still be closed, as in the DB path.
+            if current.additional_period_ids.iter().any(|id| {
+                find_period(&inner, &caller.site_id, id)
+                    .is_none_or(|later| later.status != DuesPeriodStatus::Closed)
+            }) {
+                return Err(conflict("A later period is no longer closed"));
+            }
         }
         if self.state.pool.is_none() {
             let inner = self.state.inner.read().await;

@@ -728,6 +728,9 @@ class PeriodReopenRequest {
   final String id;
   final String periodId;
   final String? periodName;
+
+  /// Later closed months the same request reopens (RO-1, RC-7).
+  final List<String> additionalPeriodIds;
   final String reason;
   final String requestedBy;
   final DateTime? requestedAt;
@@ -739,6 +742,7 @@ class PeriodReopenRequest {
     required this.id,
     required this.periodId,
     this.periodName,
+    this.additionalPeriodIds = const [],
     required this.reason,
     required this.requestedBy,
     required this.status,
@@ -754,6 +758,11 @@ class PeriodReopenRequest {
         id: (json['id'] ?? '').toString(),
         periodId: (json['period_id'] ?? '').toString(),
         periodName: json['period_name']?.toString(),
+        additionalPeriodIds: [
+          if (json['additional_period_ids'] is List)
+            for (final id in json['additional_period_ids'] as List)
+              id.toString(),
+        ],
         reason: (json['reason'] ?? '').toString(),
         requestedBy: (json['requested_by'] ?? '').toString(),
         requestedAt: DateTime.tryParse((json['requested_at'] ?? '').toString()),

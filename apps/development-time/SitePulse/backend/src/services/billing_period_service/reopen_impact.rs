@@ -77,13 +77,12 @@ impl BillingPeriodService<'_> {
         if include_later_months {
             covered.extend(later.iter().map(|later| to_row(later)));
         }
-        let mut units: Vec<crate::models::ReopenImpactUnit> = Vec::new();
-        for unit in inner
-            .units
+        // Filter the notifications once, then match units against the result.
+        let sent_unit_ids: std::collections::HashSet<&str> = inner
+            .finance
+            .notifications
             .iter()
-            .filter(|unit| crate::auth::same_id(&unit.site_id, &caller.site_id))
-        {
-            let has_sent_statement = inner.finance.notifications.iter().any(|notice| {
+            .filter(|notice| {
                 crate::auth::same_id(&notice.site_id, &caller.site_id)
                     && notice.status == crate::models::NOTIFY_SENT
                     && matches!(
@@ -91,24 +90,27 @@ impl BillingPeriodService<'_> {
                         "PERIOD_CLOSED_STATEMENT" | "PERIOD_RECLOSED_REVISED_STATEMENT"
                     )
                     && notice
-                        .unit_id
-                        .as_deref()
-                        .is_some_and(|id| crate::auth::same_id(id, &unit.id))
-                    && covered.iter().any(|row| {
-                        notice
-                            .dedupe_key
-                            .split(':')
-                            .nth(1)
-                            .is_some_and(|key| key == row.period_key)
-                    })
-            });
-            if has_sent_statement {
-                units.push(crate::models::ReopenImpactUnit {
-                    unit_id: unit.id.clone(),
-                    unit_number: unit.unit_number,
-                });
-            }
-        }
+                        .dedupe_key
+                        .split(':')
+                        .nth(1)
+                        .is_some_and(|key| covered.iter().any(|row| row.period_key == key))
+            })
+            .filter_map(|notice| notice.unit_id.as_deref())
+            .collect();
+        let mut units: Vec<crate::models::ReopenImpactUnit> = inner
+            .units
+            .iter()
+            .filter(|unit| {
+                crate::auth::same_id(&unit.site_id, &caller.site_id)
+                    && sent_unit_ids
+                        .iter()
+                        .any(|id| crate::auth::same_id(id, &unit.id))
+            })
+            .map(|unit| crate::models::ReopenImpactUnit {
+                unit_id: unit.id.clone(),
+                unit_number: unit.unit_number,
+            })
+            .collect();
         units.sort_by_key(|unit| unit.unit_number);
         let count = u32::try_from(units.len()).unwrap_or(u32::MAX);
         let threshold = crate::models::DEFAULT_REOPEN_IMPACT_THRESHOLD;
