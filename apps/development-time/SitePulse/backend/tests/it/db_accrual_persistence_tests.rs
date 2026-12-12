@@ -516,7 +516,7 @@ async fn monthly_board_votes_persist_and_reload_until_the_round_is_applied() {
     db.drop_db().await;
 }
 
-// covers: SC-07-25-09
+// covers: SC-07-25-12
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn concurrent_board_votes_from_two_processes_are_not_lost() {
@@ -609,10 +609,18 @@ async fn concurrent_board_votes_from_two_processes_are_not_lost() {
 
     let reloaded = AppState::with_pool(Some(db.pool.clone()));
     reloaded.reload_from_db().await.expect("reload the outcome");
-    assert_eq!(
-        reloaded.inner.read().await.dues_periods[0].review_status,
-        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
-    );
+    {
+        let inner = reloaded.inner.read().await;
+        let period = inner
+            .dues_periods
+            .iter()
+            .find(|period| period.id == period_id)
+            .expect("the reviewed month is loaded");
+        assert_eq!(
+            period.review_status,
+            sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+        );
+    }
     let client = db.owner.get().await.expect("audit connection");
     let changes: serde_json::Value = client
         .query_one(
