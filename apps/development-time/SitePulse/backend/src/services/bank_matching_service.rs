@@ -422,15 +422,24 @@ impl BankMatchingService {
             }
         }
         if let Some(account_id) = req.site_bank_account_id.as_deref() {
-            let known = SiteBankAccountService::new(self.store.state().clone())
+            // A replaced account still takes the statements of the days it was held.
+            let accounts = SiteBankAccountService::new(self.store.state().clone());
+            let timezone = self.timezone(&caller.site_id).await;
+            let known = accounts
                 .active_accounts(&caller.site_id)
                 .await
                 .map_err(|error| FinanceError::Unavailable(error.to_string()))?
-                .iter()
+                .into_iter()
+                .chain(
+                    accounts
+                        .accounts_held_on(&caller.site_id, req.business_date, &timezone)
+                        .await
+                        .map_err(|error| FinanceError::Unavailable(error.to_string()))?,
+                )
                 .any(|account| crate::auth::same_id(&account.id, account_id));
             if !known {
                 return Err(invalid(
-                    "site_bank_account_id is not an active account of this site",
+                    "site_bank_account_id is not an account of this site on that date",
                 ));
             }
         }
@@ -505,13 +514,17 @@ impl BankMatchingService {
         site_id: &str,
         year: i32,
     ) -> FinanceResult<YearEndStatementBalances> {
+        let (_, business_date) = self
+            .store
+            .read(|inner| fiscal_window(inner, site_id, year))
+            .await?;
+        let timezone = self.timezone(site_id).await;
         let accounts = SiteBankAccountService::new(self.store.state().clone())
-            .active_accounts(site_id)
+            .accounts_held_on(site_id, business_date, &timezone)
             .await
             .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
         self.store
             .read(|inner| {
-                let (_, business_date) = fiscal_window(inner, site_id, year)?;
                 Ok(YearEndStatementBalances {
                     business_date,
                     accounts: accounts
@@ -530,6 +543,12 @@ impl BankMatchingService {
                         .collect(),
                 })
             })
+            .await
+    }
+
+    async fn timezone(&self, site_id: &str) -> String {
+        self.store
+            .read(|inner| crate::services::finance_common::site_timezone(inner, site_id))
             .await
     }
 

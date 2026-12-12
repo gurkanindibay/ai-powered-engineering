@@ -104,8 +104,8 @@ pub async fn get_active_site_bank_account(
     Ok(row.as_ref().map(account_from_row))
 }
 
-/// Every active account of the site: one per account type can be active at once.
-pub async fn list_active_site_bank_accounts(
+/// Every account the site ever configured, replaced ones included.
+pub async fn list_site_bank_accounts(
     pool: &Pool,
     site_id: &str,
 ) -> Result<Vec<SiteBankAccount>, RepositoryError> {
@@ -114,7 +114,7 @@ pub async fn list_active_site_bank_accounts(
     let tx = super::tenant_guard::begin_tenant_read(&mut client, site_id_num).await?;
     let rows = tx
         .query(
-            "SELECT id, site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active, configured_by, created_at, updated_at FROM site_bank_accounts WHERE site_id = $1 AND is_active = TRUE ORDER BY id",
+            "SELECT id, site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active, configured_by, created_at, updated_at FROM site_bank_accounts WHERE site_id = $1 ORDER BY id",
             &[&site_id_num],
         )
         .await?;
