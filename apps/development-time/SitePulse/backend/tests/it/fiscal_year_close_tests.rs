@@ -726,3 +726,123 @@ async fn a_balance_only_run_reports_no_ledger_mismatch() {
     assert_eq!(run.details["balance_only"], true);
     assert_eq!(run.bank_closing_balance, Some(d("10.00")));
 }
+
+// ---- YC2, YC4, YC5 and YC6, each against the clean closing year ----
+
+async fn year_check_of(state: &AppState, check_id: &str) -> CloseCheckResult {
+    sitepulse_backend::services::billing_period_service::BillingPeriodService::new(state)
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap()
+        .checks
+        .into_iter()
+        .find(|check| check.check_id == check_id)
+        .unwrap_or_else(|| panic!("{check_id} is missing"))
+}
+
+// covers: SC-07-12-73
+#[tokio::test]
+async fn yc2_blocks_while_a_reopen_request_is_pending() {
+    let state = closing_year().await;
+    assert_eq!(
+        year_check_of(&state, "YC2").await.status,
+        CloseCheckStatus::Passed
+    );
+
+    state.inner.write().await.dues_period_reopen_requests.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "reopen-1", "site_id": SITE, "period_id": "period-2026-03",
+            "reason": "Late supplier invoice", "additional_period_ids": [],
+            "requested_by": "manager", "requested_at": "2027-01-05T00:00:00Z",
+            "status": "PENDING", "self_approved": false
+        }))
+        .expect("reopen request"),
+    );
+    assert_eq!(
+        year_check_of(&state, "YC2").await.status,
+        CloseCheckStatus::Blocked
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_blocks_when_a_capital_project_balance_disagrees() {
+    let state = closing_year().await;
+    assert_eq!(
+        year_check_of(&state, "YC4").await.status,
+        CloseCheckStatus::Passed
+    );
+
+    let project: CapitalProject = serde_json::from_value(serde_json::json!({
+        "id": "project-roof", "site_id": SITE, "title": "Roof", "category": "ROOF_WATERPROOFING",
+        "total_budget": "1000.00", "allocation_basis": "EQUAL_PER_UNIT",
+        "target_start_date": "2026-03-01", "status": "ACTIVE", "collected_amount": "100.00",
+        "disbursed_amount": "0.00", "remaining_fund_balance": "50.00",
+        "total_units_count": 1, "installments_count": 1
+    }))
+    .expect("capital project");
+    state.inner.write().await.capital_projects.push(project);
+    assert_eq!(
+        year_check_of(&state, "YC4").await.status,
+        CloseCheckStatus::Blocked
+    );
+}
+
+// covers: SC-07-12-76
+#[tokio::test]
+async fn accepting_yc5_records_the_reason_and_lists_the_missing_review() {
+    let state = closing_year().await;
+    for period in &mut state.inner.write().await.dues_periods {
+        if ["2026-01", "2026-02", "2026-03"].contains(&period.period_name.as_str()) {
+            period.review_status = PeriodReviewStatus::AwaitingReview;
+        }
+    }
+    assert_eq!(
+        year_check_of(&state, "YC5").await.status,
+        CloseCheckStatus::Warning
+    );
+    let request = reasons_for_warnings(&state, 2026).await;
+
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(&manager("manager-close"), 2026, &request, "yc5-close")
+        .await
+        .unwrap();
+
+    assert!(snapshot
+        .accepted_warnings
+        .iter()
+        .any(|warning| warning.check_id == "YC5" && !warning.reason.is_empty()));
+    assert!(snapshot
+        .audit_report
+        .expect("audit report")
+        .findings
+        .iter()
+        .any(
+            |finding| finding.check_id == "YC5" && finding.period_key.as_deref() == Some("2026-03")
+        ));
+}
+
+// covers: SC-07-12-77
+#[tokio::test]
+async fn yc6_warns_until_the_next_years_budget_draft_exists() {
+    let state = closing_year().await;
+    state.inner.write().await.operating_budgets.clear();
+    let check = year_check_of(&state, "YC6").await;
+    assert_eq!(check.status, CloseCheckStatus::Warning);
+    assert!(check.reason_required);
+
+    state.inner.write().await.operating_budgets.push(
+        serde_json::from_value(serde_json::json!({
+            "id": "budget-2027", "site_id": SITE, "fiscal_year": 2027,
+            "period_start": "2027-01-01", "period_end": "2027-12-31", "status": "DRAFT",
+            "baseline_annual_amount": "1200.00", "total_annual_amount": "1200.00",
+            "created_by": "manager", "created_at": "2026-12-01T00:00:00Z",
+            "lines": [], "unit_shares": [], "service_records": [], "objections": []
+        }))
+        .expect("budget draft"),
+    );
+    assert_eq!(
+        year_check_of(&state, "YC6").await.status,
+        CloseCheckStatus::Passed
+    );
+}
