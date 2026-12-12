@@ -84,6 +84,9 @@ mod db_person_api_tests;
 #[path = "it/db_person_merge_tests.rs"]
 mod db_person_merge_tests;
 
+#[path = "it/db_period_close_bank_tests.rs"]
+mod db_period_close_bank_tests;
+
 #[path = "it/db_period_snapshot_tests.rs"]
 mod db_period_snapshot_tests;
 
