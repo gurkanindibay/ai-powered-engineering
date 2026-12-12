@@ -169,6 +169,21 @@ pub fn approve_billing_period_reopen(
         .status
         .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
         .map_err(|_| conflict("Only a closed period can be reopened"))?;
+    // One request may cover later closed months too (RO-1, RC-7).
+    for additional_id in &request.additional_period_ids {
+        let later = inner
+            .dues_periods
+            .iter_mut()
+            .find(|period| {
+                crate::auth::same_id(&period.site_id, &caller.site_id)
+                    && crate::auth::same_id(&period.id, additional_id)
+            })
+            .ok_or_else(|| not_found("Billing period was not found"))?;
+        later.status = later
+            .status
+            .transition(sitepulse_domain::domain::PeriodTransition::ApproveReopen)
+            .map_err(|_| conflict("Only a closed period can be reopened"))?;
+    }
     apply_period_reopen(inner, caller, target, &request.id, today)
 }
 

@@ -80,6 +80,21 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   ) => _datasource.requestBillingPeriodReopen(periodId, reason);
 
   @override
+  Future<Map<String, dynamic>> requestBillingPeriodReopenWithLaterMonths(
+    String periodId,
+    String reason,
+  ) => _datasource.requestBillingPeriodReopenWithLaterMonths(periodId, reason);
+
+  @override
+  Future<ReopenImpact> reopenImpact(
+    String periodId, {
+    bool includeLaterMonths = false,
+  }) => _datasource.reopenImpact(
+    periodId,
+    includeLaterMonths: includeLaterMonths,
+  );
+
+  @override
   Future<List<PeriodReopenRequest>> periodReopenRequests({String? status}) =>
       _datasource.periodReopenRequests(status: status);
 

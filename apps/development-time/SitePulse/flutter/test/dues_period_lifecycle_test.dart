@@ -29,6 +29,24 @@ void main() {
     expect(lifecycle.canRequestReopen(nov), isFalse);
   });
 
+  // covers: SC-07-19-08
+  test('when later months are plainly closed then the month can be requested '
+      'together with them', () {
+    final lifecycle = DuesPeriodLifecycle([sep, oct, nov]);
+
+    expect(lifecycle.canRequestReopenTogether(sep), isTrue);
+    expect(lifecycle.laterClosedPeriods(sep), [oct]);
+    expect(lifecycle.canRequestReopenTogether(oct), isFalse);
+    expect(lifecycle.guidance(sep), contains('İkisini tek talepte'));
+  });
+
+  test('when a later month is locked then it cannot be requested together', () {
+    final locked = _period('oct', 10, 'LOCKED');
+    final lifecycle = DuesPeriodLifecycle([sep, locked]);
+
+    expect(lifecycle.canRequestReopenTogether(sep), isFalse);
+  });
+
   test('when a reopen request is pending then another cannot be started', () {
     final lifecycle = DuesPeriodLifecycle(
       [sep, oct],

@@ -43,6 +43,18 @@ abstract interface class PaymentsPhase3Repository {
     String reason,
   );
 
+  /// One request for the month and every later closed month (RO-1, RC-7).
+  Future<Map<String, dynamic>> requestBillingPeriodReopenWithLaterMonths(
+    String periodId,
+    String reason,
+  );
+
+  /// Units whose sent statements a reopen could change (RO-7).
+  Future<ReopenImpact> reopenImpact(
+    String periodId, {
+    bool includeLaterMonths = false,
+  });
+
   /// Reopen requests of the site, optionally filtered by [status].
   Future<List<PeriodReopenRequest>> periodReopenRequests({String? status});
 

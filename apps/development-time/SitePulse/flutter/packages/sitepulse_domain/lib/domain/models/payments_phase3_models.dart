@@ -643,6 +643,85 @@ class CollectionsWorkspaceData {
       );
 }
 
+/// A unit whose already-sent statement a reopen could change (RO-7).
+class ReopenImpactUnit {
+  final String unitId;
+  final int unitNumber;
+
+  const ReopenImpactUnit({required this.unitId, required this.unitNumber});
+
+  factory ReopenImpactUnit.fromJson(Map<String, dynamic> json) =>
+      ReopenImpactUnit(
+        unitId: (json['unit_id'] ?? '').toString(),
+        unitNumber: (json['unit_number'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// A month a reopen request covers.
+class ReopenImpactPeriod {
+  final String periodId;
+  final String periodKey;
+
+  const ReopenImpactPeriod({required this.periodId, required this.periodKey});
+
+  factory ReopenImpactPeriod.fromJson(Map<String, dynamic> json) =>
+      ReopenImpactPeriod(
+        periodId: (json['period_id'] ?? '').toString(),
+        periodKey: (json['period_key'] ?? '').toString(),
+      );
+}
+
+/// What a reopen would touch, from
+/// `GET /api/v1/dues/periods/{id}/reopen-impact` (RO-7, RO-1). It only
+/// informs: above [threshold] it warns and asks for a reason, never blocks.
+class ReopenImpact {
+  final String periodKey;
+  final List<ReopenImpactPeriod> laterClosedPeriods;
+  final List<ReopenImpactPeriod> coveredPeriods;
+  final List<ReopenImpactUnit> affectedUnits;
+  final int affectedUnitCount;
+  final int threshold;
+  final bool exceedsThreshold;
+  final bool suggestAdjustment;
+
+  const ReopenImpact({
+    required this.periodKey,
+    this.laterClosedPeriods = const [],
+    this.coveredPeriods = const [],
+    this.affectedUnits = const [],
+    this.affectedUnitCount = 0,
+    this.threshold = 10,
+    this.exceedsThreshold = false,
+    this.suggestAdjustment = false,
+  });
+
+  bool get hasLaterClosedPeriods => laterClosedPeriods.isNotEmpty;
+
+  factory ReopenImpact.fromJson(Map<String, dynamic> json) {
+    List<T> rows<T>(Object? raw, T Function(Map<String, dynamic>) parse) => [
+      if (raw is List)
+        for (final row in raw)
+          if (row is Map<String, dynamic>) parse(row),
+    ];
+    return ReopenImpact(
+      periodKey: (json['period_key'] ?? '').toString(),
+      laterClosedPeriods: rows(
+        json['later_closed_periods'],
+        ReopenImpactPeriod.fromJson,
+      ),
+      coveredPeriods: rows(
+        json['covered_periods'],
+        ReopenImpactPeriod.fromJson,
+      ),
+      affectedUnits: rows(json['affected_units'], ReopenImpactUnit.fromJson),
+      affectedUnitCount: (json['affected_unit_count'] as num?)?.toInt() ?? 0,
+      threshold: (json['threshold'] as num?)?.toInt() ?? 10,
+      exceedsThreshold: json['exceeds_threshold'] == true,
+      suggestAdjustment: json['suggest_adjustment'] == true,
+    );
+  }
+}
+
 /// A request to reopen a closed billing period, as returned by
 /// `GET /api/v1/dues/period-reopen-requests`.
 class PeriodReopenRequest {

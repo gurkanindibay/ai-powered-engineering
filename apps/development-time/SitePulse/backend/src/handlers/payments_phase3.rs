@@ -1051,6 +1051,38 @@ pub async fn request_billing_period_reopen(
     )
 }
 
+/// RO-1 / RC-7: one request for the month and every later closed month.
+pub async fn request_billing_period_reopen_with_later(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+    Json(req): Json<RequestPeriodReopen>,
+) -> Result<(StatusCode, Json<DuesPeriodReopenRequest>), ApiError> {
+    created(
+        BillingPeriodService::new(&state)
+            .request_reopen_with_later_months(&caller(&ctx), &period_id, req, &ctx.request_id)
+            .await,
+    )
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct ReopenImpactQuery {
+    #[serde(default)]
+    pub include_later_months: bool,
+}
+
+/// RO-7: which units' already-sent statements a reopen could change.
+pub async fn billing_period_reopen_impact(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    Path(period_id): Path<String>,
+    Query(q): Query<ReopenImpactQuery>,
+) -> ApiResult<crate::models::ReopenImpactPreview> {
+    ok(BillingPeriodService::new(&state)
+        .reopen_impact(&caller(&ctx), &period_id, q.include_later_months)
+        .await)
+}
+
 #[derive(Debug, Deserialize, Default)]
 pub struct ReopenRequestListQuery {
     pub status: Option<String>,

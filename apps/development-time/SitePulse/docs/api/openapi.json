@@ -9179,6 +9179,170 @@
         ]
       }
     },
+    "/api/v1/dues/periods/{period_id}/reopen-impact": {
+      "get": {
+        "description": "GET dues periods {period_id} reopen-impact\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, PeriodClose`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `period_id`",
+            "in": "path",
+            "name": "period_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful request."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "GET dues periods {period_id} reopen-impact",
+        "tags": [
+          "Dues & Ledger"
+        ]
+      }
+    },
+    "/api/v1/dues/periods/{period_id}/reopen-with-later-months": {
+      "post": {
+        "description": "POST dues periods {period_id} reopen-with-later-months\n\n**Authorization Policy**: Requires any of the permissions: `LedgerManageAll, PeriodClose`.",
+        "parameters": [
+          {
+            "description": "Identifier parameter `period_id`",
+            "in": "path",
+            "name": "period_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Resource created or action processed successfully."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid input, syntax, or validation error."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Authentication required or JWT expired."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden - caller lacks the required role or permission, or accesses another tenant's site."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal server or database error."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "POST dues periods {period_id} reopen-with-later-months",
+        "tags": [
+          "Dues & Ledger"
+        ]
+      }
+    },
     "/api/v1/dues/periods/{period_id}/review": {
       "post": {
         "description": "POST dues periods {period_id} review\n\n**Authorization Policy**: Requires explicit permission `PeriodReview`.",

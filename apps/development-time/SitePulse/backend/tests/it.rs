@@ -231,6 +231,8 @@ mod period_notifications_tests;
 
 #[path = "it/period_refusal_tests.rs"]
 mod period_refusal_tests;
+#[path = "it/reopen_impact_tests.rs"]
+mod reopen_impact_tests;
 
 #[path = "it/bulk_tariff_correction_tests.rs"]
 mod bulk_tariff_correction_tests;

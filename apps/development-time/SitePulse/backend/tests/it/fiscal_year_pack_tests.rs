@@ -100,6 +100,7 @@ async fn year_fixture() -> AppState {
             period_id: PERIOD_ID.to_string(),
             period_name: Some("2026-10".to_string()),
             reason: "Fatura düzeltmesi".to_string(),
+            additional_period_ids: Vec::new(),
             requested_by: "solo-manager@begonya.com".to_string(),
             requested_by_user_id: Some("solo-manager".to_string()),
             requested_at: now,

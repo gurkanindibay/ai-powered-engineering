@@ -90,6 +90,33 @@ class DuesPeriodLifecycle {
     return null;
   }
 
+  /// Every closed month after [period], oldest first (RO-1, RC-7).
+  List<DuesPeriodItem> laterClosedPeriods(DuesPeriodItem period) => [
+    for (final candidate in _periods)
+      if (candidate.id != period.id &&
+          (candidate.periodStatus == DuesPeriodStatus.closed ||
+              candidate.periodStatus == DuesPeriodStatus.locked ||
+              candidate.periodStatus == DuesPeriodStatus.reopened) &&
+          _monthIndex(candidate) > _monthIndex(period))
+        candidate,
+  ]..sort((a, b) => _monthIndex(a).compareTo(_monthIndex(b)));
+
+  /// RC-7 alternative: a month with later closed months can be requested
+  /// together with them, as one request, while all of them are plainly closed.
+  bool canRequestReopenTogether(DuesPeriodItem period) {
+    if (period.periodStatus != DuesPeriodStatus.closed ||
+        hasPendingReopen(period)) {
+      return false;
+    }
+    final later = laterClosedPeriods(period);
+    return later.isNotEmpty &&
+        later.every(
+          (candidate) =>
+              candidate.periodStatus == DuesPeriodStatus.closed &&
+              !hasPendingReopen(candidate),
+        );
+  }
+
   bool canRequestReopen(DuesPeriodItem period) =>
       period.periodStatus == DuesPeriodStatus.closed &&
       !hasPendingReopen(period) &&
@@ -211,7 +238,8 @@ class DuesPeriodLifecycle {
         if (later != null) {
           if (later.periodStatus == DuesPeriodStatus.closed) {
             return 'Kapalı. Yeniden açmak için önce ${later.periodName} '
-                'yeniden açılmalı; dönemler yeniden eskiye doğru açılır.';
+                'yeniden açılmalı; dönemler yeniden eskiye doğru açılır. '
+                'İkisini tek talepte isteyebilirsiniz.';
           }
           return 'Kapalı. ${later.periodName} dönemi tamamlanmadan yeniden '
               'açılamaz; açık dönemde düzeltme yapın.';

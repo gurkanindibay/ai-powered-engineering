@@ -1,17 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
+import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+
 import '../../../testing/test_id.dart';
 import '../sp_dialog_pages.dart';
+
+/// What the reopen request form returns: the reason, and whether the request
+/// also covers the later closed months (RO-1, RC-7).
+class DuesReopenChoice {
+  const DuesReopenChoice({
+    required this.reason,
+    this.includeLaterMonths = false,
+  });
+
+  final String reason;
+  final bool includeLaterMonths;
+}
 
 /// Owns the reason controller for the lifetime of the page route, so it is
 /// disposed only after the exit transition finished. Disposing it from the
 /// caller right after `pop` leaves the still-mounted `TextFormField` listening
 /// to a disposed controller (`_dependents.isEmpty` assertion).
 class DuesReopenReasonPage extends StatefulWidget {
-  const DuesReopenReasonPage({super.key, required this.periodId});
+  const DuesReopenReasonPage({
+    super.key,
+    required this.periodId,
+    this.impact,
+  });
 
   final String periodId;
+
+  /// RO-7 / RO-1 preview; null when it could not be loaded.
+  final ReopenImpact? impact;
 
   @override
   State<DuesReopenReasonPage> createState() => _DuesReopenReasonPageState();
@@ -20,11 +41,69 @@ class DuesReopenReasonPage extends StatefulWidget {
 class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
   final _reasonController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+  late bool _includeLaterMonths = widget.impact?.hasLaterClosedPeriods ?? false;
 
   @override
   void dispose() {
     _reasonController.dispose();
     super.dispose();
+  }
+
+  /// A month with later closed months can only be asked together with them
+  /// (RC-7); until that is chosen the request is not sent.
+  bool get _canSubmit =>
+      !(widget.impact?.hasLaterClosedPeriods ?? false) || _includeLaterMonths;
+
+  List<Widget> _impactSection() {
+    final impact = widget.impact;
+    if (impact == null) return const [];
+    final id = widget.periodId;
+    final months = impact.laterClosedPeriods.map((p) => p.periodKey).join(', ');
+    final units = impact.affectedUnits.map((u) => u.unitNumber).join(', ');
+    return [
+      if (impact.hasLaterClosedPeriods) ...[
+        const SizedBox(height: AppSpacing.sm),
+        testId(
+          'period_reopen_later_months_$id',
+          SwitchListTile(
+            key: Key('period_reopen_later_months_$id'),
+            contentPadding: EdgeInsets.zero,
+            value: _includeLaterMonths,
+            onChanged: (value) => setState(() => _includeLaterMonths = value),
+            title: Text(
+              '${impact.periodKey} için önce $months yeniden açılmalı. '
+              'İkisini tek talepte isteyebilirsiniz.',
+            ),
+            subtitle: const Text('Sonraki kapalı ayları da bu talebe ekle'),
+          ),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.sm),
+      testId(
+        'period_reopen_impact_$id',
+        Text(
+          key: Key('period_reopen_impact_$id'),
+          impact.affectedUnitCount == 0
+              ? 'Gönderilmiş hesap özeti değişecek daire yok.'
+              : 'Gönderilmiş hesap özeti değişebilecek daire sayısı: '
+                    '${impact.affectedUnitCount} ($units).',
+        ),
+      ),
+      if (impact.exceedsThreshold)
+        testId(
+          'period_reopen_impact_warning_$id',
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              key: Key('period_reopen_impact_warning_$id'),
+              'Uyarı: ${impact.affectedUnitCount} daire, sitenin eşiğini '
+              '(${impact.threshold}) aşıyor. En az 20 karakterlik bir neden '
+              'yazın. Düzeltmeyi yeniden açmadan, önceki dönem düzeltmesi ile '
+              'yapmayı da düşünebilirsiniz. İsteği yine de gönderebilirsiniz.',
+            ),
+          ),
+        ),
+    ];
   }
 
   @override
@@ -46,6 +125,7 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                 'kapanmış dönemin kendisini değiştirmek içindir.',
               ),
             ),
+            ..._impactSection(),
             const SizedBox(height: AppSpacing.sm),
             testId(
               'period_reopen_reason_${widget.periodId}',
@@ -59,10 +139,14 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                   labelText: 'İstek nedeni',
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) =>
-                    value == null || value.trim().runes.length < 5
-                    ? 'Lütfen en az 5 karakterlik bir neden yazın.'
-                    : null,
+                validator: (value) {
+                  final needed = (widget.impact?.exceedsThreshold ?? false)
+                      ? 20
+                      : 5;
+                  return value == null || value.trim().runes.length < needed
+                      ? 'Lütfen en az $needed karakterlik bir neden yazın.'
+                      : null;
+                },
               ),
             ),
           ],
@@ -76,11 +160,18 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
         testId(
           'period_reopen_submit_${widget.periodId}',
           ElevatedButton(
-            onPressed: () {
-              if (_formKey.currentState!.validate()) {
-                Navigator.of(context).pop(_reasonController.text.trim());
-              }
-            },
+            onPressed: _canSubmit
+                ? () {
+                    if (_formKey.currentState!.validate()) {
+                      Navigator.of(context).pop(
+                        DuesReopenChoice(
+                          reason: _reasonController.text.trim(),
+                          includeLaterMonths: _includeLaterMonths,
+                        ),
+                      );
+                    }
+                  }
+                : null,
             child: const Text('İstek gönder'),
           ),
         ),

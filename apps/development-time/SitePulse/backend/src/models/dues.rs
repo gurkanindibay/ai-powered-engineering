@@ -285,6 +285,44 @@ pub struct RequestPeriodReopen {
     pub reason: String,
 }
 
+/// Default number of affected units above which a reopen request warns (RO-7, D-5).
+pub const DEFAULT_REOPEN_IMPACT_THRESHOLD: u32 = 10;
+
+/// One unit whose already-sent statement a reopen could change.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReopenImpactUnit {
+    pub unit_id: String,
+    pub unit_number: i32,
+}
+
+/// A month a reopen request would reopen.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReopenImpactPeriod {
+    pub period_id: String,
+    pub period_key: String,
+}
+
+/// Impact preview shown before a reopen is requested (RO-7, RO-1, RC-7).
+/// It never blocks the request: above the threshold it only warns, asks for a
+/// written reason and suggests a prior-period adjustment.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReopenImpactPreview {
+    pub period_id: String,
+    pub period_key: String,
+    /// Later months that are still closed; a reopen of `period_id` alone is refused (RC-7).
+    pub later_closed_periods: Vec<ReopenImpactPeriod>,
+    /// Months this preview covers (the month, plus the later closed months when asked).
+    pub covered_periods: Vec<ReopenImpactPeriod>,
+    pub affected_units: Vec<ReopenImpactUnit>,
+    pub affected_unit_count: u32,
+    pub threshold: u32,
+    pub exceeds_threshold: bool,
+    /// True above the threshold: the request must carry a written reason.
+    pub reason_required: bool,
+    /// True above the threshold: a prior-period adjustment is the lighter alternative.
+    pub suggest_adjustment: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DecidePeriodReopen {
     pub approve: bool,
@@ -300,6 +338,9 @@ pub struct DuesPeriodReopenRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub period_name: Option<String>,
     pub reason: String,
+    /// Later closed months reopened by the same approval (RO-1, RC-7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_period_ids: Vec<String>,
     pub requested_by: String,
     #[serde(default, skip_serializing)]
     pub requested_by_user_id: Option<String>,
