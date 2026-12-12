@@ -532,3 +532,132 @@ async fn year_end_pack_marks_resolved_findings_as_resolved() {
                 && finding.reason.as_deref() == Some("Invoice attached")
         }));
 }
+
+// ---- YC3: every active bank account's year-end balance against its statement ----
+
+fn bank_account(id: &str, name: &str) -> SiteBankAccount {
+    SiteBankAccount {
+        id: id.to_string(),
+        site_id: SITE.to_string(),
+        bank_code: "KUVEYT_TURK".to_string(),
+        bank_name: name.to_string(),
+        iban: format!("TR00-{id}"),
+        account_holder: "Site".to_string(),
+        statement_format: BankStatementFormat::Excel,
+        is_active: true,
+        configured_by: None,
+        created_at: chrono::DateTime::UNIX_EPOCH,
+        updated_at: chrono::DateTime::UNIX_EPOCH,
+    }
+}
+
+fn statement_run(id: i64, account: &str, closing: &str) -> BankReconciliationRun {
+    BankReconciliationRun {
+        id,
+        site_id: SITE.to_string(),
+        business_date: date(2026, 12, 31),
+        bank_movement: Decimal::ZERO,
+        ledger_movement: Decimal::ZERO,
+        difference: Decimal::ZERO,
+        bank_closing_balance: Some(d(closing)),
+        site_bank_account_id: Some(account.to_string()),
+        details: serde_json::json!({}),
+        run_by: "test".to_string(),
+        created_at: chrono::DateTime::UNIX_EPOCH,
+    }
+}
+
+async fn yc3(state: &AppState) -> CloseCheckResult {
+    sitepulse_backend::services::billing_period_service::BillingPeriodService::new(state)
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap()
+        .checks
+        .into_iter()
+        .find(|check| check.check_id == "YC3")
+        .expect("YC3")
+}
+
+#[tokio::test]
+async fn yc3_passes_when_every_account_statement_matches_the_ledger() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .site_bank_accounts
+            .push(bank_account("a1", "Bank One"));
+        inner
+            .site_bank_accounts
+            .push(bank_account("a2", "Bank Two"));
+        inner
+            .finance
+            .bank_reconciliations
+            .push(statement_run(1, "a1", "0.00"));
+        inner
+            .finance
+            .bank_reconciliations
+            .push(statement_run(2, "a2", "0.00"));
+    }
+    assert_eq!(yc3(&state).await.status, CloseCheckStatus::Passed);
+}
+
+// covers: SC-07-12-74
+#[tokio::test]
+async fn yc3_names_an_account_without_a_year_end_statement() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .site_bank_accounts
+            .push(bank_account("a1", "Bank One"));
+        inner
+            .site_bank_accounts
+            .push(bank_account("a2", "Bank Two"));
+        inner
+            .finance
+            .bank_reconciliations
+            .push(statement_run(1, "a1", "0.00"));
+    }
+    let check = yc3(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert!(check.message.contains("Bank Two") && !check.message.contains("Bank One"));
+}
+
+// covers: SC-07-12-74
+#[tokio::test]
+async fn yc3_blocks_when_the_statement_differs_from_the_ledger() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .site_bank_accounts
+            .push(bank_account("a1", "Bank One"));
+        inner
+            .finance
+            .bank_reconciliations
+            .push(statement_run(1, "a1", "25.00"));
+    }
+    let check = yc3(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert!(check.message.contains("Bank One") && check.message.contains("25.00"));
+}
+
+#[tokio::test]
+async fn a_reconciliation_run_for_an_unknown_account_is_refused() {
+    let state = closing_year().await;
+    let result =
+        sitepulse_backend::services::bank_matching_service::BankMatchingService::new(&state)
+            .daily_reconciliation(
+                &manager("user-1"),
+                DailyReconciliationRequest {
+                    business_date: date(2026, 12, 31),
+                    bank_closing_balance: Some(Decimal::ZERO),
+                    site_bank_account_id: Some("nope".to_string()),
+                    lines: vec![],
+                },
+            )
+            .await;
+    assert!(
+        matches!(&result, Err(FinanceError::Invalid(message)) if message.contains("site_bank_account_id"))
+    );
+}

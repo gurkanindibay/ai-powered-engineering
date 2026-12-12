@@ -20,6 +20,9 @@ impl<'a> BillingPeriodService<'a> {
         let reserve = AccountingService::new(self.state)
             .reserve_fund(site_id, year)
             .await;
+        let bank_ledger_balance = AccountingService::new(self.state)
+            .bank_ledger_balance(site_id, end)
+            .await;
         let inner = self.state.inner.read().await;
         let year_periods = inner
             .dues_periods
@@ -48,16 +51,7 @@ impl<'a> BillingPeriodService<'a> {
                 && request.status == "PENDING"
                 && period_ids.contains(request.period_id.as_str())
         });
-        let bank_connected = inner
-            .site_bank_accounts
-            .iter()
-            .any(|account| crate::auth::same_id(&account.site_id, site_id) && account.is_active);
-        let bank_reconciled = !bank_connected
-            || inner.finance.bank_reconciliations.iter().any(|run| {
-                crate::auth::same_id(&run.site_id, site_id)
-                    && run.business_date == end
-                    && run.difference == rust_decimal::Decimal::ZERO
-            });
+        let bank_failure = bank_balance_failure(&inner, site_id, end, bank_ledger_balance);
         let projects_reconcile = inner
             .capital_projects
             .iter()
@@ -101,8 +95,10 @@ impl<'a> BillingPeriodService<'a> {
             year_check(
                 "YC3",
                 CloseCheckSeverity::Blocking,
-                bank_reconciled,
-                "Year-end bank balances must reconcile to the bank statement.",
+                bank_failure.is_none(),
+                &bank_failure.unwrap_or_else(|| {
+                    "Year-end bank balances must reconcile to the bank statement.".to_string()
+                }),
             ),
             year_check(
                 "YC4",
@@ -134,6 +130,66 @@ impl<'a> BillingPeriodService<'a> {
             checks,
         })
     }
+}
+
+/// YC3: why the year-end bank balances do not match the statements, if they do not.
+///
+/// Every active site bank account needs a reconciliation run on the year-end date
+/// that carries its statement closing balance. The ledger keeps one bank balance for
+/// the site, so those statement balances together must equal it.
+fn bank_balance_failure(
+    inner: &crate::state::AppStateInner,
+    site_id: &str,
+    year_end: chrono::NaiveDate,
+    ledger_balance: rust_decimal::Decimal,
+) -> Option<String> {
+    let accounts = inner
+        .site_bank_accounts
+        .iter()
+        .filter(|account| crate::auth::same_id(&account.site_id, site_id) && account.is_active)
+        .collect::<Vec<_>>();
+    if accounts.is_empty() {
+        return None;
+    }
+    let mut missing = Vec::new();
+    let mut statement_total = rust_decimal::Decimal::ZERO;
+    for account in &accounts {
+        let statement = inner
+            .finance
+            .bank_reconciliations
+            .iter()
+            .filter(|run| {
+                crate::auth::same_id(&run.site_id, site_id)
+                    && run.business_date == year_end
+                    && run
+                        .site_bank_account_id
+                        .as_deref()
+                        .is_some_and(|id| crate::auth::same_id(id, &account.id))
+            })
+            .max_by_key(|run| run.id)
+            .and_then(|run| run.bank_closing_balance);
+        match statement {
+            Some(balance) => statement_total += balance,
+            None => missing.push(format!("{} ({})", account.bank_name, account.iban)),
+        }
+    }
+    if !missing.is_empty() {
+        return Some(format!(
+            "No year-end statement balance for: {}.",
+            missing.join(", ")
+        ));
+    }
+    if statement_total == ledger_balance {
+        return None;
+    }
+    let names = accounts
+        .iter()
+        .map(|account| format!("{} ({})", account.bank_name, account.iban))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!(
+        "Year-end statement balances {statement_total} differ from the ledger bank balance {ledger_balance} for: {names}."
+    ))
 }
 
 fn year_check(

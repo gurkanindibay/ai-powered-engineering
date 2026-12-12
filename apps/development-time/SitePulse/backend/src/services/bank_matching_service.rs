@@ -394,6 +394,23 @@ impl BankMatchingService {
                 )));
             }
         }
+        if let Some(account_id) = req.site_bank_account_id.as_deref() {
+            let known = self
+                .store
+                .read(|inner| {
+                    inner.site_bank_accounts.iter().any(|account| {
+                        crate::auth::same_id(&account.site_id, &caller.site_id)
+                            && crate::auth::same_id(&account.id, account_id)
+                            && account.is_active
+                    })
+                })
+                .await;
+            if !known {
+                return Err(invalid(
+                    "site_bank_account_id is not an active account of this site",
+                ));
+            }
+        }
         let ledger = self
             .store
             .read(|inner| ledger_bank_items(inner, &caller.site_id, req.business_date))
@@ -437,6 +454,7 @@ impl BankMatchingService {
             ledger_movement,
             difference: bank_movement - ledger_movement,
             bank_closing_balance: req.bank_closing_balance,
+            site_bank_account_id: req.site_bank_account_id,
             details,
             run_by: caller.actor(),
             created_at: Utc::now(),
