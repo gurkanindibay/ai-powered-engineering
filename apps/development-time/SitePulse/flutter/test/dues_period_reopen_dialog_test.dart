@@ -247,7 +247,7 @@ void main() {
     await _openReopenPage(tester, controller, repository);
     await tester.enterText(
       find.byKey(const Key('period_reopen_reason_p1')),
-      'Hatalı tahakkuk',
+      'Hatalı tahakkuk yeniden düzeltilecek',
     );
     await tester.tap(find.text('İstek gönder'));
     await tester.pumpAndSettle();
@@ -261,7 +261,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.togetherRequests, [
-      (periodId: 'p1', reason: 'Hatalı tahakkuk'),
+      (periodId: 'p1', reason: 'Hatalı tahakkuk yeniden düzeltilecek'),
     ]);
   });
 }
