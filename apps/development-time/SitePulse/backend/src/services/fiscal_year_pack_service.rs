@@ -239,7 +239,7 @@ fn to_statement_view(
     }
 }
 
-pub fn build_governance_events(
+pub(crate) fn build_governance_events(
     inner: &AppStateInner,
     site_id: &str,
     start_date: NaiveDate,

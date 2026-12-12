@@ -726,14 +726,35 @@ async fn sole_manager_self_approves_payment_reassignment_with_step_up() {
     assert_eq!(approved.status, REQUEST_APPROVED);
     assert!(approved.self_approved);
 
-    let inner = state.inner.read().await;
-    let events = sitepulse_backend::services::fiscal_year_pack_service::build_governance_events(
-        &inner,
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .fiscal_years
+            .push(sitepulse_backend::models::FiscalYearRecord {
+                id: "fy-2026".to_string(),
+                site_id: SITE.to_string(),
+                year: 2026,
+                start_month: 1,
+                start_date: date("2026-01-01"),
+                end_date: date("2026-12-31"),
+                state: sitepulse_backend::domain::fiscal_year::FiscalYearState::Closing,
+                snapshot_voided: false,
+                audit_signature_voided: false,
+                rejection_flag: false,
+            });
+    }
+    let snapshot = sitepulse_backend::services::fiscal_year_pack_service::capture_year_snapshot(
+        &state,
         SITE,
-        date("2026-01-01"),
-        date("2026-12-31"),
-    );
-    assert!(events
+        2026,
+        "solo-mgr",
+        state.now(),
+        sitepulse_backend::models::FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+    assert!(snapshot
+        .adjustments_and_reopens
         .iter()
         .any(|e| e.reference_id == approved.id && e.self_approved));
 }
