@@ -294,6 +294,28 @@ async fn y2_draft_year_end_pack_contains_all_eight_parts_and_renders_pdf() {
         .paragraphs
         .iter()
         .any(|p| p.contains("no independent review")));
+    let review_column: Vec<&str> = pack.document.sections[7]
+        .table
+        .as_ref()
+        .expect("part 8 has the month table")
+        .rows
+        .iter()
+        .map(|row| row[4].as_str())
+        .collect();
+    assert!(!review_column.is_empty());
+    for cell in review_column {
+        assert!(
+            [
+                "—",
+                "İnceleme bekliyor",
+                "İncelendi",
+                "Bulgu var",
+                "Bulgu giderildi"
+            ]
+            .contains(&cell),
+            "part 8 review column must use Turkish labels, got {cell}"
+        );
+    }
     let pdf_bytes = render_text_document(&pack.document).unwrap();
     assert!(pdf_bytes.starts_with(b"%PDF-"));
 }
@@ -319,11 +341,15 @@ async fn year_end_pack_lists_every_self_approval_sm5_ec12() {
     assert!(part5
         .paragraphs
         .iter()
-        .any(|p| p.contains("REOPEN") && p.contains("[self-approved]")));
+        .any(|p| p.contains("REOPEN") && p.contains("[kendi onayı]")));
     assert!(part5
         .paragraphs
         .iter()
-        .any(|p| p.contains("ADJUSTMENT (WAIVER)") && p.contains("[self-approved]")));
+        .any(|p| p.contains("ADJUSTMENT (WAIVER)") && p.contains("[kendi onayı]")));
+    assert!(part5
+        .paragraphs
+        .iter()
+        .all(|p| !p.contains("self-approved")));
 }
 
 // covers: SC-07-20-03
