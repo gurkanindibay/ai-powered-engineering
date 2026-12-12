@@ -126,12 +126,14 @@ pub async fn review(
     repository
         .record_review_vote(
             actor,
-            period_id,
-            &votes,
-            request.status,
-            comment,
-            reviewed_at,
-            request_id,
+            crate::db::billing_period_repository::ReviewVote {
+                period_id,
+                round: &votes,
+                target: request.status,
+                note: comment,
+                voted_at: reviewed_at,
+                request_id,
+            },
         )
         .await?;
     let applied = plan.applied.clone();

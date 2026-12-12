@@ -58,6 +58,16 @@ pub struct BoardVoteRecord<'a> {
     pub note: Option<&'a str>,
 }
 
+/// One member's vote call: the round it produced and the vote itself (RL-5).
+pub struct ReviewVote<'a> {
+    pub period_id: &'a str,
+    pub round: &'a [BoardVoteRecord<'a>],
+    pub target: sitepulse_domain::domain::PeriodReviewStatus,
+    pub note: Option<&'a str>,
+    pub voted_at: chrono::DateTime<chrono::Utc>,
+    pub request_id: &'a str,
+}
+
 /// Serializes every transaction that can change a site's open/closed period set.
 /// Accrual, close, reopen approval and auditor review use the same transaction-scoped
 /// lock before validating lifecycle state or changing period status/review status.
@@ -231,13 +241,16 @@ impl BillingPeriodRepository {
     pub async fn record_review_vote(
         &self,
         caller: BillingActor<'_>,
-        period_id: &str,
-        round: &[BoardVoteRecord<'_>],
-        target: sitepulse_domain::domain::PeriodReviewStatus,
-        note: Option<&str>,
-        voted_at: chrono::DateTime<chrono::Utc>,
-        request_id: &str,
+        vote: ReviewVote<'_>,
     ) -> FinanceResult<()> {
+        let ReviewVote {
+            period_id,
+            round,
+            target,
+            note,
+            voted_at,
+            request_id,
+        } = vote;
         let Self::Postgres(pool) = self else {
             return Ok(());
         };
