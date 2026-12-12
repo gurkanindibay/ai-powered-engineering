@@ -3,6 +3,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 
 import '../../../testing/test_id.dart';
 import '../sp_dialog_pages.dart';
@@ -484,10 +485,9 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
                 labelText: 'Ne değişti?',
                 border: OutlineInputBorder(),
               ),
-              validator: (value) =>
-                  value == null || value.trim().runes.length < 10
-                  ? 'En az 10 karakter yazın.'
-                  : null,
+              validator: (value) => isValidChangeNote(value)
+                  ? null
+                  : 'En az $minChangeNoteLength karakter yazın.',
             ),
           ),
           const SizedBox(height: AppSpacing.sm),

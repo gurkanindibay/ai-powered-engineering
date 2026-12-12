@@ -3023,6 +3023,46 @@ async fn close_through_refuses_a_missing_note_before_closing_any_month() {
         .all(|period| period.status != DuesPeriodStatus::Closed));
 }
 
+// covers: SC-07-14-11
+#[tokio::test]
+async fn close_through_stores_the_note_on_the_reopened_month_only() {
+    let state = reopened_month().await;
+    {
+        let mut inner = state.inner.write().await;
+        let earlier = DuesPeriod {
+            id: "period-sep-2026".to_string(),
+            period_name: "2026-09".to_string(),
+            status: DuesPeriodStatus::Active,
+            ..inner.dues_periods[0].clone()
+        };
+        inner.dues_periods.push(earlier);
+        inner.dues.push(DuesLiability {
+            period: "2026-09".to_string(),
+            ..liability("due-sep", "100.00", "0.00")
+        });
+    }
+    let snapshots = BillingPeriodService::new(&state)
+        .close_through_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "batch-with-note",
+            &reclose_request("Late supplier invoice added"),
+        )
+        .await
+        .unwrap();
+    let notes: Vec<_> = snapshots
+        .iter()
+        .map(|snapshot| (snapshot.period_id.as_str(), snapshot.change_note.as_deref()))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            ("period-sep-2026", None),
+            (PERIOD_ID, Some("Late supplier invoice added")),
+        ]
+    );
+}
+
 // covers: SC-07-14-12
 #[tokio::test]
 async fn a_first_close_needs_no_what_changed_note() {
