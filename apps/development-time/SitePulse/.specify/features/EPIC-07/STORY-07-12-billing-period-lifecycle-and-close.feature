@@ -445,7 +445,7 @@ Feature: Billing period lifecycle and close
     Then C4 blocks closing
 
   # Pending: automated backend fixture coverage for C1 through C10 is being added.
-  @SC-07-12-67 @layer:backend @linked @pending @role_manager
+  @SC-07-12-67 @layer:backend @linked @role_manager
   Scenario: C5 blocks unresolved bank lines only when a bank account is connected
     Given period "2026-10" has an unmatched bank line
     When the manager evaluates the close checks

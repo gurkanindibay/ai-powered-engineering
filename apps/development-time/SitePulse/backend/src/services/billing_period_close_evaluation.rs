@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::site_bank_account_service::SiteBankAccountService;
 
 impl<'a> BillingPeriodService<'a> {
     pub async fn evaluate_close(
@@ -19,6 +20,13 @@ impl<'a> BillingPeriodService<'a> {
         let trial_balance = AccountingService::new(self.state)
             .trial_balance(site_id, Some(month.first_day()), Some(month.last_day()))
             .await;
+        // Bank accounts are not part of the database-backed state: read them
+        // from their own service, or C5 never sees a connected bank.
+        let bank_connected = !SiteBankAccountService::new(self.state.clone())
+            .active_accounts(site_id)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?
+            .is_empty();
         let inner = self.state.inner.read().await;
         let site_timezone = inner
             .sites
@@ -34,6 +42,7 @@ impl<'a> BillingPeriodService<'a> {
             site_timezone,
             today,
             &trial_balance,
+            bank_connected,
         );
         let can_close = checks
             .iter()
@@ -454,6 +463,7 @@ fn evaluate_month_close_checks(
     timezone: &str,
     today: chrono::NaiveDate,
     trial_balance: &crate::models::TrialBalance,
+    bank_connected: bool,
 ) -> Vec<CloseCheckResult> {
     use crate::models::{CloseCheckSeverity as Severity, CloseCheckStatus as Status};
 
@@ -541,10 +551,6 @@ fn evaluate_month_close_checks(
         .iter()
         .all(|unit| accrued_units.contains(unit.id.as_str()));
 
-    let bank_connected = inner
-        .site_bank_accounts
-        .iter()
-        .any(|account| crate::auth::same_id(&account.site_id, site_id) && account.is_active);
     let unmatched_bank_lines = inner.reconciliation_queue.iter().any(|line| {
         crate::auth::same_id(&line.site_id, site_id)
             && line.transaction.date >= start
