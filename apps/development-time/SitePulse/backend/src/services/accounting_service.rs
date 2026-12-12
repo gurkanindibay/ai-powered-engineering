@@ -27,6 +27,7 @@ use crate::state::{AppState, AppStateInner};
 pub const DEFAULT_MANAGER_LIMIT: i64 = 25_000;
 pub const EXPENSE_METHODS: [&str; 2] = ["BANK_TRANSFER", "CASH"];
 
+#[derive(Clone)]
 struct Entry {
     date: NaiveDate,
     source: &'static str,
@@ -147,6 +148,14 @@ pub(crate) fn book_lines(inner: &AppStateInner, site_id: &str) -> Vec<BookLine> 
             })
         })
         .collect()
+}
+
+/// The ledger side of the year-end reserve and capital project tie-out.
+pub(crate) struct TieOutBalances {
+    pub reserve_ledger: Decimal,
+    /// What the reserve allocation, use and opening entries alone add up to.
+    pub reserve_register: Decimal,
+    pub capital_expenditure: Decimal,
 }
 
 /// Every journal entry of the site, in date order.
@@ -1254,6 +1263,31 @@ impl AccountingService {
                     used,
                     balance: allocated - used,
                     target_reached_percent: pct(allocated - used, target),
+                }
+            })
+            .await
+    }
+
+    /// Ledger figures YC4 ties out, as of `day`.
+    pub(crate) async fn tie_out_balances(&self, site_id: &str, day: NaiveDate) -> TieOutBalances {
+        self.store
+            .read(|inner| {
+                let entries = derive_entries(inner, site_id);
+                let register: Vec<Entry> = entries
+                    .iter()
+                    .filter(|entry| {
+                        matches!(
+                            entry.source,
+                            "RESERVE_ALLOCATION" | "RESERVE_USE" | "OPENING"
+                        )
+                    })
+                    .cloned()
+                    .collect();
+                TieOutBalances {
+                    // Credit-normal account: a positive figure is money in the fund.
+                    reserve_ledger: balance(&entries, de::RESERVE_FUND, Some(day)),
+                    reserve_register: balance(&register, de::RESERVE_FUND, Some(day)),
+                    capital_expenditure: balance(&entries, de::CAPITAL_EXPENDITURE, None),
                 }
             })
             .await

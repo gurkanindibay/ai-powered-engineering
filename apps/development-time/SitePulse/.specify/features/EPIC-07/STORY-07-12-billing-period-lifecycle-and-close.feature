@@ -500,8 +500,7 @@ Feature: Billing period lifecycle and close
     When the accountant evaluates the year close checks
     Then YC3 blocks year close
 
-  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
-  @SC-07-12-75 @layer:backend @linked @pending @role_manager
+  @SC-07-12-75 @layer:backend @linked @role_manager
   Scenario: YC4 blocks year close when reserve or project balances disagree
     Given reserve fund or capital project balances do not match the ledger
     When the accountant evaluates the year close checks

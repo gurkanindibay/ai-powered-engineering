@@ -695,3 +695,120 @@ async fn year_end_statements_list_every_active_account_with_its_recorded_balance
         .collect();
     assert_eq!(balances, vec![("a1", None), ("a2", Some(d("12.50")))]);
 }
+
+async fn yc4(state: &AppState) -> CloseCheckResult {
+    sitepulse_backend::services::billing_period_service::BillingPeriodService::new(state)
+        .evaluate_year_close(SITE, 2026)
+        .await
+        .unwrap()
+        .checks
+        .into_iter()
+        .find(|check| check.check_id == "YC4")
+        .expect("YC4")
+}
+
+async fn post_journal(state: &AppState, kind: &str, debit: &str, credit: &str) {
+    let line = |account: &str, debit: Decimal, credit: Decimal| JournalLineInput {
+        account_code: account.to_string(),
+        debit,
+        credit,
+    };
+    sitepulse_backend::services::accounting_service::AccountingService::new(state)
+        .create_journal_entry(
+            &manager("user-1"),
+            CreateJournalEntryRequest {
+                entry_date: Some(date(2026, 12, 1)),
+                kind: Some(kind.to_string()),
+                description: "Year-end tie-out entry".to_string(),
+                lines: vec![
+                    line(debit, d("50.00"), Decimal::ZERO),
+                    line(credit, Decimal::ZERO, d("50.00")),
+                ],
+            },
+        )
+        .await
+        .expect("journal entry");
+}
+
+/// A "Roof" project whose record says it collected `recorded` while its only
+/// installment due was paid 100.00.
+async fn with_roof_project(state: &AppState, recorded: &str) {
+    let mut inner = state.inner.write().await;
+    let mut due = liability("due-roof", "100.00", "100.00");
+    due.period = "Roof: Taksit 1/1".to_string();
+    due.expense_type = ExpenseType::CapitalDues;
+    inner.dues.push(due);
+    inner.capital_projects.push(CapitalProject {
+        id: "cproj-roof".to_string(),
+        site_id: SITE.to_string(),
+        title: "Roof".to_string(),
+        category: CapitalProjectCategory::Elevator,
+        description: None,
+        total_budget: d("100.00"),
+        allocation_basis: AllocationBasis::ByLandShare,
+        target_start_date: date(2026, 1, 1),
+        target_completion_date: None,
+        contractor_name: None,
+        contractor_tax_no: None,
+        contractor_iban: None,
+        contract_amount: None,
+        status: CapitalProjectStatus::Active,
+        collected_amount: d(recorded),
+        disbursed_amount: Decimal::ZERO,
+        remaining_fund_balance: d(recorded),
+        total_units_count: 1,
+        installments_count: 1,
+        created_at: None,
+    });
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_passes_when_projects_and_reserve_agree_with_the_ledger() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    post_journal(&state, "RESERVE_ALLOCATION", "690", "549").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Passed, "{}", check.message);
+    assert!(check.accounts.is_empty());
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_a_project_whose_record_differs_from_the_ledger() {
+    let state = closing_year().await;
+    with_roof_project(&state, "130.00").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert_eq!(
+        check.accounts,
+        ["Roof: record 130.00 (collected 130.00, paid out 0.00), \
+          ledger 100.00 (collected 100.00, paid out 0.00)"]
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_reserve_postings_outside_the_reserve_entries() {
+    let state = closing_year().await;
+    post_journal(&state, "GENERAL", "690", "549").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert_eq!(
+        check.accounts,
+        ["Reserve fund: ledger 50.00, reserve entries 0.00"]
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_capital_expenditure_that_belongs_to_no_project() {
+    let state = closing_year().await;
+    post_journal(&state, "GENERAL", "770.90", "102").await;
+    let check = yc4(&state).await;
+    assert_eq!(check.status, CloseCheckStatus::Blocked);
+    assert_eq!(
+        check.accounts,
+        ["Capital expenditure not assigned to a project: 50.00"]
+    );
+}

@@ -170,6 +170,20 @@ bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
 
 void main() {
+  // covers: SC-07-12-75
+  test('a failed YC4 lists the ledger differences the server named', () {
+    final check = CloseCheckResult.fromJson(const {
+      'check_id': 'YC4',
+      'status': 'BLOCKED',
+      'accounts': ['Reserve fund: ledger 50.00, reserve entries 0.00'],
+    });
+
+    expect(
+      yearCheckText(check),
+      endsWith('Farklar: Reserve fund: ledger 50.00, reserve entries 0.00'),
+    );
+  });
+
   // covers: SC-07-14-13
   testWidgets('a reopened month needs a what-changed note to close', (
     tester,
