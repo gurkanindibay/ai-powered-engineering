@@ -185,6 +185,7 @@ Use these before writing ad-hoc commands (details and examples in [skills.md](fi
 | `/harness` skill | `.agents/skills/harness`, `.claude/skills/harness`, `.github/skills/harness` | Cross-client command to inspect status/stats or start/stop/restart the local harness; uses MCP when available and CLI otherwise; lifecycle actions require local opt-in |
 | `ci_report.py` | `scripts/engineering_harness/ci_report.py` | Runs the existing harness unittest and fixture suites, records case outcomes and run/catalogue provenance, reconciles acceptance evidence, and emits the CI summary plus versioned Actions artifact (`run`, `check`; `--help`, `--json`) |
 | `harness_pages.py` | `scripts/engineering_harness/harness_pages.py` | Projects validated structured harness evidence into public-safe latest/history/per-run Pages routes; handles retries, stale/out-of-order reports and missing artifacts, verifies staged/remote routes, and scans the full staged site for private diagnostics (`build`, `record-missing`, `verify`, `verify-remote`, `mark-master`, `placeholder`; `--help`, `--json`) |
+| `agent_notify.py` | `scripts/agent_notify.py` | Cross-agent shared notice board (`.agents/local/agent-notices.json`) and peer lookup for broadcasting shared `origin/master`, CI, or infra blockers (`post`, `list`, `resolve`, `peers`; `--help`, `--json`) |
 
 
 ## Registered workspace orchestration tool
