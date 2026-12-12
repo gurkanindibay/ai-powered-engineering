@@ -6,7 +6,7 @@ import 'package:sitepulse_domain/domain/repositories/statement_balance_repositor
 
 import '../../../testing/test_id.dart';
 
-/// Records the year-end statement balance of each active bank account (YC3).
+/// Records the year-end statement balance of each bank account held at the year end (YC3).
 class StatementBalanceCard extends StatefulWidget {
   const StatementBalanceCard({
     super.key,

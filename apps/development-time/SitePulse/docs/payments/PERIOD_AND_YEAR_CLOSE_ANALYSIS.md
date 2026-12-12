@@ -374,9 +374,7 @@ Each difference is named in the check. Project records are cumulative, so they a
 
 A month closed before contractor payments were loaded at startup, or a payment recorded with a date in an already closed month, is missing from that month's captured journal. YC4 names it as a payment missing from the ledger. To clear it, reopen that month and close it again.
 
-**Current implementation limits (PR #1018).** YC5 currently checks that quarterly months have `Reviewed` status; there is no auditor-finding model available to check for open findings. This is a provisional approximation, not a change to the normative YC5 requirement above. Replace it when auditor findings are modeled.
-
-**Current implementation limits (PR #1124).** YC3 needs a year-end statement balance for every bank account held at the year end, but the ledger keeps one bank balance for the whole site. YC3 therefore compares the sum of the statements with that balance: opposite differences between accounts cancel out, and a mismatch names every one of those accounts. A reconciliation run for one account likewise compares its lines with the whole site's ledger movement. YC3 checks the accounts held at the end of the year-end date: an account replaced after it still takes its year-end statement, and the account that replaced it is first checked the following year (decided for #1128). The app can configure only one active account per site, so the sum equals that account's balance today; a per-account ledger balance, needed once a second account can exist, stays tracked in #1128.
+**Current implementation limits (PR #1124).** YC3 needs a year-end statement balance for every bank account held at the year end, but the ledger keeps one bank balance for the whole site. YC3 therefore compares the sum of the statements with that balance: opposite differences between accounts cancel out, and a mismatch names every one of those accounts. A reconciliation run for one account likewise compares its lines with the whole site's ledger movement. YC3 checks the accounts held at the end of the year-end date: an account replaced after it still takes its year-end statement, and the account that replaced it is first checked the following year (decided for #1128). The date an account is held from is the date it was entered in SitePulse, not the date the bank opened it: a site that enters its first account after the year end has no bank check for that year, even with a nonzero ledger bank balance. The app can configure only one active account per site, so the sum equals that account's balance today; a per-account ledger balance, needed once a second account can exist, stays tracked in #1128.
 
 **Year-end pack (genel kurul dosyası)**
 
@@ -450,6 +448,7 @@ Every action on a period has one role that does it and, where money changes, a d
 | Record and allocate a payment | Yes | No | No | Pays online |
 | Match bank lines | Yes | Yes | No | No |
 | Request a correction or waiver | Yes | Yes | No | Opens a dispute |
+| Request a bulk tariff correction (`FinanceManage`) | Yes | No | No | No |
 | Approve a correction or waiver | Yes, not their own | Yes, not their own | No | No |
 | Post a prior-period adjustment | Fallback | Yes | No | No |
 | Close a month | Fallback | Yes | No | No |
@@ -521,7 +520,8 @@ Every month always shows three things: its state, the one next action, and who o
 | Month closed | Auditor (to review), owners (statement) |
 | Finding raised | Closer, manager |
 | Reopen requested | Auditor, or the other manager |
-| Reopen approved or rejected | Requester, closer |
+| Reopen approved | Requester, closer |
+| Reopen rejected | Requester |
 
 Year notifications follow the Y1–Y6 table under Fiscal year close (`Y2` year-closed carries the year-end pack ready notice to Auditor and manager); together the two tables are the complete list (NT-1).
 
@@ -558,7 +558,7 @@ Every site runs in one of two modes. The mode changes defaults and presentation 
 | --- | --- |
 | SM-1 | A site is in simple mode while it has no accountant assigned, and switches to standard mode when one is assigned. The manager can switch manually either way at any time. Each switch writes audit `SITE_MODE_CHANGED`. |
 | SM-2 | The mode never changes a lock, a check result, a correction path or a year transition. It only changes the defaults and presentation listed in the Site modes table. |
-| SM-3 | In simple mode auto-close is on by default, and at auto-close C7 and C8 warnings are accepted with the system reason, which the closing pack prints. C9 and every blocking check still stop the close. |
+| SM-3 | In simple mode auto-close is on by default, and at auto-close C7 and C8 warnings are accepted with the system reason (`"Basit mod otomatik kapanışı: sistem tarafından kabul edildi."`), which the closing pack prints. C9 and every blocking check still stop the close. |
 | SM-4 | In simple mode the manager-facing state labels are `Açık`, `Kapalı`, `Kilitli`, with `Düzeltiliyor` for `REOPENED` and `DRAFT` hidden. The underlying states and audit events are unchanged. |
 | SM-5 | On a site with exactly one active manager and no accountant, the manager may approve their own correction (including responsibility transfers), waiver/write-off, or payment reassignment with step-up authentication and a written reason. Responsibility transfers use the correction workflow (`EC-7`, `EC-8`) and payment reassignments require `PaymentReverse` (held only by managers), so excluding them would block single-manager sites. Missing step-up on self-approval returns `403 STEP_UP_REQUIRED` (distinct from `409 Conflict` for four-eyes on payment reassignments); `payment_reassignments` currently live in memory, so their `self_approved` flag is in-memory until DB persistence is added. A reopen request can be self-approved only when the site also has no auditor (EC-12); with an auditor, only the auditor approves a reopen. Every self-approval is listed in part 5 of the year-end pack as "self-approved". |
 
@@ -842,6 +842,20 @@ Agreed with the product owner on 2026-12-09.
 | D-5 | Reopen impact preview | Warns above N units (default 10), requires a reason and suggests an adjustment. Never blocks; corrected statements are resent on re-close. | RO-7 |
 | D-6 | Auditor review frequency | Quarterly checked as the default interval, monthly recommended. YC5 stays a warning; missing reviews are listed in the year-end pack. | YC5, RL-6 |
 | D-7 | Assembly deadline | KMK default (January after the year, second year for a toplu yapı), overridable from the management plan with the article cited. | TM-13 |
+
+## Implementation changelog
+
+Summary of post-approval edits made during implementation and settled in #1115:
+
+- **FY-7 (#1016):** Fiscal-year definition and boundary-change serialization rules.
+- **DP-2, EC-4 (#1017):** Arrival/booking date vs. bank value date enforcement in closed/locked months.
+- **YC4, YC5 (#1018):** Added provisional limits note for YC4/YC5; the stale YC5 part was removed in #1115 once YC5 checked review intervals and raised findings.
+- **RL-4, RL-7–RL-9 (#1071):** Accountant and auditor invitation, single-use activation, immediate removal, and manager/auditor role-conflict rules.
+- **SM-3 (#1078):** Simple-mode auto-close default, C7/C8 system acceptance (`"Basit mod otomatik kapanışı: sistem tarafından kabul edildi."`), and V77 upgrade note.
+- **TM-4 (#1092):** Outgoing auditor retains access to their term's fiscal year until `LOCKED`.
+- **TM-5, TM-11, TM-13 (#1098):** Assembly decision ibra per manager, elections, adopted budget and dues continuity, provisional budget cap, and assembly deadline.
+- **TM-6, TM-8 (#1103, #1104):** Handover pack figures/acknowledgements and interim handover rules.
+- **#1115:** Removed stale YC5 limits note; aligned rejected reopen notifications to `Requester` only (matching T5 and the backend); documented SM-3 system reason text and manager-only `FinanceManage` requirement for bulk tariff correction; filed follow-up fixes for RL-5 monthly review board majority (#1142), Y1 scheduler catch-up (#1143), YC6 non-draft operating budgets (#1144), and year-end pack PDF localization (#1145).
 
 ## Sources
 
