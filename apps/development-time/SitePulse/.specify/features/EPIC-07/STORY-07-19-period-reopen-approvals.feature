@@ -47,7 +47,7 @@ Feature: Period reopen approvals and auditor precedence
     Then the manager can approve after recent password verification
     And the manager cannot approve their own reopen request
 
-  @SC-07-19-07 @layer:flutter @layer:backend @role_manager
+  @SC-07-19-07 @layer:flutter @linked @role_manager
   Scenario: RO-7 reopen request previews affected statements
     Given a reopen would change previously sent unit statements
     When the manager prepares a reopen request
@@ -56,7 +56,7 @@ Feature: Period reopen approvals and auditor precedence
     And a written reason is required and a prior-period adjustment is suggested
     And the request can still be sent
 
-  @SC-07-19-08 @layer:flutter @layer:backend @role_manager
+  @SC-07-19-08 @layer:flutter @linked @role_manager
   Scenario: RO-1 RC-7 a month and its later closed months are requested together
     Given November and December are closed
     When the manager requests the reopen of November
