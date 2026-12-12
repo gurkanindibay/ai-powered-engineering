@@ -836,16 +836,19 @@ Agreed with the product owner on 2026-12-09.
 
 ## Implementation changelog
 
-Summary of post-approval edits made during implementation and settled in #1115:
+Summary of post-approval edits made during implementation (edits named in #1115 and subsequent updates):
 
 - **FY-7 (#1016):** Fiscal-year definition and boundary-change serialization rules.
-- **DP-2, EC-4 (#1017):** Arrival/booking date vs. bank value date enforcement in closed/locked months.
+- **DP-2, EC-4 (#1017):** Arrival/booking date vs. bank value date enforcement in closed/locked months (DP-2), and refused accrual runs for closed months linking to a supplementary charge in the open month (EC-4, CR-4).
 - **YC4, YC5 (#1018):** Added provisional limits note for YC4/YC5; the stale YC5 part was removed in #1115 once YC5 checked review intervals and raised findings.
 - **RL-4, RL-7–RL-9 (#1071):** Accountant and auditor invitation, single-use activation, immediate removal, and manager/auditor role-conflict rules.
 - **SM-3 (#1078):** Simple-mode auto-close default, C7/C8 system acceptance (`"Basit mod otomatik kapanışı: sistem tarafından kabul edildi."`), and V77 upgrade note.
 - **TM-4 (#1092):** Outgoing auditor retains access to their term's fiscal year until `LOCKED`.
 - **TM-5, TM-11, TM-13 (#1098):** Assembly decision ibra per manager, elections, adopted budget and dues continuity, provisional budget cap, and assembly deadline.
 - **TM-6, TM-8 (#1103, #1104):** Handover pack figures/acknowledgements and interim handover rules.
+- **SM-5 (#1116):** Single-manager self-approval for corrections, responsibility transfers, waivers, and payment reassignments with step-up and reason.
+- **#1125:** Period close reminders, closer recipient alignment, failing checks, and year-end pack updates.
+- **YC3 (#1124, #1131, #1140, #1141):** Added and refined the YC3 implementation limits note for per-account year-end bank statement reconciliation.
 - **#1115:** Removed stale YC5 limits note; aligned rejected reopen notifications to `Requester` only (matching T5 and the backend); documented SM-3 system reason text and manager-only `FinanceManage` requirement for bulk tariff correction; filed follow-up fixes for RL-5 monthly review board majority (#1142), Y1 scheduler catch-up (#1143), YC6 non-draft operating budgets (#1144), and year-end pack PDF localization (#1145).
 
 ## Sources
