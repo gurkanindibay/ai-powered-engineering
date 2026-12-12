@@ -643,6 +643,9 @@ async fn cl6_reminders_go_to_accountant_closer_and_repeat_daily_when_overdue() {
     let day12 = chrono::Utc.with_ymd_and_hms(2026, 12, 12, 9, 0, 0).unwrap();
     sitepulse_backend::scheduler::run_automatic_period_closes(&state, day12).await;
 
+    let jan2 = chrono::Utc.with_ymd_and_hms(2027, 1, 2, 9, 0, 0).unwrap();
+    sitepulse_backend::scheduler::run_automatic_period_closes(&state, jan2).await;
+
     let inner = state.inner.read().await;
     let overdue_for_acc: Vec<_> = inner
         .finance
@@ -654,7 +657,7 @@ async fn cl6_reminders_go_to_accountant_closer_and_repeat_daily_when_overdue() {
                 && n.dedupe_key.contains(":overdue:")
         })
         .collect();
-    assert_eq!(overdue_for_acc.len(), 2);
+    assert_eq!(overdue_for_acc.len(), 3);
 }
 
 // covers: SC-02-04-09

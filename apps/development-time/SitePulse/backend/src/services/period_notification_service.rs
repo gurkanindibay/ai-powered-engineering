@@ -159,6 +159,20 @@ fn find_user<'a>(inner: &'a AppStateInner, site_id: &str, user_ref: &str) -> Opt
     })
 }
 
+fn accountant_or_manager_recipients(
+    inner: &AppStateInner,
+    site_id: &str,
+    today: chrono::NaiveDate,
+) -> Vec<Recipient> {
+    let accountants = role_holders(inner, site_id, Role::Accountant, today);
+    let holders = if accountants.is_empty() {
+        role_holders(inner, site_id, Role::SiteManager, today)
+    } else {
+        accountants
+    };
+    holders.into_iter().map(user_to_recipient).collect()
+}
+
 fn site_users_by_role(inner: &AppStateInner, site_id: &str, role: Role) -> Vec<User> {
     inner
         .users
@@ -431,15 +445,7 @@ pub fn prepare_role_notifications(
                 {
                     vec![user_to_recipient(user)]
                 } else {
-                    let accountants = site_users_by_role(inner, site_id, Role::Accountant);
-                    if accountants.is_empty() {
-                        role_holders(inner, site_id, Role::SiteManager, payload.today)
-                            .into_iter()
-                            .map(user_to_recipient)
-                            .collect()
-                    } else {
-                        accountants.iter().map(user_to_recipient).collect()
-                    }
+                    accountant_or_manager_recipients(inner, site_id, payload.today)
                 }
             }
             PeriodNotificationRole::SiteManager => {
@@ -449,15 +455,7 @@ pub fn prepare_role_notifications(
                     .collect()
             }
             PeriodNotificationRole::Accountant => {
-                let accountants = site_users_by_role(inner, site_id, Role::Accountant);
-                if accountants.is_empty() {
-                    role_holders(inner, site_id, Role::SiteManager, payload.today)
-                        .into_iter()
-                        .map(user_to_recipient)
-                        .collect()
-                } else {
-                    accountants.iter().map(user_to_recipient).collect()
-                }
+                accountant_or_manager_recipients(inner, site_id, payload.today)
             }
             PeriodNotificationRole::Owner => site_users_by_role(inner, site_id, Role::HomeOwner)
                 .into_iter()
