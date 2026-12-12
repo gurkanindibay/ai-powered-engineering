@@ -586,7 +586,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                   (c) => c is Map && c['kind'] == 'RESPONSIBILITY_TRANSFER',
                                 );
                                 transferMessage += hasTransfer
-                                    ? ' Devir tarihi kapalı bir aya düşüyor. Sorumluluk devri ile ilgili borçlar doğru kişiye aktarılacak.'
+                                    ? ' ${PeriodRefusalCatalogue.forCode(PeriodRefusalCode.rc5).messageTr}'
                                     : ' Satış ayının aidat bölüşümü ikinci yetkili onayına gönderildi.';
                               }
                               final warnings = (res['warnings'] as List?)?.map((w) => w.toString()).toList() ?? const <String>[];

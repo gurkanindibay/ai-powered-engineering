@@ -549,6 +549,7 @@ fn evaluate_month_close_checks(
         message: message.to_string(),
         reason_required: false,
         accepted_reason: None,
+        accounts: Vec::new(),
     };
     let warning = |check_id: &str, clear: bool, message: &str| CloseCheckResult {
         check_id: check_id.to_string(),
@@ -561,6 +562,7 @@ fn evaluate_month_close_checks(
         message: message.to_string(),
         reason_required: !clear,
         accepted_reason: None,
+        accounts: Vec::new(),
     };
 
     let earlier_open = inner.dues_periods.iter().any(|earlier| {

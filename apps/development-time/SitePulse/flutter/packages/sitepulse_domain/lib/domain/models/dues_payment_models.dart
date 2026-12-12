@@ -193,12 +193,16 @@ class CloseCheckResult {
   final String message;
   final bool reasonRequired;
 
+  /// The bank accounts a failed YC3 is about.
+  final List<String> accounts;
+
   const CloseCheckResult({
     required this.checkId,
     required this.severity,
     required this.status,
     required this.message,
     required this.reasonRequired,
+    this.accounts = const [],
   });
 
   factory CloseCheckResult.fromJson(Map<String, dynamic> json) =>
@@ -208,6 +212,8 @@ class CloseCheckResult {
         status: json['status'] as String? ?? 'BLOCKED',
         message: json['message'] as String? ?? '',
         reasonRequired: json['reason_required'] as bool? ?? false,
+        accounts: (json['accounts'] as List<dynamic>? ?? const [])
+            .cast<String>(),
       );
 
   bool get isBlocked => status == 'BLOCKED';

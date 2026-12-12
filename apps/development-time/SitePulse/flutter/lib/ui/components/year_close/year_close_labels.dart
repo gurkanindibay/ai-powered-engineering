@@ -1,3 +1,5 @@
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+
 /// Turkish wording of the fiscal year states and year close checks.
 String fiscalYearStateLabel(String state) => switch (state) {
   'OPEN' => 'Açık',
@@ -26,3 +28,9 @@ String yearCheckLabel(String checkId) => switch (checkId) {
   'YC6' => 'Gelecek yılın işletme projesi taslağı hazır olmalı.',
   _ => checkId,
 };
+
+/// The label of a year check, with the bank accounts it failed for.
+String yearCheckText(CloseCheckResult check) => [
+  yearCheckLabel(check.checkId),
+  if (check.accounts.isNotEmpty) 'Hesaplar: ${check.accounts.join(', ')}',
+].join('\n');

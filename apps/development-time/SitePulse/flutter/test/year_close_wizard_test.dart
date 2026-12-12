@@ -2,6 +2,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
+import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
@@ -21,6 +22,7 @@ CloseCheckResult _check(String id, String status) => CloseCheckResult(
 class _Site {
   bool monthClosed = false;
   bool yearClosed = false;
+  String? refuseYearCloseWith;
   List<AcceptedCloseWarning>? monthWarnings;
   String? changeNote;
   bool monthReopened = false;
@@ -117,6 +119,9 @@ class _Years implements FiscalYearRepository {
 
   @override
   Future<void> closeFiscalYear(int year, Map<String, String> reasons) async {
+    if (site.refuseYearCloseWith != null) {
+      throw Exception(site.refuseYearCloseWith);
+    }
     site.yearReasons = reasons;
     site.yearClosed = true;
   }
@@ -187,6 +192,19 @@ void main() {
     expect(site.changeNote, 'Late supplier invoice');
   });
 
+  test('a failed YC3 lists the accounts the server named', () {
+    final check = CloseCheckResult.fromJson(const {
+      'check_id': 'YC3',
+      'status': 'BLOCKED',
+      'accounts': ['Bank Two (TR00)'],
+    });
+
+    expect(
+      yearCheckText(check),
+      'Yıl sonu banka bakiyeleri ekstre ile tutmalı.\nHesaplar: Bank Two (TR00)',
+    );
+  });
+
   // covers: SC-07-17-09
   testWidgets('closes the open month and the year in one wizard session', (
     tester,
@@ -229,4 +247,39 @@ void main() {
     expect(find.text('Yıl sonu özeti · v1'), findsOneWidget);
     expect(find.byKey(const Key('year_close_start')), findsNothing);
   });
+
+  testWidgets(
+    'when the year close is refused then the catalogue text is shown, '
+    'not the bare code',
+    (tester) async {
+      final site = _Site()
+        ..monthClosed = true
+        ..refuseYearCloseWith = 'RC-10: 1 check is blocking';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FiscalYearPage(
+            repository: _Years(site),
+            periods: _Periods(site),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'year_close_start');
+      await _tap(tester, 'year_close_to_preview');
+      await _tap(tester, 'year_close_to_warnings');
+      await _write(
+        tester,
+        'year_close_reason_YC6',
+        'Taslak ocakta hazırlanacak',
+      );
+      await _tap(tester, 'year_close_to_confirm');
+      await _tap(tester, 'year_close_confirm');
+
+      expect(
+        find.textContaining('Kapanış engelleri var. Engelleri inceleyin.'),
+        findsWidgets,
+      );
+      expect(find.textContaining('(RC-10)'), findsNothing);
+    },
+  );
 }

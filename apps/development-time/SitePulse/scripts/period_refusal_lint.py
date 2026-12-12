@@ -9,6 +9,12 @@ Checks:
 2. `catalogue-completeness`: Both Rust (`period_refusal.rs`) and Flutter
    (`period_refusal_catalogue.dart`) must define all 10 codes `RC-1`..`RC-10`.
 
+3. `screen-bypasses-catalogue` (FB-3), in `flutter/lib`:
+   - no hand-written `RC-N` code or backend refusal wording, import or not;
+   - a file calling `PeriodRefusalCatalogue.parseCode` also calls
+     `forCode`/`resolve`, or names the file that does with
+     `// period-refusal: shown by <file>.dart`.
+
 Usage:
     python3 scripts/period_refusal_lint.py
     python3 scripts/period_refusal_lint.py --json
@@ -37,6 +43,17 @@ FLUTTER_CATALOGUE = (
     / "period_refusal_catalogue.dart"
 )
 BACKEND_SRC = ROOT / "backend" / "src"
+FLUTTER_LIB = ROOT / "flutter" / "lib"
+TEXT_LOOKUP_RE = re.compile(r"PeriodRefusalCatalogue\s*\.\s*(?:forCode|resolve)\b")
+SHOWN_BY_RE = re.compile(r"// period-refusal: shown by ([\w]+\.dart)")
+# Backend wording that must never be matched or shown by a Flutter screen itself.
+SCREEN_REFUSAL_PHRASES = (
+    "reopen later billing periods first",
+    "a locked fiscal year cannot be reopened",
+    "is closed and cannot be accrued",
+    "open a period before posting",
+    "close earlier billing periods first",
+)
 
 RC_CODE_RE = re.compile(r"\bRC-(?:10|[1-9])\b|PeriodRefusalCode::Rc(?:10|[1-9])\b")
 
@@ -113,12 +130,64 @@ def scan_service_file(path: Path, root: Path = ROOT) -> list[Finding]:
     return findings
 
 
+def _resolves_text(content: str) -> bool:
+    return bool(TEXT_LOOKUP_RE.search(content))
+
+
+def scan_flutter_file(path: Path, root: Path = ROOT) -> list[Finding]:
+    """Flags Flutter code that handles a period refusal without its text (FB-3).
+
+    Static only: a screen that drops the server error without reading its code
+    (no `parseCode`, no refusal wording) cannot be seen here. Widget and
+    controller tests cover those paths.
+    """
+    if path.name == "period_refusal_catalogue.dart":
+        return []
+    content = path.read_text(encoding="utf-8")
+    rel = str(path.relative_to(root))
+    findings: list[Finding] = []
+    handed_off = False
+    shown_by = SHOWN_BY_RE.search(content)
+    if shown_by:
+        lib_dir = root / FLUTTER_LIB.relative_to(ROOT)
+        handed_off = any(
+            _resolves_text(target.read_text(encoding="utf-8"))
+            for target in lib_dir.rglob(shown_by.group(1))
+        )
+    for idx, line in enumerate(content.splitlines(), start=1):
+        if line.lstrip().startswith("//"):
+            continue
+        lowered = line.lower()
+        hand_written = RC_CODE_RE.search(line) or any(
+            p in lowered for p in SCREEN_REFUSAL_PHRASES
+        )
+        dropped = (
+            "PeriodRefusalCatalogue.parseCode(" in line
+            and not handed_off
+            and not _resolves_text(content)
+        )
+        if hand_written or dropped:
+            findings.append(
+                Finding(
+                    rule="screen-bypasses-catalogue",
+                    file=rel,
+                    line=idx,
+                    text=line.strip(),
+                )
+            )
+    return findings
+
+
 def run_lint(root: Path = ROOT) -> list[Finding]:
     findings = check_catalogue_completeness(root)
     src_dir = root / BACKEND_SRC.relative_to(ROOT)
     if src_dir.exists():
         for target in sorted(src_dir.rglob("*.rs")):
             findings.extend(scan_service_file(target, root))
+    lib_dir = root / FLUTTER_LIB.relative_to(ROOT)
+    if lib_dir.exists():
+        for target in sorted(lib_dir.rglob("*.dart")):
+            findings.extend(scan_flutter_file(target, root))
     return findings
 
 

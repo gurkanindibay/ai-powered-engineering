@@ -200,7 +200,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
   List<Widget> _checks(BuildContext context) => [
     _heading(context, '1. Kontroller'),
     for (final check in _controller.yearChecks!.checks)
-      _checkRow(yearCheckLabel(check.checkId), check),
+      _checkRow(yearCheckText(check), check),
     for (final month in _controller.overview!.months)
       if (month.periodId == null)
         Text('${month.periodKey}: bu ay için dönem açılmamış.'),
@@ -291,7 +291,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
   List<Widget> _warnings(BuildContext context) => [
     _heading(context, '3. Uyarılar'),
     for (final check in _controller.yearWarnings) ...[
-      _checkRow(yearCheckLabel(check.checkId), check),
+      _checkRow(yearCheckText(check), check),
       _reasonField(check.checkId, '${check.checkId} gerekçesi'),
     ],
     _next(

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 
 void main() {
@@ -46,6 +47,22 @@ void main() {
             ?.messageTr,
         '2 engel var: C2, C5.',
       );
+    });
+  });
+
+  group('AppStrings routes period refusals through the catalogue (FB-3)', () {
+    test('every RC code shows catalogue Turkish text, never the backend English', () {
+      for (final code in PeriodRefusalCode.values) {
+        final expected = PeriodRefusalCatalogue.forCode(code).messageTr;
+        expect(
+          AppStrings.localizeBackendMessage('${code.code}: Some English backend detail'),
+          expected,
+        );
+        expect(
+          AppStrings.localizedErrorMessage('CONFLICT', fallback: '${code.code}: English detail'),
+          expected,
+        );
+      }
     });
   });
 }
