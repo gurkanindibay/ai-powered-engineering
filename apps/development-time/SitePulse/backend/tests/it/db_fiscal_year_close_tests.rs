@@ -332,6 +332,7 @@ async fn yc3_checks_every_active_account_stored_in_postgres() {
                     business_date: NaiveDate::from_ymd_opt(2000, 12, 31).expect("year end"),
                     bank_closing_balance: Some(Decimal::from_str_exact(closing).expect("amount")),
                     site_bank_account_id: Some(account.clone()),
+                    balance_only: false,
                     lines: vec![],
                 },
             )

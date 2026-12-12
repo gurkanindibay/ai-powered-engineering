@@ -434,10 +434,22 @@ impl BankMatchingService {
                 ));
             }
         }
-        let ledger = self
-            .store
-            .read(|inner| ledger_bank_items(inner, &caller.site_id, req.business_date))
-            .await;
+        if req.balance_only
+            && (req.site_bank_account_id.is_none()
+                || req.bank_closing_balance.is_none()
+                || !req.lines.is_empty())
+        {
+            return Err(invalid(
+                "balance_only needs site_bank_account_id, bank_closing_balance and no lines",
+            ));
+        }
+        let ledger = if req.balance_only {
+            Vec::new()
+        } else {
+            self.store
+                .read(|inner| ledger_bank_items(inner, &caller.site_id, req.business_date))
+                .await
+        };
         let bank_movement: Decimal = req.lines.iter().map(|l| l.amount).sum();
         let ledger_movement: Decimal = ledger.iter().map(|l| l.0).sum();
         // Greedy one-to-one match on amount (and reference when both have one).
@@ -462,6 +474,7 @@ impl BankMatchingService {
             }
         }
         let details = serde_json::json!({
+            "balance_only": req.balance_only,
             "unmatched_bank_lines": unmatched_bank,
             "unmatched_ledger_items": unmatched_ledger
                 .iter()
