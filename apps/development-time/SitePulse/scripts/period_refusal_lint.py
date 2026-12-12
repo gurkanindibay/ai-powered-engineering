@@ -9,6 +9,10 @@ Checks:
 2. `catalogue-completeness`: Both Rust (`period_refusal.rs`) and Flutter
    (`period_refusal_catalogue.dart`) must define all 10 codes `RC-1`..`RC-10`.
 
+3. `screen-bypasses-catalogue`: Flutter code under `flutter/lib` that matches an
+   `RC-N` code or backend refusal wording must import `PeriodRefusalCatalogue`
+   (FB-3: every screen resolves refusals through the catalogue).
+
 Usage:
     python3 scripts/period_refusal_lint.py
     python3 scripts/period_refusal_lint.py --json
@@ -37,6 +41,16 @@ FLUTTER_CATALOGUE = (
     / "period_refusal_catalogue.dart"
 )
 BACKEND_SRC = ROOT / "backend" / "src"
+FLUTTER_LIB = ROOT / "flutter" / "lib"
+CATALOGUE_IMPORT = "period_refusal_catalogue.dart"
+# Backend wording that must never be matched or shown by a Flutter screen itself.
+SCREEN_REFUSAL_PHRASES = (
+    "reopen later billing periods first",
+    "a locked fiscal year cannot be reopened",
+    "is closed and cannot be accrued",
+    "open a period before posting",
+    "close earlier billing periods first",
+)
 
 RC_CODE_RE = re.compile(r"\bRC-(?:10|[1-9])\b|PeriodRefusalCode::Rc(?:10|[1-9])\b")
 
@@ -113,12 +127,38 @@ def scan_service_file(path: Path, root: Path = ROOT) -> list[Finding]:
     return findings
 
 
+def scan_flutter_file(path: Path, root: Path = ROOT) -> list[Finding]:
+    """Flags Flutter code that handles a period refusal without the catalogue (FB-3)."""
+    text = path.read_text(encoding="utf-8")
+    if CATALOGUE_IMPORT in text or path.name == "period_refusal_catalogue.dart":
+        return []
+    findings: list[Finding] = []
+    for idx, line in enumerate(text.splitlines(), start=1):
+        lowered = line.lower()
+        if line.lstrip().startswith("//"):
+            continue
+        if RC_CODE_RE.search(line) or any(p in lowered for p in SCREEN_REFUSAL_PHRASES):
+            findings.append(
+                Finding(
+                    rule="screen-bypasses-catalogue",
+                    file=str(path.relative_to(root)),
+                    line=idx,
+                    text=line.strip(),
+                )
+            )
+    return findings
+
+
 def run_lint(root: Path = ROOT) -> list[Finding]:
     findings = check_catalogue_completeness(root)
     src_dir = root / BACKEND_SRC.relative_to(ROOT)
     if src_dir.exists():
         for target in sorted(src_dir.rglob("*.rs")):
             findings.extend(scan_service_file(target, root))
+    lib_dir = root / FLUTTER_LIB.relative_to(ROOT)
+    if lib_dir.exists():
+        for target in sorted(lib_dir.rglob("*.dart")):
+            findings.extend(scan_flutter_file(target, root))
     return findings
 
 

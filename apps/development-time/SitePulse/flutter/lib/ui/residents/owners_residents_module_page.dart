@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'responsible_contact_selection.dart';
 import '../../testing/test_id.dart';
 import 'package:decimal/decimal.dart';
