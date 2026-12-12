@@ -139,7 +139,9 @@ def scan_flutter_file(path: Path, root: Path = ROOT) -> list[Finding]:
 
     Static only: a screen that drops the server error without reading its code
     (no `parseCode`, no refusal wording) cannot be seen here. Widget and
-    controller tests cover those paths.
+    controller tests cover those paths. It also checks per file, not per call:
+    one `forCode`/`resolve` clears every `parseCode` in that file, and only the
+    first `shown by` comment is read.
     """
     if path.name == "period_refusal_catalogue.dart":
         return []

@@ -182,6 +182,17 @@ class PeriodRefusalCatalogue {
   }) {
     final code = parseCode(rawError);
     if (code == null) return null;
+    // A refused budget adoption also answers RC-3, but no charge is missing:
+    // the open period has to be opened first.
+    if (code == PeriodRefusalCode.rc3 &&
+        rawError!.contains('before posting the budget adjustments')) {
+      return const PeriodRefusalMessage(
+        code: PeriodRefusalCode.rc3,
+        messageTr:
+            'İçinde bulunulan dönem kapalı; bütçe farklarını kaydetmeden önce dönemi açın.',
+        alternativeLabelTr: 'Dönemi aç',
+      );
+    }
     return forCode(
       code,
       period: period,

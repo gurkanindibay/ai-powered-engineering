@@ -570,7 +570,7 @@ extension _OccupancyActions on _OwnersResidentsModulePageState {
                                     ctx,
                                     res['needs_step_up'] == true
                                         ? 'Şifre doğrulaması gerekli. Devir yapılmadı.'
-                                        : 'Hata: ${res['message']}',
+                                        : 'Hata: ${AppStrings.localizeBackendMessage(res['message'].toString())}',
                                   );
                                 }
                                 return;

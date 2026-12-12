@@ -65,4 +65,14 @@ void main() {
       }
     });
   });
+
+  test('when a budget adoption is refused with RC-3 then the text asks to open '
+      'the period', () {
+    final text = AppStrings.localizeBackendMessage(
+      'RC-3: Billing period 2026-12 is closed; open a period before posting '
+      'the budget adjustments',
+    );
+    expect(text, contains('önce dönemi açın'));
+    expect(text, isNot(contains('ek tahakkuk')));
+  });
 }

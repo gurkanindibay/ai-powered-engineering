@@ -1,4 +1,3 @@
-import 'dues_reopen_refusal.dart';
 import 'dart:async';
 
 import 'package:decimal/decimal.dart';
@@ -29,6 +28,7 @@ import 'dues_accrual_dialog.dart';
 import 'billing_period_close_controller.dart';
 import 'billing_period_close_policy_section.dart';
 import 'dues_close_wizard.dart';
+import 'dues_reopen_refusal.dart';
 import 'site_mode_switch.dart';
 import 'dues_period_pages.dart';
 import 'closed_period_page.dart';

@@ -4,6 +4,7 @@ import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:intl/intl.dart';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
@@ -76,6 +77,16 @@ class _FinanceHubViewState extends State<FinanceHubView> {
 
   void _refresh() => setState(() => _reload++);
 
+  /// A reopen approval refused with RC-7 cannot be widened from here, so the
+  /// text points to where the month and its later months are requested (FB-3).
+  String _errorText(Object error) {
+    final refusal = PeriodRefusalCatalogue.resolve(error.toString());
+    if (refusal?.code == PeriodRefusalCode.rc7) {
+      return '${refusal!.messageTr} Bu talebi reddedip aidat dönemleri tablosundan birlikte isteyin.';
+    }
+    return AppStrings.userErrorMessage(error);
+  }
+
   Future<void> _run(
     Future<void> Function() action,
     String success, {
@@ -100,13 +111,13 @@ class _FinanceHubViewState extends State<FinanceHubView> {
           _refresh();
           return;
         } catch (retryError) {
-          if (mounted) SpToast.error(context, AppStrings.userErrorMessage(retryError));
+          if (mounted) SpToast.error(context, _errorText(retryError));
           return;
         }
       }
-      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
+      if (mounted) SpToast.error(context, _errorText(e));
     } catch (e) {
-      if (mounted) SpToast.error(context, AppStrings.userErrorMessage(e));
+      if (mounted) SpToast.error(context, _errorText(e));
     }
   }
 

@@ -195,7 +195,7 @@ class ApiResidentsRepository implements ResidentsRepository {
       'success': false,
       'needs_step_up':
           response.statusCode == 403 && body.contains('STEP_UP_REQUIRED'),
-      'message': body,
+      'message': _errorMessage(body) ?? body,
     };
   }
 
@@ -424,19 +424,25 @@ class ApiResidentsRepository implements ResidentsRepository {
         .timeout(const Duration(seconds: 8));
     if (response.statusCode == 200)
       return const OccupancyTransitionResult.success();
-    var message = 'İşlem kaydedilemedi.';
+    return OccupancyTransitionResult.failure(
+      _errorMessage(response.body) ?? 'İşlem kaydedilemedi.',
+    );
+  }
+
+  /// The server's message of a JSON error body, or null for any other body.
+  static String? _errorMessage(String responseBody) {
     try {
-      final body = jsonDecode(response.body);
+      final body = jsonDecode(responseBody);
       if (body is Map<String, dynamic>) {
         final error = body['error'];
-        message = error is Map<String, dynamic>
-            ? error['message']?.toString() ?? message
-            : error?.toString() ?? body['message']?.toString() ?? message;
+        return error is Map<String, dynamic>
+            ? error['message']?.toString()
+            : error?.toString() ?? body['message']?.toString();
       }
-    } catch (_) {
-      // Keep the stable fallback for non-JSON error bodies.
+    } on FormatException {
+      // Not a JSON envelope.
     }
-    return OccupancyTransitionResult.failure(message);
+    return null;
   }
 
   @override
