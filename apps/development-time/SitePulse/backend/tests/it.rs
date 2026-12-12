@@ -68,6 +68,9 @@ mod db_accrual_persistence_tests;
 #[path = "it/db_advance_exit_settlements_tests.rs"]
 mod db_advance_exit_settlements_tests;
 
+#[path = "it/db_audit_loader_tests.rs"]
+mod db_audit_loader_tests;
+
 #[path = "it/db_closed_period_payment_tests.rs"]
 mod db_closed_period_payment_tests;
 
