@@ -1027,12 +1027,7 @@ pub async fn close_billing_periods_through(
 ) -> ApiResult<Vec<DuesPeriodSnapshot>> {
     let request = body.map(|Json(value)| value).unwrap_or_default();
     ok(BillingPeriodService::new(&state)
-        .close_through_with_warnings(
-            &caller(&ctx),
-            &period_id,
-            &ctx.request_id,
-            &request.accepted_warnings,
-        )
+        .close_through_with_request(&caller(&ctx), &period_id, &ctx.request_id, &request)
         .await)
 }
 

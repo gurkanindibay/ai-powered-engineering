@@ -22,14 +22,21 @@ class PaymentsPhase3Api {
   static Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
-  }) => _ds.closeBillingPeriod(periodId, acceptedWarnings: acceptedWarnings);
+    String? changeNote,
+  }) => _ds.closeBillingPeriod(
+    periodId,
+    acceptedWarnings: acceptedWarnings,
+    changeNote: changeNote,
+  );
 
   static Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) => _ds.closeBillingPeriodsThrough(
     periodId,
     acceptedWarnings: acceptedWarnings,
+    changeNote: changeNote,
   );
 
   static Future<CloseEvaluation> billingPeriodCloseChecks(String periodId) =>

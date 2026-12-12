@@ -72,22 +72,26 @@ class PaymentsPhase3RemoteDatasource {
   Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     await _post('/api/v1/dues/periods/$periodId/close', {
       'accepted_warnings': acceptedWarnings
           .map((warning) => warning.toJson())
           .toList(),
+      if (changeNote != null) 'change_note': changeNote,
     });
   }
 
   Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     await _post('/api/v1/dues/periods/$periodId/close-through', {
       'accepted_warnings': acceptedWarnings
           .map((warning) => warning.toJson())
           .toList(),
+      if (changeNote != null) 'change_note': changeNote,
     });
   }
 

@@ -32,6 +32,14 @@ fn d(value: &str) -> Decimal {
     Decimal::from_str_exact(value).unwrap()
 }
 
+/// A re-close request carrying the T6 what-changed note.
+pub(crate) fn reclose_request(note: &str) -> ClosePeriodRequest {
+    ClosePeriodRequest {
+        accepted_warnings: Vec::new(),
+        change_note: Some(note.to_string()),
+    }
+}
+
 pub(crate) fn manager(user_id: &str) -> Caller {
     Caller {
         site_id: SITE.to_string(),
@@ -212,7 +220,12 @@ async fn snapshot_history_is_ordered_immutable_and_scoped_to_the_site() {
         inner.dues[0].principal_amount = d("125.00");
     }
     service
-        .close(&manager("closer"), PERIOD_ID, "close-2")
+        .close_with_request(
+            &manager("closer"),
+            PERIOD_ID,
+            "close-2",
+            &reclose_request("Raised the October dues"),
+        )
         .await
         .unwrap();
     let history = service.snapshots(SITE, PERIOD_ID).await.unwrap();
@@ -338,6 +351,7 @@ async fn a_close_warning_requires_and_records_the_closers_reason() {
             check_id: "C9".to_string(),
             reason: "Reviewed with the resident".to_string(),
         }],
+        change_note: None,
     };
     let snapshot = service
         .close_with_request(
@@ -1033,7 +1047,12 @@ async fn reopened_and_reclosed_month_resets_review_to_awaiting_review() {
         .await
         .unwrap();
     let _reclosed = service
-        .close(&manager("manager-close"), PERIOD_ID, "close-2")
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-2",
+            &reclose_request("Late dues entered after the reopen"),
+        )
         .await
         .unwrap();
     let inner = state.inner.read().await;
@@ -2923,4 +2942,129 @@ async fn a_reopen_request_in_a_locked_fiscal_year_is_refused_with_rc8() {
         .await
         .dues_period_reopen_requests
         .is_empty());
+}
+
+// covers: SC-07-14-10
+#[tokio::test]
+async fn reclosing_a_reopened_month_requires_a_what_changed_note() {
+    let state = reopened_month().await;
+    let service = BillingPeriodService::new(&state);
+    let missing = service
+        .close(&manager("manager-close"), PERIOD_ID, "close-no-note")
+        .await
+        .unwrap_err();
+    assert!(matches!(missing, FinanceError::Invalid(message) if message.contains("what-changed")));
+    let short = service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-short-note",
+            &reclose_request("fixed"),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(short, FinanceError::Invalid(_)));
+    let inner = state.inner.read().await;
+    assert_eq!(inner.dues_periods[0].status, DuesPeriodStatus::Reopened);
+}
+
+// covers: SC-07-14-11
+#[tokio::test]
+async fn the_what_changed_note_is_stored_and_shown_in_the_month_history() {
+    let state = reopened_month().await;
+    let service = BillingPeriodService::new(&state);
+    let snapshot = service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "close-with-note",
+            &reclose_request("  Late supplier invoice added  "),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot.change_note.as_deref(),
+        Some("Late supplier invoice added")
+    );
+    let history = service.snapshots(SITE, PERIOD_ID).await.unwrap();
+    assert_eq!(history[0].change_note, None, "the first close has no note");
+    assert_eq!(
+        history[1].change_note.as_deref(),
+        Some("Late supplier invoice added")
+    );
+}
+
+// covers: SC-07-14-10
+#[tokio::test]
+async fn close_through_refuses_a_missing_note_before_closing_any_month() {
+    let state = reopened_month().await;
+    {
+        let mut inner = state.inner.write().await;
+        let earlier = DuesPeriod {
+            id: "period-sep-2026".to_string(),
+            period_name: "2026-09".to_string(),
+            status: DuesPeriodStatus::Active,
+            ..inner.dues_periods[0].clone()
+        };
+        inner.dues_periods.push(earlier);
+    }
+    let service = BillingPeriodService::new(&state);
+    let refused = service
+        .close_through(&manager("manager-close"), PERIOD_ID, "batch-no-note")
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, FinanceError::Invalid(message) if message.contains("what-changed")));
+    assert!(state
+        .inner
+        .read()
+        .await
+        .dues_periods
+        .iter()
+        .all(|period| period.status != DuesPeriodStatus::Closed));
+}
+
+// covers: SC-07-14-12
+#[tokio::test]
+async fn a_first_close_needs_no_what_changed_note() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let snapshot = BillingPeriodService::new(&state)
+        .close(&manager("manager-close"), PERIOD_ID, "close-1")
+        .await
+        .unwrap();
+    assert_eq!(snapshot.change_note, None);
+}
+
+/// Closes October, then reopens it through an approved request.
+async fn reopened_month() -> AppState {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-1")
+        .await
+        .unwrap();
+    let request = service
+        .request_reopen(
+            &manager("manager-requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "Missed supplier invoice for October".to_string(),
+            },
+            "reopen-req",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &manager("manager-approver"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "reopen-approve",
+        )
+        .await
+        .unwrap();
+    state
 }

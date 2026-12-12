@@ -30,6 +30,7 @@ class _Repository implements PaymentsPhase3Repository {
           collected: Decimal.parse('30'),
           outstanding: Decimal.parse('95'),
           corrections: Decimal.zero,
+          changeNote: 'Late supplier invoice added',
         ),
       ];
 
@@ -212,6 +213,29 @@ void main() {
     await tester.tap(find.byKey(const Key('auditor_resolve_p1')));
     await tester.pumpAndSettle();
     expect(periods.reviews, ['p1:FINDING_RAISED', 'p1:FINDING_RESOLVED']);
+  });
+
+  // covers: SC-07-14-14
+  testWidgets('the month history shows the what-changed note of a re-close', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AuditorClosedPeriods(
+            periods: _PeriodRepository(),
+            packs: _Repository(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2026-01'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Ne değişti: Late supplier invoice added'),
+      findsOneWidget,
+    );
   });
 
   // covers: SC-07-14-08

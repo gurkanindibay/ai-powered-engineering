@@ -142,6 +142,9 @@ pub struct PeriodSnapshotHistory {
     pub collected: Decimal,
     pub outstanding: Decimal,
     pub corrections: Decimal,
+    /// T6: the "what changed" note written when the month was closed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_note: Option<String>,
 }
 
 /// Immutable financial figures captured when a billing period is closed.
@@ -164,6 +167,9 @@ pub struct DuesPeriodSnapshot {
     /// Warning checks the closer accepted, with the written reasons captured at close.
     #[serde(default)]
     pub accepted_warnings: Vec<AcceptedCloseWarning>,
+    /// T6: the "what changed" note a re-close must carry; absent on first closes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -207,6 +213,9 @@ pub struct AcceptedCloseWarning {
 pub struct ClosePeriodRequest {
     #[serde(default)]
     pub accepted_warnings: Vec<AcceptedCloseWarning>,
+    /// Required when the month is closed again after a reopen.
+    #[serde(default)]
+    pub change_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

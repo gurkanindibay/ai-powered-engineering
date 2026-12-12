@@ -42,6 +42,7 @@ impl BillingPeriodService<'_> {
                 collected: snapshot.collected,
                 outstanding: snapshot.outstanding,
                 corrections: snapshot.corrections,
+                change_note: snapshot.change_note.clone(),
             })
             .collect();
         snapshots.sort_by_key(|snapshot| snapshot.snapshot_version);

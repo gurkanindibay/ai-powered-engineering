@@ -5,10 +5,10 @@ use rust_decimal::Decimal;
 use sitepulse_backend::domain::clock::Clock;
 use sitepulse_backend::domain::fiscal_year::FiscalYearState;
 use sitepulse_backend::models::{
-    AccountantDataAgreement, AuthProvider, CommunicationConsent, DebtStatus, DebtorType,
-    DecidePeriodReopen, DuesLiability, DuesPeriod, DuesPeriodReopenRequest, DuesPeriodStatus,
-    ExpenseType, FiscalYearRecord, FiscalYearSettings, Notification, RequestPeriodReopen, Role,
-    User, UserSiteRoleRecord, NOTIFY_BLOCKED, NOTIFY_SENT,
+    AccountantDataAgreement, AuthProvider, ClosePeriodRequest, CommunicationConsent, DebtStatus,
+    DebtorType, DecidePeriodReopen, DuesLiability, DuesPeriod, DuesPeriodReopenRequest,
+    DuesPeriodStatus, ExpenseType, FiscalYearRecord, FiscalYearSettings, Notification,
+    RequestPeriodReopen, Role, User, UserSiteRoleRecord, NOTIFY_BLOCKED, NOTIFY_SENT,
 };
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::Caller;
@@ -288,9 +288,17 @@ async fn t6_reclose_sends_revised_statements_only_for_changed_units() {
         }
     }
 
-    svc.close(&manager("usr-site-manager-1"), "per-2026-11", "req-close-2")
-        .await
-        .unwrap();
+    svc.close_with_request(
+        &manager("usr-site-manager-1"),
+        "per-2026-11",
+        "req-close-2",
+        &ClosePeriodRequest {
+            accepted_warnings: Vec::new(),
+            change_note: Some("Corrected the November dues".to_string()),
+        },
+    )
+    .await
+    .unwrap();
 
     let inner = state.inner.read().await;
     let revised: Vec<_> = inner
@@ -372,10 +380,14 @@ async fn nt1_reopen_and_y5_year_reopen_notify_listed_roles() {
     drop(inner);
 
     // Re-close, reset fiscal year to Closed, and reopen a second time in the same year -> Y5 notice must not be deduped away.
-    svc.close(
+    svc.close_with_request(
         &manager("usr-site-manager-1"),
         "per-2026-11",
         "req-close-y5-2",
+        &ClosePeriodRequest {
+            accepted_warnings: Vec::new(),
+            change_note: Some("Second November correction".to_string()),
+        },
     )
     .await
     .unwrap();
@@ -501,10 +513,14 @@ async fn t6_reclose_sends_zero_balance_revised_statement_when_paid_to_zero() {
         }
     }
 
-    svc.close(
+    svc.close_with_request(
         &manager("usr-site-manager-1"),
         "per-2026-11",
         "req-close-zero-2",
+        &ClosePeriodRequest {
+            accepted_warnings: Vec::new(),
+            change_note: Some("Unit B paid down to zero".to_string()),
+        },
     )
     .await
     .unwrap();

@@ -35,18 +35,22 @@ class ApiPaymentsPhase3Repository implements PaymentsPhase3Repository {
   Future<void> closeBillingPeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) => _datasource.closeBillingPeriod(
     periodId,
     acceptedWarnings: acceptedWarnings,
+    changeNote: changeNote,
   );
 
   @override
   Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) => _datasource.closeBillingPeriodsThrough(
     periodId,
     acceptedWarnings: acceptedWarnings,
+    changeNote: changeNote,
   );
 
   @override

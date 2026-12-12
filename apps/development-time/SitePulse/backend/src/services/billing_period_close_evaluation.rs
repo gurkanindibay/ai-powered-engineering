@@ -75,6 +75,7 @@ impl<'a> BillingPeriodService<'a> {
         period_id: &str,
         request_id: &str,
         accepted_warnings: &[AcceptedCloseWarning],
+        change_note: Option<&str>,
         refresh_state: bool,
     ) -> FinanceResult<DuesPeriodSnapshot> {
         self.close_with_refresh(
@@ -82,6 +83,7 @@ impl<'a> BillingPeriodService<'a> {
             period_id,
             request_id,
             accepted_warnings,
+            change_note,
             refresh_state,
         )
         .await
@@ -93,6 +95,7 @@ impl<'a> BillingPeriodService<'a> {
         period_id: &str,
         request_id: &str,
         accepted_warnings: &[AcceptedCloseWarning],
+        change_note: Option<&str>,
         refresh_state: bool,
     ) -> FinanceResult<DuesPeriodSnapshot> {
         require_close_authority(self.state, caller).await?;
@@ -175,6 +178,7 @@ impl<'a> BillingPeriodService<'a> {
             .status
             .transition(command)
             .map_err(|_| conflict("Only an open period can be closed"))?;
+        let change_note = reclose_change_note(command, caller, change_note)?;
         let period = {
             let inner = self.state.inner.read().await;
             find_period(&inner, &caller.site_id, period_id)
@@ -306,6 +310,7 @@ impl<'a> BillingPeriodService<'a> {
                 },
                 closed_at: self.state.now(),
                 accepted_warnings: accepted,
+                change_note,
             }
         };
 
@@ -385,12 +390,41 @@ impl<'a> BillingPeriodService<'a> {
             .await
     }
 
+    pub async fn close_through_with_request(
+        &self,
+        caller: &Caller,
+        period_id: &str,
+        request_id: &str,
+        request: &crate::models::ClosePeriodRequest,
+    ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
+        self.close_through_noted(
+            caller,
+            period_id,
+            request_id,
+            &request.accepted_warnings,
+            request.change_note.as_deref(),
+        )
+        .await
+    }
+
     pub async fn close_through_with_warnings(
         &self,
         caller: &Caller,
         period_id: &str,
         request_id: &str,
         accepted_warnings: &[AcceptedCloseWarning],
+    ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
+        self.close_through_noted(caller, period_id, request_id, accepted_warnings, None)
+            .await
+    }
+
+    async fn close_through_noted(
+        &self,
+        caller: &Caller,
+        period_id: &str,
+        request_id: &str,
+        accepted_warnings: &[AcceptedCloseWarning],
+        change_note: Option<&str>,
     ) -> FinanceResult<Vec<DuesPeriodSnapshot>> {
         require_close_authority(self.state, caller).await?;
         if accepted_warnings
@@ -427,6 +461,21 @@ impl<'a> BillingPeriodService<'a> {
             rows.sort_by_key(|(month, _)| *month);
             rows
         };
+        // Refused before the first month closes, so a missing note leaves nothing half done.
+        let reopens_again = {
+            let inner = self.state.inner.read().await;
+            periods.iter().any(|(_, id)| {
+                find_period(&inner, &caller.site_id, id)
+                    .is_some_and(|period| period.status == DuesPeriodStatus::Reopened)
+            })
+        };
+        if reopens_again {
+            reclose_change_note(
+                sitepulse_domain::domain::PeriodTransition::Reclose,
+                caller,
+                change_note,
+            )?;
+        }
         let mut snapshots = Vec::with_capacity(periods.len());
         let mut refresh_state = true;
         for (_, id) in periods.drain(..) {
@@ -438,14 +487,44 @@ impl<'a> BillingPeriodService<'a> {
                 .cloned()
                 .collect::<Vec<_>>();
             snapshots.push(
-                self.close_with_refresh(caller, &id, request_id, &period_warnings, refresh_state)
-                    .await?,
+                self.close_with_refresh(
+                    caller,
+                    &id,
+                    request_id,
+                    &period_warnings,
+                    change_note,
+                    refresh_state,
+                )
+                .await?,
             );
             refresh_state = false;
         }
         Ok(snapshots)
     }
 }
+
+/// T6: a re-close must say what changed; first closes and automatic closes carry no note.
+fn reclose_change_note(
+    command: sitepulse_domain::domain::PeriodTransition,
+    caller: &Caller,
+    change_note: Option<&str>,
+) -> FinanceResult<Option<String>> {
+    if command != sitepulse_domain::domain::PeriodTransition::Reclose {
+        return Ok(None);
+    }
+    let note = change_note.map(str::trim).unwrap_or_default();
+    if note.chars().count() >= MIN_CHANGE_NOTE_CHARS {
+        return Ok(Some(note.to_string()));
+    }
+    if caller.kind() == CallerKind::System {
+        return Ok(None);
+    }
+    Err(invalid(
+        "A what-changed note of at least ten characters is required to close a reopened month",
+    ))
+}
+
+const MIN_CHANGE_NOTE_CHARS: usize = 10;
 
 fn evaluate_month_close_checks(
     inner: &AppStateInner,

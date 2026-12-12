@@ -24,6 +24,8 @@ class _Site {
   bool yearClosed = false;
   String? refuseYearCloseWith;
   List<AcceptedCloseWarning>? monthWarnings;
+  String? changeNote;
+  bool monthReopened = false;
   Map<String, String>? yearReasons;
 }
 
@@ -87,7 +89,11 @@ class _Years implements FiscalYearRepository {
         FiscalYearMonth(
           periodKey: '2026-12',
           periodId: '12',
-          status: site.monthClosed ? 'CLOSED' : 'OPEN',
+          status: site.monthClosed
+              ? 'CLOSED'
+              : site.monthReopened
+              ? 'REOPENED'
+              : 'OPEN',
         ),
       ],
     ),
@@ -138,8 +144,10 @@ class _Periods extends Fake implements PaymentsPhase3Repository {
   Future<void> closeBillingPeriodsThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     site.monthWarnings = acceptedWarnings;
+    this.site.changeNote = changeNote;
     site.monthClosed = true;
   }
 }
@@ -162,6 +170,28 @@ bool _enabled(WidgetTester tester, String key) =>
     tester.widget<FilledButton>(find.byKey(Key(key))).onPressed != null;
 
 void main() {
+  // covers: SC-07-14-13
+  testWidgets('a reopened month needs a what-changed note to close', (
+    tester,
+  ) async {
+    final site = _Site()..monthReopened = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'year_close_start');
+    await _write(tester, 'year_close_reason_2026-12_C9', 'İtiraz inceleniyor');
+    expect(_enabled(tester, 'year_close_close_months'), isFalse);
+
+    await _write(tester, 'year_close_change_note', 'short');
+    expect(_enabled(tester, 'year_close_close_months'), isFalse);
+    await _write(tester, 'year_close_change_note', 'Late supplier invoice');
+    await _tap(tester, 'year_close_close_months');
+    expect(site.changeNote, 'Late supplier invoice');
+  });
+
   test('a failed YC3 lists the accounts the server named', () {
     final check = CloseCheckResult.fromJson(const {
       'check_id': 'YC3',
@@ -218,28 +248,38 @@ void main() {
     expect(find.byKey(const Key('year_close_start')), findsNothing);
   });
 
-  testWidgets('when the year close is refused then the catalogue text is shown, '
-      'not the bare code', (tester) async {
-    final site = _Site()
-      ..monthClosed = true
-      ..refuseYearCloseWith = 'RC-10: 1 check is blocking';
-    await tester.pumpWidget(
-      MaterialApp(
-        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await _tap(tester, 'year_close_start');
-    await _tap(tester, 'year_close_to_preview');
-    await _tap(tester, 'year_close_to_warnings');
-    await _write(tester, 'year_close_reason_YC6', 'Taslak ocakta hazırlanacak');
-    await _tap(tester, 'year_close_to_confirm');
-    await _tap(tester, 'year_close_confirm');
+  testWidgets(
+    'when the year close is refused then the catalogue text is shown, '
+    'not the bare code',
+    (tester) async {
+      final site = _Site()
+        ..monthClosed = true
+        ..refuseYearCloseWith = 'RC-10: 1 check is blocking';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FiscalYearPage(
+            repository: _Years(site),
+            periods: _Periods(site),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, 'year_close_start');
+      await _tap(tester, 'year_close_to_preview');
+      await _tap(tester, 'year_close_to_warnings');
+      await _write(
+        tester,
+        'year_close_reason_YC6',
+        'Taslak ocakta hazırlanacak',
+      );
+      await _tap(tester, 'year_close_to_confirm');
+      await _tap(tester, 'year_close_confirm');
 
-    expect(
-      find.textContaining('Kapanış engelleri var. Engelleri inceleyin.'),
-      findsWidgets,
-    );
-    expect(find.textContaining('(RC-10)'), findsNothing);
-  });
+      expect(
+        find.textContaining('Kapanış engelleri var. Engelleri inceleyin.'),
+        findsWidgets,
+      );
+      expect(find.textContaining('(RC-10)'), findsNothing);
+    },
+  );
 }

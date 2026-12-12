@@ -106,12 +106,14 @@ class BillingPeriodCloseController extends ChangeNotifier {
   Future<bool> closePeriod(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     try {
       _lastRefusalCode = null;
       await _repo.closeBillingPeriod(
         periodId,
         acceptedWarnings: acceptedWarnings,
+        changeNote: changeNote,
       );
       return true;
     } catch (error, stackTrace) {
@@ -129,12 +131,14 @@ class BillingPeriodCloseController extends ChangeNotifier {
   Future<CloseThroughResult> closeThrough(
     String periodId, {
     List<AcceptedCloseWarning> acceptedWarnings = const [],
+    String? changeNote,
   }) async {
     try {
       _lastRefusalCode = null;
       await _repo.closeBillingPeriodsThrough(
         periodId,
         acceptedWarnings: acceptedWarnings,
+        changeNote: changeNote,
       );
       return CloseThroughResult.success;
     } catch (error, stackTrace) {

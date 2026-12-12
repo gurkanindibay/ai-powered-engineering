@@ -26,6 +26,7 @@ class CloseWizardResult {
 
 typedef CloseSubmit = Future<CloseWizardResult> Function(
   List<AcceptedCloseWarning> warnings,
+  String? changeNote,
 );
 
 /// The data the close entry points need from the screen that hosts them.
@@ -75,7 +76,10 @@ Future<bool> launchCloseWizard(
   if (!context.mounted) return false;
 
   var closed = false;
-  Future<CloseWizardResult> submit(List<AcceptedCloseWarning> warnings) async {
+  Future<CloseWizardResult> submit(
+    List<AcceptedCloseWarning> warnings,
+    String? changeNote,
+  ) async {
     onBusy?.call(true);
     try {
       final bool succeeded;
@@ -84,11 +88,13 @@ Future<bool> launchCloseWizard(
         succeeded = await closeController.closePeriod(
           period.id,
           acceptedWarnings: warnings,
+          changeNote: changeNote,
         );
       } else {
         final result = await closeController.closeThrough(
           period.id,
           acceptedWarnings: warnings,
+          changeNote: changeNote,
         );
         succeeded = result == CloseThroughResult.success;
         conflict = result == CloseThroughResult.conflict;
@@ -184,6 +190,7 @@ class DuesCloseWizardPage extends StatefulWidget {
 class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, TextEditingController> _reasons = {};
+  final _changeNote = TextEditingController();
   _WizardStep _step = _WizardStep.review;
   CloseWizardResult? _result;
   bool _submitting = false;
@@ -206,6 +213,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     for (final controller in _reasons.values) {
       controller.dispose();
     }
+    _changeNote.dispose();
     super.dispose();
   }
 
@@ -219,6 +227,16 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   ];
 
   String _reasonKey(String periodId, String checkId) => '$periodId::$checkId';
+
+  /// T6: a reopened month needs a "what changed" note before it closes again.
+  List<String> get _reopenedMonths => [
+    for (final period in widget.periodsToClose)
+      if (period.periodStatus == DuesPeriodStatus.reopened) period.periodName,
+  ];
+
+  bool get _needsChangeNote => _reopenedMonths.isNotEmpty;
+
+  bool get _hasInputStep => _reasons.isNotEmpty || _needsChangeNote;
 
   List<AcceptedCloseWarning> _acceptedWarnings() => [
     for (final (period, check) in _warnings)
@@ -262,7 +280,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
       return;
     }
     setState(() {
-      _step = _step == _WizardStep.review && _reasons.isNotEmpty
+      _step = _step == _WizardStep.review && _hasInputStep
           ? _WizardStep.warnings
           : _WizardStep.confirm;
     });
@@ -270,7 +288,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
 
   void _back() {
     setState(() {
-      _step = _step == _WizardStep.confirm && _reasons.isNotEmpty
+      _step = _step == _WizardStep.confirm && _hasInputStep
           ? _WizardStep.warnings
           : _WizardStep.review;
     });
@@ -278,7 +296,11 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
 
   Future<void> _submit() async {
     setState(() => _submitting = true);
-    final result = await widget.onClose(_acceptedWarnings());
+    final note = _changeNote.text.trim();
+    final result = await widget.onClose(
+      _acceptedWarnings(),
+      _needsChangeNote ? note : null,
+    );
     if (!mounted) return;
     setState(() {
       _submitting = false;
@@ -445,10 +467,36 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     return Form(
       key: _formKey,
       child: _column([
-        const Text(
-          'Her uyarı için kabul nedenini yazın. Nedenler kapanış paketine '
-          'basılır.',
-        ),
+        if (_needsChangeNote) ...[
+          Text(
+            'Yeniden açılan: ${_reopenedMonths.join(', ')}. Revize kapanış '
+            'paketine basılacak "ne değişti" notunu yazın.',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          testId(
+            'period_close_change_note_$_id',
+            TextFormField(
+              key: Key('period_close_change_note_$_id'),
+              controller: _changeNote,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Ne değişti?',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) =>
+                  value == null || value.trim().runes.length < 10
+                  ? 'En az 10 karakter yazın.'
+                  : null,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        if (_reasons.isNotEmpty)
+          const Text(
+            'Her uyarı için kabul nedenini yazın. Nedenler kapanış paketine '
+            'basılır.',
+          ),
         for (final (period, check) in _warnings) ...[
           const SizedBox(height: AppSpacing.sm),
           Text('${period.periodName} · ${_checkMessage(check.checkId)}'),
@@ -486,6 +534,10 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         const SizedBox(height: AppSpacing.sm),
         for (final warning in accepted)
           Text('${warning.checkId}: ${warning.reason}'),
+      ],
+      if (_needsChangeNote) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Text('Ne değişti: ${_changeNote.text.trim()}'),
       ],
       const SizedBox(height: AppSpacing.sm),
       testId(

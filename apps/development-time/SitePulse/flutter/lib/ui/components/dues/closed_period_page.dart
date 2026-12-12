@@ -187,6 +187,11 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
       Text(
         'Tahakkuk: ${formatTry(current.accrued)} · Tahsil: ${formatTry(current.collected)} · Açık: ${formatTry(current.outstanding)} · Düzeltme: ${formatTry(current.corrections)}',
       ),
+      if (current.changeNote != null)
+        testId(
+          'closed_period_change_note_v${current.version}',
+          Text('Ne değişti: ${current.changeNote}'),
+        ),
       if (previous != null)
         Text(
           'v${previous.version} farkı: Tahakkuk ${formatTry(current.accrued - previous.accrued)} · Tahsil ${formatTry(current.collected - previous.collected)} · Açık ${formatTry(current.outstanding - previous.outstanding)} · Düzeltme ${formatTry(current.corrections - previous.corrections)}',

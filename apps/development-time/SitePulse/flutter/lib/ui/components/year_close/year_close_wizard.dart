@@ -50,8 +50,15 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
     for (final field in _reasons.values) {
       field.dispose();
     }
+    _changeNote.dispose();
     super.dispose();
   }
+
+  final _changeNote = TextEditingController();
+
+  bool get _changeNoteWritten =>
+      _controller.reopenedMonths.isEmpty ||
+      _changeNote.text.trim().runes.length >= 10;
 
   TextEditingController _reason(String key) =>
       _reasons.putIfAbsent(key, TextEditingController.new);
@@ -70,16 +77,21 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
   bool get _yearReasonsWritten =>
       _controller.yearWarnings.every((check) => _written(check.checkId));
 
-  Future<void> _closeMonths() => _controller.closeRemainingMonths([
-    for (final open in _controller.openMonths)
-      for (final check in open.checks)
-        if (check.needsReason)
-          AcceptedCloseWarning(
-            periodId: open.month.periodId!,
-            checkId: check.checkId,
-            reason: _reason(_monthKey(open, check)).text.trim(),
-          ),
-  ]);
+  Future<void> _closeMonths() => _controller.closeRemainingMonths(
+    [
+      for (final open in _controller.openMonths)
+        for (final check in open.checks)
+          if (check.needsReason)
+            AcceptedCloseWarning(
+              periodId: open.month.periodId!,
+              checkId: check.checkId,
+              reason: _reason(_monthKey(open, check)).text.trim(),
+            ),
+    ],
+    changeNote: _controller.reopenedMonths.isEmpty
+        ? null
+        : _changeNote.text.trim(),
+  );
 
   Future<void> _closeYear() async {
     await _controller.closeYear({
@@ -196,10 +208,26 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
       const SizedBox(height: 16),
       _heading(context, 'Kalan aylar'),
       for (var i = 0; i < _controller.openMonths.length; i++) ..._openMonth(i),
+      if (_controller.reopenedMonths.isNotEmpty)
+        testId(
+          'year_close_change_note',
+          TextField(
+            key: const Key('year_close_change_note'),
+            controller: _changeNote,
+            minLines: 1,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText:
+                  'Ne değişti? (${_controller.reopenedMonths.join(', ')})',
+              helperText: 'Yeniden açılan aylar için en az 10 karakter yazın.',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ),
       _next(
         'year_close_close_months',
         'Kalan ayları şimdi kapat',
-        _controller.monthsClosable && _monthReasonsWritten
+        _controller.monthsClosable && _monthReasonsWritten && _changeNoteWritten
             ? _closeMonths
             : null,
       ),

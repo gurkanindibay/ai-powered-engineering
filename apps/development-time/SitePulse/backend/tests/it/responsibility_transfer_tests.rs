@@ -119,6 +119,7 @@ async fn closed_nov_open_dec_fixture() -> AppState {
         closed_by: "accountant-1".into(),
         closed_at,
         accepted_warnings: Vec::new(),
+        change_note: None,
     }];
     drop(inner);
     state

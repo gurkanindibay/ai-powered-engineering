@@ -70,6 +70,7 @@ async fn accepted_warning_reasons_survive_a_reload_after_close() {
         closed_by: "system".to_string(),
         closed_at: Utc.with_ymd_and_hms(2000, 2, 10, 12, 0, 0).unwrap(),
         accepted_warnings: accepted.clone(),
+        change_note: Some("Late supplier invoice added".to_string()),
     };
 
     let mut writer = db.pool.get().await.expect("application connection");
@@ -102,8 +103,11 @@ async fn accepted_warning_reasons_survive_a_reload_after_close() {
         .dues_period_snapshots
         .iter()
         .find(|stored| stored.period_id == period.to_string())
-        .map(|stored| stored.accepted_warnings.clone());
-    assert_eq!(stored, Some(accepted));
+        .map(|stored| (stored.accepted_warnings.clone(), stored.change_note.clone()));
+    assert_eq!(
+        stored,
+        Some((accepted, Some("Late supplier invoice added".to_string())))
+    );
 
     drop(client);
     drop(state);
