@@ -2112,3 +2112,72 @@ def test_payment_reassignment_is_site_scoped(api, stack, two_sites):
         api, decide_path, approver.token, method="POST", body={"approve": True},
     )
     assert decide_status == 200, f"Same-site decision returned {decide_status}: {decide_body[:300]}"
+
+
+def _close_second_site_period(api, second, project_id) -> str:
+    """Accrue and close the fixture site's November 2026 month for reopen checks."""
+    # The fixture records an unapplied advance; apply it to the capital
+    # installment first so accruing the month does not trip the advance offset.
+    api.accrue_installment(second, project_id, 1)
+    api.accrue_period(second, "2026-11", "1.00", "2026-11-30")
+    period = next(
+        item for item in api.list_periods(second)
+        if item.get("period_name") == "Kasım 2026"
+        and item.get("status") in {"OPEN", "ACTIVE"}
+    )
+    api.close_period(second, period["id"])
+    return str(period["id"])
+
+
+def test_year_end_statements_follow_manager_site(api, two_sites):
+    """Per-account year-end statement balances stay on the authenticated manager's site."""
+    first, second, _ids = two_sites
+    path = "/api/v1/bank-matching/year-end-statements"
+    paths = api.call("GET", "/api/v1/openapi.json")["paths"]
+    assert "get" in paths.get(path, {}), f"GET {path} is missing from generated OpenAPI"
+    query = f"{path}?year=2026"
+
+    owner_status, owner_body = get_response(api, query, second.token)
+    assert owner_status == 200, f"Second-site GET {path} returned {owner_status}"
+    owner_accounts = json.loads(owner_body)["accounts"]
+    assert TEST_BANK_IBAN in {account["iban"] for account in owner_accounts}, (
+        "Second-site year-end statements omitted its own bank account"
+    )
+
+    foreign_status, foreign_body = get_response(api, query, first.token)
+    assert foreign_status == 200, f"First-site GET {path} returned {foreign_status}"
+    foreign_accounts = json.loads(foreign_body)["accounts"]
+    assert TEST_BANK_IBAN not in {account["iban"] for account in foreign_accounts}, (
+        "First-site year-end statements exposed a second-site bank account"
+    )
+
+
+def test_reopen_impact_follows_manager_site(api, two_sites):
+    """The reopen impact preview resolves the period in the caller's site only."""
+    first, second, _ids = two_sites
+    period_id = _close_second_site_period(api, second, _ids["project"])
+    path = f"/api/v1/dues/periods/{period_id}/reopen-impact"
+    owner_status, owner_body = get_response(api, path, second.token)
+    assert owner_status == 200, f"Second-site GET {path} returned {owner_status}: {owner_body[:300]}"
+    preview = json.loads(owner_body)
+    assert str(preview["period_id"]) == period_id, "Impact preview named another period"
+    assert str(preview["covered_periods"][0]["period_id"]) == period_id
+
+    foreign_status, _ = get_response(api, path, first.token)
+    assert foreign_status in {403, 404}, f"Foreign GET {path} returned {foreign_status}"
+
+
+def test_reopen_with_later_months_follows_manager_site(api, two_sites):
+    """A later-months reopen request is accepted for the caller's own site only."""
+    first, second, _ids = two_sites
+    period_id = _close_second_site_period(api, second, _ids["project"])
+    path = f"/api/v1/dues/periods/{period_id}/reopen-with-later-months"
+    body = {"reason": "Nightly tenant-scope later-months reopen"}
+
+    owner_status, owner_body = get_response(api, path, second.token, method="POST", body=body)
+    assert owner_status == 201, f"Second-site POST {path} returned {owner_status}: {owner_body[:300]}"
+    request = json.loads(owner_body)
+    assert str(request["period_id"]) == period_id
+
+    foreign_status, _ = get_response(api, path, first.token, method="POST", body=body)
+    assert foreign_status in {403, 404}, f"Foreign POST {path} returned {foreign_status}"
