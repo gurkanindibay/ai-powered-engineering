@@ -1237,20 +1237,39 @@ async fn sole_manager_self_approves_correction_with_step_up_even_with_auditor_bu
     assert_eq!(approved.status, REQUEST_APPROVED);
     assert!(approved.self_approved);
 
-    // Part 5 of the year-end pack lists the self-approved correction tagged [self-approved].
-    let inner = state.inner.read().await;
-    let events = sitepulse_backend::services::fiscal_year_pack_service::build_governance_events(
-        &inner,
+    // Part 5 of the year-end pack lists the self-approved correction.
+    {
+        let year = chrono::Datelike::year(&today());
+        let mut inner = state.inner.write().await;
+        inner.fiscal_years.push(FiscalYearRecord {
+            id: format!("fy-{year}"),
+            site_id: SITE.to_string(),
+            year,
+            start_month: 1,
+            start_date: NaiveDate::from_ymd_opt(year, 1, 1).unwrap(),
+            end_date: NaiveDate::from_ymd_opt(year, 12, 31).unwrap(),
+            state: sitepulse_backend::domain::fiscal_year::FiscalYearState::Closing,
+            snapshot_voided: false,
+            audit_signature_voided: false,
+            rejection_flag: false,
+        });
+    }
+    let snapshot = sitepulse_backend::services::fiscal_year_pack_service::capture_year_snapshot(
+        &state,
         SITE,
-        NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
-        NaiveDate::from_ymd_opt(2035, 12, 31).unwrap(),
-    );
-    let corr_event = events
+        chrono::Datelike::year(&today()),
+        &solo.actor(),
+        state.now(),
+        FiscalYearSnapshotStatus::Draft,
+    )
+    .await
+    .unwrap();
+    let corr_event = snapshot
+        .adjustments_and_reopens
         .iter()
         .find(|e| e.reference_id == approved.id.to_string())
         .expect("self-approved correction in Part 5");
     assert!(corr_event.self_approved);
-    drop(inner);
 
     // Adding a second active manager blocks self-approval even with step-up.
     push_due(&state, liability("sm5-2", "1400.00", today())).await;
