@@ -3268,7 +3268,7 @@ async fn y1_catch_up_creates_no_year_the_site_never_billed() {
     assert!(state.inner.read().await.fiscal_years.is_empty());
 }
 
-// covers: SC-07-17-19
+// covers: SC-07-17-20
 #[tokio::test]
 async fn a_late_y1_keeps_the_pending_start_of_a_short_year() {
     use sitepulse_domain::domain::FiscalYearState;
@@ -3326,7 +3326,7 @@ async fn a_late_y1_keeps_the_pending_start_of_a_short_year() {
     assert_eq!(inner.sites[0].fiscal_year_start_effective_on, None);
 }
 
-// covers: SC-07-17-20
+// covers: SC-07-17-21
 #[tokio::test]
 async fn y1_returns_a_reopened_ended_year_to_closing_and_keeps_its_pack_void() {
     let state = fixture(DuesPeriodStatus::Active, "", "").await;

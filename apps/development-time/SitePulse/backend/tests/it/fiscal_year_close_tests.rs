@@ -986,3 +986,34 @@ async fn yc6_accepts_every_live_next_year_budget_status_and_no_other() {
         );
     }
 }
+
+// covers: SC-07-17-19
+#[tokio::test]
+async fn a_newer_rejected_budget_does_not_replace_the_approved_one_in_the_pack() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.operating_budgets.clear();
+        inner
+            .operating_budgets
+            .push(next_year_budget(BUDGET_APPROVED));
+        let mut rejected = next_year_budget(BUDGET_REJECTED);
+        rejected.id = "budget-2027-rejected".to_string();
+        rejected.created_at += chrono::Duration::days(1);
+        inner.operating_budgets.push(rejected);
+    }
+    assert_eq!(
+        year_check_of(&state, "YC6").await.status,
+        CloseCheckStatus::Passed
+    );
+
+    let request = reasons_for_warnings(&state, 2026).await;
+    let snapshot = FiscalYearCloseService::new(&state)
+        .close(&manager("manager-close"), 2026, &request, "pack-budget")
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot.next_year_budget.expect("pack budget").budget_id,
+        "budget-2027"
+    );
+}

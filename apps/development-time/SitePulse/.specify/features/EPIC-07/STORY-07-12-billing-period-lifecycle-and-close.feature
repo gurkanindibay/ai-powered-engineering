@@ -503,8 +503,8 @@ Feature: Billing period lifecycle and close
     And the missing review is listed as a finding
 
   @SC-07-12-77 @layer:backend @linked @role_manager
-  Scenario: YC6 warns when the next year's operating budget draft is missing
-    Given fiscal year "2026" has no operating budget draft for "2027"
+  Scenario: YC6 warns when the next year has no draft or adopted operating budget
+    Given fiscal year "2026" has no draft or adopted operating budget for "2027"
     When the accountant evaluates the year close checks
     Then YC6 warns and requires a written reason to continue
   @SC-07-12-49 @layer:backend @linked @edge @role_manager

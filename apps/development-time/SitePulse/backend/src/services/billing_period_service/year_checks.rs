@@ -1,7 +1,7 @@
 //! YC1–YC6: the checks of a fiscal year close, over the year's own months (FY-7).
 
 use super::*;
-use crate::models::{SiteBankAccount, BUDGET_APPROVED, BUDGET_DRAFT, BUDGET_FINAL, BUDGET_INTERIM};
+use crate::models::{SiteBankAccount, BUDGET_LIVE_STATUSES};
 use crate::services::bank_matching_service::statement_closing_balance;
 use crate::services::fiscal_year_close_service::fiscal_window;
 use crate::services::site_bank_account_service::SiteBankAccountService;
@@ -89,8 +89,7 @@ impl<'a> BillingPeriodService<'a> {
         let next_budget_exists = inner.operating_budgets.iter().any(|budget| {
             crate::auth::same_id(&budget.site_id, site_id)
                 && budget.fiscal_year == year + 1
-                && [BUDGET_DRAFT, BUDGET_INTERIM, BUDGET_APPROVED, BUDGET_FINAL]
-                    .contains(&budget.status.as_str())
+                && BUDGET_LIVE_STATUSES.contains(&budget.status.as_str())
         });
         let mut checks = vec![
             year_check(

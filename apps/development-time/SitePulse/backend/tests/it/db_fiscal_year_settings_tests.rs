@@ -79,7 +79,7 @@ async fn billing_periods_without_a_fiscal_year_row_still_block_a_midyear_change(
         .expect("drop test database");
 }
 
-// covers: SC-07-17-19
+// covers: SC-07-17-20
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn a_late_y1_keeps_the_stored_start_of_a_short_year() {
