@@ -431,8 +431,8 @@ fn review_status_label(status: PeriodReviewStatus) -> String {
     match status {
         PeriodReviewStatus::AwaitingReview => "İnceleme bekliyor",
         PeriodReviewStatus::Reviewed => "İncelendi",
-        PeriodReviewStatus::FindingRaised => "Bulgu var",
-        PeriodReviewStatus::FindingResolved => "Bulgu giderildi",
+        PeriodReviewStatus::FindingRaised => "Bulgu bildirildi",
+        PeriodReviewStatus::FindingResolved => "Bulgu çözüldü",
     }
     .to_string()
 }
