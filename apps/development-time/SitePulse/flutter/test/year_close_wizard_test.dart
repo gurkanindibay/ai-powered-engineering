@@ -211,12 +211,12 @@ void main() {
     final check = CloseCheckResult.fromJson(const {
       'check_id': 'YC4',
       'status': 'BLOCKED',
-      'accounts': ['Reserve fund: ledger 50.00, reserve entries 0.00'],
+      'accounts': ['Yedek akçe: defter 50,00', 'Mizan dengede değil'],
     });
 
     expect(
       yearCheckText(check),
-      endsWith('Farklar: Reserve fund: ledger 50.00, reserve entries 0.00'),
+      endsWith('Farklar:\nYedek akçe: defter 50,00\nMizan dengede değil'),
     );
   });
 

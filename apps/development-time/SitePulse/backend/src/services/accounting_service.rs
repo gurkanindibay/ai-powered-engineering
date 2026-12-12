@@ -156,6 +156,8 @@ pub(crate) struct TieOutBalances {
     /// What the reserve allocation, use and opening entries alone add up to.
     pub reserve_register: Decimal,
     pub capital_expenditure: Decimal,
+    /// Reference and amount of each contractor payment the ledger holds.
+    pub disbursement_postings: Vec<(String, Decimal)>,
 }
 
 /// Every journal entry of the site, in date order.
@@ -1283,7 +1285,21 @@ impl AccountingService {
                     })
                     .cloned()
                     .collect();
+                let disbursement_postings = entries
+                    .iter()
+                    .filter(|entry| entry.source == "CAPITAL_DISBURSEMENT")
+                    .map(|entry| {
+                        let amount = entry
+                            .lines
+                            .iter()
+                            .filter(|line| line.account == de::CAPITAL_EXPENDITURE)
+                            .map(|line| line.debit - line.credit)
+                            .sum();
+                        (entry.reference.clone(), amount)
+                    })
+                    .collect();
                 TieOutBalances {
+                    disbursement_postings,
                     // Credit-normal account: a positive figure is money in the fund.
                     reserve_ledger: balance(&entries, de::RESERVE_FUND, Some(day)),
                     reserve_register: balance(&register, de::RESERVE_FUND, Some(day)),

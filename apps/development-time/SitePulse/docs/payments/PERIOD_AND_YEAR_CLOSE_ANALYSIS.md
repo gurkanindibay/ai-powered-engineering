@@ -370,7 +370,9 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 - Capital expenditure (770.90) holds nothing that belongs to no project.
 - The trial balance is balanced.
 
-Each difference is named in the check. Project records are cumulative, so they are compared as of the close.
+Each difference is named in the check. Project records are cumulative, so they are compared as of the close. Projects with the same title are compared together, and cancelled dues count on neither side.
+
+A month closed before contractor payments were loaded at startup, or a payment recorded with a date in an already closed month, is missing from that month's captured journal. YC4 names it as a payment missing from the ledger. To clear it, reopen that month and close it again.
 
 **Current implementation limits (PR #1018).** YC5 currently checks that quarterly months have `Reviewed` status; there is no auditor-finding model available to check for open findings. This is a provisional approximation, not a change to the normative YC5 requirement above. Replace it when auditor findings are modeled.
 

@@ -33,6 +33,8 @@ String yearCheckLabel(String checkId) => switch (checkId) {
 String yearCheckText(CloseCheckResult check) => [
   yearCheckLabel(check.checkId),
   if (check.accounts.isNotEmpty)
-    '${check.checkId == 'YC4' ? 'Farklar' : 'Hesaplar'}: '
-        '${check.accounts.join(', ')}',
+    // A ledger difference holds commas of its own, so each gets a line.
+    check.checkId == 'YC4'
+        ? 'Farklar:\n${check.accounts.join('\n')}'
+        : 'Hesaplar: ${check.accounts.join(', ')}',
 ].join('\n');

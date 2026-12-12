@@ -41,7 +41,7 @@ const PROJECT_QUERY: &str = r#"
                 cp.contract_amount, cp.status, cp.created_at,
                 COALESCE((
                     SELECT SUM(paid_amount) FROM dues_liabilities
-                    WHERE capital_project_id = cp.id
+                    WHERE capital_project_id = cp.id AND status <> 'CANCELLED'
                 ), 0.00) as collected_amount,
                 COALESCE((
                     SELECT SUM(amount) FROM capital_contractor_disbursements
@@ -464,7 +464,7 @@ pub async fn record_disbursement_in_db(
             r#"
             SELECT
                 COALESCE((SELECT SUM(paid_amount) FROM dues_liabilities
-                          WHERE capital_project_id = $1), 0.00) AS collected,
+                          WHERE capital_project_id = $1 AND status <> 'CANCELLED'), 0.00) AS collected,
                 COALESCE((SELECT SUM(amount) FROM capital_contractor_disbursements
                           WHERE project_id = $1), 0.00) AS disbursed
             "#,

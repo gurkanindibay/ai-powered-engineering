@@ -783,8 +783,7 @@ async fn yc4_names_a_project_whose_record_differs_from_the_ledger() {
     assert_eq!(check.status, CloseCheckStatus::Blocked);
     assert_eq!(
         check.accounts,
-        ["Roof: record 130.00 (collected 130.00, paid out 0.00), \
-          ledger 100.00 (collected 100.00, paid out 0.00)"]
+        ["Roof: kayıtta tahsilat ₺130,00, ödeme ₺0,00; defterde tahsilat ₺100,00, ödeme ₺0,00"]
     );
 }
 
@@ -797,7 +796,7 @@ async fn yc4_names_reserve_postings_outside_the_reserve_entries() {
     assert_eq!(check.status, CloseCheckStatus::Blocked);
     assert_eq!(
         check.accounts,
-        ["Reserve fund: ledger 50.00, reserve entries 0.00"]
+        ["Yedek akçe: defter ₺50,00, yedek akçe kayıtları ₺0,00"]
     );
 }
 
@@ -810,7 +809,7 @@ async fn yc4_names_capital_expenditure_that_belongs_to_no_project() {
     assert_eq!(check.status, CloseCheckStatus::Blocked);
     assert_eq!(
         check.accounts,
-        ["Capital expenditure not assigned to a project: 50.00"]
+        ["Bir projeye bağlı olmayan demirbaş gideri: ₺50,00"]
     );
 }
 
@@ -842,4 +841,152 @@ async fn a_balance_only_run_reports_no_ledger_mismatch() {
     assert_eq!(run.ledger_movement, Decimal::ZERO);
     assert_eq!(run.details["balance_only"], true);
     assert_eq!(run.bank_closing_balance, Some(d("10.00")));
+}
+
+/// Pays `amount` to the contractor of the project `id`, on 10 December.
+async fn pay_contractor(state: &AppState, id: &str, amount: &str) {
+    let mut inner = state.inner.write().await;
+    let project = inner
+        .capital_projects
+        .iter_mut()
+        .find(|project| project.id == id)
+        .expect("project");
+    project.disbursed_amount += d(amount);
+    inner
+        .capital_disbursements
+        .push(CapitalContractorDisbursement {
+            id: format!("cdis-{id}"),
+            project_id: id.to_string(),
+            milestone_name: "Final".to_string(),
+            invoice_number: None,
+            amount: d(amount),
+            disbursement_date: date(2026, 12, 10),
+            recipient_name: "Contractor".to_string(),
+            recipient_iban: "TR00".to_string(),
+            payment_reference: None,
+            disbursement_method: DisbursementMethod::BankTransfer,
+            notes: None,
+            created_at: None,
+        });
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_passes_with_a_contractor_payment_in_the_ledger() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    pay_contractor(&state, "cproj-roof", "70.00").await;
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.status,
+        CloseCheckStatus::Passed,
+        "{:?}",
+        check.accounts
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_passes_for_two_projects_that_share_a_title() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut second = inner.capital_projects[0].clone();
+        second.id = "cproj-roof-2".to_string();
+        second.collected_amount = d("60.00");
+        inner.capital_projects.push(second);
+        let mut due = liability("due-roof-2", "60.00", "60.00");
+        due.period = "Roof: Taksit 2/2".to_string();
+        due.expense_type = ExpenseType::CapitalDues;
+        inner.dues.push(due);
+    }
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.status,
+        CloseCheckStatus::Passed,
+        "{:?}",
+        check.accounts
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_names_a_payment_missing_from_a_closed_month_journal() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    // December is closed with a journal captured before the payment was known.
+    state
+        .inner
+        .write()
+        .await
+        .dues_period_snapshots
+        .push(empty_closing_record("period-2026-12", "2026-12"));
+    pay_contractor(&state, "cproj-roof", "70.00").await;
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.accounts,
+        ["Deftere işlenmemiş yüklenici ödemesi (Roof): ₺70,00"]
+    );
+}
+
+// covers: SC-07-12-75
+#[tokio::test]
+async fn yc4_ignores_a_cancelled_capital_due() {
+    let state = closing_year().await;
+    with_roof_project(&state, "100.00").await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut due = liability("due-roof-void", "100.00", "40.00");
+        due.period = "Roof: Taksit 9/9".to_string();
+        due.expense_type = ExpenseType::CapitalDues;
+        due.status = DebtStatus::Cancelled;
+        inner.dues.push(due);
+    }
+    let check = yc4(&state).await;
+    assert_eq!(
+        check.status,
+        CloseCheckStatus::Passed,
+        "{:?}",
+        check.accounts
+    );
+}
+
+fn empty_closing_record(period_id: &str, key: &str) -> DuesPeriodSnapshot {
+    DuesPeriodSnapshot {
+        site_id: SITE.to_string(),
+        period_id: period_id.to_string(),
+        period_key: key.to_string(),
+        accrued: Decimal::ZERO,
+        collected: Decimal::ZERO,
+        outstanding: Decimal::ZERO,
+        corrections: Decimal::ZERO,
+        per_unit: Vec::new(),
+        trial_balance: TrialBalance {
+            site_id: SITE.to_string(),
+            from: None,
+            to: None,
+            rows: Vec::new(),
+            total_debit: Decimal::ZERO,
+            total_credit: Decimal::ZERO,
+            balanced: true,
+        },
+        account_report: DuesPeriodSummary {
+            period_id: period_id.to_string(),
+            period_key: key.to_string(),
+            status: DuesPeriodStatus::Closed,
+            review_status: Default::default(),
+            accrued: Decimal::ZERO,
+            collected: Decimal::ZERO,
+            outstanding: Decimal::ZERO,
+            corrections: Decimal::ZERO,
+            per_unit: Vec::new(),
+        },
+        journal_entries: Vec::new(),
+        snapshot_version: 1,
+        closed_by: "system".to_string(),
+        closed_at: chrono::DateTime::UNIX_EPOCH,
+        accepted_warnings: Vec::new(),
+        change_note: None,
+    }
 }

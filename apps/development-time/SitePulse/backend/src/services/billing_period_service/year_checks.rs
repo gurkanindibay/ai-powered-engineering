@@ -65,7 +65,7 @@ impl<'a> BillingPeriodService<'a> {
         let mut differences =
             ledger_tieout::ledger_differences(&inner, &projects, site_id, &balances);
         if !account_report.trial_balance_balanced {
-            differences.push("The trial balance is not balanced".to_string());
+            differences.push("Mizan dengede değil".to_string());
         }
         let review_intervals_complete =
             super::super::fiscal_year_pack_service::missing_review_intervals(
@@ -107,7 +107,7 @@ impl<'a> BillingPeriodService<'a> {
                 "YC4",
                 CloseCheckSeverity::Blocking,
                 differences.is_empty(),
-                &yc4_message(&differences),
+                "Reserve and capital project balances must agree with the ledger.",
             ),
             year_check(
                 "YC5",
@@ -163,17 +163,6 @@ impl<'a> BillingPeriodService<'a> {
             .map_err(|e| unavailable(e.to_string()))?;
         tx.commit().await.map_err(|e| unavailable(e.to_string()))?;
         Ok(Some(projects))
-    }
-}
-
-fn yc4_message(differences: &[String]) -> String {
-    if differences.is_empty() {
-        "Reserve and capital project balances must agree with the ledger.".to_string()
-    } else {
-        format!(
-            "Reserve and capital project balances must agree with the ledger: {}",
-            differences.join("; ")
-        )
     }
 }
 
