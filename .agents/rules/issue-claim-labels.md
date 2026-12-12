@@ -29,7 +29,7 @@ When you hit or start fixing a shared issue that impacts other working agents (e
    ```
 2. In T3 Code, list active peer threads (`t3_thread_list` with `statuses: ["running", "waiting"]`) and send a concise `t3_thread_send` (`mode: "auto"`) to each active peer thread (excluding your own).
 3. Once the fix merges (or the blocker clears), resolve the notice (`python3 scripts/agent_notify.py resolve --ref "#<pr-or-issue>" --by "<name>"`) and notify still-active peers if relevant.
-4. Before debugging an unfamiliar `master` failure, check active notices with `python3 scripts/agent_notify.py list`. Note that `agent_notify.py peers` lists all current reservations in `agent-names.json`, which may include stale sessions.
+4. Before debugging an unfamiliar `master` failure, check active notices with `python3 scripts/agent_notify.py list`. Use `python3 scripts/agent_notify.py peers` to list active reservations in `agent-names.json` (expired reservations are filtered out).
 
 ## Taking over another agent's work
 
