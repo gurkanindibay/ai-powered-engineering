@@ -47,6 +47,26 @@ impl SiteBankAccountService {
             .map(Self::to_response))
     }
 
+    /// Every active account of the site, from PostgreSQL when there is one: the
+    /// in-memory list is not loaded for a database-backed state.
+    pub async fn active_accounts(
+        &self,
+        site_id: &str,
+    ) -> Result<Vec<SiteBankAccount>, BankAccountError> {
+        if let Some(ref pool) = self.state.pool {
+            return crate::db::list_active_site_bank_accounts(pool, site_id)
+                .await
+                .map_err(|error| BankAccountError::Unavailable(error.to_string()));
+        }
+        let inner = self.state.inner.read().await;
+        Ok(inner
+            .site_bank_accounts
+            .iter()
+            .filter(|a| crate::auth::same_id(&a.site_id, site_id) && a.is_active)
+            .cloned()
+            .collect())
+    }
+
     /// Configures (or replaces) the active bank account for the site.
     ///
     /// Rules:

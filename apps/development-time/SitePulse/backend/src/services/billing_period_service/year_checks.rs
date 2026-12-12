@@ -1,7 +1,9 @@
 //! YC1–YC6: the checks of a fiscal year close, over the year's own months (FY-7).
 
 use super::*;
+use crate::models::SiteBankAccount;
 use crate::services::fiscal_year_close_service::fiscal_window;
+use crate::services::site_bank_account_service::SiteBankAccountService;
 
 impl<'a> BillingPeriodService<'a> {
     pub async fn evaluate_year_close(
@@ -23,6 +25,10 @@ impl<'a> BillingPeriodService<'a> {
         let bank_ledger_balance = AccountingService::new(self.state)
             .bank_ledger_balance(site_id, end)
             .await;
+        let bank_accounts = SiteBankAccountService::new(self.state.clone())
+            .active_accounts(site_id)
+            .await
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
         let inner = self.state.inner.read().await;
         let year_periods = inner
             .dues_periods
@@ -51,7 +57,8 @@ impl<'a> BillingPeriodService<'a> {
                 && request.status == "PENDING"
                 && period_ids.contains(request.period_id.as_str())
         });
-        let bank_failure = bank_balance_failure(&inner, site_id, end, bank_ledger_balance);
+        let bank_failure =
+            bank_balance_failure(&inner, &bank_accounts, site_id, end, bank_ledger_balance);
         let projects_reconcile = inner
             .capital_projects
             .iter()
@@ -139,21 +146,17 @@ impl<'a> BillingPeriodService<'a> {
 /// the site, so those statement balances together must equal it.
 fn bank_balance_failure(
     inner: &crate::state::AppStateInner,
+    accounts: &[SiteBankAccount],
     site_id: &str,
     year_end: chrono::NaiveDate,
     ledger_balance: rust_decimal::Decimal,
 ) -> Option<String> {
-    let accounts = inner
-        .site_bank_accounts
-        .iter()
-        .filter(|account| crate::auth::same_id(&account.site_id, site_id) && account.is_active)
-        .collect::<Vec<_>>();
     if accounts.is_empty() {
         return None;
     }
     let mut missing = Vec::new();
     let mut statement_total = rust_decimal::Decimal::ZERO;
-    for account in &accounts {
+    for account in accounts {
         let statement = inner
             .finance
             .bank_reconciliations
@@ -161,6 +164,8 @@ fn bank_balance_failure(
             .filter(|run| {
                 crate::auth::same_id(&run.site_id, site_id)
                     && run.business_date == year_end
+                    // A later run without a closing balance does not hide a statement.
+                    && run.bank_closing_balance.is_some()
                     && run
                         .site_bank_account_id
                         .as_deref()

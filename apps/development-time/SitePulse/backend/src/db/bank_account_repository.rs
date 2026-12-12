@@ -3,7 +3,7 @@ use deadpool_postgres::Pool;
 use tracing::info;
 
 use super::base::{parse_id_to_i64, require_id, RepositoryError};
-use crate::models::{BankStatementFormat, SiteBankAccount};
+use crate::models::SiteBankAccount;
 pub async fn save_site_bank_account(
     pool: &Pool,
     account: &SiteBankAccount,
@@ -101,34 +101,46 @@ pub async fn get_active_site_bank_account(
         .await?;
     tx.commit().await?;
 
-    if let Some(row) = row {
-        let id: i64 = row.get(0);
-        let site_id: i64 = row.get(1);
-        let bank_code: String = row.get(2);
-        let bank_name: String = row.get(3);
-        let iban: String = row.get(4);
-        let account_holder: String = row.get(5);
-        let statement_format: BankStatementFormat = row.get(6);
-        let is_active: bool = row.get(7);
-        let configured_by: Option<i64> = row.get(8);
-        let created_at: Option<DateTime<Utc>> = row.get(9);
-        let updated_at: Option<DateTime<Utc>> = row.get(10);
+    Ok(row.as_ref().map(account_from_row))
+}
 
-        return Ok(Some(SiteBankAccount {
-            id: id.to_string(),
-            site_id: site_id.to_string(),
-            bank_code,
-            bank_name,
-            iban,
-            account_holder,
-            statement_format,
-            is_active,
-            configured_by: configured_by.map(|c| c.to_string()),
-            created_at: created_at.unwrap_or_else(Utc::now),
-            updated_at: updated_at.unwrap_or_else(Utc::now),
-        }));
+/// Every active account of the site: one per account type can be active at once.
+pub async fn list_active_site_bank_accounts(
+    pool: &Pool,
+    site_id: &str,
+) -> Result<Vec<SiteBankAccount>, RepositoryError> {
+    let mut client = pool.get().await?;
+    let site_id_num = require_id("entity", site_id).map_err(RepositoryError::InvalidInput)?;
+    let tx = super::tenant_guard::begin_tenant_read(&mut client, site_id_num).await?;
+    let rows = tx
+        .query(
+            "SELECT id, site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active, configured_by, created_at, updated_at FROM site_bank_accounts WHERE site_id = $1 AND is_active = TRUE ORDER BY id",
+            &[&site_id_num],
+        )
+        .await?;
+    tx.commit().await?;
+    Ok(rows.iter().map(account_from_row).collect())
+}
+
+fn account_from_row(row: &tokio_postgres::Row) -> SiteBankAccount {
+    let id: i64 = row.get(0);
+    let site_id: i64 = row.get(1);
+    let configured_by: Option<i64> = row.get(8);
+    let created_at: Option<DateTime<Utc>> = row.get(9);
+    let updated_at: Option<DateTime<Utc>> = row.get(10);
+    SiteBankAccount {
+        id: id.to_string(),
+        site_id: site_id.to_string(),
+        bank_code: row.get(2),
+        bank_name: row.get(3),
+        iban: row.get(4),
+        account_holder: row.get(5),
+        statement_format: row.get(6),
+        is_active: row.get(7),
+        configured_by: configured_by.map(|c| c.to_string()),
+        created_at: created_at.unwrap_or_else(Utc::now),
+        updated_at: updated_at.unwrap_or_else(Utc::now),
     }
-    Ok(None)
 }
 
 /// Finds the site that owns an active bank account by its normalized IBAN.

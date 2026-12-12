@@ -21,6 +21,7 @@ use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::site_bank_account_service::SiteBankAccountService;
 use crate::state::{AppState, AppStateInner};
 
 pub const FEED_PROVIDERS: [&str; 3] = ["SANDBOX", "STATEMENT_FILE", "KUVEYT_TURK"];
@@ -395,16 +396,12 @@ impl BankMatchingService {
             }
         }
         if let Some(account_id) = req.site_bank_account_id.as_deref() {
-            let known = self
-                .store
-                .read(|inner| {
-                    inner.site_bank_accounts.iter().any(|account| {
-                        crate::auth::same_id(&account.site_id, &caller.site_id)
-                            && crate::auth::same_id(&account.id, account_id)
-                            && account.is_active
-                    })
-                })
-                .await;
+            let known = SiteBankAccountService::new(self.store.state().clone())
+                .active_accounts(&caller.site_id)
+                .await
+                .map_err(|error| FinanceError::Unavailable(error.to_string()))?
+                .iter()
+                .any(|account| crate::auth::same_id(&account.id, account_id));
             if !known {
                 return Err(invalid(
                     "site_bank_account_id is not an active account of this site",

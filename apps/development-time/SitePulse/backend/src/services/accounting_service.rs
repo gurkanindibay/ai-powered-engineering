@@ -1259,7 +1259,6 @@ impl AccountingService {
             .await
     }
 
-    /// The manager's yearly account (hesap verme, KMK 35) to the assembly.
     /// The ledger's bank balance for the whole site on `day` (all accounts together).
     pub async fn bank_ledger_balance(&self, site_id: &str, day: NaiveDate) -> Decimal {
         self.store
@@ -1267,6 +1266,7 @@ impl AccountingService {
             .await
     }
 
+    /// The manager's yearly account (hesap verme, KMK 35) to the assembly.
     pub async fn account_report(&self, site_id: &str, year: i32) -> FinanceResult<AccountReport> {
         let start = NaiveDate::from_ymd_opt(year, 1, 1).ok_or_else(|| invalid("Invalid year"))?;
         let end = NaiveDate::from_ymd_opt(year, 12, 31).ok_or_else(|| invalid("Invalid year"))?;
