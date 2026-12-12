@@ -67,8 +67,8 @@ Feature: Fiscal year close
     And the accountant closes the year
 
   @SC-07-17-12 @layer:backend @linked @core @role_manager
-  Scenario: YC3 lists every active bank account with its year-end statement balance
-    Given a closing fiscal year and two active bank accounts
+  Scenario: YC3 lists every bank account held at the year end with its year-end statement balance
+    Given a closing fiscal year and two bank accounts held at the year end
     When the year-end statement balances are read
     Then each account is listed with the balance recorded on the year-end date
 
@@ -83,3 +83,16 @@ Feature: Fiscal year close
     Given the site replaced its bank account after the fiscal year ended
     When the accountant records the year-end statement balance of the replaced account
     Then YC3 passes without a statement for the new account
+
+  @SC-07-17-15 @layer:backend @linked @edge @role_manager
+  Scenario: YC3 asks nothing of an account first entered after the year end
+    Given the site entered its first bank account after the fiscal year ended
+    When the accountant evaluates the year close checks
+    Then YC3 passes even though the ledger bank balance has no statement
+
+  @SC-07-17-16 @layer:backend @linked @edge @role_manager
+  Scenario: YC3 decides which account was held by the site's local date
+    Given an account was replaced late on 31 December UTC, already 1 January in the site's time zone
+    When the accountant evaluates the year close checks
+    Then YC3 asks for the statement of the replaced account
+    And a statement balance for an account replaced before that date is refused
