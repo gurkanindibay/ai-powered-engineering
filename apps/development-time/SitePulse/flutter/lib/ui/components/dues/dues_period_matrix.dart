@@ -269,7 +269,9 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       final pending = await repository.periodReopenRequests(status: 'PENDING');
       if (!mounted) return;
       setState(() {
-        _pendingReopenPeriodIds = {for (final r in pending) r.periodId};
+        _pendingReopenPeriodIds = {
+          for (final r in pending) ...[r.periodId, ...r.additionalPeriodIds],
+        };
       });
     } catch (error, stackTrace) {
       AppLogger.warn(

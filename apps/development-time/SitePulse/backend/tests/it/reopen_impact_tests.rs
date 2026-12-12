@@ -204,3 +204,57 @@ async fn one_request_reopens_a_month_and_its_later_closed_months() {
         assert_eq!(status, DuesPeriodStatus::Reopened, "{id}");
     }
 }
+
+// covers: SC-07-19-08
+#[tokio::test]
+async fn approval_is_refused_and_the_request_stays_pending_when_a_covered_month_changed() {
+    let state = state_with_closed_months(1).await;
+    let svc = BillingPeriodService::new(&state);
+    let request = svc
+        .request_reopen_with_later_months(
+            &manager("usr-site-manager-1"),
+            "per-2026-11",
+            RequestPeriodReopen {
+                reason: "Both months need the same correction".to_string(),
+            },
+            "req-changed",
+        )
+        .await
+        .unwrap();
+    state
+        .inner
+        .write()
+        .await
+        .dues_periods
+        .iter_mut()
+        .find(|p| p.id == "per-2026-12")
+        .unwrap()
+        .status = DuesPeriodStatus::Locked;
+    let err = svc
+        .decide_reopen(
+            &manager("usr-site-manager-2"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "req-changed-decide",
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, FinanceError::Conflict(_)));
+    let inner = state.inner.read().await;
+    let stored = inner
+        .dues_period_reopen_requests
+        .iter()
+        .find(|r| r.id == request.id)
+        .unwrap();
+    assert_eq!(stored.status, "PENDING");
+    let anchor = inner
+        .dues_periods
+        .iter()
+        .find(|p| p.id == "per-2026-11")
+        .unwrap();
+    assert_eq!(anchor.status, DuesPeriodStatus::Closed);
+}

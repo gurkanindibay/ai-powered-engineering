@@ -139,14 +139,11 @@ class _DuesReopenReasonPageState extends State<DuesReopenReasonPage> {
                   labelText: 'İstek nedeni',
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) {
-                  final needed = (widget.impact?.exceedsThreshold ?? false)
-                      ? 20
-                      : 5;
-                  return value == null || value.trim().runes.length < needed
-                      ? 'Lütfen en az $needed karakterlik bir neden yazın.'
-                      : null;
-                },
+                // The server always asks for twenty characters.
+                validator: (value) =>
+                    value == null || value.trim().runes.length < 20
+                    ? 'Lütfen en az 20 karakterlik bir neden yazın.'
+                    : null,
               ),
             ),
           ],
