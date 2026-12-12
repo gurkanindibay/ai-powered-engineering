@@ -79,3 +79,10 @@ Feature: Auditor monthly review
     When one member raises a finding and a second member raises a finding
     Then the month shows the finding raised
     And the note that started the finding is recorded
+
+  @SC-07-25-12 @layer:backend @linked @edge @role_auditor
+  Scenario: RL-5 Concurrent votes on one round are serialized and both count
+    Given a closed month on a site with a three-person audit board
+    When two members vote from two application instances at the same time
+    Then exactly one call sees the majority and the month is reviewed
+    And both votes are stored and the applied round is over after a reload
