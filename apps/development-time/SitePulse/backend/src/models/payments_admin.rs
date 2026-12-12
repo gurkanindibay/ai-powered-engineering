@@ -767,6 +767,8 @@ pub struct PaymentReassignment {
     pub reversal_receipt_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replacement_receipt_number: Option<String>,
+    #[serde(default)]
+    pub self_approved: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

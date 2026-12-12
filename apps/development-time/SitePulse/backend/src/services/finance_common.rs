@@ -311,6 +311,76 @@ pub fn same_actor(a: &str, b: &str) -> bool {
     !ka.is_empty() && (crate::auth::same_id(&ka, &kb) || a.trim() == b.trim())
 }
 
+/// Active manager user IDs for `site_id` on `today` (from management terms once
+/// recorded, otherwise from the site's manager accounts).
+pub(crate) fn active_site_managers(
+    inner: &AppStateInner,
+    site_id: &str,
+    today: NaiveDate,
+) -> Vec<String> {
+    let terms: Vec<_> = inner
+        .management_terms
+        .iter()
+        .filter(|t| crate::authorization::same_site(&t.site_id, site_id))
+        .cloned()
+        .collect();
+    crate::services::management_term_service::holders_on(&terms, Role::SiteManager, today)
+        .unwrap_or_else(|| {
+            inner
+                .users
+                .iter()
+                .filter(|user| {
+                    user.role == Role::SiteManager && crate::auth::same_id(&user.site_id, site_id)
+                })
+                .map(|user| user.id.clone())
+                .collect()
+        })
+}
+
+/// Evaluates four-eyes and SM-5 sole-manager self-approval for corrections,
+/// waivers/write-offs, and payment reassignments.
+pub(crate) fn authorize_four_eyes_decision(
+    inner: &AppStateInner,
+    site_id: &str,
+    actor_user_id: &str,
+    actor_role: Role,
+    is_requester: bool,
+    approve: bool,
+    stepped_up: bool,
+) -> Result<bool, sitepulse_domain::domain::self_approval::FourEyesApprovalError> {
+    use sitepulse_domain::domain::self_approval::{
+        authorize_four_eyes_approval, FourEyesApprovalContext, FourEyesApprovalError,
+        FourEyesApprover,
+    };
+
+    if !is_requester || !approve {
+        return Ok(false);
+    }
+    let today = site_today(inner, site_id);
+    let managers = active_site_managers(inner, site_id, today);
+    if !managers
+        .iter()
+        .any(|id| crate::auth::same_id(id, actor_user_id))
+    {
+        return Err(FourEyesApprovalError::FourEyesRequired);
+    }
+    let has_accountant =
+        crate::services::accountant_service::site_has_accountant_in_memory(inner, site_id);
+    let approver = if actor_role == Role::SiteManager {
+        FourEyesApprover::Manager
+    } else {
+        FourEyesApprover::OtherAuthorized
+    };
+    authorize_four_eyes_approval(FourEyesApprovalContext {
+        approver,
+        has_accountant,
+        active_managers: managers.len(),
+        is_requester,
+        approve,
+        stepped_up,
+    })
+}
+
 /// `OWNER` or `TENANT` from user input (default `OWNER`).
 pub fn parse_debtor(raw: Option<&str>) -> FinanceResult<&'static str> {
     match raw.map(|s| s.trim().to_ascii_uppercase()).as_deref() {

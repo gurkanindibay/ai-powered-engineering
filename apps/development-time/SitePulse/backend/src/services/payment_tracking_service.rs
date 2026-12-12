@@ -27,6 +27,8 @@ pub enum PaymentError {
     #[error("{0}")]
     Forbidden(String),
     #[error("{0}")]
+    StepUp(String),
+    #[error("{0}")]
     Unavailable(String),
 }
 
@@ -307,6 +309,7 @@ fn penalty_reevaluation_adjustment(
         principal_before: Some(re.original.principal_amount),
         penalty_before: Some(re.original.delay_penalty),
         booked_on: Some(booked_on),
+        self_approved: false,
     }
 }
 

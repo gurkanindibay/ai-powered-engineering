@@ -233,6 +233,24 @@ async fn reversing_closed_month_payment_reopens_debts_lowers_since_close_and_pre
 async fn payment_reassignment_requires_four_eyes_and_posts_reversal_and_new_payment_today() {
     let now = Utc.with_ymd_and_hms(2026, 12, 10, 11, 0, 0).unwrap();
     let state = setup_two_period_fixture(now).await;
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(sitepulse_backend::models::User {
+            id: "usr-site-manager-2".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Second Manager".to_string(),
+            email: "mgr2@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: sitepulse_backend::models::AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
     let payments = PaymentTrackingService::new(state.clone());
 
     let original = payments
@@ -600,4 +618,122 @@ async fn reversal_is_blocked_while_leaver_advance_is_reserved_for_exit_settlemen
         )
         .await
         .unwrap();
+}
+
+// covers: SC-07-11-10
+#[tokio::test]
+async fn sole_manager_self_approves_payment_reassignment_with_step_up() {
+    let clock_at = Utc.with_ymd_and_hms(2026, 12, 10, 10, 0, 0).unwrap();
+    let state = setup_two_period_fixture(clock_at).await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .users
+            .retain(|u| u.role != Role::SiteManager && u.role != Role::Accountant);
+        inner.users.push(sitepulse_backend::models::User {
+            id: "solo-mgr".to_string(),
+            site_id: SITE.to_string(),
+            full_name: "Solo Manager".to_string(),
+            email: "solo-mgr@example.com".to_string(),
+            phone: String::new(),
+            password_hash: Some("h".to_string()),
+            role: Role::SiteManager,
+            must_change_password: false,
+            auth_provider: sitepulse_backend::models::AuthProvider::Local,
+            google_sub: None,
+            avatar_url: None,
+            created_at: chrono::DateTime::UNIX_EPOCH,
+            person_id: None,
+        });
+    }
+    let payments = PaymentTrackingService::new(state.clone());
+    let original = payments
+        .record_and_allocate_payment(RecordManualPaymentRequest {
+            site_id: Some(SITE.to_string()),
+            unit_id: UNIT_A.to_string(),
+            amount: d("500.00"),
+            payer_name: "Owner A".to_string(),
+            payer_role: DebtorType::Owner,
+            payment_channel: PaymentChannel::BankTransfer,
+            description: Some("Initial payment".to_string()),
+            payment_date: None,
+            designation: None,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let mut auth = manager_authz("solo-mgr");
+    let req = payments
+        .request_payment_reassignment(
+            RequestPaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                receipt: original.receipt_number.clone(),
+                target_unit_id: UNIT_B.to_string(),
+                target_payer_role: DebtorType::Owner,
+                target_payer_name: Some("Owner B".to_string()),
+                target_due_ids: vec![],
+                reason: "Wrong unit on bank transfer".to_string(),
+            },
+            &auth,
+        )
+        .await
+        .unwrap();
+
+    let without_step_up = payments
+        .decide_payment_reassignment(
+            SITE,
+            &req.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                approve: true,
+                decision_note: None,
+            },
+            &auth,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(without_step_up, PaymentError::StepUp(_)));
+    let (status, axum::Json(err_json)) = sitepulse_backend::handlers::decide_payment_reassignment(
+        axum::extract::State(state.clone()),
+        auth.clone(),
+        axum::extract::Path(req.id.clone()),
+        axum::Json(DecidePaymentReassignmentRequest {
+            site_id: Some(SITE.to_string()),
+            approve: true,
+            decision_note: None,
+        }),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status, axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(err_json["error"]["code"], "STEP_UP_REQUIRED");
+
+    auth.stepped_up = true;
+    let approved = payments
+        .decide_payment_reassignment(
+            SITE,
+            &req.id,
+            DecidePaymentReassignmentRequest {
+                site_id: Some(SITE.to_string()),
+                approve: true,
+                decision_note: Some("Verified bank slip".to_string()),
+            },
+            &auth,
+        )
+        .await
+        .unwrap();
+    assert_eq!(approved.status, REQUEST_APPROVED);
+    assert!(approved.self_approved);
+
+    let inner = state.inner.read().await;
+    let events = sitepulse_backend::services::fiscal_year_pack_service::build_governance_events(
+        &inner,
+        SITE,
+        date("2026-01-01"),
+        date("2026-12-31"),
+    );
+    assert!(events
+        .iter()
+        .any(|e| e.reference_id == approved.id && e.self_approved));
 }

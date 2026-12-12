@@ -323,6 +323,7 @@ impl CorrectionService {
             replacement_due_id: None,
             replacement_shares: req.replacement_shares,
             replacement_due_ids: Vec::new(),
+            self_approved: false,
         };
         Ok(self.store.insert(correction, col::corrections).await?)
     }
@@ -350,10 +351,23 @@ impl CorrectionService {
         correction_id: i64,
         decision: DecideRequest,
     ) -> FinanceResult<AccrualCorrection> {
-        let mut correction = self
+        self.decide_with_step_up(caller, correction_id, decision, false)
+            .await
+    }
+
+    /// Approves (applying the correction) or rejects a pending correction,
+    /// allowing SM-5 sole-manager self-approval when `stepped_up` is true.
+    pub async fn decide_with_step_up(
+        &self,
+        caller: &Caller,
+        correction_id: i64,
+        decision: DecideRequest,
+        stepped_up: bool,
+    ) -> FinanceResult<AccrualCorrection> {
+        let (mut correction, self_approved) = self
             .store
             .read(|inner| {
-                inner
+                let Some(found) = inner
                     .finance
                     .corrections
                     .iter()
@@ -361,23 +375,40 @@ impl CorrectionService {
                         c.id == correction_id && crate::auth::same_id(&c.site_id, &caller.site_id)
                     })
                     .cloned()
+                else {
+                    return Err(not_found(format!("Correction {} not found", correction_id)));
+                };
+                if found.status != REQUEST_PENDING {
+                    return Err(conflict(format!(
+                        "Correction {} is already {}",
+                        found.id, found.status
+                    )));
+                }
+                let is_requester = same_actor(&found.requested_by, &caller.actor());
+                let self_approved = authorize_four_eyes_decision(
+                    inner,
+                    &caller.site_id,
+                    &caller.user_id,
+                    caller.role,
+                    is_requester,
+                    decision.approve,
+                    stepped_up,
+                )
+                .map_err(|e| match e {
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::StepUpRequired => {
+                        FinanceError::StepUp(e.to_string())
+                    }
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::FourEyesRequired => {
+                        FinanceError::Forbidden(e.to_string())
+                    }
+                })?;
+                Ok((found, self_approved))
             })
-            .await
-            .ok_or_else(|| not_found(format!("Correction {} not found", correction_id)))?;
-        if correction.status != REQUEST_PENDING {
-            return Err(conflict(format!(
-                "Correction {} is already {}",
-                correction.id, correction.status
-            )));
-        }
-        if same_actor(&correction.requested_by, &caller.actor()) {
-            return Err(FinanceError::Forbidden(
-                "The approver must be a different person from the requester (four-eyes)".into(),
-            ));
-        }
+            .await?;
         correction.decided_by = Some(caller.actor());
         correction.decided_at = Some(Utc::now());
         correction.decision_note = opt_text(&decision.note);
+        correction.self_approved = self_approved;
         if !decision.approve {
             correction.status = REQUEST_REJECTED.to_string();
             if let Some(pool) = self.state.db_pool() {

@@ -103,6 +103,7 @@ fn correction(
         replacement_due_id: None,
         replacement_shares: Vec::new(),
         replacement_due_ids: Vec::new(),
+        self_approved: false,
     }
 }
 

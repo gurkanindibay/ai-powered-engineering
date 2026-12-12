@@ -164,6 +164,7 @@ impl PlanService {
             principal_before: None,
             penalty_before: None,
             booked_on: None,
+            self_approved: false,
         };
         Ok(self.store.insert(adjustment, col::adjustments).await?)
     }
@@ -189,10 +190,23 @@ impl PlanService {
         adjustment_id: i64,
         decision: DecideRequest,
     ) -> FinanceResult<LedgerAdjustment> {
-        let mut adj = self
+        self.decide_adjustment_with_step_up(caller, adjustment_id, decision, false)
+            .await
+    }
+
+    /// Approves (lowering what the liability owes) or rejects a pending adjustment,
+    /// allowing SM-5 sole-manager self-approval when `stepped_up` is true.
+    pub async fn decide_adjustment_with_step_up(
+        &self,
+        caller: &Caller,
+        adjustment_id: i64,
+        decision: DecideRequest,
+        stepped_up: bool,
+    ) -> FinanceResult<LedgerAdjustment> {
+        let (mut adj, self_approved) = self
             .store
             .read(|inner| {
-                inner
+                let Some(found) = inner
                     .finance
                     .adjustments
                     .iter()
@@ -200,20 +214,36 @@ impl PlanService {
                         a.id == adjustment_id && crate::auth::same_id(&a.site_id, &caller.site_id)
                     })
                     .cloned()
+                else {
+                    return Err(not_found(format!("Adjustment {} not found", adjustment_id)));
+                };
+                if found.status != REQUEST_PENDING {
+                    return Err(conflict(format!(
+                        "Adjustment {} is already {}",
+                        found.id, found.status
+                    )));
+                }
+                let is_requester = same_actor(&found.requested_by, &caller.actor());
+                let self_approved = authorize_four_eyes_decision(
+                    inner,
+                    &caller.site_id,
+                    &caller.user_id,
+                    caller.role,
+                    is_requester,
+                    decision.approve,
+                    stepped_up,
+                )
+                .map_err(|e| match e {
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::StepUpRequired => {
+                        FinanceError::StepUp(e.to_string())
+                    }
+                    sitepulse_domain::domain::self_approval::FourEyesApprovalError::FourEyesRequired => {
+                        FinanceError::Forbidden(e.to_string())
+                    }
+                })?;
+                Ok((found, self_approved))
             })
-            .await
-            .ok_or_else(|| not_found(format!("Adjustment {} not found", adjustment_id)))?;
-        if adj.status != REQUEST_PENDING {
-            return Err(conflict(format!(
-                "Adjustment {} is already {}",
-                adj.id, adj.status
-            )));
-        }
-        if same_actor(&adj.requested_by, &caller.actor()) {
-            return Err(FinanceError::Forbidden(
-                "The approver must be a different person from the requester (four-eyes)".into(),
-            ));
-        }
+            .await?;
         if decision.approve {
             self.apply(&mut adj).await?;
             adj.status = REQUEST_APPROVED.to_string();
@@ -223,6 +253,7 @@ impl PlanService {
         adj.decided_by = Some(caller.actor());
         adj.decided_at = Some(Utc::now());
         adj.decision_note = opt_text(&decision.note);
+        adj.self_approved = self_approved;
         Ok(self.store.update(adj, col::adjustments).await?)
     }
 
@@ -547,6 +578,7 @@ impl PlanService {
                 principal_before: None,
                 penalty_before: None,
                 booked_on: None,
+                self_approved: false,
             };
             self.apply(&mut adj).await?;
             self.store.insert(adj, col::adjustments).await?;

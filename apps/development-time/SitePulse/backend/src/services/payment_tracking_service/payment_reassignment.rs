@@ -3,7 +3,8 @@ use crate::models::{
     DecidePaymentReassignmentRequest, DuesPeriodStatus, PaymentDesignation, PaymentReassignment,
     RequestPaymentReassignmentRequest, REQUEST_APPROVED, REQUEST_PENDING, REQUEST_REJECTED,
 };
-use crate::services::finance_common::{local_date, same_actor};
+use crate::services::finance_common::{authorize_four_eyes_decision, local_date, same_actor};
+use sitepulse_domain::domain::self_approval::FourEyesApprovalError;
 
 /// Exact RC-6 refusal message from PERIOD_AND_YEAR_CLOSE_ANALYSIS.md.
 pub const RC_6_CLOSED_MONTH_PAYMENT_EDIT: &str =
@@ -144,6 +145,7 @@ impl PaymentTrackingService {
             decision_note: None,
             reversal_receipt_number: None,
             replacement_receipt_number: None,
+            self_approved: false,
         };
         inner
             .finance
@@ -171,7 +173,7 @@ impl PaymentTrackingService {
             ));
         }
 
-        let (reassignment, original_channel, resolved_payer_name) = {
+        let (reassignment, original_channel, resolved_payer_name, self_approved) = {
             let inner = self.state.inner.read().await;
             let current = inner
                 .finance
@@ -194,12 +196,22 @@ impl PaymentTrackingService {
                     reassignment_id, current.status
                 )));
             }
-            if same_actor(&current.requested_by, &actor) {
-                return Err(PaymentError::Conflict(
+            let self_approved = authorize_four_eyes_decision(
+                &inner,
+                site_id,
+                &actor,
+                ctx.claims.role,
+                same_actor(&current.requested_by, &actor),
+                req.approve,
+                ctx.stepped_up,
+            )
+            .map_err(|err| match err {
+                FourEyesApprovalError::FourEyesRequired => PaymentError::Conflict(
                     "CR-5: Four-eyes approval requires a different actor than the requester"
                         .to_string(),
-                ));
-            }
+                ),
+                FourEyesApprovalError::StepUpRequired => PaymentError::StepUp(err.to_string()),
+            })?;
             let original = inner
                 .payment_receipts
                 .iter()
@@ -226,7 +238,7 @@ impl PaymentTrackingService {
                 .clone()
                 .or(resident_name)
                 .unwrap_or_else(|| original.payer_name.clone());
-            (current, original.payment_channel, payer_name)
+            (current, original.payment_channel, payer_name, self_approved)
         };
 
         let now = self.state.clock.now();
@@ -315,6 +327,7 @@ impl PaymentTrackingService {
         item.decision_note = decision_note;
         item.reversal_receipt_number = Some(reversal.reversal_receipt.receipt_number);
         item.replacement_receipt_number = Some(replacement.receipt_number);
+        item.self_approved = self_approved;
         Ok(item.clone())
     }
 
