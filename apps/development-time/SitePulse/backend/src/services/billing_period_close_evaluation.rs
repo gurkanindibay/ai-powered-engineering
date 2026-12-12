@@ -351,6 +351,13 @@ impl<'a> BillingPeriodService<'a> {
         } else {
             return Err(not_found("Billing period was not found"));
         }
+        if command == sitepulse_domain::domain::PeriodTransition::Reclose {
+            // RL-5: a reclosed month starts a new review round, so earlier votes do not count.
+            inner.dues_period_review_votes.retain(|vote| {
+                !(crate::auth::same_id(&vote.site_id, &caller.site_id)
+                    && crate::auth::same_id(&vote.period_id, period_id))
+            });
+        }
         let prev_snapshot = (snapshot.snapshot_version > 1)
             .then(|| {
                 inner

@@ -1225,6 +1225,77 @@ async fn reopened_and_reclosed_month_resets_review_to_awaiting_review() {
     );
 }
 
+// covers: SC-07-25-06
+#[tokio::test]
+async fn reclosing_a_month_discards_an_open_board_round() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    set_auditors(&state, &["auditor-a", "auditor-b", "auditor-c"]).await;
+    let service = BillingPeriodService::new(&state);
+    service
+        .close(&manager("manager-close"), PERIOD_ID, "close-round")
+        .await
+        .unwrap();
+    sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &auditor("auditor-a"),
+        PERIOD_ID,
+        ReviewDuesPeriodRequest {
+            status: PeriodReviewStatus::Reviewed,
+            comment: None,
+        },
+        "round-vote-a",
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        state.inner.read().await.dues_period_review_votes.len(),
+        1,
+        "one board vote leaves the round open"
+    );
+    let request = service
+        .request_reopen(
+            &manager("manager-requester"),
+            PERIOD_ID,
+            RequestPeriodReopen {
+                reason: "A late invoice arrived after the review started".to_string(),
+            },
+            "round-reopen-request",
+        )
+        .await
+        .unwrap();
+    service
+        .decide_reopen(
+            &auditor("auditor-a"),
+            &request.id,
+            DecidePeriodReopen {
+                approve: true,
+                decision_note: None,
+            },
+            true,
+            "round-reopen-approve",
+        )
+        .await
+        .unwrap();
+    service
+        .close_with_request(
+            &manager("manager-close"),
+            PERIOD_ID,
+            "round-reclose",
+            &reclose_request("Late invoice entered after the reopen"),
+        )
+        .await
+        .unwrap();
+    let inner = state.inner.read().await;
+    assert_eq!(
+        inner.dues_periods[0].review_status,
+        PeriodReviewStatus::AwaitingReview
+    );
+    assert!(
+        inner.dues_period_review_votes.is_empty(),
+        "a reclosed month starts a new board round"
+    );
+}
+
 // covers: SC-07-12-43
 #[tokio::test]
 async fn auditor_review_rejects_comments_over_500_characters() {

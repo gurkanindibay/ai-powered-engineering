@@ -142,13 +142,16 @@ pub(crate) async fn load_ledger_tables(
         });
     }
 
-    // RL-5: the current monthly board round is every vote after the last applied
-    // review event, one per member (the latest vote wins).
+    // RL-5: the current monthly board round is every vote after the last boundary
+    // for the period (an applied review or a close, which starts a new round),
+    // one per member (the latest vote wins).
     for row in client
         .query(
             "WITH applied AS (
              SELECT site_id, resource_id, MAX(event_id) AS last_applied
-             FROM audit_events WHERE action='DUES_PERIOD_REVIEWED' GROUP BY site_id, resource_id
+             FROM audit_events
+             WHERE action IN ('DUES_PERIOD_REVIEWED', 'DUES_PERIOD_CLOSED')
+             GROUP BY site_id, resource_id
          )
          SELECT v.site_id, v.resource_id, v.actor_id, v.changes->>'target_status',
                 v.changes->>'note', COALESCE((v.changes->>'voted_at')::timestamptz, v.occurred_at)
