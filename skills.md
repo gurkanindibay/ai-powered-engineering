@@ -872,6 +872,12 @@ python3 scripts/harness_mcp.py
 
 # Register it with Claude Code, Codex and Antigravity (T3 Code inherits Claude/Codex)
 python3 scripts/harness_mcp_register.py register          # or: check | remove, --client, --no-lifecycle, --json
+
+# Cross-agent shared blocker notices
+python3 scripts/agent_notify.py post --sender "<name>" --kind blocker --ref "#1118" --message "<summary>" --json
+python3 scripts/agent_notify.py list --json
+python3 scripts/agent_notify.py resolve --ref "#1118" --by "<name>" --json
+python3 scripts/agent_notify.py peers --json
 ```
 
 

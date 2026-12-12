@@ -19,6 +19,18 @@ Each model family has ≥5 unique names in `config/agent-names.json` (`python3 s
   ```
 - **Visibility**: prefix the session title with `[<name>]` (e.g. `[Alparslan] #123 Show held advance`) via rename tool if available, else open your first reply with it; begin every final report/summary with `[<name>]`.
 
+## Cross-agent notices for shared blockers
+
+When you hit or start fixing a shared issue that impacts other working agents (e.g., a pre-existing CI/test/lint failure on `origin/master`, a broken shared fixture, or an infra outage):
+
+1. Post a notice to the shared local board (`<main checkout>/.agents/local/agent-notices.json`):
+   ```bash
+   python3 scripts/agent_notify.py post --sender "<name>" --kind blocker --ref "#<pr-or-issue>" --message "<concise summary + PR link>" --json
+   ```
+2. In T3 Code, list active peer threads (`t3_thread_list` with `statuses: ["running", "waiting"]`) and send a concise `t3_thread_send` (`mode: "auto"`) to each active peer thread (excluding your own).
+3. Once the fix merges (or the blocker clears), resolve the notice (`python3 scripts/agent_notify.py resolve --ref "#<pr-or-issue>" --by "<name>"`) and notify still-active peers if relevant.
+4. Before debugging an unfamiliar `master` failure, check active notices with `python3 scripts/agent_notify.py list`.
+
 ## Taking over another agent's work
 
 Before starting fresh on a released, handed-over, or `handover:pending` task:
