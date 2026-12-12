@@ -1,3 +1,5 @@
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
+import 'dues_reopen_refusal.dart';
 import 'dart:async';
 
 import 'package:decimal/decimal.dart';
@@ -688,6 +690,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
     String periodId,
     String reason,
   ) async {
+    _lastReopenRefusal = null;
     try {
       await repository.requestBillingPeriodReopenWithLaterMonths(
         periodId,
@@ -696,6 +699,7 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       await controller.fetchDuesPeriods();
       return true;
     } catch (error, stackTrace) {
+      _lastReopenRefusal = PeriodRefusalCatalogue.parseCode(error.toString());
       AppLogger.warn(
         'Billing period reopen request with later months failed',
         tag: 'DuesPeriods',
@@ -705,6 +709,30 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
       return false;
     }
   }
+
+  PeriodRefusalCode? _lastReopenRefusal;
+
+  /// FB-3: catalogue text for a refused reopen, with its alternative action.
+  void _showReopenFailure(
+    BuildContext context,
+    PaymentsPhase3Repository repository,
+    DuesPeriodItem period,
+    String reason,
+    PeriodRefusalCode? code,
+  ) => showReopenRefusal(
+    context,
+    code: code,
+    requestTogether: () =>
+        _requestReopenWithLaterMonths(repository, period.id, reason),
+    onTogetherSucceeded: _loadPendingReopenRequests,
+    onTogetherRefused: () => _showReopenFailure(
+      context,
+      repository,
+      period,
+      reason,
+      _lastReopenRefusal,
+    ),
+  );
 
   Future<void> _requestBillingPeriodReopen(
     BuildContext context,
@@ -753,9 +781,14 @@ class _DuesPeriodMatrixState extends State<DuesPeriodMatrix> {
         ),
       );
     } else {
-      SpToast.error(
+      _showReopenFailure(
         context,
-        'Yeniden açma isteği gönderilemedi. Lütfen yeniden deneyin.',
+        repository,
+        period,
+        choice.reason,
+        choice.includeLaterMonths
+            ? _lastReopenRefusal
+            : controller.lastReopenRefusal,
       );
     }
   }

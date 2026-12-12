@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/dues/dues_period_matrix.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
@@ -11,6 +12,7 @@ class _PeriodsController extends DashboardController {
 
   final List<DuesPeriodItem> _periods;
   final List<({String periodId, String reason})> reopenRequests = [];
+  bool refuseWithRc7 = false;
 
   @override
   List<DuesPeriodItem> get duesPeriods => _periods;
@@ -18,6 +20,10 @@ class _PeriodsController extends DashboardController {
   @override
   Future<bool> requestDuesPeriodReopen(String periodId, String reason) async {
     reopenRequests.add((periodId: periodId, reason: reason));
+    if (refuseWithRc7) {
+      lastReopenRefusal = PeriodRefusalCode.rc7;
+      return false;
+    }
     return true;
   }
 }
@@ -223,6 +229,34 @@ void main() {
     expect(controller.reopenRequests, isEmpty);
     expect(repository.togetherRequests, [
       (periodId: 'p1', reason: 'İki ay birlikte düzeltilecek'),
+    ]);
+  });
+
+  // covers: SC-07-19-08
+  testWidgets('when a single-month reopen is refused with RC-7 then the '
+      'catalogue text and the together-action keep the entered reason', (
+    tester,
+  ) async {
+    final controller = _controller()..refuseWithRc7 = true;
+    final repository = _ReopenRepository();
+    await _openReopenPage(tester, controller, repository);
+    await tester.enterText(
+      find.byKey(const Key('period_reopen_reason_p1')),
+      'Hatalı tahakkuk',
+    );
+    await tester.tap(find.text('İstek gönder'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('önce sonraki kapalı dönem açılmalı'),
+      findsOneWidget,
+    );
+    expect(repository.togetherRequests, isEmpty);
+    await tester.tap(find.text('İkisini birlikte iste'));
+    await tester.pumpAndSettle();
+
+    expect(repository.togetherRequests, [
+      (periodId: 'p1', reason: 'Hatalı tahakkuk'),
     ]);
   });
 }

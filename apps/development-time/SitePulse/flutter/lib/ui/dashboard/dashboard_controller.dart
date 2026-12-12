@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import '../components/sp_effective_date_field.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -551,12 +552,17 @@ class DashboardController extends ChangeNotifier {
     }
   }
 
+  /// Period refusal (RC-N) of the last failed reopen request, if any (FB-3).
+  PeriodRefusalCode? lastReopenRefusal;
+
   Future<bool> requestDuesPeriodReopen(String periodId, String reason) async {
+    lastReopenRefusal = null;
     try {
       await PaymentsPhase3Api.requestBillingPeriodReopen(periodId, reason);
       await fetchDuesPeriods();
       return true;
     } catch (error, stackTrace) {
+      lastReopenRefusal = PeriodRefusalCatalogue.parseCode(error.toString());
       AppLogger.warn(
         'Billing period reopen request failed',
         tag: 'DuesPeriods',
