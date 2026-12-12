@@ -361,7 +361,7 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 | YC3 | The year-end bank balance in the ledger equals the bank statement balance for every site account. | Blocking |
 | YC4 | Reserve fund and capital project balances agree with the ledger. | Blocking |
 | YC5 | Every review interval of the year has an auditor review and no finding is open. The interval is a site setting (RL-6): quarterly by default (KMK 41: every 3 months unless the plan says otherwise), monthly recommended. Each missing review is listed as a finding in the year-end pack. It warns and never blocks, because only the auditor can clear it. | Warning, reason required |
-| YC6 | The next year's operating budget (işletme projesi) draft exists. | Warning |
+| YC6 | The next year's operating budget (işletme projesi) exists: draft, interim, approved or final. A rejected or superseded budget does not count. | Warning |
 
 **How YC4 ties out (#1113).** The ledger has no account per project and no separate reserve register, so both sides are derived:
 

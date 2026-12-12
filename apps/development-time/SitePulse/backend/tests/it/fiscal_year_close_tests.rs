@@ -881,6 +881,17 @@ async fn accepting_yc5_records_the_reason_and_lists_the_missing_review() {
         ));
 }
 
+fn next_year_budget(status: &str) -> OperatingBudget {
+    serde_json::from_value(serde_json::json!({
+        "id": "budget-2027", "site_id": SITE, "fiscal_year": 2027,
+        "period_start": "2027-01-01", "period_end": "2027-12-31", "status": status,
+        "baseline_annual_amount": "1200.00", "total_annual_amount": "1200.00",
+        "created_by": "manager", "created_at": "2026-12-01T00:00:00Z",
+        "lines": [], "unit_shares": [], "service_records": [], "objections": []
+    }))
+    .expect("budget")
+}
+
 // covers: SC-07-12-77
 #[tokio::test]
 async fn yc6_warns_until_the_next_years_budget_draft_exists() {
@@ -890,16 +901,12 @@ async fn yc6_warns_until_the_next_years_budget_draft_exists() {
     assert_eq!(check.status, CloseCheckStatus::Warning);
     assert!(check.reason_required);
 
-    state.inner.write().await.operating_budgets.push(
-        serde_json::from_value(serde_json::json!({
-            "id": "budget-2027", "site_id": SITE, "fiscal_year": 2027,
-            "period_start": "2027-01-01", "period_end": "2027-12-31", "status": "DRAFT",
-            "baseline_annual_amount": "1200.00", "total_annual_amount": "1200.00",
-            "created_by": "manager", "created_at": "2026-12-01T00:00:00Z",
-            "lines": [], "unit_shares": [], "service_records": [], "objections": []
-        }))
-        .expect("budget draft"),
-    );
+    state
+        .inner
+        .write()
+        .await
+        .operating_budgets
+        .push(next_year_budget(BUDGET_DRAFT));
     assert_eq!(
         year_check_of(&state, "YC6").await.status,
         CloseCheckStatus::Passed
@@ -953,6 +960,31 @@ async fn yc4_blocks_when_the_reserve_fund_is_overdrawn() {
         year_check_of(&state, "YC4").await.status,
         CloseCheckStatus::Blocked
     );
+}
+
+// covers: SC-07-12-77
+#[tokio::test]
+async fn yc6_accepts_every_live_next_year_budget_status_and_no_other() {
+    let state = closing_year().await;
+    for (status, expected) in [
+        (BUDGET_DRAFT, CloseCheckStatus::Passed),
+        (BUDGET_INTERIM, CloseCheckStatus::Passed),
+        (BUDGET_APPROVED, CloseCheckStatus::Passed),
+        (BUDGET_FINAL, CloseCheckStatus::Passed),
+        (BUDGET_REJECTED, CloseCheckStatus::Warning),
+        (BUDGET_SUPERSEDED, CloseCheckStatus::Warning),
+    ] {
+        {
+            let mut inner = state.inner.write().await;
+            inner.operating_budgets.clear();
+            inner.operating_budgets.push(next_year_budget(status));
+        }
+        assert_eq!(
+            year_check_of(&state, "YC6").await.status,
+            expected,
+            "{status}"
+        );
+    }
 }
 
 async fn yc4(state: &AppState) -> CloseCheckResult {

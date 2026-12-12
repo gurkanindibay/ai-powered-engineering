@@ -25,7 +25,7 @@ String yearCheckLabel(String checkId) => switch (checkId) {
   'YC3' => 'Yıl sonu banka bakiyeleri ekstre ile tutmalı.',
   'YC4' => 'Yedek akçe ve proje bakiyeleri defterle tutmalı.',
   'YC5' => 'Her inceleme döneminin denetçi incelemesi tamamlanmalı.',
-  'YC6' => 'Gelecek yılın işletme projesi taslağı hazır olmalı.',
+  'YC6' => 'Gelecek yılın işletme projesi hazır olmalı.',
   _ => checkId,
 };
 
