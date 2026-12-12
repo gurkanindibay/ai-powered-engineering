@@ -460,6 +460,14 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 
 ---
 
+### STORY-07-27: Usability Release Gates (UT-1–UT-4)
+- **Status:** `PLANNED`
+- **Target Role:** Small-site manager, accountant
+- **Requirements:** Three small-site managers and one accountant who were not trained on SitePulse finish the slice's tasks unaided, inside the friction budget (UT-1, UT-2, UT-3; UT-4 before Slice 6). Each participant does the parts their role allows: an accountant closes months and a year but never records the manager-only assembly decision. A failed task becomes an issue against the rule or screen that caused it and the slice under test waits for it. The sessions run from [USABILITY_TEST_PROTOCOL.md](../../docs/testing/USABILITY_TEST_PROTOCOL.md), and a pass releases the slice without ever marking a scenario verified.
+- **Acceptance Criteria:** [`STORY-07-27-usability-and-release-gates.feature`](../features/EPIC-07/STORY-07-27-usability-and-release-gates.feature).
+
+---
+
 ## 3. Harness Verification Gates
 
 To ensure financial and security integrity, all code generated for EPIC-07 passes:
