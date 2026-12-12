@@ -17,6 +17,11 @@ class _PeriodsController extends DashboardController {
   @override
   List<DuesPeriodItem> get duesPeriods => _periods;
 
+  /// The tests never reach the network: a real refresh would finish at a
+  /// machine-dependent moment, possibly after the test body has ended.
+  @override
+  Future<void> fetchDuesPeriods() async {}
+
   @override
   Future<bool> requestDuesPeriodReopen(String periodId, String reason) async {
     reopenRequests.add((periodId: periodId, reason: reason));
