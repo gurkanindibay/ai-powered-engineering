@@ -55,3 +55,27 @@ Feature: Auditor monthly review
     When a month in the fiscal year has no review
     Then the year close warns that a review is missing
     And the missing review appears in the year-end pack
+
+  @SC-07-25-09 @layer:backend @linked @edge @role_auditor
+  Scenario: RL-5 A three-person audit board reviews a month by majority
+    Given a closed month on a site with a three-person audit board
+    When one member marks it reviewed
+    Then the month still awaits review and the board round holds one vote
+    When a second member marks it reviewed
+    Then the month is reviewed and the round is over
+    And the first written note is recorded as the review comment
+
+  @SC-07-25-10 @layer:backend @linked @edge @role_auditor
+  Scenario: RL-5 A unanimity site needs every audit board member to review the month
+    Given a closed month on a site whose audit board requires unanimity
+    When two of three members mark it reviewed
+    Then the month still awaits review
+    When the third member marks it reviewed
+    Then the month is reviewed
+
+  @SC-07-25-11 @layer:backend @linked @edge @role_auditor
+  Scenario: RL-5 A monthly finding needs its own board majority and keeps its dissent note
+    Given a three-person audit board has one review vote for a closed month
+    When one member raises a finding and a second member raises a finding
+    Then the month shows the finding raised
+    And the note that started the finding is recorded

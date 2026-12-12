@@ -364,6 +364,129 @@ async fn auditor_review_waits_for_lifecycle_lock_and_keeps_compare_and_set() {
     db.drop_db().await;
 }
 
+// covers: SC-07-25-09
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn monthly_board_votes_persist_and_reload_until_the_round_is_applied() {
+    let db = TestDb::create("period_board_votes").await;
+    let mut client = db.owner.get().await.expect("auditor setup connection");
+    let tx = begin_tenant_tx(&mut client, db.site).await;
+    let mut auditors = Vec::new();
+    for name in ["auditor-a", "auditor-b", "auditor-c"] {
+        let id: i64 = tx
+            .query_one(
+                "INSERT INTO users (site_id,email,role,must_change_password,is_active)
+                 VALUES ($1,$2,'AUDITOR',true,true) RETURNING id",
+                &[&db.site, &format!("{name}@sitepulse.test")],
+            )
+            .await
+            .expect("create an audit board member")
+            .get(0);
+        auditors.push(id);
+    }
+    tx.commit().await.expect("commit the audit board");
+
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load period state");
+    let manager = Caller {
+        site_id: db.site.to_string(),
+        user_id: "period-manager".to_string(),
+        email: "manager@sitepulse.test".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    BillingPeriodService::new(&state)
+        .close(&manager, &db.period.to_string(), "board-review-close")
+        .await
+        .expect("close the month");
+    let member = |id: &i64| Caller {
+        site_id: db.site.to_string(),
+        user_id: id.to_string(),
+        email: format!("auditor{id}@sitepulse.test"),
+        role: Role::Auditor,
+        unit_id: None,
+    };
+    let period_id = db.period.to_string();
+    let reviewed = |comment: Option<String>| sitepulse_backend::models::ReviewDuesPeriodRequest {
+        status: sitepulse_domain::domain::PeriodReviewStatus::Reviewed,
+        comment,
+    };
+
+    let first = sitepulse_backend::services::billing_period_review_service::review(
+        &state,
+        &member(&auditors[0]),
+        &period_id,
+        reviewed(Some("First board note".to_string())),
+        "board-vote-a",
+    )
+    .await
+    .expect("the first member votes");
+    assert_eq!(
+        first.review_status,
+        sitepulse_domain::domain::PeriodReviewStatus::AwaitingReview
+    );
+
+    // The loader rebuilds the open round from the audit trail.
+    let reloaded = AppState::with_pool(Some(db.pool.clone()));
+    reloaded.reload_from_db().await.expect("reload the round");
+    {
+        let inner = reloaded.inner.read().await;
+        assert_eq!(inner.dues_period_review_votes.len(), 1);
+        assert_eq!(
+            inner.dues_period_review_votes[0].note.as_deref(),
+            Some("First board note")
+        );
+        assert_eq!(
+            inner.dues_period_review_votes[0].user_id,
+            auditors[0].to_string()
+        );
+    }
+
+    let second = sitepulse_backend::services::billing_period_review_service::review(
+        &reloaded,
+        &member(&auditors[1]),
+        &period_id,
+        reviewed(None),
+        "board-vote-b",
+    )
+    .await
+    .expect("the second member reaches the majority");
+    assert_eq!(
+        second.review_status,
+        sitepulse_domain::domain::PeriodReviewStatus::Reviewed
+    );
+
+    let applied = AppState::with_pool(Some(db.pool.clone()));
+    applied.reload_from_db().await.expect("reload the outcome");
+    assert!(
+        applied
+            .inner
+            .read()
+            .await
+            .dues_period_review_votes
+            .is_empty(),
+        "the applied round is over"
+    );
+    let client = db.owner.get().await.expect("audit connection");
+    let changes: serde_json::Value = client
+        .query_one(
+            "SELECT changes FROM audit_events
+              WHERE action='DUES_PERIOD_REVIEWED' AND resource_id=$1
+              ORDER BY event_id DESC LIMIT 1",
+            &[&period_id],
+        )
+        .await
+        .expect("read the applied review event")
+        .get(0);
+    assert_eq!(changes["comment"], "First board note");
+    assert_eq!(
+        changes["votes"].as_array().map(Vec::len),
+        Some(2),
+        "both members' votes stay in the audit trail"
+    );
+    db.drop_db().await;
+}
+
 impl TestDb {
     async fn create(tag: &str) -> Self {
         let crate::test_db::TestDatabase {

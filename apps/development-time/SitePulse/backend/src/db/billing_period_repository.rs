@@ -45,6 +45,17 @@ pub struct PeriodReviewUpdate<'a> {
     pub comment: Option<&'a str>,
     pub reviewed_at: chrono::DateTime<chrono::Utc>,
     pub request_id: &'a str,
+    /// RL-5: the board round that reached `status`, recorded on the applied event
+    /// so every member's vote, including dissent notes, stays in the audit trail.
+    pub votes: &'a [BoardVoteRecord<'a>],
+}
+
+/// One member's vote as written to the audit trail (RL-5).
+#[derive(Debug, Clone, Copy)]
+pub struct BoardVoteRecord<'a> {
+    pub user_id: &'a str,
+    pub target: sitepulse_domain::domain::PeriodReviewStatus,
+    pub note: Option<&'a str>,
 }
 
 /// Serializes every transaction that can change a site's open/closed period set.
@@ -171,6 +182,7 @@ impl BillingPeriodRepository {
             comment,
             reviewed_at,
             request_id,
+            votes,
         } = update;
         let Self::Postgres(pool) = self else {
             return Ok(());
@@ -200,10 +212,69 @@ impl BillingPeriodRepository {
         if changed != 1 {
             return Err(conflict("Only a closed period can be reviewed"));
         }
+        let votes = json(
+            &votes
+                .iter()
+                .map(|vote| {
+                    serde_json::json!({
+                        "user_id": vote.user_id,
+                        "target": vote.target.as_str(),
+                        "note": vote.note,
+                    })
+                })
+                .collect::<Vec<_>>(),
+        )?;
         tx.execute(
-            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEWED','dues_period',$5,'SUCCESS',jsonb_build_object('review_status',$6::text,'comment',$7::text,'reviewed_at',$8::timestamptz))",
-            &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &status.as_str(), &comment, &reviewed_at],
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEWED','dues_period',$5,'SUCCESS',jsonb_build_object('review_status',$6::text,'comment',$7::text,'reviewed_at',$8::timestamptz,'votes',$9::jsonb))",
+            &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &status.as_str(), &comment, &reviewed_at, &votes],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx.commit()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        Ok(())
+    }
+
+    /// Records one audit board member's vote in the current monthly review round (RL-5).
+    ///
+    /// The vote is written before the round's outcome so that a round which reaches
+    /// its majority stays in the audit trail, and a later applied review event starts
+    /// the next round. Memory-only mode keeps the vote in `AppState`.
+    pub async fn record_review_vote(
+        &self,
+        caller: BillingActor<'_>,
+        period_id: &str,
+        target: sitepulse_domain::domain::PeriodReviewStatus,
+        note: Option<&str>,
+        voted_at: chrono::DateTime<chrono::Utc>,
+        request_id: &str,
+    ) -> FinanceResult<()> {
+        let Self::Postgres(pool) = self else {
+            return Ok(());
+        };
+        let site =
+            require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        require_id("billing period", period_id)
+            .map_err(|e| FinanceError::Invalid(e.to_string()))?;
+        let mut client = pool
+            .get()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        let tx = client
+            .transaction()
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx_bind_tenant(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        lock_site_period_lifecycle(&tx, site)
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEW_VOTED','dues_period',$5,'SUCCESS',jsonb_build_object('target_status',$6::text,'note',$7::text,'voted_at',$8::timestamptz))",
+            &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &target.as_str(), &note, &voted_at],
+        )
+        .await
+        .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         tx.commit()
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;

@@ -137,6 +137,53 @@ pub(crate) async fn load_ledger_tables(
         });
     }
 
+    // RL-5: the current monthly board round is every vote after the last applied
+    // review event, one per member (the latest vote wins).
+    for row in client
+        .query(
+            "WITH applied AS (
+             SELECT site_id, resource_id, MAX(event_id) AS last_applied
+             FROM audit_events WHERE action='DUES_PERIOD_REVIEWED' GROUP BY site_id, resource_id
+         )
+         SELECT v.site_id, v.resource_id, v.actor_id, v.changes->>'target_status',
+                v.changes->>'note', COALESCE((v.changes->>'voted_at')::timestamptz, v.occurred_at)
+         FROM audit_events v
+         LEFT JOIN applied a ON a.site_id = v.site_id AND a.resource_id = v.resource_id
+         WHERE v.action='DUES_PERIOD_REVIEW_VOTED' AND v.site_id IS NOT NULL
+           AND v.resource_id IS NOT NULL AND v.actor_id IS NOT NULL
+           AND v.event_id > COALESCE(a.last_applied, 0)
+         ORDER BY v.event_id",
+            &[],
+        )
+        .await?
+    {
+        let site_id = row.get::<_, i64>(0).to_string();
+        let period_id: String = row.get(1);
+        let user_id: String = row.get(2);
+        let Some(target_status) =
+            sitepulse_domain::domain::PeriodReviewStatus::parse(&row.get::<_, String>(3))
+        else {
+            continue;
+        };
+        let vote = crate::models::DuesPeriodReviewVote {
+            site_id,
+            period_id,
+            user_id,
+            target_status,
+            note: row.get(4),
+            voted_at: row.get(5),
+        };
+        let existing = out.dues_period_review_votes.iter_mut().find(|current| {
+            current.site_id == vote.site_id
+                && current.period_id == vote.period_id
+                && current.user_id == vote.user_id
+        });
+        match existing {
+            Some(current) => *current = vote,
+            None => out.dues_period_review_votes.push(vote),
+        }
+    }
+
     // 4c. Frozen close reports and pending four-eyes reopen requests.
     {
         let rows = client.query(
