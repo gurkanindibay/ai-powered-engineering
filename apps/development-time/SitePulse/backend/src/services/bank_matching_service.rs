@@ -21,6 +21,7 @@ use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::fiscal_year_close_service::fiscal_window;
 use crate::services::site_bank_account_service::SiteBankAccountService;
 use crate::state::{AppState, AppStateInner};
 
@@ -87,6 +88,31 @@ fn open_amount(inner: &AppStateInner, unit_id: &str) -> Decimal {
         .filter(|d| crate::auth::same_id(&d.unit_id, unit_id) && is_open(d))
         .map(dues_ledger::outstanding)
         .sum()
+}
+
+/// The statement closing balance of an account on `day`: the latest run that carries
+/// one, so a later run without a closing balance does not hide a statement.
+pub(crate) fn statement_closing_balance(
+    inner: &AppStateInner,
+    site_id: &str,
+    account_id: &str,
+    day: NaiveDate,
+) -> Option<Decimal> {
+    inner
+        .finance
+        .bank_reconciliations
+        .iter()
+        .filter(|run| {
+            crate::auth::same_id(&run.site_id, site_id)
+                && run.business_date == day
+                && run.bank_closing_balance.is_some()
+                && run
+                    .site_bank_account_id
+                    .as_deref()
+                    .is_some_and(|id| crate::auth::same_id(id, account_id))
+        })
+        .max_by_key(|run| run.id)
+        .and_then(|run| run.bank_closing_balance)
 }
 
 /// The ledger's bank movement on one day, as individual items (amount, reference).
@@ -457,6 +483,41 @@ impl BankMatchingService {
             created_at: Utc::now(),
         };
         Ok(self.store.insert(run, col::bank_reconciliations).await?)
+    }
+
+    /// Every active account of the site with its statement balance at the end of
+    /// fiscal year `year`.
+    pub async fn year_end_statements(
+        &self,
+        site_id: &str,
+        year: i32,
+    ) -> FinanceResult<YearEndStatementBalances> {
+        let accounts = SiteBankAccountService::new(self.store.state().clone())
+            .active_accounts(site_id)
+            .await
+            .map_err(|error| FinanceError::Unavailable(error.to_string()))?;
+        self.store
+            .read(|inner| {
+                let (_, business_date) = fiscal_window(inner, site_id, year)?;
+                Ok(YearEndStatementBalances {
+                    business_date,
+                    accounts: accounts
+                        .into_iter()
+                        .map(|account| StatementBalanceAccount {
+                            closing_balance: statement_closing_balance(
+                                inner,
+                                site_id,
+                                &account.id,
+                                business_date,
+                            ),
+                            id: account.id,
+                            bank_name: account.bank_name,
+                            iban: account.iban,
+                        })
+                        .collect(),
+                })
+            })
+            .await
     }
 
     pub async fn reconciliation_runs(&self, site_id: &str) -> Vec<BankReconciliationRun> {

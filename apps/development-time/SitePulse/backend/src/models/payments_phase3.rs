@@ -1097,6 +1097,22 @@ pub struct DailyReconciliationRequest {
     pub lines: Vec<BankLine>,
 }
 
+/// The statement closing balance recorded for one active account on a date.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StatementBalanceAccount {
+    pub id: String,
+    pub bank_name: String,
+    pub iban: String,
+    pub closing_balance: Option<Decimal>,
+}
+
+/// What YC3 needs at a fiscal year end: every active account and its statement balance.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct YearEndStatementBalances {
+    pub business_date: NaiveDate,
+    pub accounts: Vec<StatementBalanceAccount>,
+}
+
 // ---------------------------------------------------------------------------
 // R10: payment plans and adjustments
 // ---------------------------------------------------------------------------

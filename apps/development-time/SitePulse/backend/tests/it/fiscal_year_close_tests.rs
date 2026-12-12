@@ -662,3 +662,36 @@ async fn a_reconciliation_run_for_an_unknown_account_is_refused() {
         matches!(&result, Err(FinanceError::Invalid(message)) if message.contains("site_bank_account_id"))
     );
 }
+
+// covers: SC-07-17-12
+#[tokio::test]
+async fn year_end_statements_list_every_active_account_with_its_recorded_balance() {
+    let state = closing_year().await;
+    {
+        let mut inner = state.inner.write().await;
+        inner
+            .site_bank_accounts
+            .push(bank_account("a1", "Bank One"));
+        inner
+            .site_bank_accounts
+            .push(bank_account("a2", "Bank Two"));
+        inner
+            .finance
+            .bank_reconciliations
+            .push(statement_run(1, "a2", "12.50"));
+    }
+
+    let sheet =
+        sitepulse_backend::services::bank_matching_service::BankMatchingService::new(&state)
+            .year_end_statements(SITE, 2026)
+            .await
+            .unwrap();
+
+    assert_eq!(sheet.business_date, date(2026, 12, 31));
+    let balances: Vec<_> = sheet
+        .accounts
+        .iter()
+        .map(|account| (account.id.as_str(), account.closing_balance))
+        .collect();
+    assert_eq!(balances, vec![("a1", None), ("a2", Some(d("12.50")))]);
+}

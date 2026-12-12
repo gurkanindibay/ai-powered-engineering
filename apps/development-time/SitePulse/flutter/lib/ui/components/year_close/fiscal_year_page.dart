@@ -11,6 +11,7 @@ import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/repositories/fiscal_year_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
@@ -19,6 +20,7 @@ import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../step_up_prompt.dart';
 import 'assembly_budget_section.dart';
+import 'statement_balance_card.dart';
 import 'year_close_labels.dart';
 import 'year_close_wizard.dart';
 
@@ -31,12 +33,14 @@ class FiscalYearPage extends StatefulWidget {
     this.periods,
     this.canRecordAssemblyDecision = true,
     this.security,
+    this.statements,
   });
 
   final FiscalYearRepository? repository;
   final PaymentsPhase3Repository? periods;
   final bool canRecordAssemblyDecision;
   final AuthSecurityRepository? security;
+  final StatementBalanceRepository? statements;
 
   /// The "Mali yıl" action of the billing periods page.
   static Widget entryButton(
@@ -63,6 +67,7 @@ class FiscalYearPage extends StatefulWidget {
 class _FiscalYearPageState extends State<FiscalYearPage> {
   late final FiscalYearRepository _repository;
   late final PaymentsPhase3Repository _periods;
+  StatementBalanceRepository? _statements;
   List<FiscalYearOverview> _years = const [];
   int? _selected;
   CloseEvaluation? _checks;
@@ -89,6 +94,8 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     super.initState();
     _repository = widget.repository ?? RepositoryRegistry.fiscalYears();
     _periods = widget.periods ?? RepositoryRegistry.paymentsPhase3();
+    _statements =
+        widget.statements ?? RepositoryRegistry.statementBalancesOrNull();
     final now = DateTime.now();
     final mm = now.month.toString().padLeft(2, '0');
     final dd = now.day.toString().padLeft(2, '0');
@@ -396,6 +403,18 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                   : 'Geçti'}: '
               '${yearCheckText(check)}',
             ),
+          if (_statements != null &&
+              _checks!.checks.any(
+                (check) => check.checkId == 'YC3' && check.isBlocked,
+              )) ...[
+            const SizedBox(height: 16),
+            StatementBalanceCard(
+              key: ValueKey<int>(year.year),
+              year: year.year,
+              repository: _statements!,
+              onSaved: () => _load(year.year),
+            ),
+          ],
         ],
         if (_snapshot != null) ...[
           const SizedBox(height: 24),
