@@ -136,7 +136,7 @@ def post_notice(
 
     now = _now()
     with _locked_state(state_path) as data:
-        # Prune notices expired > 7 days ago to keep state compact.
+        # Prune notices until 7 days after they expire (including resolved ones) to keep state compact.
         cutoff = now - timedelta(days=7)
         data["notices"] = [
             n for n in data["notices"]
@@ -186,7 +186,9 @@ def resolve_notices(
     ref: str | None = None,
     resolved_by: str | None = None,
 ) -> list[dict]:
-    if not notice_id and not ref:
+    clean_id = notice_id.strip() if notice_id else None
+    clean_ref = ref.strip() if ref else None
+    if not clean_id and not clean_ref:
         raise NotifyError("provide --id or --ref to resolve")
     if not state_path.exists():
         return []
@@ -196,9 +198,9 @@ def resolve_notices(
         for n in data["notices"]:
             if not _is_active(n, now):
                 continue
-            if notice_id and n.get("id") != notice_id:
+            if clean_id and n.get("id") != clean_id:
                 continue
-            if ref and n.get("ref") != ref:
+            if clean_ref and n.get("ref") != clean_ref:
                 continue
             n["resolved_at"] = now.isoformat()
             n["resolved_by"] = resolved_by.strip() if resolved_by else None
@@ -293,9 +295,15 @@ def main(argv: list[str] | None = None, env: dict[str, str] | None = None) -> in
             elif not notices:
                 print("No active agent notices.")
             else:
+                now = _now()
                 for n in notices:
                     ref_part = f" ({n['ref']})" if n.get("ref") else ""
-                    status = "resolved" if n.get("resolved_at") else "active"
+                    if n.get("resolved_at"):
+                        status = "resolved"
+                    elif _is_active(n, now):
+                        status = "active"
+                    else:
+                        status = "expired"
                     print(f"{n['id']} [{n['kind']}/{status}]{ref_part} {n['sender']}: {n['message']}")
             return 0
 

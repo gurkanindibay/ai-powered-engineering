@@ -38,6 +38,7 @@ UNIT_SUITES = (
     ("tests/pr_review_queue", "integration"),
     ("tests/pr_review_watch", "integration"),
     ("tests/token_tracker", "integration"),
+    ("tests/agent_notify", "deterministic"),
     ("apps/development-time/SitePulse/harness/tests", "adapter"),
 )
 ROUTING_FIXTURE_SUITE = "routing-evaluation"
