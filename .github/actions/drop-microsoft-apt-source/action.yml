@@ -1,0 +1,12 @@
+name: Drop the Microsoft apt source
+description: Remove the runner image's packages.microsoft.com apt source so apt-get update cannot fail on its 403.
+runs:
+  using: composite
+  steps:
+    - name: Remove packages.microsoft.com apt sources
+      shell: bash
+      run: |
+        # The source answers 403 now and then ("no longer signed"), which fails every
+        # apt-get update, including the one playwright --with-deps runs. Nothing in
+        # these jobs installs from it. grep -s keeps a missing directory quiet.
+        sudo grep -lsr packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f || true

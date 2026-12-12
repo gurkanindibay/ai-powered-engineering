@@ -3,6 +3,7 @@ description: Use the runner's PostgreSQL client or install it with bounded retri
 runs:
   using: composite
   steps:
+    - uses: ./.github/actions/drop-microsoft-apt-source
     - name: Locate or install psql
       shell: bash
       run: |

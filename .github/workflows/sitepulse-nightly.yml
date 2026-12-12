@@ -108,14 +108,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - uses: ./.github/actions/drop-microsoft-apt-source
       - uses: ./.github/actions/install-psql
       - name: Install test dependencies
         env:
           PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
         run: |
-          # The runner image's Microsoft apt source answers 403 now and then, which fails every
-          # apt-get update, including the one playwright --with-deps runs. Nothing here installs from it.
-          sudo grep -lsr packages.microsoft.com /etc/apt/sources.list.d/ | xargs -r sudo rm -f || true
           python3 -m pip install -r e2e/requirements.txt
           python3 -m playwright install --with-deps "$PLAYWRIGHT_BROWSER"
       - name: Install axe-core
