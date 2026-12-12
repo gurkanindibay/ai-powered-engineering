@@ -21,6 +21,7 @@ use crate::models::*;
 use crate::services::dues_ledger;
 use crate::services::finance_common::*;
 use crate::services::finance_store::FinanceStore;
+use crate::services::site_bank_account_service::SiteBankAccountService;
 use crate::state::{AppState, AppStateInner};
 
 pub const FEED_PROVIDERS: [&str; 3] = ["SANDBOX", "STATEMENT_FILE", "KUVEYT_TURK"];
@@ -394,6 +395,19 @@ impl BankMatchingService {
                 )));
             }
         }
+        if let Some(account_id) = req.site_bank_account_id.as_deref() {
+            let known = SiteBankAccountService::new(self.store.state().clone())
+                .active_accounts(&caller.site_id)
+                .await
+                .map_err(|error| FinanceError::Unavailable(error.to_string()))?
+                .iter()
+                .any(|account| crate::auth::same_id(&account.id, account_id));
+            if !known {
+                return Err(invalid(
+                    "site_bank_account_id is not an active account of this site",
+                ));
+            }
+        }
         let ledger = self
             .store
             .read(|inner| ledger_bank_items(inner, &caller.site_id, req.business_date))
@@ -437,6 +451,7 @@ impl BankMatchingService {
             ledger_movement,
             difference: bank_movement - ledger_movement,
             bank_closing_balance: req.bank_closing_balance,
+            site_bank_account_id: req.site_bank_account_id,
             details,
             run_by: caller.actor(),
             created_at: Utc::now(),

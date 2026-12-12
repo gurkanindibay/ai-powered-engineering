@@ -365,6 +365,8 @@ Y1 starts automatically when the year ends; every later step needs a named perso
 
 **Current implementation limits (PR #1018).** YC4 currently checks that the reserve balance is nonnegative, active capital-project balances match their collected-minus-disbursed formula, and the trial balance is balanced. It does not yet reconcile the reserve balance to reserve ledger entries. YC5 currently checks that quarterly months have `Reviewed` status; there is no auditor-finding model available to check for open findings. These are provisional approximations, not changes to the normative YC4/YC5 requirements above. Replace them when reserve-ledger reconciliation and auditor findings are modeled.
 
+**Current implementation limits (PR #1124).** YC3 needs a year-end statement balance for every active bank account, but the ledger keeps one bank balance for the whole site. YC3 therefore compares the sum of the statements with that balance: opposite differences between accounts cancel out, and a mismatch names every active account. A reconciliation run for one account likewise compares its lines with the whole site's ledger movement. An account replaced between the year end and the close needs a year-end statement under the new account. The per-account ledger balance is tracked in #1128.
+
 **Year-end pack (genel kurul dosyası)**
 
 1. Income and expense report for the year, built from the year snapshot.

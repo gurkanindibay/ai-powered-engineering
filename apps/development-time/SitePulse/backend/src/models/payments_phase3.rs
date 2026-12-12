@@ -1033,6 +1033,11 @@ pub struct BankReconciliationRun {
     pub ledger_movement: Decimal,
     pub difference: Decimal,
     pub bank_closing_balance: Option<Decimal>,
+    /// The site bank account the statement closing balance belongs to (YC3).
+    /// The ledger has one bank account for the whole site, so `ledger_movement`,
+    /// `difference` and the unmatched ledger items cover every account.
+    #[serde(default)]
+    pub site_bank_account_id: Option<String>,
     pub details: serde_json::Value,
     pub run_by: String,
     pub created_at: DateTime<Utc>,
@@ -1086,6 +1091,9 @@ pub struct DailyReconciliationRequest {
     pub business_date: NaiveDate,
     #[serde(default)]
     pub bank_closing_balance: Option<Decimal>,
+    /// The site bank account the lines and closing balance come from.
+    #[serde(default)]
+    pub site_bank_account_id: Option<String>,
     pub lines: Vec<BankLine>,
 }
 

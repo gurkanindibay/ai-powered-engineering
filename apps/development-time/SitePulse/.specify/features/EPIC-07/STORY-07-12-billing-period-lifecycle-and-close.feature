@@ -494,8 +494,7 @@ Feature: Billing period lifecycle and close
     When the accountant evaluates the year close checks
     Then YC2 blocks year close
 
-  # Pending: fiscal year close checks need integration with the fiscal-year lifecycle.
-  @SC-07-12-74 @layer:backend @linked @pending @role_manager
+  @SC-07-12-74 @layer:backend @linked @core @role_manager
   Scenario: YC3 blocks year close when a bank account does not reconcile
     Given a site bank account has a year-end balance difference
     When the accountant evaluates the year close checks
