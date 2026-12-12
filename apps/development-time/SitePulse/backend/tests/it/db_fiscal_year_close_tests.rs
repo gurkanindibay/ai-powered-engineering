@@ -2,7 +2,10 @@
 //!
 //! Run with `cargo nextest run --locked --profile db --test it -E 'test(/db_fiscal_year_close_tests::/)' --run-ignored ignored-only`.
 
+use chrono::NaiveDate;
+use rust_decimal::Decimal;
 use sitepulse_backend::models::*;
+use sitepulse_backend::services::bank_matching_service::BankMatchingService;
 use sitepulse_backend::services::billing_period_service::BillingPeriodService;
 use sitepulse_backend::services::finance_common::Caller;
 use sitepulse_backend::services::fiscal_year_close_service::FiscalYearCloseService;
@@ -268,4 +271,88 @@ async fn y5_reopen_persists_voided_snapshot_and_reloads_through_sync() {
         .batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
         .await
         .expect("drop test database");
+}
+
+// covers: SC-07-12-74
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn yc3_checks_every_active_account_stored_in_postgres() {
+    let db = crate::test_db::create("yc3_accounts").await;
+    let client = db.owner.get().await.expect("test connection");
+    let site: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("seed site")
+        .get(0);
+    client
+        .batch_execute(&format!(
+            "UPDATE site_bank_accounts SET is_active = FALSE WHERE site_id = {site};
+             DELETE FROM fiscal_years WHERE site_id = {site};
+             INSERT INTO fiscal_years (site_id, fiscal_year, start_month, start_date, end_date, status)
+             VALUES ({site}, 2000, 1, '2000-01-01', '2000-12-31', 'CLOSING');"
+        ))
+        .await
+        .expect("a closing year without accounts");
+    let mut accounts = Vec::new();
+    for (account_type, name) in [("OPERATIONAL", "Bank One"), ("CAPITAL_RESERVE", "Bank Two")] {
+        let id: i64 = client
+            .query_one(
+                "INSERT INTO site_bank_accounts
+                     (site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active, account_type)
+                 SELECT site_id, bank_code, $2::text, iban, account_holder, statement_format, TRUE, $3::text
+                 FROM site_bank_accounts WHERE site_id = $1 ORDER BY id LIMIT 1
+                 RETURNING id",
+                &[&site, &name, &account_type],
+            )
+            .await
+            .expect("active account")
+            .get(0);
+        accounts.push(id.to_string());
+    }
+
+    let site_id = site.to_string();
+    let caller = Caller {
+        site_id: site_id.clone(),
+        user_id: "manager-close".to_string(),
+        email: "manager-close@begonya.com".to_string(),
+        role: Role::SiteManager,
+        unit_id: None,
+    };
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load the read model");
+    for (account, closing, expected) in [
+        (&accounts[0], "0.00", "Bank Two"),
+        (&accounts[1], "25.00", "differ from the ledger"),
+        (&accounts[1], "0.00", ""),
+    ] {
+        BankMatchingService::new(&state)
+            .daily_reconciliation(
+                &caller,
+                DailyReconciliationRequest {
+                    business_date: NaiveDate::from_ymd_opt(2000, 12, 31).expect("year end"),
+                    bank_closing_balance: Some(Decimal::from_str_exact(closing).expect("amount")),
+                    site_bank_account_id: Some(account.clone()),
+                    lines: vec![],
+                },
+            )
+            .await
+            .expect("a run for a stored account");
+
+        let reloaded = AppState::with_pool(Some(db.pool.clone()));
+        reloaded.reload_from_db().await.expect("reload");
+        let yc3 = BillingPeriodService::new(&reloaded)
+            .evaluate_year_close(&site_id, 2000)
+            .await
+            .expect("year checks")
+            .checks
+            .into_iter()
+            .find(|check| check.check_id == "YC3")
+            .expect("YC3");
+        if expected.is_empty() {
+            assert_eq!(yc3.status, CloseCheckStatus::Passed, "{}", yc3.message);
+        } else {
+            assert_eq!(yc3.status, CloseCheckStatus::Blocked);
+            assert!(yc3.message.contains(expected), "{}", yc3.message);
+        }
+    }
 }

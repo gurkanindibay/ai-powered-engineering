@@ -179,7 +179,8 @@ finance_record!(BankFeedConnection, "bank_feed_connections", {
 });
 finance_record!(BankReconciliationRun, "bank_reconciliation_runs", {
     site_id: id, business_date: plain, bank_movement: plain, ledger_movement: plain,
-    difference: plain, bank_closing_balance: plain, details: plain, run_by: plain,
+    difference: plain, bank_closing_balance: plain, site_bank_account_id: opt_id,
+    details: plain, run_by: plain,
     created_at: plain,
 });
 finance_record!(PaymentPlan, "payment_plans", {

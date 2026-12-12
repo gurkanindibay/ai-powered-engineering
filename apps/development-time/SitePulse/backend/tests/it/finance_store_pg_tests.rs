@@ -498,6 +498,7 @@ async fn every_spec009_record_round_trips_through_postgresql() {
         DailyReconciliationRequest {
             business_date: today,
             bank_closing_balance: None,
+            site_bank_account_id: None,
             lines: vec![BankLine {
                 reference: None,
                 amount: d("10.00"),
