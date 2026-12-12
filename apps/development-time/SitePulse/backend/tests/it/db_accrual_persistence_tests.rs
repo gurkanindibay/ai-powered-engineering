@@ -620,6 +620,10 @@ async fn concurrent_board_votes_from_two_processes_are_not_lost() {
             period.review_status,
             sitepulse_domain::domain::PeriodReviewStatus::Reviewed
         );
+        assert!(
+            inner.dues_period_review_votes.is_empty(),
+            "the applied round is over"
+        );
     }
     let client = db.owner.get().await.expect("audit connection");
     let changes: serde_json::Value = client
