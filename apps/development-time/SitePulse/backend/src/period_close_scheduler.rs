@@ -119,8 +119,8 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                                 state, &inner, &site_id,
                             ),
                             reference_key: &ref_key,
-                            subject: "Billing period closes soon",
-                            body: "The previous billing period is scheduled to close in three days. Review it before the automatic close.",
+                            subject: "Dönem kapanışı yaklaşıyor",
+                            body: "Önceki aidat döneminin otomatik kapanışına 3 gün kaldı. Lütfen kapanış öncesi kontrol edin.",
                             requester_ref: None,
                             closer_ref: None,
                         },
@@ -215,7 +215,15 @@ pub async fn run_automatic_period_closes(state: &AppState, now: chrono::DateTime
                                 .filter(|c| c.status != crate::models::CloseCheckStatus::Passed)
                                 .map(|c| format!("{}: {}", c.check_id, c.message))
                                 .collect::<Vec<_>>(),
-                            Err(_) => Vec::new(),
+                            Err(eval_error) => {
+                                tracing::warn!(
+                                    site_id,
+                                    period_id,
+                                    error = %eval_error,
+                                    "Failed to evaluate close checks for auto-close failure notice"
+                                );
+                                Vec::new()
+                            }
                         };
                         let body = if failing.is_empty() {
                             format!("{} dönemi otomatik kapatılamadı: {}", target.key(), error)
@@ -291,8 +299,9 @@ async fn send_overdue_and_reopened_reminders(state: &AppState, now: chrono::Date
                 if period.status == DuesPeriodStatus::Reopened {
                     reopened.push(period.period_name.clone());
                 } else if period.status.is_open()
-                    && local.day() >= u32::from(close_day)
-                    && BillingPeriod::parse(&period.period_name).is_ok_and(|m| m <= target)
+                    && BillingPeriod::parse(&period.period_name).is_ok_and(|m| {
+                        m < target || (m == target && local.day() >= u32::from(close_day))
+                    })
                 {
                     overdue.push(period.period_name.clone());
                 }
