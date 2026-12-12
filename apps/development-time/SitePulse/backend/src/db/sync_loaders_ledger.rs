@@ -142,53 +142,42 @@ pub(crate) async fn load_ledger_tables(
         });
     }
 
-    // RL-5: the current monthly board round is every vote after the last boundary
-    // for the period (an applied review or a close, which starts a new round),
-    // one per member (the latest vote wins).
+    // RL-5: the open monthly board round lives on the period row so a restart keeps it.
     for row in client
         .query(
-            "WITH applied AS (
-             SELECT site_id, resource_id, MAX(event_id) AS last_applied
-             FROM audit_events
-             WHERE action IN ('DUES_PERIOD_REVIEWED', 'DUES_PERIOD_CLOSED')
-             GROUP BY site_id, resource_id
-         )
-         SELECT v.site_id, v.resource_id, v.actor_id, v.changes->>'target_status',
-                v.changes->>'note', COALESCE((v.changes->>'voted_at')::timestamptz, v.occurred_at)
-         FROM audit_events v
-         LEFT JOIN applied a ON a.site_id = v.site_id AND a.resource_id = v.resource_id
-         WHERE v.action='DUES_PERIOD_REVIEW_VOTED' AND v.site_id IS NOT NULL
-           AND v.resource_id IS NOT NULL AND v.actor_id IS NOT NULL
-           AND v.event_id > COALESCE(a.last_applied, 0)
-         ORDER BY v.event_id",
+            "SELECT id, site_id, review_votes FROM dues_periods WHERE review_votes <> '[]'::jsonb",
             &[],
         )
         .await?
     {
-        let site_id = row.get::<_, i64>(0).to_string();
-        let period_id: String = row.get(1);
-        let user_id: String = row.get(2);
-        let Some(target_status) =
-            sitepulse_domain::domain::PeriodReviewStatus::parse(&row.get::<_, String>(3))
-        else {
+        let period_id = row.get::<_, i64>(0).to_string();
+        let site_id = row.get::<_, i64>(1).to_string();
+        let votes: tokio_postgres::types::Json<serde_json::Value> = row.get(2);
+        let Some(votes) = votes.0.as_array() else {
             continue;
         };
-        let vote = crate::models::DuesPeriodReviewVote {
-            site_id,
-            period_id,
-            user_id,
-            target_status,
-            note: row.get(4),
-            voted_at: row.get(5),
-        };
-        let existing = out.dues_period_review_votes.iter_mut().find(|current| {
-            current.site_id == vote.site_id
-                && current.period_id == vote.period_id
-                && current.user_id == vote.user_id
-        });
-        match existing {
-            Some(current) => *current = vote,
-            None => out.dues_period_review_votes.push(vote),
+        for vote in votes {
+            let Some(user_id) = vote.get("user_id").and_then(|value| value.as_str()) else {
+                continue;
+            };
+            let Some(target_status) = vote
+                .get("target_status")
+                .and_then(|value| value.as_str())
+                .and_then(sitepulse_domain::domain::PeriodReviewStatus::parse)
+            else {
+                continue;
+            };
+            out.dues_period_review_votes
+                .push(crate::models::DuesPeriodReviewVote {
+                    site_id: site_id.clone(),
+                    period_id: period_id.clone(),
+                    user_id: user_id.to_string(),
+                    target_status,
+                    note: vote
+                        .get("note")
+                        .and_then(|value| value.as_str())
+                        .map(ToString::to_string),
+                });
         }
     }
 

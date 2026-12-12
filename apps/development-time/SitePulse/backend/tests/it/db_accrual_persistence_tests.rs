@@ -426,7 +426,7 @@ async fn monthly_board_votes_persist_and_reload_until_the_round_is_applied() {
         sitepulse_domain::domain::PeriodReviewStatus::AwaitingReview
     );
 
-    // The loader rebuilds the open round from the audit trail.
+    // The loader rebuilds the open round from the period row.
     let reloaded = AppState::with_pool(Some(db.pool.clone()));
     reloaded.reload_from_db().await.expect("reload the round");
     {

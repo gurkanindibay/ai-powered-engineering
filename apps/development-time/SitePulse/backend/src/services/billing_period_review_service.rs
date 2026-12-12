@@ -112,10 +112,22 @@ pub async fn review(
         actor_display: &actor_display,
     };
     let repository = BillingPeriodRepository::for_pool(state.db_pool());
+    let votes = plan
+        .votes
+        .iter()
+        .map(
+            |vote| crate::db::billing_period_repository::BoardVoteRecord {
+                user_id: &vote.user_id,
+                target: vote.target,
+                note: vote.note.as_deref(),
+            },
+        )
+        .collect::<Vec<_>>();
     repository
         .record_review_vote(
             actor,
             period_id,
+            &votes,
             request.status,
             comment,
             reviewed_at,
@@ -124,17 +136,6 @@ pub async fn review(
         .await?;
     let applied = plan.applied.clone();
     if let Some(applied) = &applied {
-        let votes = plan
-            .votes
-            .iter()
-            .map(
-                |vote| crate::db::billing_period_repository::BoardVoteRecord {
-                    user_id: &vote.user_id,
-                    target: vote.target,
-                    note: vote.note.as_deref(),
-                },
-            )
-            .collect::<Vec<_>>();
         repository
             .review(
                 actor,
@@ -230,7 +231,6 @@ pub async fn review(
                 user_id: caller.user_id.clone(),
                 target_status: request.status,
                 note: comment.map(ToString::to_string),
-                voted_at: reviewed_at,
             });
         Vec::new()
     };

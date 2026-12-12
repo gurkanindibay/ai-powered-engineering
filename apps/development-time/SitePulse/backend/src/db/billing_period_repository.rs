@@ -139,7 +139,7 @@ impl BillingPeriodRepository {
         }
         let row = tx
             .query_opt(
-                "UPDATE dues_periods SET status='CLOSED',review_status=CASE WHEN status='REOPENED' THEN 'AWAITING_REVIEW' ELSE review_status END WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','REOPENED') RETURNING id",
+                "UPDATE dues_periods SET status='CLOSED',review_status=CASE WHEN status='REOPENED' THEN 'AWAITING_REVIEW' ELSE review_status END,review_votes=CASE WHEN status='REOPENED' THEN '[]'::jsonb ELSE review_votes END WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','REOPENED') RETURNING id",
                 &[&id, &site],
             )
             .await
@@ -206,24 +206,13 @@ impl BillingPeriodRepository {
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         let changed = tx.execute(
-            "UPDATE dues_periods SET review_status=$3 WHERE id=$1 AND site_id=$2 AND status='CLOSED' AND review_status=$4",
+            "UPDATE dues_periods SET review_status=$3,review_votes='[]'::jsonb WHERE id=$1 AND site_id=$2 AND status='CLOSED' AND review_status=$4",
             &[&period, &site, &status.as_str(), &expected_status.as_str()],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         if changed != 1 {
             return Err(conflict("Only a closed period can be reviewed"));
         }
-        let votes = json(
-            &votes
-                .iter()
-                .map(|vote| {
-                    serde_json::json!({
-                        "user_id": vote.user_id,
-                        "target": vote.target.as_str(),
-                        "note": vote.note,
-                    })
-                })
-                .collect::<Vec<_>>(),
-        )?;
+        let votes = json(&round_votes_json(votes))?;
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEWED','dues_period',$5,'SUCCESS',jsonb_build_object('review_status',$6::text,'comment',$7::text,'reviewed_at',$8::timestamptz,'votes',$9::jsonb))",
             &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &status.as_str(), &comment, &reviewed_at, &votes],
@@ -236,13 +225,14 @@ impl BillingPeriodRepository {
 
     /// Records one audit board member's vote in the current monthly review round (RL-5).
     ///
-    /// The vote is written before the round's outcome so that a round which reaches
-    /// its majority stays in the audit trail, and a later applied review event starts
-    /// the next round. Memory-only mode keeps the vote in `AppState`.
+    /// The round lives on the period row so a restart keeps it, and every vote is
+    /// also appended to the audit trail. A round that reaches its majority is
+    /// cleared by the applied review. Memory-only mode keeps the vote in `AppState`.
     pub async fn record_review_vote(
         &self,
         caller: BillingActor<'_>,
         period_id: &str,
+        round: &[BoardVoteRecord<'_>],
         target: sitepulse_domain::domain::PeriodReviewStatus,
         note: Option<&str>,
         voted_at: chrono::DateTime<chrono::Utc>,
@@ -253,7 +243,7 @@ impl BillingPeriodRepository {
         };
         let site =
             require_id("site", caller.site_id).map_err(|e| FinanceError::Invalid(e.to_string()))?;
-        require_id("billing period", period_id)
+        let period = require_id("billing period", period_id)
             .map_err(|e| FinanceError::Invalid(e.to_string()))?;
         let mut client = pool
             .get()
@@ -269,6 +259,17 @@ impl BillingPeriodRepository {
         lock_site_period_lifecycle(&tx, site)
             .await
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        let votes = json(&round_votes_json(round))?;
+        let changed = tx
+            .execute(
+                "UPDATE dues_periods SET review_votes=$3::jsonb WHERE id=$1 AND site_id=$2 AND status='CLOSED'",
+                &[&period, &site, &votes],
+            )
+            .await
+            .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
+        if changed != 1 {
+            return Err(conflict("Only a closed period can be reviewed"));
+        }
         tx.execute(
             "INSERT INTO audit_events (request_id,actor_kind,actor_id,actor_role,site_id,action,resource_type,resource_id,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'DUES_PERIOD_REVIEW_VOTED','dues_period',$5,'SUCCESS',jsonb_build_object('target_status',$6::text,'note',$7::text,'voted_at',$8::timestamptz))",
             &[&request_id, &caller.user_id, &caller.role_str, &site, &period_id, &target.as_str(), &note, &voted_at],
@@ -303,7 +304,7 @@ impl BillingPeriodRepository {
             ));
         }
         let row = tx.query_opt(
-            "UPDATE dues_periods SET status='CLOSED',review_status=CASE WHEN status='REOPENED' THEN 'AWAITING_REVIEW' ELSE review_status END WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','REOPENED') RETURNING id",
+            "UPDATE dues_periods SET status='CLOSED',review_status=CASE WHEN status='REOPENED' THEN 'AWAITING_REVIEW' ELSE review_status END,review_votes=CASE WHEN status='REOPENED' THEN '[]'::jsonb ELSE review_votes END WHERE id=$1 AND site_id=$2 AND status IN ('OPEN','REOPENED') RETURNING id",
             &[&id, &site],
         ).await.map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         if row.is_none() {
@@ -652,7 +653,7 @@ impl BillingPeriodRepository {
             }
             let changed = tx
                 .execute(
-                    "UPDATE dues_periods SET status='REOPENED' WHERE id=$1 AND site_id=$2 AND status='CLOSED'",
+                    "UPDATE dues_periods SET status='REOPENED',review_votes='[]'::jsonb WHERE id=$1 AND site_id=$2 AND status='CLOSED'",
                     &[&period, &site],
                 )
                 .await
@@ -664,7 +665,7 @@ impl BillingPeriodRepository {
                 let expected = i64::try_from(approved_additional.len()).unwrap_or(i64::MAX);
                 let changed_more = tx
                     .execute(
-                        "UPDATE dues_periods SET status='REOPENED' WHERE id = ANY($1::bigint[]) AND site_id=$2 AND status='CLOSED'",
+                        "UPDATE dues_periods SET status='REOPENED',review_votes='[]'::jsonb WHERE id = ANY($1::bigint[]) AND site_id=$2 AND status='CLOSED'",
                         &[&approved_additional, &site],
                     )
                     .await
@@ -734,6 +735,23 @@ impl BillingPeriodRepository {
             .map_err(|e| FinanceError::Unavailable(e.to_string()))?;
         Ok(())
     }
+}
+
+/// The JSON array a monthly review round is stored as (RL-5), on the period row
+/// and on the applied review event.
+fn round_votes_json(round: &[BoardVoteRecord<'_>]) -> serde_json::Value {
+    serde_json::Value::Array(
+        round
+            .iter()
+            .map(|vote| {
+                serde_json::json!({
+                    "user_id": vote.user_id,
+                    "target_status": vote.target.as_str(),
+                    "note": vote.note,
+                })
+            })
+            .collect(),
+    )
 }
 
 fn json<T: serde::Serialize + ?Sized>(

@@ -268,8 +268,9 @@ pub struct DuesPeriodReviewRecord {
     pub reviewed_at: chrono::DateTime<chrono::Utc>,
 }
 
-/// One audit board member's vote in the current monthly review round (RL-5).
-/// Loaded from the audit trail; a later vote of the same member replaces it.
+/// One audit board member's vote in the current monthly review round (RL-5),
+/// stored on the period row so a restart keeps the round. A later vote of the
+/// same member replaces it.
 #[derive(Debug, Clone)]
 pub struct DuesPeriodReviewVote {
     pub site_id: String,
@@ -277,7 +278,6 @@ pub struct DuesPeriodReviewVote {
     pub user_id: String,
     pub target_status: sitepulse_domain::domain::PeriodReviewStatus,
     pub note: Option<String>,
-    pub voted_at: chrono::DateTime<chrono::Utc>,
 }
 
 /// Live collection figures of one billing period. Unlike the close snapshot, these move when a
