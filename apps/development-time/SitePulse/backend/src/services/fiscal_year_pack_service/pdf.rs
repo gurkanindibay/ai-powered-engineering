@@ -4,6 +4,7 @@ use crate::models::{FiscalYearSnapshot, FiscalYearSnapshotStatus};
 use crate::services::finance_common::{local_date, site_name, FinanceResult};
 use crate::services::receipt_document::{try_amount, DocSection, DocTable, TextDocument};
 use crate::state::{AppState, AppStateInner};
+use sitepulse_domain::domain::PeriodReviewStatus;
 
 use super::{effective_snapshot_status, select_snapshot, unit_year_statement};
 
@@ -313,7 +314,7 @@ fn part5_governance_events(snapshot: &FiscalYearSnapshot) -> DocSection {
             .map(|e| {
                 let approver = e.decided_by.as_deref().unwrap_or("—");
                 let self_tag = if e.self_approved {
-                    " [self-approved]"
+                    " [kendi onayı]"
                 } else {
                     ""
                 };
@@ -425,6 +426,17 @@ fn part7_next_year_budget(snapshot: &FiscalYearSnapshot) -> DocSection {
     }
 }
 
+/// Turkish label printed in the "Denetim" column of part 8, never the raw status code.
+fn review_status_label(status: PeriodReviewStatus) -> String {
+    match status {
+        PeriodReviewStatus::AwaitingReview => "İnceleme bekliyor",
+        PeriodReviewStatus::Reviewed => "İncelendi",
+        PeriodReviewStatus::FindingRaised => "Bulgu var",
+        PeriodReviewStatus::FindingResolved => "Bulgu giderildi",
+    }
+    .to_string()
+}
+
 fn part8_month_history(inner: &AppStateInner, snapshot: &FiscalYearSnapshot) -> DocSection {
     let rows = snapshot
         .months
@@ -445,7 +457,7 @@ fn part8_month_history(inner: &AppStateInner, snapshot: &FiscalYearSnapshot) -> 
                 .unwrap_or_else(|| "—".to_string());
             let review = m
                 .review_status
-                .map(|r| format!("{r:?}"))
+                .map(review_status_label)
                 .unwrap_or_else(|| "—".to_string());
             vec![m.period_key.clone(), closed_at, closed_by, version, review]
         })
@@ -497,5 +509,30 @@ fn part9_manager_figures(snapshot: &FiscalYearSnapshot) -> DocSection {
                 })
                 .collect(),
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_status_labels_are_turkish_and_never_raw_codes() {
+        let all = [
+            PeriodReviewStatus::AwaitingReview,
+            PeriodReviewStatus::Reviewed,
+            PeriodReviewStatus::FindingRaised,
+            PeriodReviewStatus::FindingResolved,
+        ];
+        let labels: Vec<String> = all.iter().copied().map(review_status_label).collect();
+        for (status, label) in all.iter().zip(&labels) {
+            assert_ne!(label, &format!("{status:?}"));
+            assert_ne!(label, status.as_str());
+        }
+        let mut unique = labels.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), labels.len(), "every status has its own label");
+        assert_eq!(labels[1], "İncelendi");
     }
 }

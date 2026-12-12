@@ -12,10 +12,10 @@ Feature: Year-end pack PDF and final per-unit year statements
     Then the year-end pack PDF is marked "Denetim için taslak" and includes all 8 required parts
 
   @SC-07-20-02 @layer:backend @linked
-  Scenario: SM-5 and EC-12 self-approvals are listed as self-approved in the year-end pack
+  Scenario: SM-5 and EC-12 self-approvals are listed as self-approved ("kendi onayı") in the year-end pack
     Given a site with a self-approved reopen request and a self-approved ledger adjustment
     When the year-end pack is generated from the year snapshot
-    Then Part 5 lists each self-approved action tagged with "self-approved"
+    Then Part 5 lists each self-approved action tagged with "kendi onayı" and part 8 prints Turkish review status labels, never raw status codes
 
   @SC-07-20-03 @layer:backend @linked
   Scenario: FY-4 unpaid prior-year debts stay attached to their original month as opening balance
