@@ -9,8 +9,11 @@
 //! (development and tests). `WEBHOOK` hands each message to a delivery gateway
 //! (an SMS, push or e-mail provider's HTTP endpoint) and is selected with
 //! `SITEPULSE_NOTIFICATION_SENDER`; its URL and bearer token come from
-//! `SITEPULSE_NOTIFICATION_WEBHOOK_URL` and `SITEPULSE_NOTIFICATION_WEBHOOK_TOKEN`
-//! and are never logged or echoed in a failure.
+//! `SITEPULSE_NOTIFICATION_WEBHOOK_URL` and `SITEPULSE_NOTIFICATION_WEBHOOK_TOKEN`.
+//! `GMAIL` delivers email over authenticated SMTP (`smtp.gmail.com`) using
+//! `SITEPULSE_GMAIL_ADDRESS` and `SITEPULSE_GMAIL_APP_PASSWORD`, falling back to
+//! `WEBHOOK` for non-email channels when configured. Credentials are never
+//! logged or echoed in a failure.
 
 use chrono::Utc;
 
@@ -191,6 +194,103 @@ impl NotificationSender for WebhookSender {
     }
 }
 
+/// Gmail delivers email over authenticated implicit TLS. Non-email messages use
+/// the configured webhook gateway, if one is available.
+pub struct GmailSender {
+    address: lettre::message::Mailbox,
+    credentials: lettre::transport::smtp::authentication::Credentials,
+    fallback: Option<WebhookSender>,
+}
+
+impl std::fmt::Debug for GmailSender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GmailSender { .. }")
+    }
+}
+
+impl GmailSender {
+    pub fn from_settings(settings: &crate::state::AppSettings) -> Result<Self, SendError> {
+        let config = settings.gmail_credentials.as_ref().ok_or_else(|| {
+            SendError(
+                "Gmail sender requires SITEPULSE_GMAIL_ADDRESS and SITEPULSE_GMAIL_APP_PASSWORD"
+                    .into(),
+            )
+        })?;
+        let address: lettre::message::Mailbox = config
+            .address
+            .trim()
+            .parse()
+            .map_err(|_| SendError("Gmail sender address is invalid".into()))?;
+        let password: String = config
+            .app_password
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        if password.is_empty() {
+            return Err(SendError("Gmail app password is required".into()));
+        }
+        let fallback = if settings.notification_webhook_url.is_some() {
+            Some(WebhookSender::from_settings(settings)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            credentials: lettre::transport::smtp::authentication::Credentials::new(
+                address.email.to_string(),
+                password,
+            ),
+            address,
+            fallback,
+        })
+    }
+}
+
+impl NotificationSender for GmailSender {
+    fn name(&self) -> &'static str {
+        "GMAIL"
+    }
+    fn send(
+        &self,
+        channel: DeliveryChannel,
+        to: &Recipient,
+        subject: &str,
+        body: &str,
+    ) -> Result<String, SendError> {
+        use lettre::Transport;
+        if channel != DeliveryChannel::Email {
+            return self
+                .fallback
+                .as_ref()
+                .ok_or_else(|| {
+                    SendError("A notification gateway is required for non-email messages".into())
+                })?
+                .send(channel, to, subject, body);
+        }
+        let address = to
+            .email
+            .as_deref()
+            .ok_or_else(|| SendError("Email recipient is required".into()))?
+            .parse()
+            .map_err(|_| SendError("Email recipient is invalid".into()))?;
+        let message = lettre::Message::builder()
+            .from(self.address.clone())
+            .to(address)
+            .subject(subject)
+            .header(lettre::message::header::ContentType::TEXT_PLAIN)
+            .body(body.to_string())
+            .map_err(|_| SendError("Email message is invalid".into()))?;
+        let transport = lettre::SmtpTransport::relay("smtp.gmail.com")
+            .map_err(|_| SendError("Gmail TLS configuration failed".into()))?
+            .credentials(self.credentials.clone())
+            .timeout(Some(std::time::Duration::from_secs(10)))
+            .build();
+        transport
+            .send(&message)
+            .map_err(|_| SendError("Gmail delivery failed".into()))?;
+        Ok(format!("GMAIL-{}", uuid::Uuid::new_v4().simple()))
+    }
+}
+
 /// The deployment's sender for the given `settings`. Without a real vendor,
 /// production records the message as FAILED instead of pretending it was delivered.
 pub fn configured_sender_for(
@@ -207,6 +307,7 @@ pub fn configured_sender_for(
             "No notification vendor is configured for production".into(),
         )),
         "WEBHOOK" => Ok(Box::new(WebhookSender::from_settings(settings)?)),
+        "GMAIL" => Ok(Box::new(GmailSender::from_settings(settings)?)),
         other => Err(SendError(format!(
             "Notification sender '{}' is not integrated in this build",
             other

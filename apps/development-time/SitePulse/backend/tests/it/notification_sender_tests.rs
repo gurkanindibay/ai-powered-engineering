@@ -5,9 +5,10 @@
 use sitepulse_backend::domain::kvkk::DeliveryChannel;
 use sitepulse_backend::models::{NOTIFY_FAILED, NOTIFY_SENT};
 use sitepulse_backend::services::notification_service::{
-    Message, NotificationService, Recipient, WebhookSender,
+    configured_sender_for, GmailSender, Message, NotificationSender, NotificationService,
+    Recipient, WebhookSender,
 };
-use sitepulse_backend::state::AppState;
+use sitepulse_backend::state::{AppState, GmailCredentials};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -144,4 +145,100 @@ async fn when_a_reminder_is_delivered_then_the_gateway_receives_it_once_and_fail
         .unwrap();
     assert_eq!(down.status, NOTIFY_FAILED);
     assert!(!down.block_reason.unwrap().contains("127.0.0.1"));
+}
+
+#[test]
+fn gmail_sender_requires_credentials_and_never_prints_app_password() {
+    let mut state = AppState::new_with_test_fixtures();
+    state.settings.notification_sender = "GMAIL".into();
+    state.settings.gmail_credentials = None;
+    let missing = configured_sender_for(&state.settings).err().unwrap();
+    assert!(missing.to_string().contains("SITEPULSE_GMAIL_ADDRESS"));
+
+    state.settings.gmail_credentials = Some(GmailCredentials {
+        address: "not-an-email".into(),
+        app_password: "abcd efgh ijkl mnop".into(),
+    });
+    let invalid_addr = GmailSender::from_settings(&state.settings).unwrap_err();
+    assert!(invalid_addr.to_string().contains("address is invalid"));
+
+    state.settings.gmail_credentials = Some(GmailCredentials {
+        address: "sitepulse@example.com".into(),
+        app_password: "   ".into(),
+    });
+    let empty_pw = GmailSender::from_settings(&state.settings).unwrap_err();
+    assert!(empty_pw.to_string().contains("app password is required"));
+
+    let creds = GmailCredentials {
+        address: "sitepulse@example.com".into(),
+        app_password: "abcd efgh ijkl mnop".into(),
+    };
+    assert!(!format!("{:?}", creds).contains("abcd"));
+    state.settings.gmail_credentials = Some(creds);
+
+    let sender = GmailSender::from_settings(&state.settings).unwrap();
+    assert_eq!(sender.name(), "GMAIL");
+    assert!(!format!("{:?}", sender).contains("abcd"));
+
+    let configured = configured_sender_for(&state.settings).unwrap();
+    assert_eq!(configured.name(), "GMAIL");
+}
+
+#[test]
+fn gmail_sender_rejects_missing_or_invalid_recipient_email() {
+    let mut state = AppState::new_with_test_fixtures();
+    state.settings.notification_sender = "GMAIL".into();
+    state.settings.gmail_credentials = Some(GmailCredentials {
+        address: "sitepulse@example.com".into(),
+        app_password: "abcd efgh ijkl mnop".into(),
+    });
+    let sender = GmailSender::from_settings(&state.settings).unwrap();
+
+    let mut no_email = resident();
+    no_email.email = None;
+    let err = sender
+        .send(DeliveryChannel::Email, &no_email, "Reset", "Link")
+        .unwrap_err();
+    assert!(err.to_string().contains("recipient is required"));
+
+    let mut bad_email = resident();
+    bad_email.email = Some("invalid-address".into());
+    let err = sender
+        .send(DeliveryChannel::Email, &bad_email, "Reset", "Link")
+        .unwrap_err();
+    assert!(err.to_string().contains("recipient is invalid"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gmail_sender_routes_non_email_to_webhook_and_rejects_without_gateway() {
+    let mut state = AppState::new_with_test_fixtures();
+    state.settings.notification_sender = "GMAIL".into();
+    state.settings.gmail_credentials = Some(GmailCredentials {
+        address: "sitepulse@example.com".into(),
+        app_password: "abcd efgh ijkl mnop".into(),
+    });
+
+    // Without a fallback webhook URL, SMS delivery fails cleanly.
+    let failed = NotificationService::new(&state)
+        .deliver(message("gmail-sms-1"), &resident())
+        .await
+        .unwrap();
+    assert_eq!(failed.status, NOTIFY_FAILED);
+    assert!(failed
+        .block_reason
+        .unwrap()
+        .contains("notification gateway is required"));
+
+    // With a fallback webhook URL, non-email channels route through the gateway.
+    let (url, handle) = gateway("200 OK", r#"{"id":"sms-456"}"#).await;
+    state.settings.notification_webhook_url = Some(url);
+    state.settings.notification_webhook_token = Some(TOKEN.into());
+    let sent = NotificationService::new(&state)
+        .deliver(message("gmail-sms-2"), &resident())
+        .await
+        .unwrap();
+    assert_eq!(sent.status, NOTIFY_SENT);
+    assert_eq!(sent.provider_ref.as_deref(), Some("sms-456"));
+    let request = handle.await.unwrap();
+    assert!(request.contains("\"channel\":\"SMS\""));
 }
