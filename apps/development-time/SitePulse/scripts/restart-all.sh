@@ -44,30 +44,79 @@ BACKEND_PID=$!
 disown 2>/dev/null || true
 
 echo "  Waiting for backend build and health check (timeout: ${BACKEND_STARTUP_TIMEOUT_SECONDS}s)..."
-BACKEND_ELAPSED_SECONDS=0
-while (( BACKEND_ELAPSED_SECONDS < BACKEND_STARTUP_TIMEOUT_SECONDS )); do
-    if curl --silent --show-error --fail --max-time 2 \
+BACKEND_STARTUP_STARTED_AT_NS="$(python3 -c 'import time; print(time.monotonic_ns())')"
+BACKEND_READY=0
+BACKEND_EXITED_EARLY=0
+BACKEND_NEXT_PROGRESS_SECONDS=10
+backend_startup_status() {
+    python3 - "$BACKEND_STARTUP_TIMEOUT_SECONDS" "$BACKEND_STARTUP_STARTED_AT_NS" <<'PY'
+import sys
+import time
+
+timeout_ns = int(sys.argv[1]) * 1_000_000_000
+elapsed_ns = time.monotonic_ns() - int(sys.argv[2])
+remaining_ns = timeout_ns - elapsed_ns
+print(max(0, remaining_ns), elapsed_ns // 1_000_000_000)
+PY
+}
+
+backend_nanoseconds_as_seconds() {
+    printf '%d.%09d' "$(( $1 / 1000000000 ))" "$(( $1 % 1000000000 ))"
+}
+
+while true; do
+    read -r BACKEND_REMAINING_NS BACKEND_ELAPSED_SECONDS <<< "$(backend_startup_status)"
+    if (( BACKEND_REMAINING_NS <= 0 )); then
+        break
+    fi
+
+    BACKEND_PROBE_TIMEOUT_SECONDS=2
+    if (( BACKEND_REMAINING_NS < 2000000000 )); then
+        BACKEND_PROBE_TIMEOUT_SECONDS="$(backend_nanoseconds_as_seconds "$BACKEND_REMAINING_NS")"
+    fi
+
+    if curl --silent --show-error --fail --max-time "$BACKEND_PROBE_TIMEOUT_SECONDS" \
         http://127.0.0.1:8080/api/v1/health > /dev/null 2>&1; then
-        echo "  [OK] Backend started successfully (PID: $BACKEND_PID)."
-        echo "       Health: http://localhost:8080/api/v1/health"
+        read -r BACKEND_REMAINING_NS BACKEND_ELAPSED_SECONDS <<< "$(backend_startup_status)"
+        if (( BACKEND_REMAINING_NS > 0 )); then
+            BACKEND_READY=1
+            break
+        fi
         break
     fi
 
     if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
-        echo "  [ERROR] Backend process exited before becoming healthy."
-        echo "  Last backend log lines ($BACKEND_LOG):"
-        tail -20 "$BACKEND_LOG" 2>/dev/null || true
-        exit 1
+        BACKEND_EXITED_EARLY=1
+        break
     fi
 
-    sleep 2
-    BACKEND_ELAPSED_SECONDS=$((BACKEND_ELAPSED_SECONDS + 2))
-    if (( BACKEND_ELAPSED_SECONDS % 10 == 0 )); then
+    read -r BACKEND_REMAINING_NS BACKEND_ELAPSED_SECONDS <<< "$(backend_startup_status)"
+    if (( BACKEND_REMAINING_NS <= 0 )); then
+        break
+    fi
+
+    BACKEND_SLEEP_SECONDS=2
+    if (( BACKEND_REMAINING_NS < 2000000000 )); then
+        BACKEND_SLEEP_SECONDS="$(backend_nanoseconds_as_seconds "$BACKEND_REMAINING_NS")"
+    fi
+    sleep "$BACKEND_SLEEP_SECONDS"
+
+    read -r BACKEND_REMAINING_NS BACKEND_ELAPSED_SECONDS <<< "$(backend_startup_status)"
+    if (( BACKEND_ELAPSED_SECONDS >= BACKEND_NEXT_PROGRESS_SECONDS )); then
         echo "  Still building or starting (${BACKEND_ELAPSED_SECONDS}s elapsed)..."
+        BACKEND_NEXT_PROGRESS_SECONDS=$((BACKEND_ELAPSED_SECONDS + 10))
     fi
 done
 
-if (( BACKEND_ELAPSED_SECONDS >= BACKEND_STARTUP_TIMEOUT_SECONDS )); then
+if (( BACKEND_READY )); then
+    echo "  [OK] Backend started successfully (PID: $BACKEND_PID)."
+    echo "       Health: http://localhost:8080/api/v1/health"
+elif (( BACKEND_EXITED_EARLY )); then
+    echo "  [ERROR] Backend process exited before becoming healthy."
+    echo "  Last backend log lines ($BACKEND_LOG):"
+    tail -20 "$BACKEND_LOG" 2>/dev/null || true
+    exit 1
+else
     echo "  [ERROR] Backend did not become healthy within ${BACKEND_STARTUP_TIMEOUT_SECONDS}s."
     echo "  Last backend log lines ($BACKEND_LOG):"
     tail -20 "$BACKEND_LOG" 2>/dev/null || true
