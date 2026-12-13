@@ -1078,6 +1078,70 @@ async fn describe_db_error_preserves_postgres_detail_through_repository_error() 
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn pending_account_recovers_first_password_in_postgres() {
+    use sitepulse_backend::db::activation_repository::{
+        issue_password_reset, tx_store_activation_token,
+    };
+    let db = TestDb::create("pending_recovery").await;
+    let email = db
+        .scalar_text(
+            "SELECT email FROM users WHERE email LIKE 'manager%@tenant.test' ORDER BY id LIMIT 1",
+        )
+        .await;
+    let conn = db.owner.get().await.expect("connection");
+    let row = conn
+        .query_one(
+            "UPDATE users SET password_hash = NULL WHERE email = $1 RETURNING id, site_id",
+            &[&email],
+        )
+        .await
+        .expect("pending account");
+    let user_id: i64 = row.get(0);
+    let site_id: Option<i64> = row.get(1);
+    let expires = chrono::DateTime::parse_from_rfc3339("2099-01-01T00:00:00Z")
+        .expect("valid date")
+        .with_timezone(&chrono::Utc);
+    tx_store_activation_token(
+        &conn,
+        user_id,
+        site_id,
+        "ACTIVATE",
+        None,
+        &auth::token_digest("old-activation"),
+        expires,
+    )
+    .await
+    .expect("activation issued");
+    issue_password_reset(
+        &db.pool,
+        &email,
+        &auth::token_digest("pending-reset"),
+        expires,
+    )
+    .await
+    .expect("recovery issued")
+    .expect("eligible account");
+    let app = build_router(db.state().await);
+    let password = manager_password();
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/reset-password",
+        "",
+        Some(serde_json::json!({"token": "pending-reset", "new_password": password})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let _session = login(&app, &email, password).await;
+    let (status, _) = call(&app, "POST", "/api/v1/auth/activate", "", Some(serde_json::json!({"token": "old-activation", "new_password": "Another-Strong-Password-123"}))).await;
+    assert_ne!(status, StatusCode::NO_CONTENT);
+    let _session = login(&app, &email, password).await;
+    drop(conn);
+    db.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn recovery_link_cannot_follow_changed_email_in_postgres() {
     use sitepulse_backend::db::activation_repository::{
         confirm_email_change_in_db, issue_password_reset, reset_password_in_db,
