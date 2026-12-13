@@ -477,7 +477,7 @@ pub fn configured_sender() -> Result<Box<dyn NotificationSender>, SendError> {
 /// notification log: that table is a delivery history, not a secret store. A
 /// missing number is reported, never invented, and the caller decides whether
 /// the issuing operation still succeeds.
-pub fn send_credential_sms(
+pub async fn send_credential_sms(
     settings: &crate::state::AppSettings,
     to: &Recipient,
     subject: &str,
@@ -494,9 +494,15 @@ pub fn send_credential_sms(
             "The manager has no mobile number for the credential alert".into(),
         ));
     }
-    configured_sender_for(settings)?
-        .send(DeliveryChannel::Sms, to, subject, body)
-        .map(|_| ())
+    deliver_with_settings(
+        settings.clone(),
+        DeliveryChannel::Sms,
+        to.clone(),
+        subject.to_string(),
+        body.to_string(),
+    )
+    .await
+    .map(|_| ())
 }
 
 /// What to send.

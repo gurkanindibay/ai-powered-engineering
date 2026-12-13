@@ -390,3 +390,34 @@ async fn webhook_sender_cancels_in_flight_request_on_timeout() {
         .unwrap();
     assert!(closed_cleanly);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn gmail_sender_credential_sms_routes_through_webhook_without_storing_secret() {
+    let mut state = AppState::new_with_test_fixtures();
+    let initial_notifications = state.inner.read().await.finance.notifications.len();
+    state.settings.notification_sender = "GMAIL".into();
+    state.settings.gmail_credentials = Some(GmailCredentials {
+        address: "sitepulse@example.com".into(),
+        app_password: "abcd efgh ijkl mnop".into(),
+    });
+    let (url, handle) = gateway("200 OK", r#"{"id":"cred-sms-1"}"#).await;
+    state.settings.notification_webhook_url = Some(url);
+    state.settings.notification_webhook_token = Some(TOKEN.into());
+
+    sitepulse_backend::services::notification_service::send_credential_sms(
+        &state.settings,
+        &resident(),
+        "SitePulse temporary password",
+        "TempPass!99",
+    )
+    .await
+    .unwrap();
+
+    let request = handle.await.unwrap();
+    assert!(request.contains(&format!("Bearer {}", TOKEN)));
+    assert!(request.contains("\"channel\":\"SMS\"") && request.contains("TempPass!99"));
+    assert_eq!(
+        state.inner.read().await.finance.notifications.len(),
+        initial_notifications
+    );
+}

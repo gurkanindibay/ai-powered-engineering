@@ -220,7 +220,9 @@ impl SaasTenantService {
             &recipient,
             CREDENTIAL_ALERT_SUBJECT,
             &body,
-        ) {
+        )
+        .await
+        {
             tracing::warn!(
                 user_id = %admin_user.id,
                 error = %error,
