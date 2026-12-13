@@ -263,6 +263,49 @@ void main() {
       expect(find.byType(ChoiceChip), findsNothing);
     });
 
+    // covers: SC-06-05-10
+    testWidgets('Debug profile previews accountant and auditor roles',
+        (tester) async {
+      final controller = DashboardController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () {
+                  AppFullscreenPage.push<void>(
+                    context: context,
+                    builder: (_) => ProfileRoleSheet(
+                      controller: controller,
+                      showDevToolsOverride: true,
+                    ),
+                  );
+                },
+                child: const Text('Open profile'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Muhasebeci'));
+      await tester.pumpAndSettle();
+      expect(controller.userRole, UserRole.accountant);
+      expect(controller.userSession.hasPermission('PERIOD_CLOSE'), isTrue);
+
+      await tester.tap(find.text('Open profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Denetçi'));
+      await tester.pumpAndSettle();
+      expect(controller.userRole, UserRole.auditor);
+      expect(controller.userSession.hasPermission('AUDIT_LOG_READ'), isTrue);
+    });
+
     // covers: SC-06-05-06
     testWidgets('sign-in form is empty and call-free outside test mode',
         (tester) async {
