@@ -44,7 +44,11 @@ pub struct Recipient {
 
 pub trait NotificationSender: Send + Sync {
     fn name(&self) -> &'static str;
-    /// Delivers the message and returns the provider's reference.
+    /// Delivers the message synchronously and returns the provider's reference.
+    ///
+    /// Note: [`GmailSender`] only supports delivery through [`Self::send_async`]
+    /// and returns an error if called synchronously. Prefer [`deliver_with_settings`]
+    /// or [`Self::send_async`] in async contexts.
     fn send(
         &self,
         channel: DeliveryChannel,
