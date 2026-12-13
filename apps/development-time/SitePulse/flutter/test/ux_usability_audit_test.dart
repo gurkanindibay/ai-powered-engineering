@@ -266,7 +266,7 @@ void main() {
     // covers: SC-06-05-10
     testWidgets('Debug profile previews accountant and auditor roles',
         (tester) async {
-      final controller = DashboardController();
+      final controller = DashboardController(startAuthenticated: true);
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
@@ -280,7 +280,6 @@ void main() {
                     context: context,
                     builder: (_) => ProfileRoleSheet(
                       controller: controller,
-                      showDevToolsOverride: true,
                     ),
                   );
                 },
