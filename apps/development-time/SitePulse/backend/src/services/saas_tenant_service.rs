@@ -564,6 +564,7 @@ impl SaasTenantService {
 
         // Update site admin user if details are provided
         let mut admin_user_to_save: Option<User> = None;
+        let mut recovery_identity_changed = None;
         if req.site_admin_full_name.is_some()
             || req.site_admin_email.is_some()
             || req.site_admin_phone.is_some()
@@ -582,7 +583,8 @@ impl SaasTenantService {
                 }
                 if let Some(ref email) = req.site_admin_email {
                     let email_clean = crate::domain::email::NormalizedEmail::normalize(email);
-                    if !email_clean.is_empty() {
+                    if !email_clean.is_empty() && user.email != email_clean {
+                        recovery_identity_changed = Some(user.id.clone());
                         user.email = email_clean;
                     }
                 }
@@ -590,6 +592,14 @@ impl SaasTenantService {
                     user.phone = phone.trim().to_string();
                 }
                 admin_user_to_save = Some(user.clone());
+            }
+        }
+
+        if let Some(user_id) = recovery_identity_changed {
+            for entry in inner.account_activations.values_mut() {
+                if entry.user_id == user_id && entry.purpose == crate::services::account_activation_service::ActivationPurpose::PasswordReset {
+                    entry.used = true;
+                }
             }
         }
 

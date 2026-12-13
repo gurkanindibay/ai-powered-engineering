@@ -1080,7 +1080,8 @@ async fn describe_db_error_preserves_postgres_detail_through_repository_error() 
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn recovery_link_cannot_follow_changed_email_in_postgres() {
     use sitepulse_backend::db::activation_repository::{
-        issue_password_reset, reset_password_in_db,
+        confirm_email_change_in_db, issue_password_reset, reset_password_in_db,
+        tx_store_activation_token, PasswordResetResult,
     };
     let db = TestDb::create("recovery_email").await;
     let email = db
@@ -1096,22 +1097,65 @@ async fn recovery_link_cannot_follow_changed_email_in_postgres() {
         .await
         .expect("issued")
         .expect("account");
-    db.owner
-        .get()
+    assert!(matches!(
+        reset_password_in_db(&db.pool, &digest, "new-hash", &email)
+            .await
+            .expect("policy"),
+        PasswordResetResult::PasswordRejected(_)
+    ));
+    let conn = db.owner.get().await.expect("connection");
+    let row = conn
+        .query_one("SELECT id, site_id FROM users WHERE email = $1", &[&email])
         .await
-        .expect("connection")
-        .execute(
-            "UPDATE users SET email = 'changed-recovery@tenant.test' WHERE email = $1",
-            &[&email],
+        .expect("user");
+    let user_id: i64 = row.get(0);
+    let site_id: Option<i64> = row.get(1);
+    for (token, address) in [
+        ("email-change-first", "changed-recovery@tenant.test"),
+        ("email-change-back", email.as_str()),
+    ] {
+        let change_digest = auth::token_digest(token);
+        tx_store_activation_token(
+            &conn,
+            user_id,
+            site_id,
+            "EMAIL_CHANGE",
+            Some(address),
+            &change_digest,
+            expires,
         )
         .await
-        .expect("change email");
+        .expect("issue email change");
+        confirm_email_change_in_db(&db.pool, &change_digest)
+            .await
+            .expect("confirm")
+            .expect("changed");
+    }
     assert_eq!(
-        reset_password_in_db(&db.pool, &digest, "new-hash")
+        reset_password_in_db(&db.pool, &digest, "new-hash", "Long-Strong-Password-123")
             .await
             .expect("reset"),
-        None
+        PasswordResetResult::InvalidToken
     );
+    conn.execute("UPDATE account_activations SET created_at = created_at - interval '2 minutes' WHERE token_hash = $1", &[&digest]).await.expect("allow retry");
+    let fresh = auth::token_digest("fresh-policy-token");
+    issue_password_reset(&db.pool, &email, &fresh, expires)
+        .await
+        .expect("issue fresh")
+        .expect("account");
+    assert!(matches!(
+        reset_password_in_db(&db.pool, &fresh, "new-hash", &email)
+            .await
+            .expect("policy"),
+        PasswordResetResult::PasswordRejected(_)
+    ));
+    assert_eq!(
+        reset_password_in_db(&db.pool, &fresh, "new-hash", "Long-Strong-Password-123")
+            .await
+            .expect("reset"),
+        PasswordResetResult::Reset(user_id)
+    );
+    drop(conn);
     db.drop_db().await;
 }
 
@@ -1147,8 +1191,9 @@ async fn concurrent_recovery_resend_and_redemption_do_not_deadlock() {
     .expect("lock user");
     let pool_a = db.pool.clone();
     let pool_b = db.pool.clone();
-    let old_task =
-        tokio::spawn(async move { reset_password_in_db(&pool_a, &old, "new-hash").await });
+    let old_task = tokio::spawn(async move {
+        reset_password_in_db(&pool_a, &old, "new-hash", "Long-Strong-Password-123").await
+    });
     let email_task = email.clone();
     let new_task =
         tokio::spawn(
