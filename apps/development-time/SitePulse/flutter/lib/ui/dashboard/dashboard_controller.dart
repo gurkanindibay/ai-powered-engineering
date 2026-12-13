@@ -1902,7 +1902,8 @@ class DashboardController extends ChangeNotifier {
   }
 
   void switchSessionRole(UserRole role, {AuthProvider? provider, SiteAdminActivePath? adminPath}) {
-    if (!isTestMode) return;
+    // This action is exposed by the developer role preview in debug builds.
+    if (!isTestMode && !kShowDevTools) return;
     _userSession = _createSession(role, provider ?? _userSession.authProvider);
     if (role == UserRole.siteManager && adminPath != null) {
       _siteAdminPath = adminPath;

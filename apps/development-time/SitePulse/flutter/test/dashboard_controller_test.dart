@@ -175,6 +175,19 @@ void main() {
       expect(controller.userSession.role, UserRole.homeOwner);
     });
 
+    test('when preview accountant or auditor outside test mode, then session role updates', () {
+      final previewController = DashboardController();
+      addTearDown(previewController.dispose);
+
+      previewController.switchSessionRole(UserRole.accountant);
+      expect(previewController.userRole, UserRole.accountant);
+      expect(previewController.userSession.hasPermission('PERIOD_CLOSE'), isTrue);
+
+      previewController.switchSessionRole(UserRole.auditor);
+      expect(previewController.userRole, UserRole.auditor);
+      expect(previewController.userSession.hasPermission('AUDIT_LOG_READ'), isTrue);
+    });
+
     test('when toggle theme, updates isDarkMode flag', () {
       final initial = controller.isDarkMode;
       controller.toggleTheme();
