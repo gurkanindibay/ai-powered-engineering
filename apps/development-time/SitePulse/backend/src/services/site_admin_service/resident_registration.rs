@@ -536,13 +536,15 @@ impl SiteAdminService {
         let mut owner_activation = None;
         let mut tenant_activation = None;
         for (id, name, email, issued) in &deliveries {
-            let delivery = activations.deliver(
-                &format!("user-{}", id),
-                name,
-                email,
-                ActivationPurpose::Activate,
-                issued,
-            );
+            let delivery = activations
+                .deliver(
+                    &format!("user-{}", id),
+                    name,
+                    email,
+                    ActivationPurpose::Activate,
+                    issued,
+                )
+                .await;
             if crate::auth::same_id(id, &user_id) {
                 owner_activation = Some(delivery);
             } else {

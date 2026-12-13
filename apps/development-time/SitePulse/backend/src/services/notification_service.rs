@@ -52,6 +52,21 @@ pub trait NotificationSender: Send + Sync {
         subject: &str,
         body: &str,
     ) -> Result<String, SendError>;
+
+    /// Delivers the message asynchronously without blocking Tokio worker threads.
+    fn send_async<'a>(
+        &'a self,
+        channel: DeliveryChannel,
+        to: &'a Recipient,
+        subject: &'a str,
+        body: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, SendError>> + Send + 'a>>
+    {
+        let to = to.clone();
+        let subject = subject.to_string();
+        let body = body.to_string();
+        Box::pin(async move { self.send(channel, &to, &subject, &body) })
+    }
 }
 
 /// Records messages without delivering them.
@@ -80,6 +95,7 @@ impl NotificationSender for LogSender {
 
 /// Hands each message to a delivery gateway over HTTPS: one JSON `POST` with an
 /// optional bearer token. A 2xx answer is a delivery; anything else is a failure.
+#[derive(Clone)]
 pub struct WebhookSender {
     url: String,
     token: Option<String>,
@@ -192,15 +208,45 @@ impl NotificationSender for WebhookSender {
                 .unwrap_or_else(|_| Err(SendError("Notification delivery aborted".into())))
         })
     }
+
+    fn send_async<'a>(
+        &'a self,
+        channel: DeliveryChannel,
+        to: &'a Recipient,
+        subject: &'a str,
+        body: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, SendError>> + Send + 'a>>
+    {
+        let sender = self.clone();
+        let to = to.clone();
+        let subject = subject.to_string();
+        let body = body.to_string();
+        Box::pin(async move {
+            match tokio::time::timeout(
+                DELIVERY_DEADLINE,
+                tokio::task::spawn_blocking(move || sender.send(channel, &to, &subject, &body)),
+            )
+            .await
+            {
+                Ok(Ok(result)) => result,
+                Ok(Err(_)) => Err(SendError("Notification delivery worker aborted".into())),
+                Err(_) => Err(SendError("Notification delivery timed out".into())),
+            }
+        })
+    }
 }
 
 const DELIVERY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
 
-pub type GmailTransportFn =
-    std::sync::Arc<dyn Fn(&lettre::Message) -> Result<(), SendError> + Send + Sync>;
+pub type GmailTransportFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), SendError>> + Send>>;
 
-/// Gmail delivers email over authenticated implicit TLS. Non-email messages use
-/// the configured webhook gateway, if one is available.
+pub type GmailTransportFn =
+    std::sync::Arc<dyn Fn(lettre::Message) -> GmailTransportFuture + Send + Sync>;
+
+/// Gmail delivers email over authenticated implicit TLS using Tokio's async
+/// transport so timeouts cancel the in-flight SMTP work. Non-email messages
+/// use the configured webhook gateway, if one is available.
 pub struct GmailSender {
     address: lettre::message::Mailbox,
     fallback: Option<WebhookSender>,
@@ -218,15 +264,20 @@ impl GmailSender {
     pub fn from_settings(settings: &crate::state::AppSettings) -> Result<Self, SendError> {
         let (address, credentials, fallback) = Self::parse_settings(settings)?;
         let transport: GmailTransportFn = std::sync::Arc::new(move |message| {
-            use lettre::Transport;
-            let smtp = lettre::SmtpTransport::relay("smtp.gmail.com")
-                .map_err(|_| SendError("Gmail TLS configuration failed".into()))?
-                .credentials(credentials.clone())
-                .timeout(Some(std::time::Duration::from_secs(10)))
-                .build();
-            smtp.send(message)
-                .map_err(|_| SendError("Gmail delivery failed".into()))?;
-            Ok(())
+            let credentials = credentials.clone();
+            Box::pin(async move {
+                use lettre::AsyncTransport;
+                let smtp =
+                    lettre::AsyncSmtpTransport::<lettre::Tokio1Executor>::relay("smtp.gmail.com")
+                        .map_err(|_| SendError("Gmail TLS configuration failed".into()))?
+                        .credentials(credentials)
+                        .timeout(Some(std::time::Duration::from_secs(10)))
+                        .build();
+                smtp.send(message)
+                    .await
+                    .map_err(|_| SendError("Gmail delivery failed".into()))?;
+                Ok(())
+            })
         });
         Ok(Self {
             address,
@@ -290,61 +341,91 @@ impl GmailSender {
         );
         Ok((address, credentials, fallback))
     }
-}
 
-impl NotificationSender for GmailSender {
-    fn name(&self) -> &'static str {
-        "GMAIL"
-    }
-    fn send(
+    fn build_email(
         &self,
-        channel: DeliveryChannel,
         to: &Recipient,
         subject: &str,
         body: &str,
-    ) -> Result<String, SendError> {
-        if channel != DeliveryChannel::Email {
-            return self
-                .fallback
-                .as_ref()
-                .ok_or_else(|| {
-                    SendError("A notification gateway is required for non-email messages".into())
-                })?
-                .send(channel, to, subject, body);
-        }
+    ) -> Result<lettre::Message, SendError> {
         let address = to
             .email
             .as_deref()
             .ok_or_else(|| SendError("Email recipient is required".into()))?
             .parse()
             .map_err(|_| SendError("Email recipient is invalid".into()))?;
-        let message = lettre::Message::builder()
+        lettre::Message::builder()
             .from(self.address.clone())
             .to(address)
             .subject(subject)
             .header(lettre::message::header::ContentType::TEXT_PLAIN)
             .body(body.to_string())
-            .map_err(|_| SendError("Email message is invalid".into()))?;
-        let transport = std::sync::Arc::clone(&self.transport);
-        let (result_tx, result_rx) = std::sync::mpsc::sync_channel(1);
-        std::thread::Builder::new()
-            .name("gmail-smtp".into())
-            .spawn(move || {
-                if result_tx.send(transport(&message)).is_err() {
-                    tracing::debug!("Gmail delivery caller timed out before SMTP worker finished");
+            .map_err(|_| SendError("Email message is invalid".into()))
+    }
+}
+
+impl NotificationSender for GmailSender {
+    fn name(&self) -> &'static str {
+        "GMAIL"
+    }
+
+    fn send(
+        &self,
+        _channel: DeliveryChannel,
+        _to: &Recipient,
+        _subject: &str,
+        _body: &str,
+    ) -> Result<String, SendError> {
+        Err(SendError(
+            "Gmail delivery requires an async delivery context".into(),
+        ))
+    }
+
+    fn send_async<'a>(
+        &'a self,
+        channel: DeliveryChannel,
+        to: &'a Recipient,
+        subject: &'a str,
+        body: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, SendError>> + Send + 'a>>
+    {
+        if channel != DeliveryChannel::Email {
+            let fallback = self.fallback.clone();
+            let to = to.clone();
+            let subject = subject.to_string();
+            let body = body.to_string();
+            let deadline = self.send_timeout;
+            return Box::pin(async move {
+                let Some(fallback) = fallback else {
+                    return Err(SendError(
+                        "A notification gateway is required for non-email messages".into(),
+                    ));
+                };
+                match tokio::time::timeout(
+                    deadline,
+                    tokio::task::spawn_blocking(move || {
+                        fallback.send(channel, &to, &subject, &body)
+                    }),
+                )
+                .await
+                {
+                    Ok(Ok(result)) => result,
+                    Ok(Err(_)) => Err(SendError("Notification delivery worker aborted".into())),
+                    Err(_) => Err(SendError("Notification delivery timed out".into())),
                 }
-            })
-            .map_err(|_| SendError("Gmail delivery worker failed to start".into()))?;
-        match result_rx.recv_timeout(self.send_timeout) {
-            Ok(Ok(())) => Ok(format!("GMAIL-{}", uuid::Uuid::new_v4().simple())),
-            Ok(Err(err)) => Err(err),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                Err(SendError("Gmail delivery timed out".into()))
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                Err(SendError("Gmail delivery aborted".into()))
-            }
+            });
         }
+        let message = self.build_email(to, subject, body);
+        let transport = std::sync::Arc::clone(&self.transport);
+        let deadline = self.send_timeout;
+        Box::pin(async move {
+            let message = message?;
+            match tokio::time::timeout(deadline, transport(message)).await {
+                Ok(Ok(())) => Ok(format!("GMAIL-{}", uuid::Uuid::new_v4().simple())),
+                Ok(Err(err)) => Err(err),
+                Err(_) => Err(SendError("Gmail delivery timed out".into())),
+            }
+        })
     }
 }
 
@@ -380,19 +461,8 @@ pub async fn deliver_with_settings(
     subject: String,
     body: String,
 ) -> Result<String, SendError> {
-    match tokio::time::timeout(
-        DELIVERY_DEADLINE,
-        tokio::task::spawn_blocking(move || {
-            configured_sender_for(&settings)
-                .and_then(|sender| sender.send(channel, &to, &subject, &body))
-        }),
-    )
-    .await
-    {
-        Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err(SendError("Notification delivery worker aborted".into())),
-        Err(_) => Err(SendError("Notification delivery timed out".into())),
-    }
+    let sender = configured_sender_for(&settings)?;
+    sender.send_async(channel, &to, &subject, &body).await
 }
 
 /// The deployment's sender. Without a real vendor, production records the

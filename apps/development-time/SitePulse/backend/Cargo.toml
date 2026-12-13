@@ -55,7 +55,7 @@ sitepulse-domain = { path = "crates/sitepulse-domain" }
 sitepulse-app = { path = "crates/sitepulse-app" }
 sitepulse-db = { path = "crates/sitepulse-db" }
 sitepulse-http = { path = "crates/sitepulse-http" }
-lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls-tls"] }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls"] }
 
 # Password hashing is deliberately expensive; keep it fast in debug/test builds.
 # Smaller dev/test build output (issue #384): many agents build in parallel worktrees, and full

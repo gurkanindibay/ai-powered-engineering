@@ -389,14 +389,18 @@ impl SiteAdminService {
         let mut pending = Vec::new();
         for change in &email_changes {
             let reference = format!("user-{}", change.user_id);
-            let delivery = activations.deliver(
-                &reference,
-                &change.name,
-                &change.new_email,
-                ActivationPurpose::EmailChange,
-                &change.issued,
-            );
-            activations.notify_previous_email(&reference, &change.name, &change.old_email);
+            let delivery = activations
+                .deliver(
+                    &reference,
+                    &change.name,
+                    &change.new_email,
+                    ActivationPurpose::EmailChange,
+                    &change.issued,
+                )
+                .await;
+            activations
+                .notify_previous_email(&reference, &change.name, &change.old_email)
+                .await;
             pending.push(crate::models::PendingEmailChange {
                 new_email: change.new_email.clone(),
                 delivery,

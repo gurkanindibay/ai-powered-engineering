@@ -184,8 +184,8 @@ fn gmail_sender_requires_credentials_and_never_prints_app_password() {
     assert_eq!(configured.name(), "GMAIL");
 }
 
-#[test]
-fn gmail_sender_rejects_missing_or_invalid_recipient_email() {
+#[tokio::test]
+async fn gmail_sender_rejects_missing_or_invalid_recipient_email() {
     let mut state = AppState::new_with_test_fixtures();
     state.settings.notification_sender = "GMAIL".into();
     state.settings.gmail_credentials = Some(GmailCredentials {
@@ -197,14 +197,16 @@ fn gmail_sender_rejects_missing_or_invalid_recipient_email() {
     let mut no_email = resident();
     no_email.email = None;
     let err = sender
-        .send(DeliveryChannel::Email, &no_email, "Reset", "Link")
+        .send_async(DeliveryChannel::Email, &no_email, "Reset", "Link")
+        .await
         .unwrap_err();
     assert!(err.to_string().contains("recipient is required"));
 
     let mut bad_email = resident();
     bad_email.email = Some("invalid-address".into());
     let err = sender
-        .send(DeliveryChannel::Email, &bad_email, "Reset", "Link")
+        .send_async(DeliveryChannel::Email, &bad_email, "Reset", "Link")
+        .await
         .unwrap_err();
     assert!(err.to_string().contains("recipient is invalid"));
 }
@@ -243,8 +245,9 @@ async fn gmail_sender_routes_non_email_to_webhook_and_rejects_without_gateway() 
     assert!(request.contains("\"channel\":\"SMS\""));
 }
 
-#[test]
-fn gmail_sender_delivers_email_envelope_and_redacts_transport_failures_and_timeouts() {
+#[tokio::test]
+async fn gmail_sender_delivers_email_envelope_and_cancels_in_flight_work_on_timeout() {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
@@ -262,26 +265,30 @@ fn gmail_sender_delivers_email_envelope_and_redacts_transport_failures_and_timeo
         &state.settings,
         Duration::from_secs(2),
         Arc::new(move |msg| {
-            let from = msg
-                .envelope()
-                .from()
-                .map(|a| a.to_string())
-                .unwrap_or_default();
-            let to = msg.envelope().to().iter().map(|a| a.to_string()).collect();
-            let raw = String::from_utf8_lossy(&msg.formatted()).to_string();
-            *captured_ref.lock().unwrap() = Some((from, to, raw));
-            Ok(())
+            let captured_ref = Arc::clone(&captured_ref);
+            Box::pin(async move {
+                let from = msg
+                    .envelope()
+                    .from()
+                    .map(|a| a.to_string())
+                    .unwrap_or_default();
+                let to = msg.envelope().to().iter().map(|a| a.to_string()).collect();
+                let raw = String::from_utf8_lossy(&msg.formatted()).to_string();
+                *captured_ref.lock().unwrap() = Some((from, to, raw));
+                Ok(())
+            })
         }),
     )
     .unwrap();
 
     let reference = ok_sender
-        .send(
+        .send_async(
             DeliveryChannel::Email,
             &resident(),
             "Password reset",
             "Reset link body",
         )
+        .await
         .unwrap();
     assert!(reference.starts_with("GMAIL-"));
     let (from, to, raw) = captured.lock().unwrap().clone().unwrap();
@@ -294,38 +301,54 @@ fn gmail_sender_delivers_email_envelope_and_redacts_transport_failures_and_timeo
         &state.settings,
         Duration::from_secs(2),
         Arc::new(|_| {
-            Err(
-                sitepulse_backend::services::notification_service::SendError(
-                    "Gmail delivery failed".into(),
-                ),
-            )
+            Box::pin(async move {
+                Err(
+                    sitepulse_backend::services::notification_service::SendError(
+                        "Gmail delivery failed".into(),
+                    ),
+                )
+            })
         }),
     )
     .unwrap();
     let err = failing_sender
-        .send(DeliveryChannel::Email, &resident(), "Reset", "Secret body")
+        .send_async(DeliveryChannel::Email, &resident(), "Reset", "Secret body")
+        .await
         .unwrap_err();
     let msg = err.to_string();
     assert!(msg.contains("Gmail delivery failed"));
     assert!(!msg.contains("secret-app-password") && !msg.contains("Secret body"));
 
-    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
-    let release_rx = Arc::new(Mutex::new(release_rx));
+    struct CancelGuard(Arc<AtomicBool>);
+    impl Drop for CancelGuard {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let cancelled_ref = Arc::clone(&cancelled);
+    let completed_after_deadline = Arc::new(AtomicBool::new(false));
+    let completed_ref = Arc::clone(&completed_after_deadline);
     let slow_sender = GmailSender::with_transport_for_test(
         &state.settings,
         Duration::from_millis(20),
         Arc::new(move |_| {
-            let _ = release_rx
-                .lock()
-                .unwrap()
-                .recv_timeout(Duration::from_secs(2));
-            Ok(())
+            let cancelled_ref = Arc::clone(&cancelled_ref);
+            let completed_ref = Arc::clone(&completed_ref);
+            Box::pin(async move {
+                let _guard = CancelGuard(cancelled_ref);
+                std::future::pending::<()>().await;
+                completed_ref.store(true, Ordering::SeqCst);
+                Ok(())
+            })
         }),
     )
     .unwrap();
     let timeout_err = slow_sender
-        .send(DeliveryChannel::Email, &resident(), "Reset", "Link")
+        .send_async(DeliveryChannel::Email, &resident(), "Reset", "Link")
+        .await
         .unwrap_err();
-    drop(release_tx);
     assert!(timeout_err.to_string().contains("timed out"));
+    assert!(cancelled.load(Ordering::SeqCst));
+    assert!(!completed_after_deadline.load(Ordering::SeqCst));
 }
