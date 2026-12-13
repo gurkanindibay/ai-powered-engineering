@@ -30,11 +30,49 @@ echo "  [OK] Prototype server active: http://localhost:9091/mvp_ux_prototype.htm
 echo "  [OK] Bank & FAST Simulator:   http://localhost:9091/bank_transfer_simulator.html"
 
 # 4. Start Rust Backend on port 8080 in background
-echo "▶ Starting Rust Backend API on port 8080 (background)..."
-nohup bash "$SCRIPT_DIR/run-backend.sh" > /tmp/sitepulse-backend.log 2>&1 &
+BACKEND_LOG="/tmp/sitepulse-backend.log"
+BACKEND_STARTUP_TIMEOUT_SECONDS="${BACKEND_STARTUP_TIMEOUT_SECONDS:-600}"
+if ! [[ "$BACKEND_STARTUP_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+    echo "[ERROR] BACKEND_STARTUP_TIMEOUT_SECONDS must be a positive integer."
+    exit 1
+fi
+
+echo "▶ Starting Rust Backend API on port 8080..."
+echo "  Build and startup output: $BACKEND_LOG"
+nohup bash "$SCRIPT_DIR/run-backend.sh" > "$BACKEND_LOG" 2>&1 < /dev/null &
+BACKEND_PID=$!
 disown 2>/dev/null || true
-echo "  [OK] Backend active: http://localhost:8080/api/v1/health"
-sleep 2
+
+echo "  Waiting for backend build and health check (timeout: ${BACKEND_STARTUP_TIMEOUT_SECONDS}s)..."
+BACKEND_ELAPSED_SECONDS=0
+while (( BACKEND_ELAPSED_SECONDS < BACKEND_STARTUP_TIMEOUT_SECONDS )); do
+    if curl --silent --show-error --fail --max-time 2 \
+        http://127.0.0.1:8080/api/v1/health > /dev/null 2>&1; then
+        echo "  [OK] Backend started successfully (PID: $BACKEND_PID)."
+        echo "       Health: http://localhost:8080/api/v1/health"
+        break
+    fi
+
+    if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+        echo "  [ERROR] Backend process exited before becoming healthy."
+        echo "  Last backend log lines ($BACKEND_LOG):"
+        tail -20 "$BACKEND_LOG" 2>/dev/null || true
+        exit 1
+    fi
+
+    sleep 2
+    BACKEND_ELAPSED_SECONDS=$((BACKEND_ELAPSED_SECONDS + 2))
+    if (( BACKEND_ELAPSED_SECONDS % 10 == 0 )); then
+        echo "  Still building or starting (${BACKEND_ELAPSED_SECONDS}s elapsed)..."
+    fi
+done
+
+if (( BACKEND_ELAPSED_SECONDS >= BACKEND_STARTUP_TIMEOUT_SECONDS )); then
+    echo "  [ERROR] Backend did not become healthy within ${BACKEND_STARTUP_TIMEOUT_SECONDS}s."
+    echo "  Last backend log lines ($BACKEND_LOG):"
+    tail -20 "$BACKEND_LOG" 2>/dev/null || true
+    exit 1
+fi
 
 if [ "${SEED_DEMO_TRANSACTIONS:-false}" = "true" ]; then
     echo "▶ Seeding settled Virtual IBAN demo state (SEED_DEMO_TRANSACTIONS=true)..."
