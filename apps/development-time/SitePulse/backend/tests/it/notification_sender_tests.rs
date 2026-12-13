@@ -352,3 +352,41 @@ async fn gmail_sender_delivers_email_envelope_and_cancels_in_flight_work_on_time
     assert!(cancelled.load(Ordering::SeqCst));
     assert!(!completed_after_deadline.load(Ordering::SeqCst));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn webhook_sender_cancels_in_flight_request_on_timeout() {
+    use std::time::Duration;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/send", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buf = [0u8; 1024];
+        loop {
+            match socket.read(&mut buf).await {
+                Ok(0) => return true,
+                Ok(_) => continue,
+                Err(_) => return false,
+            }
+        }
+    });
+
+    let sender = WebhookSender::new(&url, Some(TOKEN.into()), false).unwrap();
+    let err = sender
+        .send_with_deadline(
+            DeliveryChannel::Email,
+            &resident(),
+            "Reset",
+            "Link",
+            Duration::from_millis(50),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("timed out"));
+
+    let closed_cleanly = tokio::time::timeout(Duration::from_secs(2), server)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(closed_cleanly);
+}

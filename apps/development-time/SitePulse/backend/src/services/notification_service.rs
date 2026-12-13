@@ -138,6 +138,40 @@ impl WebhookSender {
         )
     }
 
+    fn build_payload(
+        channel: DeliveryChannel,
+        to: &Recipient,
+        subject: &str,
+        body: &str,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "channel": channel.as_str(),
+            "recipient": {
+                "reference": to.reference,
+                "name": to.name,
+                "email": to.email,
+                "phone": to.phone,
+            },
+            "subject": subject,
+            "body": body,
+        })
+    }
+
+    pub async fn send_with_deadline(
+        &self,
+        channel: DeliveryChannel,
+        to: &Recipient,
+        subject: &str,
+        body: &str,
+        deadline: std::time::Duration,
+    ) -> Result<String, SendError> {
+        let payload = Self::build_payload(channel, to, subject, body);
+        match tokio::time::timeout(deadline, self.post(payload)).await {
+            Ok(result) => result,
+            Err(_) => Err(SendError("Notification delivery timed out".into())),
+        }
+    }
+
     async fn post(&self, payload: serde_json::Value) -> Result<String, SendError> {
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(10))
@@ -182,17 +216,7 @@ impl NotificationSender for WebhookSender {
         subject: &str,
         body: &str,
     ) -> Result<String, SendError> {
-        let payload = serde_json::json!({
-            "channel": channel.as_str(),
-            "recipient": {
-                "reference": to.reference,
-                "name": to.name,
-                "email": to.email,
-                "phone": to.phone,
-            },
-            "subject": subject,
-            "body": body,
-        });
+        let payload = Self::build_payload(channel, to, subject, body);
         // The port is synchronous and callers may be on any runtime flavour, so
         // the request runs on its own short-lived thread and runtime.
         std::thread::scope(|scope| {
@@ -217,22 +241,7 @@ impl NotificationSender for WebhookSender {
         body: &'a str,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, SendError>> + Send + 'a>>
     {
-        let sender = self.clone();
-        let to = to.clone();
-        let subject = subject.to_string();
-        let body = body.to_string();
-        Box::pin(async move {
-            match tokio::time::timeout(
-                DELIVERY_DEADLINE,
-                tokio::task::spawn_blocking(move || sender.send(channel, &to, &subject, &body)),
-            )
-            .await
-            {
-                Ok(Ok(result)) => result,
-                Ok(Err(_)) => Err(SendError("Notification delivery worker aborted".into())),
-                Err(_) => Err(SendError("Notification delivery timed out".into())),
-            }
-        })
+        Box::pin(self.send_with_deadline(channel, to, subject, body, DELIVERY_DEADLINE))
     }
 }
 
@@ -401,18 +410,9 @@ impl NotificationSender for GmailSender {
                         "A notification gateway is required for non-email messages".into(),
                     ));
                 };
-                match tokio::time::timeout(
-                    deadline,
-                    tokio::task::spawn_blocking(move || {
-                        fallback.send(channel, &to, &subject, &body)
-                    }),
-                )
-                .await
-                {
-                    Ok(Ok(result)) => result,
-                    Ok(Err(_)) => Err(SendError("Notification delivery worker aborted".into())),
-                    Err(_) => Err(SendError("Notification delivery timed out".into())),
-                }
+                fallback
+                    .send_with_deadline(channel, &to, &subject, &body, deadline)
+                    .await
             });
         }
         let message = self.build_email(to, subject, body);
