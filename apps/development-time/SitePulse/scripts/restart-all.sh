@@ -69,11 +69,22 @@ stop_backend_launch() {
     wait "$BACKEND_PID" 2>/dev/null || true
 }
 
+handle_backend_startup_signal() {
+    local signal_name="$1"
+    local exit_status="$2"
+    trap '' INT TERM
+    echo "  [WARN] Received SIG${signal_name}; stopping backend startup..."
+    stop_backend_launch
+    exit "$exit_status"
+}
+
 echo "  Waiting for backend build and health check (timeout: ${BACKEND_STARTUP_TIMEOUT_SECONDS}s)..."
 BACKEND_STARTUP_STARTED_AT_NS="$(python3 -c 'import time; print(time.monotonic_ns())')"
 BACKEND_READY=0
 BACKEND_EXITED_EARLY=0
 BACKEND_NEXT_PROGRESS_SECONDS=10
+trap 'handle_backend_startup_signal INT 130' INT
+trap 'handle_backend_startup_signal TERM 143' TERM
 backend_startup_status() {
     python3 - "$BACKEND_STARTUP_TIMEOUT_SECONDS" "$BACKEND_STARTUP_STARTED_AT_NS" <<'PY'
 import sys
@@ -135,18 +146,23 @@ while true; do
 done
 
 if (( BACKEND_READY )); then
+    trap - INT TERM
     echo "  [OK] Backend started successfully (PID: $BACKEND_PID)."
     echo "       Health: http://localhost:8080/api/v1/health"
     disown "$BACKEND_PID" 2>/dev/null || true
 elif (( BACKEND_EXITED_EARLY )); then
     echo "  [ERROR] Backend process exited before becoming healthy."
+    trap '' INT TERM
     stop_backend_launch
+    trap - INT TERM
     echo "  Last backend log lines ($BACKEND_LOG):"
     tail -20 "$BACKEND_LOG" 2>/dev/null || true
     exit 1
 else
     echo "  [ERROR] Backend did not become healthy within ${BACKEND_STARTUP_TIMEOUT_SECONDS}s."
+    trap '' INT TERM
     stop_backend_launch
+    trap - INT TERM
     echo "  Last backend log lines ($BACKEND_LOG):"
     tail -20 "$BACKEND_LOG" 2>/dev/null || true
     exit 1
