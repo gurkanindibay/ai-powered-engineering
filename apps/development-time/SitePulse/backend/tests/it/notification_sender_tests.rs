@@ -242,3 +242,84 @@ async fn gmail_sender_routes_non_email_to_webhook_and_rejects_without_gateway() 
     let request = handle.await.unwrap();
     assert!(request.contains("\"channel\":\"SMS\""));
 }
+
+#[test]
+fn gmail_sender_delivers_email_envelope_and_redacts_transport_failures_and_timeouts() {
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    let mut state = AppState::new_with_test_fixtures();
+    state.settings.notification_sender = "GMAIL".into();
+    state.settings.gmail_credentials = Some(GmailCredentials {
+        address: "sitepulse@example.com".into(),
+        app_password: "secret-app-password".into(),
+    });
+
+    type CapturedEmail = (String, Vec<String>, String);
+    let captured: Arc<Mutex<Option<CapturedEmail>>> = Arc::new(Mutex::new(None));
+    let captured_ref = Arc::clone(&captured);
+    let ok_sender = GmailSender::with_transport_for_test(
+        &state.settings,
+        Duration::from_secs(2),
+        Arc::new(move |msg| {
+            let from = msg
+                .envelope()
+                .from()
+                .map(|a| a.to_string())
+                .unwrap_or_default();
+            let to = msg.envelope().to().iter().map(|a| a.to_string()).collect();
+            let raw = String::from_utf8_lossy(&msg.formatted()).to_string();
+            *captured_ref.lock().unwrap() = Some((from, to, raw));
+            Ok(())
+        }),
+    )
+    .unwrap();
+
+    let reference = ok_sender
+        .send(
+            DeliveryChannel::Email,
+            &resident(),
+            "Password reset",
+            "Reset link body",
+        )
+        .unwrap();
+    assert!(reference.starts_with("GMAIL-"));
+    let (from, to, raw) = captured.lock().unwrap().clone().unwrap();
+    assert_eq!(from, "sitepulse@example.com");
+    assert_eq!(to, vec!["ahmet@example.test".to_string()]);
+    assert!(raw.contains("Subject: Password reset"));
+    assert!(raw.contains("Reset link body"));
+
+    let failing_sender = GmailSender::with_transport_for_test(
+        &state.settings,
+        Duration::from_secs(2),
+        Arc::new(|_| {
+            Err(
+                sitepulse_backend::services::notification_service::SendError(
+                    "Gmail delivery failed".into(),
+                ),
+            )
+        }),
+    )
+    .unwrap();
+    let err = failing_sender
+        .send(DeliveryChannel::Email, &resident(), "Reset", "Secret body")
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("Gmail delivery failed"));
+    assert!(!msg.contains("secret-app-password") && !msg.contains("Secret body"));
+
+    let slow_sender = GmailSender::with_transport_for_test(
+        &state.settings,
+        Duration::from_millis(50),
+        Arc::new(|_| {
+            std::thread::sleep(Duration::from_millis(250));
+            Ok(())
+        }),
+    )
+    .unwrap();
+    let timeout_err = slow_sender
+        .send(DeliveryChannel::Email, &resident(), "Reset", "Link")
+        .unwrap_err();
+    assert!(timeout_err.to_string().contains("timed out"));
+}

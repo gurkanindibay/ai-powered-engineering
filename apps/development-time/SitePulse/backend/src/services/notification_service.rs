@@ -194,12 +194,18 @@ impl NotificationSender for WebhookSender {
     }
 }
 
+const DELIVERY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
+
+pub type GmailTransportFn =
+    std::sync::Arc<dyn Fn(&lettre::Message) -> Result<(), SendError> + Send + Sync>;
+
 /// Gmail delivers email over authenticated implicit TLS. Non-email messages use
 /// the configured webhook gateway, if one is available.
 pub struct GmailSender {
     address: lettre::message::Mailbox,
-    credentials: lettre::transport::smtp::authentication::Credentials,
     fallback: Option<WebhookSender>,
+    transport: GmailTransportFn,
+    send_timeout: std::time::Duration,
 }
 
 impl std::fmt::Debug for GmailSender {
@@ -210,6 +216,50 @@ impl std::fmt::Debug for GmailSender {
 
 impl GmailSender {
     pub fn from_settings(settings: &crate::state::AppSettings) -> Result<Self, SendError> {
+        let (address, credentials, fallback) = Self::parse_settings(settings)?;
+        let transport: GmailTransportFn = std::sync::Arc::new(move |message| {
+            use lettre::Transport;
+            let smtp = lettre::SmtpTransport::relay("smtp.gmail.com")
+                .map_err(|_| SendError("Gmail TLS configuration failed".into()))?
+                .credentials(credentials.clone())
+                .timeout(Some(std::time::Duration::from_secs(10)))
+                .build();
+            smtp.send(message)
+                .map_err(|_| SendError("Gmail delivery failed".into()))?;
+            Ok(())
+        });
+        Ok(Self {
+            address,
+            fallback,
+            transport,
+            send_timeout: DELIVERY_DEADLINE,
+        })
+    }
+
+    pub fn with_transport_for_test(
+        settings: &crate::state::AppSettings,
+        send_timeout: std::time::Duration,
+        transport: GmailTransportFn,
+    ) -> Result<Self, SendError> {
+        let (address, _credentials, fallback) = Self::parse_settings(settings)?;
+        Ok(Self {
+            address,
+            fallback,
+            transport,
+            send_timeout,
+        })
+    }
+
+    fn parse_settings(
+        settings: &crate::state::AppSettings,
+    ) -> Result<
+        (
+            lettre::message::Mailbox,
+            lettre::transport::smtp::authentication::Credentials,
+            Option<WebhookSender>,
+        ),
+        SendError,
+    > {
         let config = settings.gmail_credentials.as_ref().ok_or_else(|| {
             SendError(
                 "Gmail sender requires SITEPULSE_GMAIL_ADDRESS and SITEPULSE_GMAIL_APP_PASSWORD"
@@ -234,14 +284,11 @@ impl GmailSender {
         } else {
             None
         };
-        Ok(Self {
-            credentials: lettre::transport::smtp::authentication::Credentials::new(
-                address.email.to_string(),
-                password,
-            ),
-            address,
-            fallback,
-        })
+        let credentials = lettre::transport::smtp::authentication::Credentials::new(
+            address.email.to_string(),
+            password,
+        );
+        Ok((address, credentials, fallback))
     }
 }
 
@@ -256,7 +303,6 @@ impl NotificationSender for GmailSender {
         subject: &str,
         body: &str,
     ) -> Result<String, SendError> {
-        use lettre::Transport;
         if channel != DeliveryChannel::Email {
             return self
                 .fallback
@@ -279,15 +325,24 @@ impl NotificationSender for GmailSender {
             .header(lettre::message::header::ContentType::TEXT_PLAIN)
             .body(body.to_string())
             .map_err(|_| SendError("Email message is invalid".into()))?;
-        let transport = lettre::SmtpTransport::relay("smtp.gmail.com")
-            .map_err(|_| SendError("Gmail TLS configuration failed".into()))?
-            .credentials(self.credentials.clone())
-            .timeout(Some(std::time::Duration::from_secs(10)))
-            .build();
-        transport
-            .send(&message)
-            .map_err(|_| SendError("Gmail delivery failed".into()))?;
-        Ok(format!("GMAIL-{}", uuid::Uuid::new_v4().simple()))
+        let transport = std::sync::Arc::clone(&self.transport);
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("gmail-smtp".into())
+            .spawn(move || {
+                let _ = tx.send(transport(&message));
+            })
+            .map_err(|_| SendError("Gmail delivery worker failed to start".into()))?;
+        match rx.recv_timeout(self.send_timeout) {
+            Ok(Ok(())) => Ok(format!("GMAIL-{}", uuid::Uuid::new_v4().simple())),
+            Ok(Err(err)) => Err(err),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                Err(SendError("Gmail delivery timed out".into()))
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Err(SendError("Gmail delivery aborted".into()))
+            }
+        }
     }
 }
 
@@ -312,6 +367,29 @@ pub fn configured_sender_for(
             "Notification sender '{}' is not integrated in this build",
             other
         ))),
+    }
+}
+
+/// Runs notification delivery off Tokio worker threads with an overall deadline.
+pub async fn deliver_with_settings(
+    settings: crate::state::AppSettings,
+    channel: DeliveryChannel,
+    to: Recipient,
+    subject: String,
+    body: String,
+) -> Result<String, SendError> {
+    match tokio::time::timeout(
+        DELIVERY_DEADLINE,
+        tokio::task::spawn_blocking(move || {
+            configured_sender_for(&settings)
+                .and_then(|sender| sender.send(channel, &to, &subject, &body))
+        }),
+    )
+    .await
+    {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err(SendError("Notification delivery worker aborted".into())),
+        Err(_) => Err(SendError("Notification delivery timed out".into())),
     }
 }
 
@@ -490,8 +568,14 @@ impl NotificationService {
                 row.status = NOTIFY_BLOCKED.to_string();
                 row.block_reason = Some(refusal.to_string());
             }
-            Ok(()) => match configured_sender_for(&self.settings)
-                .and_then(|s| s.send(message.channel, to, &message.subject, &message.body))
+            Ok(()) => match deliver_with_settings(
+                self.settings.clone(),
+                message.channel,
+                to.clone(),
+                message.subject.clone(),
+                message.body.clone(),
+            )
+            .await
             {
                 Ok(reference) => {
                     row.provider_ref = Some(reference);
