@@ -243,7 +243,7 @@ void main() {
 
   group('SitePulse multi-role UX & usability audit suite', () {
     // covers: SC-06-05-05
-    testWidgets('Production profile hides role simulation controls',
+    testWidgets('Live profile hides role simulation controls even in debug mode',
         (tester) async {
       final controller = _populatedController();
       controller.isTestMode = false;
@@ -254,7 +254,7 @@ void main() {
           theme: AppTheme.light(),
           home: ProfileRoleSheet(
             controller: controller,
-            showDevToolsOverride: false,
+            showDevToolsOverride: true,
           ),
         ),
       );
@@ -264,9 +264,10 @@ void main() {
     });
 
     // covers: SC-06-05-10
-    testWidgets('Debug profile previews accountant and auditor roles',
+    testWidgets('Test profile previews accountant and auditor roles',
         (tester) async {
       final controller = DashboardController(startAuthenticated: true);
+      controller.isTestMode = true;
       addTearDown(controller.dispose);
 
       await tester.pumpWidget(
