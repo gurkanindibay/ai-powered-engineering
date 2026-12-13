@@ -153,8 +153,11 @@ class TenantOperationInventoryTests(unittest.TestCase):
         root = SCRIPTS.parent
         document = inventory._load_json(root / "e2e/nightly/tenant_operation_inventory.json")
         spec_operations = inventory.openapi_operations(inventory._load_json(root / "docs/api/openapi.json"))
-        result = inventory.validate(document, spec_operations, Counter(spec_operations), test_root=root)
-        self.assertEqual(result["unresolved_runtime_tests"], [])
+        routes = inventory.registered_operations((root / "backend/src/app.rs").read_text(encoding="utf-8"))
+        result = inventory.validate(
+            document, spec_operations, routes, require_runtime_evidence=True, test_root=root
+        )
+        self.assertTrue(result["ok"], result)
 
     def test_drifts_reported_separately_from_inventory_findings(self):
         source = """
