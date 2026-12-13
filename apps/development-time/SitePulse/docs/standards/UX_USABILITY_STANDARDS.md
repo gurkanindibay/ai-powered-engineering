@@ -118,7 +118,7 @@ Primary user jobs MUST be achievable within explicit interaction budgets from th
 
 ### UX-11 — Safety, Destructive Action Guardrails & Production Hygiene
 - **Confirmed destructive actions:** Logout, deletion, occupancy move-out, payment reversal, and role/site archival MUST pass through `AppFullscreenPage.pushConfirmation` (or `showSpConfirmDialog`) naming the affected object and consequence, with Cancel on the left and an AA-compliant `AppColors.dangerFill` confirmation button on the right.
-- **Zero dev/simulation controls in production:** Role simulators (`switchSessionRole` chips), quick-login tabs, demo personas, and offline simulators MUST be strictly gated behind `kShowDevTools || controller.isTestMode`. They MUST NEVER render in release/production builds.
+- **Zero dev/simulation controls in production:** Role simulators (`switchSessionRole` chips) MUST be gated by `controller.isTestMode` alone so they cannot replace an authenticated server profile. Quick-login tabs, demo personas, and offline simulators MUST be gated behind `kShowDevTools || controller.isTestMode`. These controls MUST NEVER render in release/production builds.
 - **No hardcoded prefilled credentials:** Production login forms MUST start empty (or use OS/browser autofill); test credentials may populate only when `isTestMode` is true.
 
 ### UX-12 — Automated UX Verification & Quality Gates

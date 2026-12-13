@@ -17,13 +17,10 @@ import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 
 class ProfileRoleSheet extends StatefulWidget {
   final DashboardController controller;
-  @visibleForTesting
-  final bool? showDevToolsOverride;
 
   const ProfileRoleSheet({
     super.key,
     required this.controller,
-    this.showDevToolsOverride,
   });
 
   @override
@@ -163,7 +160,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             ),
           ],
 
-          if (widget.controller.isTestMode && (widget.showDevToolsOverride ?? true)) ...[
+          if (widget.controller.isTestMode) ...[
             const SizedBox(height: 20),
             Divider(color: AppColors.border(context)),
             const SizedBox(height: 12),

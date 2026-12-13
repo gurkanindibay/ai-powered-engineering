@@ -254,7 +254,6 @@ void main() {
           theme: AppTheme.light(),
           home: ProfileRoleSheet(
             controller: controller,
-            showDevToolsOverride: true,
           ),
         ),
       );
