@@ -63,3 +63,10 @@ Feature: Accountant and auditor accounts
     When the manager tries to approve the request
     Then the manager is forbidden
     And the owner can approve it in the auditor profile
+
+  @SC-07-22-10 @layer:backend @linked @edge @role_manager
+  Scenario: A wrong verification password does not end the manager's session
+    Given a signed-in manager is inviting an accountant or auditor
+    When the manager enters an incorrect verification password
+    Then the verification is rejected without ending the session
+    And the manager can verify with the correct password

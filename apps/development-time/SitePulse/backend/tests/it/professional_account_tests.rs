@@ -205,6 +205,51 @@ impl World {
     }
 }
 
+// covers: SC-07-22-10
+#[tokio::test]
+async fn when_step_up_password_is_wrong_then_session_remains_usable() {
+    let world = World::new().await;
+    let token = world.sign_in_by_id("901").await;
+    for candidate in ["incorrect".to_string(), "x".repeat(1025)] {
+        let (status, _) = world
+            .send(
+                Method::POST,
+                "/api/v1/auth/step-up",
+                Some(&token),
+                Some(json!({"password": candidate})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let (status, _) = world
+        .send(
+            Method::POST,
+            "/api/v1/auth/step-up",
+            Some(&token),
+            Some(json!({"password": password()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = world
+        .send(
+            Method::GET,
+            "/api/v1/site-admin/professionals",
+            Some(&token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = world
+        .send(
+            Method::POST,
+            "/api/v1/auth/step-up",
+            None,
+            Some(json!({"password": password()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
 // covers: SC-07-22-01
 #[tokio::test]
 async fn a_manager_invites_an_auditor_who_activates_and_signs_in() {
