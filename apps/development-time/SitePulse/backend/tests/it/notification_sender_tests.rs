@@ -309,11 +309,16 @@ fn gmail_sender_delivers_email_envelope_and_redacts_transport_failures_and_timeo
     assert!(msg.contains("Gmail delivery failed"));
     assert!(!msg.contains("secret-app-password") && !msg.contains("Secret body"));
 
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = Arc::new(Mutex::new(release_rx));
     let slow_sender = GmailSender::with_transport_for_test(
         &state.settings,
-        Duration::from_millis(50),
-        Arc::new(|_| {
-            std::thread::sleep(Duration::from_millis(250));
+        Duration::from_millis(20),
+        Arc::new(move |_| {
+            let _ = release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(2));
             Ok(())
         }),
     )
@@ -321,5 +326,6 @@ fn gmail_sender_delivers_email_envelope_and_redacts_transport_failures_and_timeo
     let timeout_err = slow_sender
         .send(DeliveryChannel::Email, &resident(), "Reset", "Link")
         .unwrap_err();
+    drop(release_tx);
     assert!(timeout_err.to_string().contains("timed out"));
 }

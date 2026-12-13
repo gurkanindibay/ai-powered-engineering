@@ -326,14 +326,16 @@ impl NotificationSender for GmailSender {
             .body(body.to_string())
             .map_err(|_| SendError("Email message is invalid".into()))?;
         let transport = std::sync::Arc::clone(&self.transport);
-        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        let (result_tx, result_rx) = std::sync::mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("gmail-smtp".into())
             .spawn(move || {
-                let _ = tx.send(transport(&message));
+                if result_tx.send(transport(&message)).is_err() {
+                    tracing::debug!("Gmail delivery caller timed out before SMTP worker finished");
+                }
             })
             .map_err(|_| SendError("Gmail delivery worker failed to start".into()))?;
-        match rx.recv_timeout(self.send_timeout) {
+        match result_rx.recv_timeout(self.send_timeout) {
             Ok(Ok(())) => Ok(format!("GMAIL-{}", uuid::Uuid::new_v4().simple())),
             Ok(Err(err)) => Err(err),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
