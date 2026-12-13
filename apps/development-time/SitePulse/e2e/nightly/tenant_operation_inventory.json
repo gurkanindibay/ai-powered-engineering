@@ -464,6 +464,14 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/forgot-password",
+      "applicability": "outside_scope",
+      "reason": "Identity or session operation uses authentication, self access, or account activation.",
+      "evidence": "backend/src/app.rs: handlers::request_password_reset (Public)",
+      "runtime_tests": []
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/auth/google",
       "applicability": "outside_scope",
       "reason": "Identity or session operation uses authentication, self access, or account activation.",
@@ -524,6 +532,14 @@
       "applicability": "outside_scope",
       "reason": "Identity or session operation uses authentication, self access, or account activation.",
       "evidence": "backend/src/app.rs: handlers::register_password (Public)",
+      "runtime_tests": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/reset-password",
+      "applicability": "outside_scope",
+      "reason": "Identity or session operation uses authentication, self access, or account activation.",
+      "evidence": "backend/src/app.rs: handlers::reset_password (Public)",
       "runtime_tests": []
     },
     {
