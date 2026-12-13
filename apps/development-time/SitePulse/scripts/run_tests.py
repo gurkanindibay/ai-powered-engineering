@@ -442,7 +442,11 @@ def changed_file_gates(changed_files: Set[str]) -> Set[str]:
         gates.add("rust-clippy")
     if any(f.endswith(".dart") or Path(f).name in ("pubspec.yaml", "pubspec.lock") for f in changed_files):
         gates.add("flutter-analyze")
-    if any(re.search(r"(?:^|SitePulse/)(?:harness|scripts)/", f) for f in changed_files):
+    if any(
+        re.search(r"(?:^|SitePulse/)(?:harness|scripts)/", f)
+        or f.endswith(("docs/api/openapi.json", "e2e/nightly/tenant_operation_inventory.json"))
+        for f in changed_files
+    ):
         gates.add("harness-selftest")
     return gates
 

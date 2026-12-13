@@ -345,7 +345,12 @@ class ChangedFileGatesTest(unittest.TestCase):
         self.assertEqual(gates - self.LINTS, {"rust-clippy", "flutter-analyze"})
 
     def test_harness_change_adds_the_selftest(self):
-        for path in ("apps/development-time/SitePulse/harness/loop/x.py", "scripts/issue_select.py"):
+        for path in (
+            "apps/development-time/SitePulse/harness/loop/x.py",
+            "scripts/issue_select.py",
+            "docs/api/openapi.json",
+            "apps/development-time/SitePulse/e2e/nightly/tenant_operation_inventory.json",
+        ):
             self.assertIn("harness-selftest", run_tests.changed_file_gates({path}), path)
 
     def test_changed_files_widen_the_area_plan(self):
