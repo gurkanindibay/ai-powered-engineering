@@ -178,6 +178,15 @@ void main() {
     });
   });
 
+  test('tooltip text contrasts with its background in both themes', () {
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      final tooltipText = theme.tooltipTheme.textStyle!.color!;
+      final tooltipDecoration = theme.tooltipTheme.decoration as BoxDecoration;
+      expect(tooltipDecoration.color, AppColors.neutralFill);
+      expect(contrast(tooltipText, tooltipDecoration.color!), greaterThanOrEqualTo(4.5));
+    }
+  });
+
   group('Toasts (finding 12: errors never look like success)', () {
     test('an untyped controller message gets its kind from the wording', () {
       expect(inferToastKind('Kayıt sırasında bir hata oluştu'), ToastKind.error);

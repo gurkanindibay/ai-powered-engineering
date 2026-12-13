@@ -323,7 +323,13 @@ class AppTheme {
       snackBarTheme: const SnackBarThemeData(
         contentTextStyle: TextStyle(fontSize: 14, color: AppColors.onFill, fontFeatures: SpTypography.tabularFigures),
       ),
-      tooltipTheme: const TooltipThemeData(textStyle: TextStyle(fontSize: 12, color: Colors.white, fontFeatures: SpTypography.tabularFigures)),
+      tooltipTheme: const TooltipThemeData(
+        decoration: BoxDecoration(
+          color: AppColors.neutralFill,
+          borderRadius: BorderRadius.all(Radius.circular(AppRadius.control)),
+        ),
+        textStyle: TextStyle(fontSize: 12, color: AppColors.onFill, fontFeatures: SpTypography.tabularFigures),
+      ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: surface,
         selectedLabelTextStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textPrimary),
