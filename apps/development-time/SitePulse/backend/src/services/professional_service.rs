@@ -194,9 +194,14 @@ impl ProfessionalService {
                         ActivationPurpose::Activate,
                         token,
                     )
+                    .await
                     .status
             }
-            None => delivery_service.notify_access_granted(&reference, &granted.name, &email),
+            None => {
+                delivery_service
+                    .notify_access_granted(&reference, &granted.name, &email)
+                    .await
+            }
         };
         tracing::info!(site_id = %site, user_id = %granted.user_id, role = role.as_str(), "PROFESSIONAL_INVITED");
         self.follow_accountant(actor).await;
@@ -227,6 +232,7 @@ impl ProfessionalService {
                 ActivationPurpose::Activate,
                 &token,
             )
+            .await
             .status;
         Ok(InvitationResponse {
             status: "INVITED".to_string(),

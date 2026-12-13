@@ -235,7 +235,7 @@ impl AccountActivationService {
 
     /// Send the link to the person's own address. Delivery failure is reported,
     /// not hidden; the token stays valid so the manager can resend.
-    pub fn deliver(
+    pub async fn deliver(
         &self,
         reference: &str,
         name: &str,
@@ -260,10 +260,14 @@ impl AccountActivationService {
             phone: None,
             has_app: false,
         };
-        let status = match crate::services::notification_service::configured_sender_for(
-            &self.state.settings,
+        let status = match crate::services::notification_service::deliver_with_settings(
+            self.state.settings.clone(),
+            DeliveryChannel::Email,
+            recipient,
+            subject.to_string(),
+            body,
         )
-        .and_then(|sender| sender.send(DeliveryChannel::Email, &recipient, subject, &body))
+        .await
         {
             Ok(_) => "SENT",
             Err(e) => {
@@ -279,7 +283,7 @@ impl AccountActivationService {
 
     /// Tell an existing account that a site gave it another role. Returns the
     /// delivery status, `SENT` or `DELIVERY_FAILED`.
-    pub fn notify_access_granted(&self, reference: &str, name: &str, email: &str) -> String {
+    pub async fn notify_access_granted(&self, reference: &str, name: &str, email: &str) -> String {
         let recipient = Recipient {
             reference: reference.to_string(),
             name: name.to_string(),
@@ -287,15 +291,15 @@ impl AccountActivationService {
             phone: None,
             has_app: false,
         };
-        match crate::services::notification_service::configured_sender_for(&self.state.settings)
-            .and_then(|sender| {
-                sender.send(
-                    DeliveryChannel::Email,
-                    &recipient,
-                    ACCESS_GRANTED_SUBJECT,
-                    ACCESS_GRANTED_BODY,
-                )
-            }) {
+        match crate::services::notification_service::deliver_with_settings(
+            self.state.settings.clone(),
+            DeliveryChannel::Email,
+            recipient,
+            ACCESS_GRANTED_SUBJECT.to_string(),
+            ACCESS_GRANTED_BODY.to_string(),
+        )
+        .await
+        {
             Ok(_) => "SENT".to_string(),
             Err(e) => {
                 tracing::warn!(recipient = %reference, error = %e, "Access notice could not be delivered");
@@ -305,7 +309,7 @@ impl AccountActivationService {
     }
 
     /// Tell the previous address that the login email is being changed.
-    pub fn notify_previous_email(&self, reference: &str, name: &str, previous_email: &str) {
+    pub async fn notify_previous_email(&self, reference: &str, name: &str, previous_email: &str) {
         if previous_email.trim().is_empty() {
             return;
         }
@@ -317,16 +321,14 @@ impl AccountActivationService {
             has_app: false,
         };
         let body = "Site yöneticiniz giriş e-posta adresinizin değiştirilmesini istedi. Değişiklik, yeni adres onaylandığında geçerli olur. Bu isteği siz yapmadıysanız site yönetiminize başvurun.";
-        if let Err(e) =
-            crate::services::notification_service::configured_sender_for(&self.state.settings)
-                .and_then(|sender| {
-                    sender.send(
-                        DeliveryChannel::Email,
-                        &recipient,
-                        "SitePulse e-posta değişikliği isteği",
-                        body,
-                    )
-                })
+        if let Err(e) = crate::services::notification_service::deliver_with_settings(
+            self.state.settings.clone(),
+            DeliveryChannel::Email,
+            recipient,
+            "SitePulse e-posta değişikliği isteği".to_string(),
+            body.to_string(),
+        )
+        .await
         {
             tracing::warn!(recipient = %reference, error = %e, "Email change notice could not be delivered");
         }
@@ -349,13 +351,15 @@ impl AccountActivationService {
             Storage::Postgres(pool) => Self::resend_target_in_db(pool, site, unit, tenant).await?,
             Storage::Memory => self.resend_target_in_memory(site_id, unit, tenant).await?,
         };
-        Ok(self.deliver(
-            &format!("user-{}", target.user_id),
-            &target.name,
-            &target.email,
-            ActivationPurpose::Activate,
-            &target.issued,
-        ))
+        Ok(self
+            .deliver(
+                &format!("user-{}", target.user_id),
+                &target.name,
+                &target.email,
+                ActivationPurpose::Activate,
+                &target.issued,
+            )
+            .await)
     }
 
     async fn resend_target_in_db(
@@ -478,20 +482,16 @@ impl AccountActivationService {
             }
         };
         if let Some((id, name, email, issued)) = target {
-            let permit = RECOVERY_DELIVERY_SLOTS.acquire().await.map_err(storage)?;
-            let state = self.state.clone();
-            tokio::task::spawn_blocking(move || {
-                let _permit = permit;
-                AccountActivationService::new(state).deliver(
+            let _permit = RECOVERY_DELIVERY_SLOTS.acquire().await.map_err(storage)?;
+            AccountActivationService::new(self.state.clone())
+                .deliver(
                     &id,
                     &name,
                     &email,
                     ActivationPurpose::PasswordReset,
                     &issued,
                 )
-            })
-            .await
-            .map_err(storage)?;
+                .await;
         }
         Ok(())
     }

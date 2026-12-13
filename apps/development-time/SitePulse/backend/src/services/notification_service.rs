@@ -9,8 +9,11 @@
 //! (development and tests). `WEBHOOK` hands each message to a delivery gateway
 //! (an SMS, push or e-mail provider's HTTP endpoint) and is selected with
 //! `SITEPULSE_NOTIFICATION_SENDER`; its URL and bearer token come from
-//! `SITEPULSE_NOTIFICATION_WEBHOOK_URL` and `SITEPULSE_NOTIFICATION_WEBHOOK_TOKEN`
-//! and are never logged or echoed in a failure.
+//! `SITEPULSE_NOTIFICATION_WEBHOOK_URL` and `SITEPULSE_NOTIFICATION_WEBHOOK_TOKEN`.
+//! `GMAIL` delivers email over authenticated SMTP (`smtp.gmail.com`) using
+//! `SITEPULSE_GMAIL_ADDRESS` and `SITEPULSE_GMAIL_APP_PASSWORD`, falling back to
+//! `WEBHOOK` for non-email channels when configured. Credentials are never
+//! logged or echoed in a failure.
 
 use chrono::Utc;
 
@@ -49,6 +52,21 @@ pub trait NotificationSender: Send + Sync {
         subject: &str,
         body: &str,
     ) -> Result<String, SendError>;
+
+    /// Delivers the message asynchronously without blocking Tokio worker threads.
+    fn send_async<'a>(
+        &'a self,
+        channel: DeliveryChannel,
+        to: &'a Recipient,
+        subject: &'a str,
+        body: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, SendError>> + Send + 'a>>
+    {
+        let to = to.clone();
+        let subject = subject.to_string();
+        let body = body.to_string();
+        Box::pin(async move { self.send(channel, &to, &subject, &body) })
+    }
 }
 
 /// Records messages without delivering them.
@@ -77,6 +95,7 @@ impl NotificationSender for LogSender {
 
 /// Hands each message to a delivery gateway over HTTPS: one JSON `POST` with an
 /// optional bearer token. A 2xx answer is a delivery; anything else is a failure.
+#[derive(Clone)]
 pub struct WebhookSender {
     url: String,
     token: Option<String>,
@@ -117,6 +136,40 @@ impl WebhookSender {
             settings.notification_webhook_token.clone(),
             settings.production,
         )
+    }
+
+    fn build_payload(
+        channel: DeliveryChannel,
+        to: &Recipient,
+        subject: &str,
+        body: &str,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "channel": channel.as_str(),
+            "recipient": {
+                "reference": to.reference,
+                "name": to.name,
+                "email": to.email,
+                "phone": to.phone,
+            },
+            "subject": subject,
+            "body": body,
+        })
+    }
+
+    pub async fn send_with_deadline(
+        &self,
+        channel: DeliveryChannel,
+        to: &Recipient,
+        subject: &str,
+        body: &str,
+        deadline: std::time::Duration,
+    ) -> Result<String, SendError> {
+        let payload = Self::build_payload(channel, to, subject, body);
+        match tokio::time::timeout(deadline, self.post(payload)).await {
+            Ok(result) => result,
+            Err(_) => Err(SendError("Notification delivery timed out".into())),
+        }
     }
 
     async fn post(&self, payload: serde_json::Value) -> Result<String, SendError> {
@@ -163,17 +216,7 @@ impl NotificationSender for WebhookSender {
         subject: &str,
         body: &str,
     ) -> Result<String, SendError> {
-        let payload = serde_json::json!({
-            "channel": channel.as_str(),
-            "recipient": {
-                "reference": to.reference,
-                "name": to.name,
-                "email": to.email,
-                "phone": to.phone,
-            },
-            "subject": subject,
-            "body": body,
-        });
+        let payload = Self::build_payload(channel, to, subject, body);
         // The port is synchronous and callers may be on any runtime flavour, so
         // the request runs on its own short-lived thread and runtime.
         std::thread::scope(|scope| {
@@ -187,6 +230,201 @@ impl NotificationSender for WebhookSender {
                 })
                 .join()
                 .unwrap_or_else(|_| Err(SendError("Notification delivery aborted".into())))
+        })
+    }
+
+    fn send_async<'a>(
+        &'a self,
+        channel: DeliveryChannel,
+        to: &'a Recipient,
+        subject: &'a str,
+        body: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, SendError>> + Send + 'a>>
+    {
+        Box::pin(self.send_with_deadline(channel, to, subject, body, DELIVERY_DEADLINE))
+    }
+}
+
+const DELIVERY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
+
+pub type GmailTransportFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), SendError>> + Send>>;
+
+pub type GmailTransportFn =
+    std::sync::Arc<dyn Fn(lettre::Message) -> GmailTransportFuture + Send + Sync>;
+
+/// Gmail delivers email over authenticated implicit TLS using Tokio's async
+/// transport so timeouts cancel the in-flight SMTP work. Non-email messages
+/// use the configured webhook gateway, if one is available.
+pub struct GmailSender {
+    address: lettre::message::Mailbox,
+    fallback: Option<WebhookSender>,
+    transport: GmailTransportFn,
+    send_timeout: std::time::Duration,
+}
+
+impl std::fmt::Debug for GmailSender {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GmailSender { .. }")
+    }
+}
+
+impl GmailSender {
+    pub fn from_settings(settings: &crate::state::AppSettings) -> Result<Self, SendError> {
+        let (address, credentials, fallback) = Self::parse_settings(settings)?;
+        let transport: GmailTransportFn = std::sync::Arc::new(move |message| {
+            let credentials = credentials.clone();
+            Box::pin(async move {
+                use lettre::AsyncTransport;
+                let smtp =
+                    lettre::AsyncSmtpTransport::<lettre::Tokio1Executor>::relay("smtp.gmail.com")
+                        .map_err(|_| SendError("Gmail TLS configuration failed".into()))?
+                        .credentials(credentials)
+                        .timeout(Some(std::time::Duration::from_secs(10)))
+                        .build();
+                smtp.send(message)
+                    .await
+                    .map_err(|_| SendError("Gmail delivery failed".into()))?;
+                Ok(())
+            })
+        });
+        Ok(Self {
+            address,
+            fallback,
+            transport,
+            send_timeout: DELIVERY_DEADLINE,
+        })
+    }
+
+    pub fn with_transport_for_test(
+        settings: &crate::state::AppSettings,
+        send_timeout: std::time::Duration,
+        transport: GmailTransportFn,
+    ) -> Result<Self, SendError> {
+        let (address, _credentials, fallback) = Self::parse_settings(settings)?;
+        Ok(Self {
+            address,
+            fallback,
+            transport,
+            send_timeout,
+        })
+    }
+
+    fn parse_settings(
+        settings: &crate::state::AppSettings,
+    ) -> Result<
+        (
+            lettre::message::Mailbox,
+            lettre::transport::smtp::authentication::Credentials,
+            Option<WebhookSender>,
+        ),
+        SendError,
+    > {
+        let config = settings.gmail_credentials.as_ref().ok_or_else(|| {
+            SendError(
+                "Gmail sender requires SITEPULSE_GMAIL_ADDRESS and SITEPULSE_GMAIL_APP_PASSWORD"
+                    .into(),
+            )
+        })?;
+        let address: lettre::message::Mailbox = config
+            .address
+            .trim()
+            .parse()
+            .map_err(|_| SendError("Gmail sender address is invalid".into()))?;
+        let password: String = config
+            .app_password
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        if password.is_empty() {
+            return Err(SendError("Gmail app password is required".into()));
+        }
+        let fallback = if settings.notification_webhook_url.is_some() {
+            Some(WebhookSender::from_settings(settings)?)
+        } else {
+            None
+        };
+        let credentials = lettre::transport::smtp::authentication::Credentials::new(
+            address.email.to_string(),
+            password,
+        );
+        Ok((address, credentials, fallback))
+    }
+
+    fn build_email(
+        &self,
+        to: &Recipient,
+        subject: &str,
+        body: &str,
+    ) -> Result<lettre::Message, SendError> {
+        let address = to
+            .email
+            .as_deref()
+            .ok_or_else(|| SendError("Email recipient is required".into()))?
+            .parse()
+            .map_err(|_| SendError("Email recipient is invalid".into()))?;
+        lettre::Message::builder()
+            .from(self.address.clone())
+            .to(address)
+            .subject(subject)
+            .header(lettre::message::header::ContentType::TEXT_PLAIN)
+            .body(body.to_string())
+            .map_err(|_| SendError("Email message is invalid".into()))
+    }
+}
+
+impl NotificationSender for GmailSender {
+    fn name(&self) -> &'static str {
+        "GMAIL"
+    }
+
+    fn send(
+        &self,
+        _channel: DeliveryChannel,
+        _to: &Recipient,
+        _subject: &str,
+        _body: &str,
+    ) -> Result<String, SendError> {
+        Err(SendError(
+            "Gmail delivery requires an async delivery context".into(),
+        ))
+    }
+
+    fn send_async<'a>(
+        &'a self,
+        channel: DeliveryChannel,
+        to: &'a Recipient,
+        subject: &'a str,
+        body: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<String, SendError>> + Send + 'a>>
+    {
+        if channel != DeliveryChannel::Email {
+            let fallback = self.fallback.clone();
+            let to = to.clone();
+            let subject = subject.to_string();
+            let body = body.to_string();
+            let deadline = self.send_timeout;
+            return Box::pin(async move {
+                let Some(fallback) = fallback else {
+                    return Err(SendError(
+                        "A notification gateway is required for non-email messages".into(),
+                    ));
+                };
+                fallback
+                    .send_with_deadline(channel, &to, &subject, &body, deadline)
+                    .await
+            });
+        }
+        let message = self.build_email(to, subject, body);
+        let transport = std::sync::Arc::clone(&self.transport);
+        let deadline = self.send_timeout;
+        Box::pin(async move {
+            let message = message?;
+            match tokio::time::timeout(deadline, transport(message)).await {
+                Ok(Ok(())) => Ok(format!("GMAIL-{}", uuid::Uuid::new_v4().simple())),
+                Ok(Err(err)) => Err(err),
+                Err(_) => Err(SendError("Gmail delivery timed out".into())),
+            }
         })
     }
 }
@@ -207,11 +445,24 @@ pub fn configured_sender_for(
             "No notification vendor is configured for production".into(),
         )),
         "WEBHOOK" => Ok(Box::new(WebhookSender::from_settings(settings)?)),
+        "GMAIL" => Ok(Box::new(GmailSender::from_settings(settings)?)),
         other => Err(SendError(format!(
             "Notification sender '{}' is not integrated in this build",
             other
         ))),
     }
+}
+
+/// Runs notification delivery off Tokio worker threads with an overall deadline.
+pub async fn deliver_with_settings(
+    settings: crate::state::AppSettings,
+    channel: DeliveryChannel,
+    to: Recipient,
+    subject: String,
+    body: String,
+) -> Result<String, SendError> {
+    let sender = configured_sender_for(&settings)?;
+    sender.send_async(channel, &to, &subject, &body).await
 }
 
 /// The deployment's sender. Without a real vendor, production records the
@@ -226,7 +477,7 @@ pub fn configured_sender() -> Result<Box<dyn NotificationSender>, SendError> {
 /// notification log: that table is a delivery history, not a secret store. A
 /// missing number is reported, never invented, and the caller decides whether
 /// the issuing operation still succeeds.
-pub fn send_credential_sms(
+pub async fn send_credential_sms(
     settings: &crate::state::AppSettings,
     to: &Recipient,
     subject: &str,
@@ -243,9 +494,15 @@ pub fn send_credential_sms(
             "The manager has no mobile number for the credential alert".into(),
         ));
     }
-    configured_sender_for(settings)?
-        .send(DeliveryChannel::Sms, to, subject, body)
-        .map(|_| ())
+    deliver_with_settings(
+        settings.clone(),
+        DeliveryChannel::Sms,
+        to.clone(),
+        subject.to_string(),
+        body.to_string(),
+    )
+    .await
+    .map(|_| ())
 }
 
 /// What to send.
@@ -389,8 +646,14 @@ impl NotificationService {
                 row.status = NOTIFY_BLOCKED.to_string();
                 row.block_reason = Some(refusal.to_string());
             }
-            Ok(()) => match configured_sender_for(&self.settings)
-                .and_then(|s| s.send(message.channel, to, &message.subject, &message.body))
+            Ok(()) => match deliver_with_settings(
+                self.settings.clone(),
+                message.channel,
+                to.clone(),
+                message.subject.clone(),
+                message.body.clone(),
+            )
+            .await
             {
                 Ok(reference) => {
                     row.provider_ref = Some(reference);

@@ -13,6 +13,19 @@ use crate::models::{
 };
 use crate::services::VirtualIbanService;
 
+/// Gmail SMTP credentials; Debug never exposes the app password.
+#[derive(Clone)]
+pub struct GmailCredentials {
+    pub address: String,
+    pub app_password: String,
+}
+
+impl std::fmt::Debug for GmailCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("GmailCredentials { .. }")
+    }
+}
+
 /// Runtime configuration injected into [`AppState`], defaulting to environment
 /// variables via [`AppSettings::from_env`] and overridable in tests without
 /// mutating process-wide environment variables.
@@ -27,6 +40,7 @@ pub struct AppSettings {
     pub notification_sender: String,
     pub notification_webhook_url: Option<String>,
     pub notification_webhook_token: Option<String>,
+    pub gmail_credentials: Option<GmailCredentials>,
     pub cors_origins: Vec<String>,
     /// Public address of the Flutter app, without a trailing slash. Links sent to
     /// people (activation, login) are built from it in one place.
@@ -73,6 +87,13 @@ impl AppSettings {
         let notification_webhook_token = std::env::var("SITEPULSE_NOTIFICATION_WEBHOOK_TOKEN")
             .ok()
             .filter(|s| !s.is_empty());
+        let gmail_credentials = std::env::var("SITEPULSE_GMAIL_ADDRESS")
+            .ok()
+            .zip(std::env::var("SITEPULSE_GMAIL_APP_PASSWORD").ok())
+            .map(|(address, app_password)| GmailCredentials {
+                address,
+                app_password,
+            });
         let public_app_url = std::env::var("SITEPULSE_PUBLIC_APP_URL")
             .ok()
             .map(|url| url.trim().trim_end_matches('/').to_string())
@@ -94,6 +115,7 @@ impl AppSettings {
             notification_sender,
             notification_webhook_url,
             notification_webhook_token,
+            gmail_credentials,
             cors_origins,
             public_app_url,
         }

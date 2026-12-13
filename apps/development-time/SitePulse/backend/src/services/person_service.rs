@@ -194,13 +194,15 @@ impl PersonService {
             issued.expires_at,
         )
         .await?;
-        Ok(AccountActivationService::new(self.state.clone()).deliver(
-            &format!("user-{user_id}"),
-            &name,
-            &email,
-            ActivationPurpose::Activate,
-            &issued,
-        ))
+        Ok(AccountActivationService::new(self.state.clone())
+            .deliver(
+                &format!("user-{user_id}"),
+                &name,
+                &email,
+                ActivationPurpose::Activate,
+                &issued,
+            )
+            .await)
     }
 
     /// Deactivates the person's resident login and revokes its sessions and links.
