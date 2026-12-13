@@ -39,9 +39,35 @@ fi
 
 echo "▶ Starting Rust Backend API on port 8080..."
 echo "  Build and startup output: $BACKEND_LOG"
-nohup bash "$SCRIPT_DIR/run-backend.sh" > "$BACKEND_LOG" 2>&1 < /dev/null &
+if ! command -v setsid > /dev/null 2>&1; then
+    echo "[ERROR] setsid is required to stop the backend process group on startup failure."
+    exit 1
+fi
+nohup setsid bash "$SCRIPT_DIR/run-backend.sh" > "$BACKEND_LOG" 2>&1 < /dev/null &
 BACKEND_PID=$!
-disown 2>/dev/null || true
+
+stop_backend_launch() {
+    local backend_process_group="-$BACKEND_PID"
+    if kill -0 -- "$backend_process_group" 2>/dev/null; then
+        kill -TERM -- "$backend_process_group" 2>/dev/null || true
+    else
+        # Handle the brief interval before setsid creates the dedicated group.
+        kill -TERM "$BACKEND_PID" 2>/dev/null || true
+    fi
+    for _ in {1..5}; do
+        if ! kill -0 -- "$backend_process_group" 2>/dev/null &&
+            ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+            break
+        fi
+        sleep 1
+    done
+    if kill -0 -- "$backend_process_group" 2>/dev/null; then
+        kill -KILL -- "$backend_process_group" 2>/dev/null || true
+    elif kill -0 "$BACKEND_PID" 2>/dev/null; then
+        kill -KILL "$BACKEND_PID" 2>/dev/null || true
+    fi
+    wait "$BACKEND_PID" 2>/dev/null || true
+}
 
 echo "  Waiting for backend build and health check (timeout: ${BACKEND_STARTUP_TIMEOUT_SECONDS}s)..."
 BACKEND_STARTUP_STARTED_AT_NS="$(python3 -c 'import time; print(time.monotonic_ns())')"
@@ -111,13 +137,16 @@ done
 if (( BACKEND_READY )); then
     echo "  [OK] Backend started successfully (PID: $BACKEND_PID)."
     echo "       Health: http://localhost:8080/api/v1/health"
+    disown "$BACKEND_PID" 2>/dev/null || true
 elif (( BACKEND_EXITED_EARLY )); then
     echo "  [ERROR] Backend process exited before becoming healthy."
+    stop_backend_launch
     echo "  Last backend log lines ($BACKEND_LOG):"
     tail -20 "$BACKEND_LOG" 2>/dev/null || true
     exit 1
 else
     echo "  [ERROR] Backend did not become healthy within ${BACKEND_STARTUP_TIMEOUT_SECONDS}s."
+    stop_backend_launch
     echo "  Last backend log lines ($BACKEND_LOG):"
     tail -20 "$BACKEND_LOG" 2>/dev/null || true
     exit 1
