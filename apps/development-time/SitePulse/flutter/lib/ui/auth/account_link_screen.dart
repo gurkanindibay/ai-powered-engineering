@@ -111,7 +111,11 @@ class _AccountLinkScreenState extends State<AccountLinkScreen> {
             ? _Stage.failed
             : _Stage.form;
         _error = tokenProblem
-            ? 'Bu bağlantı geçersiz veya süresi dolmuş. Giriş ekranından yeni bir bağlantı isteyin.'
+            ? switch (widget.kind) {
+                AccountLinkKind.resetPassword => 'Bu bağlantı geçersiz veya süresi dolmuş. Giriş ekranından yeni bir şifre sıfırlama bağlantısı isteyin.',
+                AccountLinkKind.activate => 'Bu bağlantı geçersiz veya süresi dolmuş. Site yöneticinizden yeni bir etkinleştirme bağlantısı isteyin.',
+                AccountLinkKind.confirmEmail => 'Bu bağlantı geçersiz veya süresi dolmuş. E-posta değişikliği için site yöneticinizden yeni bir bağlantı isteyin.',
+              }
             : e.message;
       });
     } catch (e) {

@@ -75,8 +75,25 @@ void main() {
     await tester.tap(find.byKey(const Key('account_link_submit')));
     await tester.pumpAndSettle();
     expect(find.text('Bağlantı kullanılamıyor'), findsOneWidget);
-    expect(find.textContaining('yeni bir bağlantı isteyin'), findsOneWidget);
+    expect(find.textContaining('Site yöneticinizden yeni bir etkinleştirme bağlantısı isteyin'), findsOneWidget);
     expect(find.byKey(const Key('account_link_submit')), findsNothing);
+  });
+
+  testWidgets('an expired reset link directs the user to password recovery', (tester) async {
+    ApiClient.transport = MockClient((_) async => invalidToken());
+    await tester.pumpWidget(app(AccountLinkKind.resetPassword, 'old'));
+    await tester.enterText(find.byKey(const Key('account_link_password')), 'Chosen-Pass-2026');
+    await tester.enterText(find.byKey(const Key('account_link_password_repeat')), 'Chosen-Pass-2026');
+    await tester.tap(find.byKey(const Key('account_link_submit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Giriş ekranından yeni bir şifre sıfırlama bağlantısı isteyin'), findsOneWidget);
+  });
+
+  testWidgets('an expired email confirmation link directs the user to the manager', (tester) async {
+    ApiClient.transport = MockClient((_) async => invalidToken());
+    await tester.pumpWidget(app(AccountLinkKind.confirmEmail, 'old'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('E-posta değişikliği için site yöneticinizden yeni bir bağlantı isteyin'), findsOneWidget);
   });
 
   testWidgets('an email confirmation link is applied on open', (tester) async {
