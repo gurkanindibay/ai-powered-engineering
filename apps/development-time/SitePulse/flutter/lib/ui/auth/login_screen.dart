@@ -150,7 +150,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted)
         SpToast.info(
           context,
-          'Bu adresle kayıtlı bir şifreli hesap varsa sıfırlama bağlantısı gönderilecektir.',
+          'Bu adresle kayıtlı uygun bir hesap varsa şifre bağlantısı gönderilecektir.',
         );
     } catch (_) {
       if (mounted)

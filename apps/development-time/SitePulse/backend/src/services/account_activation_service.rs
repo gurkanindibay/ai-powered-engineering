@@ -457,7 +457,7 @@ impl AccountActivationService {
                     .iter()
                     .find(|u| {
                         crate::domain::email::same_email(&u.email, &email)
-                            && u.password_hash.is_some()
+                            && (u.password_hash.is_some() || u.google_sub.is_none())
                     })
                     .cloned();
                 user.and_then(|u| {
@@ -532,7 +532,7 @@ impl AccountActivationService {
                             inner.users.iter().any(|u| {
                                 u.id == entry.user_id
                                     && crate::domain::email::same_email(&u.email, email)
-                                    && u.password_hash.is_some()
+                                    && (u.password_hash.is_some() || u.google_sub.is_none())
                             })
                         })
                 });
@@ -590,6 +590,16 @@ impl AccountActivationService {
             }
             Storage::Memory => self.state.inner.write().await,
         };
+        let eligible = inner.account_activations.get(&digest).is_some_and(|entry| {
+            inner.users.iter().any(|user| {
+                user.id == entry.user_id
+                    && user.password_hash.is_none()
+                    && user.google_sub.is_none()
+            })
+        });
+        if !eligible {
+            return Err(ActivationError::InvalidToken);
+        }
         let (user_id, _) =
             Self::consume_in_memory(&mut inner, &digest, ActivationPurpose::Activate)?;
         Self::apply_password(&mut inner, &user_id, hash);

@@ -145,7 +145,7 @@ pub async fn activate_account_in_db(
     let updated = tx
         .execute(
             // person-scope: identity — the activation token names the user; no site is known yet
-            "UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active",
+            "UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active AND password_hash IS NULL AND google_sub IS NULL",
             &[&password_hash, &user_id],
         )
         .await?;
@@ -218,7 +218,7 @@ pub async fn issue_password_reset(
     let tx = client.transaction().await?;
     super::tenant_guard::tx_bind_platform(&tx).await?;
     // person-scope: identity — recovery starts with a globally unique login email.
-    let row = tx.query_opt("SELECT u.id, COALESCE(p.full_name, ''), u.email, u.site_id FROM users u LEFT JOIN persons p ON p.id = u.person_id WHERE lower(trim(u.email)) = $1 AND u.is_active AND u.password_hash IS NOT NULL FOR UPDATE OF u", &[&email]).await?;
+    let row = tx.query_opt("SELECT u.id, COALESCE(p.full_name, ''), u.email, u.site_id FROM users u LEFT JOIN persons p ON p.id = u.person_id WHERE lower(trim(u.email)) = $1 AND u.is_active AND (u.password_hash IS NOT NULL OR u.google_sub IS NULL) FOR UPDATE OF u", &[&email]).await?;
     let Some(row) = row else { return Ok(None) };
     let id: i64 = row.get(0);
     let site: Option<i64> = row.get(3);
@@ -258,7 +258,7 @@ pub async fn reset_password_in_db(
     let Some(row) = tx.query_opt("SELECT user_id FROM account_activations WHERE token_hash = $1 AND purpose = 'PASSWORD_RESET'", &[&digest]).await? else { return Ok(PasswordResetResult::InvalidToken) };
     let id: i64 = row.get(0);
     // person-scope: identity — the token identifies the account to lock.
-    let Some(user) = tx.query_opt("SELECT email FROM users WHERE id = $1 AND is_active AND password_hash IS NOT NULL FOR UPDATE", &[&id]).await? else { return Ok(PasswordResetResult::InvalidToken) };
+    let Some(user) = tx.query_opt("SELECT email FROM users WHERE id = $1 AND is_active AND (password_hash IS NOT NULL OR google_sub IS NULL) FOR UPDATE", &[&id]).await? else { return Ok(PasswordResetResult::InvalidToken) };
     let email: String = user.get(0);
     let valid = tx.query_opt("SELECT 1 FROM account_activations WHERE token_hash = $1 AND user_id = $2 AND purpose = 'PASSWORD_RESET' AND used_at IS NULL AND expires_at > now() AND lower(trim(recovery_email)) = lower(trim($3))", &[&digest, &id, &email]).await?.is_some();
     if !valid {
@@ -272,7 +272,7 @@ pub async fn reset_password_in_db(
         return Ok(PasswordResetResult::InvalidToken);
     }
     // person-scope: identity — the one-time token identifies the account.
-    let updated = tx.execute("UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active AND password_hash IS NOT NULL", &[&hash, &id]).await?;
+    let updated = tx.execute("UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active AND (password_hash IS NOT NULL OR google_sub IS NULL)", &[&hash, &id]).await?;
     if updated != 1 {
         return Ok(PasswordResetResult::InvalidToken);
     }
