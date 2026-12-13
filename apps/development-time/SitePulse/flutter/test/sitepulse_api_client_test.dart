@@ -15,99 +15,138 @@ import 'package:sitepulse/ui/auth/account_link_screen.dart';
 import 'package:sitepulse/ui/payments/card_payment_panel.dart';
 
 void main() {
-  test(
-    'independent SitePulseApiClient instances isolate tokens, transports, and expiry streams',
-    () async {
-      final storeA = SessionStore()
-        ..setSession({'access_token': 'token-a', 'refresh_token': 'refresh-a'});
-      final storeB = SessionStore()
-        ..setSession({'access_token': 'token-b', 'refresh_token': 'refresh-b'});
+  testWidgets('recovery form submits a new password to the reset endpoint', (
+    tester,
+  ) async {
+    final requests = <http.Request>[];
+    final client = SitePulseApiClient(
+      transport: MockClient((request) async {
+        requests.add(request);
+        return http.Response('', 204);
+      }),
+    );
+    final repo = ApiAuthSecurityRepository(client: client);
+    await repo.requestPasswordReset(email: 'person@example.com');
+    expect(requests.single.url.path, '/api/v1/auth/forgot-password');
+    expect(jsonDecode(requests.single.body), {'email': 'person@example.com'});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountLinkScreen(
+          kind: AccountLinkKind.resetPassword,
+          token: 'reset-token',
+          onDone: () {},
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('account_link_password')),
+      'a-strong-password',
+    );
+    await tester.enterText(
+      find.byKey(const Key('account_link_password_repeat')),
+      'a-strong-password',
+    );
+    await tester.ensureVisible(find.byKey(const Key('account_link_submit')));
+    await tester.tap(find.byKey(const Key('account_link_submit')));
+    await tester.pumpAndSettle();
+    expect(requests.last.url.path, '/api/v1/auth/reset-password');
+    expect(jsonDecode(requests.last.body), {
+      'token': 'reset-token',
+      'new_password': 'a-strong-password',
+    });
+    expect(
+      find.text(
+        'Şifreniz kaydedildi. E-posta adresiniz ve yeni şifrenizle giriş yapabilirsiniz.',
+      ),
+      findsOneWidget,
+    );
+  });
 
-      final authHeadersA = <String?>[];
-      final authHeadersB = <String?>[];
+  test('independent SitePulseApiClient instances isolate tokens, transports, and expiry streams', () async {
+    final storeA = SessionStore()
+      ..setSession({'access_token': 'token-a', 'refresh_token': 'refresh-a'});
+    final storeB = SessionStore()
+      ..setSession({'access_token': 'token-b', 'refresh_token': 'refresh-b'});
 
-      final clientA = SitePulseApiClient(
-        sessionStore: storeA,
-        transport: MockClient((request) async {
-          authHeadersA.add(request.headers['Authorization']);
-          if (request.url.path == '/api/v1/auth/refresh') {
-            return http.Response('{}', 401);
-          }
+    final authHeadersA = <String?>[];
+    final authHeadersB = <String?>[];
+
+    final clientA = SitePulseApiClient(
+      sessionStore: storeA,
+      transport: MockClient((request) async {
+        authHeadersA.add(request.headers['Authorization']);
+        if (request.url.path == '/api/v1/auth/refresh') {
           return http.Response('{}', 401);
-        }),
-      );
+        }
+        return http.Response('{}', 401);
+      }),
+    );
 
-      final clientB = SitePulseApiClient(
-        sessionStore: storeB,
-        transport: MockClient((request) async {
-          authHeadersB.add(request.headers['Authorization']);
-          return http.Response('{"ok":true}', 200);
-        }),
-      );
+    final clientB = SitePulseApiClient(
+      sessionStore: storeB,
+      transport: MockClient((request) async {
+        authHeadersB.add(request.headers['Authorization']);
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
 
-      var expiredA = 0;
-      var expiredB = 0;
-      final subA = storeA.sessionExpired.listen((_) => expiredA++);
-      final subB = storeB.sessionExpired.listen((_) => expiredB++);
-      addTearDown(subA.cancel);
-      addTearDown(subB.cancel);
+    var expiredA = 0;
+    var expiredB = 0;
+    final subA = storeA.sessionExpired.listen((_) => expiredA++);
+    final subB = storeB.sessionExpired.listen((_) => expiredB++);
+    addTearDown(subA.cancel);
+    addTearDown(subB.cancel);
 
-      final resA = await clientA.get(clientA.uri('/api/v1/test-a'));
-      final resB = await clientB.get(clientB.uri('/api/v1/test-b'));
+    final resA = await clientA.get(clientA.uri('/api/v1/test-a'));
+    final resB = await clientB.get(clientB.uri('/api/v1/test-b'));
 
-      expect(resA.statusCode, 401);
-      expect(resB.statusCode, 200);
-      expect(authHeadersA, ['Bearer token-a', null]);
-      expect(authHeadersB, ['Bearer token-b']);
-      expect(expiredA, 1);
-      expect(expiredB, 0);
-      expect(storeA.accessToken, isNull);
-      expect(storeB.accessToken, 'token-b');
-    },
-  );
+    expect(resA.statusCode, 401);
+    expect(resB.statusCode, 200);
+    expect(authHeadersA, ['Bearer token-a', null]);
+    expect(authHeadersB, ['Bearer token-b']);
+    expect(expiredA, 1);
+    expect(expiredB, 0);
+    expect(storeA.accessToken, isNull);
+    expect(storeB.accessToken, 'token-b');
+  });
 
-  test(
-    'concrete repositories use injected SitePulseApiClient without static transport',
-    () async {
-      final client = SitePulseApiClient(
-        sessionStore: SessionStore()..setAccessToken('scoped-token'),
-        transport: MockClient((request) async {
-          expect(request.headers['Authorization'], 'Bearer scoped-token');
-          if (request.url.path == '/api/v1/site-admin/persons/7/card') {
-            return http.Response(
-              jsonEncode({
-                'card': {
-                  'person_id': 7,
-                  'full_name': 'Deniz Kaya',
-                  'email': 'deniz@example.com',
-                  'phone': '05320000007',
-                  'roles': ['OWNER'],
-                  'login': 'ACTIVE',
-                  'version': 2,
-                },
-              }),
-              200,
-            );
-          }
+  test('concrete repositories use injected SitePulseApiClient without static transport', () async {
+    final client = SitePulseApiClient(
+      sessionStore: SessionStore()..setAccessToken('scoped-token'),
+      transport: MockClient((request) async {
+        expect(request.headers['Authorization'], 'Bearer scoped-token');
+        if (request.url.path == '/api/v1/site-admin/persons/7/card') {
           return http.Response(
-            jsonEncode({'proration_enabled': true}),
+            jsonEncode({
+              'card': {
+                'person_id': 7,
+                'full_name': 'Deniz Kaya',
+                'email': 'deniz@example.com',
+                'phone': '05320000007',
+                'roles': ['OWNER'],
+                'login': 'ACTIVE',
+                'version': 2,
+              },
+            }),
             200,
           );
-        }),
-      );
+        }
+        return http.Response(jsonEncode({'proration_enabled': true}), 200);
+      }),
+    );
 
-      final personRepo = ApiPersonRepository(client: client);
-      final phase2Repo = ApiPaymentsPhase2Repository(client: client);
+    final personRepo = ApiPersonRepository(client: client);
+    final phase2Repo = ApiPaymentsPhase2Repository(client: client);
 
-      final person = await personRepo.getById(7);
-      final proration = await phase2Repo.prorationPolicy();
+    final person = await personRepo.getById(7);
+    final proration = await phase2Repo.prorationPolicy();
 
-      expect(person, isNotNull);
-      expect(person!.fullName, 'Deniz Kaya');
-      expect(person.role, 'OWNER');
-      expect(proration, isTrue);
-    },
-  );
+    expect(person, isNotNull);
+    expect(person!.fullName, 'Deniz Kaya');
+    expect(person.role, 'OWNER');
+    expect(proration, isTrue);
+  });
 
   testWidgets(
     'UI widgets accept injected repository instances and RepositoryRegistry resolves defaults',
@@ -131,7 +170,10 @@ void main() {
 
       addTearDown(resetDataRepositoriesForTest);
       registerDataRepositories(client: client);
-      expect(RepositoryRegistry.paymentsPhase2(), isA<ApiPaymentsPhase2Repository>());
+      expect(
+        RepositoryRegistry.paymentsPhase2(),
+        isA<ApiPaymentsPhase2Repository>(),
+      );
 
       final authRepo = ApiAuthSecurityRepository(client: client);
       final payRepo = ApiPaymentsPhase2Repository(client: client);
@@ -166,7 +208,10 @@ void main() {
       resetDataRepositoriesForTest();
       expect(RepositoryRegistry.paymentsPhase2, throwsStateError);
       ensureDataRepositoriesRegistered();
-      expect(RepositoryRegistry.paymentsPhase2(), isA<ApiPaymentsPhase2Repository>());
+      expect(
+        RepositoryRegistry.paymentsPhase2(),
+        isA<ApiPaymentsPhase2Repository>(),
+      );
     },
   );
 }

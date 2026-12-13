@@ -1,4 +1,5 @@
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
+
 import '../dashboard/dashboard_controller.dart';
 
 /// One URL per role and tab, so browser back, reload and bookmarks work on web.
@@ -24,6 +25,7 @@ class AppRoutes {
 
   /// Single-use account links sent by email (person module S2/S3/S5).
   static const activate = '/activate';
+  static const resetPassword = '/reset-password';
   static const confirmEmail = '/confirm-email';
 
   /// Tab path segments for the role/path the controller is in now.
@@ -47,7 +49,9 @@ class AppRoutes {
   static String _prefix(DashboardController controller) {
     switch (controller.userRole) {
       case UserRole.siteManager:
-        return controller.siteAdminPath == SiteAdminActivePath.managerCockpit ? '/manager' : '/manager/my-flat';
+        return controller.siteAdminPath == SiteAdminActivePath.managerCockpit
+            ? '/manager'
+            : '/manager/my-flat';
       case UserRole.saasAdmin:
         return '/admin';
       case UserRole.auditor:
@@ -77,7 +81,8 @@ class AppRoutes {
     String? tabName;
     switch (parts.first) {
       case 'resident':
-        if (role != UserRole.homeOwner && role != UserRole.homeResident) return null;
+        if (role != UserRole.homeOwner && role != UserRole.homeResident)
+          return null;
         tabName = parts.length > 1 ? parts[1] : 'home';
       case 'auditor':
         if (role != UserRole.auditor) return null;
@@ -91,8 +96,11 @@ class AppRoutes {
       case 'manager':
         if (role != UserRole.siteManager) return null;
         final ownFlat = parts.length > 1 && parts[1] == 'my-flat';
-        final wanted = ownFlat ? SiteAdminActivePath.myFlatOwner : SiteAdminActivePath.managerCockpit;
-        if (controller.siteAdminPath != wanted) controller.setSiteAdminPath(wanted);
+        final wanted = ownFlat
+            ? SiteAdminActivePath.myFlatOwner
+            : SiteAdminActivePath.managerCockpit;
+        if (controller.siteAdminPath != wanted)
+          controller.setSiteAdminPath(wanted);
         final rest = parts.skip(ownFlat ? 2 : 1).toList();
         tabName = rest.isEmpty ? 'home' : rest.first;
       default:

@@ -1,4 +1,5 @@
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+
 import '../datasources/auth_security_remote_datasource.dart';
 import '../datasources/sitepulse_api_client.dart';
 
@@ -9,14 +10,23 @@ class ApiAuthSecurityRepository implements AuthSecurityRepository {
   ApiAuthSecurityRepository({
     SitePulseApiClient? client,
     AuthSecurityRemoteDatasource? datasource,
-  }) : _datasource =
-           datasource ?? AuthSecurityRemoteDatasource(client: client);
+  }) : _datasource = datasource ?? AuthSecurityRemoteDatasource(client: client);
 
   @override
   Future<void> activateAccount({
     required String token,
     required String newPassword,
   }) => _datasource.activateAccount(token: token, newPassword: newPassword);
+
+  @override
+  Future<void> requestPasswordReset({required String email}) =>
+      _datasource.requestPasswordReset(email: email);
+
+  @override
+  Future<void> resetPassword({
+    required String token,
+    required String newPassword,
+  }) => _datasource.resetPassword(token: token, newPassword: newPassword);
 
   @override
   Future<void> confirmEmail({required String token}) =>

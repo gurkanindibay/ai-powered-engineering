@@ -1,15 +1,20 @@
 import 'dart:async';
 
+import 'package:sitepulse/repository_registry.dart';
+
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
+
 import '../../l10n/app_strings.dart';
 import '../../testing/test_id.dart';
 import '../dashboard/dashboard_controller.dart';
+
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
 import 'dev_quick_login.dart';
 import 'google_sign_in_entry.dart';
 
@@ -126,6 +131,30 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _localError = errorMsg);
         SpToast.error(context, errorMsg);
       }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _requestRecovery() async {
+    final email = _emailController.text.trim();
+    if (validatePersonEmail(email) != null) {
+      SpToast.warning(context, 'Lütfen geçerli bir e-posta adresi girin.');
+      return;
+    }
+    setState(() => _isSubmitting = true);
+    try {
+      await RepositoryRegistry.authSecurity().requestPasswordReset(
+        email: email,
+      );
+      if (mounted)
+        SpToast.info(
+          context,
+          'Bu adresle kayıtlı bir şifreli hesap varsa sıfırlama bağlantısı gönderilecektir.',
+        );
+    } catch (_) {
+      if (mounted)
+        SpToast.error(context, 'İstek gönderilemedi. Lütfen tekrar deneyin.');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -357,6 +386,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
+          ),
+          TextButton(
+            onPressed: _isSubmitting ? null : _requestRecovery,
+            child: const Text('Şifremi unuttum'),
           ),
           const SizedBox(height: 10),
           testId(

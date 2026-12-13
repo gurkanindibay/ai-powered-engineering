@@ -206,3 +206,51 @@ pub async fn confirm_email_change_in_db(
     tx.commit().await?;
     Ok(Some((user_id.to_string(), new_email)))
 }
+
+/// Issue a reset for an active password account under platform identity scope.
+pub async fn issue_password_reset(
+    pool: &Pool,
+    email: &str,
+    digest: &str,
+    expires_at: DateTime<Utc>,
+) -> Result<Option<(i64, String, String)>, RepositoryError> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    super::tenant_guard::tx_bind_platform(&tx).await?;
+    // person-scope: identity — recovery starts with a globally unique login email.
+    let row = tx.query_opt("SELECT u.id, COALESCE(p.full_name, ''), u.email, u.site_id FROM users u LEFT JOIN persons p ON p.id = u.person_id WHERE lower(trim(u.email)) = $1 AND u.is_active AND u.password_hash IS NOT NULL FOR UPDATE OF u", &[&email]).await?;
+    let Some(row) = row else { return Ok(None) };
+    let id: i64 = row.get(0);
+    let site: Option<i64> = row.get(3);
+    if tx.query_opt("SELECT 1 FROM account_activations WHERE user_id = $1 AND purpose = 'PASSWORD_RESET' AND created_at > now() - interval '1 minute'", &[&id]).await?.is_some() { return Ok(None); }
+    tx_store_activation_token(&tx, id, site, "PASSWORD_RESET", None, digest, expires_at).await?;
+    let result = (id, row.get(1), row.get(2));
+    tx.commit().await?;
+    Ok(Some(result))
+}
+
+/// Atomically consume the token, change the password and revoke all sessions.
+pub async fn reset_password_in_db(
+    pool: &Pool,
+    digest: &str,
+    hash: &str,
+) -> Result<Option<i64>, RepositoryError> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    super::tenant_guard::tx_bind_platform(&tx).await?;
+    let Some((id, _)) = consume_activation_token(&tx, digest, "PASSWORD_RESET").await? else {
+        return Ok(None);
+    };
+    // person-scope: identity — the one-time token identifies the account.
+    let updated = tx.execute("UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active AND password_hash IS NOT NULL", &[&hash, &id]).await?;
+    if updated != 1 {
+        return Ok(None);
+    }
+    tx.execute(
+        "UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+        &[&id],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Some(id))
+}

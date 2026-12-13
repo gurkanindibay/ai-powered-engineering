@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+
 import 'sitepulse_api_client.dart';
 
 /// Remote datasource for account activation/confirmation links, step-up password
@@ -9,7 +10,7 @@ class AuthSecurityRemoteDatasource {
   final SitePulseApiClient _client;
 
   AuthSecurityRemoteDatasource({SitePulseApiClient? client})
-      : _client = client ?? SitePulseApiClient.shared;
+    : _client = client ?? SitePulseApiClient.shared;
 
   static const _timeout = Duration(seconds: 15);
   static const _json = {'Content-Type': 'application/json'};
@@ -21,6 +22,31 @@ class AuthSecurityRemoteDatasource {
     final response = await _client
         .post(
           _client.uri('/api/v1/auth/activate'),
+          headers: _json,
+          body: json.encode({'token': token, 'new_password': newPassword}),
+        )
+        .timeout(_timeout);
+    _client.decode(response);
+  }
+
+  Future<void> requestPasswordReset({required String email}) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/auth/forgot-password'),
+          headers: _json,
+          body: json.encode({'email': email}),
+        )
+        .timeout(_timeout);
+    _client.decode(response);
+  }
+
+  Future<void> resetPassword({
+    required String token,
+    required String newPassword,
+  }) async {
+    final response = await _client
+        .post(
+          _client.uri('/api/v1/auth/reset-password'),
           headers: _json,
           body: json.encode({'token': token, 'new_password': newPassword}),
         )
@@ -56,13 +82,10 @@ class AuthSecurityRemoteDatasource {
     int limit = 100,
   }) async {
     final result = await _client.get(
-      _client.uri(
-        export ? '/api/v1/audit/export' : '/api/v1/audit/events',
-        {
-          'limit': '$limit',
-          if (!export && beforeEventId != null) 'before': '$beforeEventId',
-        },
-      ),
+      _client.uri(export ? '/api/v1/audit/export' : '/api/v1/audit/events', {
+        'limit': '$limit',
+        if (!export && beforeEventId != null) 'before': '$beforeEventId',
+      }),
     );
     if (result.statusCode != 200) {
       throw ApiException(
