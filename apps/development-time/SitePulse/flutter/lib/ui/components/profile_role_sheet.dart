@@ -35,8 +35,6 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
   late final TextEditingController _passwordController;
   bool _showLoginForm = false;
 
-  bool get _showDevTools => widget.showDevToolsOverride ?? kShowDevTools;
-
   @override
   void initState() {
     super.initState();
@@ -165,7 +163,7 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             ),
           ],
 
-          if (_showDevTools || widget.controller.isTestMode) ...[
+          if (widget.controller.isTestMode && (widget.showDevToolsOverride ?? true)) ...[
             const SizedBox(height: 20),
             Divider(color: AppColors.border(context)),
             const SizedBox(height: 12),
@@ -188,8 +186,6 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
                   label: Text(role.displayName),
                   selected: isSelected,
                   onSelected: (_) {
-                    if (!(_showDevTools || widget.controller.isTestMode))
-                      return;
                     widget.controller.switchSessionRole(role);
                     Navigator.pop(context);
                   },

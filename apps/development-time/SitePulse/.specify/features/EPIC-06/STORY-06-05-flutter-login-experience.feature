@@ -31,16 +31,16 @@ Feature: Cross-platform Flutter login and registration experience
 
   @SC-06-05-05 @linked @layer:gui @edge
   Scenario: Production profile hides developer role simulation controls
-    Given a resident is using the production profile screen
+    Given a resident is using a live authenticated profile, including in debug builds
     When the profile role controls are displayed
     Then role simulation choices are hidden
 
   @SC-06-05-10 @linked @layer:gui @edge
-  Scenario: Debug profile switches to accountant and auditor role previews
-    Given a signed-in user opens the debug profile screen
+  Scenario: Test mode switches to accountant and auditor role previews
+    Given a user opens the profile screen in test mode
     When the user selects the accountant role preview
     Then the active role changes to accountant
-    When the user opens the debug profile screen again and selects the auditor role preview
+    When the user opens the profile screen again and selects the auditor role preview
     Then the active role changes to auditor
 
   @SC-06-05-06 @linked @layer:gui @edge

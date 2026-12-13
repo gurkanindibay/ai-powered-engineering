@@ -529,9 +529,9 @@ pub async fn step_up(
         }
     }
     let user = user(&state, &claims.sub).await?;
-    let hash = user.password_hash.ok_or(SecurityError::Unauthenticated)?;
+    let hash = user.password_hash.ok_or(SecurityError::Forbidden)?;
     if input.password.len() > 1024 {
-        return Err(SecurityError::Unauthenticated);
+        return Err(SecurityError::Forbidden);
     }
     let permit = auth::password_permit()
         .await
@@ -543,7 +543,7 @@ pub async fn step_up(
     .await
     .map_err(|_| SecurityError::Unavailable)?;
     if !valid {
-        return Err(SecurityError::Unauthenticated);
+        return Err(SecurityError::Forbidden);
     }
     if let Some(client) = crate::db::security_connection(state.db_pool()).await? {
         client
