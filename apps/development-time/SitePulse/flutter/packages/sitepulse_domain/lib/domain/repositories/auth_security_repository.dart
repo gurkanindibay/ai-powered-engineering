@@ -6,6 +6,13 @@ abstract interface class AuthSecurityRepository {
     required String newPassword,
   });
 
+  Future<void> requestPasswordReset({required String email});
+
+  Future<void> resetPassword({
+    required String token,
+    required String newPassword,
+  });
+
   Future<void> confirmEmail({required String token});
 
   Future<bool> verifyStepUpPassword(String password);

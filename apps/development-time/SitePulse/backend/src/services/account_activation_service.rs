@@ -19,6 +19,9 @@ use crate::state::AppState;
 
 /// How long an activation or confirmation link stays valid.
 pub const ACTIVATION_TTL_HOURS: i64 = 72;
+
+// Bound concurrent recovery deliveries so a slow gateway cannot exhaust workers.
+static RECOVERY_DELIVERY_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 /// The one message for every unusable token, so a caller learns nothing about why.
 pub const INVALID_TOKEN: &str =
     "This link is invalid or has expired. Ask your site manager for a new one.";
@@ -54,6 +57,7 @@ fn storage(e: impl std::fmt::Display) -> ActivationError {
 pub enum ActivationPurpose {
     Activate,
     EmailChange,
+    PasswordReset,
 }
 
 impl ActivationPurpose {
@@ -61,6 +65,7 @@ impl ActivationPurpose {
         match self {
             Self::Activate => "ACTIVATE",
             Self::EmailChange => "EMAIL_CHANGE",
+            Self::PasswordReset => "PASSWORD_RESET",
         }
     }
     #[cfg(test)]
@@ -68,6 +73,7 @@ impl ActivationPurpose {
         match value {
             "ACTIVATE" => Some(Self::Activate),
             "EMAIL_CHANGE" => Some(Self::EmailChange),
+            "PASSWORD_RESET" => Some(Self::PasswordReset),
             _ => None,
         }
     }
@@ -83,6 +89,11 @@ fn link_template(purpose: ActivationPurpose) -> (&'static str, &'static str, &'s
             "SitePulse hesabınızı etkinleştirin",
             "activate",
             "SitePulse hesabınız oluşturuldu. Şifrenizi belirlemek için bağlantıyı açın:",
+        ),
+        ActivationPurpose::PasswordReset => (
+            "SitePulse şifre sıfırlama",
+            "reset-password",
+            "Şifrenizi sıfırlamak için bağlantıyı açın:",
         ),
         ActivationPurpose::EmailChange => (
             "SitePulse e-posta değişikliğini onaylayın",
@@ -121,6 +132,7 @@ pub struct MemoryActivation {
     pub user_id: String,
     pub purpose: ActivationPurpose,
     pub new_email: Option<String>,
+    pub recovery_email: Option<String>,
     pub expires_at: DateTime<Utc>,
     pub used: bool,
 }
@@ -179,12 +191,22 @@ pub fn issue_in_memory(
             existing.used = true;
         }
     }
+    let recovery_email = if purpose == ActivationPurpose::PasswordReset {
+        inner
+            .users
+            .iter()
+            .find(|u| u.id == user_id)
+            .map(|u| u.email.clone())
+    } else {
+        None
+    };
     inner.account_activations.insert(
         crate::auth::token_digest(&token),
         MemoryActivation {
             user_id: user_id.to_string(),
             purpose,
             new_email: new_email.map(str::to_string),
+            recovery_email,
             expires_at,
             used: false,
         },
@@ -409,6 +431,139 @@ impl AccountActivationService {
         })
     }
 
+    /// Issue a recovery link without revealing whether an account exists.
+    pub async fn request_password_reset(&self, email: &str) -> Result<(), ActivationError> {
+        let email = crate::domain::email::NormalizedEmail::normalize(email);
+        if email.is_empty() || email.len() > 320 {
+            return Ok(());
+        }
+        let target = match &self.store {
+            Storage::Postgres(pool) => {
+                let (mut issued, digest) = prepare_issued_token();
+                issued.expires_at = Utc::now() + Duration::hours(1);
+                repo::issue_password_reset(pool, &email, &digest, issued.expires_at)
+                    .await
+                    .map_err(storage)?
+                    .map(|(id, name, email)| (id.to_string(), name, email, issued))
+            }
+            Storage::Memory => {
+                let mut inner = self.state.inner.write().await;
+                let user = inner
+                    .users
+                    .iter()
+                    .find(|u| {
+                        crate::domain::email::same_email(&u.email, &email)
+                            && u.password_hash.is_some()
+                    })
+                    .cloned();
+                user.and_then(|u| {
+                    if inner.account_activations.values().any(|entry| {
+                        entry.user_id == u.id
+                            && entry.purpose == ActivationPurpose::PasswordReset
+                            && entry.expires_at > Utc::now() + Duration::minutes(59)
+                    }) {
+                        return None;
+                    }
+                    let mut issued =
+                        issue_in_memory(&mut inner, &u.id, ActivationPurpose::PasswordReset, None);
+                    issued.expires_at = Utc::now() + Duration::hours(1);
+                    if let Some(entry) = inner
+                        .account_activations
+                        .get_mut(&crate::auth::token_digest(&issued.token))
+                    {
+                        entry.expires_at = issued.expires_at;
+                    }
+                    Some((u.id, u.full_name, u.email, issued))
+                })
+            }
+        };
+        if let Some((id, name, email, issued)) = target {
+            let permit = RECOVERY_DELIVERY_SLOTS.acquire().await.map_err(storage)?;
+            let state = self.state.clone();
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                AccountActivationService::new(state).deliver(
+                    &id,
+                    &name,
+                    &email,
+                    ActivationPurpose::PasswordReset,
+                    &issued,
+                )
+            })
+            .await
+            .map_err(storage)?;
+        }
+        Ok(())
+    }
+
+    /// Consume a recovery token and revoke the account's sessions.
+    pub async fn reset_password(
+        &self,
+        request: ActivateAccountRequest,
+    ) -> Result<(), ActivationError> {
+        crate::auth::validate_password_for_account(&request.new_password, "", "")
+            .map_err(ActivationError::Password)?;
+        let hash = crate::auth::hash_password_async(request.new_password.clone())
+            .await
+            .map_err(storage)?;
+        let digest = crate::auth::token_digest(request.token.trim());
+        let user_id = match &self.store {
+            Storage::Postgres(pool) => {
+                match repo::reset_password_in_db(pool, &digest, &hash, &request.new_password)
+                    .await
+                    .map_err(storage)?
+                {
+                    repo::PasswordResetResult::InvalidToken => {
+                        return Err(ActivationError::InvalidToken)
+                    }
+                    repo::PasswordResetResult::PasswordRejected(message) => {
+                        return Err(ActivationError::Password(message))
+                    }
+                    repo::PasswordResetResult::Reset(id) => id.to_string(),
+                }
+            }
+            Storage::Memory => {
+                let mut inner = self.state.inner.write().await;
+                let valid = inner.account_activations.get(&digest).is_some_and(|entry| {
+                    entry.purpose == ActivationPurpose::PasswordReset
+                        && !entry.used
+                        && entry.expires_at > Utc::now()
+                        && entry.recovery_email.as_ref().is_some_and(|email| {
+                            inner.users.iter().any(|u| {
+                                u.id == entry.user_id
+                                    && crate::domain::email::same_email(&u.email, email)
+                                    && u.password_hash.is_some()
+                            })
+                        })
+                });
+                if !valid {
+                    return Err(ActivationError::InvalidToken);
+                }
+                let email = inner
+                    .account_activations
+                    .get(&digest)
+                    .and_then(|entry| inner.users.iter().find(|u| u.id == entry.user_id))
+                    .map(|u| u.email.clone())
+                    .ok_or(ActivationError::InvalidToken)?;
+                crate::auth::validate_password_for_account(&request.new_password, &email, "")
+                    .map_err(ActivationError::Password)?;
+                let (id, _) =
+                    Self::consume_in_memory(&mut inner, &digest, ActivationPurpose::PasswordReset)?;
+                Self::apply_password(&mut inner, &id, hash.clone());
+                id
+            }
+        };
+        if matches!(self.store, Storage::Postgres(_)) {
+            let mut inner = self.state.inner.write().await;
+            Self::apply_password(&mut inner, &user_id, hash);
+        } else {
+            crate::security::revoke(&self.state, &user_id, None)
+                .await
+                .map_err(storage)?;
+        }
+        Ok(())
+    }
+
     /// Set the first password of an account with an activation token.
     ///
     /// # Errors
@@ -443,11 +598,11 @@ impl AccountActivationService {
     }
 
     fn apply_password(inner: &mut crate::state::AppStateInner, user_id: &str, hash: String) {
-        if let Some(user) = inner
-            .users
-            .iter_mut()
-            .find(|u| crate::db::parse_id_to_i64(&u.id) == crate::db::parse_id_to_i64(user_id))
-        {
+        if let Some(user) = inner.users.iter_mut().find(|u| {
+            u.id == user_id
+                || crate::db::parse_id_to_i64(&u.id)
+                    .is_some_and(|id| Some(id) == crate::db::parse_id_to_i64(user_id))
+        }) {
             user.password_hash = Some(hash);
             user.must_change_password = false;
         }
@@ -473,7 +628,16 @@ impl AccountActivationService {
                 {
                     return Err(ActivationError::InvalidToken);
                 }
-                (id, email)
+                for entry in inner.account_activations.values_mut() {
+                    if entry.user_id == id && entry.purpose == ActivationPurpose::PasswordReset {
+                        entry.used = true;
+                    }
+                }
+                if let Some(user) = inner.users.iter_mut().find(|u| u.id == id) {
+                    user.email = email;
+                }
+                tracing::info!(user_id = %id, "Login email change confirmed");
+                return Ok(());
             }
         };
         let mut inner = self.state.inner.write().await;

@@ -206,3 +206,81 @@ pub async fn confirm_email_change_in_db(
     tx.commit().await?;
     Ok(Some((user_id.to_string(), new_email)))
 }
+
+/// Issue a reset for an active password account under platform identity scope.
+pub async fn issue_password_reset(
+    pool: &Pool,
+    email: &str,
+    digest: &str,
+    expires_at: DateTime<Utc>,
+) -> Result<Option<(i64, String, String)>, RepositoryError> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    super::tenant_guard::tx_bind_platform(&tx).await?;
+    // person-scope: identity — recovery starts with a globally unique login email.
+    let row = tx.query_opt("SELECT u.id, COALESCE(p.full_name, ''), u.email, u.site_id FROM users u LEFT JOIN persons p ON p.id = u.person_id WHERE lower(trim(u.email)) = $1 AND u.is_active AND u.password_hash IS NOT NULL FOR UPDATE OF u", &[&email]).await?;
+    let Some(row) = row else { return Ok(None) };
+    let id: i64 = row.get(0);
+    let site: Option<i64> = row.get(3);
+    if tx.query_opt("SELECT 1 FROM account_activations WHERE user_id = $1 AND purpose = 'PASSWORD_RESET' AND created_at > now() - interval '1 minute'", &[&id]).await?.is_some() { return Ok(None); }
+    tx_store_activation_token(&tx, id, site, "PASSWORD_RESET", None, digest, expires_at).await?;
+    let recovery_email: String = row.get(2);
+    tx.execute(
+        "UPDATE account_activations SET recovery_email = $1 WHERE token_hash = $2",
+        &[&recovery_email, &digest],
+    )
+    .await?;
+    let result = (id, row.get(1), recovery_email);
+    tx.commit().await?;
+    Ok(Some(result))
+}
+
+/// Outcome of a recovery attempt, with policy failures distinct from unusable links.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PasswordResetResult {
+    InvalidToken,
+    PasswordRejected(String),
+    Reset(i64),
+}
+
+/// Atomically validate and consume the token, change the password and revoke all sessions.
+pub async fn reset_password_in_db(
+    pool: &Pool,
+    digest: &str,
+    hash: &str,
+    password: &str,
+) -> Result<PasswordResetResult, RepositoryError> {
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    super::tenant_guard::tx_bind_platform(&tx).await?;
+    // Resolve without locking, then acquire the user lock before the token lock,
+    // matching issuance. The guarded UPDATE below rechecks all token conditions.
+    let Some(row) = tx.query_opt("SELECT user_id FROM account_activations WHERE token_hash = $1 AND purpose = 'PASSWORD_RESET'", &[&digest]).await? else { return Ok(PasswordResetResult::InvalidToken) };
+    let id: i64 = row.get(0);
+    // person-scope: identity — the token identifies the account to lock.
+    let Some(user) = tx.query_opt("SELECT email FROM users WHERE id = $1 AND is_active AND password_hash IS NOT NULL FOR UPDATE", &[&id]).await? else { return Ok(PasswordResetResult::InvalidToken) };
+    let email: String = user.get(0);
+    let valid = tx.query_opt("SELECT 1 FROM account_activations WHERE token_hash = $1 AND user_id = $2 AND purpose = 'PASSWORD_RESET' AND used_at IS NULL AND expires_at > now() AND lower(trim(recovery_email)) = lower(trim($3))", &[&digest, &id, &email]).await?.is_some();
+    if !valid {
+        return Ok(PasswordResetResult::InvalidToken);
+    }
+    if let Err(message) = crate::auth::validate_password_for_account(password, &email, "") {
+        return Ok(PasswordResetResult::PasswordRejected(message));
+    }
+    let consumed = tx.execute("UPDATE account_activations SET used_at = now() WHERE token_hash = $1 AND user_id = $2 AND purpose = 'PASSWORD_RESET' AND used_at IS NULL AND expires_at > now() AND lower(trim(recovery_email)) = lower(trim($3))", &[&digest, &id, &email]).await?;
+    if consumed != 1 {
+        return Ok(PasswordResetResult::InvalidToken);
+    }
+    // person-scope: identity — the one-time token identifies the account.
+    let updated = tx.execute("UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active AND password_hash IS NOT NULL", &[&hash, &id]).await?;
+    if updated != 1 {
+        return Ok(PasswordResetResult::InvalidToken);
+    }
+    tx.execute(
+        "UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+        &[&id],
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(PasswordResetResult::Reset(id))
+}

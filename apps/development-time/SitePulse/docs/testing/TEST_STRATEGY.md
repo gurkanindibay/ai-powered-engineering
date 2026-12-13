@@ -4,6 +4,8 @@
 
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
+Password recovery is covered by backend token, identity-change, throttling and PostgreSQL concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.
+
 ## Executive summary
 
 This is SitePulse's single test strategy and its current-state report. It replaces 15 separate testing documents (see Governance). The strategy sections come first; the assessment that justifies them follows.

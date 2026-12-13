@@ -37,3 +37,11 @@ Feature: Email and password registration and authentication
     When the manager submits the form with an empty password
     Then a validation message is shown
     And no login request is sent
+
+  # Pending: browser coverage for the email delivery and recovery journey.
+  @SC-06-02-07 @pending @layer:gui
+  Scenario: A password user recovers access by email
+    Given a user has a password account and has forgotten the password
+    When the user requests a recovery link and sets a new password
+    Then the user can sign in with the new password
+    And the recovery link and previous sessions are no longer usable

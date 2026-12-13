@@ -13,10 +13,12 @@ class AppRouteParser extends RouteInformationParser<Uri> {
   const AppRouteParser();
 
   @override
-  Future<Uri> parseRouteInformation(RouteInformation routeInformation) async => routeInformation.uri;
+  Future<Uri> parseRouteInformation(RouteInformation routeInformation) async =>
+      routeInformation.uri;
 
   @override
-  RouteInformation restoreRouteInformation(Uri configuration) => RouteInformation(uri: configuration);
+  RouteInformation restoreRouteInformation(Uri configuration) =>
+      RouteInformation(uri: configuration);
 }
 
 /// Owns the current tab and keeps it in sync with the URL.
@@ -28,7 +30,8 @@ class AppRouteParser extends RouteInformationParser<Uri> {
 /// * Signed in with a temporary password (any role): only
 ///   `/change-password` is shown, with no dashboard behind it. A URL opened
 ///   meanwhile is remembered and applied once the password is changed.
-class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavigatorRouterDelegateMixin<Uri> {
+class AppRouterDelegate extends RouterDelegate<Uri>
+    with ChangeNotifier, PopNavigatorRouterDelegateMixin<Uri> {
   final DashboardController controller;
 
   @override
@@ -36,6 +39,7 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
 
   int _tab = 0;
   Uri? _pendingDeepLink;
+
   /// An activation or email-confirmation link being handled; shown above everything else.
   Uri? _accountLink;
 
@@ -46,11 +50,11 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
   Object? _sessionIdentity;
 
   AppRouterDelegate(this.controller)
-      : _wasAuthenticated = controller.isAuthenticated,
-        _wasPasswordChangeRequired = controller.requiresPasswordChange,
-        _sessionIdentity = controller.isAuthenticated
-            ? (controller.userRole, controller.siteAdminPath)
-            : null {
+    : _wasAuthenticated = controller.isAuthenticated,
+      _wasPasswordChangeRequired = controller.requiresPasswordChange,
+      _sessionIdentity = controller.isAuthenticated
+          ? (controller.userRole, controller.siteAdminPath)
+          : null {
     controller.addListener(_onControllerChanged);
   }
 
@@ -71,8 +75,13 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
 
     final authenticated = controller.isAuthenticated;
     final mustChange = controller.requiresPasswordChange;
-    final identity = authenticated ? (controller.userRole, controller.siteAdminPath) : null;
-    final unlocked = authenticated && !mustChange && (!_wasAuthenticated || _wasPasswordChangeRequired);
+    final identity = authenticated
+        ? (controller.userRole, controller.siteAdminPath)
+        : null;
+    final unlocked =
+        authenticated &&
+        !mustChange &&
+        (!_wasAuthenticated || _wasPasswordChangeRequired);
     if (unlocked) {
       // Signed in, or just replaced a temporary password: open the remembered link.
       _tab = 0;
@@ -88,7 +97,9 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
       // Role or manager path changed: tabs differ, so start again on Home.
       _tab = 0;
     }
-    final nextIdentity = authenticated ? (controller.userRole, controller.siteAdminPath) : null;
+    final nextIdentity = authenticated
+        ? (controller.userRole, controller.siteAdminPath)
+        : null;
     _wasAuthenticated = authenticated;
     _wasPasswordChangeRequired = mustChange;
     _sessionIdentity = nextIdentity;
@@ -111,7 +122,9 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
   @override
   Uri get currentConfiguration =>
       _accountLink ??
-      (controller.requiresPasswordChange ? Uri(path: AppRoutes.changePassword) : AppRoutes.pathFor(controller, _tab));
+      (controller.requiresPasswordChange
+          ? Uri(path: AppRoutes.changePassword)
+          : AppRoutes.pathFor(controller, _tab));
 
   void _closeAccountLink() {
     _accountLink = null;
@@ -120,7 +133,9 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
 
   @override
   Future<void> setNewRoutePath(Uri configuration) async {
-    if (configuration.path == AppRoutes.activate || configuration.path == AppRoutes.confirmEmail) {
+    if (configuration.path == AppRoutes.activate ||
+        configuration.path == AppRoutes.confirmEmail ||
+        configuration.path == AppRoutes.resetPassword) {
       _accountLink = configuration;
       notifyListeners();
       return;
@@ -140,14 +155,20 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
         return;
       }
 
-      final isLogin = configuration.path == AppRoutes.login || configuration.path == AppRoutes.quickLogin || configuration.path == AppRoutes.changePassword || configuration.path == '/' || configuration.path.isEmpty;
+      final isLogin =
+          configuration.path == AppRoutes.login ||
+          configuration.path == AppRoutes.quickLogin ||
+          configuration.path == AppRoutes.changePassword ||
+          configuration.path == '/' ||
+          configuration.path.isEmpty;
       _pendingDeepLink = isLogin ? null : configuration;
       notifyListeners();
       return;
     }
     if (controller.requiresPasswordChange) {
       // Nothing opens before the password is changed; keep the link for afterwards.
-      if (configuration.path != AppRoutes.changePassword) _pendingDeepLink = configuration;
+      if (configuration.path != AppRoutes.changePassword)
+        _pendingDeepLink = configuration;
       notifyListeners();
       return;
     }
@@ -188,7 +209,11 @@ class AppRouterDelegate extends RouterDelegate<Uri> with ChangeNotifier, PopNavi
           MaterialPage<void>(
             key: _accountLinkPageKey,
             child: AccountLinkScreen(
-              kind: _accountLink!.path == AppRoutes.activate ? AccountLinkKind.activate : AccountLinkKind.confirmEmail,
+              kind: _accountLink!.path == AppRoutes.activate
+                  ? AccountLinkKind.activate
+                  : _accountLink!.path == AppRoutes.resetPassword
+                  ? AccountLinkKind.resetPassword
+                  : AccountLinkKind.confirmEmail,
               token: _accountLink!.queryParameters['token'] ?? '',
               onDone: _closeAccountLink,
             ),

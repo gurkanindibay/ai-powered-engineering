@@ -108,6 +108,8 @@ routes! {
     post "/api/v1/auth/google" => handlers::login_google, Public;
     post "/api/v1/auth/register" => handlers::register_password, Public;
     post "/api/v1/auth/change-password" => handlers::change_password, SelfOnly;
+    post "/api/v1/auth/forgot-password" => handlers::request_password_reset, Public;
+    post "/api/v1/auth/reset-password" => handlers::reset_password, Public;
     post "/api/v1/auth/activate" => handlers::activate_account, Public;
     post "/api/v1/auth/confirm-email" => handlers::confirm_email_change, Public;
     get "/api/v1/auth/me" => handlers::get_profile, SelfOnly;

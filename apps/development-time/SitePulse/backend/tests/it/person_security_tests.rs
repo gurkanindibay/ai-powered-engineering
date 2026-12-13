@@ -569,3 +569,224 @@ fn f3_land_share_parsing() {
     assert!(parse_land_share(Some("-3")).is_err());
     assert!(parse_land_share(Some("abc")).is_err());
 }
+
+#[tokio::test]
+async fn password_recovery_is_single_use_and_rejects_activation_tokens() {
+    let state = AppState::new();
+    SiteAdminService::new(state.clone())
+        .register_home_owner("site-1", owner_request(98, "recovery@example.com"))
+        .await
+        .expect("registered");
+    let user = user_by_email(&state, "recovery@example.com").await;
+    let service = AccountActivationService::new(state.clone());
+    let activation = {
+        let mut inner = state.inner.write().await;
+        issue_in_memory(&mut inner, &user.id, ActivationPurpose::Activate, None)
+    };
+    service
+        .activate(ActivateAccountRequest {
+            token: activation.token.clone(),
+            new_password: test_password().to_string(),
+        })
+        .await
+        .expect("activated");
+    let expired = {
+        let mut inner = state.inner.write().await;
+        let issued = issue_in_memory(&mut inner, &user.id, ActivationPurpose::PasswordReset, None);
+        inner
+            .account_activations
+            .get_mut(&sitepulse_backend::auth::token_digest(&issued.token))
+            .expect("token")
+            .expires_at = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+        issued
+    };
+    assert_eq!(
+        service
+            .reset_password(ActivateAccountRequest {
+                token: expired.token,
+                new_password: alt_test_password().to_string()
+            })
+            .await,
+        Err(ActivationError::InvalidToken)
+    );
+    let token = {
+        let mut inner = state.inner.write().await;
+        issue_in_memory(&mut inner, &user.id, ActivationPurpose::PasswordReset, None)
+    };
+    assert_eq!(
+        service
+            .activate(ActivateAccountRequest {
+                token: token.token.clone(),
+                new_password: alt_test_password().to_string()
+            })
+            .await,
+        Err(ActivationError::InvalidToken)
+    );
+    {
+        let mut security = state.security.lock().await;
+        security.sessions.insert(
+            "recovery-session".to_string(),
+            sitepulse_backend::security::Session {
+                id: "recovery-session".to_string(),
+                user_id: user.id.clone(),
+                version: 1,
+                fingerprint: String::new(),
+                expires_at: chrono::DateTime::<chrono::Utc>::MAX_UTC,
+                revoked: false,
+                stepped_up_at: None,
+                site_id: user.site_id.clone(),
+                active_role: None,
+            },
+        );
+    }
+    service
+        .reset_password(ActivateAccountRequest {
+            token: token.token.clone(),
+            new_password: alt_test_password().to_string(),
+        })
+        .await
+        .expect("reset");
+    assert!(
+        state
+            .security
+            .lock()
+            .await
+            .sessions
+            .get("recovery-session")
+            .expect("session")
+            .revoked
+    );
+    assert_eq!(
+        service
+            .reset_password(ActivateAccountRequest {
+                token: token.token,
+                new_password: test_password().to_string()
+            })
+            .await,
+        Err(ActivationError::InvalidToken)
+    );
+    let hash = user_by_email(&state, "recovery@example.com")
+        .await
+        .password_hash
+        .expect("password");
+    assert!(
+        sitepulse_backend::auth::verify_password_async(alt_test_password().to_string(), hash)
+            .await
+            .expect("verified")
+    );
+}
+
+#[tokio::test]
+async fn recovery_link_is_rejected_after_login_email_changes() {
+    let state = AppState::new();
+    SiteAdminService::new(state.clone())
+        .register_home_owner("site-1", owner_request(99, "old-recovery@example.com"))
+        .await
+        .expect("registered");
+    let user = user_by_email(&state, "old-recovery@example.com").await;
+    let service = AccountActivationService::new(state.clone());
+    let activation = {
+        let mut inner = state.inner.write().await;
+        issue_in_memory(&mut inner, &user.id, ActivationPurpose::Activate, None)
+    };
+    service
+        .activate(ActivateAccountRequest {
+            token: activation.token,
+            new_password: test_password().to_string(),
+        })
+        .await
+        .expect("activated");
+    let (reset, email_change) = {
+        let mut inner = state.inner.write().await;
+        (
+            issue_in_memory(&mut inner, &user.id, ActivationPurpose::PasswordReset, None),
+            issue_in_memory(
+                &mut inner,
+                &user.id,
+                ActivationPurpose::EmailChange,
+                Some("new-recovery@example.com"),
+            ),
+        )
+    };
+    assert!(matches!(
+        service
+            .reset_password(ActivateAccountRequest {
+                token: reset.token.clone(),
+                new_password: "old-recovery".to_string()
+            })
+            .await,
+        Err(ActivationError::Password(_))
+    ));
+    service
+        .confirm_email(ConfirmEmailRequest {
+            token: email_change.token,
+        })
+        .await
+        .expect("email changed");
+    let change_back = {
+        let mut inner = state.inner.write().await;
+        issue_in_memory(
+            &mut inner,
+            &user.id,
+            ActivationPurpose::EmailChange,
+            Some("old-recovery@example.com"),
+        )
+    };
+    service
+        .confirm_email(ConfirmEmailRequest {
+            token: change_back.token,
+        })
+        .await
+        .expect("email restored");
+    assert_eq!(
+        service
+            .reset_password(ActivateAccountRequest {
+                token: reset.token,
+                new_password: alt_test_password().to_string()
+            })
+            .await,
+        Err(ActivationError::InvalidToken)
+    );
+}
+
+#[tokio::test]
+async fn recovery_policy_rejection_does_not_consume_token() {
+    let state = AppState::new();
+    SiteAdminService::new(state.clone())
+        .register_home_owner("site-1", owner_request(100, "recovery-policy@example.com"))
+        .await
+        .expect("registered");
+    let user = user_by_email(&state, "recovery-policy@example.com").await;
+    let service = AccountActivationService::new(state.clone());
+    let activation = {
+        let mut inner = state.inner.write().await;
+        issue_in_memory(&mut inner, &user.id, ActivationPurpose::Activate, None)
+    };
+    service
+        .activate(ActivateAccountRequest {
+            token: activation.token,
+            new_password: test_password().to_string(),
+        })
+        .await
+        .expect("activated");
+    let reset = {
+        let mut inner = state.inner.write().await;
+        issue_in_memory(&mut inner, &user.id, ActivationPurpose::PasswordReset, None)
+    };
+    assert!(matches!(
+        service
+            .reset_password(ActivateAccountRequest {
+                token: reset.token.clone(),
+                new_password: "recovery-policy".to_string()
+            })
+            .await,
+        Err(ActivationError::Password(_))
+    ));
+    service
+        .reset_password(ActivateAccountRequest {
+            token: reset.token,
+            new_password: alt_test_password().to_string(),
+        })
+        .await
+        .expect("token remains usable");
+}
