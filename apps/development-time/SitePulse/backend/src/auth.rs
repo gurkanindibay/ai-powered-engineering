@@ -690,26 +690,41 @@ pub async fn require_auth(State(state): State<AppState>, mut req: Request, next:
                 Ok(b) => b,
                 Err(_) => return SecurityError::BadRequest.into_response(),
             };
-            let account = serde_json::from_slice::<serde_json::Value>(&bytes)
-                .ok()
+            let payload = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+            let recovery = matches!(
+                template.as_str(),
+                "/api/v1/auth/forgot-password" | "/api/v1/auth/reset-password"
+            );
+            let account = payload
+                .as_ref()
                 .and_then(|v| {
-                    v.get("email")
-                        .and_then(|v| v.as_str())
-                        .map(|s| s.trim().to_lowercase())
-                        .or_else(|| {
-                            v.get("refresh_token")
-                                .and_then(|t| t.as_str())
-                                .map(token_digest)
-                        })
+                    if template == "/api/v1/auth/reset-password" {
+                        v.get("token").and_then(|v| v.as_str()).map(token_digest)
+                    } else {
+                        v.get("email")
+                            .and_then(|v| v.as_str())
+                            .map(crate::domain::email::NormalizedEmail::normalize)
+                            .or_else(|| {
+                                v.get("refresh_token")
+                                    .and_then(|v| v.as_str())
+                                    .map(token_digest)
+                            })
+                    }
                 })
                 .unwrap_or_else(|| template.to_string());
-            // The tight limit is per client and account, so one client cannot lock a
-            // victim out; the loose per-account limit still bounds distributed guessing.
+            let namespace = if recovery {
+                template.as_str()
+            } else {
+                "credential"
+            };
             keys.push((
-                format!("client-account:{client}:{account}"),
+                format!("client-account:{namespace}:{client}:{account}"),
                 ACCOUNT_ATTEMPTS_PER_CLIENT,
             ));
-            keys.push((format!("account:{account}"), ACCOUNT_ATTEMPTS_TOTAL));
+            keys.push((
+                format!("account:{namespace}:{account}"),
+                ACCOUNT_ATTEMPTS_TOTAL,
+            ));
             if !throttle_allows(&state, keys).await {
                 return SecurityError::RateLimited.into_response();
             }

@@ -224,7 +224,13 @@ pub async fn issue_password_reset(
     let site: Option<i64> = row.get(3);
     if tx.query_opt("SELECT 1 FROM account_activations WHERE user_id = $1 AND purpose = 'PASSWORD_RESET' AND created_at > now() - interval '1 minute'", &[&id]).await?.is_some() { return Ok(None); }
     tx_store_activation_token(&tx, id, site, "PASSWORD_RESET", None, digest, expires_at).await?;
-    let result = (id, row.get(1), row.get(2));
+    let recovery_email: String = row.get(2);
+    tx.execute(
+        "UPDATE account_activations SET recovery_email = $1 WHERE token_hash = $2",
+        &[&recovery_email, &digest],
+    )
+    .await?;
+    let result = (id, row.get(1), recovery_email);
     tx.commit().await?;
     Ok(Some(result))
 }
@@ -238,9 +244,17 @@ pub async fn reset_password_in_db(
     let mut client = pool.get().await?;
     let tx = client.transaction().await?;
     super::tenant_guard::tx_bind_platform(&tx).await?;
-    let Some((id, _)) = consume_activation_token(&tx, digest, "PASSWORD_RESET").await? else {
+    // Resolve without locking, then acquire the user lock before the token lock,
+    // matching issuance. The guarded UPDATE below rechecks all token conditions.
+    let Some(row) = tx.query_opt("SELECT user_id FROM account_activations WHERE token_hash = $1 AND purpose = 'PASSWORD_RESET'", &[&digest]).await? else { return Ok(None) };
+    let id: i64 = row.get(0);
+    // person-scope: identity — the token identifies the account to lock.
+    let Some(user) = tx.query_opt("SELECT email FROM users WHERE id = $1 AND is_active AND password_hash IS NOT NULL FOR UPDATE", &[&id]).await? else { return Ok(None) };
+    let email: String = user.get(0);
+    let consumed = tx.execute("UPDATE account_activations SET used_at = now() WHERE token_hash = $1 AND user_id = $2 AND purpose = 'PASSWORD_RESET' AND used_at IS NULL AND expires_at > now() AND lower(trim(recovery_email)) = lower(trim($3))", &[&digest, &id, &email]).await?;
+    if consumed != 1 {
         return Ok(None);
-    };
+    }
     // person-scope: identity — the one-time token identifies the account.
     let updated = tx.execute("UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2 AND is_active AND password_hash IS NOT NULL", &[&hash, &id]).await?;
     if updated != 1 {

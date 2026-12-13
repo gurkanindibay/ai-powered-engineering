@@ -19,6 +19,9 @@ use crate::state::AppState;
 
 /// How long an activation or confirmation link stays valid.
 pub const ACTIVATION_TTL_HOURS: i64 = 72;
+
+// Bound concurrent recovery deliveries so a slow gateway cannot exhaust workers.
+static RECOVERY_DELIVERY_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
 /// The one message for every unusable token, so a caller learns nothing about why.
 pub const INVALID_TOKEN: &str =
     "This link is invalid or has expired. Ask your site manager for a new one.";
@@ -129,6 +132,7 @@ pub struct MemoryActivation {
     pub user_id: String,
     pub purpose: ActivationPurpose,
     pub new_email: Option<String>,
+    pub recovery_email: Option<String>,
     pub expires_at: DateTime<Utc>,
     pub used: bool,
 }
@@ -187,12 +191,22 @@ pub fn issue_in_memory(
             existing.used = true;
         }
     }
+    let recovery_email = if purpose == ActivationPurpose::PasswordReset {
+        inner
+            .users
+            .iter()
+            .find(|u| u.id == user_id)
+            .map(|u| u.email.clone())
+    } else {
+        None
+    };
     inner.account_activations.insert(
         crate::auth::token_digest(&token),
         MemoryActivation {
             user_id: user_id.to_string(),
             purpose,
             new_email: new_email.map(str::to_string),
+            recovery_email,
             expires_at,
             used: false,
         },
@@ -464,13 +478,20 @@ impl AccountActivationService {
             }
         };
         if let Some((id, name, email, issued)) = target {
-            self.deliver(
-                &id,
-                &name,
-                &email,
-                ActivationPurpose::PasswordReset,
-                &issued,
-            );
+            let permit = RECOVERY_DELIVERY_SLOTS.acquire().await.map_err(storage)?;
+            let state = self.state.clone();
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                AccountActivationService::new(state).deliver(
+                    &id,
+                    &name,
+                    &email,
+                    ActivationPurpose::PasswordReset,
+                    &issued,
+                )
+            })
+            .await
+            .map_err(storage)?;
         }
         Ok(())
     }
@@ -494,6 +515,19 @@ impl AccountActivationService {
                 .to_string(),
             Storage::Memory => {
                 let mut inner = self.state.inner.write().await;
+                let valid = inner.account_activations.get(&digest).is_some_and(|entry| {
+                    entry.purpose == ActivationPurpose::PasswordReset
+                        && entry.recovery_email.as_ref().is_some_and(|email| {
+                            inner.users.iter().any(|u| {
+                                u.id == entry.user_id
+                                    && crate::domain::email::same_email(&u.email, email)
+                                    && u.password_hash.is_some()
+                            })
+                        })
+                });
+                if !valid {
+                    return Err(ActivationError::InvalidToken);
+                }
                 let (id, _) =
                     Self::consume_in_memory(&mut inner, &digest, ActivationPurpose::PasswordReset)?;
                 Self::apply_password(&mut inner, &id, hash.clone());

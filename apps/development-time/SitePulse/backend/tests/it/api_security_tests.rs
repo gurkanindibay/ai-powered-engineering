@@ -944,3 +944,70 @@ async fn suspended_site_password_login_returns_forbidden_envelope() {
         "This site is no longer active."
     );
 }
+
+#[tokio::test]
+async fn recovery_throttles_do_not_block_login_or_other_tokens() {
+    let app = build_router(AppState::new_empty());
+    async fn post(app: Router, path: &str, body: serde_json::Value) -> StatusCode {
+        app.oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(path)
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response")
+        .status()
+    }
+    for _ in 0..10 {
+        assert_eq!(
+            post(
+                app.clone(),
+                "/api/v1/auth/forgot-password",
+                serde_json::json!({"email":"unknown@example.com"})
+            )
+            .await,
+            StatusCode::NO_CONTENT
+        );
+    }
+    assert_eq!(
+        post(
+            app.clone(),
+            "/api/v1/auth/login",
+            serde_json::json!({"email":"unknown@example.com", "password":"invalid"})
+        )
+        .await,
+        StatusCode::UNAUTHORIZED
+    );
+    for _ in 0..10 {
+        assert_ne!(
+            post(
+                app.clone(),
+                "/api/v1/auth/reset-password",
+                serde_json::json!({"token":"first", "new_password":"short"})
+            )
+            .await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+    assert_eq!(
+        post(
+            app.clone(),
+            "/api/v1/auth/reset-password",
+            serde_json::json!({"token":"first", "new_password":"short"})
+        )
+        .await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_ne!(
+        post(
+            app,
+            "/api/v1/auth/reset-password",
+            serde_json::json!({"token":"second", "new_password":"short"})
+        )
+        .await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
