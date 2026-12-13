@@ -123,6 +123,7 @@ pub const MIGRATIONS: &[Migration] = &[
     migration!(89, "V89__period_close_change_note.sql"),
     migration!(90, "V90__dues_period_review_votes.sql"),
     migration!(91, "V91__audit_events_platform_read.sql"),
+    migration!(92, "V92__password_recovery.sql"),
 ];
 
 /// Arbitrary constant for `pg_advisory_lock`, so concurrent instances migrate one at a time.
