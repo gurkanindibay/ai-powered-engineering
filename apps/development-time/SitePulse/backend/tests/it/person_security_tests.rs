@@ -571,6 +571,51 @@ fn f3_land_share_parsing() {
 }
 
 #[tokio::test]
+async fn pending_account_can_recover_and_old_invitation_cannot_replace_password() {
+    let state = AppState::new();
+    SiteAdminService::new(state.clone())
+        .register_home_owner("site-1", owner_request(97, "pending-recovery@example.com"))
+        .await
+        .expect("registered");
+    let user = user_by_email(&state, "pending-recovery@example.com").await;
+    let service = AccountActivationService::new(state.clone());
+    let activation = {
+        let mut inner = state.inner.write().await;
+        issue_in_memory(&mut inner, &user.id, ActivationPurpose::Activate, None)
+    };
+    service
+        .request_password_reset("pending-recovery@example.com")
+        .await
+        .expect("requested");
+    let reset = {
+        let mut inner = state.inner.write().await;
+        assert!(inner
+            .account_activations
+            .values()
+            .any(|entry| entry.user_id == user.id
+                && entry.purpose == ActivationPurpose::PasswordReset
+                && !entry.used));
+        issue_in_memory(&mut inner, &user.id, ActivationPurpose::PasswordReset, None)
+    };
+    service
+        .reset_password(ActivateAccountRequest {
+            token: reset.token,
+            new_password: test_password().to_string(),
+        })
+        .await
+        .expect("first password set");
+    assert_eq!(
+        service
+            .activate(ActivateAccountRequest {
+                token: activation.token,
+                new_password: alt_test_password().to_string()
+            })
+            .await,
+        Err(ActivationError::InvalidToken)
+    );
+}
+
+#[tokio::test]
 async fn password_recovery_is_single_use_and_rejects_activation_tokens() {
     let state = AppState::new();
     SiteAdminService::new(state.clone())

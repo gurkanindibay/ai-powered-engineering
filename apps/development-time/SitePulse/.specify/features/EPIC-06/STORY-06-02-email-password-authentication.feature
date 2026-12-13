@@ -45,3 +45,11 @@ Feature: Email and password registration and authentication
     When the user requests a recovery link and sets a new password
     Then the user can sign in with the new password
     And the recovery link and previous sessions are no longer usable
+
+  # Pending: browser coverage for invited account recovery.
+  @SC-06-02-08 @pending @layer:gui
+  Scenario: An invited user sets their first password through recovery
+    Given an invited user has not set a password
+    When the user requests a recovery link and sets a new password
+    Then the user can sign in with the new password
+    And an earlier activation link cannot change the password
