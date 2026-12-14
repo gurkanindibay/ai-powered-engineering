@@ -169,20 +169,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
           badgeSemantics: unmatched > 0 ? '$unmatched eşleşmemiş banka hareketi' : null,
         ),
       if (session.role != UserRole.accountant && session.role != UserRole.auditor)
-      _NavDestination(
-        id: isHomeRole || !isManagerCockpit && session.role == UserRole.siteManager
-            ? 'nav_my_flat'
-            : (session.role == UserRole.saasAdmin ? 'nav_sites' : 'nav_residents'),
-        icon: isHomeRole || session.role == UserRole.siteManager && !isManagerCockpit
-            ? Icons.door_front_door_outlined
-            : (session.role == UserRole.siteManager ? Icons.group_outlined : Icons.domain_outlined),
-        activeIcon: isHomeRole || session.role == UserRole.siteManager && !isManagerCockpit
-            ? Icons.door_front_door_rounded
-            : (session.role == UserRole.siteManager ? Icons.group_rounded : Icons.domain_rounded),
-        label: isHomeRole || session.role == UserRole.siteManager && !isManagerCockpit
-            ? 'Dairem'
-            : (session.role == UserRole.saasAdmin ? 'Siteler' : 'Sakinler & Malikler'),
-      ),
+        _NavDestination(
+          id: isHomeRole || !isManagerCockpit && session.role == UserRole.siteManager
+              ? 'nav_my_flat'
+              : (session.role == UserRole.saasAdmin ? 'nav_sites' : 'nav_residents'),
+          icon: isHomeRole || session.role == UserRole.siteManager && !isManagerCockpit
+              ? Icons.door_front_door_outlined
+              : (session.role == UserRole.siteManager ? Icons.group_outlined : Icons.domain_outlined),
+          activeIcon: isHomeRole || session.role == UserRole.siteManager && !isManagerCockpit
+              ? Icons.door_front_door_rounded
+              : (session.role == UserRole.siteManager ? Icons.group_rounded : Icons.domain_rounded),
+          label: isHomeRole || session.role == UserRole.siteManager && !isManagerCockpit
+              ? 'Dairem'
+              : (session.role == UserRole.saasAdmin ? 'Siteler' : 'Sakinler & Malikler'),
+        ),
       // Last, so the existing tab indexes stay stable.
       if (isManagerCockpit && session.hasPermission('LEDGER_MANAGE_ALL'))
         const _NavDestination(

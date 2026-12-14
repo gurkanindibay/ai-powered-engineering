@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
+import 'package:sitepulse/ui/components/saas_admin_view.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -57,7 +58,8 @@ void main() {
     controller.loadTestFixtures();
     controller.loginAs(role: UserRole.accountant);
     addTearDown(controller.dispose);
-    for (final size in [const Size(800, 600), const Size(400, 800)]) {
+    addTearDown(tester.view.reset);
+    for (final size in [const Size(1200, 800), const Size(400, 800)]) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(MaterialApp(
@@ -67,9 +69,24 @@ void main() {
       expect(find.byType(AccountantBoardView), findsOneWidget);
       expect(find.text('Sakinler & Malikler'), findsNothing);
       expect(find.text('Platform Yönetimi'), findsNothing);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.byType(BottomNavigationBar), findsNothing);
       expect(tester.takeException(), isNull);
     }
-    addTearDown(tester.view.reset);
+  });
+
+  testWidgets('auditor opens finance home for an outdated tab', (tester) async {
+    final controller = DashboardController(startAuthenticated: false);
+    controller.loadTestFixtures();
+    controller.loginAs(role: UserRole.auditor);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: DashboardScreen(controller: controller, selectedTab: 1),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Finans Masası'), findsOneWidget);
+    expect(find.byType(SaasAdminView), findsNothing);
+    expect(find.text('Sakinler & Malikler'), findsNothing);
   });
 
   test('the server role ACCOUNTANT signs in as an accountant', () {
