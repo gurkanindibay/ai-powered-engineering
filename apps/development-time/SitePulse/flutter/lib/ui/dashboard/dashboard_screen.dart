@@ -168,6 +168,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           badgeCount: unmatched,
           badgeSemantics: unmatched > 0 ? '$unmatched eşleşmemiş banka hareketi' : null,
         ),
+      if (session.role != UserRole.accountant && session.role != UserRole.auditor)
       _NavDestination(
         id: isHomeRole || !isManagerCockpit && session.role == UserRole.siteManager
             ? 'nav_my_flat'
@@ -350,7 +351,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final session = widget.controller.userSession;
     final isHomeRole = session.role == UserRole.homeOwner || session.role == UserRole.homeResident;
     final destinations = _destinations(isHomeRole);
-    final safeIndex = _selectedTabIndex >= destinations.length ? 0 : _selectedTabIndex;
+    final safeIndex = _selectedTabIndex < 0 || _selectedTabIndex >= destinations.length ? 0 : _selectedTabIndex;
     final wide = MediaQuery.sizeOf(context).width >= AppBreakpoints.expanded;
 
     final content = RefreshIndicator(
@@ -381,7 +382,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 if (widget.controller.isOffline) _buildOfflineBanner(),
                 if (widget.controller.userRole == UserRole.siteManager)
                   _buildSiteManagerPathSwitcher(),
-                _buildCurrentTabContent(isHomeRole),
+                _buildCurrentTabContent(isHomeRole, safeIndex),
               ],
             ),
           ),
@@ -392,7 +393,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Scaffold(
       appBar: _buildAppBar(context),
       body: SafeArea(
-        child: wide
+        child: wide && destinations.length > 1
             ? Row(
                 children: [
                   NavigationRail(
@@ -416,7 +417,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               )
             : content,
       ),
-      bottomNavigationBar: wide
+      bottomNavigationBar: wide || destinations.length < 2
           ? null
           : Container(
               decoration: BoxDecoration(
@@ -484,20 +485,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildCurrentTabContent(bool isHomeRole) {
+  Widget _buildCurrentTabContent(bool isHomeRole, int selectedTabIndex) {
     final isManagerCockpit = widget.controller.userRole == UserRole.siteManager &&
         widget.controller.siteAdminPath == SiteAdminActivePath.managerCockpit;
 
     if (isManagerCockpit) {
-      if (_selectedTabIndex == 1) {
+      if (selectedTabIndex == 1) {
         return DuesManagementView(controller: widget.controller);
-      } else if (_selectedTabIndex == 2) {
+      } else if (selectedTabIndex == 2) {
         return _buildSecondaryTabContent(isHomeRole);
-      } else if (_selectedTabIndex == 3) {
+      } else if (selectedTabIndex == 3) {
         return const FinanceHubView();
       }
     } else {
-      if (_selectedTabIndex == 1) {
+      if (selectedTabIndex == 1) {
         return _buildSecondaryTabContent(isHomeRole);
       }
     }

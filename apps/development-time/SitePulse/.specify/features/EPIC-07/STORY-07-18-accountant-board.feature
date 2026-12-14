@@ -39,3 +39,10 @@ Feature: Accountant board across sites
     Given an accountant is assigned to two sites
     When the accountant signs in and opens a site
     Then the site's year page opens for that site
+
+  @SC-07-18-08 @layer:flutter @linked @core @role_accountant
+  Scenario: The accountant home does not show unrelated navigation
+    Given a resident has switched to an accountant profile
+    When the dashboard opens with an earlier tab selected
+    Then the accountant board is shown
+    And resident management and platform administration are not shown

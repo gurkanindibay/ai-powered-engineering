@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
+import 'test_fixtures.dart';
 
 class _FakeAccountantRepository implements AccountantRepository {
   final opened = <String>[];
@@ -48,6 +51,27 @@ class _FakeAccountantRepository implements AccountantRepository {
 }
 
 void main() {
+  // covers: SC-07-18-08
+  testWidgets('accountant opens the board without unrelated navigation', (tester) async {
+    final controller = DashboardController(startAuthenticated: false);
+    controller.loadTestFixtures();
+    controller.loginAs(role: UserRole.accountant);
+    addTearDown(controller.dispose);
+    for (final size in [const Size(800, 600), const Size(400, 800)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(MaterialApp(
+        home: DashboardScreen(controller: controller, selectedTab: 1),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byType(AccountantBoardView), findsOneWidget);
+      expect(find.text('Sakinler & Malikler'), findsNothing);
+      expect(find.text('Platform Yönetimi'), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+    addTearDown(tester.view.reset);
+  });
+
   test('the server role ACCOUNTANT signs in as an accountant', () {
     expect(UserRole.fromApi('ACCOUNTANT'), UserRole.accountant);
   });
