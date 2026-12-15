@@ -584,32 +584,11 @@ pub async fn get_site_overview(
     let matching_units: Vec<_> = {
         let mut seen_units = std::collections::HashSet::new();
         let mut deduped = Vec::new();
-        let normalize_block = |blk_id: &str| -> String {
-            match blk_id {
-                "1" | "blok-A" => "A".to_string(),
-                "2" | "blok-B" => "B".to_string(),
-                "3" | "blok-C" => "C".to_string(),
-                "4" | "blok-D" => "D".to_string(),
-                _ => {
-                    let clean = blk_id
-                        .to_uppercase()
-                        .replace("BLOK", "")
-                        .replace(['-', '_', ' '], "")
-                        .trim()
-                        .to_string();
-                    if clean.is_empty() {
-                        blk_id.to_string()
-                    } else {
-                        clean
-                    }
-                }
-            }
-        };
 
         for u in &inner.units {
             let matches_site = site_ids_match(&u.site_id, &site_id);
             if matches_site {
-                let clean_blk = normalize_block(&u.block_id);
+                let clean_blk = resolve_overview_block_code(&inner.blocks, &site_id, &u.block_id);
                 if seen_units.insert((clean_blk, u.unit_number)) {
                     deduped.push(u.clone());
                 }
@@ -720,26 +699,7 @@ pub async fn get_site_overview(
             }
         }
 
-        let effective_block = match unit.block_id.as_str() {
-            "1" => "A".to_string(),
-            "2" => "B".to_string(),
-            "3" => "C".to_string(),
-            "4" => "D".to_string(),
-            _ => {
-                let clean = unit
-                    .block_id
-                    .to_uppercase()
-                    .replace("BLOK", "")
-                    .replace(['-', '_', ' '], "")
-                    .trim()
-                    .to_string();
-                if clean.is_empty() {
-                    unit.block_id.clone()
-                } else {
-                    clean
-                }
-            }
-        };
+        let effective_block = resolve_overview_block_code(&inner.blocks, &site_id, &unit.block_id);
 
         let mut collectable_due_ids = std::collections::BTreeMap::<String, Vec<String>>::new();
         for due in unit_dues.iter().filter(|due| due.status.is_collectable()) {
@@ -826,9 +786,43 @@ pub async fn get_site_overview(
     )
 }
 
+fn resolve_overview_block_code(
+    blocks: &[crate::models::BlockDto],
+    site_id: &str,
+    blk_id: &str,
+) -> String {
+    if let Some(block) = blocks
+        .iter()
+        .find(|b| site_ids_match(&b.site_id, site_id) && crate::auth::same_id(&b.id, blk_id))
+        .or_else(|| blocks.iter().find(|b| crate::auth::same_id(&b.id, blk_id)))
+    {
+        return crate::services::site_admin_service::block_code(&block.block_name);
+    }
+
+    match blk_id {
+        "1" | "blok-A" => "A".to_string(),
+        "2" | "blok-B" => "B".to_string(),
+        "3" | "blok-C" => "C".to_string(),
+        "4" | "blok-D" => "D".to_string(),
+        _ => {
+            let clean = blk_id
+                .to_uppercase()
+                .replace("BLOK", "")
+                .replace(['-', '_', ' '], "")
+                .trim()
+                .to_string();
+            if clean.is_empty() {
+                blk_id.to_string()
+            } else {
+                clean
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{collection_amounts, overdue_days, site_ids_match};
+    use super::{collection_amounts, overdue_days, resolve_overview_block_code, site_ids_match};
     use chrono::NaiveDate;
     use rust_decimal::Decimal;
 
@@ -869,5 +863,41 @@ mod tests {
         let (billed, collected) = collection_amounts(Decimal::from(1400), Decimal::from(1450));
 
         assert_eq!(collected, billed);
+    }
+
+    #[test]
+    fn overview_block_code_uses_block_record_name_instead_of_numeric_id() {
+        let blocks = vec![
+            crate::models::BlockDto {
+                id: "1".to_string(),
+                site_id: "1".to_string(),
+                block_name: "A Blok".to_string(),
+                total_floors: 5,
+            },
+            crate::models::BlockDto {
+                id: "4".to_string(),
+                site_id: "4".to_string(),
+                block_name: "A Blok".to_string(),
+                total_floors: 4,
+            },
+            crate::models::BlockDto {
+                id: "5".to_string(),
+                site_id: "4".to_string(),
+                block_name: "B Blok".to_string(),
+                total_floors: 4,
+            },
+        ];
+
+        // Database auto-increment id "4" for site 4's "A Blok" must resolve to "A", not legacy "D".
+        assert_eq!(resolve_overview_block_code(&blocks, "4", "4"), "A");
+        assert_eq!(resolve_overview_block_code(&blocks, "4", "5"), "B");
+    }
+
+    #[test]
+    fn overview_block_code_falls_back_when_no_block_record_exists() {
+        assert_eq!(resolve_overview_block_code(&[], "1", "1"), "A");
+        assert_eq!(resolve_overview_block_code(&[], "1", "4"), "D");
+        assert_eq!(resolve_overview_block_code(&[], "1", "blok-B"), "B");
+        assert_eq!(resolve_overview_block_code(&[], "1", "C Blok"), "C");
     }
 }
