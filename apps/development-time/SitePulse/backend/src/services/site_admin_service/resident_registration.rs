@@ -653,7 +653,7 @@ mod tests {
         assert_eq!(
             validate_owner_phone(&invalid_req),
             Err(SiteAdminError::Invalid(
-                "Geçerli bir telefon numarası girin (ör. 05XX XXX XX XX).".to_string()
+                "Geçerli bir cep telefonu numarası giriniz (örn: 05XX XXX XX XX).".to_string()
             ))
         );
     }
