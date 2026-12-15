@@ -6,6 +6,7 @@ semantics tree and renders every `testId(...)` widget as a DOM node carrying
 """
 from __future__ import annotations
 
+import re
 from time import monotonic
 from typing import Callable
 
@@ -184,3 +185,37 @@ def input_value(page: Page, test_id: str) -> str:
 def nav_tab_count(page: Page) -> int:
     """Number of navigation destinations (bottom bar or rail; each is tagged nav_<key>, see pages.Shell)."""
     return by_id_prefix(page, "nav_").count()
+
+
+def directory_has_more_pages(page: Page, result_label: str = "daire") -> bool:
+    """True when the SpDirectoryScaffold pager reports more items after the current page."""
+    text = page.evaluate(
+        """() => [...document.querySelectorAll('flt-semantics, [aria-label]')]
+            .map(e => e.getAttribute('aria-label') || e.textContent || '')
+            .join('\\n')"""
+    )
+    match = re.search(rf"(\d+)\s*[–-]\s*(\d+)\s*/\s*(\d+)\s+{re.escape(result_label)}", text)
+    if not match:
+        return False
+    return int(match.group(2)) < int(match.group(3))
+
+
+def turn_directory_page(page: Page, prefix: str, *, direction: str = "next") -> None:
+    """Click the pager's next or previous button and wait for row ids to change."""
+    btn_id = "directory_next_page_btn" if direction == "next" else "directory_previous_page_btn"
+    first_before = page.eval_on_selector_all(
+        f'[{ID_ATTR}^="{prefix}"]',
+        f"els => els.map(e => e.getAttribute('{ID_ATTR}'))",
+    )
+    btn = by_id(page, btn_id).first
+    btn.scroll_into_view_if_needed()
+    btn.click()
+    page.wait_for_function(
+        f"""([prefix, prev]) => {{
+            const cur = [...document.querySelectorAll(`[{ID_ATTR}^="${{prefix}}"]`)]
+                .map(e => e.getAttribute('{ID_ATTR}'));
+            return cur.length > 0 && JSON.stringify(cur) !== JSON.stringify(prev);
+        }}""",
+        arg=[prefix, first_before],
+        timeout=10_000,
+    )
