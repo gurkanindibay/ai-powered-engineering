@@ -183,6 +183,8 @@ pub struct PaymentEntry {
     pub receipt_id: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub receipt_number: Option<String>,
+    #[serde(default)]
+    pub settled_periods: Vec<String>,
     pub amount: Decimal,
     pub payment_channel: PaymentChannel,
     pub settlement_status: SettlementStatus,

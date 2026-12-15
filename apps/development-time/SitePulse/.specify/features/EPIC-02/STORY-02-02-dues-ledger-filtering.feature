@@ -21,3 +21,11 @@ Feature: Flat-by-flat dues ledger and filtering
     Given an unpaid flat with 0 days overdue
     And the Site Manager is on the dues center
     Then the flat shows "Ödeme Bekliyor" in a warning badge instead of a red overdue badge
+
+
+  @SC-02-02-04 @layer:flutter @linked @core @role_manager
+  Scenario: Dues rows prioritize unpaid flats and identify the selected month
+    Given paid, unpaid, and overdue flats in a selected billing month
+    When the manager views the dues ledger
+    Then overdue flats appear before other unpaid flats and paid flats
+    And the ledger identifies the selected billing month

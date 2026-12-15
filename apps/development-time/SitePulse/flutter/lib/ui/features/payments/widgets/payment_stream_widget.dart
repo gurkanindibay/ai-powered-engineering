@@ -449,6 +449,17 @@ class _PaymentStreamWidgetState extends State<PaymentStreamWidget> {
                   ),
                 ],
               ),
+              if (entry.settledPeriods.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    for (final period in entry.settledPeriods)
+                      SpStatusBadge(label: 'Dönem: $period', tone: SpTone.info),
+                  ],
+                ),
+              ],
               if (entry.description != null &&
                   entry.description!.isNotEmpty) ...[
                 const SizedBox(height: 8),

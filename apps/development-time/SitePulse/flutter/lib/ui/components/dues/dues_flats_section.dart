@@ -53,7 +53,15 @@ class DuesFlatsSection extends StatefulWidget {
 class _DuesFlatsSectionState extends State<DuesFlatsSection> {
   @override
   Widget build(BuildContext context) {
-    final flats = widget.flats;
+    final flats = [...widget.flats]
+      ..sort((a, b) {
+        final paidOrder = (a.isPaid ? 1 : 0).compareTo(b.isPaid ? 1 : 0);
+        if (paidOrder != 0) return paidOrder;
+        final overdueOrder = b.daysOverdue.compareTo(a.daysOverdue);
+        if (overdueOrder != 0) return overdueOrder;
+        final blockOrder = a.block.compareTo(b.block);
+        return blockOrder != 0 ? blockOrder : a.unitNo.compareTo(b.unitNo);
+      });
     final currentFilter = widget.controller.flatFilter;
     final totalCount = widget.controller.currentMonthFlats.length;
     final paidCount = widget.controller.currentMonthSummary.paidUnitsCount;
@@ -76,6 +84,13 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
               overdueCount: overdueCount,
             ),
             const SizedBox(height: AppSpacing.md),
+            if (widget.controller.selectedDuesMonth.isNotEmpty) ...[
+              Text(
+                'Daire Aidat Durumları · ${widget.controller.selectedDuesMonth} dönemi',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             if (flats.isEmpty)
               _buildZeroDataGuidanceCard(
                 context,

@@ -512,6 +512,7 @@ fn build_contra_entry(
         payer_role: original.payer_role,
         receipt_id: Some(reversal.id),
         receipt_number: Some(reversal.receipt_number.clone()),
+        settled_periods: Vec::new(),
         amount: original.total_amount,
         payment_channel: original.payment_channel,
         settlement_status: SettlementStatus::Reversed,
@@ -656,6 +657,7 @@ fn build_entry(ctx: &ReceiptContext, receipt: &PaymentReceipt) -> PaymentEntry {
             None
         },
         receipt_number: Some(receipt.receipt_number.clone()),
+        settled_periods: Vec::new(),
         amount: ctx.amount,
         payment_channel: ctx.payment_channel,
         settlement_status: SettlementStatus::Settled,

@@ -3842,6 +3842,19 @@ async fn when_querying_payment_stream_then_returns_filtered_entries_and_volume_k
         .await
         .unwrap();
     assert!(all.total_count >= 2);
+    assert!(all
+        .entries
+        .windows(2)
+        .all(|pair| (pair[0].payment_date, pair[0].id) >= (pair[1].payment_date, pair[1].id)));
+    let first_page = service
+        .get_payment_stream(PaymentStreamFilter {
+            site_id: Some("site-1".to_string()),
+            limit: Some(1),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(first_page.entries[0].id, all.entries[0].id);
     assert!(all.total_volume >= Decimal::from_str_exact("4500.00").unwrap());
 
     // 2. Query filtered by channel

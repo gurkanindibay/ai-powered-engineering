@@ -463,6 +463,7 @@ async fn close_evaluation_blocks_earlier_open_periods_and_unsettled_payments() {
             payer_role: DebtorType::Owner,
             receipt_id: None,
             receipt_number: None,
+            settled_periods: Vec::new(),
             amount: d("10.00"),
             payment_channel: PaymentChannel::BankTransfer,
             settlement_status: SettlementStatus::Pending,
