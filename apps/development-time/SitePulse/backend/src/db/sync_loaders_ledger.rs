@@ -351,6 +351,7 @@ pub(crate) async fn load_ledger_tables(
                 payer_role,
                 receipt_id,
                 receipt_number: None,
+                settled_periods: Vec::new(),
                 amount,
                 payment_channel,
                 settlement_status,

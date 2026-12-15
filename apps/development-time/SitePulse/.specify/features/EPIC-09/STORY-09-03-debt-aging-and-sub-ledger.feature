@@ -16,3 +16,12 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     Given a resident has an overdue operational due with a delay penalty
     When the resident opens the statement
     Then the overdue due is shown in its delinquency bucket together with the penalty
+
+
+  # Pending: browser coverage for multi-period payment cards.
+  @SC-09-03-03 @layer:gui @pending @role_manager
+  Scenario: Payment stream shows the billing periods allocated by each receipt
+    Given a payment made in November settles dues from September and October
+    When the manager opens the payment stream
+    Then the payment shows September and October as its allocated periods
+    And the newest payments appear first

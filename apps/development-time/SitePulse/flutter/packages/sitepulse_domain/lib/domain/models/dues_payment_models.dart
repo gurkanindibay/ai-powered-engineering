@@ -489,6 +489,7 @@ class PaymentEntryDto {
   final String payerRole;
   final int? receiptId;
   final String? receiptNumber;
+  final List<String> settledPeriods;
   final Decimal amount;
   final String paymentChannel;
   final String settlementStatus;
@@ -511,6 +512,7 @@ class PaymentEntryDto {
     required this.payerRole,
     this.receiptId,
     this.receiptNumber,
+    this.settledPeriods = const [],
     required this.amount,
     required this.paymentChannel,
     required this.settlementStatus,
@@ -530,6 +532,9 @@ class PaymentEntryDto {
       payerRole: json['payer_role']?.toString() ?? 'TENANT',
       receiptId: (json['receipt_id'] as num?)?.toInt(),
       receiptNumber: json['receipt_number']?.toString(),
+      settledPeriods: (json['settled_periods'] as List<dynamic>? ?? const [])
+          .whereType<String>()
+          .toList(),
       amount: readDecimal(json, 'amount'),
       paymentChannel: json['payment_channel']?.toString() ?? 'MANUAL_CASH',
       settlementStatus: json['settlement_status']?.toString() ?? 'SETTLED',

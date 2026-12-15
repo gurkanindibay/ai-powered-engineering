@@ -42,6 +42,7 @@ impl PaymentTrackingService {
                             .reference_code
                             .clone()
                             .or_else(|| Some(format!("REC-{}", hp.id))),
+                        settled_periods: Vec::new(),
                         amount: hp.amount,
                         payment_channel: hp.payment_method,
                         settlement_status,
@@ -63,7 +64,7 @@ impl PaymentTrackingService {
         // Apply filters
         let inner = self.state.inner.read().await;
         let search_term = filter.search.as_ref().map(|s| s.to_lowercase());
-        let filtered: Vec<PaymentEntry> = all_entries
+        let mut filtered: Vec<PaymentEntry> = all_entries
             .into_iter()
             .filter(|e| {
                 if !target_site.is_empty() && e.site_id != target_site && target_site != "all" {
@@ -131,6 +132,30 @@ impl PaymentTrackingService {
                 true
             })
             .collect();
+
+        for entry in &mut filtered {
+            if self.state.db_pool().is_none() {
+                if let Some(receipt) = inner.payment_receipts.iter().find(|receipt| {
+                    Some(receipt.id) == entry.receipt_id && receipt.site_id == entry.site_id
+                }) {
+                    if entry.settled_periods.is_empty() {
+                        entry.settled_periods = receipt
+                            .allocation_breakdown
+                            .iter()
+                            .map(|item| item.period.clone())
+                            .filter(|period| !period.is_empty())
+                            .collect();
+                        entry.settled_periods.sort();
+                        entry.settled_periods.dedup();
+                    }
+                }
+            }
+        }
+        filtered.sort_by(|a, b| {
+            b.payment_date
+                .cmp(&a.payment_date)
+                .then_with(|| b.id.cmp(&a.id))
+        });
 
         let total_count = filtered.len();
         // A reversed payment and its contra entry (both REVERSED) cancel out.

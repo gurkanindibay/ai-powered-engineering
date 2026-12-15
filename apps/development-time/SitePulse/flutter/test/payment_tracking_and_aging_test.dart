@@ -30,6 +30,37 @@ void main() {
       controller.switchSessionRole(UserRole.siteManager);
     });
 
+    test('payment entry parses allocated periods and defaults missing periods', () {
+      final entry = PaymentEntryDto.fromJson({'settled_periods': ['Eylül 2026', 'Ekim 2026']});
+      expect(entry.settledPeriods, ['Eylül 2026', 'Ekim 2026']);
+      expect(PaymentEntryDto.fromJson({}).settledPeriods, isEmpty);
+    });
+
+    testWidgets('payment cards show allocated months from the receipt', (tester) async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = originalTransport);
+      ApiClient.transport = MockClient((request) async => http.Response(
+        jsonEncode({
+          'entries': [{
+            'id': 42, 'site_id': '1', 'unit_id': '2', 'payer_name': 'Resident',
+            'amount': '100.00', 'payment_date': '2026-11-19T12:00:00Z',
+            'settled_periods': ['Eylül 2026', 'Ekim 2026'],
+          }],
+          'total_volume': '100.00', 'settled_volume': '100.00',
+          'unmatched_volume': '0.00', 'total_count': 1,
+        }), 200, headers: {'content-type': 'application/json'},
+      ));
+      final networkController = DashboardController(isTestMode: false);
+      addTearDown(networkController.dispose);
+      await networkController.fetchPaymentStream(siteId: '1');
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: PaymentStreamWidget(controller: networkController, autoLoad: false, isEmbedded: true),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('Dönem: Eylül 2026'), findsOneWidget);
+      expect(find.text('Dönem: Ekim 2026'), findsOneWidget);
+    });
+
     test('when fetching payment stream in test mode then returns mock stream entries and KPIs', () async {
       await controller.fetchPaymentStream();
       expect(controller.paymentStream, isNotNull);

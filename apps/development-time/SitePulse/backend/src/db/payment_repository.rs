@@ -947,7 +947,7 @@ pub async fn fetch_payment_entries_from_db(
                  pe.receipt_id, pe.amount, pe.payment_channel, pe.settlement_status, \
                  pe.description, pe.external_reference, pe.payment_date, pe.created_at, \
                  pe.entry_type, pe.reverses_entry_id, pe.reversal_reason, pe.recorded_by, \
-                 pr.receipt_number, b.block_name, u.unit_number, pe.value_date \
+                 pr.receipt_number, b.block_name, u.unit_number, pe.value_date, pr.allocation_breakdown::text \
                  FROM payment_entries pe \
                  LEFT JOIN payment_receipts pr ON pe.receipt_id = pr.id \
                  LEFT JOIN units u ON pe.unit_id = u.id \
@@ -1005,6 +1005,21 @@ pub async fn fetch_payment_entries_from_db(
         let block_name: Option<String> = row.get(18);
         let unit_number: Option<i32> = row.get(19);
         let value_date: Option<NaiveDate> = row.get(20);
+        let breakdown: Option<String> = row.get(21);
+        let breakdown: serde_json::Value = match breakdown {
+            Some(value) => serde_json::from_str(&value)?,
+            None => serde_json::Value::Null,
+        };
+        let mut settled_periods: Vec<String> = breakdown
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.get("period").and_then(|period| period.as_str()))
+            .filter(|period| !period.is_empty())
+            .map(str::to_owned)
+            .collect();
+        settled_periods.sort();
+        settled_periods.dedup();
 
         let unit_label = match (block_name, unit_number) {
             (Some(b), Some(num)) => Some(format!("{} D:{}", b, num)),
@@ -1020,6 +1035,7 @@ pub async fn fetch_payment_entries_from_db(
             payer_role,
             receipt_id,
             receipt_number,
+            settled_periods,
             amount,
             payment_channel,
             settlement_status,

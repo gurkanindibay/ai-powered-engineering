@@ -192,7 +192,7 @@ void main() {
       expect(find.byType(SnackBar), findsOneWidget);
     });
 
-    // covers: SC-02-02-03
+    // covers: SC-02-02-03, SC-02-02-04
     testWidgets('DuesFlatsSection renders wide table with header labels and Ödeme Bekliyor for 0-day unpaid', (tester) async {
       tester.view.physicalSize = const Size(1024, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -203,6 +203,11 @@ void main() {
       addTearDown(searchController.dispose);
 
       final flats = [
+        FlatPaymentStatus(
+          id: 'u-overdue', block: 'A Blok', unitNo: 10,
+          residentName: 'Overdue Resident', amountDue: Decimal.fromInt(1800),
+          isPaid: false, daysOverdue: 9,
+        ),
         FlatPaymentStatus(
           id: 'u-pending',
           block: 'A Blok',
@@ -241,6 +246,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+
+      expect(find.text('Daire Aidat Durumları · Eylül 2026 dönemi'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Overdue Resident')).dy, lessThan(tester.getTopLeft(find.text('Ali Veli')).dy));
+      expect(tester.getTopLeft(find.text('Ali Veli')).dy, lessThan(tester.getTopLeft(find.text('Ayşe Yılmaz')).dy));
 
       // Wide table headers
       expect(find.text('DAİRE'), findsOneWidget);
