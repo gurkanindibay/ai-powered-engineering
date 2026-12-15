@@ -437,7 +437,7 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
 
         # Search for an absent unit label. Keep this query alphabetic: numeric
         # substrings intentionally match phone numbers in the directory search.
-        fill(page, "resident_search_field", "ZZZ-ABSENT-SEARCH")
+        fill(page, "module_search_input", "ZZZ-ABSENT-SEARCH")
 
         # Directory reports zero matches. Waiting for `units_filtered_empty_state` to be
         # "visible" burned the whole timeout (its semantics node has no box) and reading the
@@ -455,7 +455,7 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
         elif reset_btn.count() > 0:
             reset_btn.click()
         else:
-            fill(page, "resident_search_field", "")
+            fill(page, "module_search_input", "")
 
         # All units reappear and site unit count remains 7
         refreshed_lines = page_lines_until(page, re.compile(r"A Blok 1|Ayşe Kaya|A-01|A-1"))

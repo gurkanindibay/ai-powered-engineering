@@ -53,11 +53,46 @@ class ResidentsTab:
         return self
 
     def unit_card_ids(self) -> list[str]:
-        """Unit ids that have a row (from module_unit_actions_<id>)."""
+        """Unit ids that have a row (from module_unit_actions_<id>), across all pages."""
         prefix = "module_unit_actions_"
-        return [i.removeprefix(prefix) for i in self.page.eval_on_selector_all(
-            f'[flt-semantics-identifier^="{prefix}"]',
-            "els => els.map(e => e.getAttribute('flt-semantics-identifier'))")]
+
+        def page_ids() -> list[str]:
+            return [i.removeprefix(prefix) for i in self.page.eval_on_selector_all(
+                f'[flt-semantics-identifier^="{prefix}"]',
+                "els => els.map(e => e.getAttribute('flt-semantics-identifier'))")]
+
+        seen: list[str] = []
+        for uid in page_ids():
+            if uid not in seen:
+                seen.append(uid)
+
+        pages_turned = 0
+        next_btn = by_id(self.page, "directory_next_page_btn")
+        while next_btn.count() > 0 and next_btn.is_enabled():
+            first_before = page_ids()
+            next_btn.click()
+            self.page.wait_for_function(
+                """([prefix, prev]) => {
+                    const cur = [...document.querySelectorAll(`[flt-semantics-identifier^="${prefix}"]`)]
+                        .map(e => e.getAttribute('flt-semantics-identifier'));
+                    return cur.length > 0 && JSON.stringify(cur) !== JSON.stringify(prev);
+                }""",
+                arg=[prefix, [f"{prefix}{u}" for u in first_before]],
+                timeout=10_000,
+            )
+            pages_turned += 1
+            for uid in page_ids():
+                if uid not in seen:
+                    seen.append(uid)
+            next_btn = by_id(self.page, "directory_next_page_btn")
+
+        prev_btn = by_id(self.page, "directory_previous_page_btn")
+        for _ in range(pages_turned):
+            if prev_btn.count() > 0 and prev_btn.is_enabled():
+                prev_btn.click()
+                self.page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+        return seen
 
     def start_add(self) -> "AddResidentForm":
         by_id(self.page, "add_resident_btn").click()
