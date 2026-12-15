@@ -444,6 +444,7 @@ pub fn build_router(state: AppState) -> Router {
             Method::GET,
             Method::POST,
             Method::PUT,
+            Method::PATCH,
             Method::DELETE,
             Method::OPTIONS,
         ])
@@ -600,4 +601,41 @@ fn cors_origins(settings: &state::AppSettings) -> AllowOrigin {
                 || o == "http://0.0.0.0"
                 || o.starts_with("http://0.0.0.0:"))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_router;
+    use axum::body::Body;
+    use axum::http::{header, Method, Request, StatusCode};
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn cors_preflight_allows_patch_method() {
+        let state = crate::state::AppState::new();
+        let router = build_router(state);
+        let req = Request::builder()
+            .method(Method::OPTIONS)
+            .uri("/api/v1/site-admin/persons/22")
+            .header(header::ORIGIN, "http://localhost:9090")
+            .header(header::ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
+            .header(
+                header::ACCESS_CONTROL_REQUEST_HEADERS,
+                "authorization,content-type",
+            )
+            .body(Body::empty())
+            .expect("valid preflight request");
+
+        let res = router.oneshot(req).await.expect("preflight response");
+        assert_eq!(res.status(), StatusCode::OK);
+        let allow_methods = res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_METHODS)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(
+            allow_methods.contains("PATCH"),
+            "expected PATCH in access-control-allow-methods, got: {allow_methods}"
+        );
+    }
 }
