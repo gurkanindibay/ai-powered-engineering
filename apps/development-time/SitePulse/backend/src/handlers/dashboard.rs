@@ -794,6 +794,8 @@ fn resolve_overview_block_code(
     if let Some(block) = blocks
         .iter()
         .find(|b| site_ids_match(&b.site_id, site_id) && crate::auth::same_id(&b.id, blk_id))
+        // Intentional fallback: block ids are globally unique in PostgreSQL, so an
+        // id match still identifies the block if a unit's site_id was migrated/stale.
         .or_else(|| blocks.iter().find(|b| crate::auth::same_id(&b.id, blk_id)))
     {
         return crate::services::site_admin_service::block_code(&block.block_name);
@@ -899,5 +901,78 @@ mod tests {
         assert_eq!(resolve_overview_block_code(&[], "1", "4"), "D");
         assert_eq!(resolve_overview_block_code(&[], "1", "blok-B"), "B");
         assert_eq!(resolve_overview_block_code(&[], "1", "C Blok"), "C");
+    }
+
+    #[tokio::test]
+    async fn site_admin_overview_endpoint_resolves_non_first_site_block_name() {
+        use axum::body::to_bytes;
+        use axum::extract::{Query, State};
+        use axum::http::StatusCode;
+        use axum::response::IntoResponse;
+
+        let state = crate::state::AppState::new();
+        {
+            let mut inner = state.inner.write().await;
+            inner.sites.push(crate::models::Site {
+                id: "4".to_string(),
+                name: "F7 Test Site".to_string(),
+                address: "Test Addr".to_string(),
+                slug: "f7-test-site".to_string(),
+                status: crate::models::SiteStatus::Active,
+                plan_type: crate::models::PlanType::Standard,
+                license_end_date: chrono::NaiveDate::from_ymd_opt(2027, 12, 31)
+                    .expect("valid date"),
+                timezone: "Europe/Istanbul".to_string(),
+                proration_enabled: false,
+                auto_close_enabled: false,
+                auto_close_day: 10,
+                max_open_periods: 2,
+                fiscal_year_start_month: 1,
+                fiscal_year_start_effective_on: None,
+                tax_id: None,
+                tax_office: None,
+            });
+            inner.blocks.push(crate::models::BlockDto {
+                id: "4".to_string(),
+                site_id: "4".to_string(),
+                block_name: "A Blok".to_string(),
+                total_floors: 4,
+            });
+            inner.units.push(crate::models::IndependentUnit {
+                id: "72".to_string(),
+                site_id: "4".to_string(),
+                block_id: "4".to_string(),
+                unit_number: 1,
+                floor: 1,
+                land_share: 10,
+                owner_user_id: None,
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: Some("3+1".to_string()),
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+        }
+
+        let scope = crate::tenancy::TenantScope::Site {
+            site_id: "4".to_string(),
+            unit_id: None,
+        };
+        let query = crate::models::SiteOverviewQuery {
+            site_id: Some("4".to_string()),
+            period: None,
+        };
+        let res = super::get_site_overview(State(state), scope, Query(query))
+            .await
+            .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
+        let bytes = to_bytes(res.into_body(), usize::MAX)
+            .await
+            .expect("response body");
+        let body: serde_json::Value = serde_json::from_slice(&bytes).expect("json body");
+        let flats = body["flats"].as_array().expect("flats array");
+        assert_eq!(flats.len(), 1);
+        assert_eq!(flats[0]["block"], "A");
+        assert_eq!(flats[0]["unit_no"], 1);
     }
 }
