@@ -610,7 +610,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           controller: widget.controller,
           filters: _directoryFilters,
           initialUnitId: _focusedResidentUnitId,
-          onAddResident: _openAddResident,
           onManageHouseTypes: _showManageHouseTypesDialog,
         );
       }

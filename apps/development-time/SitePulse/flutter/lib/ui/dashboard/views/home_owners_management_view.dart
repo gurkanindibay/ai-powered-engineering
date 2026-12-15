@@ -11,7 +11,7 @@ export '../../residents/resident_directory.dart' show ResidentDirectoryFilters;
 class HomeOwnersManagementView extends StatelessWidget {
   final DashboardController controller;
   final ResidentDirectoryFilters filters;
-  final VoidCallback onAddResident;
+  final VoidCallback? onAddResident;
   final VoidCallback onManageHouseTypes;
   final String? initialUnitId;
 
@@ -19,7 +19,7 @@ class HomeOwnersManagementView extends StatelessWidget {
     super.key,
     required this.controller,
     required this.filters,
-    required this.onAddResident,
+    this.onAddResident,
     required this.onManageHouseTypes,
     this.initialUnitId,
   });
