@@ -628,14 +628,25 @@ mod tests {
 
         let res = router.oneshot(req).await.expect("preflight response");
         assert_eq!(res.status(), StatusCode::OK);
+        let allow_origin = res
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert_eq!(
+            allow_origin, "http://localhost:9090",
+            "expected echoed origin in access-control-allow-origin, got: {allow_origin}"
+        );
         let allow_methods = res
             .headers()
             .get(header::ACCESS_CONTROL_ALLOW_METHODS)
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
-        assert!(
-            allow_methods.contains("PATCH"),
-            "expected PATCH in access-control-allow-methods, got: {allow_methods}"
-        );
+        for method in ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] {
+            assert!(
+                allow_methods.contains(method),
+                "expected {method} in access-control-allow-methods, got: {allow_methods}"
+            );
+        }
     }
 }
