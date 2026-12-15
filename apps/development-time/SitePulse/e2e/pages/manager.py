@@ -66,9 +66,16 @@ class ResidentsTab:
             if uid not in seen:
                 seen.append(uid)
 
+        def can_click(loc) -> bool:
+            return (
+                loc.count() > 0
+                and loc.first.is_enabled()
+                and loc.first.get_attribute("aria-disabled") != "true"
+            )
+
         pages_turned = 0
         next_btn = by_id(self.page, "directory_next_page_btn")
-        while next_btn.count() > 0 and next_btn.is_enabled():
+        while can_click(next_btn):
             first_before = page_ids()
             next_btn.click()
             self.page.wait_for_function(
@@ -88,7 +95,7 @@ class ResidentsTab:
 
         prev_btn = by_id(self.page, "directory_previous_page_btn")
         for _ in range(pages_turned):
-            if prev_btn.count() > 0 and prev_btn.is_enabled():
+            if can_click(prev_btn):
                 prev_btn.click()
                 self.page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
 
