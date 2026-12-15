@@ -31,6 +31,9 @@ class _SpPersonFormState extends State<SpPersonForm> {
   late final TextEditingController _name;
   late final TextEditingController _phone;
   late final TextEditingController _email;
+  late final String _initialName;
+  late final String _initialPhone;
+  late final String _initialEmail;
   Timer? _duplicateTimer;
   List<DuplicateCandidate> _duplicates = [];
   String? _error;
@@ -57,6 +60,9 @@ class _SpPersonFormState extends State<SpPersonForm> {
     _email = TextEditingController(
       text: person?.email ?? (query.contains('@') ? query : ''),
     );
+    _initialName = _name.text.trim();
+    _initialPhone = _phone.text.trim();
+    _initialEmail = _email.text.trim();
     if (person == null && query.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _checkDuplicates());
     }
@@ -165,8 +171,36 @@ class _SpPersonFormState extends State<SpPersonForm> {
     }
   }
 
+  bool get _isDirty =>
+      _name.text.trim() != _initialName ||
+      _phone.text.trim() != _initialPhone ||
+      _email.text.trim() != _initialEmail;
+
+  Future<bool> _confirmDiscardIfDirty() async {
+    if (!_isDirty || _saving) return true;
+    final confirmed = await AppFullscreenPage.pushConfirmation(
+      context: context,
+      title: 'Kaydedilmemiş değişiklikler',
+      message: 'Girdiğiniz bilgiler henüz kaydedilmedi. Çıkmak istediğinize emin misiniz?',
+      confirmLabel: 'Değişiklikleri sil',
+      cancelLabel: 'Formda kal',
+      confirmId: 'discard_changes_confirm_btn',
+      cancelId: 'discard_changes_cancel_btn',
+    );
+    return confirmed == true;
+  }
+
   @override
-  Widget build(BuildContext context) => AppFullscreenPage(
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) async {
+      if (didPop) return;
+      final discard = await _confirmDiscardIfDirty();
+      if (discard && context.mounted) {
+        Navigator.pop(context);
+      }
+    },
+    child: AppFullscreenPage(
     title: widget.person == null ? 'Yeni kişi' : 'Kişiyi düzenle',
     subtitle: widget.person == null
         ? 'Yeni kayıt oluşturmadan önce benzer kişileri kontrol edin.'
@@ -175,7 +209,7 @@ class _SpPersonFormState extends State<SpPersonForm> {
       context: context,
       children: [
         OutlinedButton(
-          onPressed: _saving ? null : () => Navigator.pop(context),
+          onPressed: _saving ? null : () => Navigator.maybePop(context),
           child: const Text('Geri dön'),
         ),
         testId(
@@ -276,6 +310,7 @@ class _SpPersonFormState extends State<SpPersonForm> {
           ),
         ],
       ],
+    ),
     ),
   );
 }

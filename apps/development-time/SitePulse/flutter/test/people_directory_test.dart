@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse/ui/residents/people_directory_page.dart';
+import 'support/fake_person_repository.dart';
 import 'package:sitepulse/ui/residents/person_profile_page.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
@@ -171,9 +172,64 @@ void main() {
     await tester.pumpWidget(_host(PeopleDirectoryPage(api: api)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Henüz kayıtlı kat maliki veya sakin bulunmuyor'), findsOneWidget);
+    expect(find.text('Henüz kayıtlı kişi bulunmuyor'), findsOneWidget);
+    expect(find.byKey(const Key('people_empty_add_btn')), findsOneWidget);
     expect(find.byKey(const Key('people_empty_import_btn')), findsOneWidget);
   });
+
+  testWidgets('unassigned person shows Daire / rol yok badge and Yeni Kişi Ekle creates person with next step', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _StaticApi([
+      _person(10, 'Yeni Kişi', role: 'NONE', ownedUnits: 0, occupiedUnits: 0),
+    ]);
+    final personRepo = _CreatingPersonRepository();
+    await tester.pumpWidget(_host(PeopleDirectoryPage(
+      api: api,
+      personRepository: personRepo,
+      onAssignUnit: (_) async {},
+      onGiveRole: (_, _) async {},
+    )));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Daire / rol yok'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('add_person_btn')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('person_form_name')), 'Ayşe Yeni');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('person_next_assign_unit_btn')), findsOneWidget);
+    expect(find.byKey(const Key('person_next_give_role_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('person_next_dismiss_btn')));
+    await tester.pumpAndSettle();
+  });
+}
+
+class _CreatingPersonRepository extends FakePersonRepository {
+  _CreatingPersonRepository() : super(const {});
+
+  @override
+  Future<PersonSummary> create({
+    required String fullName,
+    String? phone,
+    String? email,
+    bool confirmDistinct = false,
+  }) async {
+    return PersonSummary(
+      personId: 99,
+      fullName: fullName,
+      email: email ?? '',
+      phone: phone ?? '',
+      role: 'NONE',
+      ownedUnits: 0,
+      occupiedUnits: 0,
+      login: PersonLogin.none,
+    );
+  }
 }
 
 class _StaticApi extends PersonDirectoryApi {

@@ -257,10 +257,11 @@ void main() {
       await tester.pumpAndSettle();
 
       controller.setHouseTypesForTesting([]);
-      await tester.pumpWidget(MaterialApp(home: OwnersResidentsModulePage(controller: controller)));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller)))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('residents_more_menu')));
       await tester.pumpAndSettle();
       final ownersModuleTariffsButton = find.text('Konut Tipleri & Tarifeler').first;
-      await tester.ensureVisible(ownersModuleTariffsButton);
       await tester.tap(ownersModuleTariffsButton);
       await tester.pumpAndSettle();
       expect(find.text('2+1'), findsOneWidget);

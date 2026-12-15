@@ -437,11 +437,16 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
 
         # Search for an absent unit label. Keep this query alphabetic: numeric
         # substrings intentionally match phone numbers in the directory search.
-        fill(page, "resident_search_field", "ZZZ-ABSENT-SEARCH")
+        fill(page, "module_search_input", "ZZZ-ABSENT-SEARCH")
 
         # Directory reports zero matches. Waiting for `units_filtered_empty_state` to be
         # "visible" burned the whole timeout (its semantics node has no box) and reading the
         # page right after that raced the paint, so wait for the wording the assertion reads.
+        empty_card = by_id(page, "units_filtered_empty_state")
+        empty_card.wait_for(state="attached", timeout=10_000)
+        page.mouse.move(640, 500)
+        page.mouse.wheel(0, 600)
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         lines = page_lines_until(page, EMPTY_STATE)
         assert any("bulunamadı" in line.lower() or "bulunamadi" in line.lower() or "bulunmuyor" in line.lower() for line in lines), \
             f"the directory reports no zero-match message; it shows: {lines[:20]}"
@@ -449,13 +454,13 @@ def test_f5_unit_search_zero_matches_is_recoverable(request, api, actors, stack,
 
         # Clear search
         clear_btn = by_id(page, "resident_search_clear_btn")
-        reset_btn = by_id(page, "empty_state_reset_filters_btn")
+        reset_btn = by_id(page, "module_unit_directory_reset")
         if clear_btn.count() > 0:
             clear_btn.click()
         elif reset_btn.count() > 0:
             reset_btn.click()
         else:
-            fill(page, "resident_search_field", "")
+            fill(page, "module_search_input", "")
 
         # All units reappear and site unit count remains 7
         refreshed_lines = page_lines_until(page, re.compile(r"A Blok 1|Ayşe Kaya|A-01|A-1"))

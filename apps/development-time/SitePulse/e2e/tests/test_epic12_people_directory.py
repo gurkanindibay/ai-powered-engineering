@@ -63,7 +63,6 @@ def test_people_directory_pages_and_filters_server_results(login_as, page):
 
     page.route("**/api/v1/site-admin/persons*", directory)
     by_id(page, "btn_cockpit_manage_residents").click()
-    by_id(page, "open_owners_residents_module").click()
     by_id(page, "module_people_directory_btn").click()
 
     by_id(page, "people_row_1").wait_for(timeout=10_000)

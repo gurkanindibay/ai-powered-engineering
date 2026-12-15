@@ -17,11 +17,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
-import '../../residents/owners_residents_module_page.dart';
-
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
-import '../app_fullscreen_page.dart';
 import '../../features/payments/views/payment_tracking_page.dart';
 import 'dues_accrual_dialog.dart';
 
@@ -35,6 +32,7 @@ class DuesFlatsSection extends StatefulWidget {
 
   /// Redraws the owning screen after a unit's data was edited.
   final VoidCallback onChanged;
+  final void Function({String? unitId})? onOpenResidents;
 
   const DuesFlatsSection({
     super.key,
@@ -44,6 +42,7 @@ class DuesFlatsSection extends StatefulWidget {
     required this.query,
     required this.onQueryChanged,
     required this.onChanged,
+    this.onOpenResidents,
   });
 
   @override
@@ -182,16 +181,8 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
       icon: Icons.people_alt_outlined,
       iconColor: SpTone.info.accent(context),
       foregroundColor: AppColors.primaryText(context),
-      label: isWide
-          ? 'Sakinler Modülü'
-          : 'Kat Malikleri & Sakinler Yönetim Modülü',
-      onPressed: () {
-        AppFullscreenPage.push<Object?>(
-          context: context,
-          builder: (_) =>
-              OwnersResidentsModulePage(controller: widget.controller),
-        );
-      },
+      label: 'Sakinler & Malikler',
+      onPressed: () => widget.onOpenResidents?.call(),
     );
 
     if (isWide) {
@@ -387,13 +378,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     required bool compact,
   }) {
     void openModule() {
-      AppFullscreenPage.push<Object?>(
-        context: context,
-        builder: (_) => OwnersResidentsModulePage(
-          controller: widget.controller,
-          initialUnitId: flat.id,
-        ),
-      );
+      widget.onOpenResidents?.call(unitId: flat.id);
     }
 
     if (compact) {
@@ -401,7 +386,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
         'dues_flat_resident_module_${flat.id}',
         IconButton(
           key: Key('dues_flat_resident_module_${flat.id}'),
-          tooltip: 'Sakin Modülü',
+          tooltip: 'Sakinler & Malikler',
           onPressed: openModule,
           icon: Icon(
             Icons.person_search,

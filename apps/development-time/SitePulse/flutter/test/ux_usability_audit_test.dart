@@ -549,12 +549,19 @@ void main() {
         buildScreen: () {
           final c = _populatedController(role: UserRole.siteManager);
           controllers.add(c);
-          return OwnersResidentsModulePage(
-            controller: c,
-            personRepository: FakePersonRepository(const {
-              1: 'Ahmet Yılmaz',
-              2: 'Zeynep Kaya',
-            }),
+          return Scaffold(
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: OwnersResidentsModulePage(
+                  controller: c,
+                  personRepository: FakePersonRepository(const {
+                    1: 'Ahmet Yılmaz',
+                    2: 'Zeynep Kaya',
+                  }),
+                ),
+              ),
+            ),
           );
         },
       );
@@ -795,7 +802,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Aidat ve Tahsilat Yönetimi'), findsOneWidget);
 
-      await tester.tap(find.text('Sakinler & Malikler'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Sakinler & Malikler'),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(SpPageHeader), findsOneWidget);
 

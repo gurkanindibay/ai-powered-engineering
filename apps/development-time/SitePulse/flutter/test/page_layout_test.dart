@@ -41,7 +41,16 @@ void main() {
           'Sakinler & Malikler',
           'Ana Sayfa',
         ]) {
-          await tester.tap(find.text(destination));
+          final navTarget = width >= 1000
+              ? find.descendant(
+                  of: find.byType(NavigationRail),
+                  matching: find.text(destination),
+                )
+              : find.descendant(
+                  of: find.byType(BottomNavigationBar),
+                  matching: find.text(destination),
+                );
+          await tester.tap(navTarget);
           await tester.pumpAndSettle();
           expect(find.byType(SpPageHeader), findsOneWidget);
           expect(

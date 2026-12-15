@@ -21,6 +21,7 @@ class SpDirectoryScaffold<T> extends StatefulWidget {
   final int pageIndex;
   final int pageSize;
   final bool loading;
+  final bool shrinkWrap;
   final void Function(int pageIndex, int pageSize)? onPageChanged;
 
   const SpDirectoryScaffold({
@@ -37,6 +38,7 @@ class SpDirectoryScaffold<T> extends StatefulWidget {
     this.pageIndex = 0,
     this.pageSize = 25,
     this.loading = false,
+    this.shrinkWrap = false,
     this.onPageChanged,
   });
 
@@ -146,6 +148,55 @@ class _SpDirectoryScaffoldState<T> extends State<SpDirectoryScaffold<T>>
         ? widget.items
         : widget.items.sublist(start, end);
     final pageCount = total == 0 ? 0 : (total + pageSize - 1) ~/ pageSize;
+
+    if (widget.shrinkWrap) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KeyedSubtree(key: _headerKey, child: widget.header),
+          const SizedBox(height: AppSpacing.md),
+          if (pageItems.isEmpty)
+            widget.loading
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        semanticsLabel: 'Yükleniyor',
+                      ),
+                    ),
+                  )
+                : widget.emptyState
+          else
+            ListView.builder(
+              key: PageStorageKey<String>('${widget.restorationId}-shrink'),
+              restorationId: '${widget.restorationId}_shrink',
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: pageItems.length,
+              itemBuilder: (context, index) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: widget.itemBuilder(
+                  context,
+                  pageItems[index],
+                  start + index,
+                ),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.sm),
+          _DirectoryPager(
+            start: total == 0 ? 0 : start + 1,
+            end: end,
+            total: total,
+            page: page,
+            pageCount: pageCount,
+            pageSize: pageSize,
+            resultLabel: widget.resultLabel,
+            onPageSizeChanged: _changePageSize,
+            onPageChanged: _changePage,
+          ),
+        ],
+      );
+    }
 
     final compact =
         MediaQuery.sizeOf(context).height < 700 ||

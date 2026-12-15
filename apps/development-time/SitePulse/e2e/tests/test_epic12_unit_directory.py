@@ -21,7 +21,6 @@ def test_residents_module_search_by_name_and_unit(login_as, page, stack):
     login_as("manager")
     ManagerCockpit(page).wait()
     by_id(page, "btn_cockpit_manage_residents").click()
-    by_id(page, "open_owners_residents_module").click()
     by_id(page, "module_search_input").wait_for(timeout=10_000)
 
     selector = '[flt-semantics-identifier^="module_unit_actions_"]'

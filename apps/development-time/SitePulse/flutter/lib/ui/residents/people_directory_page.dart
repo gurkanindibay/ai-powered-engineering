@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 
@@ -9,39 +10,146 @@ import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/platform_env.dart';
 import '../../testing/test_id.dart';
 import '../components/app_fullscreen_page.dart';
+import '../components/sp_dialog_pages.dart';
 import '../components/step_up_prompt.dart';
 import 'package:sitepulse/ui/design_system/sp_feedback.dart';
 import 'package:sitepulse/ui/design_system/sp_filter_chip.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'person_import_page.dart';
 import 'person_profile_page.dart';
 import 'sp_directory_scaffold.dart';
+import 'sp_person_form.dart';
 
 /// The site's people (person module U3/U4/U8/F8): search, role and activation
 /// filters, paging, the person profile and an audited CSV export.
 class PeopleDirectoryPage extends StatefulWidget {
   final PersonDirectoryGateway? _api;
+  final PersonRepository? _personRepository;
+  final bool embedded;
+  final ValueListenable<int>? reloadTrigger;
+  final int? highlightedPersonId;
 
   PersonDirectoryGateway get api => _api ?? RepositoryRegistry.personDirectory();
+  PersonRepository get personRepository =>
+      _personRepository ?? RepositoryRegistry.person();
 
   /// Cross-navigation hooks, forwarded to the person card (see [PersonProfilePage]).
   final Future<void> Function(String unitId)? onOpenUnit;
   final Future<void> Function(PersonSummary person, String role)? onGiveRole;
+  final Future<void> Function(PersonSummary person)? onAssignUnit;
   final Future<void> Function(PersonSummary person)? onChanged;
+  final ValueChanged<PersonSummary>? onPersonCreated;
 
   const PeopleDirectoryPage({
     super.key,
     PersonDirectoryGateway? api,
+    PersonRepository? personRepository,
+    this.embedded = false,
+    this.reloadTrigger,
+    this.highlightedPersonId,
     this.onOpenUnit,
     this.onGiveRole,
+    this.onAssignUnit,
     this.onChanged,
-  }) : _api = api;
+    this.onPersonCreated,
+  }) : _api = api,
+       _personRepository = personRepository;
 
   @override
   State<PeopleDirectoryPage> createState() => _PeopleDirectoryPageState();
+}
+
+/// Opens the standalone create-person form and offers a next step (assign unit
+/// or give role) after saving so half-finished records are never left silent.
+Future<PersonSummary?> openCreatePersonFlow(
+  BuildContext context, {
+  required PersonRepository personRepository,
+  Future<void> Function(PersonSummary person)? onAssignUnit,
+  Future<void> Function(PersonSummary person, String role)? onGiveRole,
+}) async {
+  final created = await AppFullscreenPage.push<PersonSummary>(
+    context: context,
+    builder: (_) => SpPersonForm(repository: personRepository),
+  );
+  if (created == null || !context.mounted) return null;
+  SpToast.success(context, '${created.fullName} kaydedildi.');
+  if (onAssignUnit != null || onGiveRole != null) {
+    await AppFullscreenPage.push<void>(
+      context: context,
+      builder: (stepCtx) => AppFullscreenPage(
+        title: 'Sonraki Adım',
+        subtitle: created.fullName,
+        icon: Icon(Icons.check_circle_outline, color: SpTone.success.accent(stepCtx)),
+        maxWidth: 640,
+        bottomBar: AppFullscreenPage.buildBottomBar(
+          context: stepCtx,
+          children: [
+            testId(
+              'person_next_dismiss_btn',
+              OutlinedButton(
+                key: const Key('person_next_dismiss_btn'),
+                onPressed: () => Navigator.pop(stepCtx),
+                child: const Text('Şimdilik geç'),
+              ),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SpGuidanceCard(
+              icon: Icons.person_add_alt_1_outlined,
+              tone: SpTone.success,
+              title: '${created.fullName} kişi dizinine eklendi',
+              message: 'Bu kişiyi şimdi bir daireye atayabilir veya rol verebilirsiniz.',
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            if (onAssignUnit != null) ...[
+              testId(
+                'person_next_assign_unit_btn',
+                FilledButton.icon(
+                  key: const Key('person_next_assign_unit_btn'),
+                  onPressed: () async {
+                    Navigator.pop(stepCtx);
+                    await onAssignUnit(created);
+                  },
+                  icon: const Icon(Icons.home_work_outlined),
+                  label: const Text('Daireye ata'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            if (onGiveRole != null)
+              testId(
+                'person_next_give_role_btn',
+                OutlinedButton.icon(
+                  key: const Key('person_next_give_role_btn'),
+                  onPressed: () async {
+                    final role = await showSpSelection<String>(
+                      context: stepCtx,
+                      title: 'Rol Seçin',
+                      options: const ['HOME_OWNER', 'HOME_RESIDENT'],
+                      labelOf: (r) => r == 'HOME_OWNER' ? 'Kat Maliki' : 'Sakin / Kiracı',
+                      idOf: (r) => 'person_next_role_$r',
+                    );
+                    if (role == null || !stepCtx.mounted) return;
+                    Navigator.pop(stepCtx);
+                    await onGiveRole(created, role);
+                  },
+                  icon: const Icon(Icons.badge_outlined),
+                  label: const Text('Rol ver'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+  return created;
 }
 
 class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
@@ -74,7 +182,27 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.reloadTrigger?.addListener(_onExternalReload);
+  }
+
+  @override
+  void didUpdateWidget(covariant PeopleDirectoryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reloadTrigger != widget.reloadTrigger) {
+      oldWidget.reloadTrigger?.removeListener(_onExternalReload);
+      widget.reloadTrigger?.addListener(_onExternalReload);
+    }
+  }
+
+  void _onExternalReload() {
+    if (mounted) _reload(resetPage: false, preserveItems: true);
+  }
+
+  @override
   void dispose() {
+    widget.reloadTrigger?.removeListener(_onExternalReload);
     _debounce?.cancel();
     _search.dispose();
     _role.dispose();
@@ -225,6 +353,19 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
     if (imported == true && mounted) _reload();
   }
 
+  Future<void> _openCreatePerson() async {
+    final created = await openCreatePersonFlow(
+      context,
+      personRepository: widget.personRepository,
+      onAssignUnit: widget.onAssignUnit,
+      onGiveRole: widget.onGiveRole,
+    );
+    if (created != null && mounted) {
+      widget.onPersonCreated?.call(created);
+      _reload(resetPage: false, preserveItems: true);
+    }
+  }
+
   bool get _hasNoResidentsOrOwners {
     if (_items.isEmpty) return true;
     return _items.every((p) =>
@@ -236,12 +377,20 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
 
   @override
   Widget build(BuildContext context) {
-    return AppFullscreenPage(
-      title: 'Kişiler',
-      subtitle: _loading && _items.isEmpty ? 'Yükleniyor…' : '$_total kişi',
-      icon: const Icon(Icons.badge_outlined),
-      isScrollable: false,
-      actions: [
+    final actionButtons = Wrap(
+      spacing: AppSpacing.sm,
+      runSpacing: AppSpacing.sm,
+      children: [
+        if (!widget.embedded)
+          testId(
+            'add_person_btn',
+            FilledButton.icon(
+              key: const Key('add_person_btn'),
+              onPressed: _openCreatePerson,
+              icon: const Icon(SpIcons.personAdd, size: 16),
+              label: const Text('Yeni Kişi Ekle'),
+            ),
+          ),
         testId(
           'people_import_btn',
           OutlinedButton.icon(
@@ -263,173 +412,218 @@ class _PeopleDirectoryPageState extends State<PeopleDirectoryPage>
           label: 'Kişi listesini dışa aktar',
         ),
       ],
-      child: SpDirectoryScaffold<PersonSummary>(
-        restorationId: 'people_directory_paging',
-        resultKey: '${_search.value.text}|${_role.value}|${_login.value}',
-        items: _items,
-        totalItems: _total,
-        pageIndex: _page.value,
-        pageSize: _pageSize.value,
-        loading: _loading,
-        onPageChanged: _loadPage,
-        resultLabel: 'kişi',
-        emptyState: _error == null
-            ? (_search.value.text.isNotEmpty || _role.value != null || _login.value != null
-                ? testId(
-                    'people_search_empty_state',
-                    SpGuidanceCard(
-                      key: const Key('people_search_empty_state'),
-                      icon: Icons.person_search_outlined,
-                      title: 'Kişi bulunamadı',
-                      message: 'Aramayı veya filtreleri değiştirin.',
-                      action: testId(
-                        'people_directory_reset_btn',
-                        TextButton(
-                          key: const Key('people_directory_reset_btn'),
-                          onPressed: () {
-                            _search.value.clear();
-                            _role.value = null;
-                            _login.value = null;
-                            _reload();
-                          },
-                          child: const Text('Filtreleri sıfırla'),
-                        ),
-                      ),
-                    ),
-                    label: 'Kişi bulunamadı',
-                  )
-                : testId(
-                    'people_empty_state',
-                    SpGuidanceCard(
-                      key: const Key('people_empty_state'),
-                      icon: Icons.people_outline,
-                      title: 'Henüz kayıtlı kat maliki veya sakin bulunmuyor',
-                      message: 'Bu sitede henüz kayıtlı kat maliki veya sakin bulunmuyor. Kişileri CSV dosyasından içe aktarabilirsiniz.',
-                      action: testId(
-                        'people_empty_import_btn',
-                        ElevatedButton.icon(
-                          key: const Key('people_empty_import_btn'),
-                          onPressed: _openImport,
-                          icon: const Icon(Icons.upload_file_outlined, size: 16),
-                          label: const Text('Kişileri İçe Aktar'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryFill,
-                            foregroundColor: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    label: 'Henüz kayıtlı kat maliki veya sakin bulunmuyor',
-                  ))
-            : SpGuidanceCard(
-                icon: Icons.cloud_off_outlined,
-                title: 'Liste yüklenemedi',
-                message: _error!,
-                tone: SpTone.danger,
-              ),
-        itemBuilder: (context, person, _) =>
-            _PersonRow(person: person, onTap: () => _openProfile(person)),
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            testId(
-              'people_search_input',
-              TextFormField(
-                textInputAction: TextInputAction.search,
-                key: const Key('people_search_input'),
-                controller: _search.value,
-                onChanged: _onSearchChanged,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  labelText: 'Ad, e-posta veya telefon ara',
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                SpFilterChip(
-                  id: 'people_filter_owner',
-                  label: 'Malikler',
-                  selected: _role.value == 'HOME_OWNER',
-                  onSelected: () => _setRole('HOME_OWNER'),
-                ),
-                SpFilterChip(
-                  id: 'people_filter_resident',
-                  label: 'Sakinler',
-                  selected: _role.value == 'HOME_RESIDENT',
-                  onSelected: () => _setRole('HOME_RESIDENT'),
-                ),
-                SpFilterChip(
-                  id: 'people_filter_pending',
-                  label: 'Etkinleştirme bekleyen',
-                  selected: _login.value == 'PENDING',
-                  tone: SpTone.warning,
-                  onSelected: () => _setLogin('PENDING'),
-                ),
-                SpFilterChip(
-                  id: 'people_filter_no_login',
-                  label: 'Giriş hesabı yok',
-                  selected: _login.value == 'NONE',
-                  onSelected: () => _setLogin('NONE'),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            if (_error != null)
-              SpGuidanceCard(
-                icon: Icons.cloud_off_outlined,
-                title: 'Liste yüklenemedi',
-                message: _error!,
-                tone: SpTone.danger,
-              ),
-            if (_hasNoResidentsOrOwners &&
-                _search.value.text.isEmpty &&
-                _role.value == null &&
-                _login.value == null &&
-                _error == null &&
-                !_loading &&
-                _items.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.md),
-                child: testId(
-                  'people_guidance_card',
+    );
+
+    final scaffold = SpDirectoryScaffold<PersonSummary>(
+      restorationId: 'people_directory_paging',
+      resultKey: '${_search.value.text}|${_role.value}|${_login.value}',
+      items: _items,
+      totalItems: _total,
+      pageIndex: _page.value,
+      pageSize: _pageSize.value,
+      loading: _loading,
+      shrinkWrap: widget.embedded,
+      onPageChanged: _loadPage,
+      resultLabel: 'kişi',
+      emptyState: _error == null
+          ? (_search.value.text.isNotEmpty || _role.value != null || _login.value != null
+              ? testId(
+                  'people_search_empty_state',
                   SpGuidanceCard(
-                    key: const Key('people_guidance_card'),
-                    icon: Icons.people_outline,
-                    title: 'Henüz kayıtlı kat maliki veya sakin bulunmuyor',
-                    message: 'Bu sitede henüz kayıtlı kat maliki veya sakin bulunmuyor. Kişileri CSV dosyasından içe aktararak başlayabilirsiniz.',
+                    key: const Key('people_search_empty_state'),
+                    icon: Icons.person_search_outlined,
+                    title: 'Kişi bulunamadı',
+                    message: 'Aramayı veya filtreleri değiştirin.',
                     action: testId(
-                      'people_guidance_import_btn',
-                      ElevatedButton.icon(
-                        key: const Key('people_guidance_import_btn'),
-                        onPressed: _openImport,
-                        icon: const Icon(Icons.upload_file_outlined, size: 16),
-                        label: const Text('Kişileri İçe Aktar'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryFill,
-                          foregroundColor: Colors.white,
-                        ),
+                      'people_directory_reset_btn',
+                      TextButton(
+                        key: const Key('people_directory_reset_btn'),
+                        onPressed: () {
+                          _search.value.clear();
+                          _role.value = null;
+                          _login.value = null;
+                          _reload();
+                        },
+                        child: const Text('Filtreleri sıfırla'),
                       ),
                     ),
                   ),
-                  label: 'Henüz kayıtlı kat maliki veya sakin bulunmuyor',
-                ),
-              ),
-          ],
-        ),
+                  label: 'Kişi bulunamadı',
+                )
+              : testId(
+                  'people_empty_state',
+                  SpGuidanceCard(
+                    key: const Key('people_empty_state'),
+                    icon: Icons.people_outline,
+                    title: 'Henüz kayıtlı kişi bulunmuyor',
+                    message: 'Yeni kişi ekleyebilir veya kişileri CSV dosyasından içe aktarabilirsiniz.',
+                    action: Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.sm,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        testId(
+                          'people_empty_add_btn',
+                          FilledButton.icon(
+                            key: const Key('people_empty_add_btn'),
+                            onPressed: _openCreatePerson,
+                            icon: const Icon(SpIcons.personAdd, size: 16),
+                            label: const Text('Yeni Kişi Ekle'),
+                          ),
+                        ),
+                        testId(
+                          'people_empty_import_btn',
+                          OutlinedButton.icon(
+                            key: const Key('people_empty_import_btn'),
+                            onPressed: _openImport,
+                            icon: const Icon(Icons.upload_file_outlined, size: 16),
+                            label: const Text('Kişileri İçe Aktar'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  label: 'Henüz kayıtlı kişi bulunmuyor',
+                ))
+          : SpGuidanceCard(
+              icon: Icons.cloud_off_outlined,
+              title: 'Liste yüklenemedi',
+              message: _error!,
+              tone: SpTone.danger,
+            ),
+      itemBuilder: (context, person, _) => _PersonRow(
+        person: person,
+        highlighted: widget.highlightedPersonId == person.personId,
+        onTap: () => _openProfile(person),
       ),
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.embedded) ...[
+            Align(alignment: Alignment.centerRight, child: actionButtons),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          testId(
+            'people_search_input',
+            TextFormField(
+              textInputAction: TextInputAction.search,
+              key: const Key('people_search_input'),
+              controller: _search.value,
+              onChanged: _onSearchChanged,
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                labelText: 'Kişi ara: ad, telefon, e-posta',
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              SpFilterChip(
+                id: 'people_filter_owner',
+                label: 'Malikler',
+                selected: _role.value == 'HOME_OWNER',
+                onSelected: () => _setRole('HOME_OWNER'),
+              ),
+              SpFilterChip(
+                id: 'people_filter_resident',
+                label: 'Sakinler',
+                selected: _role.value == 'HOME_RESIDENT',
+                onSelected: () => _setRole('HOME_RESIDENT'),
+              ),
+              SpFilterChip(
+                id: 'people_filter_pending',
+                label: 'Etkinleştirme bekleyen',
+                selected: _login.value == 'PENDING',
+                tone: SpTone.warning,
+                onSelected: () => _setLogin('PENDING'),
+              ),
+              SpFilterChip(
+                id: 'people_filter_no_login',
+                label: 'Giriş hesabı yok',
+                selected: _login.value == 'NONE',
+                onSelected: () => _setLogin('NONE'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          if (_error != null)
+            SpGuidanceCard(
+              icon: Icons.cloud_off_outlined,
+              title: 'Liste yüklenemedi',
+              message: _error!,
+              tone: SpTone.danger,
+            ),
+          if (_hasNoResidentsOrOwners &&
+              _search.value.text.isEmpty &&
+              _role.value == null &&
+              _login.value == null &&
+              _error == null &&
+              !_loading &&
+              _items.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: testId(
+                'people_guidance_card',
+                SpGuidanceCard(
+                  key: const Key('people_guidance_card'),
+                  icon: Icons.people_outline,
+                  title: 'Henüz kayıtlı kat maliki veya sakin bulunmuyor',
+                  message: 'Bu sitede henüz kayıtlı kat maliki veya sakin bulunmuyor. Kişileri CSV dosyasından içe aktararak başlayabilirsiniz.',
+                  action: testId(
+                    'people_guidance_import_btn',
+                    ElevatedButton.icon(
+                      key: const Key('people_guidance_import_btn'),
+                      onPressed: _openImport,
+                      icon: const Icon(Icons.upload_file_outlined, size: 16),
+                      label: const Text('Kişileri İçe Aktar'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryFill,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                label: 'Henüz kayıtlı kat maliki veya sakin bulunmuyor',
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (widget.embedded) {
+      return scaffold;
+    }
+
+    return AppFullscreenPage(
+      title: 'Kişiler',
+      subtitle: _loading && _items.isEmpty ? 'Yükleniyor…' : '$_total kişi',
+      icon: const Icon(Icons.badge_outlined),
+      isScrollable: false,
+      actions: [actionButtons],
+      child: scaffold,
     );
   }
 }
 
 class _PersonRow extends StatelessWidget {
   final PersonSummary person;
+  final bool highlighted;
   final VoidCallback onTap;
 
-  const _PersonRow({required this.person, required this.onTap});
+  const _PersonRow({
+    required this.person,
+    this.highlighted = false,
+    required this.onTap,
+  });
+
+  bool get _hasNoUnitOrRole =>
+      person.ownedUnits == 0 &&
+      person.occupiedUnits == 0 &&
+      person.role != 'HOME_OWNER' &&
+      person.role != 'HOME_RESIDENT';
 
   @override
   Widget build(BuildContext context) {
@@ -440,25 +634,45 @@ class _PersonRow extends StatelessWidget {
     };
     return testId(
       'people_row_${person.personId}',
-      ListTile(
-        key: Key('people_row_${person.personId}'),
-        contentPadding: EdgeInsets.zero,
-        minVerticalPadding: AppSpacing.sm,
-        onTap: onTap,
-        title: Text(person.fullName),
-        subtitle: Text(
-          [person.email, person.phone].where((v) => v.isNotEmpty).join(' • '),
-        ),
-        trailing: Wrap(
-          spacing: AppSpacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SpStatusBadge(
-              label: personRoleLabel(person.role),
-              tone: SpTone.info,
-            ),
-            SpStatusBadge(label: person.login.label, tone: loginTone),
-          ],
+      Container(
+        decoration: highlighted
+            ? BoxDecoration(
+                color: SpTone.info.tint(context),
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: SpTone.info.accent(context)),
+              )
+            : null,
+        child: ListTile(
+          key: Key('people_row_${person.personId}'),
+          contentPadding: highlighted
+              ? const EdgeInsets.symmetric(horizontal: AppSpacing.sm)
+              : EdgeInsets.zero,
+          minVerticalPadding: AppSpacing.sm,
+          onTap: onTap,
+          title: Text(person.fullName),
+          subtitle: Text(
+            [person.email, person.phone].where((v) => v.isNotEmpty).join(' • '),
+          ),
+          trailing: Wrap(
+            spacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (_hasNoUnitOrRole)
+                testId(
+                  'person_unassigned_badge_${person.personId}',
+                  const SpStatusBadge(
+                    label: 'Daire / rol yok',
+                    tone: SpTone.warning,
+                    icon: Icons.warning_amber_rounded,
+                  ),
+                ),
+              SpStatusBadge(
+                label: personRoleLabel(person.role),
+                tone: SpTone.info,
+              ),
+              SpStatusBadge(label: person.login.label, tone: loginTone),
+            ],
+          ),
         ),
       ),
       label: person.fullName,

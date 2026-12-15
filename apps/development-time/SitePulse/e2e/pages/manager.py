@@ -53,11 +53,58 @@ class ResidentsTab:
         return self
 
     def unit_card_ids(self) -> list[str]:
-        """Unit ids that have a row (from module_unit_actions_<id>)."""
+        """Unit ids that have a row (from module_unit_actions_<id>), across all pages."""
+        import re
         prefix = "module_unit_actions_"
-        return [i.removeprefix(prefix) for i in self.page.eval_on_selector_all(
-            f'[flt-semantics-identifier^="{prefix}"]',
-            "els => els.map(e => e.getAttribute('flt-semantics-identifier'))")]
+
+        def page_ids() -> list[str]:
+            return [i.removeprefix(prefix) for i in self.page.eval_on_selector_all(
+                f'[flt-semantics-identifier^="{prefix}"]',
+                "els => els.map(e => e.getAttribute('flt-semantics-identifier'))")]
+
+        def has_more_pages() -> bool:
+            text = self.page.evaluate(
+                """() => [...document.querySelectorAll('flt-semantics, [aria-label]')]
+                    .map(e => e.getAttribute('aria-label') || e.textContent || '')
+                    .join('\\n')"""
+            )
+            m = re.search(r"(\d+)\s*[–-]\s*(\d+)\s*/\s*(\d+)\s+daire", text)
+            if not m:
+                return False
+            return int(m.group(2)) < int(m.group(3))
+
+        seen: list[str] = []
+        for uid in page_ids():
+            if uid not in seen:
+                seen.append(uid)
+
+        pages_turned = 0
+        while has_more_pages():
+            first_before = page_ids()
+            next_btn = by_id(self.page, "directory_next_page_btn").first
+            next_btn.scroll_into_view_if_needed()
+            next_btn.click()
+            self.page.wait_for_function(
+                """([prefix, prev]) => {
+                    const cur = [...document.querySelectorAll(`[flt-semantics-identifier^="${prefix}"]`)]
+                        .map(e => e.getAttribute('flt-semantics-identifier'));
+                    return cur.length > 0 && JSON.stringify(cur) !== JSON.stringify(prev);
+                }""",
+                arg=[prefix, [f"{prefix}{u}" for u in first_before]],
+                timeout=10_000,
+            )
+            pages_turned += 1
+            for uid in page_ids():
+                if uid not in seen:
+                    seen.append(uid)
+
+        for _ in range(pages_turned):
+            prev_btn = by_id(self.page, "directory_previous_page_btn").first
+            prev_btn.scroll_into_view_if_needed()
+            prev_btn.click()
+            self.page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+        return seen
 
     def start_add(self) -> "AddResidentForm":
         by_id(self.page, "add_resident_btn").click()
@@ -65,7 +112,10 @@ class ResidentsTab:
 
     def start_add_block(self) -> "AddBlockForm":
         """Open the block & units form (#285); the manager builds the site structure first."""
-        by_id(self.page, "btn_add_block").click()
+        add_block = by_id(self.page, "btn_add_block")
+        if add_block.count() == 0:
+            by_id(self.page, "residents_more_menu").click()
+        add_block.click()
         return AddBlockForm(self.page).wait()
 
 

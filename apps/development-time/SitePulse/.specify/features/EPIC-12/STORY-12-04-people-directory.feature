@@ -14,3 +14,18 @@ Feature: People directory
     Given the manager has searched and paged through the people directory
     When the app restores the people directory
     Then the search, filters, page size and page are restored
+
+  # Pending: Embedded Kişiler sub-tab GUI e2e scenario to be added
+  @SC-12-04-03 @layer:gui @pending
+  Scenario: Manager opens the Kişiler sub-tab directly from Sakinler & Malikler
+    Given the manager is on the Sakinler & Malikler tab
+    When the manager selects the Kişiler sub-tab
+    Then the embedded people directory opens without pushing a fullscreen module
+
+  # Pending: Standalone Yeni Kişi Ekle GUI e2e scenario to be added
+  @SC-12-04-04 @layer:gui @pending
+  Scenario: Manager creates a standalone person from Yeni Kişi Ekle and is offered a next step
+    Given the manager is on the Kişiler sub-tab
+    When the manager taps Yeni Kişi Ekle and saves a new person
+    Then the person is created via the persons API and the directory refreshes
+    And the manager is offered to assign the person to a unit or give a role

@@ -173,9 +173,14 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final moreMenu = find.byKey(const Key('residents_more_menu'));
+        expect(moreMenu, findsOneWidget);
+        await tester.ensureVisible(moreMenu);
+        await tester.tap(moreMenu);
+        await tester.pumpAndSettle();
+
         final addBlock = find.byKey(const Key('btn_add_block'));
         expect(addBlock, findsOneWidget);
-        await tester.ensureVisible(addBlock);
         await tester.tap(addBlock);
         await tester.pumpAndSettle();
 

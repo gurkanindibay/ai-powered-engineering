@@ -16,6 +16,7 @@ import '../components/unit_matching_criteria_card.dart';
 import '../components/virtual_iban_card.dart';
 import '../components/house_types_modal.dart';
 import '../residents/owners_residents_module_page.dart';
+import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'dashboard_controller.dart';
 
@@ -54,6 +55,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int get _selectedTabIndex => widget.selectedTab ?? _localTabIndex;
 
   void _selectTab(int index) {
+    if (index != 2 && _focusedResidentUnitId != null) {
+      setState(() => _focusedResidentUnitId = null);
+    }
     if (widget.onTabSelected != null) {
       widget.onTabSelected!(index);
     } else {
@@ -61,7 +65,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  void _openResidentsFromDues({String? unitId}) {
+    setState(() => _focusedResidentUnitId = unitId);
+    _selectTab(2);
+  }
+
   final ResidentDirectoryFilters _directoryFilters = ResidentDirectoryFilters();
+  String? _focusedResidentUnitId;
 
   @override
   void initState() {
@@ -491,7 +501,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (isManagerCockpit) {
       if (selectedTabIndex == 1) {
-        return DuesManagementView(controller: widget.controller);
+        return DuesManagementView(
+          controller: widget.controller,
+          onOpenResidents: _openResidentsFromDues,
+        );
       } else if (selectedTabIndex == 2) {
         return _buildSecondaryTabContent(isHomeRole);
       } else if (selectedTabIndex == 3) {
@@ -596,6 +609,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return HomeOwnersManagementView(
           controller: widget.controller,
           filters: _directoryFilters,
+          initialUnitId: _focusedResidentUnitId,
           onAddResident: _openAddResident,
           onManageHouseTypes: _showManageHouseTypesDialog,
         );
@@ -612,9 +626,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _openAddResident() {
-    AppFullscreenPage.push<Object?>(
-      context: context,
-      builder: (_) => OwnersResidentsModulePage(controller: widget.controller, openAddResident: true),
+    unawaited(
+      showAddResidentRegistrationPage(
+        context,
+        controller: widget.controller,
+        personRepository: RepositoryRegistry.person(),
+      ),
     );
   }
 
