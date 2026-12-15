@@ -1,7 +1,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use deadpool_postgres::Pool;
 use rust_decimal::Decimal;
-use tracing::info;
+use tracing::{info, warn};
 
 use super::base::{parse_id_to_i64, require_id, DbResult};
 use crate::models::{DebtStatus, DuesLiability, PaymentEntry, PaymentReceipt};
@@ -1006,20 +1006,7 @@ pub async fn fetch_payment_entries_from_db(
         let unit_number: Option<i32> = row.get(19);
         let value_date: Option<NaiveDate> = row.get(20);
         let breakdown: Option<String> = row.get(21);
-        let breakdown: serde_json::Value = match breakdown {
-            Some(value) => serde_json::from_str(&value)?,
-            None => serde_json::Value::Null,
-        };
-        let mut settled_periods: Vec<String> = breakdown
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|item| item.get("period").and_then(|period| period.as_str()))
-            .filter(|period| !period.is_empty())
-            .map(str::to_owned)
-            .collect();
-        settled_periods.sort();
-        settled_periods.dedup();
+        let settled_periods = receipt_settled_periods(breakdown.as_deref(), id);
 
         let unit_label = match (block_name, unit_number) {
             (Some(b), Some(num)) => Some(format!("{} D:{}", b, num)),
@@ -1051,6 +1038,28 @@ pub async fn fetch_payment_entries_from_db(
         });
     }
     Ok(entries)
+}
+
+fn receipt_settled_periods(breakdown: Option<&str>, entry_id: i64) -> Vec<String> {
+    let Some(breakdown) = breakdown else {
+        return Vec::new();
+    };
+    let value: serde_json::Value = match serde_json::from_str(breakdown) {
+        Ok(value) => value,
+        Err(error) => {
+            warn!(entry_id, %error, "Invalid payment allocation breakdown");
+            return Vec::new();
+        }
+    };
+    let mut seen = std::collections::HashSet::new();
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("period").and_then(|period| period.as_str()))
+        .filter(|period| !period.is_empty() && seen.insert(*period))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Homeowner payment records of one site (`None`: every site, platform only).
@@ -1486,4 +1495,21 @@ pub async fn tx_delete_late_fee_accruals_after(
             &[&due_id, &after],
         )
         .await?)
+}
+
+#[cfg(test)]
+mod settled_period_tests {
+    use super::receipt_settled_periods;
+
+    #[test]
+    fn preserves_first_allocation_order_and_tolerates_invalid_json() {
+        assert_eq!(
+            receipt_settled_periods(
+                Some(r#"[{"period":"Eylül 2026"},{"period":"Ekim 2026"},{"period":"Eylül 2026"}]"#),
+                1
+            ),
+            vec!["Eylül 2026", "Ekim 2026"]
+        );
+        assert!(receipt_settled_periods(Some("{"), 1).is_empty());
+    }
 }
