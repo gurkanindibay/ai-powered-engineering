@@ -657,6 +657,48 @@ async fn registration_accepts_person_references_for_owner_and_members() {
 
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn registration_accepts_existing_owner_without_phone() {
+    let t = TestDb::create("person_owner_no_phone").await;
+    let a = t.site_id("begonya-sitesi").await;
+    let app = build_router(t.state().await);
+    let token = manager_token(&app, a).await;
+
+    let (status, created) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/persons?site_id={a}"),
+        &token,
+        Some(serde_json::json!({
+            "card": {
+                "full_name": "Deniz Arslan",
+                "email": "deniz.arslan@rust.test"
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let person_id = created["card"]["person_id"].as_i64().unwrap();
+
+    let (status, assigned) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/home-owners?site_id={a}"),
+        &token,
+        Some(serde_json::json!({
+            "block": "Z",
+            "unit_no": 904,
+            "floor": 3,
+            "is_resident": false,
+            "owner": {"kind": "existing", "person_id": person_id}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{assigned}");
+    t.drop_db().await;
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 async fn title_transfer_honors_new_owner_reference_and_clears_the_old_primary_contact() {
     let t = TestDb::create("person_transfer").await;
     let a = t.site_id("begonya-sitesi").await;
