@@ -515,6 +515,7 @@ extension _UnitsTab on _OwnersResidentsModulePageState {
                   ],
                 ),
               ),
+              label: 'Daire bulunamadı',
             ),
       itemBuilder: (context, unit, index) {
         final isHighlighted = _highlightedUnitId == unit.unitId;
