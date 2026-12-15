@@ -145,8 +145,10 @@ impl PaymentTrackingService {
                             .map(|item| item.period.clone())
                             .filter(|period| !period.is_empty())
                             .collect();
-                        entry.settled_periods.sort();
-                        entry.settled_periods.dedup();
+                        let mut seen = std::collections::HashSet::new();
+                        entry
+                            .settled_periods
+                            .retain(|period| seen.insert(period.clone()));
                     }
                 }
             }

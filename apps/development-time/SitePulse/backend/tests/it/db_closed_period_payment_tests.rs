@@ -100,3 +100,34 @@ async fn a_close_committed_after_the_memory_check_still_refuses_the_backdated_pa
         .await
         .expect("drop test database");
 }
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL and DB_PASS"]
+async fn payment_stream_reads_receipt_allocation_periods_in_order() {
+    let db = crate::test_db::create("stream_periods").await;
+    let client = db.owner.get().await.expect("owner connection");
+    let row = client
+        .query_one("SELECT id, site_id FROM units ORDER BY id LIMIT 1", &[])
+        .await
+        .expect("seeded unit");
+    let (unit_id, site_id): (i64, i64) = (row.get(0), row.get(1));
+    let receipt_id: i64 = client.query_one(
+        "INSERT INTO payment_receipts (site_id, unit_id, receipt_number, sequence_number, payer_name, payer_role, total_amount, payment_channel, allocated_principal, allocation_breakdown, verification_hash) VALUES ($1, $2, 'TAH-TEST-PERIODS', 999999, 'Test Payer', 'OWNER', 100, 'MANUAL_CASH', 100, '[{\"period\":\"Eylül 2026\"},{\"period\":\"Ekim 2026\"},{\"period\":\"Eylül 2026\"}]'::jsonb, 'test') RETURNING id",
+        &[&site_id, &unit_id],
+    ).await.expect("insert receipt").get(0);
+    let entry_id: i64 = client.query_one(
+        "INSERT INTO payment_entries (site_id, unit_id, payer_name, payer_role, receipt_id, amount, payment_channel, settlement_status) VALUES ($1, $2, 'Test Payer', 'OWNER', $3, 100, 'MANUAL_CASH', 'SETTLED') RETURNING id",
+        &[&site_id, &unit_id, &receipt_id],
+    ).await.expect("insert payment").get(0);
+    let entries =
+        sitepulse_backend::db::fetch_payment_entries_from_db(&db.pool, Some(&site_id.to_string()))
+            .await
+            .expect("fetch payment stream");
+    let entry = entries
+        .iter()
+        .find(|entry| entry.id == entry_id)
+        .expect("inserted payment");
+    assert_eq!(entry.settled_periods, ["Eylül 2026", "Ekim 2026"]);
+    drop(client);
+    db.drop_db().await;
+}
