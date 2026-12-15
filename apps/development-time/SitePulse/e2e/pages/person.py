@@ -71,7 +71,36 @@ class UnitWorkspace:
         self.page = page
 
     def open(self, unit_id: str) -> "UnitWorkspace":
-        by_id(self.page, f"module_unit_actions_{unit_id}").click()
+        import re
+        prefix = "module_unit_actions_"
+        btn = by_id(self.page, f"{prefix}{unit_id}")
+        while btn.count() == 0:
+            text = self.page.evaluate(
+                """() => [...document.querySelectorAll('flt-semantics, [aria-label]')]
+                    .map(e => e.getAttribute('aria-label') || e.textContent || '')
+                    .join('\\n')"""
+            )
+            m = re.search(r"(\d+)\s*[–-]\s*(\d+)\s*/\s*(\d+)\s+daire", text)
+            if not m or int(m.group(2)) >= int(m.group(3)):
+                break
+            first_before = self.page.eval_on_selector_all(
+                f'[flt-semantics-identifier^="{prefix}"]',
+                "els => els.map(e => e.getAttribute('flt-semantics-identifier'))",
+            )
+            next_btn = by_id(self.page, "directory_next_page_btn").first
+            next_btn.scroll_into_view_if_needed()
+            next_btn.click()
+            self.page.wait_for_function(
+                """([prefix, prev]) => {
+                    const cur = [...document.querySelectorAll(`[flt-semantics-identifier^="${prefix}"]`)]
+                        .map(e => e.getAttribute('flt-semantics-identifier'));
+                    return cur.length > 0 && JSON.stringify(cur) !== JSON.stringify(prev);
+                }""",
+                arg=[prefix, first_before],
+                timeout=10_000,
+            )
+        btn.scroll_into_view_if_needed()
+        btn.click()
         by_id(self.page, "workspace_actions").wait_for(timeout=10_000)
         return self
 
