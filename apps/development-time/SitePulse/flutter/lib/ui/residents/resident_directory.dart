@@ -7,6 +7,17 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
+/// Search and filter choices of the unit directory. The shell owns them so they
+/// survive switching tabs.
+class ResidentDirectoryFilters {
+  final TextEditingController searchController = TextEditingController();
+  String query = '';
+  String block = 'ALL';
+  String occupancy = 'ALL';
+
+  void dispose() => searchController.dispose();
+}
+
 /// Occupancy filter codes shared by the dashboard directory and the
 /// standalone owners & residents module.
 abstract final class OccupancyFilter {

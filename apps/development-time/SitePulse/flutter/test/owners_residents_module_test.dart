@@ -14,10 +14,7 @@ import 'package:sitepulse/ui/residents/owners_residents_module_page.dart';
 import 'support/fake_person_repository.dart';
 import 'test_fixtures.dart';
 
-Finder _directoryListScrollable() => find.descendant(
-      of: find.byType(ListView).first,
-      matching: find.byType(Scrollable),
-    ).first;
+Finder _directoryListScrollable() => find.byType(Scrollable).first;
 
 Future<void> _scrollToDirectoryItem(WidgetTester tester, Finder item) async {
   await tester.scrollUntilVisible(item, 180, scrollable: _directoryListScrollable());
@@ -78,13 +75,13 @@ void main() {
 
     testWidgets('OwnersResidentsModulePage renders KPIs, filter chips, and unit cards', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
       // Verify Header & Module Title
-      expect(find.text('Kat Malikleri & Sakinler Modülü'), findsOneWidget);
-      expect(find.text('${controller.userSession.siteName} • Yönetim ve Operasyon Portalı'), findsOneWidget);
+      expect(find.text('Sakinler & Malikler'), findsOneWidget);
+      expect(find.textContaining('${controller.userSession.siteName} • Toplam'), findsOneWidget);
 
       // Verify KPI Metric Cards
       expect(find.text('Toplam Daire'), findsOneWidget);
@@ -109,7 +106,7 @@ void main() {
     testWidgets('unit directory row exposes separate actions and details targets', (tester) async {
       final unit = controller.homeOwners.first;
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
@@ -127,7 +124,7 @@ void main() {
     testWidgets('OwnersResidentsModulePage restores the unit directory search query', (tester) async {
       await tester.pumpWidget(MaterialApp(
         restorationScopeId: 'owners_residents_module_test',
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
@@ -159,11 +156,13 @@ void main() {
       await tester.tap(residentsButton);
       await tester.pumpAndSettle();
 
-      // Verify navigated to Sakinler & Malikler tab and module button is present
-      expect(find.byKey(const Key('open_owners_residents_module')), findsOneWidget);
+      // Verify navigated to Sakinler & Malikler tab directly (no fullscreen module button)
+      expect(find.byKey(const Key('open_owners_residents_module')), findsNothing);
+      expect(find.byKey(const Key('module_units_directory_btn')), findsOneWidget);
+      expect(find.byKey(const Key('module_people_directory_btn')), findsOneWidget);
     });
 
-    testWidgets('Site Manager can open OwnersResidentsModulePage from Yönetim tab header button', (tester) async {
+    testWidgets('Site Manager Sakinler & Malikler tab embeds unified workspace with Daireler and Kişiler sub-tabs', (tester) async {
       await tester.pumpWidget(MaterialApp(
         home: DashboardScreen(controller: controller),
       ));
@@ -175,24 +174,15 @@ void main() {
       await tester.tap(find.text('Sakinler & Malikler'));
       await tester.pumpAndSettle();
 
-      // Find module button in header
-      final moduleBtn = find.byKey(const Key('open_owners_residents_module'));
-      expect(moduleBtn, findsOneWidget);
-
-      // Tap module button
-      await tester.ensureVisible(moduleBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(moduleBtn);
-      await tester.pumpAndSettle();
-
-      // Verify module is opened
       expect(find.byType(OwnersResidentsModulePage), findsOneWidget);
-      expect(find.text('Kat Malikleri & Sakinler Modülü'), findsOneWidget);
+      expect(find.byKey(const Key('open_owners_residents_module')), findsNothing);
+      expect(find.text('Daireler'), findsOneWidget);
+      expect(find.text('Kişiler'), findsOneWidget);
     });
 
     testWidgets('OwnersResidentsModulePage supports designating primary responsible resident', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
@@ -227,7 +217,7 @@ void main() {
 
     testWidgets('OwnersResidentsModulePage tab switching toggles Sakinler and Kat Maliki views', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
@@ -272,7 +262,7 @@ void main() {
 
     testWidgets('OwnersResidentsModulePage allows adding co-resident and shows occupancy history', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
@@ -336,7 +326,7 @@ void main() {
       controller.homeOwners.insert(0, ownerOccupiedUnit);
 
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
@@ -350,12 +340,12 @@ void main() {
 
     testWidgets('OwnersResidentsModulePage allows defining Kat Maliki (Owner) vs Kiracı (Renter) when adding new resident', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
       // Tap Top Bar "Yeni Sakin Ekle" button
-      final addResidentBtn = find.byKey(const Key('module_add_new_resident_btn'));
+      final addResidentBtn = find.byKey(const Key('add_resident_btn'));
       expect(addResidentBtn, findsOneWidget);
       await tester.ensureVisible(addResidentBtn);
       await tester.pumpAndSettle();
@@ -406,7 +396,7 @@ void main() {
     // covers: SC-12-06-02, SC-08-07-09
     testWidgets('Resident details show occupancy without allowing a transition', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
       await _openUnitActions(tester, 'unit-rented-kpi');
@@ -445,7 +435,7 @@ void main() {
         );
         final before = controller.homeOwners[index];
         await tester.pumpWidget(MaterialApp(
-          home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+          home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
         ));
         await tester.pumpAndSettle();
         await _openUnitActions(tester, before.unitId);
@@ -497,7 +487,7 @@ void main() {
 
       Future<void> pumpModule() async {
         await tester.pumpWidget(MaterialApp(
-          home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+          home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
         ));
         await tester.pumpAndSettle();
       }
@@ -546,7 +536,7 @@ void main() {
       controller.homeOwners.insert(0, vacantUnit);
 
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
@@ -587,12 +577,12 @@ void main() {
 
     testWidgets('OwnersResidentsModulePage enforces resident owner exclusivity and saves dynamic co-residents on add form', (tester) async {
       await tester.pumpWidget(MaterialApp(
-        home: OwnersResidentsModulePage(controller: controller, personRepository: people),
+        home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller, personRepository: people))),
       ));
       await tester.pumpAndSettle();
 
       // Tap Top Bar "Yeni Sakin Ekle" button
-      final addResidentBtn = find.byKey(const Key('module_add_new_resident_btn'));
+      final addResidentBtn = find.byKey(const Key('add_resident_btn'));
       await tester.ensureVisible(addResidentBtn);
       await tester.pumpAndSettle();
       await tester.tap(addResidentBtn);
@@ -642,6 +632,59 @@ void main() {
 
       // Verify co-resident Selin Demir was added to unit's householdResidents
       expect(registered.householdResidents.any((m) => m.fullName == 'Selin Demir' && m.relationship == 'SPOUSE'), isTrue);
+    });
+
+    testWidgets('sub-tabs switch between Daireler and Kişiler in one tap and survive restoration', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        restorationScopeId: 'owners_residents_subtab_scope',
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OwnersResidentsModulePage(controller: controller, personRepository: people),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('add_resident_btn')), findsOneWidget);
+      expect(find.byKey(const Key('add_person_btn')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('module_people_directory_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('add_person_btn')), findsOneWidget);
+      expect(find.byKey(const Key('people_search_input')), findsOneWidget);
+
+      await tester.restartAndRestore();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('add_person_btn')), findsOneWidget);
+      expect(find.byKey(const Key('people_search_input')), findsOneWidget);
+    });
+
+    testWidgets('unsaved changes guard protects registration form on cancel', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OwnersResidentsModulePage(controller: controller, personRepository: people),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('add_resident_btn')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('module_new_resident_unit')), '999');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(AppStrings.cancel));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kaydedilmemiş değişiklikler'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('discard_changes_confirm_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('module_new_resident_unit')), findsNothing);
     });
   });
 }

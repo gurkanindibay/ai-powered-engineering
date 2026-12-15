@@ -51,14 +51,11 @@ void main() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
-      await tester.pumpWidget(MaterialApp(home: OwnersResidentsModulePage(controller: controller)));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller)))));
       await tester.pumpAndSettle();
     }
 
-    Finder directoryListScrollable() => find.descendant(
-          of: find.byType(ListView).first,
-          matching: find.byType(Scrollable),
-        ).first;
+    Finder directoryListScrollable() => find.byType(Scrollable).first;
 
     Future<void> openUnitActions(WidgetTester tester, String unitId) async {
       final action = find.byKey(Key('module_unit_actions_$unitId'));
@@ -196,6 +193,7 @@ void main() {
       await openUnitActions(tester, 'unit-ws');
 
       expect(find.byKey(const Key('workspace_actions')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('workspace_return_btn')));
       await tester.tap(find.byKey(const Key('workspace_return_btn')));
       await tester.pumpAndSettle();
 

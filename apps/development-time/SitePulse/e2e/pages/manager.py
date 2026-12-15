@@ -65,7 +65,10 @@ class ResidentsTab:
 
     def start_add_block(self) -> "AddBlockForm":
         """Open the block & units form (#285); the manager builds the site structure first."""
-        by_id(self.page, "btn_add_block").click()
+        add_block = by_id(self.page, "btn_add_block")
+        if add_block.count() == 0:
+            by_id(self.page, "residents_more_menu").click()
+        add_block.click()
         return AddBlockForm(self.page).wait()
 
 

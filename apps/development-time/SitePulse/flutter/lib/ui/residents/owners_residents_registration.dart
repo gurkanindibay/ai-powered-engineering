@@ -6,85 +6,137 @@ extension _Registration on _OwnersResidentsModulePageState {
     showResponsibleContactSelection(context, widget.controller, ho);
   }
 
-  void _openAddResident(BuildContext context, {HomeOwnerItem? initialUnit}) {
-    _showAddResidentFullscreen(initialUnit: initialUnit);
+  Future<void> _openAddResident(
+    BuildContext context, {
+    HomeOwnerItem? initialUnit,
+    PersonSummary? initialOwner,
+  }) async {
+    final savedUnitId = await showAddResidentRegistrationPage(
+      context,
+      controller: widget.controller,
+      personRepository: widget.personRepository,
+      initialUnit: initialUnit,
+      initialOwner: initialOwner,
+    );
+    if (savedUnitId != null && savedUnitId.isNotEmpty && mounted) {
+      _highlightAndScrollToUnit(savedUnitId);
+    }
+  }
+}
+
+/// Opens the standalone fullscreen registration page for defining a unit's
+/// owner, tenant, and co-residents, returning the affected `unitId` on save.
+Future<String?> showAddResidentRegistrationPage(
+  BuildContext context, {
+  required DashboardController controller,
+  required PersonRepository personRepository,
+  HomeOwnerItem? initialUnit,
+  PersonSummary? initialOwner,
+}) async {
+  final availableBlocks = controller.blocks;
+  String normalizeBlock(String value) => value
+      .toUpperCase()
+      .replaceAll('BLOK', '')
+      .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  String selectedBlock = availableBlocks.isNotEmpty
+      ? availableBlocks.first
+      : 'A';
+  if (initialUnit != null && initialUnit.block.trim().isNotEmpty) {
+    final target = normalizeBlock(initialUnit.block);
+    final matched = availableBlocks.where((b) => normalizeBlock(b) == target);
+    selectedBlock = matched.isNotEmpty ? matched.first : initialUnit.block;
+  }
+  final houseTypes = controller.houseTypes;
+  String? selectedHouseType = houseTypes.isNotEmpty
+      ? houseTypes.first.typeName
+      : null;
+  if (initialUnit?.houseType != null &&
+      initialUnit!.houseType!.trim().isNotEmpty &&
+      houseTypes.any((t) => t.typeName == initialUnit.houseType)) {
+    selectedHouseType = initialUnit.houseType;
   }
 
-  void _showAddResidentFullscreen({HomeOwnerItem? initialUnit}) {
-    final availableBlocks = widget.controller.blocks;
-    String normalizeBlock(String value) => value
-        .toUpperCase()
-        .replaceAll('BLOK', '')
-        .replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  final initialOwnerRef = initialOwner != null
+      ? PersonRef.existing(initialOwner.personId)
+      : null;
+  PersonRef? ownerRef = initialOwnerRef;
+  PersonRef? tenantRef;
+  PersonSummary? ownerPerson = initialOwner;
+  PersonSummary? tenantPerson;
+  final initialUnitText = initialUnit != null && initialUnit.unitNo > 0
+      ? initialUnit.unitNo.toString()
+      : '';
+  final initialLandShareText =
+      initialUnit != null && initialUnit.landShare.trim().isNotEmpty
+      ? initialUnit.landShare
+      : '';
+  final unitCtrl = TextEditingController(text: initialUnitText);
+  final landShareCtrl = TextEditingController(text: initialLandShareText);
 
-    String selectedBlock = availableBlocks.isNotEmpty
-        ? availableBlocks.first
-        : 'A';
-    if (initialUnit != null && initialUnit.block.trim().isNotEmpty) {
-      final target = normalizeBlock(initialUnit.block);
-      final matched = availableBlocks.where((b) => normalizeBlock(b) == target);
-      selectedBlock = matched.isNotEmpty ? matched.first : initialUnit.block;
-    }
-    final houseTypes = widget.controller.houseTypes;
-    String? selectedHouseType = houseTypes.isNotEmpty
-        ? houseTypes.first.typeName
-        : null;
-    if (initialUnit?.houseType != null &&
-        initialUnit!.houseType!.trim().isNotEmpty &&
-        houseTypes.any((t) => t.typeName == initialUnit.houseType)) {
-      selectedHouseType = initialUnit.houseType;
-    }
+  // Dynamic co-residents (Hane Sakinleri / Birlikte İkamet Eden Bireyler)
+  final pendingResidents = <_PendingResidentEntry>[];
 
-    PersonRef? ownerRef;
-    PersonRef? tenantRef;
-    PersonSummary? ownerPerson;
-    PersonSummary? tenantPerson;
-    final unitCtrl = TextEditingController(
-      text: initialUnit != null && initialUnit.unitNo > 0
-          ? initialUnit.unitNo.toString()
-          : '',
-    );
-    final landShareCtrl = TextEditingController(
-      text: initialUnit != null && initialUnit.landShare.trim().isNotEmpty
-          ? initialUnit.landShare
-          : '',
-    );
+  String occupancyStatus =
+      'OWNER_OCCUPIED'; // 'OWNER_OCCUPIED', 'TENANT_OCCUPIED', 'VACANT'
+  String? formError;
 
-    // Dynamic co-residents (Hane Sakinleri / Birlikte İkamet Eden Bireyler)
-    final pendingResidents = <_PendingResidentEntry>[];
+  bool isDirty() =>
+      ownerRef != initialOwnerRef ||
+      tenantRef != null ||
+      pendingResidents.isNotEmpty ||
+      unitCtrl.text.trim() != initialUnitText ||
+      landShareCtrl.text.trim() != initialLandShareText;
 
-    String occupancyStatus =
-        'OWNER_OCCUPIED'; // 'OWNER_OCCUPIED', 'TENANT_OCCUPIED', 'VACANT'
-    String? formError;
+  final savedUnitId = await AppFullscreenPage.push<String?>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (context, setDlgState) {
+        final currentBlocks = controller.blocks.isNotEmpty
+            ? List<String>.from(controller.blocks)
+            : ['A', 'B'];
+        if (initialUnit != null && !currentBlocks.contains(selectedBlock)) {
+          currentBlocks.insert(0, selectedBlock);
+        } else if (!currentBlocks.contains(selectedBlock)) {
+          selectedBlock = currentBlocks.first;
+        }
+        final currentHouseTypes = controller.houseTypes;
+        if (selectedHouseType == null && currentHouseTypes.isNotEmpty) {
+          selectedHouseType = currentHouseTypes.first.typeName;
+        }
+        final currentTariff = currentHouseTypes
+            .cast<HouseTypeTariff?>()
+            .firstWhere(
+              (t) => t?.typeName == selectedHouseType,
+              orElse: () => null,
+            );
 
-    AppFullscreenPage.push<Object?>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) {
-          final currentBlocks = widget.controller.blocks.isNotEmpty
-              ? List<String>.from(widget.controller.blocks)
-              : ['A', 'B'];
-          if (initialUnit != null && !currentBlocks.contains(selectedBlock)) {
-            currentBlocks.insert(0, selectedBlock);
-          } else if (!currentBlocks.contains(selectedBlock)) {
-            selectedBlock = currentBlocks.first;
-          }
-          final currentHouseTypes = widget.controller.houseTypes;
-          if (selectedHouseType == null && currentHouseTypes.isNotEmpty) {
-            selectedHouseType = currentHouseTypes.first.typeName;
-          }
-          final currentTariff = currentHouseTypes
-              .cast<HouseTypeTariff?>()
-              .firstWhere(
-                (t) => t?.typeName == selectedHouseType,
-                orElse: () => null,
-              );
-
-          return AppFullscreenPage(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) async {
+            if (didPop) return;
+            if (!isDirty()) {
+              Navigator.pop(ctx);
+              return;
+            }
+            final discard = await AppFullscreenPage.pushConfirmation(
+              context: ctx,
+              title: 'Kaydedilmemiş değişiklikler',
+              message:
+                  'Girdiğiniz bilgiler henüz kaydedilmedi. Çıkmak istediğinize emin misiniz?',
+              confirmLabel: 'Değişiklikleri sil',
+              cancelLabel: 'Formda kal',
+              confirmId: 'discard_changes_confirm_btn',
+              cancelId: 'discard_changes_cancel_btn',
+            );
+            if (discard == true && ctx.mounted) Navigator.pop(ctx);
+          },
+          child: AppFullscreenPage(
             title: initialUnit != null
                 ? 'Kat Maliki & Sakin Tanımla'
                 : 'Yeni Daire / Sakin Tanımla',
-            subtitle: 'Daire Bilgisi, Kat Maliki (Mülk Sahibi), Kullanım Durumu ve Hane Sakinlerini Belirleyin',
+            subtitle:
+                'Daire Bilgisi, Kat Maliki (Mülk Sahibi), Kullanım Durumu ve Hane Sakinlerini Belirleyin',
             icon: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
@@ -101,7 +153,7 @@ extension _Registration on _OwnersResidentsModulePageState {
               context: ctx,
               children: [
                 OutlinedButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: () => Navigator.maybePop(ctx),
                   child: const Text(AppStrings.cancel),
                 ),
                 testId(
@@ -143,7 +195,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                       final cleanBlock = selectedBlock
                           .replaceAll('Blok', '')
                           .trim();
-                      final existingHo = widget.controller.homeOwners
+                      final existingHo = controller.homeOwners
                           .cast<HomeOwnerItem?>()
                           .firstWhere((h) {
                             if (h == null) return false;
@@ -195,7 +247,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                             ),
                           )
                           .toList();
-                      await widget.controller.registerHomeOwner(
+                      await controller.registerHomeOwner(
                         block: selectedBlock,
                         unitNo: unitNo,
                         ownerRef: ownerRef,
@@ -222,15 +274,23 @@ extension _Registration on _OwnersResidentsModulePageState {
 
                       // The dialog stays open until the server has answered; a refusal is shown here.
                       final registrationError =
-                          widget.controller.lastHomeOwnerError;
+                          controller.lastHomeOwnerError;
                       if (registrationError != null) {
                         if (ctx.mounted)
                           setDlgState(() => formError = registrationError);
                         return;
                       }
-                      if (ctx.mounted) Navigator.pop(ctx);
+                      final savedMatch = controller.homeOwners.where(
+                        (h) =>
+                            normalizeBlock(h.block) ==
+                                normalizeBlock(selectedBlock) &&
+                            h.unitNo == unitNo,
+                      );
+                      final resultUnitId = initialUnit?.unitId ??
+                          (savedMatch.isNotEmpty ? savedMatch.first.unitId : '');
+                      if (ctx.mounted) Navigator.pop(ctx, resultUnitId);
 
-                      if (mounted) {
+                      if (context.mounted) {
                         final addedCoResidentsCount = members.length;
                         final coResidentMsg = addedCoResidentsCount > 0
                             ? ' ve $addedCoResidentsCount hane sakini'
@@ -445,12 +505,12 @@ extension _Registration on _OwnersResidentsModulePageState {
                                 onPressed: () async {
                                   await showManageHouseTypesFullscreen(
                                     context,
-                                    widget.controller,
+                                    controller,
                                   );
                                   if (!context.mounted) return;
                                   setDlgState(() {
                                     final updatedTypes =
-                                        widget.controller.houseTypes;
+                                        controller.houseTypes;
                                     if (updatedTypes.isNotEmpty) {
                                       selectedHouseType =
                                           updatedTypes.first.typeName;
@@ -537,7 +597,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                         ),
                         const SizedBox(height: 10),
                         SpPersonField(
-                          repository: widget.personRepository,
+                          repository: personRepository,
                           roleContext: 'owner',
                           value: ownerRef,
                           onResolved: (person) => ownerPerson = person,
@@ -731,7 +791,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                 ),
                                 const SizedBox(height: 10),
                                 SpPersonField(
-                                  repository: widget.personRepository,
+                                  repository: personRepository,
                                   roleContext: 'tenant',
                                   value: tenantRef,
                                   onResolved: (person) => tenantPerson = person,
@@ -965,7 +1025,7 @@ extension _Registration on _OwnersResidentsModulePageState {
                                   ),
                                   const SizedBox(height: 8),
                                   SpPersonField(
-                                    repository: widget.personRepository,
+                                    repository: personRepository,
                                     roleContext: 'household',
                                     value: res.person,
                                     onResolved: (person) =>
@@ -1018,11 +1078,12 @@ extension _Registration on _OwnersResidentsModulePageState {
                 ],
               ),
             ),
-          );
-        },
-      ),
-    );
-  }
+          ),
+        );
+      },
+    ),
+  );
+  return savedUnitId;
 }
 
 class _PendingResidentEntry {

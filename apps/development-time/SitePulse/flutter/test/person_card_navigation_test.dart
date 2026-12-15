@@ -106,7 +106,7 @@ void main() {
         tester.view.resetPhysicalSize();
         tester.view.resetDevicePixelRatio();
       });
-      await tester.pumpWidget(MaterialApp(home: OwnersResidentsModulePage(controller: controller)));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: OwnersResidentsModulePage(controller: controller)))));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('module_search_input')), 'Kemal');
       await tester.pumpAndSettle();
@@ -133,15 +133,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('workspace_identity')), findsOneWidget);
 
-      // Unwind: second workspace, person card, first workspace.
+      // Unwind: tapping person_unit_unit-ws already popped back to the inline workspace.
+      await tester.ensureVisible(find.byKey(const Key('workspace_return_btn')));
       await tester.tap(find.byKey(const Key('workspace_return_btn')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('person_edit_btn')), findsOneWidget);
-      popRoute(tester);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('workspace_identity')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('workspace_return_btn')));
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       expect(find.text('Kemal'), findsOneWidget);
       final actionsBtn = find.byKey(const Key('module_unit_actions_unit-ws'));

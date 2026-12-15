@@ -3,148 +3,15 @@ part of 'owners_residents_module_page.dart';
 /// Which of the two workspace modes is showing.
 enum UnitWorkspaceMode { actions, information }
 
-/// One row of the workspace action list.
-class _WorkspaceAction {
-  final String id;
-  final String group;
-  final String label;
-  final String hint;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
 
-  const _WorkspaceAction({
-    required this.id,
-    required this.group,
-    required this.label,
-    required this.hint,
-    required this.icon,
-    required this.color,
-    required this.onTap,
-  });
-}
-
-/// The actions legal for [ho], in catalog order. Occupancy actions follow the unit's
-/// allowed commands; the remaining rows depend on the people on record.
-List<_WorkspaceAction> _workspaceActions(
-  HomeOwnerItem ho, {
-  required void Function(HomeOwnerItem ho) registerOwner,
-  required void Function(HomeOwnerItem ho) selectContact,
-  required void Function(HomeOwnerItem ho) addMember,
-  required void Function(HomeOwnerItem ho) editResidents,
-  required void Function(HomeOwnerItem ho) editOwner,
-  required void Function(HomeOwnerItem ho, OccupancyCommand command) moveIn,
-  required void Function(HomeOwnerItem ho, OccupancyCommand command) ownerMoveIn,
-  required void Function(HomeOwnerItem ho) moveOut,
-  required void Function(HomeOwnerItem ho) transfer,
-  required void Function(HomeOwnerItem ho) history,
-  required void Function(HomeOwnerItem ho) iban,
-  required void Function(HomeOwnerItem ho) statement,
-  required void Function(HomeOwnerItem ho) delete,
-}) {
-  const people = 'Kişiler';
-  const residence = 'İkamet';
-  const ownership = 'Mülkiyet';
-  const unit = 'Daire';
-  const other = 'Diğer';
-  final hasOwner = ho.ownerFullName.trim().isNotEmpty;
-  final hasOccupant = ho.isTenantOccupied || ho.isOwnerOccupied;
-
-  _WorkspaceAction row(
-    String id,
-    String group,
-    String label,
-    String hint,
-    IconData icon,
-    Color color,
-    VoidCallback onTap,
-  ) =>
-      _WorkspaceAction(id: id, group: group, label: label, hint: hint, icon: icon, color: color, onTap: onTap);
-
-  return [
-    if (!hasOwner && !hasOccupant)
-      row('register_owner', people, 'Kat Maliki Tanımla', 'Daire için kat maliki ve ikamet durumunu belirle',
-          SpIcons.personAdd, AppColors.accentCyan, () => registerOwner(ho)),
-    if (hasOwner || hasOccupant)
-      row('select_contact', people, 'Sorumluyu Seç', 'Birincil muhatabı belirle', Icons.star_outline,
-          AppColors.accentCyan, () => selectContact(ho)),
-    if (hasOccupant)
-      row('add_member', people, 'Hane Üyesi Ekle', 'Birlikte yaşayan kişiyi kaydet', Icons.family_restroom,
-          AppColors.accentPurple, () => addMember(ho)),
-    if (hasOccupant)
-      row('edit_residents', people, 'Sakinleri Düzenle', 'Sakin bilgilerini güncelle', Icons.people_alt_outlined,
-          AppColors.accentGreen, () => editResidents(ho)),
-    if (hasOwner)
-      row('edit_owner', people, 'Kat Maliki Bilgileri', 'Kat maliki bilgilerini güncelle', SpIcons.accessKey,
-          AppColors.accentCyan, () => editOwner(ho)),
-    if (ho.allows(OccupancyCommand.tenantMoveIn))
-      row('tenant_move_in', residence, OccupancyCommand.tenantMoveIn.label, 'Kiracıyı daireye yerleştir',
-          SpIcons.accessKey, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.tenantMoveIn)),
-    if (ho.allows(OccupancyCommand.replaceTenant))
-      row('replace_tenant', residence, OccupancyCommand.replaceTenant.label, 'Yeni kiracıyla devam et',
-          Icons.swap_horiz, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.replaceTenant)),
-    if (ho.allows(OccupancyCommand.ownerRentsOut))
-      row('owner_rents_out', residence, OccupancyCommand.ownerRentsOut.label, 'Daireyi bir kiracıya ver',
-          SpIcons.accessKey, AppColors.accentGreen, () => moveIn(ho, OccupancyCommand.ownerRentsOut)),
-    if (ho.allows(OccupancyCommand.ownerMoveIn))
-      row('owner_move_in', residence, OccupancyCommand.ownerMoveIn.label, 'Kat maliki daireye taşınsın',
-          Icons.home_outlined, AppColors.accentCyan, () => ownerMoveIn(ho, OccupancyCommand.ownerMoveIn)),
-    if (ho.allows(OccupancyCommand.ownerTakesBack))
-      row('owner_takes_back', residence, OccupancyCommand.ownerTakesBack.label, 'Kiracı çıkar, kat maliki taşınır',
-          Icons.home_outlined, AppColors.accentCyan, () => ownerMoveIn(ho, OccupancyCommand.ownerTakesBack)),
-    if (ho.allows(OccupancyCommand.moveOut))
-      row('move_out', residence, OccupancyCommand.moveOut.label, 'Mevcut sakini daireden çıkar',
-          Icons.logout, AppColors.accentOrange, () => moveOut(ho)),
-    if (ho.allows(OccupancyCommand.titleTransfer))
-      row('transfer_ownership', ownership, OccupancyCommand.titleTransfer.label, 'Mülkiyeti yeni kişiye devret',
-          Icons.swap_calls, AppColors.accentPurple, () => transfer(ho)),
-    row('history', unit, 'Daire Tarihçesi', 'Geçmiş ikamet ve mülkiyet kayıtları', Icons.history,
-        AppColors.accentCyan, () => history(ho)),
-    row('iban', unit, 'Sanal IBAN', 'Aidat ödemeleri için hesap bilgisi', Icons.account_balance,
-        AppColors.accentPurple, () => iban(ho)),
-    row('statement', unit, 'Hesap Ekstresi', 'Borç yaşlandırma, gecikme ve makbuzlar', Icons.receipt_long,
-        AppColors.accentCyan, () => statement(ho)),
-    row('delete', other, AppStrings.delete, 'Daireyi sil', SpIcons.delete, AppColors.accentRed,
-        () => delete(ho)),
-  ];
-}
-
-/// Opens the unit workspace for one unit.
+/// Opens the unit workspace for one unit inside the tab.
 extension _UnitWorkspace on _OwnersResidentsModulePageState {
   Future<void> _openUnitWorkspace(
     HomeOwnerItem ho, {
     UnitWorkspaceMode mode = UnitWorkspaceMode.actions,
     FocusNode? returnFocusNode,
   }) async {
-    final prevUnitId = ho.unitId;
-    await AppFullscreenPage.push<void>(
-      context: context,
-      builder: (_) => _UnitWorkspacePage(
-        controller: widget.controller,
-        unitId: ho.unitId,
-        initialMode: mode,
-        actionsFor: _workspaceActionsFor,
-        onOpenPerson: _openPerson,
-      ),
-    );
-    if (!mounted) return;
-    _update(() {});
-    final updatedMatches = widget.controller.homeOwners.where((h) => h.unitId == prevUnitId);
-    if (updatedMatches.isNotEmpty) {
-      final updated = updatedMatches.first;
-      if (!matchesResidentFilters(
-        updated,
-        blockFilter: _blockFilter,
-        occupancyFilter: _occupancyFilter,
-        query: _searchQuery,
-      )) {
-        SpToast.info(
-          context,
-          '${updated.block} ${updated.unitNo} güncellendi ve mevcut filtrenin dışına çıktı.',
-        );
-      }
-    }
-    returnFocusNode?.requestFocus();
+    _selectUnit(ho, mode: mode, returnFocusNode: returnFocusNode);
   }
 
   /// Person card -> unit: opens the workspace of [unitId] from the card's unit rows.
@@ -154,7 +21,14 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
       if (mounted) SpToast.info(context, 'Daire bu listede bulunamadı.');
       return;
     }
-    await _openUnitWorkspace(matches.first);
+    final tabRoute = ModalRoute.of(context);
+    if (tabRoute != null && mounted) {
+      Navigator.of(context).popUntil((r) => r == tabRoute);
+    }
+    await _openUnitWorkspace(
+      matches.first,
+      returnFocusNode: _getActionFocusNode(matches.first.unitId),
+    );
   }
 
   /// Unit -> person card. The card edits reload the unit list, so every open unit
@@ -193,8 +67,15 @@ extension _UnitWorkspace on _OwnersResidentsModulePageState {
       idOf: (h) => 'person_role_unit_${h.unitId}',
     );
     if (picked == null || !mounted) return;
+    final tabRoute = ModalRoute.of(context);
+    if (tabRoute != null && mounted) {
+      Navigator.of(context).popUntil((r) => r == tabRoute);
+    }
     SpToast.info(context, '${person.fullName}: daire işlemlerinden ${_roleHint(role)} seçin.');
-    await _openUnitWorkspace(picked);
+    await _openUnitWorkspace(
+      picked,
+      returnFocusNode: _getActionFocusNode(picked.unitId),
+    );
   }
 
   String _roleHint(String role) => switch (role) {
@@ -235,6 +116,9 @@ class _UnitWorkspacePage extends StatefulWidget {
   final UnitWorkspaceMode initialMode;
   final List<_WorkspaceAction> Function(HomeOwnerItem ho) actionsFor;
   final Future<void> Function(int personId) onOpenPerson;
+  final bool embedded;
+  final VoidCallback? onClose;
+  final FocusNode? headingFocusNode;
 
   const _UnitWorkspacePage({
     required this.controller,
@@ -242,6 +126,9 @@ class _UnitWorkspacePage extends StatefulWidget {
     required this.initialMode,
     required this.actionsFor,
     required this.onOpenPerson,
+    this.embedded = true,
+    this.onClose,
+    this.headingFocusNode,
   });
 
   @override
@@ -252,40 +139,138 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
   late UnitWorkspaceMode _mode = widget.initialMode;
 
   @override
+  void didUpdateWidget(covariant _UnitWorkspacePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.unitId != widget.unitId ||
+        oldWidget.initialMode != widget.initialMode) {
+      _mode = widget.initialMode;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
         final matches = widget.controller.homeOwners.where((h) => h.unitId == widget.unitId);
         if (matches.isEmpty) {
-          return AppFullscreenPage(
-            title: 'Daire',
-            maxWidth: 720,
-            bottomBar: _returnBar(context),
-            child: testId('workspace_unit_missing', const Text('Daire bulunamadı.', key: Key('workspace_unit_missing'))),
-          );
+          final missing = testId('workspace_unit_missing', const Text('Daire bulunamadı.', key: Key('workspace_unit_missing')));
+          if (!widget.embedded) {
+            return AppFullscreenPage(
+              title: 'Daire',
+              maxWidth: 720,
+              bottomBar: _returnBar(context),
+              child: missing,
+            );
+          }
+          return _embeddedFrame(context, title: 'Daire', subtitle: null, child: missing);
         }
         final ho = matches.first;
-        return AppFullscreenPage(
-          title: ho.unitNo > 0 ? '${ho.block} • Daire ${ho.unitNo}' : '${ho.block} • Daire Atanmadı',
-          subtitle: 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}',
-          icon: const Icon(Icons.door_front_door_outlined, color: AppColors.accentCyan),
-          maxWidth: 720,
-          bottomBar: _returnBar(context),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _identity(context, ho),
-              const SizedBox(height: 12),
-              _modeSwitch(context, ho.unitId),
-              const SizedBox(height: 12),
-              if (_mode == UnitWorkspaceMode.actions) _actionList(context, ho) else _information(context, ho),
-              // Reserved so the return bar never covers the last row, even at large text.
-              const SizedBox(height: 24),
-            ],
-          ),
+        final title = ho.unitNo > 0 ? '${ho.block} • Daire ${ho.unitNo}' : '${ho.block} • Daire Atanmadı';
+        final subtitle = 'Kat ${ho.floor} • Arsa Payı: ${ho.landShare}';
+        final body = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _identity(context, ho),
+            const SizedBox(height: 12),
+            _modeSwitch(context, ho.unitId),
+            const SizedBox(height: 12),
+            if (_mode == UnitWorkspaceMode.actions) _actionList(context, ho) else _information(context, ho),
+            if (!widget.embedded) const SizedBox(height: 24),
+          ],
+        );
+
+        if (!widget.embedded) {
+          return AppFullscreenPage(
+            title: title,
+            subtitle: subtitle,
+            icon: const Icon(Icons.door_front_door_outlined, color: AppColors.accentCyan),
+            maxWidth: 720,
+            bottomBar: _returnBar(context),
+            child: body,
+          );
+        }
+
+        return _embeddedFrame(
+          context,
+          title: title,
+          subtitle: subtitle,
+          child: body,
         );
       },
+    );
+  }
+
+  Widget _embeddedFrame(
+    BuildContext context, {
+    required String title,
+    required String? subtitle,
+    required Widget child,
+  }) {
+    final compact = MediaQuery.sizeOf(context).width < 420;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(compact ? AppSpacing.md : AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: AppColors.card(context),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.border(context)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.door_front_door_outlined, color: AppColors.accentCyan),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Focus(
+                      focusNode: widget.headingFocusNode,
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.textSecondary(context),
+                            ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (widget.onClose != null)
+                testId(
+                  'workspace_return_btn',
+                  OutlinedButton.icon(
+                    key: const Key('workspace_return_btn'),
+                    onPressed: widget.onClose,
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: Text(compact ? 'Geri' : 'Listeye Dön'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          child,
+        ],
+      ),
     );
   }
 
@@ -296,7 +281,7 @@ class _UnitWorkspacePageState extends State<_UnitWorkspacePage> {
             'workspace_return_btn',
             OutlinedButton(
               key: const Key('workspace_return_btn'),
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: widget.onClose ?? () => Navigator.of(context).maybePop(),
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
               child: const Text('Listeye Dön'),
             ),

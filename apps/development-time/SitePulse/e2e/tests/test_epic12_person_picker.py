@@ -54,7 +54,6 @@ def test_picker_chooses_an_existing_person_through_the_live_search_api(login_as,
     ManagerCockpit(page).wait()
     Shell(page).verify_sensitive(actors["manager"]["password"])
     by_id(page, "btn_cockpit_manage_residents").click()
-    by_id(page, "open_owners_residents_module").click()
     by_id(page, "module_search_input").wait_for(timeout=10_000)
     fill(page, "module_search_input", "14")
     by_id(page, f"module_unit_actions_{a14}").click()

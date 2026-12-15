@@ -32,11 +32,13 @@ import 'dues/dues_unmatched_section.dart';
 class DuesManagementView extends StatefulWidget {
   final DashboardController controller;
   final int initialSegment;
+  final void Function({String? unitId})? onOpenResidents;
 
   const DuesManagementView({
     super.key,
     required this.controller,
     this.initialSegment = 0,
+    this.onOpenResidents,
   });
 
   @override
@@ -670,6 +672,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
             query: _searchQuery,
             onQueryChanged: (query) => setState(() => _searchQuery = query),
             onChanged: () => setState(() {}),
+            onOpenResidents: widget.onOpenResidents,
           )
         else if (_activeSegment == 1)
           PaymentStreamWidget(controller: widget.controller, isEmbedded: true)

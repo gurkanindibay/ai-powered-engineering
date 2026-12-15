@@ -91,9 +91,8 @@ def open_dues_segment(page: Page, index: int) -> DuesManagement:
 
 
 def open_people_directory(page: Page) -> None:
-    """Residents tab -> full-screen module -> people directory."""
+    """Residents tab -> Kişiler sub-tab."""
     Shell(page).nav("residents")
-    by_id(page, "open_owners_residents_module").click()
     by_id(page, "module_people_directory_btn").click()
     by_id(page, "people_search_input").wait_for(timeout=10_000)
     page.wait_for_load_state("networkidle")

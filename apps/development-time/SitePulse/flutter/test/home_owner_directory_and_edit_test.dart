@@ -312,7 +312,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final searchField = find.byKey(const Key('resident_search_field'));
+      final searchField = find.byKey(const Key('module_search_input'));
       await tester.enterText(searchField, 'Ada');
       await tester.pump();
       expect(find.text('Ada Owner'), findsOneWidget);
@@ -462,7 +462,7 @@ void main() {
       await controller.fetchHomeOwners(siteId: 'site-1');
 
       final unit = await openResidentsTab(tester, controller);
-      expect(find.text('Kat Malikleri & Sakinler Yönetimi'), findsOneWidget);
+      expect(find.text('Sakinler & Malikler'), findsWidgets);
       expect(find.byType(TextField), findsOneWidget); // the search field only
       final actions = find.byKey(Key('module_unit_actions_${unit.unitId}'));
       expect(actions, findsOneWidget);
@@ -522,7 +522,7 @@ void main() {
 
       await openResidentsTab(tester, controller);
 
-      final searchField = find.byKey(const Key('resident_search_field'));
+      final searchField = find.byKey(const Key('module_search_input'));
       expect(searchField, findsOneWidget);
 
       await tester.enterText(searchField, 'Z-999-ABSENT');
