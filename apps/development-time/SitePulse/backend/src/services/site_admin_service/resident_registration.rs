@@ -30,6 +30,9 @@ impl SiteAdminService {
         // Validate email & phone
         validate_email(&request.email)?;
         validate_owner_phone(&request)?;
+        if request.phone.trim().is_empty() {
+            request.phone.clear();
+        }
         if let Some(email) = request
             .tenant_email
             .as_deref()
@@ -483,7 +486,7 @@ impl SiteAdminService {
                     unit_id: unit_numeric_id,
                     person_id: person_numeric_id,
                     person_name: request.owner_full_name.clone(),
-                    person_phone: Some(request.phone.clone()),
+                    person_phone: (!request.phone.is_empty()).then(|| request.phone.clone()),
                     person_email: Some(email_norm.clone()),
                     role: DebtorType::from_str_loose(occ_type),
                     start_date: site_today.to_string(),

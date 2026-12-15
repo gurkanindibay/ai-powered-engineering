@@ -694,6 +694,22 @@ async fn registration_accepts_existing_owner_without_phone() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{assigned}");
+
+    let (status, resident_assigned) = call(
+        &app,
+        "POST",
+        &format!("/api/v1/site-admin/home-owners?site_id={a}"),
+        &token,
+        Some(serde_json::json!({
+            "block": "Z",
+            "unit_no": 905,
+            "floor": 3,
+            "is_resident": true,
+            "owner": {"kind": "existing", "person_id": person_id}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{resident_assigned}");
     t.drop_db().await;
 }
 
