@@ -106,10 +106,12 @@ pub async fn confirm_reconciliation(
                 None
             };
             let submitted_unit_id = if m.matched_unit_id.is_none() {
-                submitted_item.and_then(|item| {
-                    item.assigned_unit_id
-                        .clone()
-                        .or_else(|| item.matched_unit_id.clone())
+                m.assigned_unit_id.clone().or_else(|| {
+                    submitted_item.and_then(|item| {
+                        item.assigned_unit_id
+                            .clone()
+                            .or_else(|| item.matched_unit_id.clone())
+                    })
                 })
             } else {
                 None
@@ -170,21 +172,16 @@ pub async fn confirm_reconciliation(
                 m.transaction.sender_name.as_deref(),
                 assigned.as_ref(),
             )?;
-            let fallback_assigned_unit_id = m.matched_unit_id.is_none().then(|| unit.id.clone());
             lines.push(Line {
                 match_id: match_id.clone(),
-                unit,
+                unit: unit.clone(),
                 payer_role,
                 payer_name,
                 payer_person_id,
                 settles_owner_capital_dues: payload.owner_capital_match_ids.contains(match_id),
                 item: ReconciliationMatch {
                     site_id: payload.site_id.clone(),
-                    assigned_unit_id: assignment
-                        .as_ref()
-                        .map(|(id, _)| id.clone())
-                        .or_else(|| m.assigned_unit_id.clone())
-                        .or(fallback_assigned_unit_id),
+                    assigned_unit_id: m.matched_unit_id.is_none().then(|| unit.id.clone()),
                     assigned_debtor_role: assignment
                         .as_ref()
                         .map(|(_, role)| *role)
