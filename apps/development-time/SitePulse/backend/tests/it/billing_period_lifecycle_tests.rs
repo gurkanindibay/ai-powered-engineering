@@ -412,47 +412,6 @@ async fn close_evaluation_blocks_earlier_open_periods_and_unsettled_payments() {
         .inner
         .write()
         .await
-        .reconciliation_queue
-        .push(ReconciliationMatch {
-            match_id: "unmatched-october-transfer".to_string(),
-            site_id: SITE.to_string(),
-            transaction: BankTransactionItem {
-                transaction_id: "bank-tx-1".to_string(),
-                date: NaiveDate::from_ymd_opt(2026, 10, 10).unwrap(),
-                amount: d("10.00"),
-                currency: "TRY".to_string(),
-                description: "Unmatched transfer".to_string(),
-                sender_name: None,
-                sender_iban: None,
-                reference_no: None,
-            },
-            matched_unit_id: None,
-            matched_block: None,
-            matched_unit_number: None,
-            matched_resident_name: None,
-            confidence_score: 0,
-            matched_due_id: None,
-            outstanding_balance: None,
-            amount_matches_balance: false,
-            status: ReconciliationStatus::Unmatched,
-            status_code: "UNMATCHED".to_string(),
-            notes: None,
-            assigned_unit_id: None,
-            assigned_debtor_role: None,
-        });
-    let blocked_by_bank_line = BillingPeriodService::new(&state)
-        .evaluate_close(SITE, PERIOD_ID)
-        .await
-        .unwrap();
-    assert!(blocked_by_bank_line
-        .checks
-        .iter()
-        .any(|check| { check.check_id == "C5" && check.status == CloseCheckStatus::Blocked }));
-
-    state
-        .inner
-        .write()
-        .await
         .payment_entries
         .push(PaymentEntry {
             id: 1,
@@ -485,6 +444,77 @@ async fn close_evaluation_blocks_earlier_open_periods_and_unsettled_payments() {
         .checks
         .iter()
         .any(|check| { check.check_id == "C6" && check.status == CloseCheckStatus::Blocked }));
+}
+
+// covers: SC-07-12-67
+#[tokio::test]
+async fn close_evaluation_blocks_unresolved_bank_lines_without_an_active_account() {
+    let state = fixture(DuesPeriodStatus::Active, "100.00", "0.00").await;
+    state
+        .inner
+        .write()
+        .await
+        .site_bank_accounts
+        .retain(|account| account.site_id != SITE);
+
+    state
+        .inner
+        .write()
+        .await
+        .reconciliation_queue
+        .push(ReconciliationMatch {
+            match_id: "unmatched-october-transfer".to_string(),
+            site_id: SITE.to_string(),
+            transaction: BankTransactionItem {
+                transaction_id: "bank-tx-1".to_string(),
+                date: NaiveDate::from_ymd_opt(2026, 10, 10).unwrap(),
+                amount: d("10.00"),
+                currency: "TRY".to_string(),
+                description: "Unmatched transfer".to_string(),
+                sender_name: None,
+                sender_iban: None,
+                reference_no: None,
+            },
+            matched_unit_id: None,
+            matched_block: None,
+            matched_unit_number: None,
+            matched_resident_name: None,
+            confidence_score: 0,
+            matched_due_id: None,
+            outstanding_balance: None,
+            amount_matches_balance: false,
+            status: ReconciliationStatus::Unmatched,
+            status_code: "UNMATCHED".to_string(),
+            notes: None,
+            assigned_unit_id: None,
+            assigned_debtor_role: None,
+        });
+    let service = BillingPeriodService::new(&state);
+    for (status, expected) in [
+        (ReconciliationStatus::Unmatched, CloseCheckStatus::Blocked),
+        (
+            ReconciliationStatus::PendingApproval,
+            CloseCheckStatus::Blocked,
+        ),
+        (ReconciliationStatus::Approved, CloseCheckStatus::Passed),
+    ] {
+        {
+            let mut inner = state.inner.write().await;
+            let line = inner
+                .reconciliation_queue
+                .last_mut()
+                .expect("statement line");
+            line.status_code = status.db_code().to_string();
+            line.status = status;
+        }
+        let evaluation = service.evaluate_close(SITE, PERIOD_ID).await.unwrap();
+        let check = evaluation
+            .checks
+            .iter()
+            .find(|check| check.check_id == "C5")
+            .expect("C5");
+        assert_eq!(check.status, expected);
+    }
 }
 
 #[tokio::test]
