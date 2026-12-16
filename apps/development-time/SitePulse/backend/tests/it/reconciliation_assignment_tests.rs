@@ -655,3 +655,44 @@ async fn when_confirming_unmatched_item_without_assignment_then_returns_422_and_
         .expect("queued item");
     assert_eq!(item.status, ReconciliationStatus::Unmatched);
 }
+
+#[tokio::test]
+async fn when_unmatched_item_is_confirmed_with_submitted_matched_unit_id_then_it_is_approved() {
+    let state = state_with(vec![due("manual-due-1214", DebtorType::Tenant, "100.00")]).await;
+    let match_id = import_unmatched(&state, "TX-MANUAL-1214", "100.00").await;
+    let mut submitted = state
+        .inner
+        .read()
+        .await
+        .reconciliation_queue
+        .iter()
+        .find(|item| item.match_id == match_id)
+        .expect("queued item")
+        .clone();
+    submitted.matched_unit_id = Some(UNIT.to_string());
+    let (_, axum::Json(result)) = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![match_id.clone()],
+            matches: vec![submitted],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .expect("submitted matched_unit_id settles");
+    assert_eq!(result.confirmed_count, 1);
+    let inner = state.inner.read().await;
+    let item = inner
+        .reconciliation_queue
+        .iter()
+        .find(|item| item.match_id == match_id)
+        .expect("queued item");
+    assert_eq!(item.status, ReconciliationStatus::Approved);
+    assert_eq!(item.assigned_unit_id.as_deref(), Some(UNIT));
+    assert_eq!(inner.payment_receipts.len(), 1);
+}
