@@ -556,7 +556,7 @@ impl BillingPeriodRepository {
                 is_requester: self_approved && approve,
                 stepped_up,
             })
-            .map_err(|error| FinanceError::Forbidden(error.to_string()))?;
+            .map_err(FinanceError::from)?;
         }
         if approve {
             let later_closed: bool = tx

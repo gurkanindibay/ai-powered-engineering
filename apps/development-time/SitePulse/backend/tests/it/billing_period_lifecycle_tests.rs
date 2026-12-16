@@ -1597,7 +1597,7 @@ async fn sole_manager_reopen_requires_step_up() {
                 "without-step-up"
             )
             .await,
-        Err(FinanceError::Forbidden(_))
+        Err(FinanceError::StepUp(_))
     ));
     let approved = service
         .decide_reopen(
@@ -1647,6 +1647,7 @@ async fn reopen_handler_uses_authenticated_step_up_state() {
     .await
     .unwrap_err();
     assert_eq!(denied.0, axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(denied.1 .0["error"]["code"], "STEP_UP_REQUIRED");
     auth.stepped_up = true;
     let approved = sitepulse_backend::handlers::decide_billing_period_reopen(
         State(state),
