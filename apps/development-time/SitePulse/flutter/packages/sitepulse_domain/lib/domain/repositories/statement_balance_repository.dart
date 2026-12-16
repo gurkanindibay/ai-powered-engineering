@@ -30,16 +30,22 @@ class StatementBalanceAccount {
 class YearEndStatementBalances {
   /// The last day of the fiscal year, as `yyyy-MM-dd`.
   final String businessDate;
+  /// SitePulse's internal bank ledger balance on `businessDate`, if provided.
+  final Decimal? ledgerBalance;
   final List<StatementBalanceAccount> accounts;
 
   const YearEndStatementBalances({
     required this.businessDate,
+    this.ledgerBalance,
     required this.accounts,
   });
 
   factory YearEndStatementBalances.fromJson(Map<String, dynamic> json) =>
       YearEndStatementBalances(
         businessDate: json['business_date'] as String? ?? '',
+        ledgerBalance: json['ledger_balance'] == null
+            ? null
+            : readDecimal(json, 'ledger_balance'),
         accounts: (json['accounts'] as List<dynamic>? ?? const [])
             .cast<Map<String, dynamic>>()
             .map(StatementBalanceAccount.fromJson)

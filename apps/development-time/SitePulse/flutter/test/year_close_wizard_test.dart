@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
 import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
+import 'package:sitepulse/ui/components/year_close/year_close_wizard.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
@@ -361,4 +362,22 @@ void main() {
       expect(find.textContaining('(RC-10)'), findsNothing);
     },
   );
+
+  testWidgets('blocked year-close checks are styled with error color', (
+    tester,
+  ) async {
+    final site = _Site();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'year_close_start');
+
+    final context = tester.element(find.byType(YearCloseWizard));
+    final errorColor = Theme.of(context).colorScheme.error;
+    final blockedIcon = tester.widget<Icon>(find.byIcon(Icons.block));
+    expect(blockedIcon.color, errorColor);
+  });
 }

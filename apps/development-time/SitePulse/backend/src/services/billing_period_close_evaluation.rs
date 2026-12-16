@@ -58,7 +58,7 @@ impl<'a> BillingPeriodService<'a> {
             (None, Some(year)) => self.evaluate_year_close(site_id, year).await?,
             (None, None) => return Err(invalid("A period id or fiscal year is required")),
         };
-        if let Some(year) = fiscal_year {
+        if let (Some(_), Some(year)) = (period_id, fiscal_year) {
             let year_evaluation = self.evaluate_year_close(site_id, year).await?;
             evaluation.checks.extend(year_evaluation.checks);
             evaluation.fiscal_year = Some(year);

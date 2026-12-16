@@ -110,6 +110,20 @@ class _StatementBalanceCardState extends State<StatementBalanceCard> {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         if (sheet != null) Text('Ekstre tarihi: ${sheet.businessDate}'),
+        if (sheet?.ledgerBalance != null) ...[
+          const SizedBox(height: 4),
+          testId(
+            'statement_ledger_balance',
+            Text(
+              'Sistemdeki defter bakiyesi: ${MoneyFormatter.format(sheet!.ledgerBalance!)}',
+              key: const Key('statement_ledger_balance'),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+        ],
         if (_error != null)
           Text(
             _error!,

@@ -1114,6 +1114,8 @@ pub struct StatementBalanceAccount {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct YearEndStatementBalances {
     pub business_date: NaiveDate,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ledger_balance: Option<Decimal>,
     pub accounts: Vec<StatementBalanceAccount>,
 }
 
