@@ -45,7 +45,7 @@ async fn unmatched_bank_lines_block_close_with_or_without_an_active_account() {
             &[&site],
         )
         .await
-        .expect("no active account yet");
+        .expect("deactivate bank accounts");
     client
         .execute(
             "INSERT INTO reconciliation_queue
