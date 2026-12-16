@@ -5,7 +5,7 @@ or created through `SpPersonField` -> `showSpPersonPicker` -> `SpPersonForm`.
 """
 from __future__ import annotations
 
-from playwright.sync_api import Page
+from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from support.flutter import by_id, by_id_prefix, directory_has_more_pages, fill, turn_directory_page
@@ -96,6 +96,24 @@ class UnitWorkspace:
             self.page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         raise AssertionError(f"unit {unit_id}: none of the workspace actions {names} is offered")
 
+    def _scroll_into_view(self, locator: Locator) -> None:
+        """Scroll Flutter's canvas view until `locator` is inside the viewport."""
+        viewport = self.page.viewport_size or self.page.evaluate(
+            "() => ({width: window.innerWidth, height: window.innerHeight})"
+        )
+        self.page.mouse.move(viewport["width"] / 2, viewport["height"] / 2)
+        for _ in range(12):
+            box = locator.bounding_box()
+            if box is None:
+                return
+            if box["y"] >= 0 and box["y"] + box["height"] <= viewport["height"]:
+                return
+            delta = -400 if box["y"] < 0 else 400
+            self.page.mouse.wheel(0, delta)
+            self.page.evaluate(
+                "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+            )
+
     def back(self) -> None:
         """Return from the workspace to the directory it was opened from."""
         button = by_id(self.page, "workspace_return_btn")
@@ -104,6 +122,7 @@ class UnitWorkspace:
             button.wait_for(state="visible", timeout=5_000)
         except PlaywrightTimeoutError:
             return
+        self._scroll_into_view(button)
         button.click()
         button.wait_for(state="detached", timeout=10_000)
 
@@ -112,5 +131,6 @@ class UnitWorkspace:
         self.back()
         module = by_id(self.page, "module_bottom_close_btn")
         if module.count() > 0:
+            self._scroll_into_view(module)
             module.click()
             module.wait_for(state="detached", timeout=10_000)
