@@ -14,6 +14,7 @@ on:
       - 'scripts/agent_usage_collector.py'
       - 'tests/agent_usage_collector/**'
       - '.github/workflows/agent-monitor-ci.yml'
+      - '.github/workflows/agent-relaunch.yml'
   workflow_dispatch:
 
 permissions:

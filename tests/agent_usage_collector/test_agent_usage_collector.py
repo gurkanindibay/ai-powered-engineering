@@ -7,8 +7,11 @@ import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
+from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("agent_usage_collector", ROOT / "scripts" / "agent_usage_collector.py")
@@ -139,6 +142,32 @@ class CopilotAndPublishTests(unittest.TestCase):
 
     def test_watch_minimum(self) -> None:
         self.assertEqual(auc.main(["--watch", "5"]), 2)
+
+    def test_create_gist_retries_after_publish_failure_in_watch_mode(self) -> None:
+        class StopAfterRetry(Exception):
+            pass
+
+        calls = 0
+
+        def run(args, stdin):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("temporary network failure")
+            return "gist-123\n"
+
+        stdout = StringIO()
+        stderr = StringIO()
+        with mock.patch.object(auc.time, "sleep", side_effect=[None, StopAfterRetry]):
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                with self.assertRaises(StopAfterRetry):
+                    auc.main(["--create-gist", "--watch", "60", *sum((["--skip", p] for p in
+                             ["claude", "codex", "copilot", "deepseek", "antigravity"]), [])], run=run)
+
+        self.assertEqual(calls, 2)
+        self.assertIn("publish failed: temporary network failure", stderr.getvalue())
+        self.assertNotIn("gist id: None", stdout.getvalue())
+        self.assertIn("gist id: gist-123", stdout.getvalue())
 
 
 if __name__ == "__main__":

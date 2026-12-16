@@ -465,9 +465,10 @@ def main(argv: list[str] | None = None, run: Runner = gh) -> int:
                 sys.stderr.write(f"publish failed: {exc}\n")
                 if not args.watch:
                     return 2
-            if args.create_gist:
-                sys.stdout.write(f"gist id: {gist_id}  (enter it in the app's settings)\n")
-                args.create_gist = False
+            else:
+                if args.create_gist:
+                    sys.stdout.write(f"gist id: {gist_id}  (enter it in the app's settings)\n")
+                    args.create_gist = False
         if args.json:
             sys.stdout.write(json.dumps(snapshot, indent=2) + "\n")
         else:

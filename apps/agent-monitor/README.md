@@ -43,8 +43,11 @@ publishes a JSON snapshot to a **secret gist** that the app reads.
    Pull requests read, Checks read, Actions read/write, Metadata read; account permission Gists read.
 4. **In the app's Settings**, enter the token, the repositories, the gist id, and optionally the DeepSeek key.
    Keys stay in Android's encrypted storage.
-5. **To restart stuck work from the phone**, add the repository secrets the relaunch workflow uses:
-   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), `OPENAI_API_KEY` (Codex), `DEEPSEEK_API_KEY`.
+5. **To restart stuck work from the phone**, add these repository secrets:
+   - `AGENT_RELAUNCH_TOKEN`: a fine-grained PAT for this repository with Contents read/write, Issues read/write,
+     Pull requests read/write, Checks read, Actions read, and Metadata read. The workflow uses it for claims,
+     agent pushes, and to ensure CI starts for the pushed branches and pull requests.
+   - `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), `OPENAI_API_KEY` (Codex), and `DEEPSEEK_API_KEY`.
    The workflow has to be on the default branch before GitHub lets the app start it. Copilot needs the
    Copilot coding agent turned on for the repository.
 
