@@ -3581,7 +3581,7 @@ async fn sole_manager_approves_the_accountants_reopen_request_with_step_up() {
                 "without-step-up"
             )
             .await,
-        Err(FinanceError::Forbidden(_))
+        Err(FinanceError::StepUp(_))
     ));
     let approved = service
         .decide_reopen(
