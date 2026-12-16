@@ -696,3 +696,58 @@ async fn when_unmatched_item_is_confirmed_with_submitted_matched_unit_id_then_it
     assert_eq!(item.assigned_unit_id.as_deref(), Some(UNIT));
     assert_eq!(inner.payment_receipts.len(), 1);
 }
+
+#[tokio::test]
+async fn when_unmatched_item_is_confirmed_with_other_site_matched_unit_id_then_returns_403_and_writes_no_receipt(
+) {
+    let state = state_with(vec![due(
+        "other-site-due-1214",
+        DebtorType::Tenant,
+        "100.00",
+    )])
+    .await;
+    let other_unit_id = {
+        let mut inner = state.inner.write().await;
+        let mut other = inner.units.first().expect("seeded unit").clone();
+        other.id = "other-site-unit-1214".to_string();
+        other.site_id = "site-other-1214".to_string();
+        let id = other.id.clone();
+        inner.units.push(other);
+        id
+    };
+    let match_id = import_unmatched(&state, "TX-OTHER-SITE-1214", "100.00").await;
+    let mut submitted = state
+        .inner
+        .read()
+        .await
+        .reconciliation_queue
+        .iter()
+        .find(|item| item.match_id == match_id)
+        .expect("queued item")
+        .clone();
+    submitted.matched_unit_id = Some(other_unit_id);
+    let err = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![match_id.clone()],
+            matches: vec![submitted],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .expect_err("other-site matched_unit_id must return 403");
+    assert_eq!(err.0, StatusCode::FORBIDDEN);
+    let inner = state.inner.read().await;
+    assert!(inner.payment_receipts.is_empty());
+    let item = inner
+        .reconciliation_queue
+        .iter()
+        .find(|item| item.match_id == match_id)
+        .expect("queued item");
+    assert_eq!(item.status, ReconciliationStatus::Unmatched);
+}
