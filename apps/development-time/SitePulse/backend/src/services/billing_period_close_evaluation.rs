@@ -702,7 +702,7 @@ fn evaluate_month_close_checks(
         blocking(
             "C5",
             !unmatched_bank_lines,
-            "Bank lines must be matched or explicitly parked.",
+            "Bank lines must be approved or rejected (none may remain unmatched or pending approval).",
         ),
         blocking(
             "C6",
