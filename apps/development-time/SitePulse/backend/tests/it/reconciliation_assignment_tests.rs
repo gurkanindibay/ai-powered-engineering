@@ -552,3 +552,47 @@ async fn when_transfer_exceeds_named_period_balance_then_preview_notes_show_scop
         "expected named-period-scoped surplus hint, got: {notes}"
     );
 }
+
+// covers: SC-13-09-07
+#[tokio::test]
+async fn when_unmatched_item_is_assigned_in_confirmation_then_it_is_approved() {
+    let state = state_with(vec![due("manual-due-1209", DebtorType::Tenant, "100.00")]).await;
+    let match_id = import_unmatched(&state, "TX-MANUAL-1209", "100.00").await;
+    let mut submitted = state
+        .inner
+        .read()
+        .await
+        .reconciliation_queue
+        .iter()
+        .find(|item| item.match_id == match_id)
+        .expect("queued item")
+        .clone();
+    submitted.assigned_unit_id = Some(UNIT.to_string());
+    submitted.assigned_debtor_role = Some(DebtorType::Tenant);
+    let (_, axum::Json(result)) = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![match_id.clone()],
+            matches: vec![submitted],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .expect("manual assignment settles");
+    assert_eq!(result.confirmed_count, 1);
+    let inner = state.inner.read().await;
+    let item = inner
+        .reconciliation_queue
+        .iter()
+        .find(|item| item.match_id == match_id)
+        .expect("queued item");
+    assert_eq!(item.status, ReconciliationStatus::Approved);
+    assert_eq!(item.assigned_unit_id.as_deref(), Some(UNIT));
+    assert_eq!(item.assigned_debtor_role, Some(DebtorType::Tenant));
+    assert_eq!(inner.payment_receipts.len(), 1);
+}
