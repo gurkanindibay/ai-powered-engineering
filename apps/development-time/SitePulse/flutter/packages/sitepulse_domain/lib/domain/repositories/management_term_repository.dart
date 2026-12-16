@@ -10,7 +10,10 @@ abstract class ManagementTermRepository {
     required int decisionId,
     required List<String> managerUserIds,
     required List<String> auditorUserIds,
+    int? handoverDays,
   });
+
+  Future<ManagementOverview> completeHandover({String? targetUserId});
 
   Future<void> setTermYears(int years);
   Future<void> setAssemblySchedule({int? month, String? article});

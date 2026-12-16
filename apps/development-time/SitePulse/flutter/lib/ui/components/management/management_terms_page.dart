@@ -8,6 +8,7 @@ import 'package:sitepulse_domain/domain/repositories/auth_security_repository.da
 import 'package:sitepulse_domain/domain/repositories/management_term_repository.dart';
 
 import '../../../l10n/app_strings.dart';
+import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
@@ -21,11 +22,15 @@ class ManagementTermsPage extends StatefulWidget {
     required this.repository,
     this.canManage = false,
     this.security,
+    this.onSessionRefresh,
+    this.currentUserId,
   });
 
   final ManagementTermRepository repository;
   final bool canManage;
   final AuthSecurityRepository? security;
+  final Future<void> Function()? onSessionRefresh;
+  final String? currentUserId;
 
   @override
   State<ManagementTermsPage> createState() => _ManagementTermsPageState();
@@ -37,6 +42,7 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
   ElectionDecision? _decision;
   final List<ElectionCandidate> _managers = [];
   final List<ElectionCandidate> _auditors = [];
+  int? _handoverDays;
   bool _failed = false;
   bool _saving = false;
   String? _error;
@@ -109,16 +115,73 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
     }
   }
 
-  Future<void> _record() => _save(() async {
-    await widget.repository.recordElection(
-      decisionId: _decision!.id,
-      managerUserIds: [for (final person in _managers) person.userId],
-      auditorUserIds: [for (final person in _auditors) person.userId],
+  Future<void> _record() async {
+    final revokesSelfImmediately =
+        _managers.isNotEmpty &&
+        (_handoverDays ?? 0) == 0 &&
+        (widget.currentUserId == null ||
+            !_managers.any((p) => p.userId == widget.currentUserId));
+    if (revokesSelfImmediately) {
+      final confirmed = await showSpPage<bool>(
+        context: context,
+        builder: (dialogContext) => SpAlertPage(
+          title: const Text(AppStrings.selfRevocationWarningTitle),
+          content: const Text(AppStrings.selfRevocationWarningBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(AppStrings.cancel),
+            ),
+            testId(
+              'confirm_self_revocation',
+              FilledButton(
+                key: const Key('confirm_self_revocation'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text(AppStrings.selfRevocationConfirm),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    var saved = false;
+    await _save(() async {
+      await widget.repository.recordElection(
+        decisionId: _decision!.id,
+        managerUserIds: [for (final person in _managers) person.userId],
+        auditorUserIds: [for (final person in _auditors) person.userId],
+        handoverDays: _handoverDays,
+      );
+      saved = true;
+      _decision = null;
+      _managers.clear();
+      _auditors.clear();
+      _handoverDays = null;
+    });
+    if (saved && revokesSelfImmediately && mounted) {
+      final refresh =
+          widget.onSessionRefresh ?? RepositoryRegistry.sessionRefreshOrNull();
+      if (refresh != null) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        await refresh();
+      }
+    }
+  }
+
+  bool _hasActiveHandoverOverlap(ManagementOverview overview) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final hasIncomingOpen = overview.terms.any(
+      (term) => term.isManager && term.endsBefore == null,
     );
-    _decision = null;
-    _managers.clear();
-    _auditors.clear();
-  });
+    if (!hasIncomingOpen) return false;
+    return overview.terms.any((term) {
+      if (!term.isManager || term.endsBefore == null) return false;
+      final end = DateTime.tryParse(term.endsBefore!);
+      return end != null && end.isAfter(today);
+    });
+  }
 
   Future<void> _pickDecision() async {
     final picked = await showSpSelection<ElectionDecision>(
@@ -225,6 +288,19 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
               '${term.startsOn} – ${term.endsBefore ?? 'devam ediyor'}',
             ),
           ),
+        if (widget.canManage && _hasActiveHandoverOverlap(overview)) ...[
+          const SizedBox(height: 8),
+          testId(
+            'complete_handover_button',
+            OutlinedButton(
+              key: const Key('complete_handover_button'),
+              onPressed: _saving
+                  ? null
+                  : () => _save(() => widget.repository.completeHandover()),
+              child: const Text(AppStrings.completeHandoverButton),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Text(AppStrings.managementTermLength, style: headline),
         Wrap(
@@ -321,6 +397,29 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
         AppStrings.managementElectionAddManager,
         _managers,
       ),
+      if (_managers.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        const Text(AppStrings.handoverOverlapLabel),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final (days, label) in const [
+              (null, AppStrings.handoverImmediate),
+              (7, AppStrings.handoverSevenDays),
+              (14, AppStrings.handoverFourteenDays),
+            ])
+              testId(
+                'election_handover_days_${days ?? 0}',
+                ChoiceChip(
+                  key: Key('election_handover_days_${days ?? 0}'),
+                  label: Text(label),
+                  selected: _handoverDays == days,
+                  onSelected: (_) => setState(() => _handoverDays = days),
+                ),
+              ),
+          ],
+        ),
+      ],
       _people(
         'election_add_auditor',
         AppStrings.managementElectionAddAuditor,

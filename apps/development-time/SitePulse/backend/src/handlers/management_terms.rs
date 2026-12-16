@@ -9,10 +9,14 @@ use crate::{
     authorization::AuthzContext,
     error::AppError,
     models::{
-        AccountableTerm, AssemblyScheduleSettings, ElectionOptionsResponse, ManagementTermSettings,
-        ManagementTermsResponse, RecordElectionRequest,
+        AccountableTerm, AssemblyScheduleSettings, CompleteHandoverRequest,
+        ElectionOptionsResponse, ManagementTermSettings, ManagementTermsResponse,
+        RecordElectionRequest,
     },
-    services::{finance_common::Caller, management_term_service as terms},
+    services::{
+        finance_common::Caller, management_handover_service as handovers,
+        management_term_service as terms,
+    },
     state::AppState,
 };
 
@@ -37,6 +41,18 @@ pub async fn record_election(
 ) -> Result<Json<ManagementTermsResponse>, AppError> {
     let caller = Caller::from_claims(&ctx.claims);
     Ok(Json(terms::record_election(&state, &caller, input).await?))
+}
+
+pub async fn complete_handover(
+    State(state): State<AppState>,
+    ctx: AuthzContext,
+    input: Option<Json<CompleteHandoverRequest>>,
+) -> Result<Json<ManagementTermsResponse>, AppError> {
+    let caller = Caller::from_claims(&ctx.claims);
+    let target_user_id = input.and_then(|Json(body)| body.target_user_id);
+    Ok(Json(
+        handovers::complete_handover(&state, &caller, target_user_id).await?,
+    ))
 }
 
 pub async fn update_management_term_settings(

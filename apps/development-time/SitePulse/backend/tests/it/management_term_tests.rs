@@ -628,3 +628,179 @@ async fn staff_notices_go_to_the_manager_in_office() {
     let described = terms::describe(&state, SITE).await.expect("overview");
     assert_eq!(described.names["new-mgr"], "User new-mgr");
 }
+
+async fn elect_with_handover(
+    state: &AppState,
+    on: NaiveDate,
+    managers: &[&str],
+    auditors: &[&str],
+    handover_days: Option<u16>,
+) -> Result<(), FinanceError> {
+    let decision = AssemblyService::new(state)
+        .record_decision(
+            &chair("old-mgr"),
+            serde_json::from_value::<RecordDecisionRequest>(json!({
+                "title": "Yönetici devri seçimi",
+                "text": "Genel kurul seçimi",
+                "decided_on": on,
+            }))
+            .expect("decision request"),
+        )
+        .await
+        .expect("decision recorded");
+    let request = serde_json::from_value(json!({
+        "decision_id": decision.id,
+        "manager_user_ids": managers,
+        "auditor_user_ids": auditors,
+        "handover_days": handover_days,
+    }))
+    .expect("election request");
+    terms::record_election(state, &chair("old-mgr"), request)
+        .await
+        .map(|_| ())
+}
+
+#[tokio::test]
+async fn when_election_has_handover_overlap_then_both_managers_stay_active_until_expiry() {
+    let state = site().await;
+    let on = today(&state).await;
+    elect_with_handover(&state, on, &["new-mgr"], &[], Some(7))
+        .await
+        .expect("election with handover");
+
+    let site_terms = terms::site_terms(&state, SITE).await.expect("terms");
+    let old_term = site_terms
+        .iter()
+        .find(|t| t.user_id == "old-mgr" && t.role == Role::SiteManager)
+        .expect("old-mgr term");
+    let expected_end = on + Days::new(7);
+    assert_eq!(old_term.ends_before, Some(expected_end));
+    assert!(roles_of(&state, "old-mgr")
+        .await
+        .contains(&Role::SiteManager));
+    assert!(roles_of(&state, "new-mgr")
+        .await
+        .contains(&Role::SiteManager));
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let old_token = crate::support::token(&state, "old-mgr", Role::SiteManager, SITE, None).await;
+    let new_token = crate::support::token(&state, "new-mgr", Role::SiteManager, SITE, None).await;
+
+    for token in [&old_token, &new_token] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/fiscal-years")
+                    .header("Authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+    }
+}
+
+#[tokio::test]
+async fn when_incoming_manager_completes_handover_then_outgoing_term_ends_immediately() {
+    let state = site().await;
+    let on = today(&state).await;
+    elect_with_handover(&state, on, &["new-mgr"], &[], Some(14))
+        .await
+        .expect("election with handover");
+
+    // Outgoing manager cannot complete takeover on incoming manager.
+    let err = sitepulse_backend::services::management_handover_service::complete_handover(
+        &state,
+        &chair("old-mgr"),
+        None,
+    )
+    .await
+    .expect_err("outgoing cannot revoke incoming open term");
+    assert!(matches!(err, FinanceError::NotFound(_)), "{err:?}");
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let old_token = crate::support::token(&state, "old-mgr", Role::SiteManager, SITE, None).await;
+    let new_token = crate::support::token(&state, "new-mgr", Role::SiteManager, SITE, None).await;
+
+    // Incoming manager completes takeover via HTTP endpoint.
+    let complete_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/management-terms/handover-complete")
+                .header("Authorization", format!("Bearer {new_token}"))
+                .header("Content-Type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(complete_resp.status(), StatusCode::OK);
+
+    let updated = terms::describe(&state, SITE).await.expect("overview");
+    let old_term = updated
+        .terms
+        .iter()
+        .find(|t| t.user_id == "old-mgr" && t.role == Role::SiteManager)
+        .expect("old-mgr term");
+    assert_eq!(old_term.ends_before, Some(on));
+
+    // Outgoing manager immediately loses full fiscal-year list access (403),
+    // while incoming manager keeps full access (200).
+    let old_fy = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/fiscal-years")
+                .header("Authorization", format!("Bearer {old_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(old_fy.status(), StatusCode::FORBIDDEN);
+
+    let new_fy = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/fiscal-years")
+                .header("Authorization", format!("Bearer {new_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(new_fy.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn when_handover_days_exceeds_limit_then_election_is_rejected() {
+    let state = site().await;
+    let on = today(&state).await;
+    let err = elect_with_handover(&state, on, &["new-mgr"], &[], Some(31))
+        .await
+        .expect_err("handover > 30 days should fail");
+    assert!(matches!(err, FinanceError::Invalid(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn when_same_manager_is_re_elected_with_handover_days_then_no_duplicate_open_term() {
+    let state = site().await;
+    let on = today(&state).await;
+    elect_with_handover(&state, on, &["old-mgr", "new-mgr"], &[], Some(7))
+        .await
+        .expect("re-election with handover");
+
+    let site_terms = terms::site_terms(&state, SITE).await.expect("terms");
+    let old_mgr_terms: Vec<_> = site_terms
+        .iter()
+        .filter(|t| t.user_id == "old-mgr" && t.role == Role::SiteManager)
+        .collect();
+    assert_eq!(old_mgr_terms.len(), 2);
+    assert_eq!(old_mgr_terms[0].ends_before, Some(on));
+    assert_eq!(old_mgr_terms[1].starts_on, on);
+    assert_eq!(old_mgr_terms[1].ends_before, None);
+}

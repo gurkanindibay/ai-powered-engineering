@@ -26,6 +26,8 @@ use sitepulse_domain::domain::{
 
 /// Warning code of an overdue assembly (TM-10); clients localize it.
 const OVERDUE_WARNING: &str = "ASSEMBLY_OVERDUE";
+/// Maximum co-management handover overlap window in days.
+const MAX_HANDOVER_DAYS: u16 = 30;
 
 fn unavailable(error: impl std::fmt::Display) -> FinanceError {
     FinanceError::Unavailable(error.to_string())
@@ -48,7 +50,7 @@ pub(crate) fn term(record: &ManagementTermRecord) -> Option<ManagementTerm> {
     .ok()
 }
 
-fn in_force(record: &ManagementTermRecord, today: NaiveDate) -> bool {
+pub(crate) fn in_force(record: &ManagementTermRecord, today: NaiveDate) -> bool {
     term(record).is_some_and(|t| t.active_on(today))
 }
 
@@ -441,8 +443,9 @@ pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOption
     }
 }
 
-/// Ends the role's open terms on `date` and starts the elected ones. The first
-/// election also records whoever held the role until then.
+/// Ends the role's open terms on `date` (or after `handover_days` for
+/// replaced `SITE_MANAGER`s) and starts the elected ones. The first election
+/// also records whoever held the role until then.
 fn elect(
     inner: &AppStateInner,
     terms: &mut Vec<ManagementTermRecord>,
@@ -451,12 +454,29 @@ fn elect(
     elected: &[String],
     date: NaiveDate,
     decision_ref: &str,
+    handover_days: Option<u16>,
 ) -> FinanceResult<()> {
     if terms.iter().any(|t| t.role == role && t.starts_on >= date) {
         return Err(FinanceError::Conflict(
             "An election on or after this decision's date is already recorded".to_string(),
         ));
     }
+    let overlap_end = match (role, handover_days) {
+        (Role::SiteManager, Some(days)) if days > 0 => {
+            if days > MAX_HANDOVER_DAYS {
+                return Err(FinanceError::Invalid(format!(
+                    "Handover overlap period cannot exceed {MAX_HANDOVER_DAYS} days"
+                )));
+            }
+            Some(
+                date.checked_add_days(chrono::Days::new(u64::from(days)))
+                    .ok_or_else(|| {
+                        FinanceError::Invalid("Handover end date is out of range".to_string())
+                    })?,
+            )
+        }
+        _ => None,
+    };
     if !terms.iter().any(|t| t.role == role) {
         let day_before = date.pred_opt().unwrap_or(date);
         let timezone = inner
@@ -475,7 +495,7 @@ fn elect(
                 role,
                 starts_on: crate::domain::clock::local_date(&timezone, user.created_at)
                     .min(day_before),
-                ends_before: Some(date),
+                ends_before: None,
                 decision_ref: BEFORE_RECORDED_TERMS.to_string(),
             });
         }
@@ -484,7 +504,18 @@ fn elect(
         .iter_mut()
         .filter(|t| t.role == role && t.ends_before.is_none_or(|end| end > date))
     {
-        open.ends_before = Some(date);
+        let re_elected = elected
+            .iter()
+            .any(|id| crate::auth::same_id(id, &open.user_id));
+        if re_elected {
+            open.ends_before = Some(date);
+        } else if let Some(overlap_end) = overlap_end {
+            if open.ends_before.is_none_or(|end| end > overlap_end) {
+                open.ends_before = Some(overlap_end);
+            }
+        } else {
+            open.ends_before = Some(date);
+        }
     }
     terms.extend(elected.iter().map(|user_id| ManagementTermRecord {
         site_id: site_id.to_string(),
@@ -509,12 +540,13 @@ pub(crate) fn replace_site_terms(
     inner.management_terms.extend(terms);
 }
 
-fn concurrent_election() -> FinanceError {
+pub(crate) fn concurrent_election() -> FinanceError {
     FinanceError::Conflict("Another election was just recorded; please retry".to_string())
 }
 
 /// Computes a site's terms without writing them, so callers can persist the
 /// election together with the assembly decision that authorized it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_election(
     inner: &AppStateInner,
     site_id: &str,
@@ -523,6 +555,7 @@ pub(crate) fn prepare_election(
     auditors: &[String],
     date: NaiveDate,
     decision_number: i32,
+    handover_days: Option<u16>,
 ) -> FinanceResult<Vec<ManagementTermRecord>> {
     if managers.is_empty() && auditors.is_empty() {
         return Err(FinanceError::Invalid(
@@ -544,7 +577,16 @@ pub(crate) fn prepare_election(
     let reference = format!("Karar No {decision_number}");
     for (role, elected) in [(Role::SiteManager, managers), (Role::Auditor, auditors)] {
         if !elected.is_empty() {
-            elect(inner, &mut terms, site_id, role, elected, date, &reference)?;
+            elect(
+                inner,
+                &mut terms,
+                site_id,
+                role,
+                elected,
+                date,
+                &reference,
+                handover_days,
+            )?;
         }
     }
     let in_office = |role: Role| {
@@ -618,6 +660,7 @@ pub async fn record_election(
             &auditors,
             decision.decided_on,
             decision.decision_number,
+            request.handover_days,
         )?;
         // A change recorded on its own is a mid-term change (TM-8): the year
         // stays open.
@@ -671,6 +714,7 @@ pub async fn record_election(
         decision_id = request.decision_id,
         managers = managers.len(),
         auditors = auditors.len(),
+        handover_days = request.handover_days,
         "MANAGEMENT_ELECTION_RECORDED"
     );
     describe(state, site_id).await

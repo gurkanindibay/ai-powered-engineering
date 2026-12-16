@@ -11,6 +11,9 @@ class _FakeTerms implements ManagementTermRepository {
   int? decisionId;
   int? planMonth;
   String? planArticle;
+  int? handoverDays;
+  bool completedHandover = false;
+  bool hasHandoverOverlap = false;
   List<String> warnings = const [];
 
   @override
@@ -21,15 +24,23 @@ class _FakeTerms implements ManagementTermRepository {
     'warnings': warnings,
     'provisional_budget_deadline': '2027-03-10',
     'assembly_schedule': {'plan_month': planMonth, 'plan_article': planArticle},
-    'names': {'7': 'Ayşe Yılmaz'},
+    'names': {'7': 'Ayşe Yılmaz', '9': 'Mehmet Demir'},
     'terms': [
       {
         'user_id': '7',
         'role': 'SITE_MANAGER',
         'starts_on': '2025-01-10',
-        'ends_before': null,
+        'ends_before': hasHandoverOverlap ? '2099-01-20' : null,
         'decision_ref': 'Karar No 1',
       },
+      if (hasHandoverOverlap)
+        {
+          'user_id': '9',
+          'role': 'SITE_MANAGER',
+          'starts_on': '2026-01-12',
+          'ends_before': null,
+          'decision_ref': 'Karar No 2',
+        },
     ],
   });
 
@@ -53,10 +64,20 @@ class _FakeTerms implements ManagementTermRepository {
     required int decisionId,
     required List<String> managerUserIds,
     required List<String> auditorUserIds,
+    int? handoverDays,
   }) async {
     this.decisionId = decisionId;
     managers = managerUserIds;
+    this.handoverDays = handoverDays;
+    hasHandoverOverlap = (handoverDays ?? 0) > 0;
     overdue = false;
+  }
+
+  @override
+  Future<ManagementOverview> completeHandover({String? targetUserId}) async {
+    completedHandover = true;
+    hasHandoverOverlap = false;
+    return overview();
   }
 
   @override
@@ -148,6 +169,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('election_save')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_self_revocation')));
+    await tester.pumpAndSettle();
 
     expect(terms.decisionId, 3);
     expect(terms.managers, ['9']);
@@ -169,4 +192,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(terms.termYears, 1);
   });
+
+  testWidgets(
+    'records election with 7-day handover overlap and completes takeover',
+    (tester) async {
+      final terms = _FakeTerms();
+      await _open(tester, terms, canManage: true);
+
+      await tester.tap(find.byKey(const Key('election_decision')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('election_decision_3')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('election_add_manager')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('election_candidate_9')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('election_handover_days_7')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('election_save')));
+      await tester.pumpAndSettle();
+
+      // Overlap selected: no self-revocation dialog, handoverDays=7 sent.
+      expect(terms.handoverDays, 7);
+      expect(find.byKey(const Key('complete_handover_button')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('complete_handover_button')));
+      await tester.pumpAndSettle();
+      expect(terms.completedHandover, isTrue);
+      expect(find.byKey(const Key('complete_handover_button')), findsNothing);
+    },
+  );
 }

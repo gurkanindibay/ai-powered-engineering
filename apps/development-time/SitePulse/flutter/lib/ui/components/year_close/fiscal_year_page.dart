@@ -34,6 +34,8 @@ class FiscalYearPage extends StatefulWidget {
     this.canRecordAssemblyDecision = true,
     this.security,
     this.statements,
+    this.onSessionRefresh,
+    this.currentUserId,
   });
 
   final FiscalYearRepository? repository;
@@ -41,6 +43,8 @@ class FiscalYearPage extends StatefulWidget {
   final bool canRecordAssemblyDecision;
   final AuthSecurityRepository? security;
   final StatementBalanceRepository? statements;
+  final Future<void> Function()? onSessionRefresh;
+  final String? currentUserId;
 
   /// The "Mali yıl" action of the billing periods page.
   static Widget entryButton(
@@ -81,9 +85,11 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   AssemblyBudgetAdoption? _adoption;
   bool _loading = true;
   bool _failed = false;
+  bool _permissionDenied = false;
   bool _submittingDecision = false;
   String _decisionOutcome = 'APPROVED';
   int _callNumber = 1;
+  int? _handoverDays;
   String? _decisionError;
   late final TextEditingController _decisionDateController;
   late final TextEditingController _decisionNotesController;
@@ -118,6 +124,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
     setState(() {
       _loading = true;
       _failed = false;
+      _permissionDenied = false;
     });
     try {
       final years = await _repository.fiscalYears();
@@ -170,6 +177,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       setState(() {
         _loading = false;
         _failed = true;
+        _permissionDenied = error is ApiFailure && error.isPermissionDenied;
       });
     }
   }
@@ -261,6 +269,35 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       );
       return;
     }
+    final revokesSelfImmediately =
+        _electedManagers.isNotEmpty &&
+        (_handoverDays ?? 0) == 0 &&
+        (widget.currentUserId == null ||
+            !_electedManagers.any((p) => p.userId == widget.currentUserId));
+    if (revokesSelfImmediately) {
+      final confirmed = await showSpPage<bool>(
+        context: context,
+        builder: (dialogContext) => SpAlertPage(
+          title: const Text(AppStrings.selfRevocationWarningTitle),
+          content: const Text(AppStrings.selfRevocationWarningBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text(AppStrings.cancel),
+            ),
+            testId(
+              'confirm_self_revocation',
+              FilledButton(
+                key: const Key('confirm_self_revocation'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text(AppStrings.selfRevocationConfirm),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     setState(() {
       _submittingDecision = true;
       _decisionError = null;
@@ -290,6 +327,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
                   auditorUserIds: [
                     for (final person in _electedAuditors) person.userId,
                   ],
+                  handoverDays: _handoverDays,
                 ),
         );
       }
@@ -314,9 +352,17 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
       _managerReleases.clear();
       _electedManagers.clear();
       _electedAuditors.clear();
+      _handoverDays = null;
       _adoption = null;
       if (!mounted) return;
       setState(() => _submittingDecision = false);
+      final refresh =
+          widget.onSessionRefresh ?? RepositoryRegistry.sessionRefreshOrNull();
+      if (revokesSelfImmediately && refresh != null) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        await refresh();
+        return;
+      }
       await _load(year);
     } catch (error) {
       if (!mounted) return;
@@ -358,10 +404,31 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
   Widget _body(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_failed) {
+      final refresh =
+          widget.onSessionRefresh ?? RepositoryRegistry.sessionRefreshOrNull();
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Mali yıl bilgileri yüklenemedi.'),
-          TextButton(onPressed: _load, child: const Text('Tekrar dene')),
+          Text(
+            _permissionDenied
+                ? AppStrings.fiscalYearPermissionDenied
+                : 'Mali yıl bilgileri yüklenemedi.',
+          ),
+          const SizedBox(height: 8),
+          if (_permissionDenied && refresh != null)
+            testId(
+              'fiscal_year_refresh_session',
+              TextButton(
+                key: const Key('fiscal_year_refresh_session'),
+                onPressed: () async {
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                  await refresh();
+                },
+                child: const Text(AppStrings.refreshSession),
+              ),
+            )
+          else
+            TextButton(onPressed: _load, child: const Text('Tekrar dene')),
         ],
       );
     }
@@ -578,6 +645,29 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
               child: const Text('Yönetici ekle'),
             ),
           ),
+          if (_electedManagers.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(AppStrings.handoverOverlapLabel),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (days, label) in const [
+                  (null, AppStrings.handoverImmediate),
+                  (7, AppStrings.handoverSevenDays),
+                  (14, AppStrings.handoverFourteenDays),
+                ])
+                  testId(
+                    'assembly_handover_days_${days ?? 0}',
+                    ChoiceChip(
+                      key: Key('assembly_handover_days_${days ?? 0}'),
+                      label: Text(label),
+                      selected: _handoverDays == days,
+                      onSelected: (_) => setState(() => _handoverDays = days),
+                    ),
+                  ),
+              ],
+            ),
+          ],
           for (final person in _electedAuditors)
             InputChip(
               label: Text('Denetçi: ${person.fullName}'),
