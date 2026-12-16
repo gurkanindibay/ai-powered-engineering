@@ -87,5 +87,18 @@ void main() {
       ),
     );
     expect(field.controller?.text, isEmpty);
+    expect(find.byKey(const Key('statement_balance_difference')), findsNothing);
+
+    await tester.enterText(
+      find.byKey(const Key('statement_balance_7')),
+      '8.400,00',
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('statement_balance_difference')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Fark: -₺99,99'), findsOneWidget);
   });
 }

@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
@@ -46,6 +47,24 @@ class _StatementBalanceCardState extends State<StatementBalanceCard> {
     super.dispose();
   }
 
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Decimal? _enteredTotal(YearEndStatementBalances sheet) {
+    Decimal total = Decimal.zero;
+    var anyParsed = false;
+    for (final account in sheet.accounts) {
+      final raw = _fields[account.id]?.text ?? '';
+      if (raw.trim().isEmpty) continue;
+      final parsed = MoneyInput.parse(raw).amount;
+      if (parsed == null) return null;
+      total += parsed;
+      anyParsed = true;
+    }
+    return anyParsed ? total : null;
+  }
+
   Future<void> _load() async {
     try {
       final sheet = await widget.repository.yearEndStatements(widget.year);
@@ -56,7 +75,7 @@ class _StatementBalanceCardState extends State<StatementBalanceCard> {
           account.id,
           () => TextEditingController(
             text: balance == null ? '' : MoneyFormatter.formatPlain(balance),
-          ),
+          )..addListener(_onFieldChanged),
         );
       }
       setState(() => _sheet = sheet);
@@ -123,6 +142,22 @@ class _StatementBalanceCardState extends State<StatementBalanceCard> {
               ),
             ),
           ),
+          if (_enteredTotal(sheet) case final enteredTotal?) ...[
+            const SizedBox(height: 2),
+            testId(
+              'statement_balance_difference',
+              Text(
+                'Fark: ${MoneyFormatter.format(enteredTotal - sheet.ledgerBalance!)}',
+                key: const Key('statement_balance_difference'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: enteredTotal == sheet.ledgerBalance!
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
+          ],
         ],
         if (_error != null)
           Text(
