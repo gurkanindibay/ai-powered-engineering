@@ -33,6 +33,7 @@ class _Site {
   List<AcceptedCloseWarning>? monthWarnings;
   String? changeNote;
   bool monthReopened = false;
+  bool includeWarningDebtor = false;
   Map<String, String>? yearReasons;
 }
 
@@ -77,6 +78,12 @@ class _Years implements FiscalYearRepository {
         balance: Decimal.parse('60'),
         daysOverdue: 77,
       ),
+      if (site.includeWarningDebtor)
+        FiscalYearDebtor(
+          unitLabel: 'B-2',
+          balance: Decimal.parse('40'),
+          daysOverdue: 30,
+        ),
     ],
   );
 
@@ -320,6 +327,14 @@ void main() {
       find.text('2026 kapanacak ve denetime gönderilecek.'),
       findsOneWidget,
     );
+    expect(
+      find.text('2026-12 · C9 · İtiraz inceleniyor'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('YC6 · Taslak ocakta hazırlanacak'),
+      findsOneWidget,
+    );
 
     await _tap(tester, 'year_close_confirm');
     expect(site.yearReasons, {'YC6': 'Taslak ocakta hazırlanacak'});
@@ -414,7 +429,9 @@ void main() {
   testWidgets('preview renders structured financial and debtor summary cards', (
     tester,
   ) async {
-    final site = _Site()..monthClosed = true;
+    final site = _Site()
+      ..monthClosed = true
+      ..includeWarningDebtor = true;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light(),
@@ -475,22 +492,34 @@ void main() {
       find.descendant(of: debtorsCard, matching: find.text('Toplam borç')),
       findsOneWidget,
     );
-    expect(
-      find.descendant(of: debtorsCard, matching: find.text('A-1')),
-      findsOneWidget,
+    final debtorARow = find.ancestor(
+      of: find.text('A-1'),
+      matching: find.byType(Row),
     );
-    final badge = tester.widget<SpStatusBadge>(
-      find.descendant(of: debtorsCard, matching: find.byType(SpStatusBadge)),
+    expect(debtorARow, findsOneWidget);
+    final dangerBadge = tester.widget<SpStatusBadge>(
+      find.descendant(of: debtorARow, matching: find.byType(SpStatusBadge)),
     );
-    expect(badge.label, '77 gün');
-    expect(badge.tone, SpTone.danger);
+    expect(dangerBadge.label, '77 gün');
+    expect(dangerBadge.tone, SpTone.danger);
 
     final debtAmount = tester.widget<Text>(
       find.descendant(
-        of: debtorsCard,
+        of: debtorARow,
         matching: find.textContaining('60,00'),
-      ).last,
+      ),
     );
     expect(debtAmount.textAlign, TextAlign.end);
+
+    final debtorBRow = find.ancestor(
+      of: find.text('B-2'),
+      matching: find.byType(Row),
+    );
+    expect(debtorBRow, findsOneWidget);
+    final warningBadge = tester.widget<SpStatusBadge>(
+      find.descendant(of: debtorBRow, matching: find.byType(SpStatusBadge)),
+    );
+    expect(warningBadge.label, '30 gün');
+    expect(warningBadge.tone, SpTone.warning);
   });
 }
