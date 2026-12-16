@@ -14,6 +14,10 @@ pub async fn get_reconciliation_queue(
     Ok(Json(queue))
 }
 
+/// Confirms reconciliation matches atomically in Phase 1: all requested
+/// `match_ids` must resolve to valid units on the target site (`404` for an
+/// unknown match id, `422` when no valid unit assignment is available) before
+/// any payment or receipt is recorded.
 pub async fn confirm_reconciliation(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,

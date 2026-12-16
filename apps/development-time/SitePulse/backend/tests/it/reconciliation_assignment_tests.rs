@@ -596,3 +596,62 @@ async fn when_unmatched_item_is_assigned_in_confirmation_then_it_is_approved() {
     assert_eq!(item.assigned_debtor_role, Some(DebtorType::Tenant));
     assert_eq!(inner.payment_receipts.len(), 1);
 }
+
+#[tokio::test]
+async fn when_confirming_unknown_match_id_then_returns_404_and_writes_no_receipt() {
+    let state = state_with(vec![due("unknown-match-due", DebtorType::Tenant, "100.00")]).await;
+    let err = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec!["MATCH-DOES-NOT-EXIST".to_string()],
+            matches: Vec::new(),
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .expect_err("unknown match id must return 404");
+    assert_eq!(err.0, axum::http::StatusCode::NOT_FOUND);
+    let inner = state.inner.read().await;
+    assert!(inner.payment_receipts.is_empty());
+}
+
+#[tokio::test]
+async fn when_confirming_unmatched_item_without_assignment_then_returns_422_and_writes_no_receipt()
+{
+    let state = state_with(vec![due(
+        "unassigned-match-due",
+        DebtorType::Tenant,
+        "100.00",
+    )])
+    .await;
+    let match_id = import_unmatched(&state, "TX-UNASSIGNED-1209", "100.00").await;
+    let err = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![match_id.clone()],
+            matches: Vec::new(),
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .expect_err("unassigned match must return 422");
+    assert_eq!(err.0, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    let inner = state.inner.read().await;
+    assert!(inner.payment_receipts.is_empty());
+    let item = inner
+        .reconciliation_queue
+        .iter()
+        .find(|item| item.match_id == match_id)
+        .expect("queued item");
+    assert_eq!(item.status, ReconciliationStatus::Unmatched);
+}
