@@ -8,7 +8,14 @@ from __future__ import annotations
 from playwright.sync_api import Locator, Page
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from support.flutter import by_id, by_id_prefix, directory_has_more_pages, fill, turn_directory_page
+from support.flutter import (
+    by_id,
+    by_id_prefix,
+    directory_has_more_pages,
+    fill,
+    turn_directory_page,
+    wait_for_frames,
+)
 
 
 class PersonPicker:
@@ -93,7 +100,7 @@ class UnitWorkspace:
                     row.click()
                     return name
             self.page.mouse.wheel(0, 400)
-            self.page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            wait_for_frames(self.page)
         raise AssertionError(f"unit {unit_id}: none of the workspace actions {names} is offered")
 
     def _scroll_into_view(self, locator: Locator) -> None:
@@ -102,6 +109,7 @@ class UnitWorkspace:
             "() => ({width: window.innerWidth, height: window.innerHeight})"
         )
         self.page.mouse.move(viewport["width"] / 2, viewport["height"] / 2)
+        box = None
         for _ in range(12):
             box = locator.bounding_box()
             if box is None:
@@ -110,9 +118,11 @@ class UnitWorkspace:
                 return
             delta = -400 if box["y"] < 0 else 400
             self.page.mouse.wheel(0, delta)
-            self.page.evaluate(
-                "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
-            )
+            wait_for_frames(self.page)
+        raise AssertionError(
+            f"{locator} remained outside viewport {viewport} after 12 wheel steps "
+            f"(last bounding_box={box})"
+        )
 
     def back(self) -> None:
         """Return from the workspace to the directory it was opened from."""

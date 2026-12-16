@@ -70,6 +70,13 @@ def wait_for_app(page: Page, timeout_ms: int = 30_000) -> None:
     page.wait_for_selector("flt-semantics-host, flt-semantics", state="attached", timeout=timeout_ms)
 
 
+def wait_for_frames(page: Page) -> None:
+    """Wait two animation frames for Flutter to paint and update its semantics tree."""
+    page.evaluate(
+        "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+    )
+
+
 def fill(page: Page, test_id: str, value: str) -> None:
     """Replace the text of a TextField tagged with test_id."""
     field = by_id(page, test_id)
