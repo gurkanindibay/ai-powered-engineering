@@ -26,6 +26,16 @@ pub enum FinanceError {
     Unavailable(String),
 }
 
+impl From<super::reopen_approval::ReopenApprovalError> for FinanceError {
+    fn from(error: super::reopen_approval::ReopenApprovalError) -> Self {
+        use super::reopen_approval::ReopenApprovalError;
+        match error {
+            ReopenApprovalError::StepUpRequired => Self::StepUp(error.to_string()),
+            _ => Self::Forbidden(error.to_string()),
+        }
+    }
+}
+
 pub type FinanceResult<T> = Result<T, FinanceError>;
 
 impl From<Box<dyn std::error::Error + Send + Sync>> for FinanceError {

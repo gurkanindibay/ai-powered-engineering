@@ -22,7 +22,7 @@ Feature: Period reopen approvals and auditor precedence
     Given a site has one manager and no auditor or accountant
     And the manager has requested a reopen
     When the manager approves without recent password verification
-    Then the approval is forbidden
+    Then the approval is forbidden with code STEP_UP_REQUIRED
     And the manager can approve after recent password verification
 
   @SC-07-19-04 @layer:backend @linked @role_manager

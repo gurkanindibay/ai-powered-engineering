@@ -755,7 +755,7 @@ fn authorize_reopen(
         stepped_up,
     })
     .map(|_| ())
-    .map_err(|e| FinanceError::Forbidden(e.to_string()))
+    .map_err(FinanceError::from)
 }
 
 pub(crate) fn require_manager_or_accountant(caller: &Caller) -> FinanceResult<()> {
