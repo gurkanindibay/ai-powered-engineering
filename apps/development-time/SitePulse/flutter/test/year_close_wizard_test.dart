@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/year_close/fiscal_year_page.dart';
 import 'package:sitepulse/ui/components/year_close/year_close_labels.dart';
 import 'package:sitepulse/ui/components/year_close/year_close_wizard.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/fiscal_year_models.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
@@ -376,30 +379,118 @@ void main() {
     await _tap(tester, 'year_close_start');
 
     final context = tester.element(find.byType(YearCloseWizard));
-    final scheme = Theme.of(context).colorScheme;
-    final errorColor = scheme.error;
+    final errorColor = Theme.of(context).colorScheme.error;
     final blockedIcon = tester.widget<Icon>(find.byIcon(Icons.block));
     expect(blockedIcon.color, errorColor);
 
-    final blockedText = tester.widget<Text>(find.textContaining('YC1:'));
+    final blockedText = tester.widget<Text>(find.textContaining('YC1 ·'));
     expect(blockedText.style?.color, errorColor);
     expect(blockedText.style?.fontWeight, FontWeight.w600);
 
     final blockedContainer = tester.widget<Container>(
-      find.ancestor(
-        of: find.byIcon(Icons.block),
-        matching: find.byType(Container),
-      ).first,
+      find
+          .ancestor(
+            of: find.byIcon(Icons.block),
+            matching: find.byType(Container),
+          )
+          .first,
     );
     final decoration = blockedContainer.decoration! as BoxDecoration;
     expect(decoration.color, errorColor.withValues(alpha: 0.12));
-    expect(decoration.border, Border.all(color: errorColor.withValues(alpha: 0.45)));
+    expect(
+      decoration.border,
+      Border.all(color: errorColor.withValues(alpha: 0.45)),
+    );
 
+    final warningColor = SpTone.warning.foreground(context);
     final warningIcon = tester.widget<Icon>(
       find.byIcon(Icons.warning_amber_rounded),
     );
-    expect(warningIcon.color, scheme.tertiary);
-    final warningText = tester.widget<Text>(find.textContaining('YC6:'));
-    expect(warningText.style?.color, scheme.tertiary);
+    expect(warningIcon.color, warningColor);
+    final warningText = tester.widget<Text>(find.textContaining('YC6 ·'));
+    expect(warningText.style?.color, warningColor);
+  });
+
+  testWidgets('preview renders structured financial and debtor summary cards', (
+    tester,
+  ) async {
+    final site = _Site()..monthClosed = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: FiscalYearPage(repository: _Years(site), periods: _Periods(site)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'year_close_start');
+    await _tap(tester, 'year_close_to_preview');
+
+    final financialCard = find.byKey(const Key('year_close_financial_card'));
+    final debtorsCard = find.byKey(const Key('year_close_debtors_card'));
+    expect(financialCard, findsOneWidget);
+    expect(debtorsCard, findsOneWidget);
+
+    expect(
+      find.descendant(of: financialCard, matching: find.text('Mali özet')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: financialCard, matching: find.text('Gelir')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: financialCard, matching: find.text('Gider')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: financialCard, matching: find.text('Yedek akçe')),
+      findsOneWidget,
+    );
+
+    final context = tester.element(financialCard);
+    final incomeText = tester.widget<Text>(
+      find.descendant(
+        of: financialCard,
+        matching: find.textContaining('1.200,00'),
+      ),
+    );
+    expect(incomeText.textAlign, TextAlign.end);
+    expect(incomeText.style?.fontWeight, FontWeight.bold);
+    expect(incomeText.style?.color, SpTone.success.foreground(context));
+
+    final expenseText = tester.widget<Text>(
+      find.descendant(
+        of: financialCard,
+        matching: find.textContaining('900,00'),
+      ),
+    );
+    expect(expenseText.textAlign, TextAlign.end);
+    expect(expenseText.style?.color, SpTone.danger.foreground(context));
+
+    expect(
+      find.descendant(of: debtorsCard, matching: find.text('Borçlu daire')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: debtorsCard, matching: find.text('Toplam borç')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: debtorsCard, matching: find.text('A-1')),
+      findsOneWidget,
+    );
+    final badge = tester.widget<SpStatusBadge>(
+      find.descendant(of: debtorsCard, matching: find.byType(SpStatusBadge)),
+    );
+    expect(badge.label, '77 gün');
+    expect(badge.tone, SpTone.danger);
+
+    final debtAmount = tester.widget<Text>(
+      find.descendant(
+        of: debtorsCard,
+        matching: find.textContaining('60,00'),
+      ).last,
+    );
+    expect(debtAmount.textAlign, TextAlign.end);
   });
 }

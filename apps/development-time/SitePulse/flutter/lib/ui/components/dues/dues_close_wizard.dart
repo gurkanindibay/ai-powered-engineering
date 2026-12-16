@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
@@ -321,8 +322,8 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
       }),
       content: switch (_step) {
         _WizardStep.review => _review(context),
-        _WizardStep.warnings => _warningReasons(),
-        _WizardStep.confirm => _confirmation(),
+        _WizardStep.warnings => _warningReasons(context),
+        _WizardStep.confirm => _confirmation(context),
         _WizardStep.result => _outcome(context),
       },
       actions: _actions(context),
@@ -348,17 +349,41 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     );
   }
 
-  Widget _figures(DuesPeriodItem period) {
+  Widget _card(BuildContext context, {required Widget child}) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(AppSpacing.md),
+    decoration: BoxDecoration(
+      color: AppColors.card(context),
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      border: Border.all(color: AppColors.border(context)),
+    ),
+    child: child,
+  );
+
+  Widget _figures(BuildContext context, DuesPeriodItem period) {
     final figures = widget.summaries[period.id];
-    if (figures == null) return const Text('Dönem özeti şu an yüklenemedi.');
+    if (figures == null) {
+      return Text(
+        'Dönem özeti şu an yüklenemedi.',
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: AppColors.textSecondary(context),
+        ),
+      );
+    }
     return testId(
       'period_close_summary_${period.id}',
-      _column([
-        Text('Tahakkuk: ${formatTry(figures.accrued)}'),
-        Text('Tahsil edilen: ${formatTry(figures.collected)}'),
-        Text('Kalan borç: ${formatTry(figures.outstanding)}'),
-        Text('Borcu olan daire sayısı: ${figures.unitsOwing}'),
-      ]),
+      _card(
+        context,
+        child: _column([
+          Text('Tahakkuk: ${formatTry(figures.accrued)}'),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Tahsil edilen: ${formatTry(figures.collected)}'),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Kalan borç: ${formatTry(figures.outstanding)}'),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Borcu olan daire sayısı: ${figures.unitsOwing}'),
+        ]),
+      ),
     );
   }
 
@@ -410,35 +435,58 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     final deferred = _isDeferred(period, check);
     final passed = _isPassed(period, check);
     final color = passed
-        ? scheme.primary
+        ? SpTone.success.foreground(context)
         : check.isBlocked
         ? scheme.error
-        : scheme.tertiary;
+        : SpTone.warning.foreground(context);
     final icon = passed
         ? Icons.check_circle_outline
         : check.isBlocked
         ? Icons.block
-        : Icons.warning_amber_outlined;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(
-              '${check.checkId} · ${_checkMessage(check.checkId)}${deferred ? ' (önceki ay kapatılınca yeniden kontrol edilir)' : ''}',
-              style: TextStyle(color: color),
+        : Icons.warning_amber_rounded;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            '${check.checkId} · ${_checkMessage(check.checkId)}${deferred ? ' (önceki ay kapatılınca yeniden kontrol edilir)' : ''}',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: passed ? AppColors.textSecondary(context) : color,
+              fontWeight: check.isBlocked && !passed
+                  ? FontWeight.w600
+                  : FontWeight.normal,
             ),
           ),
-        ],
+        ),
+      ],
+    );
+    if (passed || !check.isBlocked) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+        child: row,
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
       ),
+      decoration: BoxDecoration(
+        color: scheme.error.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.chip),
+        border: Border.all(color: scheme.error.withValues(alpha: 0.45)),
+      ),
+      child: row,
     );
   }
 
   Widget _review(BuildContext context) {
-    final titles = Theme.of(context).textTheme.titleSmall;
+    final titles = Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
     return _column([
       Text('${widget.period.periodName} dönemi kapatılsın mı?'),
       if (widget.periodsToClose.length > 1) ...[
@@ -457,21 +505,24 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         const SizedBox(height: AppSpacing.md),
         Text(period.periodName, style: titles),
         const SizedBox(height: AppSpacing.xs),
-        _figures(period),
+        _figures(context, period),
         const SizedBox(height: AppSpacing.sm),
         ..._checklist(context, period),
       ],
     ]);
   }
 
-  Widget _warningReasons() {
+  Widget _warningReasons(BuildContext context) {
     return Form(
       key: _formKey,
       child: _column([
         if (_needsChangeNote) ...[
           Text(
             'Yeniden açılan: ${_reopenedMonths.join(', ')}. Revize kapanış '
-            'paketine basılacak "ne değişti" notunu yazın.',
+            'paketine eklenecek "ne değişti" notunu yazın.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.textSecondary(context),
+            ),
           ),
           const SizedBox(height: AppSpacing.xs),
           testId(
@@ -493,13 +544,21 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
           const SizedBox(height: AppSpacing.sm),
         ],
         if (_reasons.isNotEmpty)
-          const Text(
+          Text(
             'Her uyarı için kabul nedenini yazın. Nedenler kapanış paketine '
-            'basılır.',
+            'eklenir.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: AppColors.textSecondary(context),
+            ),
           ),
         for (final (period, check) in _warnings) ...[
           const SizedBox(height: AppSpacing.sm),
-          Text('${period.periodName} · ${_checkMessage(check.checkId)}'),
+          Text(
+            '${period.periodName} · ${_checkMessage(check.checkId)}',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+          ),
           const SizedBox(height: AppSpacing.xs),
           testId(
             'period_close_reason_${period.id}_${check.checkId}',
@@ -523,52 +582,69 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     );
   }
 
-  Widget _confirmation() {
+  Widget _confirmation(BuildContext context) {
     final accepted = _acceptedWarnings();
-    return _column([
-      Text(
-        'Kapatılacak: '
-        '${widget.periodsToClose.map((p) => p.periodName).join(', ')}',
-      ),
-      if (accepted.isNotEmpty) ...[
-        const SizedBox(height: AppSpacing.sm),
-        for (final warning in accepted)
-          Text('${warning.checkId}: ${warning.reason}'),
-      ],
-      if (_needsChangeNote) ...[
-        const SizedBox(height: AppSpacing.sm),
-        Text('Ne değişti: ${_changeNote.text.trim()}'),
-      ],
-      const SizedBox(height: AppSpacing.sm),
-      testId(
-        'period_close_notice_$_id',
-        const Text(
-          'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
-          'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
-          'dönemin raporunu sabitler.',
+    return _card(
+      context,
+      child: _column([
+        Text(
+          'Kapatılacak: '
+          '${widget.periodsToClose.map((p) => p.periodName).join(', ')}',
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
         ),
-      ),
-    ]);
+        if (accepted.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          for (final warning in accepted)
+            Text('${warning.checkId}: ${warning.reason}'),
+        ],
+        if (_needsChangeNote) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text('Ne değişti: ${_changeNote.text.trim()}'),
+        ],
+        const Divider(height: AppSpacing.lg),
+        testId(
+          'period_close_notice_$_id',
+          Text(
+            'Ödenmemiş aidatlar sonraki döneme devredilir. Geç ödemeler '
+            'kabul edilir ve açık ayda kaydedilir. Kapanış yalnızca bu '
+            'dönemin raporunu sabitler.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppColors.textSecondary(context),
+            ),
+          ),
+        ),
+      ]),
+    );
   }
 
   Widget _outcome(BuildContext context) {
     final result = _result!;
-    final scheme = Theme.of(context).colorScheme;
-    return testId(
-      'period_close_result_$_id',
-      Row(
-        key: Key('period_close_result_$_id'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            result.succeeded ? Icons.check_circle : Icons.error_outline,
-            color: result.succeeded ? scheme.primary : scheme.error,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(child: Text(result.message)),
-        ],
+    final tone = result.succeeded ? SpTone.success : SpTone.danger;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: tone.tint(context),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        border: Border.all(color: tone.accent(context).withValues(alpha: 0.45)),
       ),
-      label: result.message,
+      child: testId(
+        'period_close_result_$_id',
+        Row(
+          key: Key('period_close_result_$_id'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              result.succeeded ? Icons.check_circle : Icons.error_outline,
+              color: tone.foreground(context),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: Text(result.message)),
+          ],
+        ),
+        label: result.message,
+      ),
     );
   }
 
