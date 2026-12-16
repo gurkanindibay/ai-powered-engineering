@@ -487,6 +487,22 @@ class AppStrings {
     )) {
       return 'Sorumlu her yönetici için ibra sonucunu seçin.';
     }
+    if (normalized.contains(
+      'only an active site manager can complete the handover',
+    )) {
+      return 'Devri yalnızca görevdeki aktif site yöneticisi tamamlayabilir.';
+    }
+    if (normalized.contains('handover overlap period cannot exceed')) {
+      return 'Ortak yönetim devir süresi en fazla 30 gün olabilir.';
+    }
+    if (normalized.contains('no active outgoing manager handover was found')) {
+      return 'Tamamlanacak aktif bir devir teslim süreci bulunamadı.';
+    }
+    if (normalized.contains(
+      'cannot end a management term on or before its start date',
+    )) {
+      return 'Yönetim dönemi başlangıç tarihinde veya öncesinde sonlandırılamaz.';
+    }
     return message;
   }
 }
