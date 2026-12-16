@@ -48,6 +48,8 @@ publishes a JSON snapshot to a **secret gist** that the app reads.
      Pull requests read/write, Checks read, Actions read, and Metadata read. The workflow uses it for claims,
      agent pushes, and to ensure CI starts for the pushed branches and pull requests.
    - `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`), `OPENAI_API_KEY` (Codex), and `DEEPSEEK_API_KEY`.
+   Protect `master` before enabling relaunch: require pull requests and the `verify` status check. The relaunch
+   token can write contents, so branch protection is what prevents an agent from pushing directly to `master`.
    The workflow has to be on the default branch before GitHub lets the app start it. Copilot needs the
    Copilot coding agent turned on for the repository.
 

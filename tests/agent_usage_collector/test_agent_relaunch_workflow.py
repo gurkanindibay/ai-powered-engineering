@@ -44,13 +44,22 @@ class AgentRelaunchWorkflowTests(unittest.TestCase):
         self.assertEqual(workflow.count("github_token: ${{ secrets.AGENT_RELAUNCH_TOKEN }}"), 2)
         self.assertNotIn("${{ github.token }}", workflow)
         self.assertIn("OWNER|MEMBER|COLLABORATOR", workflow)
+        self.assertIn("relaunch-collaborator-comments.json", workflow)
+        self.assertIn("map(select(.author_association == \"OWNER\" or .author_association == \"MEMBER\" or .author_association == \"COLLABORATOR\"))", workflow)
+        self.assertIn("do not fetch or follow other issue comments", workflow)
         self.assertIn("--arg claim_label \"$previous\"", workflow)
 
     def test_agent_monitor_workflow_runs_when_relaunch_workflow_changes(self) -> None:
         workflow = (ROOT / ".github/workflows/agent-monitor-ci.yml").read_text(encoding="utf-8")
 
-        for trigger in workflow.split("  push:", maxsplit=1):
-            self.assertIn("'.github/workflows/agent-relaunch.yml'", trigger)
+        pull_request_start = workflow.index("  pull_request:")
+        push_start = workflow.index("  push:")
+        dispatch_start = workflow.index("  workflow_dispatch:")
+        pull_request_paths = workflow[pull_request_start:push_start]
+        push_paths = workflow[push_start:dispatch_start]
+
+        self.assertIn("'.github/workflows/agent-relaunch.yml'", pull_request_paths)
+        self.assertIn("'.github/workflows/agent-relaunch.yml'", push_paths)
 
 
 if __name__ == "__main__":
