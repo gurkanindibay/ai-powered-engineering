@@ -63,34 +63,11 @@ pub async fn confirm_reconciliation(
                 .find(|m| m.match_id == *match_id)
                 .or_else(|| submitted.get(match_id.as_str()).copied())
             else {
-                continue;
-            };
-            // A manager assignment only stands in for a missing automatic unit
-            // match; an item that already matched a unit keeps that unit.
-            let assignment = if m.matched_unit_id.is_none() {
-                m.assigned_unit_id.clone().zip(m.assigned_debtor_role)
-            } else {
-                None
-            };
-            let unit_id = m
-                .matched_unit_id
-                .clone()
-                .or_else(|| assignment.as_ref().map(|(unit_id, _)| unit_id.clone()));
-            let Some(unit) = unit_id
-                .as_deref()
-                .and_then(|uid| inner.units.iter().find(|u| u.id == uid).cloned())
-            else {
-                continue;
-            };
-            if !crate::auth::same_id(&unit.site_id, &payload.site_id) {
                 return Err((
-                    StatusCode::FORBIDDEN,
-                    format!(
-                        "Unit {} does not belong to site {}",
-                        unit.id, payload.site_id
-                    ),
+                    StatusCode::NOT_FOUND,
+                    format!("Match {} was not found", match_id),
                 ));
-            }
+            };
             let queued = inner
                 .reconciliation_queue
                 .iter()
@@ -107,6 +84,42 @@ pub async fn confirm_reconciliation(
                 return Err((
                     StatusCode::CONFLICT,
                     format!("Match {} is already approved", match_id),
+                ));
+            }
+            // A manager assignment only stands in for a missing automatic unit
+            // match; an item that already matched a unit keeps that unit.
+            let assignment = if m.matched_unit_id.is_none() {
+                m.assigned_unit_id
+                    .clone()
+                    .zip(m.assigned_debtor_role)
+                    .or_else(|| {
+                        submitted.get(match_id.as_str()).and_then(|item| {
+                            item.assigned_unit_id.clone().zip(item.assigned_debtor_role)
+                        })
+                    })
+            } else {
+                None
+            };
+            let unit_id = m
+                .matched_unit_id
+                .clone()
+                .or_else(|| assignment.as_ref().map(|(unit_id, _)| unit_id.clone()));
+            let Some(unit) = unit_id
+                .as_deref()
+                .and_then(|uid| inner.units.iter().find(|u| u.id == uid).cloned())
+            else {
+                return Err((
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("Match {} has no valid unit assignment", match_id),
+                ));
+            };
+            if !crate::auth::same_id(&unit.site_id, &payload.site_id) {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    format!(
+                        "Unit {} does not belong to site {}",
+                        unit.id, payload.site_id
+                    ),
                 ));
             }
             let assigned = payload
@@ -151,6 +164,14 @@ pub async fn confirm_reconciliation(
                 settles_owner_capital_dues: payload.owner_capital_match_ids.contains(match_id),
                 item: ReconciliationMatch {
                     site_id: payload.site_id.clone(),
+                    assigned_unit_id: assignment
+                        .as_ref()
+                        .map(|(id, _)| id.clone())
+                        .or_else(|| m.assigned_unit_id.clone()),
+                    assigned_debtor_role: assignment
+                        .as_ref()
+                        .map(|(_, role)| *role)
+                        .or(m.assigned_debtor_role),
                     ..m.clone()
                 },
             });
@@ -235,6 +256,10 @@ pub async fn confirm_reconciliation(
                 .allocation_breakdown
                 .first()
                 .and_then(|line| line.due_id.clone());
+            if m.matched_unit_id.is_none() && m.assigned_unit_id.is_none() {
+                m.assigned_unit_id = line.item.assigned_unit_id.clone();
+                m.assigned_debtor_role = line.item.assigned_debtor_role;
+            }
             m.status = ReconciliationStatus::Approved;
             m.status_code = ReconciliationStatus::Approved.as_str().to_string();
             m.notes = Some(format!(
