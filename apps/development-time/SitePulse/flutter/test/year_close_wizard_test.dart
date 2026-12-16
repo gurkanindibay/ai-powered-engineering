@@ -376,8 +376,30 @@ void main() {
     await _tap(tester, 'year_close_start');
 
     final context = tester.element(find.byType(YearCloseWizard));
-    final errorColor = Theme.of(context).colorScheme.error;
+    final scheme = Theme.of(context).colorScheme;
+    final errorColor = scheme.error;
     final blockedIcon = tester.widget<Icon>(find.byIcon(Icons.block));
     expect(blockedIcon.color, errorColor);
+
+    final blockedText = tester.widget<Text>(find.textContaining('YC1:'));
+    expect(blockedText.style?.color, errorColor);
+    expect(blockedText.style?.fontWeight, FontWeight.w600);
+
+    final blockedContainer = tester.widget<Container>(
+      find.ancestor(
+        of: find.byIcon(Icons.block),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final decoration = blockedContainer.decoration! as BoxDecoration;
+    expect(decoration.color, errorColor.withValues(alpha: 0.12));
+    expect(decoration.border, Border.all(color: errorColor.withValues(alpha: 0.45)));
+
+    final warningIcon = tester.widget<Icon>(
+      find.byIcon(Icons.warning_amber_rounded),
+    );
+    expect(warningIcon.color, scheme.tertiary);
+    final warningText = tester.widget<Text>(find.textContaining('YC6:'));
+    expect(warningText.style?.color, scheme.tertiary);
   });
 }
