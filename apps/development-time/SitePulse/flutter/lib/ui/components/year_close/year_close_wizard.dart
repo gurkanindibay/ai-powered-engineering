@@ -151,28 +151,61 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
     child: Text(text, style: Theme.of(context).textTheme.titleMedium),
   );
 
-  Widget _checkRow(String label, CloseCheckResult check) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          check.isBlocked
-              ? Icons.block
-              : check.needsReason
-              ? Icons.warning_amber_rounded
-              : Icons.check_circle_outline,
-          size: 20,
-          semanticLabel: check.isBlocked
-              ? 'Engel'
-              : check.needsReason
-              ? 'Uyarı'
-              : 'Geçti',
+  Widget _checkRow(String label, CloseCheckResult check) => Builder(
+    builder: (context) {
+      final scheme = Theme.of(context).colorScheme;
+      final color = check.isBlocked
+          ? scheme.error
+          : check.needsReason
+          ? scheme.tertiary
+          : scheme.primary;
+      final icon = check.isBlocked
+          ? Icons.block
+          : check.needsReason
+          ? Icons.warning_amber_rounded
+          : Icons.check_circle_outline;
+      final semanticLabel = check.isBlocked
+          ? 'Engel'
+          : check.needsReason
+          ? 'Uyarı'
+          : 'Geçti';
+      final row = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: color, semanticLabel: semanticLabel),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${check.checkId}: $label',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: check.isBlocked || check.needsReason
+                    ? color
+                    : scheme.onSurfaceVariant,
+                fontWeight: check.isBlocked
+                    ? FontWeight.w600
+                    : FontWeight.normal,
+              ),
+            ),
+          ),
+        ],
+      );
+      if (!check.isBlocked) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: row,
+        );
+      }
+      return Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: scheme.error.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: scheme.error.withValues(alpha: 0.45)),
         ),
-        const SizedBox(width: 8),
-        Expanded(child: Text('${check.checkId}: $label')),
-      ],
-    ),
+        child: row,
+      );
+    },
   );
 
   Widget _reasonField(String key, String label) => testId(

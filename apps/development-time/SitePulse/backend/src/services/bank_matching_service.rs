@@ -518,6 +518,10 @@ impl BankMatchingService {
             .read(|inner| fiscal_window(inner, site_id, year))
             .await?;
         let timezone = self.timezone(site_id).await;
+        let ledger_balance =
+            crate::services::accounting_service::AccountingService::new(self.store.state())
+                .bank_ledger_balance(site_id, business_date)
+                .await;
         let accounts = SiteBankAccountService::new(self.store.state().clone())
             .accounts_held_on(site_id, business_date, &timezone)
             .await
@@ -526,6 +530,7 @@ impl BankMatchingService {
             .read(|inner| {
                 Ok(YearEndStatementBalances {
                     business_date,
+                    ledger_balance: Some(ledger_balance),
                     accounts: accounts
                         .into_iter()
                         .map(|account| StatementBalanceAccount {

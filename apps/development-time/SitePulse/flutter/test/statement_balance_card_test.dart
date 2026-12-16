@@ -5,13 +5,17 @@ import 'package:sitepulse/ui/components/year_close/statement_balance_card.dart';
 import 'package:sitepulse_domain/domain/repositories/statement_balance_repository.dart';
 
 class _Statements implements StatementBalanceRepository {
+  _Statements({this.ledgerBalance});
+
+  final Decimal? ledgerBalance;
   final recorded = <(String, String, Decimal)>[];
 
   @override
   Future<YearEndStatementBalances> yearEndStatements(int year) async =>
-      const YearEndStatementBalances(
+      YearEndStatementBalances(
         businessDate: '2026-12-31',
-        accounts: [
+        ledgerBalance: ledgerBalance,
+        accounts: const [
           StatementBalanceAccount(id: '7', bankName: 'Bank One', iban: 'TR00'),
         ],
       );
@@ -55,5 +59,33 @@ void main() {
       ('7', '2026-12-31', Decimal.parse('1250.75')),
     ]);
     expect(saved, 1);
+  });
+
+  testWidgets('shows ledger bank balance as reference without prefilling input', (
+    tester,
+  ) async {
+    final repository = _Statements(ledgerBalance: Decimal.parse('8499.99'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatementBalanceCard(
+            year: 2026,
+            repository: repository,
+            onSaved: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('statement_ledger_balance')), findsOneWidget);
+    expect(find.textContaining('8.499,99'), findsOneWidget);
+    final field = tester.widget<TextFormField>(
+      find.descendant(
+        of: find.byKey(const Key('statement_balance_7')),
+        matching: find.byType(TextFormField),
+      ),
+    );
+    expect(field.controller?.text, isEmpty);
   });
 }

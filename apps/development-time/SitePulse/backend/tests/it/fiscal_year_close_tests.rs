@@ -689,12 +689,28 @@ async fn year_end_statements_list_every_active_account_with_its_recorded_balance
             .unwrap();
 
     assert_eq!(sheet.business_date, date(2026, 12, 31));
+    assert!(sheet.ledger_balance.is_some());
     let balances: Vec<_> = sheet
         .accounts
         .iter()
         .map(|account| (account.id.as_str(), account.closing_balance))
         .collect();
     assert_eq!(balances, vec![("a1", None), ("a2", Some(d("12.50")))]);
+}
+
+#[tokio::test]
+async fn close_checks_for_fiscal_year_returns_unique_year_checks_without_duplication() {
+    let state = closing_year().await;
+    let evaluation = sitepulse_backend::services::BillingPeriodService::new(&state)
+        .evaluate_close_checks(SITE, None, Some(2026))
+        .await
+        .expect("fiscal year close checks");
+    let ids: Vec<_> = evaluation
+        .checks
+        .iter()
+        .map(|c| c.check_id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["YC1", "YC2", "YC3", "YC4", "YC5", "YC6"]);
 }
 
 #[tokio::test]
