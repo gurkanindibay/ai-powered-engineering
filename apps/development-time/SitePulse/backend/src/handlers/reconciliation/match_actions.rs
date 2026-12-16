@@ -92,22 +92,33 @@ pub async fn confirm_reconciliation(
             }
             // A manager assignment only stands in for a missing automatic unit
             // match; an item that already matched a unit keeps that unit.
+            let submitted_item = submitted.get(match_id.as_str()).copied();
             let assignment = if m.matched_unit_id.is_none() {
                 m.assigned_unit_id
                     .clone()
                     .zip(m.assigned_debtor_role)
                     .or_else(|| {
-                        submitted.get(match_id.as_str()).and_then(|item| {
+                        submitted_item.and_then(|item| {
                             item.assigned_unit_id.clone().zip(item.assigned_debtor_role)
                         })
                     })
             } else {
                 None
             };
+            let submitted_unit_id = if m.matched_unit_id.is_none() {
+                submitted_item.and_then(|item| {
+                    item.assigned_unit_id
+                        .clone()
+                        .or_else(|| item.matched_unit_id.clone())
+                })
+            } else {
+                None
+            };
             let unit_id = m
                 .matched_unit_id
                 .clone()
-                .or_else(|| assignment.as_ref().map(|(unit_id, _)| unit_id.clone()));
+                .or_else(|| assignment.as_ref().map(|(unit_id, _)| unit_id.clone()))
+                .or(submitted_unit_id);
             let Some(unit) = unit_id
                 .as_deref()
                 .and_then(|uid| inner.units.iter().find(|u| u.id == uid).cloned())
@@ -159,6 +170,7 @@ pub async fn confirm_reconciliation(
                 m.transaction.sender_name.as_deref(),
                 assigned.as_ref(),
             )?;
+            let fallback_assigned_unit_id = m.matched_unit_id.is_none().then(|| unit.id.clone());
             lines.push(Line {
                 match_id: match_id.clone(),
                 unit,
@@ -171,7 +183,8 @@ pub async fn confirm_reconciliation(
                     assigned_unit_id: assignment
                         .as_ref()
                         .map(|(id, _)| id.clone())
-                        .or_else(|| m.assigned_unit_id.clone()),
+                        .or_else(|| m.assigned_unit_id.clone())
+                        .or(fallback_assigned_unit_id),
                     assigned_debtor_role: assignment
                         .as_ref()
                         .map(|(_, role)| *role)
