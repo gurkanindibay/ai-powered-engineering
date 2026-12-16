@@ -446,11 +446,12 @@ Feature: Billing period lifecycle and close
     Then C4 blocks closing
 
   @SC-07-12-67 @layer:backend @linked @role_manager
-  Scenario: C5 blocks unresolved bank lines only when a bank account is connected
-    Given period "2026-10" has an unmatched bank line
+  Scenario: C5 blocks unresolved bank lines without a connected bank account
+    Given the site has no active bank account
+    And period "2026-10" has an uploaded bank line
     When the manager evaluates the close checks
-    Then C5 blocks closing if the site has a connected bank account
-    And C5 passes if the site has no connected bank account
+    Then C5 blocks closing while the line is unmatched or pending approval
+    And C5 passes after the line is approved
 
   @SC-07-12-68 @layer:backend @linked @role_manager
   Scenario: C6 blocks closing while a dated payment is waiting for allocation

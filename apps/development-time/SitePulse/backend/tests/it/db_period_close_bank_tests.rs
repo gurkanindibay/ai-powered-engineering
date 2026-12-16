@@ -22,7 +22,7 @@ async fn c5_status(state: &AppState, site: i64, period: i64) -> CloseCheckStatus
 #[tokio::test]
 #[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
 // covers: SC-07-12-67
-async fn unmatched_bank_lines_block_the_close_of_a_bank_connected_site() {
+async fn unmatched_bank_lines_block_close_with_or_without_an_active_account() {
     let db = crate::test_db::create("period_close_bank").await;
     let client = db.owner.get().await.expect("test connection");
     let site: i64 = client
@@ -59,7 +59,7 @@ async fn unmatched_bank_lines_block_the_close_of_a_bank_connected_site() {
     let state = AppState::with_pool(Some(db.pool.clone()));
     assert_eq!(
         c5_status(&state, site, period).await,
-        CloseCheckStatus::Passed
+        CloseCheckStatus::Blocked
     );
 
     client

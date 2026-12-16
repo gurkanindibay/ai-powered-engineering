@@ -244,7 +244,7 @@ A month can close only when it has ended, every earlier month is closed, and eve
 | C2 | Every earlier month is `CLOSED` or `LOCKED` | Blocking | Months close in order, so balances carry forward cleanly. |
 | C3 | The accrual run finished for every unit with an active occupancy | Blocking | A missing charge cannot be added after close without an adjustment. |
 | C4 | No reopen request is pending on an earlier month | Blocking | Closing would make that request impossible to grant. |
-| C5 | Bank lines dated in the month are all matched or explicitly parked | Blocking when a bank account is connected | Collected figures must agree with the bank. |
+| C5 | Bank lines dated in the month are all matched or explicitly parked | Blocking | Collected figures must agree with the bank. |
 | C6 | No payment dated in the month is waiting for allocation | Blocking | An unallocated payment changes outstanding balances after close. |
 | C7 | No correction or waiver on the month's debts is waiting for approval | Warning | It will post into a later month. |
 | C8 | No expense dated in the month is waiting for approval | Warning | It will post into a later month. |
