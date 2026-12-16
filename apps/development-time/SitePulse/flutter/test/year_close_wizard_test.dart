@@ -382,7 +382,33 @@ void main() {
     final errorColor = Theme.of(context).colorScheme.error;
     final blockedIcon = tester.widget<Icon>(find.byIcon(Icons.block));
     expect(blockedIcon.color, errorColor);
-    expect(find.textContaining('YC1 · '), findsOneWidget);
+
+    final blockedText = tester.widget<Text>(find.textContaining('YC1 ·'));
+    expect(blockedText.style?.color, errorColor);
+    expect(blockedText.style?.fontWeight, FontWeight.w600);
+
+    final blockedContainer = tester.widget<Container>(
+      find
+          .ancestor(
+            of: find.byIcon(Icons.block),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final decoration = blockedContainer.decoration! as BoxDecoration;
+    expect(decoration.color, errorColor.withValues(alpha: 0.12));
+    expect(
+      decoration.border,
+      Border.all(color: errorColor.withValues(alpha: 0.45)),
+    );
+
+    final warningColor = SpTone.warning.foreground(context);
+    final warningIcon = tester.widget<Icon>(
+      find.byIcon(Icons.warning_amber_rounded),
+    );
+    expect(warningIcon.color, warningColor);
+    final warningText = tester.widget<Text>(find.textContaining('YC6 ·'));
+    expect(warningText.style?.color, warningColor);
   });
 
   testWidgets('preview renders structured financial and debtor summary cards', (
