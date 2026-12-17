@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
+import 'package:sitepulse_domain/domain/models/management_term_models.dart';
 import 'package:sitepulse_domain/domain/repositories/management_term_repository.dart';
 
 import '../../../l10n/app_strings.dart';
 import '../../../repository_registry.dart';
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
+import 'handover_notice.dart';
 import 'management_terms_page.dart';
 
 /// Entry to the management terms, with the daily warning when no assembly was
@@ -30,6 +32,7 @@ class ManagementTermsCard extends StatefulWidget {
 class _ManagementTermsCardState extends State<ManagementTermsCard> {
   late final ManagementTermRepository? _repository;
   bool _overdue = false;
+  ManagementOverview? _overview;
 
   @override
   void initState() {
@@ -45,7 +48,10 @@ class _ManagementTermsCardState extends State<ManagementTermsCard> {
     try {
       final overview = await repository.overview();
       if (!mounted) return;
-      setState(() => _overdue = overview.assemblyOverdue);
+      setState(() {
+        _overdue = overview.assemblyOverdue;
+        _overview = overview;
+      });
     } catch (error, stackTrace) {
       AppLogger.warn(
         'Management terms request failed',
@@ -75,6 +81,7 @@ class _ManagementTermsCardState extends State<ManagementTermsCard> {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (_overview != null) HandoverNotice(overview: _overview!),
         if (_overdue)
           testId(
             'management_assembly_overdue',
