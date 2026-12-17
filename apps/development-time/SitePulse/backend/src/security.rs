@@ -354,8 +354,8 @@ pub async fn refresh(
             serde_json::from_slice(&body).map_err(|_| SecurityError::BadRequest)?;
         input.refresh_token.filter(|t| !t.is_empty())
     };
-    let raw_token = body_token
-        .or_else(|| extract_refresh_cookie(&request_headers))
+    let raw_token = extract_refresh_cookie(&request_headers)
+        .or(body_token)
         .ok_or(SecurityError::Unauthenticated)?;
     if raw_token.len() > 256 {
         return Err(SecurityError::Unauthenticated);

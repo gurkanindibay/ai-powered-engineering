@@ -31,16 +31,16 @@ class SessionStore {
   void setSession(Map<String, dynamic> data) {
     final access = data['access_token'];
     final refresh = data['refresh_token'];
-    if (access is! String ||
-        access.isEmpty ||
-        refresh is! String ||
-        refresh.isEmpty) {
+    if (access is! String || access.isEmpty) {
+      throw const FormatException('Invalid server session');
+    }
+    if (!allowCookieRefresh && (refresh is! String || refresh.isEmpty)) {
       throw const FormatException('Invalid server session');
     }
     _sessionEpoch++;
     _renewal = null;
     _accessToken = access;
-    _refreshToken = refresh;
+    _refreshToken = allowCookieRefresh ? null : refresh as String;
   }
 
   void setAccessToken(String? token) {
@@ -56,7 +56,9 @@ class SessionStore {
     _sessionEpoch++;
     _renewal = null;
     _accessToken = accessToken;
-    _refreshToken = (refreshToken != null && refreshToken.isNotEmpty)
+    _refreshToken = (!allowCookieRefresh &&
+            refreshToken != null &&
+            refreshToken.isNotEmpty)
         ? refreshToken
         : null;
   }
@@ -95,7 +97,9 @@ class SessionStore {
   void completeRenewal(int epoch, String access, [String? refresh]) {
     if (epoch != _sessionEpoch) return;
     _accessToken = access;
-    if (refresh != null && refresh.isNotEmpty) {
+    if (allowCookieRefresh) {
+      _refreshToken = null;
+    } else if (refresh != null && refresh.isNotEmpty) {
       _refreshToken = refresh;
     }
   }
@@ -206,7 +210,9 @@ class SitePulseApiClient {
 
   /// Attempts to restore an in-memory access token on startup using the
   /// browser's `HttpOnly` refresh cookie (`POST /api/v1/auth/refresh`).
-  Future<bool> restoreSessionFromCookie() async {
+  Future<bool> restoreSessionFromCookie({
+    Duration timeout = const Duration(seconds: 3),
+  }) async {
     try {
       final response = await transport
           .post(
@@ -214,7 +220,7 @@ class SitePulseApiClient {
             headers: headers({'Content-Type': 'application/json'}),
             body: '{}',
           )
-          .timeout(const Duration(seconds: 8));
+          .timeout(timeout);
       if (response.statusCode != 200) {
         return false;
       }
@@ -236,9 +242,9 @@ class SitePulseApiClient {
 
   Future<bool> _refreshToken(String? token, int epoch) async {
     try {
-      final body = (token != null && token.isNotEmpty)
-          ? jsonEncode({'refresh_token': token})
-          : '{}';
+      final useBodyToken =
+          !sessionStore.allowCookieRefresh && token != null && token.isNotEmpty;
+      final body = useBodyToken ? jsonEncode({'refresh_token': token}) : '{}';
       final response = await transport
           .post(
             uri('/api/v1/auth/refresh'),
@@ -255,9 +261,7 @@ class SitePulseApiClient {
       if (access is! String || access.isEmpty) {
         return false;
       }
-      if (token != null &&
-          token.isNotEmpty &&
-          (refresh is! String || refresh.isEmpty)) {
+      if (useBodyToken && (refresh is! String || refresh.isEmpty)) {
         return false;
       }
       sessionStore.completeRenewal(

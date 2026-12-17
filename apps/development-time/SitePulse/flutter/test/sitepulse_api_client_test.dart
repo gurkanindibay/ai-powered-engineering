@@ -275,6 +275,36 @@ void main() {
     expect(client.accessToken, 'fresh-jwt');
   });
 
+  test('cookie-backed SessionStore ignores refresh_token in responses and always sends {}', () async {
+    final store = SessionStore(allowCookieRefresh: true)
+      ..setSession({'access_token': 'stale-jwt', 'refresh_token': 'r1-stale'});
+    expect(store.refreshToken, isNull);
+
+    final refreshBodies = <String>[];
+    final client = SitePulseApiClient(
+      sessionStore: store,
+      transport: MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/refresh') {
+          refreshBodies.add(request.body);
+          return http.Response(
+            '{"access_token":"fresh-jwt","refresh_token":"r2-ignored"}',
+            200,
+          );
+        }
+        if (request.headers['Authorization'] == 'Bearer stale-jwt') {
+          return http.Response('{}', 401);
+        }
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
+
+    final response = await client.get(client.uri('/api/v1/auth/me'));
+    expect(response.statusCode, 200);
+    expect(refreshBodies, ['{}']);
+    expect(store.refreshToken, isNull);
+    expect(client.accessToken, 'fresh-jwt');
+  });
+
   test('restoreWebSessionIfPresent restores authenticated session and skips on 401', () async {
     final controller = DashboardController(startAuthenticated: false);
     addTearDown(controller.dispose);
