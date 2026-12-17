@@ -145,3 +145,9 @@ Feature: Meetings, quorum, votes and decisions book
     Given an outgoing manager whose handover overlap is completed early
     When the outgoing manager calls auth/me or signs in again
     Then manager permissions are omitted from the response while the incoming manager retains them
+  @SC-11-12-23 @layer:backend @linked
+  Scenario: Election options exclude synthetic people and superseded decisions
+    Given a site has an election and synthetic person records
+    When election options are requested
+    Then candidates contain each account once and omit synthetic people
+    And decisions on or before the latest election are omitted

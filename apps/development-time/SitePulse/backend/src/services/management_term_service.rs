@@ -411,15 +411,26 @@ fn permits_election(
 }
 
 /// What an election form offers: decisions that can elect and the site's accounts.
-/// Residents and owners included: the assembly decides who is elected, so the
-/// form does not narrow the choice by role.
+/// Residents and owners are included; the assembly decides who is elected.
 pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOptionsResponse {
     let inner = state.inner.read().await;
+    let latest_election = inner
+        .management_terms
+        .iter()
+        .filter(|t| {
+            same_site(&t.site_id, site_id) && matches!(t.role, Role::SiteManager | Role::Auditor)
+        })
+        .map(|t| t.starts_on)
+        .max();
     let mut decisions: Vec<ElectionDecision> = inner
         .finance
         .decisions
         .iter()
-        .filter(|d| same_site(&d.site_id, site_id) && permits_election(&inner, site_id, d))
+        .filter(|d| {
+            same_site(&d.site_id, site_id)
+                && permits_election(&inner, site_id, d)
+                && latest_election.is_none_or(|date| d.decided_on > date)
+        })
         .map(|d| ElectionDecision {
             decision_id: d.id,
             decision_number: d.decision_number,
@@ -431,13 +442,21 @@ pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOption
     let mut candidates: Vec<ElectionCandidate> = inner
         .users
         .iter()
-        .filter(|u| u.role != Role::SaasAdmin && belongs(&inner, u, site_id))
+        .filter(|u| {
+            !u.id.starts_with("person-") && u.role != Role::SaasAdmin && belongs(&inner, u, site_id)
+        })
         .map(|u| ElectionCandidate {
             user_id: u.id.clone(),
             full_name: u.full_name.clone(),
         })
         .collect();
-    candidates.sort_by(|a, b| a.full_name.cmp(&b.full_name));
+    candidates.sort_by(|a, b| {
+        a.full_name
+            .cmp(&b.full_name)
+            .then(a.user_id.cmp(&b.user_id))
+    });
+    let mut seen = std::collections::HashSet::new();
+    candidates.retain(|candidate| seen.insert(candidate.user_id.clone()));
     ElectionOptionsResponse {
         decisions,
         candidates,
@@ -733,50 +752,4 @@ pub async fn record_election(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{holders_on, path_open_to};
-    use crate::models::{ManagementTermRecord, Role};
-    use chrono::NaiveDate;
-
-    #[test]
-    fn a_recorded_role_with_no_term_in_force_has_no_holder() {
-        let day = |month| NaiveDate::from_ymd_opt(2026, month, 1).expect("valid date");
-        let ended = [ManagementTermRecord {
-            site_id: "1".to_string(),
-            user_id: "7".to_string(),
-            role: Role::SiteManager,
-            starts_on: day(1),
-            ends_before: Some(day(3)),
-            decision_ref: "Karar No 1".to_string(),
-        }];
-        assert_eq!(
-            holders_on(&ended, Role::SiteManager, day(4)),
-            Some(Vec::new())
-        );
-        assert_eq!(holders_on(&ended, Role::Auditor, day(4)), None);
-    }
-
-    #[test]
-    fn an_outgoing_account_reaches_only_sign_in_handovers_and_its_own_years() {
-        for open in [
-            "/api/v1/auth/me",
-            "/api/v1/auth/logout",
-            "/api/v1/management-handovers",
-            "/api/v1/management-handovers/7/acknowledge",
-            "/api/v1/fiscal-years/2026/management",
-            "/api/v1/fiscal-years/2026/audit",
-        ] {
-            assert!(path_open_to(&[2026], open), "{open} should be open");
-        }
-        for closed in [
-            "/api/v1/fiscal-years",
-            "/api/v1/fiscal-years/2027/management",
-            "/api/v1/management-terms",
-            "/api/v1/management-handoversX",
-            "/api/v1/notifications",
-            "/api/v1/profile",
-        ] {
-            assert!(!path_open_to(&[2026], closed), "{closed} should be refused");
-        }
-    }
-}
+mod tests;
