@@ -446,6 +446,7 @@ pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOption
 /// Ends the role's open terms on `date` (or after `handover_days` for
 /// replaced `SITE_MANAGER`s) and starts the elected ones. The first election
 /// also records whoever held the role until then.
+#[allow(clippy::too_many_arguments)]
 fn elect(
     inner: &AppStateInner,
     terms: &mut Vec<ManagementTermRecord>,
