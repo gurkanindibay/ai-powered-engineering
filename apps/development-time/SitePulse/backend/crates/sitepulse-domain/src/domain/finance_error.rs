@@ -31,7 +31,9 @@ impl From<super::reopen_approval::ReopenApprovalError> for FinanceError {
         use super::reopen_approval::ReopenApprovalError;
         match error {
             ReopenApprovalError::StepUpRequired => Self::StepUp(error.to_string()),
-            _ => Self::Forbidden(error.to_string()),
+            ReopenApprovalError::AuditorRequired
+            | ReopenApprovalError::FourEyesRequired
+            | ReopenApprovalError::ManagerRequired => Self::Forbidden(error.to_string()),
         }
     }
 }

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
@@ -23,6 +24,20 @@ import 'package:sitepulse_design_system/ui/design_system/sp_money_field.dart';
 import 'package:sitepulse/ui/payments/resident_statement_page.dart';
 import 'package:sitepulse/ui/payments/resident_self_service.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+
+class _TrackingPaymentsRepository extends ApiPaymentsPhase3Repository {
+  bool sawStepUpFailure = false;
+
+  @override
+  Future<void> decideAdjustment(int id, bool approve) async {
+    try {
+      await super.decideAdjustment(id, approve);
+    } on ApiFailure catch (error) {
+      sawStepUpFailure = error.code == 'STEP_UP_REQUIRED';
+      rethrow;
+    }
+  }
+}
 
 Decimal d(String s) => Decimal.parse(s);
 
@@ -762,6 +777,7 @@ void main() {
   testWidgets(
     'finance hub prompts step-up on STEP_UP_REQUIRED and retries adjustment approval once',
     (tester) async {
+      final repository = _TrackingPaymentsRepository();
       var decideCalls = 0;
       var stepUpCalls = 0;
       ApiClient.transport = MockClient((request) async {
@@ -805,7 +821,7 @@ void main() {
         theme: AppTheme.light(),
         home: FinanceHubPage(
           siteName: 'A Blok',
-          repository: ApiPaymentsPhase3Repository(),
+          repository: repository,
           initialSection: FinanceSection.collections,
         ),
       ));
@@ -814,6 +830,7 @@ void main() {
       await tester.tap(find.byKey(const Key('adjustment_approve_77')));
       await tester.pumpAndSettle();
 
+      expect(repository.sawStepUpFailure, isTrue);
       expect(find.byKey(const Key('step_up_password')), findsOneWidget);
       await tester.enterText(find.byKey(const Key('step_up_password')), 'secret123');
       await tester.tap(find.byKey(const Key('btn_step_up_verify')));
