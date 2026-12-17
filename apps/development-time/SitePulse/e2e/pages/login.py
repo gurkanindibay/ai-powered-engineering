@@ -11,6 +11,10 @@ class LoginPage:
 
     def open(self) -> "LoginPage":
         try:
+            self.page.context.clear_cookies(name="sitepulse_refresh_token")
+        except Exception:
+            pass
+        try:
             self.page.add_init_script("window.localStorage.removeItem('sitepulse.e2e_session');")
         except Exception:
             pass
