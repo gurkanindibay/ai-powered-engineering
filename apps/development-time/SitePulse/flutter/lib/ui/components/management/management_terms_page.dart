@@ -87,7 +87,10 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
   }
 
   /// Runs [action], asking for the password once when the server wants it.
-  Future<void> _save(Future<void> Function() action) async {
+  Future<void> _save(
+    Future<void> Function() action, {
+    String stepUpReason = AppStrings.managementElectionStepUp,
+  }) async {
     setState(() {
       _saving = true;
       _error = null;
@@ -99,7 +102,7 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
         if (error.code != 'STEP_UP_REQUIRED' || !mounted) rethrow;
         final verified = await showStepUpPrompt(
           context,
-          reason: AppStrings.managementElectionStepUp,
+          reason: stepUpReason,
           repository: widget.security,
         );
         if (!verified) return;
@@ -170,8 +173,11 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
   }
 
   bool _hasActiveHandoverOverlap(ManagementOverview overview) {
+    final parsedSiteToday = overview.siteToday != null
+        ? DateTime.tryParse(overview.siteToday!)
+        : null;
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = parsedSiteToday ?? DateTime(now.year, now.month, now.day);
     final hasIncomingOpen = overview.terms.any(
       (term) => term.isManager && term.endsBefore == null,
     );
@@ -305,7 +311,10 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
               key: const Key('complete_handover_button'),
               onPressed: _saving
                   ? null
-                  : () => _save(() => widget.repository.completeHandover()),
+                  : () => _save(
+                      () => widget.repository.completeHandover(),
+                      stepUpReason: AppStrings.managementHandoverStepUp,
+                    ),
               child: const Text(AppStrings.completeHandoverButton),
             ),
           ),

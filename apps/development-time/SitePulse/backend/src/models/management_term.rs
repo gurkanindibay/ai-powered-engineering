@@ -75,6 +75,10 @@ pub struct ManagementTermsResponse {
     /// The day the provisional budget in force must reach the assembly (KMK 37).
     #[schema(value_type = Option<String>, format = Date)]
     pub provisional_budget_deadline: Option<NaiveDate>,
+    /// Today's local date in the site's timezone.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, format = Date)]
+    pub site_today: Option<NaiveDate>,
 }
 
 /// One person accountable for a fiscal year, with the dates inside it (TM-1).

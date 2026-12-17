@@ -377,6 +377,7 @@ pub async fn describe(state: &AppState, site_id: &str) -> FinanceResult<Manageme
         warning: assembly_overdue.then(|| OVERDUE_WARNING.to_string()),
         warnings,
         provisional_budget_deadline,
+        site_today: Some(today),
     })
 }
 

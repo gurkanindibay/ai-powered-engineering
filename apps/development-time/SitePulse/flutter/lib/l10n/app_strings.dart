@@ -102,6 +102,8 @@ class AppStrings {
       'Önce seçim kararını karar defterine işleyin.';
   static const managementElectionStepUp =
       'Seçimi kaydetmek için şifrenizi doğrulayın.';
+  static const managementHandoverStepUp =
+      'Devri tamamlamak için şifrenizi doğrulayın.';
   static const fiscalYearPermissionDenied =
       'Mali yıl bilgilerini görüntüleme yetkiniz bulunmuyor.';
   static const handoverOverlapLabel = 'Devir teslim süresi';
