@@ -123,6 +123,61 @@ pub(crate) async fn today(state: &AppState) -> NaiveDate {
     state.clock.today_in("Europe/Istanbul")
 }
 
+// covers: SC-11-12-24
+#[tokio::test]
+async fn election_options_exclude_synthetic_duplicates_and_superseded_decisions() {
+    let state = site().await;
+    let date = today(&state).await;
+    let previous = date.pred_opt().expect("previous date");
+    let decision = |on| {
+        serde_json::from_value::<RecordDecisionRequest>(json!({
+            "title": "Election", "text": "Election decision", "decided_on": on
+        }))
+        .expect("decision request")
+    };
+    AssemblyService::new(&state)
+        .record_decision(
+            &chair("old-mgr"),
+            decision(previous.pred_opt().expect("older date")),
+        )
+        .await
+        .expect("previous decision");
+    elect(&state, previous, &["new-mgr"], &["new-aud"])
+        .await
+        .expect("election");
+    let newer = AssemblyService::new(&state)
+        .record_decision(&chair("old-mgr"), decision(date))
+        .await
+        .expect("newer decision");
+    {
+        let mut inner = state.inner.write().await;
+        inner.users.push(account("person-16", Role::HomeResident));
+        inner.users.push(account("new-mgr", Role::HomeResident));
+    }
+    let options = terms::election_options(&state, SITE).await;
+    assert_eq!(options.decisions.len(), 1);
+    assert_eq!(options.decisions[0].decision_id, newer.id);
+    assert!(!options.candidates.iter().any(|c| c.user_id == "person-16"));
+    assert_eq!(
+        options
+            .candidates
+            .iter()
+            .filter(|c| c.user_id == "new-mgr")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn auditor_election_preserves_decisions_available_for_manager() {
+    let state = site().await;
+    elect(&state, today(&state).await, &[], &["new-aud"])
+        .await
+        .expect("auditor election");
+    let options = terms::election_options(&state, SITE).await;
+    assert_eq!(options.decisions.len(), 1);
+}
+
 #[tokio::test]
 async fn ordinary_rejected_decision_cannot_elect_management() {
     let state = site().await;

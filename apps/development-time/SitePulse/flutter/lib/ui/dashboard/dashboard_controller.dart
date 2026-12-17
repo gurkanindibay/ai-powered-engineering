@@ -1448,6 +1448,7 @@ class DashboardController extends ChangeNotifier {
   }
 
   Future<void> fetchResidentDashboard([String? unitId]) async {
+    final requestedActiveUnitId = _activeUnit.id;
     final effectiveUnitId =
         unitId ?? (_activeUnit.id.isNotEmpty ? _activeUnit.id : null);
     if (effectiveUnitId == null || effectiveUnitId.isEmpty) return;
@@ -1460,6 +1461,7 @@ class DashboardController extends ChangeNotifier {
       final response = await ApiClient.get(url)
           .timeout(ResidentDashboardLoad.requestTimeout);
       if (response.statusCode == 200) {
+        if (_activeUnit.id != requestedActiveUnitId) return;
         final data = json.decode(
           utf8.decode(response.bodyBytes),
         ) as Map<String, dynamic>;
@@ -1467,6 +1469,7 @@ class DashboardController extends ChangeNotifier {
         residentDashboardLoad.markAnswered(effectiveUnitId);
         _applyResidentDashboardSnapshot(
           ResidentDashboardSnapshot.fromJson(data, effectiveUnitId),
+          updateUnit: _activeUnit.id == effectiveUnitId,
         );
         if (_activeUnit.id == effectiveUnitId) {
           ResidentDashboardCache.save(
@@ -1502,17 +1505,18 @@ class DashboardController extends ChangeNotifier {
     if (cached != null) _applyResidentDashboardSnapshot(cached);
   }
 
-  void _applyResidentDashboardSnapshot(ResidentDashboardSnapshot snapshot) {
+  void _applyResidentDashboardSnapshot(ResidentDashboardSnapshot snapshot, {bool updateUnit = true}) {
     _capitalDues = snapshot.capitalDues;
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }
     _announcementTitle = snapshot.announcementTitle ?? _announcementTitle;
     _announcementContent = snapshot.announcementContent ?? _announcementContent;
-    _activeUnit = _activeUnit.copyWith(
-      virtualIban: snapshot.virtualIban ?? _activeUnit.virtualIban,
-      advancePayment: snapshot.advancePayment,
-    );
+    if (updateUnit) _activeUnit = snapshot.applyToUnit(_activeUnit);
+    if (updateUnit && (_userSession.role == UserRole.homeOwner || isHomeResident) &&
+        _activeUnit.displayLabel.isNotEmpty) {
+      _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
+    }
     _duesList = snapshot.dues;
     if (_duesList.isEmpty) {
       _managerDuesList = [];

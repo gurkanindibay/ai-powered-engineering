@@ -13,6 +13,7 @@ import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../step_up_prompt.dart';
+import 'handover_notice.dart';
 
 /// Who manages and audits the site and since when; the manager records the
 /// assembly's election from the decisions book (TM-2, TM-7, TM-12).
@@ -202,12 +203,32 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
     final picked = await showSpSelection<ElectionDecision>(
       context: context,
       title: AppStrings.managementElectionDecision,
-      options: _options!.decisions,
+      options: _eligibleDecisions,
       labelOf: _decisionLabel,
       selected: _decision,
       idOf: (decision) => 'election_decision_${decision.id}',
     );
     if (picked != null && mounted) setState(() => _decision = picked);
+  }
+
+  List<ElectionDecision> get _eligibleDecisions =>
+      _options!.decisions.where((decision) {
+        final roles = <String>{
+          if (_managers.isNotEmpty) 'SITE_MANAGER',
+          if (_auditors.isNotEmpty) 'AUDITOR',
+        };
+        if (roles.isEmpty) return true;
+        return !_overview!.terms.any(
+          (term) =>
+              roles.contains(term.role) &&
+              term.startsOn.compareTo(decision.decidedOn) >= 0,
+        );
+      }).toList();
+
+  void _clearIneligibleDecision() {
+    if (_decision != null && !_eligibleDecisions.contains(_decision)) {
+      _decision = null;
+    }
   }
 
   Future<void> _pickPlanMonth() async {
@@ -248,7 +269,11 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
       labelOf: (person) => person.fullName,
       idOf: (person) => 'election_candidate_${person.userId}',
     );
-    if (picked != null && mounted) setState(() => chosen.add(picked));
+    if (picked != null && mounted)
+      setState(() {
+        chosen.add(picked);
+        _clearIneligibleDecision();
+      });
   }
 
   static String _decisionLabel(ElectionDecision decision) =>
@@ -279,6 +304,7 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        HandoverNotice(overview: overview),
         if (overview.assemblyOverdue)
           const SpStatusBadge(
             label: AppStrings.managementAssemblyOverdue,
@@ -395,7 +421,7 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
     return [
       const SizedBox(height: 24),
       Text(AppStrings.managementElectionTitle, style: headline),
-      if (_options!.decisions.isEmpty)
+      if (_eligibleDecisions.isEmpty)
         const Text(AppStrings.managementElectionNoDecision)
       else
         testId(
@@ -463,7 +489,10 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
           for (final person in chosen)
             InputChip(
               label: Text(person.fullName),
-              onDeleted: () => setState(() => chosen.remove(person)),
+              onDeleted: () => setState(() {
+                chosen.remove(person);
+                _clearIneligibleDecision();
+              }),
             ),
           testId(
             id,

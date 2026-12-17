@@ -84,7 +84,7 @@ extension DashboardControllerAuth on DashboardController {
     // 1. If unitId is explicitly provided
     if (unitId != null && unitId.isNotEmpty) {
       final ho = _homeOwners.cast<HomeOwnerItem?>().firstWhere(
-        (h) => h?.unitId == unitId || h?.unitNo.toString() == unitId,
+        (h) => h?.unitId == unitId,
         orElse: () => null,
       );
       if (ho != null) {
@@ -105,7 +105,7 @@ extension DashboardControllerAuth on DashboardController {
         return;
       }
       final flat = _flatsList.cast<FlatPaymentStatus?>().firstWhere(
-        (f) => f?.id == unitId || f?.unitNo.toString() == unitId,
+        (f) => f?.id == unitId,
         orElse: () => null,
       );
       if (flat != null) {
@@ -129,9 +129,9 @@ extension DashboardControllerAuth on DashboardController {
         id: unitId,
         siteId: siteId ?? _currentManagedSite?.id ?? '',
         siteName: _currentManagedSite?.name ?? 'Sitemiz',
-        block: 'A Blok',
-        unitNo: int.tryParse(unitId.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1,
-        floor: 1,
+        block: '',
+        unitNo: 0,
+        floor: 0,
         landShare: 1,
         ownerName: email,
         tenantName: '',

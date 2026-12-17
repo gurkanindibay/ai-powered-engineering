@@ -75,6 +75,9 @@ class _ProfileSwitcherState extends State<ProfileSwitcher> {
             fontWeight: FontWeight.w600,
           ),
         ),
+        const Text(
+          'Görev değiştirmek yetkilerinizi ve erişiminizi değiştirir.',
+        ),
         const SizedBox(height: AppSpacing.sm),
         Wrap(
           spacing: AppSpacing.sm,

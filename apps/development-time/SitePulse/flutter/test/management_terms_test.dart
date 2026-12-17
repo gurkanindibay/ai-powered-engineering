@@ -18,6 +18,7 @@ class _FakeTerms implements ManagementTermRepository {
   int? handoverDays;
   bool completedHandover = false;
   bool hasHandoverOverlap = false;
+  bool managerElectionOnDecision = false;
   bool requireHandoverStepUp = false;
   int handoverAttempts = 0;
   String? siteToday;
@@ -37,7 +38,7 @@ class _FakeTerms implements ManagementTermRepository {
       {
         'user_id': '7',
         'role': 'SITE_MANAGER',
-        'starts_on': '2025-01-10',
+        'starts_on': managerElectionOnDecision ? '2026-01-12' : '2025-01-10',
         'ends_before': hasHandoverOverlap ? '2099-01-20' : null,
         'decision_ref': 'Karar No 1',
       },
@@ -85,11 +86,7 @@ class _FakeTerms implements ManagementTermRepository {
   Future<ManagementOverview> completeHandover({String? targetUserId}) async {
     handoverAttempts += 1;
     if (requireHandoverStepUp && handoverAttempts == 1) {
-      throw const ApiFailure(
-        403,
-        'Step-up required',
-        code: 'STEP_UP_REQUIRED',
-      );
+      throw const ApiFailure(403, 'Step-up required', code: 'STEP_UP_REQUIRED');
     }
     completedHandover = true;
     hasHandoverOverlap = false;
@@ -168,6 +165,27 @@ void main() {
     expect(terms.planMonth, 3);
     expect(terms.planArticle, 'Madde 12');
   });
+  testWidgets('role selection clears a decision superseded for that role', (
+    tester,
+  ) async {
+    final terms = _FakeTerms()..managerElectionOnDecision = true;
+    await _open(tester, terms, canManage: true);
+    await tester.tap(find.byKey(const Key('election_decision')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('election_decision_3')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('election_add_manager')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('election_candidate_9')));
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.managementElectionNoDecision), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('election_save')))
+          .onPressed,
+      isNull,
+    );
+  });
   testWidgets('the manager records an election from a decision', (
     tester,
   ) async {
@@ -230,6 +248,8 @@ void main() {
 
       // Overlap selected: no self-revocation dialog, handoverDays=7 sent.
       expect(terms.handoverDays, 7);
+      expect(find.text('Geçici devir süreci'), findsOneWidget);
+      expect(find.textContaining('20.01.2099 tarihinde sona erer'), findsOneWidget);
       expect(find.byKey(const Key('complete_handover_button')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('complete_handover_button')));
