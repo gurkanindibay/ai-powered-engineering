@@ -446,7 +446,9 @@ pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOption
 
 /// Ends the role's open terms on `date` (or after `handover_days` for
 /// replaced `SITE_MANAGER`s) and starts the elected ones. The first election
-/// also records whoever held the role until then.
+/// also records whoever held the role until then. `today` only anchors the
+/// handover overlap end (`ends_before = max(date, today) + handover_days`) and
+/// never changes the new term's `starts_on`.
 #[allow(clippy::too_many_arguments)]
 fn elect(
     inner: &AppStateInner,
@@ -549,7 +551,9 @@ pub(crate) fn concurrent_election() -> FinanceError {
 }
 
 /// Computes a site's terms without writing them, so callers can persist the
-/// election together with the assembly decision that authorized it.
+/// election together with the assembly decision that authorized it. `today`
+/// only anchors the handover overlap end (`ends_before`) and never the term's
+/// `starts_on`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_election(
     inner: &AppStateInner,

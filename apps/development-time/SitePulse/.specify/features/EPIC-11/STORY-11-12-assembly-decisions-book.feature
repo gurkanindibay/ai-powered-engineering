@@ -132,3 +132,10 @@ Feature: Meetings, quorum, votes and decisions book
     Given an auditor has been replaced
     When the outgoing auditor lists the handovers
     Then the request is refused
+
+  @SC-11-12-21 @layer:backend @linked
+  Scenario: TM-6 A backdated election still gives the outgoing manager the full handover overlap
+    Given a manager is replaced in an election dated earlier than today with a handover overlap
+    When the election is recorded
+    Then the outgoing manager's handover window ends handover_days after today rather than after the election date
+    And both the outgoing and incoming managers retain active manager access during the overlap

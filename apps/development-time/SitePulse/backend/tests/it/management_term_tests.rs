@@ -875,6 +875,7 @@ async fn when_co_manager_targeted_for_handover_completion_then_open_term_is_reje
     );
 }
 
+// covers: SC-11-12-21
 #[tokio::test]
 async fn when_backdated_election_has_handover_overlap_then_ends_before_anchors_on_today() {
     let state = site().await;
