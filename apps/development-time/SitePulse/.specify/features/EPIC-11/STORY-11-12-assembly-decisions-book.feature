@@ -145,3 +145,10 @@ Feature: Meetings, quorum, votes and decisions book
     Given an outgoing manager whose handover overlap is completed early
     When the outgoing manager calls auth/me or signs in again
     Then manager permissions are omitted from the response while the incoming manager retains them
+
+  # Pending: Browser steps for the handover notice are not yet automated.
+  @SC-11-12-23 @layer:ui @pending
+  Scenario: Managers see the end date of a temporary handover
+    Given an outgoing and incoming manager have an active handover overlap
+    When a manager views the management dashboard or terms
+    Then a temporary transition notice shows the date the outgoing manager access ends
