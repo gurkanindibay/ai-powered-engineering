@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,13 +14,12 @@ import 'ui/navigation/app_router.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'testing/test_id.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   enableE2ESemantics();
   ensureDataRepositoriesRegistered();
   final controller = DashboardController(startAuthenticated: false);
-  await restoreWebSessionIfPresent(controller);
-  runApp(SitePulseApp(controller: controller));
+  runApp(SitePulseApp(controller: controller, restoreSessionOnStart: kIsWeb));
 }
 
 /// Attempts a silent cookie-based session restore on Flutter Web before the
@@ -49,8 +50,13 @@ const kAppLocale = Locale('tr', 'TR');
 
 class SitePulseApp extends StatefulWidget {
   final DashboardController controller;
+  final bool restoreSessionOnStart;
 
-  const SitePulseApp({super.key, required this.controller});
+  const SitePulseApp({
+    super.key,
+    required this.controller,
+    this.restoreSessionOnStart = false,
+  });
 
   @override
   State<SitePulseApp> createState() => _SitePulseAppState();
@@ -59,6 +65,10 @@ class SitePulseApp extends StatefulWidget {
 class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver {
   late final AppRouterDelegate _routerDelegate = AppRouterDelegate(widget.controller);
   final AppRouteParser _routeParser = const AppRouteParser();
+  late bool _restoringSession =
+      widget.restoreSessionOnStart &&
+      !widget.controller.isAuthenticated &&
+      !widget.controller.isTestMode;
 
   @override
   void initState() {
@@ -67,6 +77,16 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
     Intl.defaultLocale = 'tr_TR';
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_handleEscape);
+    if (_restoringSession) {
+      unawaited(_restoreSession());
+    }
+  }
+
+  Future<void> _restoreSession() async {
+    await restoreWebSessionIfPresent(widget.controller, isWebOverride: true);
+    if (mounted) {
+      setState(() => _restoringSession = false);
+    }
   }
 
   @override
@@ -107,6 +127,18 @@ class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: widget.controller.themeNotifier,
       builder: (context, _, __) {
+        if (_restoringSession) {
+          return MaterialApp(
+            title: 'SitePulse',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: widget.controller.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+            home: const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            ),
+          );
+        }
         return MaterialApp.router(
           title: 'SitePulse',
           debugShowCheckedModeBanner: false,
