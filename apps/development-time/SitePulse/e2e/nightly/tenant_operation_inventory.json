@@ -1259,7 +1259,7 @@
       "path": "/api/v1/management-terms/handover-complete",
       "applicability": "implicit_tenant_scope",
       "reason": "Ends an active outgoing manager handover overlap on the authenticated caller's site.",
-      "evidence": "backend/src/app.rs: handlers::complete_handover (Require(SiteManage))",
+      "evidence": "backend/src/app.rs: handlers::complete_handover (Require(RoleGrant))",
       "runtime_tests": [
         "e2e/nightly/test_tenant_contract.py::test_management_governance_follows_manager_site"
       ]

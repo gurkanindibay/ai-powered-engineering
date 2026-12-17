@@ -555,15 +555,15 @@ pub async fn complete_handover(
     let site_id = caller.site_id.as_str();
     let seen = terms::site_terms(state, site_id).await?;
     let today = terms::today(state, site_id).await;
-    let is_active_manager =
-        terms::holders_on(&seen, Role::SiteManager, today).is_some_and(|holders| {
-            holders
-                .iter()
-                .any(|id| crate::auth::same_id(id, &caller.user_id))
-        });
-    if !is_active_manager {
+    let caller_is_open_manager = seen.iter().any(|t| {
+        t.role == Role::SiteManager
+            && crate::auth::same_id(&t.user_id, &caller.user_id)
+            && terms::in_force(t, today)
+            && t.ends_before.is_none()
+    });
+    if !caller_is_open_manager {
         return Err(FinanceError::Forbidden(
-            "Only an active site manager can complete the handover".to_string(),
+            "Only an active incoming site manager can complete the handover".to_string(),
         ));
     }
 
@@ -573,15 +573,14 @@ pub async fn complete_handover(
         if record.role != Role::SiteManager
             || !terms::in_force(record, today)
             || crate::auth::same_id(&record.user_id, &caller.user_id)
+            || record.ends_before.is_none_or(|end| end <= today)
         {
             continue;
         }
-        let matches_target = match target_user_id.as_deref() {
-            Some(target) => crate::auth::same_id(&record.user_id, target),
-            None => record.ends_before.is_some(),
-        };
-        if !matches_target {
-            continue;
+        if let Some(target) = target_user_id.as_deref() {
+            if !crate::auth::same_id(&record.user_id, target) {
+                continue;
+            }
         }
         if today <= record.starts_on {
             return Err(FinanceError::Conflict(
@@ -627,6 +626,7 @@ pub async fn complete_handover(
         site_id = %site_id,
         actor = %caller.user_id,
         revoked_count = revoked_user_ids.len(),
+        revoked_user_ids = ?revoked_user_ids,
         "MANAGEMENT_HANDOVER_COMPLETED"
     );
     terms::describe(state, site_id).await

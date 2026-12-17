@@ -710,19 +710,53 @@ async fn when_incoming_manager_completes_handover_then_outgoing_term_ends_immedi
         .await
         .expect("election with handover");
 
-    // Outgoing manager cannot complete takeover on incoming manager.
-    let err = sitepulse_backend::services::management_handover_service::complete_handover(
-        &state,
-        &chair("old-mgr"),
-        None,
-    )
-    .await
-    .expect_err("outgoing cannot revoke incoming open term");
-    assert!(matches!(err, FinanceError::NotFound(_)), "{err:?}");
+    // Outgoing manager cannot complete takeover on incoming manager (with or without target_user_id).
+    for target in [None, Some("new-mgr".to_string())] {
+        let err = sitepulse_backend::services::management_handover_service::complete_handover(
+            &state,
+            &chair("old-mgr"),
+            target,
+        )
+        .await
+        .expect_err("outgoing cannot revoke incoming open term");
+        assert!(matches!(err, FinanceError::Forbidden(_)), "{err:?}");
+    }
+    let before = terms::describe(&state, SITE).await.expect("overview");
+    assert_eq!(
+        before
+            .terms
+            .iter()
+            .find(|t| t.user_id == "new-mgr" && t.role == Role::SiteManager)
+            .expect("new-mgr term")
+            .ends_before,
+        None
+    );
 
     let app = sitepulse_backend::app::build_router(state.clone());
     let old_token = crate::support::token(&state, "old-mgr", Role::SiteManager, SITE, None).await;
     let new_token = crate::support::token(&state, "new-mgr", Role::SiteManager, SITE, None).await;
+
+    // Without step-up, endpoint returns 403 STEP_UP_REQUIRED.
+    let no_step_up = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/management-terms/handover-complete")
+                .header("Authorization", format!("Bearer {new_token}"))
+                .header("Content-Type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(no_step_up.status(), StatusCode::FORBIDDEN);
+
+    for session in state.security.lock().await.sessions.values_mut() {
+        if session.user_id == "new-mgr" {
+            session.stepped_up_at = Some(chrono::Utc::now());
+        }
+    }
 
     // Incoming manager completes takeover via HTTP endpoint.
     let complete_resp = app
@@ -803,4 +837,39 @@ async fn when_same_manager_is_re_elected_with_handover_days_then_no_duplicate_op
     assert_eq!(old_mgr_terms[0].ends_before, Some(on));
     assert_eq!(old_mgr_terms[1].starts_on, on);
     assert_eq!(old_mgr_terms[1].ends_before, None);
+}
+
+#[tokio::test]
+async fn when_co_manager_targeted_for_handover_completion_then_open_term_is_rejected() {
+    let state = site().await;
+    state
+        .inner
+        .write()
+        .await
+        .users
+        .push(account("co-mgr", Role::HomeResident));
+    let on = today(&state).await;
+    elect_with_handover(&state, on, &["new-mgr", "co-mgr"], &[], Some(7))
+        .await
+        .expect("multi-manager election with handover");
+
+    let err = sitepulse_backend::services::management_handover_service::complete_handover(
+        &state,
+        &chair("new-mgr"),
+        Some("co-mgr".to_string()),
+    )
+    .await
+    .expect_err("cannot revoke co-manager open term");
+    assert!(matches!(err, FinanceError::NotFound(_)), "{err:?}");
+
+    let described = terms::describe(&state, SITE).await.expect("overview");
+    assert_eq!(
+        described
+            .terms
+            .iter()
+            .find(|t| t.user_id == "co-mgr" && t.role == Role::SiteManager)
+            .expect("co-mgr term")
+            .ends_before,
+        None
+    );
 }

@@ -48,6 +48,9 @@ pub async fn complete_handover(
     ctx: AuthzContext,
     input: Option<Json<CompleteHandoverRequest>>,
 ) -> Result<Json<ManagementTermsResponse>, AppError> {
+    if !ctx.stepped_up {
+        return Err(crate::authorization::SecurityError::StepUp.into());
+    }
     let caller = Caller::from_claims(&ctx.claims);
     let target_user_id = input.and_then(|Json(body)| body.target_user_id);
     Ok(Json(

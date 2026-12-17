@@ -13772,7 +13772,7 @@
     },
     "/api/v1/management-terms/handover-complete": {
       "post": {
-        "description": "POST management-terms handover-complete\n\n**Authorization Policy**: Requires explicit permission `SiteManage`.",
+        "description": "POST management-terms handover-complete\n\n**Authorization Policy**: Requires explicit permission `RoleGrant`.",
         "parameters": [],
         "requestBody": {
           "content": {

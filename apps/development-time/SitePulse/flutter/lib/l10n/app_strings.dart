@@ -488,9 +488,12 @@ class AppStrings {
       return 'Sorumlu her yönetici için ibra sonucunu seçin.';
     }
     if (normalized.contains(
-      'only an active site manager can complete the handover',
-    )) {
-      return 'Devri yalnızca görevdeki aktif site yöneticisi tamamlayabilir.';
+      'only an active incoming site manager can complete the handover',
+    ) ||
+        normalized.contains(
+          'only an active site manager can complete the handover',
+        )) {
+      return 'Devri yalnızca görevdeki yeni site yöneticisi tamamlayabilir.';
     }
     if (normalized.contains('handover overlap period cannot exceed')) {
       return 'Ortak yönetim devir süresi en fazla 30 gün olabilir.';

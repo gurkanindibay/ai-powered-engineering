@@ -176,6 +176,15 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
       (term) => term.isManager && term.endsBefore == null,
     );
     if (!hasIncomingOpen) return false;
+    if (widget.currentUserId != null &&
+        !overview.terms.any(
+          (term) =>
+              term.isManager &&
+              term.userId == widget.currentUserId &&
+              term.endsBefore == null,
+        )) {
+      return false;
+    }
     return overview.terms.any((term) {
       if (!term.isManager || term.endsBefore == null) return false;
       final end = DateTime.tryParse(term.endsBefore!);
