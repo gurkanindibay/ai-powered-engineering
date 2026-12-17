@@ -2,6 +2,15 @@
 Feature: JWT claims, profile inspection and session handling
   Tokens carry the user's claims; the client exposes the profile, password change and logout.
 
+  # Pending: browser coverage for the combined profile and view switch journey is not yet automated.
+  @SC-06-04-07 @layer:gui @pending
+  Scenario: Profile and manager view explain their separate controls
+    Given a manager also has an owner profile for A Blok daire 1
+    When the manager views the dashboard and profile
+    Then the dashboard explains that changing the view keeps the current permissions
+    And the profile explains that switching duties changes access
+    And the owner profile identifies the unit as A Blok D:1
+
   @SC-06-04-01 @layer:backend @linked
   Scenario: User inspects their active profile and permissions
     Given an authenticated session for "Kat Maliki"

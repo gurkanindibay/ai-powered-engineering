@@ -102,6 +102,7 @@ class ResidentDashboardCache {
 
 /// Typed resident dashboard values parsed from the live or cached API payload.
 class ResidentDashboardSnapshot {
+  final String? siteTitle;
   final List<CapitalDuesSummary> capitalDues;
   final String? virtualIban;
   final Decimal advancePayment;
@@ -111,6 +112,7 @@ class ResidentDashboardSnapshot {
   final List<AccountTransactionItem>? transactions;
 
   const ResidentDashboardSnapshot({
+    this.siteTitle,
     required this.capitalDues,
     required this.virtualIban,
     required this.advancePayment,
@@ -119,6 +121,20 @@ class ResidentDashboardSnapshot {
     required this.dues,
     required this.transactions,
   });
+
+  ApartmentUnit applyToUnit(ApartmentUnit unit) {
+    final title = siteTitle;
+    final separator = title?.lastIndexOf(' • ') ?? -1;
+    final unitLabel = separator >= 0 ? title!.substring(separator + 3) : '';
+    final match = RegExp(r'^(.*) D:(\d+)$').firstMatch(unitLabel);
+    return unit.copyWith(
+      siteName: separator >= 0 ? title!.substring(0, separator) : null,
+      block: match?.group(1),
+      unitNo: match == null ? null : int.tryParse(match.group(2)!),
+      virtualIban: virtualIban ?? unit.virtualIban,
+      advancePayment: advancePayment,
+    );
+  }
 
   factory ResidentDashboardSnapshot.fromJson(
     Map<String, dynamic> data,
@@ -168,6 +184,7 @@ class ResidentDashboardSnapshot {
     }).toList();
     final txList = data['transactions'] as List<dynamic>?;
     return ResidentDashboardSnapshot(
+      siteTitle: data['site_title'] as String?,
       capitalDues: capitalDues,
       virtualIban: data['virtual_iban'] as String?,
       advancePayment: readDecimal(data, 'advance_payment'),

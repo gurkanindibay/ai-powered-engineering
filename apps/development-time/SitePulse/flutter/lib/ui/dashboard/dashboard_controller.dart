@@ -1460,6 +1460,7 @@ class DashboardController extends ChangeNotifier {
       final response = await ApiClient.get(url)
           .timeout(ResidentDashboardLoad.requestTimeout);
       if (response.statusCode == 200) {
+        if (_activeUnit.id != effectiveUnitId) return;
         final data = json.decode(
           utf8.decode(response.bodyBytes),
         ) as Map<String, dynamic>;
@@ -1509,10 +1510,11 @@ class DashboardController extends ChangeNotifier {
     }
     _announcementTitle = snapshot.announcementTitle ?? _announcementTitle;
     _announcementContent = snapshot.announcementContent ?? _announcementContent;
-    _activeUnit = _activeUnit.copyWith(
-      virtualIban: snapshot.virtualIban ?? _activeUnit.virtualIban,
-      advancePayment: snapshot.advancePayment,
-    );
+    _activeUnit = snapshot.applyToUnit(_activeUnit);
+    if ((_userSession.role == UserRole.homeOwner || isHomeResident) &&
+        _activeUnit.displayLabel.isNotEmpty) {
+      _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
+    }
     _duesList = snapshot.dues;
     if (_duesList.isEmpty) {
       _managerDuesList = [];

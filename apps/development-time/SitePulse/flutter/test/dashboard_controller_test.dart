@@ -562,6 +562,22 @@ void mainResidentDashboardCacheTests() {
       ApiClient.transport = originalTransport;
     });
 
+    test('uses the server unit label instead of the database identifier', () async {
+      final controller = DashboardController(isTestMode: true);
+      controller.attachActiveUnitForUser(
+        email: 'owner@example.com', unitId: '72', fetchDashboard: false,
+      );
+      expect(controller.activeUnit.unitNo, 0);
+      ApiClient.transport = MockClient((request) async => http.Response(
+        jsonEncode({'site_title': 'Example Site • A Blok D:1', 'dues': []}),
+        200, request: request, headers: {'content-type': 'application/json; charset=utf-8'},
+      ));
+      await controller.fetchResidentDashboard('72');
+      expect(controller.activeUnit.displayLabel, 'A Blok D:1');
+      expect(controller.userSession.unitName, 'A Blok D:1');
+      controller.dispose();
+    });
+
     test('restores the last synced dues after a new controller starts offline', () async {
       const unit = ApartmentUnit(
         id: 'unit-a', siteId: 'site-a', siteName: 'Site A', block: 'A',

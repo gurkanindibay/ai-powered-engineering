@@ -2,6 +2,8 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
+Resident dashboard controller coverage checks that a server-provided unit label replaces an unknown unit identifier in the profile. The combined role and view switch journey remains pending in EPIC-06.
+
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
 Accountant dashboard widget coverage also checks that an outdated tab selection opens the accountant board without exposing resident or platform navigation on desktop and mobile.

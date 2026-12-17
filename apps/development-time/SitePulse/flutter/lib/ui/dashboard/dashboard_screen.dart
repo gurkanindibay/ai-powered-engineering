@@ -482,25 +482,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border(context)),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: testId('role_path_manager_cockpit', _PathSegment(
-              selected: currentPath == SiteAdminActivePath.managerCockpit,
-              icon: Icons.apartment_rounded,
-              label: '$siteName Yönetimi',
-              semanticsLabel: 'Site yönetimi: $siteName',
-              onTap: () => widget.controller.setSiteAdminPath(SiteAdminActivePath.managerCockpit),
-            )),
-          ),
-          Expanded(
-            child: testId('role_path_my_flat', _PathSegment(
-              selected: currentPath == SiteAdminActivePath.myFlatOwner,
-              icon: Icons.door_front_door_rounded,
-              label: 'Kendi Dairem (Kat Maliki)',
-              semanticsLabel: 'Kendi dairem, kat maliki görünümü',
-              onTap: () => widget.controller.setSiteAdminPath(SiteAdminActivePath.myFlatOwner),
-            )),
+          const Text('Görünüm: Göreviniz ve yetkileriniz değişmez.'),
+          Row(
+            children: [
+              Expanded(
+                child: testId('role_path_manager_cockpit', _PathSegment(
+                  selected: currentPath == SiteAdminActivePath.managerCockpit,
+                  icon: Icons.apartment_rounded,
+                  label: '$siteName Yönetimi',
+                  semanticsLabel: 'Site yönetimi: $siteName',
+                  onTap: () => widget.controller.setSiteAdminPath(SiteAdminActivePath.managerCockpit),
+                )),
+              ),
+              Expanded(
+                child: testId('role_path_my_flat', _PathSegment(
+                  selected: currentPath == SiteAdminActivePath.myFlatOwner,
+                  icon: Icons.door_front_door_rounded,
+                  label: 'Kendi Dairem (Kat Maliki)',
+                  semanticsLabel: 'Kendi dairem, kat maliki görünümü',
+                  onTap: () => widget.controller.setSiteAdminPath(SiteAdminActivePath.myFlatOwner),
+                )),
+              ),
+            ],
           ),
         ],
       ),
