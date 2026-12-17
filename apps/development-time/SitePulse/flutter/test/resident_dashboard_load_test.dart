@@ -5,6 +5,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse_data/data/services/resident_dashboard_cache.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 
 const _dashboard = {
@@ -43,6 +45,18 @@ const _dashboard = {
 };
 
 void main() {
+  test(
+    'dashboard title format resolves a block and unit after the last separator',
+    () {
+      final snapshot = ResidentDashboardSnapshot.fromJson({
+        'site_title': 'Site • Phase 2 • A Blok D:1',
+        'dues': [],
+      }, '72');
+      final unit = snapshot.applyToUnit(ApartmentUnit.empty.copyWith(id: '72'));
+      expect(unit.siteName, 'Site • Phase 2');
+      expect(unit.displayLabel, 'A Blok D:1');
+    },
+  );
   late http.Client previous;
   setUp(() {
     previous = ApiClient.transport;
@@ -94,6 +108,64 @@ void main() {
     await controller.fetchResidentDashboard('1');
     expect(controller.residentDashboardLoad.isAnswered('1'), isFalse);
 
+    controller.dispose();
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('a stale response cannot update the new active unit', (
+    tester,
+  ) async {
+    final response = Completer<http.Response>();
+    ApiClient.transport = MockClient(
+      (request) => request.url.path.endsWith('/dashboard')
+          ? response.future
+          : Future.value(http.Response('[]', 200)),
+    );
+    final controller = DashboardController(isTestMode: true);
+    controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '1'));
+    final fetch = controller.fetchResidentDashboard('1');
+    controller.setActiveUnitForTesting(ApartmentUnit.empty.copyWith(id: '2'));
+    response.complete(
+      http.Response.bytes(utf8.encode(jsonEncode(_dashboard)), 200),
+    );
+    await fetch;
+    expect(controller.activeUnit.id, '2');
+    expect(controller.residentDashboardLoad.isAnswered('1'), isFalse);
+    expect(controller.primaryDues.totalAmount, Decimal.zero);
+    controller.dispose();
+    await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('an explicit other unit does not overwrite active unit details', (
+    tester,
+  ) async {
+    ApiClient.transport = MockClient(
+      (request) async => request.url.path.endsWith('/dashboard')
+          ? http.Response.bytes(
+              utf8.encode(
+                jsonEncode({
+                  ..._dashboard,
+                  'site_title': 'Site • B Blok D:2',
+                  'virtual_iban': 'other',
+                }),
+              ),
+              200,
+            )
+          : http.Response('[]', 200),
+    );
+    final controller = DashboardController(isTestMode: true);
+    controller.setActiveUnitForTesting(
+      ApartmentUnit.empty.copyWith(
+        id: '1',
+        block: 'A',
+        unitNo: 1,
+        virtualIban: 'original',
+      ),
+    );
+    await controller.fetchResidentDashboard('2');
+    expect(controller.activeUnit.displayLabel, 'A Blok D:1');
+    expect(controller.activeUnit.virtualIban, 'original');
+    expect(controller.primaryDues.totalAmount, Decimal.parse('1423.33'));
     controller.dispose();
     await tester.pump(const Duration(seconds: 30));
   });

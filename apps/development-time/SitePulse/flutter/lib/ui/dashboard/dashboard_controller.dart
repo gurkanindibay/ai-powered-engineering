@@ -1467,7 +1467,7 @@ class DashboardController extends ChangeNotifier {
         ) as Map<String, dynamic>;
         // Set before applying: the snapshot notifies listeners.
         residentDashboardLoad.markAnswered(effectiveUnitId);
-        _applyResidentDashboardSnapshot(
+        _applySnapshot(
           ResidentDashboardSnapshot.fromJson(data, effectiveUnitId),
           updateUnit: _activeUnit.id == effectiveUnitId,
         );
@@ -1502,22 +1502,23 @@ class DashboardController extends ChangeNotifier {
   void _restoreResidentDashboardCache(String unitId) {
     final cached = ResidentDashboardCache.readSnapshot(_userSession,
         siteId: _activeUnit.siteId, unitId: unitId);
-    if (cached != null) _applyResidentDashboardSnapshot(cached);
+    if (cached != null) _applySnapshot(cached);
   }
 
-  void _applyResidentDashboardSnapshot(ResidentDashboardSnapshot snapshot, {bool updateUnit = true}) {
-    _capitalDues = snapshot.capitalDues;
+  void _applySnapshot(ResidentDashboardSnapshot s, {bool updateUnit = true}) {
+    _capitalDues = s.capitalDues;
     if (isHomeResident && !_isOffline) {
       unawaited(fetchResidentCapitalProjects(_activeUnit.siteId));
     }
-    _announcementTitle = snapshot.announcementTitle ?? _announcementTitle;
-    _announcementContent = snapshot.announcementContent ?? _announcementContent;
-    if (updateUnit) _activeUnit = snapshot.applyToUnit(_activeUnit);
-    if (updateUnit && (_userSession.role == UserRole.homeOwner || isHomeResident) &&
+    _announcementTitle = s.announcementTitle ?? _announcementTitle;
+    _announcementContent = s.announcementContent ?? _announcementContent;
+    if (updateUnit) _activeUnit = s.applyToUnit(_activeUnit);
+    if (updateUnit &&
+        (_userSession.role == UserRole.homeOwner || isHomeResident) &&
         _activeUnit.displayLabel.isNotEmpty) {
       _userSession = _userSession.copyWith(unitName: _activeUnit.displayLabel);
     }
-    _duesList = snapshot.dues;
+    _duesList = s.dues;
     if (_duesList.isEmpty) {
       _managerDuesList = [];
       _flatsList = _flatsList.map((f) => f.copyWith(
@@ -1531,8 +1532,8 @@ class DashboardController extends ChangeNotifier {
         totalUnitsCount: _flatsList.length,
       );
     }
-    if (snapshot.transactions != null) {
-      _accountTransactions = snapshot.transactions!;
+    if (s.transactions != null) {
+      _accountTransactions = s.transactions!;
     }
     notifyListeners();
   }

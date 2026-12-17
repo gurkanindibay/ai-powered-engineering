@@ -3,6 +3,7 @@
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
 Resident dashboard controller coverage checks that a server-provided unit label replaces an unknown unit identifier in the profile. The combined role and view switch journey remains pending in EPIC-06.
+Resident dashboard tests also cover the server label format, stale responses, and requests for a unit other than the active one.
 
 Management term widget coverage checks the temporary handover notice and outgoing access end date after an election.
 
