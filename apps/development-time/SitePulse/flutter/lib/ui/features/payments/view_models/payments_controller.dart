@@ -2,9 +2,13 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_repository.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/errors/period_refusal_catalogue.dart';
 import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+
+// period-refusal: shown by payment_tracking_actions.dart
 
 /// Treasury payment stream, debt aging, receipts, and payer matching state.
 class PaymentsController extends ChangeNotifier {
@@ -444,6 +448,8 @@ class PaymentsController extends ChangeNotifier {
     required String payerRole,
     required String paymentChannel,
     String? description,
+    DateTime? paymentDate,
+    DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
     bool settlesOwnerCapitalDues = false,
@@ -461,6 +467,8 @@ class PaymentsController extends ChangeNotifier {
           payerRole: payerRole,
           paymentChannel: paymentChannel,
           description: description,
+          paymentDate: paymentDate,
+          valueDate: valueDate,
           targetPeriod: targetPeriod,
           targetDueIds: targetDueIds,
           settlesOwnerCapitalDues: settlesOwnerCapitalDues,
@@ -480,6 +488,13 @@ class PaymentsController extends ChangeNotifier {
           tag: 'PaymentsController',
         );
       } catch (e) {
+        if (e is ApiException &&
+            e.statusCode == 409 &&
+            (PeriodRefusalCatalogue.parseCode(e.code) ??
+                    PeriodRefusalCatalogue.parseCode(e.message)) ==
+                PeriodRefusalCode.rc1) {
+          rethrow;
+        }
         manualPaymentError = AppStrings.userErrorMessage(e);
         AppLogger.error(
           'recordManualPayment error',

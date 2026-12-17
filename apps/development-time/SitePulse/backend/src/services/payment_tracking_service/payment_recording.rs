@@ -21,6 +21,7 @@ impl PaymentTrackingService {
         &self,
         req: RecordManualPaymentRequest,
     ) -> PaymentResult<PaymentReceipt> {
+        let now = self.state.clock.now();
         let PreparedManualPayment {
             site_id,
             unit_id,
@@ -36,7 +37,7 @@ impl PaymentTrackingService {
             on_behalf_of_tenant,
             settling_role,
             credit_debtor,
-        } = prepare_manual_payment(&req, self.state.clock.now())?;
+        } = prepare_manual_payment(&req, now)?;
         let (
             unit,
             owner_name,
@@ -64,6 +65,16 @@ impl PaymentTrackingService {
                     req.value_date,
                 ) {
                     return Err(error);
+                }
+            }
+            if matches!(
+                req.payment_channel,
+                PaymentChannel::ManualCash | PaymentChannel::Cash | PaymentChannel::Other
+            ) {
+                if let Some(reason) =
+                    Self::payment_date_violation(issued_at, now, Self::backdate_window_days())
+                {
+                    return Err(PaymentError::Invalid(reason));
                 }
             }
             let unit = inner

@@ -14,6 +14,12 @@ Feature: Usability release gates
     And the manager records it in at most two taps from the refusal without help
     And the debt is settled and Eylül 2026 stays closed
 
+  @SC-07-27-05 @linked @layer:flutter @role_manager
+  Scenario: A closed payment date offers a prefilled value-date retry
+    Given a manager enters a payment date in a closed period
+    When the server refuses the payment with RC-1
+    Then the manager can retry with today's booking date and the entered value date
+
   # Pending: UT-1 task B is a facilitated session on staging; the tap budget and unaided completion need a person (#1003)
   @SC-07-27-02 @pending @core @role_manager
   Scenario: UT-1 UT-2 FB-2 FB-6 A manager clears a blocked auto-close and closes the month in one wizard session

@@ -1864,6 +1864,12 @@ async fn a_manual_payment_backdated_into_a_closed_period_returns_rc1_and_stays_u
         .unwrap();
     let backdated = NaiveDate::from_ymd_opt(2026, 10, 20).unwrap();
 
+    // Even beyond the cash backdating window, the closed month must offer
+    // the value-date alternative before the ordinary date validation.
+    let state = state.with_clock(Arc::new(FixedClock(
+        backdated.and_hms_opt(12, 0, 0).unwrap().and_utc() + chrono::Duration::days(1000),
+    )));
+
     let result = PaymentTrackingService::new(state.clone())
         .record_and_allocate_payment(RecordManualPaymentRequest {
             site_id: Some(SITE.to_string()),
