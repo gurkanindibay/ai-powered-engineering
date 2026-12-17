@@ -46,6 +46,16 @@ enum AuthProvider {
   final String label;
   final String iconLabel;
   const AuthProvider(this.label, this.iconLabel);
+
+  /// Parses an API `auth_provider` string, returning `null` when unrecognized.
+  static AuthProvider? tryFromApi(Object? raw) {
+    return switch (raw?.toString().toUpperCase()) {
+      'GOOGLE' => AuthProvider.google,
+      'HYBRID' => AuthProvider.hybrid,
+      'LOCAL' => AuthProvider.local,
+      _ => null,
+    };
+  }
 }
 
 class PermissionScope {

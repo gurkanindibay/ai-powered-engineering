@@ -41,6 +41,15 @@ pub struct Credentials {
     pub expires_in: i64,
     pub token_type: &'static str,
 }
+
+#[derive(Serialize)]
+pub struct RefreshResponse {
+    pub access_token: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    pub expires_in: i64,
+    pub token_type: &'static str,
+}
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RefreshRequest {
@@ -346,7 +355,7 @@ pub async fn refresh(
     State(state): State<AppState>,
     request_headers: HeaderMap,
     body: Bytes,
-) -> Result<(HeaderMap, Json<Credentials>), SecurityError> {
+) -> Result<(HeaderMap, Json<RefreshResponse>), SecurityError> {
     let body_token = if body.is_empty() {
         None
     } else {
@@ -354,7 +363,9 @@ pub async fn refresh(
             serde_json::from_slice(&body).map_err(|_| SecurityError::BadRequest)?;
         input.refresh_token.filter(|t| !t.is_empty())
     };
-    let raw_token = extract_refresh_cookie(&request_headers)
+    let cookie_token = extract_refresh_cookie(&request_headers);
+    let from_cookie = cookie_token.is_some();
+    let raw_token = cookie_token
         .or(body_token)
         .ok_or(SecurityError::Unauthenticated)?;
     if raw_token.len() > 256 {
@@ -373,6 +384,9 @@ pub async fn refresh(
         // person-scope: identity — refresh token validation by session user id
         let row=tx.query_opt("SELECT s.id,s.user_id,s.auth_version,s.expires_at,s.revoked_at,t.consumed_at,u.auth_version,u.is_active,s.site_id::text,s.active_role FROM auth_refresh_tokens t JOIN auth_sessions s ON s.id=t.session_id JOIN users u ON u.id=s.user_id WHERE t.digest=$1 AND t.expires_at>now() FOR UPDATE OF s,t",&[&digest]).await.map_err(|_|SecurityError::Unavailable)?.ok_or(SecurityError::Unauthenticated)?;
         let sid: String = row.get(0);
+        // Accepted risk: if two browser tabs refresh at the exact same instant using the
+        // same cookie, single-use rotation treats the second arrival as reuse and revokes
+        // the session (requiring re-login) rather than relaxing replay detection.
         if row.get::<_, Option<DateTime<Utc>>>(5).is_some() {
             tx.execute(
                 "UPDATE auth_sessions SET revoked_at=now() WHERE id=$1",
@@ -467,9 +481,9 @@ pub async fn refresh(
         let resp_headers = set_refresh_cookie_headers(&state, &request_headers, &refresh_token);
         return Ok((
             resp_headers,
-            Json(Credentials {
+            Json(RefreshResponse {
                 access_token: token,
-                refresh_token,
+                refresh_token: (!from_cookie).then_some(refresh_token),
                 expires_in: auth::TOKEN_TTL_SECONDS,
                 token_type: "Bearer",
             }),
@@ -481,6 +495,7 @@ pub async fn refresh(
         .get(&digest)
         .cloned()
         .ok_or(SecurityError::Unauthenticated)?;
+    // Accepted risk: see DB path above regarding simultaneous multi-tab cookie refresh.
     if consumed {
         if let Some(s) = store.sessions.get_mut(&sid) {
             s.revoked = true;
@@ -511,7 +526,15 @@ pub async fn refresh(
         .refresh
         .insert(auth::token_digest(&result.refresh_token), (sid, false));
     let resp_headers = set_refresh_cookie_headers(&state, &request_headers, &result.refresh_token);
-    Ok((resp_headers, Json(result)))
+    Ok((
+        resp_headers,
+        Json(RefreshResponse {
+            access_token: result.access_token,
+            refresh_token: (!from_cookie).then_some(result.refresh_token),
+            expires_in: result.expires_in,
+            token_type: result.token_type,
+        }),
+    ))
 }
 
 /// Apply the authenticated security operation.

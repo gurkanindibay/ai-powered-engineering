@@ -497,6 +497,7 @@ async fn when_login_refresh_and_logout_use_cookie_then_session_persists_and_clea
     let refresh_json: serde_json::Value = serde_json::from_slice(&refresh_bytes).unwrap();
     let access_token = refresh_json["access_token"].as_str().unwrap().to_string();
     assert!(!access_token.is_empty());
+    assert!(refresh_json.get("refresh_token").is_none());
 
     let me_resp = app
         .clone()
