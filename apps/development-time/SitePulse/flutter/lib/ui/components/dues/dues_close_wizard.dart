@@ -9,6 +9,7 @@ import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import '../../../testing/test_id.dart';
 import '../sp_dialog_pages.dart';
 import 'billing_period_close_controller.dart';
+import 'closure_wizard_widgets.dart';
 
 /// What the wizard shows once the close request has returned.
 class CloseWizardResult {
@@ -349,17 +350,6 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     );
   }
 
-  Widget _card(BuildContext context, {required Widget child}) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(AppSpacing.md),
-    decoration: BoxDecoration(
-      color: AppColors.card(context),
-      borderRadius: BorderRadius.circular(AppRadius.control),
-      border: Border.all(color: AppColors.border(context)),
-    ),
-    child: child,
-  );
-
   Widget _figures(BuildContext context, DuesPeriodItem period) {
     final figures = widget.summaries[period.id];
     if (figures == null) {
@@ -372,8 +362,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
     }
     return testId(
       'period_close_summary_${period.id}',
-      _card(
-        context,
+      ClosureSummaryCard(
         child: _column([
           Text('Tahakkuk: ${formatTry(figures.accrued)}'),
           const SizedBox(height: AppSpacing.xs),
@@ -584,8 +573,7 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
 
   Widget _confirmation(BuildContext context) {
     final accepted = _acceptedWarnings();
-    return _card(
-      context,
+    return ClosureSummaryCard(
       child: _column([
         Text(
           'Kapatılacak: '
@@ -597,11 +585,11 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
         if (accepted.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           for (final warning in accepted)
-            Text('${warning.checkId}: ${warning.reason}'),
+            Text('${warning.checkId} · ${warning.reason}'),
         ],
         if (_needsChangeNote) ...[
           const SizedBox(height: AppSpacing.sm),
-          Text('Ne değişti: ${_changeNote.text.trim()}'),
+          Text('Ne değişti · ${_changeNote.text.trim()}'),
         ],
         const Divider(height: AppSpacing.lg),
         testId(
@@ -622,29 +610,15 @@ class _DuesCloseWizardPageState extends State<DuesCloseWizardPage> {
   Widget _outcome(BuildContext context) {
     final result = _result!;
     final tone = result.succeeded ? SpTone.success : SpTone.danger;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: tone.tint(context),
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        border: Border.all(color: tone.accent(context).withValues(alpha: 0.45)),
+    return testId(
+      'period_close_result_$_id',
+      ClosureOutcomeBanner(
+        key: Key('period_close_result_$_id'),
+        tone: tone,
+        icon: result.succeeded ? Icons.check_circle : Icons.error_outline,
+        child: Text(result.message),
       ),
-      child: testId(
-        'period_close_result_$_id',
-        Row(
-          key: Key('period_close_result_$_id'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              result.succeeded ? Icons.check_circle : Icons.error_outline,
-              color: tone.foreground(context),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: Text(result.message)),
-          ],
-        ),
-        label: result.message,
-      ),
+      label: result.message,
     );
   }
 

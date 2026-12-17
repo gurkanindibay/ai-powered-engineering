@@ -12,8 +12,11 @@ import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.
 
 import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
+import '../dues/closure_wizard_widgets.dart';
 import 'year_close_controller.dart';
 import 'year_close_labels.dart';
+
+const int _overdueDangerDays = 30;
 
 enum _Step { checks, preview, warnings, confirm, result }
 
@@ -37,6 +40,8 @@ class YearCloseWizard extends StatefulWidget {
 class _YearCloseWizardState extends State<YearCloseWizard> {
   late final YearCloseController _controller;
   final Map<String, TextEditingController> _reasons = {};
+  List<String> _submittedMonthReasons = const [];
+  String? _submittedChangeNote;
   _Step _step = _Step.checks;
 
   @override
@@ -81,8 +86,18 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
   bool get _yearReasonsWritten =>
       _controller.yearWarnings.every((check) => _written(check.checkId));
 
-  Future<void> _closeMonths() => _controller.closeRemainingMonths(
-    [
+  Future<void> _closeMonths() async {
+    final monthReasons = [
+      for (final open in _controller.openMonths)
+        for (final check in open.checks)
+          if (check.needsReason)
+            '${open.month.periodKey} · ${check.checkId} · '
+                '${_reason(_monthKey(open, check)).text.trim()}',
+    ];
+    final note = _controller.reopenedMonths.isEmpty
+        ? null
+        : _changeNote.text.trim();
+    await _controller.closeRemainingMonths([
       for (final open in _controller.openMonths)
         for (final check in open.checks)
           if (check.needsReason)
@@ -91,11 +106,14 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
               checkId: check.checkId,
               reason: _reason(_monthKey(open, check)).text.trim(),
             ),
-    ],
-    changeNote: _controller.reopenedMonths.isEmpty
-        ? null
-        : _changeNote.text.trim(),
-  );
+    ], changeNote: note);
+    if (mounted && _controller.error == null) {
+      setState(() {
+        _submittedMonthReasons = monthReasons;
+        _submittedChangeNote = note;
+      });
+    }
+  }
 
   Future<void> _closeYear() async {
     await _controller.closeYear({
@@ -158,16 +176,6 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
         context,
       ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     ),
-  );
-
-  Widget _card(BuildContext context, {required Widget child}) => Container(
-    padding: const EdgeInsets.all(AppSpacing.md),
-    decoration: BoxDecoration(
-      color: AppColors.card(context),
-      borderRadius: BorderRadius.circular(AppRadius.control),
-      border: Border.all(color: AppColors.border(context)),
-    ),
-    child: child,
   );
 
   Widget _checkRow(String label, CloseCheckResult check) => Builder(
@@ -368,8 +376,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
     return [
       testId(
         'year_close_financial_card',
-        _card(
-          context,
+        ClosureSummaryCard(
           child: Column(
             key: const Key('year_close_financial_card'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -404,8 +411,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
       const SizedBox(height: AppSpacing.md),
       testId(
         'year_close_debtors_card',
-        _card(
-          context,
+        ClosureSummaryCard(
           child: Column(
             key: const Key('year_close_debtors_card'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -481,7 +487,7 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
                         ),
                         SpStatusBadge(
                           label: '${debtor.daysOverdue} gün',
-                          tone: debtor.daysOverdue > 30
+                          tone: debtor.daysOverdue > _overdueDangerDays
                               ? SpTone.danger
                               : SpTone.warning,
                         ),
@@ -548,75 +554,88 @@ class _YearCloseWizardState extends State<YearCloseWizard> {
     ),
   ];
 
-  List<Widget> _confirm(BuildContext context) => [
-    _heading(context, '4. Onay'),
-    _card(
-      context,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '${widget.year} kapanacak ve denetime gönderilecek.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          if (_controller.yearWarnings.isNotEmpty) ...[
-            const Divider(height: AppSpacing.lg),
-            for (final check in _controller.yearWarnings)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                child: Text(
-                  '${check.checkId}: ${_reason(check.checkId).text.trim()}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary(context),
-                  ),
-                ),
-              ),
-          ],
-        ],
-      ),
-    ),
-    _next('year_close_confirm', 'Yılı kapat', _closeYear),
-  ];
-
-  List<Widget> _result(BuildContext context) {
-    final tone = SpTone.success;
+  List<Widget> _confirm(BuildContext context) {
+    final yearReasons = [
+      for (final check in _controller.yearWarnings)
+        '${check.checkId} · ${_reason(check.checkId).text.trim()}',
+    ];
+    final hasNotes =
+        _submittedMonthReasons.isNotEmpty ||
+        yearReasons.isNotEmpty ||
+        (_submittedChangeNote?.isNotEmpty ?? false);
     return [
-      _heading(context, '5. Sonuç'),
-      Container(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: tone.tint(context),
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          border: Border.all(
-            color: tone.accent(context).withValues(alpha: 0.45),
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      _heading(context, '4. Onay'),
+      ClosureSummaryCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.check_circle, color: tone.foreground(context)),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  testId(
-                    'year_close_result',
-                    Text(
-                      '${widget.year} hesapları denetime hazır.',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Denetçiye ve yöneticiye bildirim gönderildi.',
+            Text(
+              '${widget.year} kapanacak ve denetime gönderilecek.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            if (hasNotes) ...[
+              const Divider(height: AppSpacing.lg),
+              for (final line in _submittedMonthReasons)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Text(
+                    line,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppColors.textSecondary(context),
                     ),
                   ),
-                ],
+                ),
+              if (_submittedChangeNote case final note? when note.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Text(
+                    'Ne değişti · $note',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary(context),
+                    ),
+                  ),
+                ),
+              for (final line in yearReasons)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Text(
+                    line,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary(context),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+      _next('year_close_confirm', 'Yılı kapat', _closeYear),
+    ];
+  }
+
+  List<Widget> _result(BuildContext context) {
+    return [
+      _heading(context, '5. Sonuç'),
+      ClosureOutcomeBanner(
+        tone: SpTone.success,
+        icon: Icons.check_circle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            testId(
+              'year_close_result',
+              Text(
+                '${widget.year} hesapları denetime hazır.',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Denetçiye ve yöneticiye bildirim gönderildi.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.textSecondary(context),
               ),
             ),
           ],

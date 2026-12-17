@@ -246,7 +246,7 @@ void main() {
       'Reviewed with resident',
     );
     await _tapKey(tester, 'period_close_next_p1');
-    expect(find.text('C9: Reviewed with resident'), findsOneWidget);
+    expect(find.text('C9 · Reviewed with resident'), findsOneWidget);
 
     // Going back keeps what was written.
     await _tapKey(tester, 'period_close_back_p1');
@@ -290,7 +290,7 @@ void main() {
     );
     await _tapKey(tester, 'period_close_next_p1');
     expect(
-      find.text('Ne değişti: Late supplier invoice added'),
+      find.text('Ne değişti · Late supplier invoice added'),
       findsOneWidget,
     );
     await _tapKey(tester, 'period_close_confirm_p1');
