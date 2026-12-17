@@ -151,7 +151,34 @@ impl AuthService {
         let credentials = crate::security::create(&self.state, primary, unit_id.as_deref())
             .await
             .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
-        Ok(create_auth_response(user, unit_id.as_deref(), credentials))
+        let permissions = self.effective_permissions(user).await?;
+        Ok(create_auth_response(
+            user,
+            unit_id.as_deref(),
+            credentials,
+            permissions,
+        ))
+    }
+
+    async fn effective_permissions(&self, user: &User) -> IdentityResult<Vec<Permission>> {
+        if !matches!(user.role, Role::SiteManager | Role::Auditor) || user.site_id.is_empty() {
+            return Ok(Permission::permissions_for_role(user.role));
+        }
+        let terms = crate::services::management_term_service::terms_around(&self.state, user)
+            .await
+            .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
+        let limited = crate::services::management_term_service::limited_to_years(
+            &self.state,
+            &terms,
+            &user.site_id,
+            &user.id,
+            user.role,
+        )
+        .await;
+        if limited.is_some() {
+            return Ok(Vec::new());
+        }
+        Ok(Permission::permissions_for_role(user.role))
     }
 
     async fn default_acting(&self, user: &User) -> IdentityResult<User> {
@@ -705,7 +732,7 @@ impl AuthService {
             }
             _ => String::new(),
         };
-        let permissions = Permission::permissions_for_role(user.role);
+        let permissions = self.effective_permissions(&user).await?;
         let descriptions = permissions
             .iter()
             .map(|p| format!("{:?}: {}", p, p.description()))
@@ -819,8 +846,8 @@ fn create_auth_response(
     user: &User,
     unit_id: Option<&str>,
     credentials: crate::security::Credentials,
+    permissions: Vec<Permission>,
 ) -> AuthResponse {
-    let permissions = Permission::permissions_for_role(user.role);
     let summary = UserSummary {
         id: user.id.clone(),
         // Accounts without a linked person (e.g. a seeded admin) have no name yet.

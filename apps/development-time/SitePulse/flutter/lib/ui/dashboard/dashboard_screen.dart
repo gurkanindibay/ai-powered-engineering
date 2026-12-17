@@ -180,7 +180,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
           badgeCount: unmatched,
           badgeSemantics: unmatched > 0 ? '$unmatched eşleşmemiş banka hareketi' : null,
         ),
-      if (session.role != UserRole.accountant && session.role != UserRole.auditor)
+      if (session.role != UserRole.accountant &&
+          session.role != UserRole.auditor &&
+          (session.role != UserRole.siteManager ||
+              !isManagerCockpit ||
+              session.hasPermission('SITE_MANAGE') ||
+              session.hasPermission('PERSON_READ')))
         _NavDestination(
           id: isHomeRole || !isManagerCockpit && session.role == UserRole.siteManager
               ? 'nav_my_flat'
@@ -531,6 +536,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (currentPath == SiteAdminActivePath.myFlatOwner) {
           // A manager viewing their own flat sees exactly the owner's home.
           return ResidentHomeView(controller: widget.controller, isOwner: true);
+        } else if (!widget.controller.userSession.hasPermission('SITE_MANAGE')) {
+          return const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ManagementTermsCard(),
+            ],
+          );
         } else {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
