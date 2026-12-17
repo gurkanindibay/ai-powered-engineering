@@ -211,19 +211,20 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
     if (picked != null && mounted) setState(() => _decision = picked);
   }
 
-  List<ElectionDecision> get _eligibleDecisions =>
-      _options!.decisions.where((decision) {
-        final roles = <String>{
-          if (_managers.isNotEmpty) 'SITE_MANAGER',
-          if (_auditors.isNotEmpty) 'AUDITOR',
-        };
-        if (roles.isEmpty) return true;
-        return !_overview!.terms.any(
-          (term) =>
-              roles.contains(term.role) &&
-              term.startsOn.compareTo(decision.decidedOn) >= 0,
-        );
-      }).toList();
+  List<ElectionDecision> get _eligibleDecisions {
+    final roles = <String>{
+      if (_managers.isNotEmpty) 'SITE_MANAGER',
+      if (_auditors.isNotEmpty) 'AUDITOR',
+    };
+    return _options!.decisions.where((decision) {
+      if (roles.isEmpty) return true;
+      return !_overview!.terms.any(
+        (term) =>
+            roles.contains(term.role) &&
+            term.startsOn.compareTo(decision.decidedOn) >= 0,
+      );
+    }).toList();
+  }
 
   void _clearIneligibleDecision() {
     if (_decision != null && !_eligibleDecisions.contains(_decision)) {
@@ -269,11 +270,12 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
       labelOf: (person) => person.fullName,
       idOf: (person) => 'election_candidate_${person.userId}',
     );
-    if (picked != null && mounted)
+    if (picked != null && mounted) {
       setState(() {
         chosen.add(picked);
         _clearIneligibleDecision();
       });
+    }
   }
 
   static String _decisionLabel(ElectionDecision decision) =>
