@@ -139,3 +139,9 @@ Feature: Meetings, quorum, votes and decisions book
     When the election is recorded
     Then the outgoing manager's handover window ends handover_days after today rather than after the election date
     And both the outgoing and incoming managers retain active manager access during the overlap
+
+  @SC-11-12-22 @layer:backend @linked
+  Scenario: Expired management terms omit manager permissions from auth/me and login
+    Given an outgoing manager whose handover overlap is completed early
+    When the outgoing manager calls auth/me or signs in again
+    Then manager permissions are omitted from the response while the incoming manager retains them

@@ -912,3 +912,140 @@ async fn when_backdated_election_has_handover_overlap_then_ends_before_anchors_o
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 }
+
+// covers: SC-11-12-22
+#[tokio::test]
+async fn when_handover_completed_then_auth_me_and_login_omit_expired_manager_permissions() {
+    let state = site().await;
+    let password_hash =
+        sitepulse_backend::services::auth_service::hash_password("Pass123!").expect("hash");
+    {
+        let mut inner = state.inner.write().await;
+        if let Some(old_mgr) = inner.users.iter_mut().find(|u| u.id == "old-mgr") {
+            old_mgr.password_hash = Some(password_hash);
+        }
+    }
+
+    let on = today(&state).await;
+    elect_with_handover(&state, on, &["new-mgr"], &[], Some(14))
+        .await
+        .expect("election with handover");
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let old_token = crate::support::token(&state, "old-mgr", Role::SiteManager, SITE, None).await;
+    let new_token = crate::support::token(&state, "new-mgr", Role::SiteManager, SITE, None).await;
+
+    // During handover overlap, outgoing manager still holds manager permissions.
+    let before_me = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/me")
+                .header("Authorization", format!("Bearer {old_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(before_me.status(), StatusCode::OK);
+    let before_json: Value =
+        serde_json::from_slice(&to_bytes(before_me.into_body(), 16384).await.unwrap()).unwrap();
+    assert!(before_json["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|p| p == "SITE_MANAGE"));
+
+    // Incoming manager completes handover (`Devri tamamla`).
+    let now = state.clock.now();
+    for session in state.security.lock().await.sessions.values_mut() {
+        if session.user_id == "new-mgr" {
+            session.stepped_up_at = Some(now);
+        }
+    }
+    let complete_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/management-terms/handover-complete")
+                .header("Authorization", format!("Bearer {new_token}"))
+                .header("Content-Type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(complete_resp.status(), StatusCode::OK);
+
+    // Outgoing manager's `GET /api/v1/auth/me` omits expired manager permissions.
+    let after_me = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/me")
+                .header("Authorization", format!("Bearer {old_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_me.status(), StatusCode::OK);
+    let after_json: Value =
+        serde_json::from_slice(&to_bytes(after_me.into_body(), 16384).await.unwrap()).unwrap();
+    assert_eq!(after_json["permissions"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        after_json["permission_descriptions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+
+    // Outgoing manager's login response also omits expired manager permissions.
+    let login_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/login")
+                .header("Content-Type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "email": "old-mgr@begonya.com",
+                        "password": "Pass123!"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    let login_json: Value =
+        serde_json::from_slice(&to_bytes(login_resp.into_body(), 16384).await.unwrap()).unwrap();
+    assert_eq!(
+        login_json["user"]["permissions"].as_array().unwrap().len(),
+        0
+    );
+
+    // Incoming manager retains full manager permissions.
+    let new_me = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/auth/me")
+                .header("Authorization", format!("Bearer {new_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(new_me.status(), StatusCode::OK);
+    let new_json: Value =
+        serde_json::from_slice(&to_bytes(new_me.into_body(), 16384).await.unwrap()).unwrap();
+    assert!(new_json["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|p| p == "SITE_MANAGE"));
+}
