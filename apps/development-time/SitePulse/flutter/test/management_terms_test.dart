@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse/ui/components/management/management_terms_card.dart';
+import 'package:sitepulse/ui/components/management/management_terms_page.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/management_term_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/management_term_repository.dart';
 
 class _FakeTerms implements ManagementTermRepository {
@@ -14,6 +18,9 @@ class _FakeTerms implements ManagementTermRepository {
   int? handoverDays;
   bool completedHandover = false;
   bool hasHandoverOverlap = false;
+  bool requireHandoverStepUp = false;
+  int handoverAttempts = 0;
+  String? siteToday;
   List<String> warnings = const [];
 
   @override
@@ -23,6 +30,7 @@ class _FakeTerms implements ManagementTermRepository {
     'assembly_deadline': '2027-01-31',
     'warnings': warnings,
     'provisional_budget_deadline': '2027-03-10',
+    if (siteToday != null) 'site_today': siteToday,
     'assembly_schedule': {'plan_month': planMonth, 'plan_article': planArticle},
     'names': {'7': 'Ayşe Yılmaz', '9': 'Mehmet Demir'},
     'terms': [
@@ -75,6 +83,14 @@ class _FakeTerms implements ManagementTermRepository {
 
   @override
   Future<ManagementOverview> completeHandover({String? targetUserId}) async {
+    handoverAttempts += 1;
+    if (requireHandoverStepUp && handoverAttempts == 1) {
+      throw const ApiFailure(
+        403,
+        'Step-up required',
+        code: 'STEP_UP_REQUIRED',
+      );
+    }
     completedHandover = true;
     hasHandoverOverlap = false;
     return overview();
@@ -222,4 +238,49 @@ void main() {
       expect(find.byKey(const Key('complete_handover_button')), findsNothing);
     },
   );
+
+  testWidgets('completing handover retries after password verification', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final terms = _FakeTerms()
+      ..hasHandoverOverlap = true
+      ..requireHandoverStepUp = true
+      ..siteToday = '2026-01-15';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ManagementTermsPage(
+          repository: terms,
+          canManage: true,
+          security: _FakeSecurity(),
+          currentUserId: '9',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('complete_handover_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.managementHandoverStepUp), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('step_up_password')),
+      'correct',
+    );
+    await tester.tap(find.byKey(const Key('btn_step_up_verify')));
+    await tester.pumpAndSettle();
+
+    expect(terms.handoverAttempts, 2);
+    expect(terms.completedHandover, isTrue);
+    expect(find.byKey(const Key('complete_handover_button')), findsNothing);
+  });
+}
+
+class _FakeSecurity extends Fake implements AuthSecurityRepository {
+  @override
+  Future<bool> verifyStepUpPassword(String password) async =>
+      password == 'correct';
 }
