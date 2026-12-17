@@ -86,7 +86,11 @@ class _FakeTerms implements ManagementTermRepository {
   Future<ManagementOverview> completeHandover({String? targetUserId}) async {
     handoverAttempts += 1;
     if (requireHandoverStepUp && handoverAttempts == 1) {
-      throw const ApiFailure(403, 'Step-up required', code: 'STEP_UP_REQUIRED');
+      throw const ApiFailure(
+        403,
+        'Step-up required',
+        code: 'STEP_UP_REQUIRED',
+      );
     }
     completedHandover = true;
     hasHandoverOverlap = false;

@@ -28,6 +28,7 @@ use sitepulse_domain::domain::{
 const OVERDUE_WARNING: &str = "ASSEMBLY_OVERDUE";
 /// Maximum co-management handover overlap window in days.
 const MAX_HANDOVER_DAYS: u16 = 30;
+const SYNTHETIC_PERSON_ID_PREFIX: &str = "person-";
 
 fn unavailable(error: impl std::fmt::Display) -> FinanceError {
     FinanceError::Unavailable(error.to_string())
@@ -441,7 +442,9 @@ pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOption
         .users
         .iter()
         .filter(|u| {
-            !u.id.starts_with("person-") && u.role != Role::SaasAdmin && belongs(&inner, u, site_id)
+            !u.id.starts_with(SYNTHETIC_PERSON_ID_PREFIX)
+                && u.role != Role::SaasAdmin
+                && belongs(&inner, u, site_id)
         })
         .map(|u| ElectionCandidate {
             user_id: u.id.clone(),
