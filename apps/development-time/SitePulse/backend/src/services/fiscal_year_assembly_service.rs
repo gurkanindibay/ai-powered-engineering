@@ -370,6 +370,7 @@ pub async fn record_assembly_decision(
             ids.dedup();
         }
         let inner = state.inner.read().await;
+        let today = crate::services::management_term_service::today_for(state, &inner, site_id);
         let terms = crate::services::management_term_service::prepare_election(
             &inner,
             site_id,
@@ -379,6 +380,7 @@ pub async fn record_assembly_decision(
             decided_on,
             decision_number,
             input.handover_days,
+            today,
         )?;
         // The election at the year-end assembly hands the year over (TM-6).
         let handover = management_handover_service::plan(
