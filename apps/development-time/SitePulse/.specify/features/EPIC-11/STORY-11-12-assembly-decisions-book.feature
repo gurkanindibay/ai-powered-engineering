@@ -146,6 +146,13 @@ Feature: Meetings, quorum, votes and decisions book
     When the outgoing manager calls auth/me or signs in again
     Then manager permissions are omitted from the response while the incoming manager retains them
 
+  @SC-11-12-24 @layer:backend @linked
+  Scenario: Election options exclude synthetic people and superseded decisions
+    Given a site has an election and synthetic person records
+    When election options are requested
+    Then candidates contain each account once and omit synthetic people
+    And decisions superseded for both roles are omitted
+
   # Pending: Browser steps for the handover notice are not yet automated.
   @SC-11-12-23 @layer:ui @pending
   Scenario: Managers see the end date of a temporary handover
