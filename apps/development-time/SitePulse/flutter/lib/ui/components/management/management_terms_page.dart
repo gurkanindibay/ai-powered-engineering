@@ -13,6 +13,7 @@ import '../../../testing/test_id.dart';
 import '../app_fullscreen_page.dart';
 import '../sp_dialog_pages.dart';
 import '../step_up_prompt.dart';
+import 'handover_notice.dart';
 
 /// Who manages and audits the site and since when; the manager records the
 /// assembly's election from the decisions book (TM-2, TM-7, TM-12).
@@ -303,6 +304,7 @@ class _ManagementTermsPageState extends State<ManagementTermsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        HandoverNotice(overview: overview),
         if (overview.assemblyOverdue)
           const SpStatusBadge(
             label: AppStrings.managementAssemblyOverdue,

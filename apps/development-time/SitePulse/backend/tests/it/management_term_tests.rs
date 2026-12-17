@@ -123,7 +123,7 @@ pub(crate) async fn today(state: &AppState) -> NaiveDate {
     state.clock.today_in("Europe/Istanbul")
 }
 
-// covers: SC-11-12-23
+// covers: SC-11-12-24
 #[tokio::test]
 async fn election_options_exclude_synthetic_duplicates_and_superseded_decisions() {
     let state = site().await;

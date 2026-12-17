@@ -2,6 +2,8 @@
 
 **Status:** Active, single source of truth for SitePulse testing · **Last assessed:** 2026-11-24 at `2f16868` · **Owner:** SitePulse maintainers
 
+Management term widget coverage checks the temporary handover notice and outgoing access end date after an election.
+
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
 Management election coverage checks that candidate options exclude synthetic people and duplicate accounts, and decisions remain available when an election is valid for either role.

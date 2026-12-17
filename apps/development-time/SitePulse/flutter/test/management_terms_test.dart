@@ -248,6 +248,8 @@ void main() {
 
       // Overlap selected: no self-revocation dialog, handoverDays=7 sent.
       expect(terms.handoverDays, 7);
+      expect(find.text('Geçici devir süreci'), findsOneWidget);
+      expect(find.textContaining('20.01.2099 tarihinde sona erer'), findsOneWidget);
       expect(find.byKey(const Key('complete_handover_button')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('complete_handover_button')));
