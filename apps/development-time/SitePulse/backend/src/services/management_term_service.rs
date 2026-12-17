@@ -457,6 +457,7 @@ fn elect(
     date: NaiveDate,
     decision_ref: &str,
     handover_days: Option<u16>,
+    today: NaiveDate,
 ) -> FinanceResult<()> {
     if terms.iter().any(|t| t.role == role && t.starts_on >= date) {
         return Err(FinanceError::Conflict(
@@ -471,7 +472,8 @@ fn elect(
                 )));
             }
             Some(
-                date.checked_add_days(chrono::Days::new(u64::from(days)))
+                date.max(today)
+                    .checked_add_days(chrono::Days::new(u64::from(days)))
                     .ok_or_else(|| {
                         FinanceError::Invalid("Handover end date is out of range".to_string())
                     })?,
@@ -558,6 +560,7 @@ pub(crate) fn prepare_election(
     date: NaiveDate,
     decision_number: i32,
     handover_days: Option<u16>,
+    today: NaiveDate,
 ) -> FinanceResult<Vec<ManagementTermRecord>> {
     if managers.is_empty() && auditors.is_empty() {
         return Err(FinanceError::Invalid(
@@ -588,6 +591,7 @@ pub(crate) fn prepare_election(
                 date,
                 &reference,
                 handover_days,
+                today,
             )?;
         }
     }
@@ -654,6 +658,7 @@ pub async fn record_election(
                 "A rejected decision elects nobody".to_string(),
             ));
         }
+        let today = today_for(state, &inner, site_id);
         let terms = prepare_election(
             &inner,
             site_id,
@@ -663,6 +668,7 @@ pub async fn record_election(
             decision.decided_on,
             decision.decision_number,
             request.handover_days,
+            today,
         )?;
         // A change recorded on its own is a mid-term change (TM-8): the year
         // stays open.

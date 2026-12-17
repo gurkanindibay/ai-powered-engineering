@@ -874,3 +874,40 @@ async fn when_co_manager_targeted_for_handover_completion_then_open_term_is_reje
         None
     );
 }
+
+#[tokio::test]
+async fn when_backdated_election_has_handover_overlap_then_ends_before_anchors_on_today() {
+    let state = site().await;
+    let site_today = today(&state).await;
+    let elected_on = site_today - Days::new(10);
+    elect_with_handover(&state, elected_on, &["new-mgr"], &[], Some(7))
+        .await
+        .expect("backdated election with handover");
+
+    let site_terms = terms::site_terms(&state, SITE).await.expect("terms");
+    let old_term = site_terms
+        .iter()
+        .find(|t| t.user_id == "old-mgr" && t.role == Role::SiteManager)
+        .expect("old-mgr term");
+    assert_eq!(old_term.ends_before, Some(site_today + Days::new(7)));
+    assert!(roles_of(&state, "old-mgr")
+        .await
+        .contains(&Role::SiteManager));
+    assert!(roles_of(&state, "new-mgr")
+        .await
+        .contains(&Role::SiteManager));
+
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let old_token = crate::support::token(&state, "old-mgr", Role::SiteManager, SITE, None).await;
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/fiscal-years")
+                .header("Authorization", format!("Bearer {old_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}
