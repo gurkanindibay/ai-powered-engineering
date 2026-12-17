@@ -189,3 +189,11 @@ Feature: Paying, allocation and advance across periods
     When the manager chooses to collect from that row and saves the prefilled amount
     Then the request identifies the unit, November and its exact owner debt ID
     And the refreshed row shows that the November debt is paid
+
+  # Pending: UI refusal display needs an automated widget or browser test.
+  @SC-13-04-21 @layer:flutter @core @role_manager @pending
+  Scenario: A refused manual payment shows the reason
+    Given a manager attempts to record a manual payment
+    When the server refuses the payment because permission is denied
+    Then the manager sees the localized permission error
+    And no receipt is shown

@@ -30,6 +30,24 @@ void main() {
       controller.switchSessionRole(UserRole.siteManager);
     });
 
+    test('manual payment exposes localized permission refusal', () async {
+      final originalTransport = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = originalTransport);
+      ApiClient.transport = MockClient((request) async => http.Response(
+        jsonEncode({'error': {'code': 'PERMISSION_DENIED'}}), 403,
+        headers: {'content-type': 'application/json'},
+      ));
+      final networkController = DashboardController(isTestMode: false);
+      addTearDown(networkController.dispose);
+      final receipt = await networkController.recordManualPayment(
+        unitId: '2', amount: Decimal.parse('100'), payerName: 'Resident',
+        payerRole: 'OWNER', paymentChannel: 'MANUAL_CASH', siteId: '1',
+      );
+      expect(receipt, isNull);
+      expect(networkController.paymentsController.manualPaymentError,
+          'Bu işlem için yetkiniz bulunmuyor.');
+    });
+
     test('payment entry parses allocated periods and defaults missing periods', () {
       final entry = PaymentEntryDto.fromJson({'settled_periods': ['Eylül 2026', 'Ekim 2026']});
       expect(entry.settledPeriods, ['Eylül 2026', 'Ekim 2026']);
