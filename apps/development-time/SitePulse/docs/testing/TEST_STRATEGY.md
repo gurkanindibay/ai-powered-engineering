@@ -8,6 +8,8 @@ The finance test area includes the accountant site and contact access policy, th
 
 Manual payment widget coverage checks the RC-1 refusal and the prefilled retry that retains the entered collection date as the value date.
 
+Management election coverage checks that candidate options exclude synthetic people and duplicate accounts, and decisions remain available when an election is valid for either role.
+
 Accountant dashboard widget coverage also checks that an outdated tab selection opens the accountant board without exposing resident or platform navigation on desktop and mobile.
 
 Password recovery is covered by backend token, pending account and identity-change tests, throttling, and PostgreSQL recovery and concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.
