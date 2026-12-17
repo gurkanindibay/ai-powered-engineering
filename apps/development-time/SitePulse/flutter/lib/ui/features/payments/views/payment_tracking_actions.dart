@@ -51,6 +51,8 @@ class PaymentTrackingActions {
     String channel = 'MANUAL_CASH';
     bool settlesOwnerCapitalDues = false;
     bool saving = false;
+    DateTime paymentDate = DateTime.now();
+    bool offerAlternative = false;
 
     void selectDebtor() {
       final flat = flatsById[unitId];
@@ -99,27 +101,61 @@ class PaymentTrackingActions {
                           }
 
                           setDialogState(() => saving = true);
-                          final receipt = await controller.paymentsController
-                              .recordManualPayment(
-                                unitId: unitId,
-                                amount: amt,
-                                payerName: nameCtrl.text.trim().isEmpty
-                                    ? 'Daire Sakini'
-                                    : nameCtrl.text.trim(),
-                                payerRole: role!,
-                                siteId: siteId,
-                                targetPeriod: targetPeriod,
-                                targetDueIds:
-                                    flatsById[unitId]
-                                        ?.collectableDueIds[role] ??
-                                    const [],
-                                paymentChannel: channel,
-                                description: descCtrl.text.trim().isEmpty
-                                    ? null
-                                    : descCtrl.text.trim(),
-                                settlesOwnerCapitalDues:
-                                    settlesOwnerCapitalDues,
-                              );
+                          PaymentReceiptDto? receipt;
+                          try {
+                            final now = DateTime.now();
+                            final isToday =
+                                paymentDate.year == now.year &&
+                                paymentDate.month == now.month &&
+                                paymentDate.day == now.day;
+                            receipt = await controller.paymentsController
+                                .recordManualPayment(
+                                  unitId: unitId,
+                                  amount: amt,
+                                  payerName: nameCtrl.text.trim().isEmpty
+                                      ? 'Daire Sakini'
+                                      : nameCtrl.text.trim(),
+                                  payerRole: role!,
+                                  siteId: siteId,
+                                  targetPeriod: targetPeriod,
+                                  targetDueIds:
+                                      flatsById[unitId]
+                                          ?.collectableDueIds[role] ??
+                                      const [],
+                                  paymentChannel: channel,
+                                  paymentDate: offerAlternative || isToday
+                                      ? null
+                                      : DateTime(
+                                          paymentDate.year,
+                                          paymentDate.month,
+                                          paymentDate.day,
+                                          12,
+                                        ),
+                                  valueDate: offerAlternative
+                                      ? paymentDate
+                                      : null,
+                                  description: descCtrl.text.trim().isEmpty
+                                      ? null
+                                      : descCtrl.text.trim(),
+                                  settlesOwnerCapitalDues:
+                                      settlesOwnerCapitalDues,
+                                );
+                          } on ApiException catch (error) {
+                            if (!ctx.mounted) return;
+                            if (error.statusCode == 409 &&
+                                (PeriodRefusalCatalogue.parseCode(error.code) ??
+                                        PeriodRefusalCatalogue.parseCode(
+                                          error.message,
+                                        )) ==
+                                    PeriodRefusalCode.rc1) {
+                              setDialogState(() {
+                                saving = false;
+                                offerAlternative = true;
+                              });
+                              return;
+                            }
+                            rethrow;
+                          }
 
                           if (!ctx.mounted) return;
                           Navigator.pop(ctx);
@@ -140,7 +176,11 @@ class PaymentTrackingActions {
                           );
                         },
                   child: Text(
-                    saving ? 'Kaydediliyor…' : 'Tahsilatı Kaydet & Makbuz Üret',
+                    saving
+                        ? 'Kaydediliyor…'
+                        : offerAlternative
+                        ? 'Bugünün tarihiyle kaydet'
+                        : 'Tahsilatı Kaydet & Makbuz Üret',
                   ),
                 ),
               ],
@@ -199,6 +239,23 @@ class PaymentTrackingActions {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    testId(
+                      'payment_manual_date',
+                      SpEffectiveDateField(
+                        key: const Key('payment_manual_date'),
+                        label: 'Tahsilat Tarihi',
+                        value: paymentDate,
+                        onChanged: (date) => setDialogState(() {
+                          paymentDate = date;
+                          offerAlternative = false;
+                        }),
+                      ),
+                    ),
+                    if (offerAlternative)
+                      Text(
+                        '${PeriodRefusalCode.rc1.code}: ${PeriodRefusalCatalogue.forCode(PeriodRefusalCode.rc1, period: '${paymentDate.year}-${paymentDate.month.toString().padLeft(2, '0')}', valueDate: formatEffectiveDate(paymentDate)).messageTr}',
+                      ),
                     const SizedBox(height: 16),
                     testId(
                       'payment_manual_payer_name',

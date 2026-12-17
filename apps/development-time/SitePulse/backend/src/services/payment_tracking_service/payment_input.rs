@@ -28,18 +28,6 @@ pub(super) fn prepare_manual_payment(
         .ok_or_else(|| PaymentError::Invalid("site_id is required".to_string()))?;
     let payment_amount = req.amount;
     let issued_at = req.payment_date.unwrap_or(now);
-    if matches!(
-        req.payment_channel,
-        PaymentChannel::ManualCash | PaymentChannel::Cash | PaymentChannel::Other
-    ) {
-        if let Some(reason) = PaymentTrackingService::payment_date_violation(
-            issued_at,
-            now,
-            PaymentTrackingService::backdate_window_days(),
-        ) {
-            return Err(PaymentError::Invalid(reason));
-        }
-    }
     if payment_amount <= Decimal::ZERO {
         return Err(PaymentError::Invalid(
             "Ödeme tutarı 0.00'dan büyük olmalıdır".to_string(),

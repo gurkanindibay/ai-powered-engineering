@@ -4,6 +4,8 @@
 
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
+Manual payment widget coverage checks the RC-1 refusal and the prefilled retry that retains the entered collection date as the value date.
+
 Accountant dashboard widget coverage also checks that an outdated tab selection opens the accountant board without exposing resident or platform navigation on desktop and mobile.
 
 Password recovery is covered by backend token, pending account and identity-change tests, throttling, and PostgreSQL recovery and concurrency tests, plus a Flutter reset form test; the end-to-end email-link journey remains tracked as a pending EPIC-06 scenario.

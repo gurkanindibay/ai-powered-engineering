@@ -126,6 +126,8 @@ class ApiPaymentsRepository implements PaymentsRepository {
     required String payerRole,
     required String paymentChannel,
     String? description,
+    DateTime? paymentDate,
+    DateTime? valueDate,
     String? targetPeriod,
     List<String> targetDueIds = const [],
     required bool settlesOwnerCapitalDues,
@@ -140,6 +142,11 @@ class ApiPaymentsRepository implements PaymentsRepository {
         'payer_role': payerRole,
         'payment_channel': paymentChannel,
         'description': description,
+        if (paymentDate != null)
+          'payment_date': paymentDate.toUtc().toIso8601String(),
+        if (valueDate != null)
+          'value_date':
+              '${valueDate.year.toString().padLeft(4, '0')}-${valueDate.month.toString().padLeft(2, '0')}-${valueDate.day.toString().padLeft(2, '0')}',
         'settles_owner_capital_dues': settlesOwnerCapitalDues,
         if (targetPeriod != null)
           'designation': {
