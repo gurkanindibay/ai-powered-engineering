@@ -159,9 +159,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// Navigation destinations for the current role. Profile is not a tab: it
   /// lives behind the avatar in the app bar.
+  bool get _hasManagerAccess =>
+      widget.controller.userSession.hasPermission('SITE_MANAGE') ||
+      widget.controller.userSession.hasPermission('FINANCE_READ');
+
   List<_NavDestination> _destinations(bool isHomeRole) {
     final session = widget.controller.userSession;
     final isManagerCockpit = widget.controller.userRole == UserRole.siteManager &&
+        _hasManagerAccess &&
         widget.controller.siteAdminPath == SiteAdminActivePath.managerCockpit;
     final unmatched = widget.controller.unmatchedBankCount;
     return [
@@ -264,7 +269,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
           const SizedBox(width: AppSpacing.sm),
-          Flexible(
+          if (session.role != UserRole.siteManager || _hasManagerAccess) Flexible(
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -397,7 +402,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (widget.controller.isOffline) _buildOfflineBanner(),
-                if (widget.controller.userRole == UserRole.siteManager)
+                if (widget.controller.userRole == UserRole.siteManager && _hasManagerAccess)
                   _buildSiteManagerPathSwitcher(),
                 _buildCurrentTabContent(isHomeRole, safeIndex),
               ],
@@ -504,6 +509,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildCurrentTabContent(bool isHomeRole, int selectedTabIndex) {
     final isManagerCockpit = widget.controller.userRole == UserRole.siteManager &&
+        _hasManagerAccess &&
         widget.controller.siteAdminPath == SiteAdminActivePath.managerCockpit;
 
     if (isManagerCockpit) {
@@ -533,7 +539,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
       case UserRole.siteManager:
         final currentPath = widget.controller.siteAdminPath;
-        if (currentPath == SiteAdminActivePath.myFlatOwner) {
+        if (!_hasManagerAccess || currentPath == SiteAdminActivePath.myFlatOwner) {
           // A manager viewing their own flat sees exactly the owner's home.
           return ResidentHomeView(controller: widget.controller, isOwner: true);
         } else if (!widget.controller.userSession.hasPermission('SITE_MANAGE')) {
@@ -603,7 +609,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     } else if (widget.controller.userRole == UserRole.siteManager) {
       final currentPath = widget.controller.siteAdminPath;
-      if (currentPath == SiteAdminActivePath.myFlatOwner) {
+      if (!_hasManagerAccess || currentPath == SiteAdminActivePath.myFlatOwner) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
