@@ -15,6 +15,8 @@ abstract interface class AuthSecurityRepository {
 
   Future<void> confirmEmail({required String token});
 
+  Future<bool> restoreSession();
+
   Future<bool> verifyStepUpPassword(String password);
 
   Future<List<Map<String, dynamic>>> fetchAuditEvents({

@@ -7,15 +7,19 @@ import 'package:http/http.dart' as http;
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'http_client_factory.dart';
 
 /// Holds per-client authentication tokens, epoch counters, and auth event streams.
 class SessionStore {
+  final bool allowCookieRefresh;
   String? _accessToken;
   String? _refreshToken;
   int _sessionEpoch = 0;
   Future<bool>? _renewal;
   final _expired = StreamController<void>.broadcast(sync: true);
   final _passwordChangeRequired = StreamController<void>.broadcast(sync: true);
+
+  SessionStore({this.allowCookieRefresh = kIsWeb});
 
   Stream<void> get sessionExpired => _expired.stream;
   Stream<void> get passwordChangeRequired => _passwordChangeRequired.stream;
@@ -44,6 +48,19 @@ class SessionStore {
     _accessToken = token == null || token.isEmpty ? null : token;
   }
 
+  /// Stores an in-memory access token restored from an HttpOnly refresh cookie.
+  void setRestoredSession(String accessToken, {String? refreshToken}) {
+    if (accessToken.isEmpty) {
+      throw const FormatException('Invalid restored access token');
+    }
+    _sessionEpoch++;
+    _renewal = null;
+    _accessToken = accessToken;
+    _refreshToken = (refreshToken != null && refreshToken.isNotEmpty)
+        ? refreshToken
+        : null;
+  }
+
   void clearSession() {
     _sessionEpoch++;
     _renewal = null;
@@ -61,11 +78,11 @@ class SessionStore {
   }
 
   Future<bool> runRenewal(
-    Future<bool> Function(String refreshToken, int epoch) action,
+    Future<bool> Function(String? refreshToken, int epoch) action,
   ) async {
     final token = _refreshToken;
     final epoch = _sessionEpoch;
-    if (token == null) return false;
+    if (token == null && !allowCookieRefresh) return false;
     final existing = _renewal;
     final Future<bool> renewal = existing ?? (_renewal = action(token, epoch));
     final renewed = await renewal;
@@ -75,10 +92,12 @@ class SessionStore {
     return renewed;
   }
 
-  void completeRenewal(int epoch, String access, String refresh) {
+  void completeRenewal(int epoch, String access, [String? refresh]) {
     if (epoch != _sessionEpoch) return;
     _accessToken = access;
-    _refreshToken = refresh;
+    if (refresh != null && refresh.isNotEmpty) {
+      _refreshToken = refresh;
+    }
   }
 }
 
@@ -111,7 +130,7 @@ class SitePulseApiClient {
     http.Client? transport,
     SessionStore? sessionStore,
     this.baseUrlOverride,
-  }) : _transport = transport ?? http.Client(),
+  }) : _transport = transport ?? createHttpClient(),
        sessionStore = sessionStore ?? SessionStore();
 
   String? get accessToken => sessionStore.accessToken;
@@ -185,13 +204,46 @@ class SitePulseApiClient {
     }
   }
 
-  Future<bool> _refreshToken(String token, int epoch) async {
+  /// Attempts to restore an in-memory access token on startup using the
+  /// browser's `HttpOnly` refresh cookie (`POST /api/v1/auth/refresh`).
+  Future<bool> restoreSessionFromCookie() async {
     try {
       final response = await transport
           .post(
             uri('/api/v1/auth/refresh'),
+            headers: headers({'Content-Type': 'application/json'}),
+            body: '{}',
+          )
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) {
+        return false;
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final access = data['access_token'];
+      final refresh = data['refresh_token'];
+      if (access is! String || access.isEmpty) {
+        return false;
+      }
+      sessionStore.setRestoredSession(
+        access,
+        refreshToken: refresh is String && refresh.isNotEmpty ? refresh : null,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _refreshToken(String? token, int epoch) async {
+    try {
+      final body = (token != null && token.isNotEmpty)
+          ? jsonEncode({'refresh_token': token})
+          : '{}';
+      final response = await transport
+          .post(
+            uri('/api/v1/auth/refresh'),
             headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({'refresh_token': token}),
+            body: body,
           )
           .timeout(const Duration(seconds: 8));
       if (response.statusCode != 200 || epoch != sessionStore.sessionEpoch) {
@@ -200,13 +252,19 @@ class SitePulseApiClient {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final access = data['access_token'];
       final refresh = data['refresh_token'];
-      if (access is! String ||
-          access.isEmpty ||
-          refresh is! String ||
-          refresh.isEmpty) {
+      if (access is! String || access.isEmpty) {
         return false;
       }
-      sessionStore.completeRenewal(epoch, access, refresh);
+      if (token != null &&
+          token.isNotEmpty &&
+          (refresh is! String || refresh.isEmpty)) {
+        return false;
+      }
+      sessionStore.completeRenewal(
+        epoch,
+        access,
+        refresh is String && refresh.isNotEmpty ? refresh : null,
+      );
       return true;
     } catch (_) {
       return false;

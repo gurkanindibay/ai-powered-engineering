@@ -1,19 +1,47 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:sitepulse/register_data_repositories.dart';
+import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 import 'ui/dashboard/dashboard_controller.dart';
 import 'ui/navigation/app_router.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'testing/test_id.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   enableE2ESemantics();
   ensureDataRepositoriesRegistered();
   final controller = DashboardController(startAuthenticated: false);
+  await restoreWebSessionIfPresent(controller);
   runApp(SitePulseApp(controller: controller));
+}
+
+/// Attempts a silent cookie-based session restore on Flutter Web before the
+/// first frame renders so browser refreshes (`F5`) keep the user signed in.
+Future<bool> restoreWebSessionIfPresent(
+  DashboardController controller, {
+  AuthSecurityRepository? authSecurityRepository,
+  ProfessionalRepository? professionalRepository,
+  bool? isWebOverride,
+}) async {
+  if (!(isWebOverride ?? kIsWeb) || controller.isTestMode) {
+    return false;
+  }
+  try {
+    final securityRepo =
+        authSecurityRepository ?? RepositoryRegistry.authSecurity();
+    final restored = await securityRepo.restoreSession();
+    if (!restored) return false;
+    await controller.refreshSession(repository: professionalRepository);
+    return controller.isAuthenticated;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// Turkish is the default (and today the only) locale.

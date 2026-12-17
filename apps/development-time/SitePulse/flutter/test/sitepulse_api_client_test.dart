@@ -6,13 +6,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse/main.dart' show restoreWebSessionIfPresent;
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse_data/data/repositories/api_auth_security_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_payments_phase2_repository.dart';
 import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/auth/account_link_screen.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/payments/card_payment_panel.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/models/dues_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
 
 void main() {
   testWidgets('recovery form submits a new password to the reset endpoint', (
@@ -214,4 +220,111 @@ void main() {
       );
     },
   );
+
+  test('restoreSessionFromCookie populates in-memory access token on 200 and clears on 401', () async {
+    final store = SessionStore(allowCookieRefresh: true);
+    var status = 200;
+    final client = SitePulseApiClient(
+      sessionStore: store,
+      transport: MockClient((request) async {
+        expect(request.url.path, '/api/v1/auth/refresh');
+        expect(request.body, '{}');
+        if (status == 200) {
+          return http.Response('{"access_token":"restored-jwt"}', 200);
+        }
+        return http.Response('{}', 401);
+      }),
+    );
+
+    expect(await client.restoreSessionFromCookie(), isTrue);
+    expect(client.accessToken, 'restored-jwt');
+    expect(store.refreshToken, isNull);
+
+    status = 401;
+    final clientUnauthorized = SitePulseApiClient(
+      sessionStore: SessionStore(allowCookieRefresh: true),
+      transport: MockClient((_) async => http.Response('{}', 401)),
+    );
+    expect(await clientUnauthorized.restoreSessionFromCookie(), isFalse);
+    expect(clientUnauthorized.accessToken, isNull);
+  });
+
+  test('cookie-backed session renews in-memory access token on 401 without stored refresh token', () async {
+    final store = SessionStore(allowCookieRefresh: true)
+      ..setRestoredSession('expired-jwt');
+    var dataCalls = 0;
+    final client = SitePulseApiClient(
+      sessionStore: store,
+      transport: MockClient((request) async {
+        if (request.url.path == '/api/v1/auth/refresh') {
+          expect(request.body, '{}');
+          return http.Response('{"access_token":"fresh-jwt"}', 200);
+        }
+        dataCalls++;
+        if (request.headers['Authorization'] == 'Bearer expired-jwt') {
+          return http.Response('{}', 401);
+        }
+        expect(request.headers['Authorization'], 'Bearer fresh-jwt');
+        return http.Response('{"ok":true}', 200);
+      }),
+    );
+
+    final response = await client.get(client.uri('/api/v1/auth/me'));
+    expect(response.statusCode, 200);
+    expect(dataCalls, 2);
+    expect(client.accessToken, 'fresh-jwt');
+  });
+
+  test('restoreWebSessionIfPresent restores authenticated session and skips on 401', () async {
+    final controller = DashboardController(startAuthenticated: false);
+    addTearDown(controller.dispose);
+
+    final restored = await restoreWebSessionIfPresent(
+      controller,
+      isWebOverride: true,
+      authSecurityRepository: _FakeWebAuthSecurityRepository(true),
+      professionalRepository: _FakeWebProfessionalRepository(),
+    );
+    expect(restored, isTrue);
+    expect(controller.isAuthenticated, isTrue);
+    expect(controller.userSession.email, 'owner@begonya.com');
+    expect(controller.userSession.role, UserRole.saasAdmin);
+
+    final failedController = DashboardController(startAuthenticated: false);
+    addTearDown(failedController.dispose);
+    final notRestored = await restoreWebSessionIfPresent(
+      failedController,
+      isWebOverride: true,
+      authSecurityRepository: _FakeWebAuthSecurityRepository(false),
+      professionalRepository: _FakeWebProfessionalRepository(),
+    );
+    expect(notRestored, isFalse);
+    expect(failedController.isAuthenticated, isFalse);
+  });
+}
+
+class _FakeWebAuthSecurityRepository extends Fake
+    implements AuthSecurityRepository {
+  final bool shouldRestore;
+  _FakeWebAuthSecurityRepository(this.shouldRestore);
+
+  @override
+  Future<bool> restoreSession() async => shouldRestore;
+}
+
+class _FakeWebProfessionalRepository extends Fake
+    implements ProfessionalRepository {
+  @override
+  Future<Map<String, dynamic>> currentUser() async => {
+    'id': 'usr-1',
+    'full_name': 'Site Admin',
+    'email': 'owner@begonya.com',
+    'phone': '',
+    'role': 'SAAS_ADMIN',
+    'site_id': '',
+    'unit_id': '',
+    'auth_provider': 'LOCAL',
+    'must_change_password': false,
+    'permissions': ['TENANT_MANAGE'],
+  };
 }

@@ -474,10 +474,14 @@ extension DashboardControllerAuth on DashboardController {
     try {
       final user = await repo.currentUser();
       final email = user['email']?.toString() ?? _userSession.email;
+      final provider = user['auth_provider']?.toString().toUpperCase() == 'GOOGLE'
+          ? AuthProvider.google
+          : _userSession.authProvider;
       ResidentDashboardCache.clear();
       _clearSessionAndSiteData();
       _siteAdminPath = SiteAdminActivePath.managerCockpit;
-      final resolvedRole = await _openServerUser(user, email, _userSession.authProvider);
+      final resolvedRole = await _openServerUser(user, email, provider);
+      _isAuthenticated = true;
       _authMessage = '${resolvedRole.displayName} olarak devam ediyorsunuz.';
       notify();
     } catch (_) {

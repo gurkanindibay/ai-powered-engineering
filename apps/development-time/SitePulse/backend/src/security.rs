@@ -1,11 +1,13 @@
 //! Persistent sessions, refresh rotation and current identity resolution.
+pub use crate::refresh_cookie::{clear_refresh_cookie_headers, set_refresh_cookie_headers};
 use crate::{
     auth::{self, Claims},
     authorization::SecurityError,
     models::{Role, User},
+    refresh_cookie::extract_refresh_cookie,
     state::AppState,
 };
-use axum::{extract::State, Extension, Json};
+use axum::{body::Bytes, extract::State, http::HeaderMap, Extension, Json};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -39,10 +41,11 @@ pub struct Credentials {
     pub expires_in: i64,
     pub token_type: &'static str,
 }
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct RefreshRequest {
-    pub refresh_token: String,
+    #[serde(default)]
+    pub refresh_token: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -341,12 +344,23 @@ pub async fn validate(
 /// Rejects unauthorized requests, invalid state and unavailable persistence.
 pub async fn refresh(
     State(state): State<AppState>,
-    Json(input): Json<RefreshRequest>,
-) -> Result<Json<Credentials>, SecurityError> {
-    if input.refresh_token.len() > 256 {
+    request_headers: HeaderMap,
+    body: Bytes,
+) -> Result<(HeaderMap, Json<Credentials>), SecurityError> {
+    let body_token = if body.is_empty() {
+        None
+    } else {
+        let input: RefreshRequest =
+            serde_json::from_slice(&body).map_err(|_| SecurityError::BadRequest)?;
+        input.refresh_token.filter(|t| !t.is_empty())
+    };
+    let raw_token = body_token
+        .or_else(|| extract_refresh_cookie(&request_headers))
+        .ok_or(SecurityError::Unauthenticated)?;
+    if raw_token.len() > 256 {
         return Err(SecurityError::Unauthenticated);
     }
-    let digest = auth::token_digest(&input.refresh_token);
+    let digest = auth::token_digest(&raw_token);
     if let Some(mut client) = crate::db::security_connection(state.db_pool()).await? {
         // tenant-guard: platform — refresh token lookup before user/site is known.
         let tx = client
@@ -357,7 +371,7 @@ pub async fn refresh(
             .await
             .map_err(|_| SecurityError::Unavailable)?;
         // person-scope: identity — refresh token validation by session user id
-        let row=tx.query_opt("SELECT s.id,s.user_id,s.auth_version,s.expires_at,s.revoked_at,t.consumed_at,u.auth_version,u.is_active FROM auth_refresh_tokens t JOIN auth_sessions s ON s.id=t.session_id JOIN users u ON u.id=s.user_id WHERE t.digest=$1 AND t.expires_at>now() FOR UPDATE OF s,t",&[&digest]).await.map_err(|_|SecurityError::Unavailable)?.ok_or(SecurityError::Unauthenticated)?;
+        let row=tx.query_opt("SELECT s.id,s.user_id,s.auth_version,s.expires_at,s.revoked_at,t.consumed_at,u.auth_version,u.is_active,s.site_id::text,s.active_role FROM auth_refresh_tokens t JOIN auth_sessions s ON s.id=t.session_id JOIN users u ON u.id=s.user_id WHERE t.digest=$1 AND t.expires_at>now() FOR UPDATE OF s,t",&[&digest]).await.map_err(|_|SecurityError::Unavailable)?.ok_or(SecurityError::Unauthenticated)?;
         let sid: String = row.get(0);
         if row.get::<_, Option<DateTime<Utc>>>(5).is_some() {
             tx.execute(
@@ -386,11 +400,38 @@ pub async fn refresh(
             )
             .await
             .map_err(|_| SecurityError::Unavailable)?;
-        let role = Role::parse(&user_row.get::<_, String>(1))
+        let stored_role = Role::parse(&user_row.get::<_, String>(1))
             .map_err(|_| SecurityError::Unauthenticated)?;
-        let site = user_row.get::<_, Option<i64>>(2);
-        if role != Role::SaasAdmin {
-            let active=tx.query_opt("SELECT 1 FROM sites WHERE id=$1 AND status IN ('ACTIVE','TRIAL') AND deleted_at IS NULL",&[&site]).await.map_err(|_|SecurityError::Unavailable)?.is_some();
+        let active_role = row
+            .get::<_, Option<String>>(9)
+            .map(|r| Role::parse(&r))
+            .transpose()
+            .map_err(|_| SecurityError::Unauthenticated)?;
+        let effective_role = if stored_role == Role::SaasAdmin {
+            stored_role
+        } else {
+            active_role.unwrap_or(stored_role)
+        };
+        let user_site = user_row.get::<_, Option<i64>>(2);
+        let session_site = row.get::<_, Option<String>>(8).filter(|s| !s.is_empty());
+        let effective_site = if effective_role == Role::SaasAdmin {
+            String::new()
+        } else {
+            session_site
+                .or_else(|| user_site.map(|s| s.to_string()))
+                .unwrap_or_default()
+        };
+        if effective_role != Role::SaasAdmin {
+            let site_id = crate::db::require_id("site", &effective_site)
+                .map_err(|_| SecurityError::Unauthenticated)?;
+            let active = tx
+                .query_opt(
+                    "SELECT 1 FROM sites WHERE id=$1 AND status IN ('ACTIVE','TRIAL') AND deleted_at IS NULL",
+                    &[&site_id],
+                )
+                .await
+                .map_err(|_| SecurityError::Unavailable)?
+                .is_some();
             if !active {
                 return Err(SecurityError::Unauthenticated);
             }
@@ -399,8 +440,8 @@ pub async fn refresh(
         let token = auth::issue_token_for_session(
             &id,
             &user_row.get::<_, String>(0),
-            role,
-            &site.map(|s| s.to_string()).unwrap_or_default(),
+            effective_role,
+            &effective_site,
             None,
             &sid,
             row.get(2),
@@ -423,12 +464,16 @@ pub async fn refresh(
         .await
         .map_err(|_| SecurityError::Unavailable)?;
         tx.commit().await.map_err(|_| SecurityError::Unavailable)?;
-        return Ok(Json(Credentials {
-            access_token: token,
-            refresh_token,
-            expires_in: auth::TOKEN_TTL_SECONDS,
-            token_type: "Bearer",
-        }));
+        let resp_headers = set_refresh_cookie_headers(&state, &request_headers, &refresh_token);
+        return Ok((
+            resp_headers,
+            Json(Credentials {
+                access_token: token,
+                refresh_token,
+                expires_in: auth::TOKEN_TTL_SECONDS,
+                token_type: "Bearer",
+            }),
+        ));
     }
     let mut store = state.security.lock().await;
     let (sid, consumed) = store
@@ -449,16 +494,24 @@ pub async fn refresh(
         .filter(|s| !s.revoked && s.expires_at > Utc::now())
         .ok_or(SecurityError::Unauthenticated)?;
     let user = user(&state, &session.user_id).await?;
-    site_active(&state, &user).await?;
     if session.fingerprint != fingerprint(&user) {
         return Err(SecurityError::Unauthenticated);
     }
-    let result = mint(&user, &session, None)?;
+    let mut acting = user.clone();
+    if acting.role != Role::SaasAdmin {
+        acting.role = session.active_role.unwrap_or(user.role);
+        if !session.site_id.is_empty() {
+            acting.site_id = session.site_id.clone();
+        }
+    }
+    site_active(&state, &acting).await?;
+    let result = mint(&acting, &session, None)?;
     store.refresh.insert(digest, (sid.clone(), true));
     store
         .refresh
         .insert(auth::token_digest(&result.refresh_token), (sid, false));
-    Ok(Json(result))
+    let resp_headers = set_refresh_cookie_headers(&state, &request_headers, &result.refresh_token);
+    Ok((resp_headers, Json(result)))
 }
 
 /// Apply the authenticated security operation.
@@ -467,10 +520,14 @@ pub async fn refresh(
 /// Rejects unauthorized requests, invalid state and unavailable persistence.
 pub async fn logout(
     State(state): State<AppState>,
+    request_headers: HeaderMap,
     Extension(claims): Extension<Claims>,
-) -> Result<Json<serde_json::Value>, SecurityError> {
+) -> Result<(HeaderMap, Json<serde_json::Value>), SecurityError> {
     revoke(&state, &claims.sub, Some(&claims.sid)).await?;
-    Ok(Json(serde_json::json!({"status":"SUCCESS"})))
+    Ok((
+        clear_refresh_cookie_headers(&state, &request_headers),
+        Json(serde_json::json!({"status":"SUCCESS"})),
+    ))
 }
 /// Apply the authenticated security operation.
 ///
@@ -478,10 +535,14 @@ pub async fn logout(
 /// Rejects unauthorized requests, invalid state and unavailable persistence.
 pub async fn logout_all(
     State(state): State<AppState>,
+    request_headers: HeaderMap,
     Extension(claims): Extension<Claims>,
-) -> Result<Json<serde_json::Value>, SecurityError> {
+) -> Result<(HeaderMap, Json<serde_json::Value>), SecurityError> {
     revoke(&state, &claims.sub, None).await?;
-    Ok(Json(serde_json::json!({"status":"SUCCESS"})))
+    Ok((
+        clear_refresh_cookie_headers(&state, &request_headers),
+        Json(serde_json::json!({"status":"SUCCESS"})),
+    ))
 }
 /// Revoke one or all sessions belonging to a user.
 ///
@@ -572,218 +633,17 @@ pub struct LinkGoogleRequest {
 /// Rejects unauthorized requests, invalid state and unavailable persistence.
 pub async fn link_google(
     State(state): State<AppState>,
+    request_headers: HeaderMap,
     Extension(claims): Extension<Claims>,
     Json(input): Json<LinkGoogleRequest>,
-) -> Result<Json<crate::models::AuthResponse>, SecurityError> {
+) -> Result<(HeaderMap, Json<crate::models::AuthResponse>), SecurityError> {
     if input.id_token.len() > 16384 {
         return Err(SecurityError::BadRequest);
     }
-    crate::services::AuthService::new(state)
+    let res = crate::services::AuthService::new(state.clone())
         .link_google(&claims.sub, &input.id_token)
         .await
-        .map(Json)
-        .map_err(|_| SecurityError::BadRequest)
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SwitchSiteRequest {
-    pub site_id: String,
-}
-
-#[derive(Serialize)]
-pub struct SwitchSiteResponse {
-    pub site_id: String,
-}
-
-#[derive(Serialize)]
-pub struct AssignedSiteSummary {
-    pub site_id: String,
-    pub site_name: String,
-    pub active: bool,
-}
-
-/// Lists active sites assigned to the authenticated user (RL-1).
-pub async fn list_assigned_sites(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-) -> Result<Json<Vec<AssignedSiteSummary>>, SecurityError> {
-    let user = user(&state, &claims.sub).await?;
-    let site_ids = if claims.role == Role::Accountant {
-        crate::services::accountant_service::assigned_sites_for_user(&state, &user).await?
-    } else if claims.site_id.is_empty() {
-        Vec::new()
-    } else {
-        vec![claims.site_id.clone()]
-    };
-    let inner = state.inner.read().await;
-    let sites = site_ids
-        .into_iter()
-        .map(|sid| {
-            let site_name = inner
-                .sites
-                .iter()
-                .find(|s| crate::authorization::same_site(&s.id, &sid))
-                .map(|s| s.name.clone())
-                .unwrap_or_else(|| sid.clone());
-            let active = crate::authorization::same_site(&claims.site_id, &sid);
-            AssignedSiteSummary {
-                site_id: sid,
-                site_name,
-                active,
-            }
-        })
-        .collect();
-    Ok(Json(sites))
-}
-
-/// Switches the active site for an authenticated accountant's session (RL-1).
-///
-/// # Errors
-/// Rejects non-accountants or sites not assigned to the accountant.
-pub async fn switch_site(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-    Json(input): Json<SwitchSiteRequest>,
-) -> Result<Json<SwitchSiteResponse>, SecurityError> {
-    if claims.role != Role::Accountant {
-        return Err(SecurityError::Forbidden);
-    }
-    let target_sid = crate::authorization::SiteId::parse(&input.site_id)?;
-    let target_site_id = target_sid.as_i64().to_string();
-    let user = user(&state, &claims.sub).await?;
-    let assigned =
-        crate::services::accountant_service::assigned_sites_for_user(&state, &user).await?;
-    let refs: Vec<&str> = assigned.iter().map(String::as_str).collect();
-    if !sitepulse_domain::domain::accountant_access::may_access_site(&refs, &target_site_id) {
-        return Err(SecurityError::Forbidden);
-    }
-    if let Some(mut client) = crate::db::security_connection(state.db_pool()).await? {
-        let uid =
-            crate::db::require_id("user", &user.id).map_err(|_| SecurityError::Unauthenticated)?;
-        let tx = client
-            .transaction()
-            .await
-            .map_err(|_| SecurityError::Unavailable)?;
-        // tenant-guard: platform — updates the session's active site_id for a multi-site accountant.
-        crate::db::tx_bind_platform(&tx)
-            .await
-            .map_err(|_| SecurityError::Unavailable)?;
-        let updated = tx
-            .execute(
-                "UPDATE auth_sessions SET site_id = $1 WHERE id = $2 AND user_id = $3 AND revoked_at IS NULL AND expires_at > now()",
-                &[&target_sid.as_i64(), &claims.sid, &uid],
-            )
-            .await
-            .map_err(|_| SecurityError::Unavailable)?;
-        if updated != 1 {
-            return Err(SecurityError::Unauthenticated);
-        }
-        tx.commit().await.map_err(|_| SecurityError::Unavailable)?;
-    } else {
-        let mut store = state.security.lock().await;
-        let session = store
-            .sessions
-            .get_mut(&claims.sid)
-            .filter(|s| s.user_id == user.id && !s.revoked && s.expires_at > Utc::now())
-            .ok_or(SecurityError::Unauthenticated)?;
-        session.site_id = target_site_id.clone();
-    }
-    tracing::info!(
-        user_id = %user.id,
-        site_id = %target_site_id,
-        "ACCOUNTANT_SITE_SWITCHED"
-    );
-    Ok(Json(SwitchSiteResponse {
-        site_id: target_site_id,
-    }))
-}
-
-/// Every (site, role) the signed-in account can act as.
-pub async fn list_profiles(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-) -> Result<Json<Vec<crate::models::ProfileSummary>>, SecurityError> {
-    let user = user(&state, &claims.sub).await?;
-    let profiles = crate::services::profile_service::held_profiles(&state, &user).await?;
-    let inner = state.inner.read().await;
-    Ok(Json(
-        profiles
-            .into_iter()
-            .map(|profile| crate::models::ProfileSummary {
-                site_name: inner
-                    .sites
-                    .iter()
-                    .find(|s| crate::authorization::same_site(&s.id, &profile.site_id))
-                    .map(|s| s.name.clone())
-                    .unwrap_or_else(|| profile.site_id.clone()),
-                active: profile.role == claims.role
-                    && crate::authorization::same_site(&claims.site_id, &profile.site_id),
-                site_id: profile.site_id,
-                role: profile.role,
-            })
-            .collect(),
-    ))
-}
-
-/// Move the session to another profile the account holds.
-pub async fn switch_profile(
-    State(state): State<AppState>,
-    Extension(claims): Extension<Claims>,
-    Json(input): Json<crate::models::SwitchProfileRequest>,
-) -> Result<Json<crate::models::SwitchProfileResponse>, SecurityError> {
-    let user = user(&state, &claims.sub).await?;
-    let profiles = crate::services::profile_service::held_profiles(&state, &user).await?;
-    let profile = profiles
-        .iter()
-        .find(|p| {
-            p.role == input.role && crate::authorization::same_site(&p.site_id, &input.site_id)
-        })
-        .ok_or(SecurityError::Forbidden)?
-        .clone();
-    let active_role = (profile.role != user.role).then_some(profile.role);
-    if let Some(mut client) = crate::db::security_connection(state.db_pool()).await? {
-        let uid =
-            crate::db::require_id("user", &user.id).map_err(|_| SecurityError::Unauthenticated)?;
-        let site = crate::db::require_id("site", &profile.site_id)
-            .map_err(|_| SecurityError::BadRequest)?;
-        let tx = client
-            .transaction()
-            .await
-            .map_err(|_| SecurityError::Unavailable)?;
-        // tenant-guard: platform — moves one account's session between its own profiles.
-        crate::db::tx_bind_platform(&tx)
-            .await
-            .map_err(|_| SecurityError::Unavailable)?;
-        let updated = tx
-            .execute(
-                "UPDATE auth_sessions SET site_id = $1, active_role = $2 WHERE id = $3 AND user_id = $4 AND revoked_at IS NULL AND expires_at > now()",
-                &[&site, &active_role.map(|role| role.as_str()), &claims.sid, &uid],
-            )
-            .await
-            .map_err(|_| SecurityError::Unavailable)?;
-        if updated != 1 {
-            return Err(SecurityError::Unauthenticated);
-        }
-        tx.commit().await.map_err(|_| SecurityError::Unavailable)?;
-    } else {
-        let mut store = state.security.lock().await;
-        let session = store
-            .sessions
-            .get_mut(&claims.sid)
-            .filter(|s| s.user_id == user.id && !s.revoked && s.expires_at > Utc::now())
-            .ok_or(SecurityError::Unauthenticated)?;
-        session.site_id = profile.site_id.clone();
-        session.active_role = active_role;
-    }
-    tracing::info!(
-        user_id = %user.id,
-        site_id = %profile.site_id,
-        role = profile.role.as_str(),
-        "PROFILE_SWITCHED"
-    );
-    Ok(Json(crate::models::SwitchProfileResponse {
-        site_id: profile.site_id,
-        role: profile.role,
-    }))
+        .map_err(|_| SecurityError::BadRequest)?;
+    let headers = set_refresh_cookie_headers(&state, &request_headers, &res.refresh_token);
+    Ok((headers, Json(res)))
 }

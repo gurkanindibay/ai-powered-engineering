@@ -1,7 +1,7 @@
 //! The single source of truth for registered method/template policies.
 use crate::models::Permission::*;
 use crate::{
-    audit, auth, authorization, handlers, security,
+    audit, auth, authorization, handlers, profile_switching, security,
     state::{self, AppState},
 };
 use authorization::RoutePolicy::{
@@ -73,11 +73,11 @@ routes! {
     post "/api/v1/saas/accountants/assignments" => handlers::saas_assign_accountant, Require(TenantManage);
     delete "/api/v1/saas/accountants/assignments" => handlers::saas_unassign_accountant, Require(TenantManage);
     post "/api/v1/auth/link-google" => security::link_google, SelfOnly;
-    get "/api/v1/auth/sites" => security::list_assigned_sites, SelfOnly;
+    get "/api/v1/auth/sites" => profile_switching::list_assigned_sites, SelfOnly;
     get "/api/v1/accountant/board" => handlers::get_accountant_board, SelfOnly;
-    post "/api/v1/auth/switch-site" => security::switch_site, SelfOnly;
-    get "/api/v1/auth/profiles" => security::list_profiles, SelfOnly;
-    post "/api/v1/auth/switch-profile" => security::switch_profile, SelfOnly;
+    post "/api/v1/auth/switch-site" => profile_switching::switch_site, SelfOnly;
+    get "/api/v1/auth/profiles" => profile_switching::list_profiles, SelfOnly;
+    post "/api/v1/auth/switch-profile" => profile_switching::switch_profile, SelfOnly;
     get "/api/v1/site-admin/professionals" => handlers::list_site_professionals, Require(SiteManage);
     post "/api/v1/site-admin/professionals" => handlers::invite_site_professional, Require(RoleGrant);
     post "/api/v1/site-admin/professionals/{user_id}/{role}/resend" => handlers::resend_site_professional, Require(RoleGrant);
@@ -441,6 +441,7 @@ routes! {
 pub fn build_router(state: AppState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(cors_origins(&state.settings))
+        .allow_credentials(true)
         .allow_methods([
             Method::GET,
             Method::POST,
