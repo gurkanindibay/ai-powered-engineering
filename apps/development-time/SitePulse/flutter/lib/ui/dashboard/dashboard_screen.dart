@@ -157,12 +157,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  /// Navigation destinations for the current role. Profile is not a tab: it
-  /// lives behind the avatar in the app bar.
+  /// Whether the session retains manager access.
   bool get _hasManagerAccess =>
       widget.controller.userSession.hasPermission('SITE_MANAGE') ||
       widget.controller.userSession.hasPermission('FINANCE_READ');
 
+  /// Navigation destinations for the current role. Profile is not a tab: it
+  /// lives behind the avatar in the app bar.
   List<_NavDestination> _destinations(bool isHomeRole) {
     final session = widget.controller.userSession;
     final isManagerCockpit = widget.controller.userRole == UserRole.siteManager &&
@@ -269,22 +270,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
           const SizedBox(width: AppSpacing.sm),
-          if (session.role != UserRole.siteManager || _hasManagerAccess) Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: AppColors.card(context),
-                borderRadius: BorderRadius.circular(AppRadius.chip),
-                border: Border.all(color: AppColors.border(context)),
-              ),
-              child: Text(
-                session.role.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary(context), fontWeight: FontWeight.w500),
+          if (session.role != UserRole.siteManager || _hasManagerAccess)
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.card(context),
+                  borderRadius: BorderRadius.circular(AppRadius.chip),
+                  border: Border.all(color: AppColors.border(context)),
+                ),
+                child: Text(
+                  session.role.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary(context), fontWeight: FontWeight.w500),
+                ),
               ),
             ),
-          ),
           if (!largeText && session.role == UserRole.siteManager && session.siteName.isNotEmpty) ...[
             const SizedBox(width: 6),
             Flexible(
