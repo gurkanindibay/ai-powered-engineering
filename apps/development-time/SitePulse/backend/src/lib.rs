@@ -17,6 +17,8 @@ pub mod migrations;
 pub mod models;
 pub mod openapi;
 pub mod period_close_scheduler;
+pub mod profile_switching;
+pub mod refresh_cookie;
 pub mod scheduler;
 pub mod security;
 pub mod services;

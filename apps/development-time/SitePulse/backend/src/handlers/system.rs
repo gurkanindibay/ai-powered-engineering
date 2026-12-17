@@ -1073,10 +1073,13 @@ pub async fn list_dev_users(
 /// Signs in an active user by email without a password in development builds.
 pub async fn dev_login(
     State(state): State<AppState>,
+    request_headers: axum::http::HeaderMap,
     Json(payload): Json<crate::models::DevLoginRequest>,
-) -> Result<Json<crate::models::AuthResponse>, crate::error::AppError> {
-    crate::services::AuthService::new(state)
+) -> Result<(axum::http::HeaderMap, Json<crate::models::AuthResponse>), crate::error::AppError> {
+    let res = crate::services::AuthService::new(state.clone())
         .authenticate_dev_user(&payload.email)
-        .await
-        .map(Json)
+        .await?;
+    let headers =
+        crate::security::set_refresh_cookie_headers(&state, &request_headers, &res.refresh_token);
+    Ok((headers, Json(res)))
 }

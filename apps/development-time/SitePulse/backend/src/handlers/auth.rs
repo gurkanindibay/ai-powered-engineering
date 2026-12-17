@@ -1,6 +1,10 @@
 //! Authentication route handlers.
 
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    Json,
+};
 
 use crate::error::AppError;
 use crate::models::{
@@ -12,51 +16,63 @@ use crate::state::AppState;
 
 pub async fn login_password(
     State(state): State<AppState>,
+    request_headers: HeaderMap,
     Json(payload): Json<PasswordLoginRequest>,
-) -> Result<Json<AuthResponse>, AppError> {
-    let service = AuthService::new(state);
-    service
+) -> Result<(HeaderMap, Json<AuthResponse>), AppError> {
+    let service = AuthService::new(state.clone());
+    let res = service
         .authenticate_with_password(payload)
         .await
-        .map(Json)
-        .map_err(AppError::from)
+        .map_err(AppError::from)?;
+    let headers =
+        crate::security::set_refresh_cookie_headers(&state, &request_headers, &res.refresh_token);
+    Ok((headers, Json(res)))
 }
 
 pub async fn login_google(
     State(state): State<AppState>,
+    request_headers: HeaderMap,
     Json(payload): Json<GoogleLoginRequest>,
-) -> Result<Json<AuthResponse>, AppError> {
-    let service = AuthService::new(state);
-    service
+) -> Result<(HeaderMap, Json<AuthResponse>), AppError> {
+    let service = AuthService::new(state.clone());
+    let res = service
         .authenticate_with_google(payload)
         .await
-        .map(Json)
-        .map_err(AppError::from)
+        .map_err(AppError::from)?;
+    let headers =
+        crate::security::set_refresh_cookie_headers(&state, &request_headers, &res.refresh_token);
+    Ok((headers, Json(res)))
 }
 
 pub async fn register_password(
     State(state): State<AppState>,
+    request_headers: HeaderMap,
     Json(payload): Json<RegisterUserRequest>,
-) -> Result<(StatusCode, Json<AuthResponse>), AppError> {
-    let service = AuthService::new(state);
+) -> Result<(StatusCode, HeaderMap, Json<AuthResponse>), AppError> {
+    let service = AuthService::new(state.clone());
     let res = service.register_with_password(payload).await?;
-    Ok((StatusCode::CREATED, Json(res)))
+    let headers =
+        crate::security::set_refresh_cookie_headers(&state, &request_headers, &res.refresh_token);
+    Ok((StatusCode::CREATED, headers, Json(res)))
 }
 
 pub async fn change_password(
     State(state): State<AppState>,
+    request_headers: HeaderMap,
     axum::Extension(claims): axum::Extension<crate::auth::Claims>,
     Json(payload): Json<ChangePasswordRequest>,
-) -> Result<Json<AuthResponse>, AppError> {
+) -> Result<(HeaderMap, Json<AuthResponse>), AppError> {
     if !payload.email.trim().eq_ignore_ascii_case(&claims.email) {
         return Err(AppError::forbidden("You can only change your own password"));
     }
-    let service = AuthService::new(state);
-    service
+    let service = AuthService::new(state.clone());
+    let res = service
         .change_password(payload)
         .await
-        .map(Json)
-        .map_err(AppError::from)
+        .map_err(AppError::from)?;
+    let headers =
+        crate::security::set_refresh_cookie_headers(&state, &request_headers, &res.refresh_token);
+    Ok((headers, Json(res)))
 }
 
 /// Returns the profile of the authenticated caller (identity comes from the token).

@@ -33,6 +33,9 @@ class ApiAuthSecurityRepository implements AuthSecurityRepository {
       _datasource.confirmEmail(token: token);
 
   @override
+  Future<bool> restoreSession() => _datasource.restoreSession();
+
+  @override
   Future<bool> verifyStepUpPassword(String password) =>
       _datasource.verifyStepUpPassword(password);
 

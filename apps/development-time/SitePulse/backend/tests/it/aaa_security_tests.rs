@@ -412,3 +412,221 @@ async fn when_password_change_required_then_business_routes_are_blocked() {
         assert_eq!(me, StatusCode::OK, "{role:?} can still read its profile");
     }
 }
+
+#[tokio::test]
+async fn when_login_refresh_and_logout_use_cookie_then_session_persists_and_clears() {
+    let state = AppState::new_with_test_fixtures();
+    let app = build_router(state.clone());
+
+    let preflight = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/api/v1/auth/refresh")
+                .header("origin", "http://localhost:3000")
+                .header("access-control-request-method", "POST")
+                .header("access-control-request-headers", "content-type")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(preflight.status(), StatusCode::OK);
+    assert_eq!(
+        preflight
+            .headers()
+            .get("access-control-allow-credentials")
+            .and_then(|v| v.to_str().ok()),
+        Some("true")
+    );
+
+    let login_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "email": "ahmet.yilmaz@begonya.com",
+                        "password": "ahmet123"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    let login_cookie = login_resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .expect("login sets refresh cookie")
+        .to_string();
+    assert!(login_cookie.contains("sitepulse_refresh_token="));
+    assert!(login_cookie.contains("HttpOnly"));
+    assert!(login_cookie.contains("SameSite=Lax"));
+    let cookie_pair = login_cookie.split(';').next().unwrap().to_string();
+
+    let refresh_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/refresh")
+                .header("content-type", "application/json")
+                .header("cookie", &cookie_pair)
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refresh_resp.status(), StatusCode::OK);
+    let rotated_cookie = refresh_resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .expect("refresh rotates cookie")
+        .to_string();
+    let rotated_pair = rotated_cookie.split(';').next().unwrap().to_string();
+    assert_ne!(rotated_pair, cookie_pair);
+    let refresh_bytes = to_bytes(refresh_resp.into_body(), 1 << 20).await.unwrap();
+    let refresh_json: serde_json::Value = serde_json::from_slice(&refresh_bytes).unwrap();
+    let access_token = refresh_json["access_token"].as_str().unwrap().to_string();
+    assert!(!access_token.is_empty());
+
+    let me_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/api/v1/auth/me")
+                .header("authorization", format!("Bearer {access_token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(me_resp.status(), StatusCode::OK);
+
+    let logout_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/logout")
+                .header("authorization", format!("Bearer {access_token}"))
+                .header("cookie", &rotated_pair)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logout_resp.status(), StatusCode::OK);
+    let cleared_cookie = logout_resp
+        .headers()
+        .get("set-cookie")
+        .and_then(|v| v.to_str().ok())
+        .expect("logout clears cookie");
+    assert!(cleared_cookie.contains("sitepulse_refresh_token=;"));
+    assert!(cleared_cookie.contains("Max-Age=0"));
+
+    let after_logout = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/refresh")
+                .header("cookie", &rotated_pair)
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after_logout.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn when_refresh_has_stale_body_token_and_fresh_cookie_then_cookie_wins_without_revoking_session(
+) {
+    let state = AppState::new_with_test_fixtures();
+    let app = build_router(state);
+
+    let login_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "email": "ahmet.yilmaz@begonya.com",
+                        "password": "ahmet123"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login_resp.status(), StatusCode::OK);
+    let cookie1 = login_resp
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let login_bytes = to_bytes(login_resp.into_body(), 1 << 20).await.unwrap();
+    let login_json: serde_json::Value = serde_json::from_slice(&login_bytes).unwrap();
+    let stale_body_refresh = login_json["refresh_token"].as_str().unwrap().to_string();
+
+    // Tab B refreshes using the cookie, rotating R1 -> R2.
+    let tab_b_refresh = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/refresh")
+                .header("content-type", "application/json")
+                .header("cookie", &cookie1)
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tab_b_refresh.status(), StatusCode::OK);
+    let cookie2 = tab_b_refresh
+        .headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+
+    // Tab A sends its stale in-memory R1 in the body, but the browser attaches fresh cookie R2.
+    let tab_a_refresh = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/refresh")
+                .header("content-type", "application/json")
+                .header("cookie", &cookie2)
+                .body(Body::from(
+                    serde_json::json!({ "refresh_token": stale_body_refresh }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tab_a_refresh.status(), StatusCode::OK);
+}

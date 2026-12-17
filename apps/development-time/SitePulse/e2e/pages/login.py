@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from playwright.sync_api import Page
+from playwright.sync_api import Error as PlaywrightError, Page
 
 from support.flutter import by_id, fill, wait_for_app
 
@@ -11,8 +11,12 @@ class LoginPage:
 
     def open(self) -> "LoginPage":
         try:
+            self.page.context.clear_cookies(name="sitepulse_refresh_token")
+        except PlaywrightError:
+            pass
+        try:
             self.page.add_init_script("window.localStorage.removeItem('sitepulse.e2e_session');")
-        except Exception:
+        except PlaywrightError:
             pass
         self.page.goto(self.base_url)
         wait_for_app(self.page)

@@ -65,6 +65,8 @@ class AuthSecurityRemoteDatasource {
     _client.decode(response);
   }
 
+  Future<bool> restoreSession() => _client.restoreSessionFromCookie();
+
   Future<bool> verifyStepUpPassword(String password) async {
     final response = await _client
         .post(

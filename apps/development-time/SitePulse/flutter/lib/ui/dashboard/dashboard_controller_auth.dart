@@ -477,7 +477,8 @@ extension DashboardControllerAuth on DashboardController {
       ResidentDashboardCache.clear();
       _clearSessionAndSiteData();
       _siteAdminPath = SiteAdminActivePath.managerCockpit;
-      final resolvedRole = await _openServerUser(user, email, _userSession.authProvider);
+      final resolvedRole = await _openServerUser(user, email, user['auth_provider']?.toString().toUpperCase() == 'GOOGLE' ? AuthProvider.google : _userSession.authProvider);
+      _isAuthenticated = true;
       _authMessage = '${resolvedRole.displayName} olarak devam ediyorsunuz.';
       notify();
     } catch (_) {
