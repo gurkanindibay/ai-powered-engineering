@@ -414,14 +414,11 @@ fn permits_election(
 /// Residents and owners are included; the assembly decides who is elected.
 pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOptionsResponse {
     let inner = state.inner.read().await;
-    let latest_election = inner
-        .management_terms
-        .iter()
-        .filter(|t| {
-            same_site(&t.site_id, site_id) && matches!(t.role, Role::SiteManager | Role::Auditor)
+    let permits_role = |date, role| {
+        !inner.management_terms.iter().any(|term| {
+            same_site(&term.site_id, site_id) && term.role == role && term.starts_on >= date
         })
-        .map(|t| t.starts_on)
-        .max();
+    };
     let mut decisions: Vec<ElectionDecision> = inner
         .finance
         .decisions
@@ -429,7 +426,8 @@ pub async fn election_options(state: &AppState, site_id: &str) -> ElectionOption
         .filter(|d| {
             same_site(&d.site_id, site_id)
                 && permits_election(&inner, site_id, d)
-                && latest_election.is_none_or(|date| d.decided_on > date)
+                && (permits_role(d.decided_on, Role::SiteManager)
+                    || permits_role(d.decided_on, Role::Auditor))
         })
         .map(|d| ElectionDecision {
             decision_id: d.id,

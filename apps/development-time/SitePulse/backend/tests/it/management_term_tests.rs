@@ -142,7 +142,7 @@ async fn election_options_exclude_synthetic_duplicates_and_superseded_decisions(
         )
         .await
         .expect("previous decision");
-    elect(&state, previous, &["new-mgr"], &[])
+    elect(&state, previous, &["new-mgr"], &["new-aud"])
         .await
         .expect("election");
     let newer = AssemblyService::new(&state)
@@ -166,6 +166,16 @@ async fn election_options_exclude_synthetic_duplicates_and_superseded_decisions(
             .count(),
         1
     );
+}
+
+#[tokio::test]
+async fn auditor_election_preserves_decisions_available_for_manager() {
+    let state = site().await;
+    elect(&state, today(&state).await, &[], &["new-aud"])
+        .await
+        .expect("auditor election");
+    let options = terms::election_options(&state, SITE).await;
+    assert_eq!(options.decisions.len(), 1);
 }
 
 #[tokio::test]
@@ -668,7 +678,7 @@ async fn staff_notices_go_to_the_manager_in_office() {
     assert!(sent[0].dedupe_key.ends_with(":new-mgr"), "{sent:?}");
 
     let options = terms::election_options(&state, SITE).await;
-    assert!(options.decisions.is_empty());
+    assert_eq!(options.decisions.len(), 1);
     assert!(options.candidates.iter().any(|c| c.user_id == "new-mgr"));
     let described = terms::describe(&state, SITE).await.expect("overview");
     assert_eq!(described.names["new-mgr"], "User new-mgr");

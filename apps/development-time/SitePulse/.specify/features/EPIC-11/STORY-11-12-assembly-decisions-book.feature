@@ -150,4 +150,4 @@ Feature: Meetings, quorum, votes and decisions book
     Given a site has an election and synthetic person records
     When election options are requested
     Then candidates contain each account once and omit synthetic people
-    And decisions on or before the latest election are omitted
+    And decisions superseded for both roles are omitted

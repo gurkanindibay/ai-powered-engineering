@@ -4,7 +4,7 @@
 
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
-Management election coverage checks that candidate options exclude synthetic people and duplicate accounts, and that only decisions newer than the latest election are offered.
+Management election coverage checks that candidate options exclude synthetic people and duplicate accounts, and decisions remain available when an election is valid for either role.
 
 Accountant dashboard widget coverage also checks that an outdated tab selection opens the accountant board without exposing resident or platform navigation on desktop and mobile.
 
