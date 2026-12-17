@@ -123,8 +123,9 @@ class ApartmentUnit {
 
   Decimal get advanceBalance => advancePayment ?? Decimal.zero;
   bool get hasAdvancePayment => (advancePayment ?? Decimal.zero) > Decimal.zero;
-  String get displayLabel =>
-      block.isNotEmpty && unitNo > 0 ? '$block Blok D:$unitNo' : '';
+  String get displayLabel => block.isNotEmpty && unitNo > 0
+      ? '${block.trim().toLowerCase().endsWith('blok') ? block.trim() : '${block.trim()} Blok'} D:$unitNo'
+      : '';
   String get unitNumber => unitNo > 0 ? unitNo.toString() : '';
 
   ApartmentUnit copyWith({
