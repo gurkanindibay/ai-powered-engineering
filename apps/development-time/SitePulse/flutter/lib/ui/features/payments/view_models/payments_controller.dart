@@ -35,6 +35,8 @@ class PaymentsController extends ChangeNotifier {
   })
   refreshSiteManagerOverview;
 
+  String? manualPaymentError;
+
   UnitMatchingCriteria? matchingCriteria;
 
   PaymentStreamResponseDto? _paymentStream;
@@ -53,6 +55,7 @@ class PaymentsController extends ChangeNotifier {
   int _paymentStreamRequestSeq = 0;
 
   void clear() {
+    manualPaymentError = null;
     matchingCriteria = null;
     _paymentStream = null;
     _paymentStreamError = null;
@@ -452,6 +455,7 @@ class PaymentsController extends ChangeNotifier {
     bool settlesOwnerCapitalDues = false,
     String? siteId,
   }) async {
+    manualPaymentError = null;
     final effectiveSiteId = siteId ?? siteIdProvider() ?? '';
     if (!isTestMode) {
       try {
@@ -491,6 +495,7 @@ class PaymentsController extends ChangeNotifier {
                 PeriodRefusalCode.rc1) {
           rethrow;
         }
+        manualPaymentError = AppStrings.userErrorMessage(e);
         AppLogger.error(
           'recordManualPayment error',
           tag: 'PaymentsController',

@@ -163,7 +163,10 @@ class PaymentTrackingActions {
                           if (receipt == null) {
                             SpToast.error(
                               context,
-                              'Tahsilat doğrulanamadı. Tekrar denemeden önce borcu ve makbuzları kontrol edin.',
+                              controller
+                                      .paymentsController
+                                      .manualPaymentError ??
+                                  'Tahsilat doğrulanamadı. Tekrar denemeden önce borcu ve makbuzları kontrol edin.',
                             );
                             return;
                           }

@@ -160,6 +160,13 @@ impl AuthService {
         ))
     }
 
+    /// Computes effective permissions for the acting profile.
+    ///
+    /// Returning an empty list when `limited_to_years` is `Some(_)` is deliberate:
+    /// once a manager or auditor term ends (`ends_before <= today`), general
+    /// role permissions are omitted so clients do not expose manager/auditor
+    /// tabs, while `security::within_term` separately governs any retained
+    /// fiscal-year or handover routes.
     async fn effective_permissions(&self, user: &User) -> IdentityResult<Vec<Permission>> {
         if !matches!(user.role, Role::SiteManager | Role::Auditor) || user.site_id.is_empty() {
             return Ok(Permission::permissions_for_role(user.role));
