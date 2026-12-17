@@ -77,3 +77,10 @@ Feature: Manager screen and session states
     Then the second manager sees that the unit state changed
     And a refresh shows the first tenant and actions for a tenant-occupied unit
     And the unit has exactly one active occupancy and no duplicate history or financial movement
+
+  # Pending: browser coverage for an expired management term is not yet implemented.
+  @SC-13-08-08 @J-15 @depth:1 @state:F5 @layer:gui @role_manager @pending
+  Scenario: An expired manager term opens the resident home
+    Given a site manager has no active management permissions
+    When the manager opens the dashboard
+    Then the resident home is displayed without the manager badge or management switcher
