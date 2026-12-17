@@ -73,15 +73,18 @@ def _wait_for_id_text(page, test_id: str, expected: str, timeout_ms: int = 15_00
 
 
 def _fresh_manager_session(page, login_page, fixture) -> None:
-    """Sign the manager in again on a fresh document, so changes made through the API show.
+    """Reload the document so changes made through the API show in the UI.
 
-    A hash-only `goto` stays inside the running SPA (the app keeps its in-memory session);
-    a query string forces a document load, and the app boots signed out.
+    With HttpOnly refresh-cookie persistence (#1247), a document load preserves
+    the authenticated session directly; sign in only if no valid cookie exists.
     """
     page.goto(f"{login_page.base_url}/?fresh=1")
-    page.wait_for_selector('[flt-semantics-identifier="login_submit"]', timeout=30_000)
-    login_page.login(fixture.manager_email, fixture.manager_password)
-    by_id(page, "cockpit_remaining_debt").wait_for(timeout=30_000)
+    login_btn = page.locator('[flt-semantics-identifier="login_submit"]')
+    cockpit = by_id(page, "cockpit_remaining_debt")
+    login_btn.or_(cockpit).wait_for(timeout=30_000)
+    if login_btn.is_visible():
+        login_page.login(fixture.manager_email, fixture.manager_password)
+        cockpit.wait_for(timeout=30_000)
     page.wait_for_load_state("networkidle")
 
 
