@@ -589,13 +589,23 @@ class PaymentsPhase3RemoteDatasource {
     required int decisionId,
     required List<String> managerUserIds,
     required List<String> auditorUserIds,
+    int? handoverDays,
   }) async {
     await _post('/api/v1/management-terms/elections', {
       'decision_id': decisionId,
       'manager_user_ids': managerUserIds,
       'auditor_user_ids': auditorUserIds,
+      if (handoverDays != null) 'handover_days': handoverDays,
     });
   }
+
+  Future<ManagementOverview> completeHandover({String? targetUserId}) async =>
+      ManagementOverview.fromJson(
+        (await _post('/api/v1/management-terms/handover-complete', {
+              if (targetUserId != null) 'target_user_id': targetUserId,
+            }))
+            as Map<String, dynamic>,
+      );
 
   Future<void> setManagementTermYears(int years) async {
     await _put('/api/v1/management-terms/settings', {'term_years': years});

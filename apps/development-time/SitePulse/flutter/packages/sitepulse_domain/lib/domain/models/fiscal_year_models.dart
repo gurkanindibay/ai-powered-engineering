@@ -64,12 +64,15 @@ class AssemblyElection {
   const AssemblyElection({
     this.managerUserIds = const [],
     this.auditorUserIds = const [],
+    this.handoverDays,
   });
   final List<String> managerUserIds;
   final List<String> auditorUserIds;
+  final int? handoverDays;
   Map<String, dynamic> toJson() => {
     'manager_user_ids': managerUserIds,
     'auditor_user_ids': auditorUserIds,
+    if (handoverDays != null) 'handover_days': handoverDays,
   };
 }
 

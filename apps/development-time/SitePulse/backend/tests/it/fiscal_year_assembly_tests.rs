@@ -146,6 +146,7 @@ async fn assembly_election_requires_role_grant_and_step_up() {
         election: Some(AssemblyElection {
             manager_user_ids: vec!["own-1".into()],
             auditor_user_ids: vec![],
+            handover_days: None,
         }),
         budget: None,
     };
@@ -193,6 +194,7 @@ async fn site_without_recorded_terms_releases_the_managers_in_office() {
         election: Some(AssemblyElection {
             manager_user_ids: vec!["own-1".into()],
             auditor_user_ids: vec![],
+            handover_days: None,
         }),
         budget: None,
     };
@@ -279,6 +281,7 @@ async fn rejected_year_records_the_election_in_the_same_operation() {
         election: Some(AssemblyElection {
             manager_user_ids: vec!["own-1".into()],
             auditor_user_ids: vec![],
+            handover_days: None,
         }),
         budget: None,
     };
@@ -322,6 +325,7 @@ async fn invalid_election_does_not_record_or_lock_the_year() {
         election: Some(AssemblyElection {
             manager_user_ids: vec!["unknown".into()],
             auditor_user_ids: vec![],
+            handover_days: None,
         }),
         budget: None,
     };
@@ -459,6 +463,7 @@ async fn y6_rejected_accounts_do_not_prevent_election_of_new_management() {
         decision_id: recorded.decision_id,
         manager_user_ids: vec!["own-1".to_string()],
         auditor_user_ids: vec![],
+        handover_days: None,
     };
     let terms = sitepulse_backend::services::management_term_service::record_election(
         &state,

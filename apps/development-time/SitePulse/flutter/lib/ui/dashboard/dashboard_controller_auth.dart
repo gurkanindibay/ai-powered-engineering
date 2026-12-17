@@ -468,6 +468,23 @@ extension DashboardControllerAuth on DashboardController {
     }
   }
 
+  /// Refreshes the active session from `/api/v1/auth/me` after role or term changes.
+  Future<void> refreshSession({ProfessionalRepository? repository}) async {
+    final repo = repository ?? RepositoryRegistry.professionals();
+    try {
+      final user = await repo.currentUser();
+      final email = user['email']?.toString() ?? _userSession.email;
+      ResidentDashboardCache.clear();
+      _clearSessionAndSiteData();
+      _siteAdminPath = SiteAdminActivePath.managerCockpit;
+      final resolvedRole = await _openServerUser(user, email, _userSession.authProvider);
+      _authMessage = '${resolvedRole.displayName} olarak devam ediyorsunuz.';
+      notify();
+    } catch (_) {
+      logout();
+    }
+  }
+
   /// Loads what the server's `user` may see and makes it the session.
   Future<UserRole> _openServerUser(
     Map<String, dynamic> user,

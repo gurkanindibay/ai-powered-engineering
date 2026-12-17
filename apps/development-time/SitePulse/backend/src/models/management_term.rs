@@ -33,6 +33,16 @@ pub struct RecordElectionRequest {
     pub manager_user_ids: Vec<String>,
     #[serde(default)]
     pub auditor_user_ids: Vec<String>,
+    /// Optional co-management handover window in days for the outgoing manager.
+    #[serde(default)]
+    pub handover_days: Option<u16>,
+}
+
+/// Request by an active incoming manager to end the handover overlap early.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+pub struct CompleteHandoverRequest {
+    #[serde(default)]
+    pub target_user_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, ToSchema)]

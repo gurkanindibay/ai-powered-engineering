@@ -102,6 +102,19 @@ class AppStrings {
       'Önce seçim kararını karar defterine işleyin.';
   static const managementElectionStepUp =
       'Seçimi kaydetmek için şifrenizi doğrulayın.';
+  static const fiscalYearPermissionDenied =
+      'Mali yıl bilgilerini görüntüleme yetkiniz bulunmuyor.';
+  static const handoverOverlapLabel = 'Devir teslim süresi';
+  static const handoverImmediate = 'Hemen devret';
+  static const handoverSevenDays = '7 gün ortak yönetim';
+  static const handoverFourteenDays = '14 gün ortak yönetim';
+  static const completeHandoverButton =
+      'Devri tamamla / Önceki yöneticinin yetkisini kaldır';
+  static const selfRevocationWarningTitle = 'Yönetici yetkiniz sonlanacak';
+  static const selfRevocationWarningBody =
+      'Ortak yönetim süresi seçilmediği için bu işlem mevcut yönetici yetkinizi hemen sonlandıracak ve oturumunuz yenilenecektir. Devam etmek istiyor musunuz?';
+  static const selfRevocationConfirm = 'Devri onayla';
+  static const refreshSession = 'Oturumu yenile';
   static const auditorClosedPeriods = 'Kapalı dönemler';
   static const auditorClosedPeriodsEmpty = 'Kapalı dönem bulunamadı.';
   static const auditorClosedPeriodsError = 'Kapalı dönemler yüklenemedi.';
@@ -473,6 +486,25 @@ class AppStrings {
       'record a release decision for every accountable',
     )) {
       return 'Sorumlu her yönetici için ibra sonucunu seçin.';
+    }
+    if (normalized.contains(
+      'only an active incoming site manager can complete the handover',
+    ) ||
+        normalized.contains(
+          'only an active site manager can complete the handover',
+        )) {
+      return 'Devri yalnızca görevdeki yeni site yöneticisi tamamlayabilir.';
+    }
+    if (normalized.contains('handover overlap period cannot exceed')) {
+      return 'Ortak yönetim devir süresi en fazla 30 gün olabilir.';
+    }
+    if (normalized.contains('no active outgoing manager handover was found')) {
+      return 'Tamamlanacak aktif bir devir teslim süreci bulunamadı.';
+    }
+    if (normalized.contains(
+      'cannot end a management term on or before its start date',
+    )) {
+      return 'Yönetim dönemi başlangıç tarihinde veya öncesinde sonlandırılamaz.';
     }
     return message;
   }

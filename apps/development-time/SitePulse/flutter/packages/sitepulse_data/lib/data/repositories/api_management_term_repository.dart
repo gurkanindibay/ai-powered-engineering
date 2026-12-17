@@ -22,11 +22,17 @@ class ApiManagementTermRepository implements ManagementTermRepository {
     required int decisionId,
     required List<String> managerUserIds,
     required List<String> auditorUserIds,
+    int? handoverDays,
   }) => _datasource.recordElection(
     decisionId: decisionId,
     managerUserIds: managerUserIds,
     auditorUserIds: auditorUserIds,
+    handoverDays: handoverDays,
   );
+
+  @override
+  Future<ManagementOverview> completeHandover({String? targetUserId}) =>
+      _datasource.completeHandover(targetUserId: targetUserId);
 
   @override
   Future<void> setTermYears(int years) =>

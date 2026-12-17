@@ -282,6 +282,7 @@ async fn the_year_end_election_hands_the_year_over_to_the_elected_manager() {
             election: Some(AssemblyElection {
                 manager_user_ids: vec!["own-1".into()],
                 auditor_user_ids: vec![],
+                handover_days: None,
             }),
             budget: None,
         },

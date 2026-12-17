@@ -34,6 +34,7 @@ class RepositoryRegistry {
   static ManagementTermRepository Function()? _managementTerms;
   static AccountantRepository Function()? _accountant;
   static ProfessionalRepository Function()? _professionals;
+  static Future<void> Function()? _sessionRefresh;
 
   static void register({
     required PersonRepository Function() person,
@@ -83,7 +84,14 @@ class RepositoryRegistry {
     _managementTerms = null;
     _accountant = null;
     _professionals = null;
+    _sessionRefresh = null;
   }
+
+  static void registerSessionRefresh(Future<void> Function()? refresh) {
+    _sessionRefresh = refresh;
+  }
+
+  static Future<void> Function()? sessionRefreshOrNull() => _sessionRefresh;
 
   static PersonRepository person() => _require(_person, 'PersonRepository')();
 

@@ -543,6 +543,95 @@ pub(crate) async fn pending_sites(state: &AppState, user: &User) -> Vec<String> 
     sites
 }
 
+/// Ends the outgoing `SITE_MANAGER` handover overlap early (`ends_before = today`)
+/// when an active incoming `SITE_MANAGER` completes the takeover.
+pub async fn complete_handover(
+    state: &AppState,
+    caller: &Caller,
+    target_user_id: Option<String>,
+) -> FinanceResult<crate::models::ManagementTermsResponse> {
+    use crate::services::management_term_service as terms;
+
+    let site_id = caller.site_id.as_str();
+    let seen = terms::site_terms(state, site_id).await?;
+    let today = terms::today(state, site_id).await;
+    let caller_is_open_manager = seen.iter().any(|t| {
+        t.role == Role::SiteManager
+            && crate::auth::same_id(&t.user_id, &caller.user_id)
+            && terms::in_force(t, today)
+            && t.ends_before.is_none()
+    });
+    if !caller_is_open_manager {
+        return Err(FinanceError::Forbidden(
+            "Only an active incoming site manager can complete the handover".to_string(),
+        ));
+    }
+
+    let mut updated_terms = seen.clone();
+    let mut revoked_user_ids = Vec::new();
+    for record in updated_terms.iter_mut() {
+        if record.role != Role::SiteManager
+            || !terms::in_force(record, today)
+            || crate::auth::same_id(&record.user_id, &caller.user_id)
+            || record.ends_before.is_none_or(|end| end <= today)
+        {
+            continue;
+        }
+        if let Some(target) = target_user_id.as_deref() {
+            if !crate::auth::same_id(&record.user_id, target) {
+                continue;
+            }
+        }
+        if today <= record.starts_on {
+            return Err(FinanceError::Conflict(
+                "Cannot end a management term on or before its start date".to_string(),
+            ));
+        }
+        record.ends_before = Some(today);
+        revoked_user_ids.push(record.user_id.clone());
+    }
+    if revoked_user_ids.is_empty() {
+        return Err(FinanceError::NotFound(
+            "No active outgoing manager handover was found".to_string(),
+        ));
+    }
+
+    if let (Some(pool), Ok(site)) = (state.db_pool(), SiteId::parse(site_id)) {
+        let saved = crate::db::management_term_repository::save_election(
+            pool,
+            site.as_i64(),
+            &seen,
+            &updated_terms,
+            &caller.actor(),
+        )
+        .await
+        .map_err(unavailable)?;
+        if !saved {
+            return Err(terms::concurrent_election());
+        }
+        terms::replace_site_terms(&mut *state.inner.write().await, site_id, updated_terms);
+    } else {
+        let mut inner = state.inner.write().await;
+        let current = inner
+            .management_terms
+            .iter()
+            .filter(|t| same_site(&t.site_id, site_id));
+        if !current.eq(seen.iter()) {
+            return Err(terms::concurrent_election());
+        }
+        terms::replace_site_terms(&mut inner, site_id, updated_terms);
+    }
+
+    tracing::info!(
+        site_id = %site_id,
+        actor = %caller.user_id,
+        revoked_count = revoked_user_ids.len(),
+        revoked_user_ids = ?revoked_user_ids,
+        "MANAGEMENT_HANDOVER_COMPLETED"
+    );
+    terms::describe(state, site_id).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::parties;

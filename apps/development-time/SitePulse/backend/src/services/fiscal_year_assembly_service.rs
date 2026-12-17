@@ -378,6 +378,7 @@ pub async fn record_assembly_decision(
             &auditors,
             decided_on,
             decision_number,
+            input.handover_days,
         )?;
         // The election at the year-end assembly hands the year over (TM-6).
         let handover = management_handover_service::plan(

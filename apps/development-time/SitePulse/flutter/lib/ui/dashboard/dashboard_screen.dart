@@ -76,6 +76,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    RepositoryRegistry.registerSessionRefresh(widget.controller.refreshSession);
     widget.controller.addListener(_onControllerUpdate);
     if (widget.controller.userRole == UserRole.saasAdmin) {
       widget.controller.fetchSaasSites();
@@ -95,6 +96,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
+    RepositoryRegistry.registerSessionRefresh(null);
     _directoryFilters.dispose();
     widget.controller.removeListener(_onControllerUpdate);
     super.dispose();

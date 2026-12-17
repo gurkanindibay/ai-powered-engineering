@@ -169,6 +169,9 @@ pub struct AssemblyElection {
     pub manager_user_ids: Vec<String>,
     #[serde(default)]
     pub auditor_user_ids: Vec<String>,
+    /// Optional co-management handover window in days for the outgoing manager.
+    #[serde(default)]
+    pub handover_days: Option<u16>,
 }
 
 /// The new year's budget the assembly adopts (TM-5, TM-11).

@@ -222,6 +222,8 @@ void main() {
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_self_revocation')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('step_up_password')),
       'correct',
@@ -269,6 +271,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(submit);
     await tester.tap(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_self_revocation')));
     await tester.pumpAndSettle();
     expect(repo.decision!.managerReleases.map((e) => e.released), [
       false,
@@ -362,4 +366,91 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('assembly_decision_submit')), findsNothing);
   });
+
+  testWidgets('distinguishes 403 PERMISSION_DENIED on FiscalYearPage', (
+    tester,
+  ) async {
+    final repo = _FakeYears();
+    var refreshed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FiscalYearPage(
+          repository: _ForbiddenYears(repo),
+          periods: _FakePeriods(),
+          onSessionRefresh: () async {
+            refreshed = true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Mali yıl bilgilerini görüntüleme yetkiniz bulunmuyor.'),
+      findsOneWidget,
+    );
+    expect(find.text('Mali yıl bilgileri yüklenemedi.'), findsNothing);
+    await tester.tap(find.byKey(const Key('fiscal_year_refresh_session')));
+    await tester.pumpAndSettle();
+    expect(refreshed, isTrue);
+  });
+
+  testWidgets(
+    'records Y4 election with 14-day handover overlap without self-revocation',
+    (tester) async {
+      final repo = _FakeYears()
+        ..candidates = const [
+          ElectionCandidate(userId: '3', fullName: 'New Manager'),
+        ];
+      var refreshed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FiscalYearPage(
+            repository: repo,
+            periods: _FakePeriods(),
+            onSessionRefresh: () async {
+              refreshed = true;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final addManager = find.byKey(const Key('assembly_add_manager'));
+      await tester.ensureVisible(addManager);
+      await tester.tap(addManager);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('assembly_election_candidate_3')));
+      await tester.pumpAndSettle();
+
+      final overlap14 = find.byKey(const Key('assembly_handover_days_14'));
+      await tester.ensureVisible(overlap14);
+      await tester.tap(overlap14);
+      await tester.pumpAndSettle();
+
+      final submit = find.byKey(const Key('assembly_decision_submit'));
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(repo.election!.handoverDays, 14);
+      expect(refreshed, isFalse);
+    },
+  );
+}
+
+class _ForbiddenYears extends _FakeYears {
+  _ForbiddenYears(this._inner);
+  final _FakeYears _inner;
+
+  @override
+  Future<List<FiscalYearOverview>> fiscalYears() async => throw const ApiFailure(
+    403,
+    'Forbidden',
+    code: 'PERMISSION_DENIED',
+  );
+
+  @override
+  Future<CloseEvaluation> yearCloseChecks(int year) =>
+      _inner.yearCloseChecks(year);
 }

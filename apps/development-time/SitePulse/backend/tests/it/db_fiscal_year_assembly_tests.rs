@@ -85,6 +85,7 @@ async fn y4_assembly_approval_locks_year_and_months_and_survives_reload() {
         election: Some(AssemblyElection {
             manager_user_ids: vec![manager_id.to_string()],
             auditor_user_ids: vec![],
+            handover_days: None,
         }),
         budget: None,
     };
