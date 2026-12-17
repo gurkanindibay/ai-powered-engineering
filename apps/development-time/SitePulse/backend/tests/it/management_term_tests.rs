@@ -752,9 +752,10 @@ async fn when_incoming_manager_completes_handover_then_outgoing_term_ends_immedi
         .unwrap();
     assert_eq!(no_step_up.status(), StatusCode::FORBIDDEN);
 
+    let now = state.clock.now();
     for session in state.security.lock().await.sessions.values_mut() {
         if session.user_id == "new-mgr" {
-            session.stepped_up_at = Some(chrono::Utc::now());
+            session.stepped_up_at = Some(now);
         }
     }
 
