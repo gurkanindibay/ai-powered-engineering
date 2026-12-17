@@ -487,7 +487,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Görünüm: Göreviniz ve yetkileriniz değişmez.'),
+          testId('role_path_explanation', const Text('Görünüm: Göreviniz ve yetkileriniz değişmez.')),
           Row(
             children: [
               Expanded(
