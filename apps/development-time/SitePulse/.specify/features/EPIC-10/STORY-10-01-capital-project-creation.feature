@@ -24,3 +24,10 @@ Feature: Capital project creation and budget allocation
     When the site manager accrues that installment
     Then the installment is marked accrued
     And liabilities are created only for units in that site
+
+  @SC-10-01-04 @linked @layer:api @role_manager
+  Scenario: Capital shares display owner and unit metadata
+    Given a capital project has units with owner and block metadata
+    When the manager views the unit capital shares
+    Then each share displays the owner name and formatted block and unit label
+    And a missing owner is shown as Kat Maliki without a phone number
