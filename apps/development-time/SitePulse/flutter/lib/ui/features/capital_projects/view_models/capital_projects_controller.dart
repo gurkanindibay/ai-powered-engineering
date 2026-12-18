@@ -1,5 +1,6 @@
 import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/formatting/json_decimal.dart';
 import 'package:sitepulse_domain/domain/models/capital_project_commands.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
@@ -550,6 +551,9 @@ class CapitalProjectsController extends ChangeNotifier {
           fetchCapitalProjects(),
         ]);
         return created;
+      } on ApiException catch (e) {
+        AppLogger.warn('Capital project disbursement failed', tag: 'CapitalProjects', error: e);
+        rethrow;
       } catch (e) {
         AppLogger.warn('Capital project disbursement failed', tag: 'CapitalProjects', error: e);
       }

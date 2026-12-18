@@ -4,6 +4,8 @@
 
 Manager dashboard layout tests cover the view switcher label and permission tooltip at mobile and desktop widths.
 
+Contractor disbursement widget coverage checks that a server conflict is shown and the form remains available for retry; the corresponding browser journey is pending.
+
 Resident dashboard controller coverage checks that a server-provided unit label replaces an unknown unit identifier in the profile. The combined role and view switch journey remains pending in EPIC-06.
 Resident dashboard tests also cover the server label format, stale responses, and requests for a unit other than the active one.
 
