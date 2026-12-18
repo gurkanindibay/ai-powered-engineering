@@ -479,8 +479,11 @@ class _ForbiddenYears extends _FakeYears {
   final _FakeYears _inner;
 
   @override
-  Future<List<FiscalYearOverview>> fiscalYears() async =>
-      throw const ApiFailure(403, 'Forbidden', code: 'PERMISSION_DENIED');
+  Future<List<FiscalYearOverview>> fiscalYears() async => throw const ApiFailure(
+    403,
+    'Forbidden',
+    code: 'PERMISSION_DENIED',
+  );
 
   @override
   Future<CloseEvaluation> yearCloseChecks(int year) =>
