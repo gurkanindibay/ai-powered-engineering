@@ -72,6 +72,24 @@ def _wait_for_id_text(page, test_id: str, expected: str, timeout_ms: int = 15_00
     )
 
 
+def _open_close_wizard(page, period_id: str, attempts: int = 4) -> None:
+    """Open the close wizard, clicking again if the page was still settling.
+
+    The period page keeps loading policy and mode data after it first paints; a click in that
+    window can be swallowed, so retry until the wizard's first step is on screen.
+    """
+    next_button = by_id(page, f"period_close_next_{period_id}")
+    for attempt in range(attempts):
+        by_id(page, f"period_action_close_{period_id}").click()
+        try:
+            next_button.wait_for(timeout=8_000)
+            return
+        except Exception:
+            if attempt == attempts - 1:
+                raise
+            page.wait_for_load_state("networkidle")
+
+
 def _fresh_manager_session(page, login_page, fixture) -> None:
     """Reload the document so changes made through the API show in the UI.
 
@@ -380,7 +398,7 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
 
         with journey.step("checkpoint 6: September closes and stays collectable"):
             dues = open_dues_segment(page, 0).open_periods()
-            by_id(page, f"period_action_close_{sep_id}").click()
+            _open_close_wizard(page, sep_id)
             by_id(page, f"period_close_next_{sep_id}").click()
             by_id(page, f"period_close_confirm_{sep_id}").click()
             by_id(page, f"period_close_done_{sep_id}").click()
