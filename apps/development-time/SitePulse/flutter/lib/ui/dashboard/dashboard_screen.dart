@@ -1,4 +1,5 @@
 import 'package:sitepulse_design_system/ui/design_system/sp_page_header.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 import '../payments/finance_hub_page.dart';
 import '../../testing/test_id.dart';
 import 'dart:async';
@@ -487,7 +488,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          testId('role_path_explanation', const Text('Görünüm: Göreviniz ve yetkileriniz değişmez.')),
           Row(
             children: [
               Expanded(
@@ -503,11 +503,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: testId('role_path_my_flat', _PathSegment(
                   selected: currentPath == SiteAdminActivePath.myFlatOwner,
                   icon: Icons.door_front_door_rounded,
-                  label: 'Kendi Dairem (Kat Maliki)',
+                  label: 'Kendi Dairem',
                   semanticsLabel: 'Kendi dairem, kat maliki görünümü',
                   onTap: () => widget.controller.setSiteAdminPath(SiteAdminActivePath.myFlatOwner),
                 )),
               ),
+              testId('role_path_explanation', const Tooltip(
+                message: 'Yalnızca ekran görünümünü değiştirir; aktif yetkileriniz aynı kalır.',
+                child: Padding(padding: EdgeInsets.all(AppSpacing.xs), child: Icon(SpIcons.info, size: 18)),
+              )),
             ],
           ),
         ],

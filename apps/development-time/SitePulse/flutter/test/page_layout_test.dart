@@ -57,7 +57,9 @@ void main() {
             tester.getTopLeft(find.byType(SpPageHeader)).dy,
             initialHeaderTop,
           );
-          expect(find.text('Kendi Dairem (Kat Maliki)'), findsOneWidget);
+          expect(find.text('Kendi Dairem'), findsOneWidget);
+          expect(find.byTooltip('Yalnızca ekran görünümünü değiştirir; aktif yetkileriniz aynı kalır.'), findsOneWidget);
+          expect(find.text('Görünüm: Göreviniz ve yetkileriniz değişmez.'), findsNothing);
           expect(tester.takeException(), isNull);
           if (destination == 'Aidat Yönetimi') {
             expect(find.text('Aidat ve Tahsilat Yönetimi'), findsOneWidget);

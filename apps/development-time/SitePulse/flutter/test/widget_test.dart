@@ -68,7 +68,7 @@ void main() {
     // Verify Mehmet Demir entered his own flat view
     expect(controller.isAuthenticated, isTrue);
     expect(controller.siteAdminPath, SiteAdminActivePath.myFlatOwner);
-    expect(find.text('Kendi Dairem (Kat Maliki)'), findsWidgets);
+    expect(find.text('Kendi Dairem'), findsWidgets);
     expect(find.textContaining('B Blok D:1'), findsWidgets);
     expect(find.text('Mehmet Demir'), findsWidgets);
 
