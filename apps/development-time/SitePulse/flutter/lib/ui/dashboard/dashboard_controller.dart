@@ -1235,21 +1235,21 @@ class DashboardController extends ChangeNotifier {
     _monthlyFlats['Eylül 2026'] = List.from(flats);
     _monthlyFlats['Ağustos 2026'] = flats.map((f) {
       if (f.unitNo == 14 || f.unitNo == 15) {
-        return f.copyWith(isPaid: false, daysOverdue: 35);
+        return f.copyWith(amountDue: f.billedAmount, collectedAmount: Decimal.zero, isPaid: false, daysOverdue: 35);
       }
-      return f.copyWith(isPaid: true, daysOverdue: 0, paidDateStr: '12 Ağu');
+      return f.copyWith(amountDue: Decimal.zero, collectedAmount: f.billedAmount, isPaid: true, daysOverdue: 0, paidDateStr: '12 Ağu');
     }).toList();
     _monthlyFlats['Temmuz 2026'] = flats.map((f) {
       if (f.unitNo == 14) {
-        return f.copyWith(isPaid: false, daysOverdue: 65);
+        return f.copyWith(amountDue: f.billedAmount, collectedAmount: Decimal.zero, isPaid: false, daysOverdue: 65);
       }
-      return f.copyWith(isPaid: true, daysOverdue: 0, paidDateStr: '10 Tem');
+      return f.copyWith(amountDue: Decimal.zero, collectedAmount: f.billedAmount, isPaid: true, daysOverdue: 0, paidDateStr: '10 Tem');
     }).toList();
     _monthlyFlats['Ekim 2026'] = flats.map((f) {
       if (f.unitNo == 1 || f.unitNo == 7) {
-        return f.copyWith(isPaid: true, daysOverdue: 0, paidDateStr: '01 Eki');
+        return f.copyWith(amountDue: Decimal.zero, collectedAmount: f.billedAmount, isPaid: true, daysOverdue: 0, paidDateStr: '01 Eki');
       }
-      return f.copyWith(isPaid: false, daysOverdue: 0);
+      return f.copyWith(amountDue: f.billedAmount, collectedAmount: Decimal.zero, isPaid: false, daysOverdue: 0);
     }).toList();
     notifyListeners();
   }
@@ -1393,6 +1393,8 @@ class DashboardController extends ChangeNotifier {
     // Reset site manager & flats list to pristine zero-debt state!
     _flatsList = _flatsList.map((f) => f.copyWith(
       amountDue: Decimal.zero,
+      billedAmount: Decimal.zero,
+      collectedAmount: Decimal.zero,
       isPaid: true,
       daysOverdue: 0,
       paidDateStr: null,
@@ -1506,6 +1508,8 @@ class DashboardController extends ChangeNotifier {
       _managerDuesList = [];
       _flatsList = _flatsList.map((f) => f.copyWith(
         amountDue: Decimal.zero,
+        billedAmount: Decimal.zero,
+        collectedAmount: Decimal.zero,
         isPaid: true,
         daysOverdue: 0,
         paidDateStr: null,
@@ -1741,9 +1745,9 @@ class DashboardController extends ChangeNotifier {
         _monthlyFlats[period] = _flatsList.map<FlatPaymentStatus>((f) {
           final isSettled = f.id == _activeUnit.id && _activeUnit.hasAdvancePayment;
           return f.copyWith(
-            amountDue: isSettled ? Decimal.zero : (amount ?? f.amountDue),
-            billedAmount: amount ?? f.amountDue,
-            collectedAmount: isSettled ? (amount ?? f.amountDue) : Decimal.zero,
+            amountDue: isSettled ? Decimal.zero : (amount ?? f.billedAmount),
+            billedAmount: amount ?? f.billedAmount,
+            collectedAmount: isSettled ? (amount ?? f.billedAmount) : Decimal.zero,
             isPaid: isSettled,
             daysOverdue: 0,
           );
