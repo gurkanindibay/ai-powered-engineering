@@ -262,6 +262,8 @@ pub struct FiscalYearOverview {
     pub rejection_flag: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assembly_decision: Option<FiscalYearAssemblyDecision>,
+    #[serde(default)]
+    pub release_names: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

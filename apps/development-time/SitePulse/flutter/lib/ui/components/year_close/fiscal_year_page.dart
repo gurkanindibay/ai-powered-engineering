@@ -547,7 +547,7 @@ class _FiscalYearPageState extends State<FiscalYearPage> {
             AdoptedBudgetSummary(adopted: adopted),
           for (final release in year.assemblyDecision!.managerReleases)
             Text(
-              '${_managers.where((manager) => manager.userId == release.userId).firstOrNull?.name ?? release.userId} · '
+              '${year.releaseNames[release.userId] ?? _managers.where((manager) => manager.userId == release.userId && manager.name.isNotEmpty).firstOrNull?.name ?? release.userId} · '
               '${release.released ? 'İbra edildi' : 'İbra edilmedi'}',
             ),
         ],
