@@ -107,6 +107,8 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
         unitNo: unitNo,
         residentName: item['resident_name'] as String? ?? '',
         amountDue: readDecimal(item, 'amount_due'),
+        billedAmount: readDecimal(item, 'billed_amount'),
+        collectedAmount: readDecimal(item, 'collected_amount'),
         advanceBalance: advance,
         daysOverdue: (item['days_overdue'] as num?)?.toInt() ?? 0,
         isPaid: item['is_paid'] as bool? ?? false,

@@ -29,6 +29,32 @@ void main() {
       } catch (_) {}
     });
 
+    // covers: SC-02-01-08
+    test('period summary counts paid and partial collections with zero remaining', () {
+      controller.setFlatsForTesting([
+        FlatPaymentStatus(id: '1', block: 'A', unitNo: 1, residentName: 'One',
+          amountDue: Decimal.zero, billedAmount: Decimal.parse('1817.50'),
+          collectedAmount: Decimal.parse('1817.50'), daysOverdue: 0, isPaid: true),
+        FlatPaymentStatus(id: '2', block: 'A', unitNo: 2, residentName: 'Two',
+          amountDue: Decimal.parse('600'), billedAmount: Decimal.parse('1000'),
+          collectedAmount: Decimal.parse('400'), daysOverdue: 2, isPaid: false),
+        FlatPaymentStatus(id: '3', block: 'A', unitNo: 3, residentName: 'Three',
+          amountDue: Decimal.zero, daysOverdue: 0, isPaid: true),
+      ]);
+      controller.setSelectedDuesMonthForTesting('Eylül 2026');
+      final summary = controller.currentMonthSummary;
+      expect(summary.totalExpected, Decimal.parse('2817.50'));
+      expect(summary.totalCollected, Decimal.parse('2217.50'));
+      expect(summary.totalOverdueWithInterest, Decimal.parse('600'));
+      expect(summary.paidUnitsCount, 1);
+      expect(summary.overdueUnitsCount, 1);
+      expect(summary.collectionPercentage, greaterThan(0));
+      controller.setSelectedDuesMonth('Ağustos 2026');
+      controller.setSelectedDuesMonth('Eylül 2026');
+      expect(controller.collectionSummary.totalCollected, Decimal.parse('2217.50'));
+      expect(controller.collectionSummary.paidUnitsCount, 1);
+    });
+
     test('when initialized, then default role is homeOwner with Begonya Sitesi unit scope', () {
       final session = controller.userSession;
       expect(session.role, UserRole.homeOwner);

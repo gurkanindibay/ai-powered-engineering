@@ -714,6 +714,8 @@ pub async fn get_site_overview(
             unit_no: unit.unit_number,
             resident_name,
             amount_due,
+            billed_amount,
+            collected_amount,
             days_overdue,
             is_paid,
             paid_date_str,
