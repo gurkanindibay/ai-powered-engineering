@@ -65,18 +65,18 @@ class TestFixtures {
   );
 
   static final List<FlatPaymentStatus> flatsList = [
-    FlatPaymentStatus(id: '1', block: 'A', unitNo: 14, residentName: 'Ahmet Yılmaz', amountDue: Decimal.parse('1423.33'), daysOverdue: 10, isPaid: false),
-    FlatPaymentStatus(id: '2', block: 'A', unitNo: 15, residentName: 'Fatma Kaya', amountDue: Decimal.parse('1411.67'), daysOverdue: 5, isPaid: false),
-    FlatPaymentStatus(id: '3', block: 'B', unitNo: 3, residentName: 'Mehmet Öz', amountDue: Decimal.parse('1404.67'), daysOverdue: 2, isPaid: false),
-    FlatPaymentStatus(id: '4', block: 'A', unitNo: 1, residentName: 'Selim Ak', amountDue: Decimal.parse('1400.00'), daysOverdue: 0, isPaid: true, paidDateStr: '12 Eyl'),
-    FlatPaymentStatus(id: '5', block: 'B', unitNo: 7, residentName: 'Canan Ece', amountDue: Decimal.parse('1400.00'), daysOverdue: 0, isPaid: true, paidDateStr: '14 Eyl'),
-    FlatPaymentStatus(id: '6', block: 'A', unitNo: 2, residentName: 'Ali Demir', amountDue: Decimal.parse('1400.00'), daysOverdue: 0, isPaid: true, paidDateStr: '10 Eyl'),
-    FlatPaymentStatus(id: '7', block: 'A', unitNo: 10, residentName: 'Alaettin Çelik', amountDue: Decimal.parse('1320.00'), daysOverdue: 0, isPaid: false),
-    FlatPaymentStatus(id: '8', block: 'B', unitNo: 4, residentName: 'Mustafa Rüzgar', amountDue: Decimal.parse('715.00'), daysOverdue: 0, isPaid: false),
-    FlatPaymentStatus(id: '9', block: 'A', unitNo: 8, residentName: 'Mustafa Burak Türkmen', amountDue: Decimal.parse('1000.00'), daysOverdue: 0, isPaid: false),
-    FlatPaymentStatus(id: '10', block: 'B', unitNo: 12, residentName: 'Sait Şener', amountDue: Decimal.parse('715.00'), daysOverdue: 0, isPaid: false),
-    FlatPaymentStatus(id: '11', block: 'A', unitNo: 6, residentName: 'Servet Karaca', amountDue: Decimal.parse('715.00'), daysOverdue: 0, isPaid: false),
-    FlatPaymentStatus(id: '12', block: 'B', unitNo: 16, residentName: 'Hasan İndibay', amountDue: Decimal.parse('28000.00'), daysOverdue: 0, isPaid: false),
+    FlatPaymentStatus(id: '1', block: 'A', unitNo: 14, residentName: 'Ahmet Yılmaz', amountDue: Decimal.parse('1423.33'), billedAmount: Decimal.parse('1423.33'), daysOverdue: 10, isPaid: false),
+    FlatPaymentStatus(id: '2', block: 'A', unitNo: 15, residentName: 'Fatma Kaya', amountDue: Decimal.parse('1411.67'), billedAmount: Decimal.parse('1411.67'), daysOverdue: 5, isPaid: false),
+    FlatPaymentStatus(id: '3', block: 'B', unitNo: 3, residentName: 'Mehmet Öz', amountDue: Decimal.parse('1404.67'), billedAmount: Decimal.parse('1404.67'), daysOverdue: 2, isPaid: false),
+    FlatPaymentStatus(id: '4', block: 'A', unitNo: 1, residentName: 'Selim Ak', amountDue: Decimal.parse('1400.00'), billedAmount: Decimal.parse('1400.00'), collectedAmount: Decimal.parse('1400.00'), daysOverdue: 0, isPaid: true, paidDateStr: '12 Eyl'),
+    FlatPaymentStatus(id: '5', block: 'B', unitNo: 7, residentName: 'Canan Ece', amountDue: Decimal.parse('1400.00'), billedAmount: Decimal.parse('1400.00'), collectedAmount: Decimal.parse('1400.00'), daysOverdue: 0, isPaid: true, paidDateStr: '14 Eyl'),
+    FlatPaymentStatus(id: '6', block: 'A', unitNo: 2, residentName: 'Ali Demir', amountDue: Decimal.parse('1400.00'), billedAmount: Decimal.parse('1400.00'), collectedAmount: Decimal.parse('1400.00'), daysOverdue: 0, isPaid: true, paidDateStr: '10 Eyl'),
+    FlatPaymentStatus(id: '7', block: 'A', unitNo: 10, residentName: 'Alaettin Çelik', amountDue: Decimal.parse('1320.00'), billedAmount: Decimal.parse('1320.00'), daysOverdue: 0, isPaid: false),
+    FlatPaymentStatus(id: '8', block: 'B', unitNo: 4, residentName: 'Mustafa Rüzgar', amountDue: Decimal.parse('715.00'), billedAmount: Decimal.parse('715.00'), daysOverdue: 0, isPaid: false),
+    FlatPaymentStatus(id: '9', block: 'A', unitNo: 8, residentName: 'Mustafa Burak Türkmen', amountDue: Decimal.parse('1000.00'), billedAmount: Decimal.parse('1000.00'), daysOverdue: 0, isPaid: false),
+    FlatPaymentStatus(id: '10', block: 'B', unitNo: 12, residentName: 'Sait Şener', amountDue: Decimal.parse('715.00'), billedAmount: Decimal.parse('715.00'), daysOverdue: 0, isPaid: false),
+    FlatPaymentStatus(id: '11', block: 'A', unitNo: 6, residentName: 'Servet Karaca', amountDue: Decimal.parse('715.00'), billedAmount: Decimal.parse('715.00'), daysOverdue: 0, isPaid: false),
+    FlatPaymentStatus(id: '12', block: 'B', unitNo: 16, residentName: 'Hasan İndibay', amountDue: Decimal.parse('28000.00'), billedAmount: Decimal.parse('28000.00'), daysOverdue: 0, isPaid: false),
   ];
 
   static final List<RegistrationRequestItem> pendingRegistrations = [
