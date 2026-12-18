@@ -408,7 +408,7 @@ void main() {
 
       // 2. Verify restricted personal flat view
       expect(controller.siteAdminPath, SiteAdminActivePath.myFlatOwner);
-      expect(find.text('Kendi Dairem (Kat Maliki)'), findsWidgets);
+      expect(find.text('Kendi Dairem'), findsWidgets);
       expect(find.textContaining('B Blok D:1'), findsWidgets);
 
       // Verify collection cockpit is NOT showing complex-wide data

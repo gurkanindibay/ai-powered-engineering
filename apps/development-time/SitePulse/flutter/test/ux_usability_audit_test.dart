@@ -811,7 +811,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SpPageHeader), findsOneWidget);
 
-      await tester.tap(find.text('Kendi Dairem (Kat Maliki)'));
+      await tester.tap(find.text('Kendi Dairem'));
       await tester.pumpAndSettle();
       expect(c.siteAdminPath, SiteAdminActivePath.myFlatOwner);
       expect(find.byType(SpPageHeader), findsOneWidget);
