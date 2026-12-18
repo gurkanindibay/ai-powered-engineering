@@ -70,6 +70,8 @@ pub struct SiteFlatStatusDto {
     pub unit_no: i32,
     pub resident_name: String,
     pub amount_due: Decimal,
+    pub billed_amount: Decimal,
+    pub collected_amount: Decimal,
     pub days_overdue: i32,
     pub is_paid: bool,
     pub paid_date_str: Option<String>,

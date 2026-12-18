@@ -14,6 +14,26 @@ void main() {
       expect(overview.availablePeriods, ['October 2026', 'November 2026']);
     });
 
+    test('preserves billed and collected amounts on paid flats and copies', () {
+      final overview = parseSiteManagerOverview({
+        'flats': [
+          {
+            'id': '1',
+            'block': 'A',
+            'unit_no': 1,
+            'amount_due': '0',
+            'billed_amount': '1817.50',
+            'collected_amount': '1817.50',
+            'is_paid': true,
+          },
+        ],
+      }, currentFlatCount: 0);
+      final flat = overview.flats!.single.copyWith(daysOverdue: 0);
+      expect(flat.amountDue, Decimal.zero);
+      expect(flat.billedAmount, Decimal.parse('1817.50'));
+      expect(flat.collectedAmount, Decimal.parse('1817.50'));
+    });
+
     test('drops duplicate block and unit rows when deriving advance total', () {
       final overview = parseSiteManagerOverview({
         'summary': {'total_advance_balance': '0.00'},

@@ -271,6 +271,8 @@ class FlatPaymentStatus {
   final int unitNo;
   final String residentName;
   final Decimal amountDue;
+  final Decimal billedAmount;
+  final Decimal collectedAmount;
   final Decimal advanceBalance;
   final int daysOverdue;
   final bool isPaid;
@@ -285,6 +287,8 @@ class FlatPaymentStatus {
     required this.unitNo,
     required this.residentName,
     required this.amountDue,
+    Decimal? billedAmount,
+    Decimal? collectedAmount,
     Decimal? advanceBalance,
     required this.daysOverdue,
     required this.isPaid,
@@ -292,7 +296,9 @@ class FlatPaymentStatus {
     this.houseType,
     this.registeredPayerNames = const [],
     this.collectableDueIds = const {},
-  }) : advanceBalance = advanceBalance ?? Decimal.zero;
+  }) : billedAmount = billedAmount ?? Decimal.zero,
+       collectedAmount = collectedAmount ?? Decimal.zero,
+       advanceBalance = advanceBalance ?? Decimal.zero;
 
   bool get hasAdvanceBalance => advanceBalance > Decimal.zero;
 
@@ -313,6 +319,8 @@ class FlatPaymentStatus {
     int? unitNo,
     String? residentName,
     Decimal? amountDue,
+    Decimal? billedAmount,
+    Decimal? collectedAmount,
     Decimal? advanceBalance,
     int? daysOverdue,
     bool? isPaid,
@@ -326,6 +334,8 @@ class FlatPaymentStatus {
       unitNo: unitNo ?? this.unitNo,
       residentName: residentName ?? this.residentName,
       amountDue: amountDue ?? this.amountDue,
+      billedAmount: billedAmount ?? this.billedAmount,
+      collectedAmount: collectedAmount ?? this.collectedAmount,
       advanceBalance: advanceBalance ?? this.advanceBalance,
       daysOverdue: daysOverdue ?? this.daysOverdue,
       isPaid: isPaid ?? this.isPaid,

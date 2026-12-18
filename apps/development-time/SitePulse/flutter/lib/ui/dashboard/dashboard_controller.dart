@@ -570,25 +570,31 @@ class DashboardController extends ChangeNotifier {
   }
 
   void _syncCollectionSummaryForMonth(String month) {
-    final list = _monthlyFlats[month] ?? _flatsList;
-    int paid = list.where((f) => f.isPaid && f.amountDue > Decimal.zero).length;
-    int overdue = list.where((f) => !f.isPaid && f.amountDue > Decimal.zero).length;
-    Decimal collected = Decimal.zero;
-    Decimal remaining = Decimal.zero;
-    Decimal advanceTotal = Decimal.zero;
-    for (final f in list) {
-      advanceTotal += f.advanceBalance;
-      if (f.isPaid) {
-        collected += f.amountDue;
-      } else {
-        remaining += f.amountDue;
+    _collectionSummary = _summarizeFlats(_monthlyFlats[month] ?? _flatsList);
+  }
+
+  ComplexCollectionSummary _summarizeFlats(List<FlatPaymentStatus> list) {
+    var billed = Decimal.zero;
+    var collected = Decimal.zero;
+    var remaining = Decimal.zero;
+    var advance = Decimal.zero;
+    var paid = 0;
+    var overdue = 0;
+    for (final flat in list) {
+      billed += flat.billedAmount;
+      collected += flat.collectedAmount;
+      advance += flat.advanceBalance;
+      if (flat.isPaid && flat.billedAmount > Decimal.zero) paid++;
+      if (!flat.isPaid && flat.billedAmount > Decimal.zero) {
+        overdue++;
+        remaining += flat.amountDue;
       }
     }
-    _collectionSummary = ComplexCollectionSummary(
-      totalExpected: collected + remaining,
+    return ComplexCollectionSummary(
+      totalExpected: billed,
       totalCollected: collected,
       totalOverdueWithInterest: remaining,
-      totalAdvanceBalance: advanceTotal,
+      totalAdvanceBalance: advance,
       paidUnitsCount: paid,
       overdueUnitsCount: overdue,
       totalUnitsCount: list.length,
@@ -605,31 +611,8 @@ class DashboardController extends ChangeNotifier {
     return list;
   }
 
-  ComplexCollectionSummary get currentMonthSummary {
-    final list = _monthlyFlats[_selectedDuesMonth] ?? _flatsList;
-    int paid = list.where((f) => f.isPaid && f.amountDue > Decimal.zero).length;
-    int overdue = list.where((f) => !f.isPaid && f.amountDue > Decimal.zero).length;
-    Decimal collected = Decimal.zero;
-    Decimal remaining = Decimal.zero;
-    Decimal advanceTotal = Decimal.zero;
-    for (final f in list) {
-      advanceTotal += f.advanceBalance;
-      if (f.isPaid) {
-        collected += f.amountDue;
-      } else {
-        remaining += f.amountDue;
-      }
-    }
-    return ComplexCollectionSummary(
-      totalExpected: collected + remaining,
-      totalCollected: collected,
-      totalOverdueWithInterest: remaining,
-      totalAdvanceBalance: advanceTotal,
-      paidUnitsCount: paid,
-      overdueUnitsCount: overdue,
-      totalUnitsCount: list.length,
-    );
-  }
+  ComplexCollectionSummary get currentMonthSummary =>
+      _summarizeFlats(_monthlyFlats[_selectedDuesMonth] ?? _flatsList);
 
   List<ReconciliationQueueItem> get unmatchedBankTransactions =>
       _reconciliationQueue.where((item) => item.status == 'ESLESTIRILEMEDI').toList();
@@ -1758,7 +1741,9 @@ class DashboardController extends ChangeNotifier {
         _monthlyFlats[period] = _flatsList.map<FlatPaymentStatus>((f) {
           final isSettled = f.id == _activeUnit.id && _activeUnit.hasAdvancePayment;
           return f.copyWith(
-            amountDue: amount ?? f.amountDue,
+            amountDue: isSettled ? Decimal.zero : (amount ?? f.amountDue),
+            billedAmount: amount ?? f.amountDue,
+            collectedAmount: isSettled ? (amount ?? f.amountDue) : Decimal.zero,
             isPaid: isSettled,
             daysOverdue: 0,
           );

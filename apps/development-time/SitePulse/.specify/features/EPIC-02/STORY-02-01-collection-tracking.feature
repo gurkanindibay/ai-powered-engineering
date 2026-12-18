@@ -48,3 +48,10 @@ Feature: Complex-wide dues collection tracking and progress metrics
     When the latest tariffs are still loading or the refresh fails
     Then loading feedback is shown while requests are in flight
     And the manager sees the latest tariffs after a successful refresh or cached tariffs with an error message after failure
+
+  @SC-02-01-08 @layer:unit @linked @role_manager
+  Scenario: Period collection includes fully and partially paid units
+    Given a period has a fully paid unit and a partially paid unit
+    When the manager views the period collection summary
+    Then the billed and collected amounts include both units
+    And the paid count includes only the fully paid billed unit
