@@ -671,7 +671,7 @@ impl CapitalProjectService {
             CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
         })?;
 
-        let (site_units, dues, users, blocks) = {
+        let (site_units, dues, users, labels) = {
             let inner = self.state.inner.read().await;
             let units: Vec<crate::models::IndependentUnit> = inner
                 .units
@@ -680,10 +680,18 @@ impl CapitalProjectService {
                 .cloned()
                 .collect();
             (
-                units,
+                units.clone(),
                 inner.dues.clone(),
-                inner.users.clone(),
-                inner.blocks.clone(),
+                inner
+                    .users
+                    .iter()
+                    .filter(|u| crate::authorization::same_site(&u.site_id, &project.site_id))
+                    .cloned()
+                    .collect::<Vec<_>>(),
+                units
+                    .iter()
+                    .map(|u| (u.id.clone(), inner.block_label(&u.block_id)))
+                    .collect::<std::collections::HashMap<_, _>>(),
             )
         };
         if site_units.is_empty() {
@@ -720,38 +728,21 @@ impl CapitalProjectService {
                 Decimal::ZERO
             };
 
+            let owner = unit
+                .owner_user_id
+                .as_ref()
+                .and_then(|id| users.iter().find(|u| &u.id == id));
             summaries.push(UnitCapitalShareSummary {
                 unit_id: unit.id.clone(),
-                block: blocks
-                    .iter()
-                    .find(|b| {
-                        b.id == unit.block_id
-                            && crate::authorization::same_site(&b.site_id, &project.site_id)
-                    })
-                    .map(|b| b.block_name.clone())
+                block: labels
+                    .get(&unit.id)
+                    .cloned()
                     .unwrap_or_else(|| unit.block_id.clone()),
                 unit_number: unit.unit_number,
-                owner_name: unit
-                    .owner_user_id
-                    .as_ref()
-                    .and_then(|id| {
-                        users.iter().find(|u| {
-                            &u.id == id
-                                && crate::authorization::same_site(&u.site_id, &project.site_id)
-                        })
-                    })
+                owner_name: owner
                     .map(|u| u.full_name.clone())
                     .unwrap_or_else(|| "Kat Maliki".to_string()),
-                owner_phone: unit
-                    .owner_user_id
-                    .as_ref()
-                    .and_then(|id| {
-                        users.iter().find(|u| {
-                            &u.id == id
-                                && crate::authorization::same_site(&u.site_id, &project.site_id)
-                        })
-                    })
-                    .and_then(|u| (!u.phone.is_empty()).then(|| u.phone.clone())),
+                owner_phone: owner.and_then(|u| (!u.phone.is_empty()).then(|| u.phone.clone())),
                 land_share: unit.land_share,
                 total_project_share: total_share,
                 total_accrued,

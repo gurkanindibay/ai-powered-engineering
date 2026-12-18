@@ -76,6 +76,7 @@ fn project_request(
 }
 
 #[tokio::test]
+// covers: SC-10-01-04
 async fn when_owner_and_block_metadata_exist_then_share_uses_readable_labels() {
     let state = state_with_two_sites().await;
     {
@@ -84,11 +85,12 @@ async fn when_owner_and_block_metadata_exist_then_share_uses_readable_labels() {
         owner.id = "person-41".into();
         owner.site_id = "site-90".into();
         owner.full_name = "Ayşe Kaya".into();
+        owner.phone = "5551234567".into();
         inner.users.push(owner);
         inner.blocks.push(BlockDto {
             id: "7".into(),
             site_id: "site-90".into(),
-            block_name: "A Blok".into(),
+            block_name: "A".into(),
             total_floors: 1,
         });
         inner.units[0].owner_user_id = Some("person-41".into());
@@ -108,6 +110,9 @@ async fn when_owner_and_block_metadata_exist_then_share_uses_readable_labels() {
     assert_eq!(shares[0].owner_name, "Ayşe Kaya");
     assert_eq!(shares[0].block, "A Blok");
     assert_eq!(shares[0].unit_number, 1);
+    assert_eq!(shares[0].owner_phone.as_deref(), Some("5551234567"));
+    assert_eq!(shares[1].owner_name, "Kat Maliki");
+    assert_eq!(shares[1].owner_phone, None);
 }
 
 #[tokio::test]
