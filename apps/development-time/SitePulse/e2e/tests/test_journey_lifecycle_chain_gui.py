@@ -21,6 +21,7 @@ import re
 from decimal import Decimal
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from pages import ResidentHome, ResidentsTab, Shell, UnitWorkspace
 from pages.login import LoginPage
@@ -80,11 +81,16 @@ def _open_close_wizard(page, period_id: str, attempts: int = 4) -> None:
     """
     next_button = by_id(page, f"period_close_next_{period_id}")
     for attempt in range(attempts):
-        by_id(page, f"period_action_close_{period_id}").click()
+        # A slow earlier attempt may have opened the wizard late; do not click behind it.
+        if not next_button.is_visible():
+            try:
+                by_id(page, f"period_action_close_{period_id}").click(timeout=8_000)
+            except PlaywrightTimeoutError:
+                pass  # Disabled or covered while the wizard loads; the wait below decides.
         try:
             next_button.wait_for(timeout=8_000)
             return
-        except Exception:
+        except PlaywrightTimeoutError:
             if attempt == attempts - 1:
                 raise
             page.wait_for_load_state("networkidle")
