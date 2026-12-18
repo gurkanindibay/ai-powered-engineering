@@ -98,7 +98,7 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
 
-      if (res != null && mounted) {
+      if (res != null) {
         SpToast.success(
           context,
           '${formatTry(amt)} hakediş ödemesi başarıyla kaydedildi.',
