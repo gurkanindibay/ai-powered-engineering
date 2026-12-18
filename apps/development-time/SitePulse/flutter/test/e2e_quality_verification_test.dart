@@ -391,7 +391,7 @@ void main() {
       await tester.pumpWidget(SitePulseApp(controller: controller));
       await tester.pumpAndSettle();
 
-      // 1. Select Site Manager and choose Kendi Dairem (Kat Maliki)
+      // 1. Select Site Manager and choose the own-flat login path
       final myFlatOption = find.textContaining('Kendi Dairem (Kat Maliki)');
       expect(myFlatOption, findsOneWidget);
       await tester.ensureVisible(myFlatOption);

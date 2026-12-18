@@ -34,7 +34,7 @@ void main() {
       expect(find.byType(ManagerCockpitView), findsNothing);
       expect(find.byType(ResidentHomeView), findsOneWidget);
       expect(find.text('Site Yöneticisi'), findsNothing);
-      expect(find.text('Kendi Dairem (Kat Maliki)'), findsNothing);
+      expect(find.text('Kendi Dairem'), findsNothing);
     },
   );
 }
