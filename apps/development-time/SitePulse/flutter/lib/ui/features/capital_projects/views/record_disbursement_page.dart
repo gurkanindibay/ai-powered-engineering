@@ -1,6 +1,7 @@
 import '../../../../testing/test_id.dart';
 
 import 'package:decimal/decimal.dart';
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:flutter/material.dart';
 
@@ -82,25 +83,46 @@ class _RecordDisbursementModalState extends State<RecordDisbursementModal> {
 
     setState(() => _isSubmitting = true);
 
-    final res = await widget.recordCapitalDisbursement(
-      widget.projectId,
-      milestoneName: _milestoneController.text.trim(),
-      amount: amt,
-      recipientName: _recipientController.text.trim(),
-      recipientIban: _ibanController.text.trim(),
-      invoiceNumber: _invoiceController.text.trim().isNotEmpty
-          ? _invoiceController.text.trim()
-          : null,
-    );
-
-    setState(() => _isSubmitting = false);
-
-    if (res != null && mounted) {
-      SpToast.success(
-        context,
-        '${formatTry(amt)} hakediş ödemesi başarıyla kaydedildi.',
+    try {
+      final res = await widget.recordCapitalDisbursement(
+        widget.projectId,
+        milestoneName: _milestoneController.text.trim(),
+        amount: amt,
+        recipientName: _recipientController.text.trim(),
+        recipientIban: _ibanController.text.trim(),
+        invoiceNumber: _invoiceController.text.trim().isNotEmpty
+            ? _invoiceController.text.trim()
+            : null,
       );
-      Navigator.of(context).pop();
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      if (res != null && mounted) {
+        SpToast.success(
+          context,
+          '${formatTry(amt)} hakediş ödemesi başarıyla kaydedildi.',
+        );
+        Navigator.of(context).pop();
+      } else {
+        SpToast.error(
+          context,
+          'Hakediş ödemesi kaydedilemedi. Tekrar deneyin.',
+        );
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      SpToast.error(
+        context,
+        error.message.trim().isEmpty
+            ? 'Hakediş ödemesi kaydedilemedi. Tekrar deneyin.'
+            : error.message,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      SpToast.error(context, 'Hakediş ödemesi kaydedilemedi. Tekrar deneyin.');
     }
   }
 

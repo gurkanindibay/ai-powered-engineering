@@ -21,6 +21,13 @@ Feature: Contractor milestone disbursements and capital reserve
     When the manager records disbursement "1. Hakediş" of 120000.00 to "Yıldız Asansör Ltd."
     Then no contractor disbursement is stored
 
+  # Pending: Browser automation for the rejected disbursement message is not implemented.
+  @SC-10-05-04 @layer:gui @pending
+  Scenario: A rejected disbursement displays the server explanation
+    Given the manager has entered a valid contractor disbursement
+    When the server refuses the disbursement because available funds are insufficient
+    Then the server explanation is displayed and the form remains available for correction
+
   @SC-10-05-03 @layer:backend @linked
   Scenario: Disbursement carries its invoice number and warns when overdrawn
     Given capital project "Asansör Revizyonu" has collected 220000.00 and disbursed 50000.00
