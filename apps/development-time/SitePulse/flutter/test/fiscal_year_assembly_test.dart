@@ -17,6 +17,7 @@ class _FakeYears implements FiscalYearRepository {
   String monthStatus = 'CLOSED';
   FiscalYearAssemblyDecision? decision;
   List<AccountableManager> managers = const [];
+  Map<String, String> releaseNames = const {};
   List<ElectionCandidate> candidates = const [];
   AssemblyElection? election;
   List<OperatingBudget> budgets = const [];
@@ -43,6 +44,7 @@ class _FakeYears implements FiscalYearRepository {
       snapshotVersion: 1,
       rejectionFlag: rejectionFlag,
       assemblyDecision: decision,
+      releaseNames: releaseNames,
       months: [
         FiscalYearMonth(
           periodKey: '2026-12',
@@ -233,6 +235,39 @@ void main() {
     expect(repo.attempts, 2);
     expect(repo.election!.managerUserIds, ['3']);
   });
+  // covers: SC-07-26-16
+  testWidgets(
+    'shows recorded release names and falls back for missing people',
+    (tester) async {
+      final repo = _FakeYears()
+        ..yearState = 'LOCKED'
+        ..releaseNames = {'14': 'Former Manager', 'person-16': 'Former Auditor'}
+        ..decision = const FiscalYearAssemblyDecision(
+          id: '1',
+          fiscalYear: 2026,
+          decisionId: 2,
+          decisionNumber: 2,
+          outcome: 'APPROVED',
+          decidedOn: '2026-12-17',
+          callNumber: 1,
+          managerReleases: [
+            ManagerReleaseDecision(userId: '14', released: true),
+            ManagerReleaseDecision(userId: 'person-16', released: true),
+            ManagerReleaseDecision(userId: 'missing', released: false),
+          ],
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FiscalYearPage(repository: repo, periods: _FakePeriods()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Former Manager · İbra edildi'), findsOneWidget);
+      expect(find.text('Former Auditor · İbra edildi'), findsOneWidget);
+      expect(find.text('missing · İbra edilmedi'), findsOneWidget);
+    },
+  );
+
   testWidgets('requires and submits a release vote for every manager', (
     tester,
   ) async {
@@ -444,11 +479,8 @@ class _ForbiddenYears extends _FakeYears {
   final _FakeYears _inner;
 
   @override
-  Future<List<FiscalYearOverview>> fiscalYears() async => throw const ApiFailure(
-    403,
-    'Forbidden',
-    code: 'PERMISSION_DENIED',
-  );
+  Future<List<FiscalYearOverview>> fiscalYears() async =>
+      throw const ApiFailure(403, 'Forbidden', code: 'PERMISSION_DENIED');
 
   @override
   Future<CloseEvaluation> yearCloseChecks(int year) =>

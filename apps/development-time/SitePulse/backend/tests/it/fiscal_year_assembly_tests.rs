@@ -515,10 +515,40 @@ async fn y4_assembly_approval_locks_year_cascades_t7_and_blocks_reopen_rc8() {
     assert_eq!(recorded.outcome, AssemblyDecisionOutcome::Approved);
     assert_eq!(recorded.decision_number, 1);
 
+    {
+        let mut inner = state.inner.write().await;
+        let mut person = inner
+            .users
+            .iter()
+            .find(|u| u.id == "mgr-1")
+            .unwrap()
+            .clone();
+        person.id = "person-16".into();
+        person.full_name = "Former Auditor".into();
+        inner.users.push(person);
+        let decision = inner.fiscal_year_assembly_decisions.last_mut().unwrap();
+        decision.manager_releases.push(ManagerReleaseDecision {
+            manager_user_id: "person-16".into(),
+            released: true,
+        });
+        decision.manager_releases.push(ManagerReleaseDecision {
+            manager_user_id: "missing".into(),
+            released: false,
+        });
+    }
     let overview = FiscalYearCloseService::new(&state)
         .detail(SITE, 2026)
         .await
         .expect("detail");
+    assert_eq!(
+        overview
+            .overview
+            .release_names
+            .get("person-16")
+            .map(String::as_str),
+        Some("Former Auditor")
+    );
+    assert!(!overview.overview.release_names.contains_key("missing"));
     assert_eq!(overview.overview.state, FiscalYearState::Locked);
     assert!(!overview.overview.rejection_flag);
     assert_eq!(

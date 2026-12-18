@@ -189,8 +189,10 @@ class FiscalYearOverview {
     this.snapshotVersion,
     this.rejectionFlag = false,
     this.assemblyDecision,
+    this.releaseNames = const {},
   });
 
+  final Map<String, String> releaseNames;
   final int year;
 
   /// OPEN, CLOSING, CLOSED, AUDITED or LOCKED.
@@ -217,6 +219,10 @@ class FiscalYearOverview {
             .toList(),
         snapshotVersion: (json['snapshot_version'] as num?)?.toInt(),
         rejectionFlag: json['rejection_flag'] as bool? ?? false,
+        releaseNames:
+            (json['release_names'] as Map<String, dynamic>? ?? const {}).map(
+              (key, value) => MapEntry(key, value as String),
+            ),
         assemblyDecision: json['assembly_decision'] is Map<String, dynamic>
             ? FiscalYearAssemblyDecision.fromJson(
                 json['assembly_decision'] as Map<String, dynamic>,

@@ -108,3 +108,9 @@ Feature: Fiscal year assembly decision capture (Y4, Y6, T7, FY-5)
     When the decision names a budget that cannot be adopted or a month outside its period
     Then the decision is refused with the reason
     And the fiscal year and the dues are unchanged
+
+  @SC-07-26-16 @layer:flutter @linked
+  Scenario: Recorded release votes display historical names
+    Given a recorded assembly decision includes former officers and a missing person
+    When the fiscal year page displays the decision
+    Then the former officers are shown by name and the missing person by identifier

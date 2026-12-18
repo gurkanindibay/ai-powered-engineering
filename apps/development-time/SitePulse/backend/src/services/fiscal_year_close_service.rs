@@ -98,7 +98,21 @@ fn overview(inner: &AppStateInner, record: &FiscalYearRecord) -> FiscalYearOverv
         })
         .max_by_key(|decision| (decision.recorded_at, decision.decision_number))
         .cloned();
+    let release_names = assembly_decision
+        .as_ref()
+        .into_iter()
+        .flat_map(|decision| &decision.manager_releases)
+        .filter_map(|release| {
+            inner
+                .users
+                .iter()
+                .find(|user| user.id == release.manager_user_id)
+                .filter(|user| !user.full_name.trim().is_empty())
+                .map(|user| (release.manager_user_id.clone(), user.full_name.clone()))
+        })
+        .collect();
     FiscalYearOverview {
+        release_names,
         fiscal_year: record.year,
         start_date: record.start_date,
         end_date: record.end_date,
