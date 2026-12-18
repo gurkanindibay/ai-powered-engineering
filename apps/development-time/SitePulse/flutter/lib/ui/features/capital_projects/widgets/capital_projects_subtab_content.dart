@@ -285,7 +285,7 @@ class CapitalProjectsSubTabContent extends StatelessWidget {
                         borderRadius: BorderRadius.circular(AppRadius.chip),
                       ),
                       child: Text(
-                        '${share.block}-${share.unitNumber}',
+                        '${share.block} D:${share.unitNumber}',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: AppColors.primaryText(context),
