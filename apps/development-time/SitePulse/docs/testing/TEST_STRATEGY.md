@@ -4,6 +4,8 @@
 
 Period collection controller and overview mapper tests cover paid and partially paid units, decimal totals, and paid counts.
 
+Manager dashboard layout tests cover the view switcher label and permission tooltip at mobile and desktop widths.
+
 Resident dashboard controller coverage checks that a server-provided unit label replaces an unknown unit identifier in the profile. The combined role and view switch journey remains pending in EPIC-06.
 Resident dashboard tests also cover the server label format, stale responses, and requests for a unit other than the active one.
 
