@@ -9,6 +9,8 @@ Resident dashboard tests also cover the server label format, stale responses, an
 
 Management term widget coverage checks the temporary handover notice and outgoing access end date after an election.
 
+Accountant site widget coverage checks chronological period ordering across years.
+
 The finance test area includes the accountant site and contact access policy, the shared billing-period reopen approval policy, auditor closing-pack access with cross-tenant isolation and period-list retry coverage, and widget coverage for reopened, locked and unknown period states and actions.
 
 Manual payment widget coverage checks the RC-1 refusal and the prefilled retry that retains the entered collection date as the value date.

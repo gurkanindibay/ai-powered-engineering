@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/ui/components/accountant/accountant_board_view.dart';
+import 'package:sitepulse/ui/components/accountant/accountant_site_page.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_screen.dart';
 import 'package:sitepulse/ui/components/saas_admin_view.dart';
@@ -8,10 +10,12 @@ import 'package:sitepulse_domain/domain/models/accountant_models.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/accountant_repository.dart';
+
 import 'test_fixtures.dart';
 
 class _FakeAccountantRepository implements AccountantRepository {
   final opened = <String>[];
+  List<DuesPeriodItem> sitePeriods = [];
 
   @override
   Future<List<AccountantBoardRow>> board() async => [
@@ -38,7 +42,7 @@ class _FakeAccountantRepository implements AccountantRepository {
   Future<void> openSite(String siteId) async => opened.add(siteId);
 
   @override
-  Future<List<DuesPeriodItem>> periods(String? siteId) async => const [];
+  Future<List<DuesPeriodItem>> periods(String? siteId) async => sitePeriods;
 
   @override
   Future<DuesPeriodSummary?> periodSummary(String periodId) async => null;
@@ -53,7 +57,9 @@ class _FakeAccountantRepository implements AccountantRepository {
 
 void main() {
   // covers: SC-07-18-08
-  testWidgets('accountant opens the board without unrelated navigation', (tester) async {
+  testWidgets('accountant opens the board without unrelated navigation', (
+    tester,
+  ) async {
     final controller = DashboardController(startAuthenticated: false);
     controller.loadTestFixtures();
     controller.loginAs(role: UserRole.accountant);
@@ -62,9 +68,11 @@ void main() {
     for (final size in [const Size(1200, 800), const Size(400, 800)]) {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
-      await tester.pumpWidget(MaterialApp(
-        home: DashboardScreen(controller: controller, selectedTab: 1),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DashboardScreen(controller: controller, selectedTab: 1),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(AccountantBoardView), findsOneWidget);
       expect(find.text('Sakinler & Malikler'), findsNothing);
@@ -80,13 +88,53 @@ void main() {
     controller.loadTestFixtures();
     controller.loginAs(role: UserRole.auditor);
     addTearDown(controller.dispose);
-    await tester.pumpWidget(MaterialApp(
-      home: DashboardScreen(controller: controller, selectedTab: 1),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DashboardScreen(controller: controller, selectedTab: 1),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Finans Masası'), findsOneWidget);
     expect(find.byType(SaasAdminView), findsNothing);
     expect(find.text('Sakinler & Malikler'), findsNothing);
+  });
+
+  testWidgets('site periods appear newest first across years', (tester) async {
+    final repository = _FakeAccountantRepository();
+    repository.sitePeriods = [
+      for (final (name, year, month) in [
+        ('Eylül 2026', 2026, 9),
+        ('Aralık 2026', 2026, 12),
+        ('Ocak 2027', 2027, 1),
+        ('Ekim 2026', 2026, 10),
+        ('Kasım 2026', 2026, 11),
+      ])
+        DuesPeriodItem(
+          id: name,
+          siteId: '1',
+          periodName: name,
+          dueDate: DateTime(year, month, 28),
+          status: 'CLOSED',
+        ),
+    ];
+    final site = (await repository.board()).first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AccountantSitePage(site: site, repository: repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final labels = tester
+        .widgetList<SpStatusBadge>(find.byType(SpStatusBadge))
+        .map((badge) => badge.label.split(' · ').first)
+        .toList();
+    expect(labels, [
+      'Ocak 2027',
+      'Aralık 2026',
+      'Kasım 2026',
+      'Ekim 2026',
+      'Eylül 2026',
+    ]);
   });
 
   test('the server role ACCOUNTANT signs in as an accountant', () {

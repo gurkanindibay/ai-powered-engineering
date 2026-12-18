@@ -89,7 +89,7 @@ class _AccountantSitePageState extends State<AccountantSitePage> {
     }
     if (_periods.isEmpty) return const Text('Bu sitede henüz dönem yok.');
     final newestFirst = [..._periods]
-      ..sort((a, b) => b.periodName.compareTo(a.periodName));
+      ..sort((a, b) => b.dueDate.compareTo(a.dueDate));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
