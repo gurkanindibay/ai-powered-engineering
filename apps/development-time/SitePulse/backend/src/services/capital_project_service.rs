@@ -671,7 +671,7 @@ impl CapitalProjectService {
             CapitalProjectError::NotFound("Demirbaş projesi bulunamadı.".to_string())
         })?;
 
-        let (site_units, dues) = {
+        let (site_units, dues, users, blocks) = {
             let inner = self.state.inner.read().await;
             let units: Vec<crate::models::IndependentUnit> = inner
                 .units
@@ -679,7 +679,12 @@ impl CapitalProjectService {
                 .filter(|u| crate::authorization::same_site(&u.site_id, &project.site_id))
                 .cloned()
                 .collect();
-            (units, inner.dues.clone())
+            (
+                units,
+                inner.dues.clone(),
+                inner.users.clone(),
+                inner.blocks.clone(),
+            )
         };
         if site_units.is_empty() {
             return Ok(Vec::new());
@@ -717,13 +722,36 @@ impl CapitalProjectService {
 
             summaries.push(UnitCapitalShareSummary {
                 unit_id: unit.id.clone(),
-                block: unit.block_id.clone(),
+                block: blocks
+                    .iter()
+                    .find(|b| {
+                        b.id == unit.block_id
+                            && crate::authorization::same_site(&b.site_id, &project.site_id)
+                    })
+                    .map(|b| b.block_name.clone())
+                    .unwrap_or_else(|| unit.block_id.clone()),
                 unit_number: unit.unit_number,
                 owner_name: unit
                     .owner_user_id
-                    .clone()
+                    .as_ref()
+                    .and_then(|id| {
+                        users.iter().find(|u| {
+                            &u.id == id
+                                && crate::authorization::same_site(&u.site_id, &project.site_id)
+                        })
+                    })
+                    .map(|u| u.full_name.clone())
                     .unwrap_or_else(|| "Kat Maliki".to_string()),
-                owner_phone: Some("+90 532 111 22 33".to_string()),
+                owner_phone: unit
+                    .owner_user_id
+                    .as_ref()
+                    .and_then(|id| {
+                        users.iter().find(|u| {
+                            &u.id == id
+                                && crate::authorization::same_site(&u.site_id, &project.site_id)
+                        })
+                    })
+                    .and_then(|u| (!u.phone.is_empty()).then(|| u.phone.clone())),
                 land_share: unit.land_share,
                 total_project_share: total_share,
                 total_accrued,
