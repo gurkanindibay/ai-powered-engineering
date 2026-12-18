@@ -518,6 +518,7 @@ class CapitalProjectsController extends ChangeNotifier {
     };
   }
 
+  /// Rethrows API failures; other failures are logged and return null.
   Future<CapitalContractorDisbursementItem?> recordCapitalDisbursement(
     String projectId, {
     required String milestoneName,

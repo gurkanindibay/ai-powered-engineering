@@ -10,68 +10,80 @@ import 'package:sitepulse/ui/features/capital_projects/view_models/capital_proje
 import 'package:sitepulse/ui/features/capital_projects/views/record_disbursement_page.dart';
 
 void main() {
-  testWidgets('shows the backend conflict and keeps the form available', (
-    tester,
-  ) async {
-    const message =
-        'Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz.';
-    final controller = CapitalProjectsController(
-      isTestMode: false,
-      repository: ApiCapitalProjectsRepository(
-        client: SitePulseApiClient(
-          baseUrlOverride: 'https://sitepulse.test',
-          transport: MockClient(
-            (request) async => http.Response(
-              jsonEncode({'message': message}),
-              409,
-              headers: {'content-type': 'application/json'},
+  for (final blankMessage in [false, true]) {
+    testWidgets(
+      blankMessage
+          ? 'shows a fallback for a blank server message'
+          : 'shows the backend conflict and keeps the form available',
+      (tester) async {
+        const message =
+            'Hakediş tutarı projede tahsil edilmiş kullanılabilir bakiyeyi aşamaz.';
+        final controller = CapitalProjectsController(
+          isTestMode: false,
+          repository: ApiCapitalProjectsRepository(
+            client: SitePulseApiClient(
+              baseUrlOverride: 'https://sitepulse.test',
+              transport: MockClient(
+                (request) async => http.Response(
+                  jsonEncode({'message': blankMessage ? '' : message}),
+                  409,
+                  headers: {'content-type': 'application/json'},
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    );
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: RecordDisbursementModal(
-            activeProject: null,
-            projectId: 'project-1',
-            recordCapitalDisbursement: controller.recordCapitalDisbursement,
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RecordDisbursementModal(
+                activeProject: null,
+                projectId: 'project-1',
+                recordCapitalDisbursement: controller.recordCapitalDisbursement,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+        await tester.enterText(
+          find.byKey(const Key('input_disbursement_milestone')),
+          'First milestone',
+        );
+        await tester.enterText(
+          find.byKey(const Key('input_disbursement_amount')),
+          '1000',
+        );
+        await tester.enterText(
+          find.byKey(const Key('input_disbursement_recipient')),
+          'Contractor',
+        );
+        await tester.enterText(
+          find.byKey(const Key('input_disbursement_iban')),
+          'TR330006100519786457841326',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('btn_submit_disbursement')),
+        );
+        await tester.tap(find.byKey(const Key('btn_submit_disbursement')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            blankMessage
+                ? 'Hakediş ödemesi kaydedilemedi. Tekrar deneyin.'
+                : message,
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(RecordDisbursementModal), findsOneWidget);
+        expect(
+          tester
+              .widget<ElevatedButton>(
+                find.byKey(const Key('btn_submit_disbursement')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+      },
     );
-    await tester.enterText(
-      find.byKey(const Key('input_disbursement_milestone')),
-      'First milestone',
-    );
-    await tester.enterText(
-      find.byKey(const Key('input_disbursement_amount')),
-      '1000',
-    );
-    await tester.enterText(
-      find.byKey(const Key('input_disbursement_recipient')),
-      'Contractor',
-    );
-    await tester.enterText(
-      find.byKey(const Key('input_disbursement_iban')),
-      'TR330006100519786457841326',
-    );
-    await tester.ensureVisible(
-      find.byKey(const Key('btn_submit_disbursement')),
-    );
-    await tester.tap(find.byKey(const Key('btn_submit_disbursement')));
-    await tester.pumpAndSettle();
-    expect(find.text(message), findsOneWidget);
-    expect(find.byType(RecordDisbursementModal), findsOneWidget);
-    expect(
-      tester
-          .widget<ElevatedButton>(
-            find.byKey(const Key('btn_submit_disbursement')),
-          )
-          .onPressed,
-      isNotNull,
-    );
-  });
+  }
 }
