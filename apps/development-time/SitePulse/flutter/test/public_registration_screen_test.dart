@@ -1,11 +1,19 @@
 @Tags(['auth', 'residents', 'ui'])
 library;
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sitepulse/main.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 import 'package:sitepulse/ui/features/registration/views/public_registration_screen.dart';
 import 'package:sitepulse/ui/navigation/app_router.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_data/data/repositories/api_public_registration_repository.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/public_registration_models.dart';
 import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
@@ -385,5 +393,203 @@ void main() {
         expect(find.text('SP-TEMP-2026'), findsOneWidget);
       },
     );
+
+    // covers: SC-04-03-02
+    testWidgets(
+      'fresh signed-out web load at /join/{slug}?token=... resolves initial browser path from / and returns to login once done',
+      (tester) async {
+        final controller = DashboardController(
+          startAuthenticated: false,
+          isTestMode: true,
+        );
+        addTearDown(controller.dispose);
+        final repo = _SpyPublicRegistrationRepository();
+
+        await tester.pumpWidget(
+          SitePulseApp(
+            controller: controller,
+            publicRegistrationRepository: repo,
+            initialBrowserUriProvider: () => Uri.parse(
+              'https://sitepulse.app/join/begonya-sitesi?token=SP-INV-WEB',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PublicRegistrationScreen), findsOneWidget);
+        expect(
+          find.widgetWithText(TextFormField, 'SP-INV-WEB'),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('public_registration_back_to_login')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('public_registration_back_to_login')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PublicRegistrationScreen), findsNothing);
+      },
+    );
+
+    // covers: SC-04-03-03
+    testWidgets(
+      'API-backed site invite rejects invalid or expired token and transitions to invalid-link state',
+      (tester) async {
+        final client = SitePulseApiClient(
+          sessionStore: SessionStore(allowCookieRefresh: false),
+          baseUrlOverride: 'https://api.example.test',
+          transport: MockClient((request) async {
+            expect(
+              request.url.path,
+              '/api/v1/registration/submit/begonya-sitesi',
+            );
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['token'], 'SP-INV-EXPIRED');
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'code': 'VALIDATION_FAILED',
+                  'message': 'Invitation token has expired.',
+                },
+              }),
+              400,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        );
+        final repo = ApiPublicRegistrationRepository(client: client);
+
+        await tester.pumpWidget(
+          buildScreen(
+            const PublicRegistrationRouteTarget(
+              siteSlug: 'begonya-sitesi',
+              token: 'SP-INV-EXPIRED',
+            ),
+            repo,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('public_registration_block_field')),
+          'B Blok',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_unit_no_field')),
+          '18',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_full_name_field')),
+          'Kerem Yılmaz',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_email_field')),
+          'kerem.yilmaz@gmail.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_phone_field')),
+          '0532 123 45 67',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('public_registration_submit_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('public_registration_submit_button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('public_registration_invalid_token')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'leaving route before delayed submission settles does not notify disposed view model',
+      (tester) async {
+        final completer = Completer<PendingSelfRegistrationResult>();
+        final repo = _DelayedPublicRegistrationRepository(completer);
+
+        await tester.pumpWidget(
+          buildScreen(
+            const PublicRegistrationRouteTarget(
+              siteSlug: 'begonya-sitesi',
+              token: 'SP-INV-SLOW',
+            ),
+            repo,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('public_registration_block_field')),
+          'B Blok',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_unit_no_field')),
+          '18',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_full_name_field')),
+          'Kerem Yılmaz',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_email_field')),
+          'kerem.yilmaz@gmail.com',
+        );
+        await tester.enterText(
+          find.byKey(const Key('public_registration_phone_field')),
+          '0532 123 45 67',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('public_registration_submit_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('public_registration_submit_button')),
+        );
+        await tester.pump();
+
+        // Navigate away while submission is still in flight.
+        await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+        await tester.pump();
+
+        completer.complete(
+          PendingSelfRegistrationResult(
+            requestId: 'req-late',
+            siteId: '1',
+            block: 'B Blok',
+            unitNo: 18,
+            floor: 0,
+            fullName: 'Kerem Yılmaz',
+            email: 'kerem.yilmaz@gmail.com',
+            phone: '0532 123 45 67',
+            isResident: false,
+            status: 'PENDING',
+            submittedAt: DateTime.utc(2026, 12, 19),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
+}
+
+class _DelayedPublicRegistrationRepository
+    extends _SpyPublicRegistrationRepository {
+  _DelayedPublicRegistrationRepository(this._completer);
+
+  final Completer<PendingSelfRegistrationResult> _completer;
+
+  @override
+  Future<PendingSelfRegistrationResult> submitSiteRegistration(
+    SiteSelfRegistrationRequest request,
+  ) => _completer.future;
 }

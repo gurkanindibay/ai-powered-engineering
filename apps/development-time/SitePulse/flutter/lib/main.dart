@@ -9,8 +9,10 @@ import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/professional_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 import 'ui/dashboard/dashboard_controller.dart';
 import 'ui/navigation/app_router.dart';
+import 'ui/navigation/app_routes.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'testing/test_id.dart';
 
@@ -51,11 +53,15 @@ const kAppLocale = Locale('tr', 'TR');
 class SitePulseApp extends StatefulWidget {
   final DashboardController controller;
   final bool restoreSessionOnStart;
+  final PublicRegistrationRepository? publicRegistrationRepository;
+  final Uri Function()? initialBrowserUriProvider;
 
   const SitePulseApp({
     super.key,
     required this.controller,
     this.restoreSessionOnStart = false,
+    this.publicRegistrationRepository,
+    this.initialBrowserUriProvider,
   });
 
   @override
@@ -63,12 +69,19 @@ class SitePulseApp extends StatefulWidget {
 }
 
 class _SitePulseAppState extends State<SitePulseApp> with WidgetsBindingObserver {
-  late final AppRouterDelegate _routerDelegate = AppRouterDelegate(widget.controller);
+  late final AppRouterDelegate _routerDelegate = AppRouterDelegate(
+    widget.controller,
+    publicRegistrationRepository: widget.publicRegistrationRepository,
+    initialBrowserUriProvider: widget.initialBrowserUriProvider,
+  );
   final AppRouteParser _routeParser = const AppRouteParser();
   late bool _restoringSession =
       widget.restoreSessionOnStart &&
       !widget.controller.isAuthenticated &&
-      !widget.controller.isTestMode;
+      !widget.controller.isTestMode &&
+      !AppRoutes.isPublicRegistrationUri(
+        (widget.initialBrowserUriProvider ?? () => Uri.base)(),
+      );
 
   @override
   void initState() {

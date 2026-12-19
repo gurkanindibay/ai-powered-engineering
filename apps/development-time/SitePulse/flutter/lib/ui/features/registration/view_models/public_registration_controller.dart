@@ -38,6 +38,7 @@ class PublicRegistrationViewModel extends ChangeNotifier {
 
   bool _isSubmitting = false;
   bool get isSubmitting => _isSubmitting;
+  bool _disposed = false;
 
   String? _errorMessage;
   String? get errorMessage => _errorMessage;
@@ -56,30 +57,42 @@ class PublicRegistrationViewModel extends ChangeNotifier {
 
   bool get canRetryWithAnotherToken => target.hasValidLinkStructure;
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _notifyIfActive() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   void setOccupancyRole(RegistrationOccupancyRole role) {
     if (_occupancyRole == role) return;
     _occupancyRole = role;
-    notifyListeners();
+    _notifyIfActive();
   }
 
   void setRelationship(String code) {
     final normalized = HouseholdRelationship.fromValue(code).code;
     if (_relationship == normalized) return;
     _relationship = normalized;
-    notifyListeners();
+    _notifyIfActive();
   }
 
   void clearError() {
     if (_errorMessage == null) return;
     _errorMessage = null;
-    notifyListeners();
+    _notifyIfActive();
   }
 
   void retryWithAnotherToken() {
     if (!canRetryWithAnotherToken) return;
     _stage = PublicRegistrationStage.form;
     _errorMessage = null;
-    notifyListeners();
+    _notifyIfActive();
   }
 
   Future<bool> submitSiteRegistration({
@@ -91,10 +104,10 @@ class PublicRegistrationViewModel extends ChangeNotifier {
     required String email,
     required String phone,
   }) async {
-    if (_isSubmitting) return false;
+    if (_isSubmitting || _disposed) return false;
     _isSubmitting = true;
     _errorMessage = null;
-    notifyListeners();
+    _notifyIfActive();
 
     try {
       final result = await _repository.submitSiteRegistration(
@@ -110,12 +123,14 @@ class PublicRegistrationViewModel extends ChangeNotifier {
           isResident: _occupancyRole.isResident,
         ),
       );
+      if (_disposed) return false;
       _pendingResult = result;
       _stage = PublicRegistrationStage.submittedPending;
       _isSubmitting = false;
-      notifyListeners();
+      _notifyIfActive();
       return true;
     } on AppException catch (error) {
+      if (_disposed) return false;
       _handleAppException(error);
       return false;
     } catch (error, stack) {
@@ -125,10 +140,11 @@ class PublicRegistrationViewModel extends ChangeNotifier {
         error: error,
         stackTrace: stack,
       );
+      if (_disposed) return false;
       _isSubmitting = false;
       _errorMessage =
           'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
-      notifyListeners();
+      _notifyIfActive();
       return false;
     }
   }
@@ -139,10 +155,10 @@ class PublicRegistrationViewModel extends ChangeNotifier {
     required String email,
     String? phone,
   }) async {
-    if (_isSubmitting) return false;
+    if (_isSubmitting || _disposed) return false;
     _isSubmitting = true;
     _errorMessage = null;
-    notifyListeners();
+    _notifyIfActive();
 
     final trimmedPhone = phone?.trim() ?? '';
     try {
@@ -155,12 +171,14 @@ class PublicRegistrationViewModel extends ChangeNotifier {
           relationship: _relationship,
         ),
       );
+      if (_disposed) return false;
       _unitResult = result;
       _stage = PublicRegistrationStage.completedUnitResident;
       _isSubmitting = false;
-      notifyListeners();
+      _notifyIfActive();
       return true;
     } on AppException catch (error) {
+      if (_disposed) return false;
       _handleAppException(error);
       return false;
     } catch (error, stack) {
@@ -170,15 +188,17 @@ class PublicRegistrationViewModel extends ChangeNotifier {
         error: error,
         stackTrace: stack,
       );
+      if (_disposed) return false;
       _isSubmitting = false;
       _errorMessage =
           'Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.';
-      notifyListeners();
+      _notifyIfActive();
       return false;
     }
   }
 
   void _handleAppException(AppException error) {
+    if (_disposed) return;
     _isSubmitting = false;
     if (error is ApiException) {
       if (_isInvalidOrExpiredTokenError(error)) {
@@ -186,13 +206,13 @@ class PublicRegistrationViewModel extends ChangeNotifier {
         _errorMessage = target.isUnitInvite
             ? 'Bu daire davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Ev sahibinizden yeni bir davet bağlantısı isteyin.'
             : 'Bu davet bağlantısı geçersiz, kullanılmış veya süresi dolmuş. Site yöneticinizden yeni bir davet bağlantısı isteyin.';
-        notifyListeners();
+        _notifyIfActive();
         return;
       }
       if (error.isConflict) {
         _errorMessage =
             'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor. Giriş ekranından oturum açabilirsiniz.';
-        notifyListeners();
+        _notifyIfActive();
         return;
       }
       final fallback = error.message.trim().isNotEmpty
@@ -202,11 +222,11 @@ class PublicRegistrationViewModel extends ChangeNotifier {
         error.code,
         fallback: fallback,
       );
-      notifyListeners();
+      _notifyIfActive();
       return;
     }
     _errorMessage = error.message;
-    notifyListeners();
+    _notifyIfActive();
   }
 
   static bool _isInvalidOrExpiredTokenError(ApiException error) {
