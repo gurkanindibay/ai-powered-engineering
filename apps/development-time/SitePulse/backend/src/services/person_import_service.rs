@@ -378,7 +378,7 @@ fn holds_row(unit: &ImportUnit, req: &RegisterHomeOwnerRequest) -> bool {
     let same_name = unit
         .owner_name
         .as_deref()
-        .is_some_and(|n| n.trim().to_lowercase() == req.owner_full_name.trim().to_lowercase());
+        .is_some_and(|n| fold_turkish(n.trim()) == fold_turkish(req.owner_full_name.trim()));
     same_name
         && same_email(&unit.owner_email, &req.email)
         && req
