@@ -20,7 +20,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 /// Registers many owners from a CSV file (person module F8). The file is checked
 /// first (a dry run that changes nothing); the import button is enabled only after
 /// checking the exact text, and commits valid rows while leaving invalid rows visible.
-/// Pops with `true` when rows were registered.
+/// Pops with `true` when rows were registered, however the page is left.
 class PersonImportPage extends StatefulWidget {
   final PersonDirectoryGateway? api;
 
@@ -41,6 +41,12 @@ class _PersonImportPageState extends State<PersonImportPage> {
   String? _checkedText;
   String? _fileName;
   bool _busy = false;
+
+  /// Stays true once a commit saved rows, even if a later check replaces the report.
+  bool _saved = false;
+  final _summaryKey = GlobalKey();
+
+  void _close() => Navigator.pop(context, _saved ? true : null);
 
   @override
   void dispose() {
@@ -104,17 +110,22 @@ class _PersonImportPageState extends State<PersonImportPage> {
       setState(() {
         _report = report;
         _checkedText = text;
+        if (report.committed && report.created > 0) _saved = true;
       });
-      if (!dryRun) {
-        final complete = report.invalid == 0;
+      if (dryRun) return;
+      if (report.invalid == 0) {
         messenger.showSnackBar(spSnackBar(
-          kind: complete ? ToastKind.success : ToastKind.warning,
-          content: Text(complete
-              ? '${report.created} kayıt eklendi; etkinleştirme bağlantıları gönderildi.'
-              : '${report.created} kayıt eklendi; ${report.invalid} satır hatalı.'),
+          kind: ToastKind.success,
+          content: Text('${report.created} kayıt eklendi; etkinleştirme bağlantıları gönderildi.'),
         ));
-        if (report.committed && complete) navigator.pop(true);
+        if (report.committed) navigator.pop(true);
+        return;
       }
+      // No toast: it would cover the rejected rows. Bring the result card into view instead.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final summary = _summaryKey.currentContext;
+        if (summary != null && summary.mounted) Scrollable.ensureVisible(summary);
+      });
     } on ApiException catch (e) {
       messenger.showSnackBar(spSnackBar(kind: ToastKind.error, content: Text(AppStrings.userErrorMessage(e))));
     } catch (_) {
@@ -127,7 +138,32 @@ class _PersonImportPageState extends State<PersonImportPage> {
   @override
   Widget build(BuildContext context) {
     final report = _report;
+    // The header arrow and the system back button must both report saved rows.
+    return PopScope(
+      canPop: !_saved,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: _page(context, report),
+    );
+  }
+
+  Widget _page(BuildContext context, ImportReport? report) {
     return AppFullscreenPage(
+      leading: IconButton(
+        icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary(context), size: 20),
+        tooltip: AppStrings.back,
+        onPressed: _close,
+      ),
+      bottomBar: _saved
+          ? AppFullscreenPage.buildBottomBar(context: context, children: [
+              testId('person_import_done_btn', FilledButton(
+                key: const Key('person_import_done_btn'),
+                onPressed: _busy ? null : _close,
+                child: const Text('Kişilere dön'),
+              )),
+            ])
+          : null,
       title: 'Kişileri içe aktar',
       subtitle: 'Excel veya CSV dosyasından malik ve kiracı kaydı',
       icon: const Icon(Icons.upload_file_outlined),
@@ -209,7 +245,9 @@ class _PersonImportPageState extends State<PersonImportPage> {
           ),
           if (report != null) ...[
             const SizedBox(height: AppSpacing.lg),
-            testId(
+            KeyedSubtree(
+              key: _summaryKey,
+              child: testId(
               'person_import_summary',
               _summary(report),
               label: report.committed
@@ -217,6 +255,7 @@ class _PersonImportPageState extends State<PersonImportPage> {
                   : report.invalid == 0
                       ? '${report.total} satır kaydedilmeye hazır.'
                       : '${report.invalid} satırda hata var.',
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             for (final row in report.rows)
@@ -234,15 +273,21 @@ class _PersonImportPageState extends State<PersonImportPage> {
         title: '${report.created} / ${report.total} kayıt eklendi',
         message: report.invalid == 0
             ? 'Tüm satırlar kaydedildi.'
-            : '${report.invalid} satır kayıt sırasında reddedildi; aşağıda nedenleri var.',
-        tone: report.invalid == 0 ? SpTone.success : SpTone.warning,
+            : '${report.invalid} satır kayıt sırasında reddedildi; aşağıda nedenleri var. '
+                'Bu satırları düzeltip yeniden kontrol edebilir veya listeye dönebilirsiniz.',
+        tone: report.created > 0 ? SpTone.success : SpTone.danger,
       );
     }
     if (report.invalid > 0) {
       return SpGuidanceCard(
         icon: Icons.error_outline,
         title: '${report.invalid} satırda hata var',
-        message: 'Hiçbir kayıt yapılmadı. Hataları düzeltip yeniden kontrol edin.',
+        message: !report.dryRun || report.invalid >= report.total
+            ? 'Hiçbir kayıt yapılmadı. Hataları düzeltip yeniden kontrol edin.'
+            : _checkedText != _text.text
+                ? 'İçerik değişti; yeniden kontrol edin.'
+                : '${report.invalid} satır hatalı. Geçerli ${report.total - report.invalid} satırı şimdi içe aktarabilir '
+                    'veya dosyayı düzeltip yeniden kontrol edebilirsiniz.',
         tone: SpTone.danger,
       );
     }
@@ -257,17 +302,25 @@ class _PersonImportPageState extends State<PersonImportPage> {
   }
 }
 
-class _RowResult extends StatelessWidget {
+class _RowResult extends StatefulWidget {
   final ImportRowResult row;
 
   const _RowResult({required this.row});
 
   @override
+  State<_RowResult> createState() => _RowResultState();
+}
+
+class _RowResultState extends State<_RowResult> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
+    final row = widget.row;
     final tone = !row.ok ? SpTone.danger : (row.warnings.isNotEmpty ? SpTone.warning : SpTone.success);
     final where = [row.block, if (row.unitNo != null) 'Daire ${row.unitNo}'].where((v) => v.isNotEmpty).join(' • ');
-    final lines = [...row.errors, ...row.warnings];
-    return testId(
+    final lines = [...row.errors, ...row.warnings, if (_expanded) ...row.details];
+    final tile = testId(
       'person_import_row_${row.line}',
       ExcludeSemantics(
         child: ListTile(
@@ -282,6 +335,24 @@ class _RowResult extends StatelessWidget {
       ),
       label: '${row.line}. satır, $where, ${row.ownerName}, '
           '${row.ok ? 'hata yok' : lines.join(', ')}',
+    );
+    if (row.details.isEmpty) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        Align(
+          alignment: Alignment.centerRight,
+          child: testId(
+            'person_import_row_${row.line}_details',
+            TextButton(
+              key: Key('person_import_row_${row.line}_details'),
+              onPressed: () => setState(() => _expanded = !_expanded),
+              child: Text(_expanded ? 'Ayrıntıları gizle' : 'Ayrıntılar'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

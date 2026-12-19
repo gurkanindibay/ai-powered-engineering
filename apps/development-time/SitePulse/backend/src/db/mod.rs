@@ -24,6 +24,7 @@ pub mod payment_intent_repository;
 pub mod payment_ops_repository;
 pub mod payment_repository;
 pub mod person_directory_repository;
+pub mod person_import_repository;
 pub mod person_merge_repository;
 pub mod person_repository;
 pub mod professional_repository;

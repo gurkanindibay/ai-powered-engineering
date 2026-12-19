@@ -12,6 +12,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::authorization::AuthzContext;
+use crate::db::person_import_repository::ImportUnit;
 use crate::db::Storage;
 use crate::domain::email::NormalizedEmail;
 use crate::domain::text::fold_turkish;
@@ -86,6 +87,9 @@ pub struct ImportRow {
     pub owner_full_name: String,
     pub errors: Vec<String>,
     pub warnings: Vec<String>,
+    /// The single reasons behind a summarising error, such as "already imported".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub details: Vec<String>,
     /// Set by a commit for each registered row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unit_id: Option<String>,
@@ -362,6 +366,27 @@ pub fn check_rows(
     Ok(checked)
 }
 
+const ALREADY_IMPORTED: &str = "Bu satır daha önce içe aktarılmış.";
+
+/// Whether `unit` already has exactly the people the row would register.
+fn holds_row(unit: &ImportUnit, req: &RegisterHomeOwnerRequest) -> bool {
+    let same_email = |stored: &Option<String>, row: &str| {
+        stored
+            .as_deref()
+            .is_some_and(|e| NormalizedEmail::normalize(e) == NormalizedEmail::normalize(row))
+    };
+    let same_name = unit
+        .owner_name
+        .as_deref()
+        .is_some_and(|n| n.trim().to_lowercase() == req.owner_full_name.trim().to_lowercase());
+    same_name
+        && same_email(&unit.owner_email, &req.email)
+        && req
+            .tenant_email
+            .as_deref()
+            .is_none_or(|e| same_email(&unit.tenant_email, e))
+}
+
 pub struct PersonImportService {
     state: AppState,
     store: Storage,
@@ -369,9 +394,7 @@ pub struct PersonImportService {
 
 /// What the site already holds that an import row can collide with.
 struct SiteFacts {
-    units: Vec<(String, i32)>,
-    /// Memory mode keys units by number alone, as its registration does.
-    unit_numbers_any_block: Vec<i32>,
+    units: Vec<ImportUnit>,
     login_emails: Vec<String>,
     people: Vec<(String, PersonKeys)>,
 }
@@ -391,29 +414,36 @@ impl PersonImportService {
             Storage::Postgres(pool) => {
                 let site = crate::db::require_id("site", site_id).map_err(storage)?;
                 let (raw_units, login_emails, people) =
-                    crate::db::person_directory_repository::fetch_import_site_facts(
+                    crate::db::person_import_repository::fetch_import_site_facts(
                         pool, site, emails,
                     )
                     .await
                     .map_err(storage)?;
-                let units = raw_units
-                    .into_iter()
-                    .map(|(block, unit_no)| (block_code(&block), unit_no))
-                    .collect();
                 Ok(SiteFacts {
-                    units,
+                    units: raw_units,
                     login_emails,
                     people,
-                    unit_numbers_any_block: Vec::new(),
                 })
             }
             Storage::Memory => {
                 let inner = self.state.inner.read().await;
-                let unit_numbers_any_block = inner
+                let user = |id: &Option<String>| {
+                    let id = id.as_deref()?;
+                    inner.users.iter().find(|u| crate::auth::same_id(&u.id, id))
+                };
+                // Memory mode keys units by number alone, as its registration does,
+                // so the block is left empty and matches any block.
+                let units = inner
                     .units
                     .iter()
                     .filter(|u| crate::auth::same_id(&u.site_id, site_id))
-                    .map(|u| u.unit_number)
+                    .map(|u| ImportUnit {
+                        block: String::new(),
+                        unit_no: u.unit_number,
+                        owner_name: user(&u.owner_user_id).map(|o| o.full_name.clone()),
+                        owner_email: user(&u.owner_user_id).map(|o| o.email.clone()),
+                        tenant_email: user(&u.tenant_user_id).map(|t| t.email.clone()),
+                    })
                     .collect();
                 let login_emails = inner
                     .users
@@ -432,10 +462,9 @@ impl PersonImportService {
                     })
                     .collect();
                 Ok(SiteFacts {
-                    units: Vec::new(),
+                    units,
                     login_emails,
                     people,
-                    unit_numbers_any_block,
                 })
             }
         }
@@ -468,9 +497,11 @@ impl PersonImportService {
         let facts = self.site_facts(site_id, &emails).await?;
         for c in &mut checked {
             let Some(req) = &c.request else { continue };
-            if facts.units.contains(&(block_code(&req.block), req.unit_no))
-                || facts.unit_numbers_any_block.contains(&req.unit_no)
-            {
+            let unit = facts.units.iter().find(|u| {
+                u.unit_no == req.unit_no
+                    && (u.block.is_empty() || block_code(&u.block) == block_code(&req.block))
+            });
+            if unit.is_some() {
                 c.row.errors.push("Bu daire zaten kayıtlı.".into());
             }
             for address in [Some(&req.email), req.tenant_email.as_ref()]
@@ -495,6 +526,11 @@ impl PersonImportService {
                 c.row.warnings.push(format!(
                     "Sitede benzer bir kişi var: {name}. Aynı kişiyse tekrar eklemeyin."
                 ));
+            }
+            if unit.is_some_and(|u| holds_row(u, req)) {
+                c.row.details = std::mem::take(&mut c.row.errors);
+                c.row.details.append(&mut c.row.warnings);
+                c.row.errors.push(ALREADY_IMPORTED.into());
             }
             if !c.row.errors.is_empty() {
                 c.request = None;
@@ -549,7 +585,7 @@ impl PersonImportService {
             i64::try_from(rows).unwrap_or(i64::MAX),
             i64::try_from(created).unwrap_or(i64::MAX),
         );
-        crate::db::person_directory_repository::record_person_import_audit(
+        crate::db::person_import_repository::record_person_import_audit(
             pool,
             &ctx.request_id,
             &ctx.claims.sub,

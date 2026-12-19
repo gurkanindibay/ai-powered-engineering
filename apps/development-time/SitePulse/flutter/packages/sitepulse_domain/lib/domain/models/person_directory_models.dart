@@ -248,6 +248,9 @@ class ImportRowResult {
   final String ownerName;
   final List<String> errors;
   final List<String> warnings;
+
+  /// The single reasons behind a summarising error, shown on demand.
+  final List<String> details;
   final String? activation;
 
   const ImportRowResult({
@@ -257,6 +260,7 @@ class ImportRowResult {
     required this.ownerName,
     this.errors = const [],
     this.warnings = const [],
+    this.details = const [],
     this.activation,
   });
 
@@ -272,6 +276,9 @@ class ImportRowResult {
             .map((e) => e.toString())
             .toList(),
         warnings: ((json['warnings'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        details: ((json['details'] as List?) ?? const [])
             .map((e) => e.toString())
             .toList(),
         activation: json['activation']?.toString(),
