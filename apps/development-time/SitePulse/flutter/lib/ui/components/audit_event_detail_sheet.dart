@@ -21,6 +21,8 @@ Future<void> showAuditEventDetail(
   builder: (_) => AuditEventDetailSheet(event: event, now: now),
 );
 
+const double _labelWidth = 96;
+
 class AuditEventDetailSheet extends StatelessWidget {
   final AuditEvent event;
   final DateTime? now;
@@ -73,7 +75,7 @@ class AuditEventDetailSheet extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 96,
+                  width: _labelWidth,
                   child: Text(
                     auditDetailOutcomeLabel,
                     style: _labelStyle(context),
@@ -94,7 +96,7 @@ class AuditEventDetailSheet extends StatelessWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 96,
+                  width: _labelWidth,
                   child: Text(
                     auditDetailRequestIdLabel,
                     style: _labelStyle(context),
@@ -142,7 +144,8 @@ class AuditEventDetailSheet extends StatelessWidget {
               ),
             )
           else
-            for (final c in changes) _changeRow(context, c),
+            for (var i = 0; i < changes.length; i++)
+              _changeRow(context, changes[i], i),
         ],
       ),
     );
@@ -157,14 +160,17 @@ class AuditEventDetailSheet extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 96, child: Text(label, style: _labelStyle(context))),
+        SizedBox(
+          width: _labelWidth,
+          child: Text(label, style: _labelStyle(context)),
+        ),
         Expanded(child: SelectableText(value)),
       ],
     ),
   );
 
-  Widget _changeRow(BuildContext context, AuditFieldChange c) {
-    final id = 'audit_detail_change_${c.field}';
+  Widget _changeRow(BuildContext context, AuditFieldChange c, int index) {
+    final id = 'audit_detail_change_$index';
     final after = auditValueText(c.after);
     final before = auditValueText(c.before);
     final summary = c.hasBefore
