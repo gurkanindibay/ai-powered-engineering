@@ -81,7 +81,7 @@ class _RequestAccrualCorrectionPageState
   final _reasonCtrl = TextEditingController();
 
   late AccrualCorrectionKind _kind;
-  Decimal? _knownPrincipal;
+  Decimal? _maxOriginalPrincipal;
   String? _selectedUnitId;
   String? _selectedDueSummary;
   String? _newDebtorType;
@@ -95,7 +95,7 @@ class _RequestAccrualCorrectionPageState
     super.initState();
     _dueIdCtrl = TextEditingController(text: widget.initialDueId ?? '');
     _kind = widget.initialKind ?? AccrualCorrectionKind.creditNote;
-    _knownPrincipal = widget.initialMaxPrincipal;
+    _maxOriginalPrincipal = widget.initialMaxPrincipal;
     _selectedUnitId = widget.initialUnitId;
     _syncShareMinimums();
   }
@@ -194,10 +194,10 @@ class _RequestAccrualCorrectionPageState
       setState(() {
         _selectedUnitId = unit.unitId;
         _dueIdCtrl.text = selected.item.dueId;
-        _knownPrincipal = selected.item.principalOutstanding;
+        _maxOriginalPrincipal = null;
         _selectedDueSummary =
             '${selected.unitLabel} · ${selected.item.period} · '
-            'Anapara ${formatTry(selected.item.principalOutstanding)}';
+            'Kalan anapara ${formatTry(selected.item.principalOutstanding)}';
       });
     } catch (error) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));
@@ -309,8 +309,8 @@ class _RequestAccrualCorrectionPageState
       }
       sum += amt;
     }
-    if (_knownPrincipal != null && sum > _knownPrincipal!) {
-      return 'Pay toplamı orijinal anaparayı (${formatTry(_knownPrincipal!)}) aşamaz.';
+    if (_maxOriginalPrincipal != null && sum > _maxOriginalPrincipal!) {
+      return 'Pay toplamı orijinal anaparayı (${formatTry(_maxOriginalPrincipal!)}) aşamaz.';
     }
     return null;
   }
@@ -468,9 +468,9 @@ class _RequestAccrualCorrectionPageState
                   ),
                   extraValidator: (amt) {
                     if (_kind == AccrualCorrectionKind.creditNote &&
-                        _knownPrincipal != null &&
-                        amt >= _knownPrincipal!) {
-                      return 'Alacak dekontu orijinal anaparadan (${formatTry(_knownPrincipal!)}) düşük olmalıdır.';
+                        _maxOriginalPrincipal != null &&
+                        amt >= _maxOriginalPrincipal!) {
+                      return 'Alacak dekontu orijinal anaparadan (${formatTry(_maxOriginalPrincipal!)}) düşük olmalıdır.';
                     }
                     return null;
                   },

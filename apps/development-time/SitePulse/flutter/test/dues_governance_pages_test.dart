@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
+import 'package:sitepulse/ui/components/dues/closed_period_page.dart';
 import 'package:sitepulse/ui/features/dues_governance/views/accrual_corrections_page.dart';
 import 'package:sitepulse/ui/features/dues_governance/views/accrual_settings_page.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
@@ -16,6 +17,7 @@ import 'package:sitepulse_domain/domain/models/accrual_schedule.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase2_models.dart';
 import 'package:sitepulse_domain/domain/models/payments_phase3_models.dart';
+import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/accrual_settings_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
@@ -245,6 +247,8 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
     ),
   ];
 
+  Decimal statementPrincipalOutstanding = Decimal.parse('1000.00');
+
   @override
   Future<ResidentStatement> unitStatement(String unitId) async =>
       ResidentStatement(
@@ -255,14 +259,14 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
           StatementDebtor(
             debtorType: 'OWNER',
             name: 'Ayşe Yılmaz',
-            currentDue: Decimal.parse('1000.00'),
+            currentDue: statementPrincipalOutstanding,
             overdue1To30: Decimal.zero,
             overdue31To60: Decimal.zero,
             overdue61To90: Decimal.zero,
             overdue90Plus: Decimal.zero,
-            principalOutstanding: Decimal.parse('1000.00'),
+            principalOutstanding: statementPrincipalOutstanding,
             penaltyOutstanding: Decimal.zero,
-            totalOutstanding: Decimal.parse('1000.00'),
+            totalOutstanding: statementPrincipalOutstanding,
             advanceBalance: Decimal.zero,
             heldAdvanceBalance: Decimal.zero,
             openItems: [
@@ -272,9 +276,9 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
                 expenseType: 'OPERATIONAL_DUES',
                 dueDate: DateTime(2026, 10, 15),
                 daysOverdue: 0,
-                principalOutstanding: Decimal.parse('1000.00'),
+                principalOutstanding: statementPrincipalOutstanding,
                 penaltyOutstanding: Decimal.zero,
-                totalOutstanding: Decimal.parse('1000.00'),
+                totalOutstanding: statementPrincipalOutstanding,
                 operatingBudgetId: null,
                 limitationWarning: false,
               ),
@@ -299,6 +303,33 @@ class _FakeAuthSecurityRepo implements AuthSecurityRepository {
 class _FakePhase3Repo implements PaymentsPhase3Repository {
   @override
   Future<List<ExpenseItem>> expenses() async => const [];
+
+  @override
+  Future<List<PeriodSnapshot>> billingPeriodSnapshots(String periodId) async => [
+    PeriodSnapshot(
+      version: 1,
+      closedBy: 'Yönetici',
+      closedAt: DateTime.utc(2026, 11, 1),
+      accrued: Decimal.parse('1400.00'),
+      collected: Decimal.parse('600.00'),
+      outstanding: Decimal.parse('800.00'),
+      corrections: Decimal.zero,
+    ),
+  ];
+
+  @override
+  Future<DuesPeriodCollection> billingPeriodCollection(String periodId) async =>
+      DuesPeriodCollection(
+        periodId: periodId,
+        accrued: Decimal.parse('1400.00'),
+        collectedByClose: Decimal.parse('600.00'),
+        collectedAfterClose: Decimal.zero,
+        lateFeesAfterClose: Decimal.zero,
+        correctionsAfterClose: Decimal.zero,
+        currentOutstanding: Decimal.parse('800.00'),
+        unitsOwing: 1,
+        collectedPercent: Decimal.parse('42.9'),
+      );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -326,8 +357,20 @@ class _FakePersonRepo implements PersonRepository {
           login: PersonLogin.fromCode(null),
         ),
       ),
+      PersonSearchResult(
+        person: PersonSummary(
+          personId: 88,
+          fullName: 'Zeynep Kaya',
+          email: 'zeynep@example.com',
+          phone: '5550000088',
+          role: 'OWNER',
+          ownedUnits: 1,
+          occupiedUnits: 1,
+          login: PersonLogin.fromCode(null),
+        ),
+      ),
     ],
-    total: 1,
+    total: 2,
     page: 1,
     pageSize: 50,
   );
@@ -335,9 +378,9 @@ class _FakePersonRepo implements PersonRepository {
   @override
   Future<PersonSummary?> getById(int personId) async => PersonSummary(
     personId: personId,
-    fullName: 'Mehmet Demir',
-    email: 'mehmet@example.com',
-    phone: '5550000077',
+    fullName: personId == 88 ? 'Zeynep Kaya' : 'Mehmet Demir',
+    email: personId == 88 ? 'zeynep@example.com' : 'mehmet@example.com',
+    phone: personId == 88 ? '5550000088' : '5550000077',
     role: 'OWNER',
     ownedUnits: 1,
     occupiedUnits: 1,
@@ -356,6 +399,7 @@ void main() {
   tearDown(resetDataRepositoriesForTest);
 
   group('AccrualSettingsPage', () {
+    // covers: SC-07-09-11, SC-07-10-08
     testWidgets('toggles proration policy and updates accrual schedule', (
       tester,
     ) async {
@@ -438,6 +482,7 @@ void main() {
   });
 
   group('AccrualCorrectionsPage & workflows', () {
+    // covers: SC-07-11-13
     testWidgets('filters, approves with step-up, and rejects corrections', (
       tester,
     ) async {
@@ -530,6 +575,7 @@ void main() {
       expect(repo.decided.last, (201, false, 'Belgeler eksik'));
     });
 
+    // covers: SC-07-11-14, SC-07-11-15
     testWidgets('requests RESPONSIBILITY_TRANSFER with replacement shares and runs bulk tariff correction', (
       tester,
     ) async {
@@ -642,6 +688,198 @@ void main() {
       expect(find.byKey(const Key('bulk_tariff_result_card')), findsOneWidget);
       expect(find.textContaining('due-paid-1'), findsOneWidget);
     });
+
+    // covers: SC-07-11-14
+    testWidgets(
+      'allows replacement shares up to original principal on partially paid dues',
+      (tester) async {
+        final repo = _FakeCorrectionRepo()
+          ..statementPrincipalOutstanding = Decimal.parse('800.00');
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: AccrualCorrectionsPage(
+              siteId: 's1',
+              siteName: 'Güneş Sitesi',
+              repository: repo,
+              personRepository: _FakePersonRepo(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('correction_unit_u1')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('correction_due_option_due-picked-1')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('correction_kind_picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const Key('correction_kind_option_RESPONSIBILITY_TRANSFER'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final addShareBtn = find.byKey(const Key('btn_add_replacement_share'));
+        await tester.ensureVisible(addShareBtn);
+        await tester.tap(addShareBtn);
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_debtor_1')),
+        );
+        await tester.tap(find.byKey(const Key('correction_share_debtor_1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('share_debtor_option_TENANT')));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_amount_0')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_share_amount_0')),
+          '800,00',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_amount_1')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_share_amount_1')),
+          '600,00',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_reason_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_reason_field')),
+          'Kısmi ödenmiş borç için 1400 TL sorumluluk devri',
+        );
+        await tester.tap(find.byKey(const Key('btn_submit_correction')));
+        await tester.pumpAndSettle();
+
+        expect(repo.requested.length, 1);
+        expect(
+          repo.requested.single.replacementShares[0].amount,
+          Decimal.parse('800.00'),
+        );
+        expect(
+          repo.requested.single.replacementShares[1].amount,
+          Decimal.parse('600.00'),
+        );
+      },
+    );
+
+    // covers: SC-07-11-14
+    testWidgets(
+      'enables person selection when opening CR-3 responsibility transfer from ClosedPeriodPage',
+      (tester) async {
+        final repo = _FakeCorrectionRepo();
+        final personRepo = _FakePersonRepo();
+        final period = DuesPeriodItem(
+          id: 'p-oct',
+          siteId: 's1',
+          periodName: '2026-10',
+          dueDate: DateTime(2026, 10, 15),
+          status: 'CLOSED',
+          reviewStatus: 'REVIEWED',
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: ClosedPeriodPage(
+              period: period,
+              repository: _FakePhase3Repo(),
+              accrualCorrectionRepository: repo,
+              personRepository: personRepo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.text('Düzeltme yollarını gör'),
+        );
+        await tester.tap(find.text('Düzeltme yollarını gör'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.textContaining('CR-3 ·'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('correction_share_person_0')),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const Key('btn_add_replacement_share')),
+        );
+        await tester.tap(find.byKey(const Key('btn_add_replacement_share')));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_person_0')),
+        );
+        await tester.tap(find.byKey(const Key('correction_share_person_0')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mehmet Demir'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_person_1')),
+        );
+        await tester.tap(find.byKey(const Key('correction_share_person_1')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Zeynep Kaya'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('correction_due_id_field')),
+          'due-sale-1',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_amount_0')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_share_amount_0')),
+          '700,00',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_amount_1')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_share_amount_1')),
+          '700,00',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_reason_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_reason_field')),
+          'Satıcı ve alıcı malik arası pay devri',
+        );
+        await tester.tap(find.byKey(const Key('btn_submit_correction')));
+        await tester.pumpAndSettle();
+
+        expect(repo.requested.length, 1);
+        expect(
+          repo.requested.single.replacementShares[0].liablePersonId,
+          77,
+        );
+        expect(
+          repo.requested.single.replacementShares[1].liablePersonId,
+          88,
+        );
+      },
+    );
 
     testWidgets('FinanceHubView exposes Düzeltmeler tab wired to AccrualCorrectionsView', (
       tester,

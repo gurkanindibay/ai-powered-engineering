@@ -9,7 +9,9 @@ import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
 import 'package:sitepulse_domain/domain/models/correction_guidance.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/models/period_snapshot.dart';
+import 'package:sitepulse_domain/domain/repositories/accrual_correction_repository.dart';
 import 'package:sitepulse_domain/domain/repositories/payments_phase3_repository.dart';
+import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 
 import '../../../testing/test_id.dart';
@@ -71,10 +73,14 @@ class ClosedPeriodPage extends StatefulWidget {
     required this.period,
     required this.repository,
     this.fiscalYearLocked = false,
+    this.accrualCorrectionRepository,
+    this.personRepository,
   });
   final DuesPeriodItem period;
   final PaymentsPhase3Repository repository;
   final bool fiscalYearLocked;
+  final AccrualCorrectionRepository? accrualCorrectionRepository;
+  final PersonRepository? personRepository;
 
   @override
   State<ClosedPeriodPage> createState() => _ClosedPeriodPageState();
@@ -269,13 +275,16 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
             if (path == CorrectionPath.cr1DebtCorrection ||
                 path == CorrectionPath.cr3ResponsibilityTransfer) {
               final vm = AccrualCorrectionsViewModel(
-                repository: RepositoryRegistry.accrualCorrections(),
+                repository:
+                    widget.accrualCorrectionRepository ??
+                    RepositoryRegistry.accrualCorrections(),
                 siteId: widget.period.siteId,
               );
               AppFullscreenPage.push<AccrualCorrection>(
                 context: context,
                 builder: (_) => RequestAccrualCorrectionPage(
                   viewModel: vm,
+                  personRepository: _resolvePersonRepository(),
                   initialKind: path == CorrectionPath.cr3ResponsibilityTransfer
                       ? AccrualCorrectionKind.responsibilityTransfer
                       : AccrualCorrectionKind.creditNote,
@@ -285,7 +294,9 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
             }
             if (path == CorrectionPath.ec6BulkTariffCorrection) {
               final vm = AccrualCorrectionsViewModel(
-                repository: RepositoryRegistry.accrualCorrections(),
+                repository:
+                    widget.accrualCorrectionRepository ??
+                    RepositoryRegistry.accrualCorrections(),
                 siteId: widget.period.siteId,
               );
               AppFullscreenPage.push<void>(
@@ -306,6 +317,15 @@ class _ClosedPeriodPageState extends State<ClosedPeriodPage> {
         ),
       ),
     );
+  }
+
+  PersonRepository? _resolvePersonRepository() {
+    if (widget.personRepository != null) return widget.personRepository;
+    try {
+      return RepositoryRegistry.person();
+    } catch (_) {
+      return null;
+    }
   }
 
   String _reviewLabel(String status) => switch (status) {
