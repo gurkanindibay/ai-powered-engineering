@@ -37,7 +37,7 @@ ARTIFACT_HINTS = {
 
 
 def validate_registry(data: dict, *, include_review_only: bool = False) -> list[dict]:
-    """Registry targets are capability targets plus per-tier default options."""
+    """Validate targets; review-only roles apply to review selection, not work routing."""
     targets = validate_capabilities(data)
     for target in targets:
         tier_options = target.get("tier_options", {})
