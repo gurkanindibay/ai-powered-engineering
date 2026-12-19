@@ -274,7 +274,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('residents see verification but no tenant audit access', (
+  testWidgets('residents see no tenant audit access', (
     tester,
   ) async {
     const session = UserSession(
@@ -291,7 +291,8 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: SecurityCenterPage(session: session)),
     );
-    expect(find.byKey(const Key('security_verify')), findsOneWidget);
+    expect(find.byKey(const Key('security_verify')), findsNothing);
+    expect(find.byKey(const Key('security_password')), findsNothing);
     expect(find.text('Audit events'), findsNothing);
     expect(find.byKey(const Key('security_export')), findsNothing);
   });
@@ -517,15 +518,12 @@ void main() {
     expect(repo.calls.last.$2, 1);
   });
 
-  testWidgets('verify, list and export busy states are independent', (
-    tester,
-  ) async {
+  testWidgets('list and export busy states are independent', (tester) async {
     final repo = _ScriptedRepo();
     final list = Completer<List<AuditEvent>>();
     repo.pages.add(() => list.future);
     final exportPage = Completer<List<AuditEvent>>();
     repo.pages.add(() => exportPage.future);
-    repo.verify = Completer<bool>();
     await tester.pumpWidget(
       MaterialApp(
         home: SecurityCenterPage(
@@ -535,37 +533,18 @@ void main() {
       ),
     );
     await tester.pump();
-    // List is loading: verify and export remain usable.
     final export = find.byKey(const Key('security_export'));
     expect(tester.widget<TextButton>(export).onPressed, isNotNull);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const Key('security_verify')))
-          .onPressed,
-      isNotNull,
-    );
-
-    await tester.enterText(find.byKey(const Key('security_password')), 'pw');
-    await tester.tap(find.byKey(const Key('security_verify')));
-    await tester.pump();
-    expect(find.byKey(const Key('security_verify_loading')), findsOneWidget);
     expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
-    expect(tester.widget<TextButton>(export).onPressed, isNotNull);
 
     await tester.tap(export);
     await tester.pump();
     expect(find.byKey(const Key('security_export_loading')), findsOneWidget);
-    expect(find.byKey(const Key('security_verify_loading')), findsOneWidget);
     expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
 
     list.complete([_event(1)]);
     await tester.pump();
     expect(find.byKey(const Key('security_list_loading')), findsNothing);
-    expect(find.byKey(const Key('security_verify_loading')), findsOneWidget);
-    expect(find.byKey(const Key('security_export_loading')), findsOneWidget);
-    repo.verify!.complete(true);
-    await tester.pump();
-    expect(find.byKey(const Key('security_verify_loading')), findsNothing);
     expect(find.byKey(const Key('security_export_loading')), findsOneWidget);
   });
 

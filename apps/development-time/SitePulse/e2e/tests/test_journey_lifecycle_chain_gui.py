@@ -468,12 +468,12 @@ def test_manager_grows_a_site_collects_dues_and_closes_a_period(request, api, ac
             page.wait_for_load_state("networkidle")
 
             # A-4: Ahmet Yılmaz transfers title to Gül Tanrıverdi on the same effective date.
-            Shell(page).verify_sensitive(fixture.manager_password)  # the transfer asks for step-up
             UnitWorkspace(page).open(a4).action(a4, "transfer_ownership")
             by_id(page, "module_confirm_transfer_ownership_btn").wait_for(timeout=15_000)
             PersonPicker(page, "module_transfer_new_owner_name_input").create(
                 "Gül Tanrıverdi", phone="05321110010", email="gul.tanriverdi@a13.e2e.test")
             by_id(page, "module_confirm_transfer_ownership_btn").click()
+            Shell(page).confirm_step_up(fixture.manager_password)  # the transfer asks for step-up
             by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=30_000)
             UnitWorkspace(page).close()
 
