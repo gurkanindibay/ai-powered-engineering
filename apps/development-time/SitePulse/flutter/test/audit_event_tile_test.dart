@@ -24,16 +24,16 @@ AuditEvent _event(Map<String, dynamic> over) => AuditEvent.tryParse({
 void main() {
   group('action labels', () {
     test('maps catalog actions', () {
-      expect(auditActionLabel('PAYMENT_REVERSED'), 'Payment reversed');
-      expect(auditActionLabel('AUDIT_LOG_READ'), 'Audit log viewed');
+      expect(auditActionLabel('PAYMENT_REVERSED'), 'Ödeme geri alındı');
+      expect(auditActionLabel('AUDIT_LOG_READ'), 'Denetim kaydı görüntülendi');
     });
 
     test('maps table.OPERATION secondary actions', () {
       expect(
         auditActionLabel('payment_entries.UPDATE'),
-        'Payment entries updated',
+        'Payment entries güncellendi',
       );
-      expect(auditActionLabel('units.DELETE'), 'Units deleted');
+      expect(auditActionLabel('units.DELETE'), 'Units silindi');
     });
 
     test('falls back to readable text for unknown codes', () {
@@ -42,7 +42,7 @@ void main() {
         'Something new happened',
       );
       expect(auditActionLabel('units.ARCHIVE'), 'Units archive');
-      expect(auditActionLabel(''), 'Unknown action');
+      expect(auditActionLabel(''), 'Bilinmeyen işlem');
     });
   });
 
@@ -51,15 +51,15 @@ void main() {
     test('relative for recent, absolute otherwise', () {
       expect(
         auditTimeLabel(DateTime.utc(2026, 12, 19, 10, 29, 40), now: now),
-        'Just now',
+        'Az önce',
       );
       expect(
         auditTimeLabel(DateTime.utc(2026, 12, 19, 10, 0), now: now),
-        '30 min ago',
+        '30 dk önce',
       );
       expect(
         auditTimeLabel(DateTime.utc(2026, 12, 19, 7, 30), now: now),
-        '3 h ago',
+        '3 sa önce',
       );
       expect(
         auditTimeLabel(DateTime.utc(2026, 1, 2, 12), now: now),
@@ -67,17 +67,20 @@ void main() {
       );
       expect(
         auditTimeLabel(DateTime.utc(2026, 12, 19, 11), now: now),
-        'Just now',
+        'Az önce',
       );
-      expect(auditTimeLabel(null, now: now), 'Time unknown');
+      expect(auditTimeLabel(null, now: now), 'Zaman bilinmiyor');
     });
 
     test('actor is a name, never an id', () {
       expect(auditActorLabel(_event({})), 'Ayşe Demir');
-      expect(auditActorLabel(_event({'actor_name': null})), 'Unknown user');
+      expect(
+        auditActorLabel(_event({'actor_name': null})),
+        'Bilinmeyen kullanıcı',
+      );
       expect(
         auditActorLabel(_event({'actor_name': null, 'actor_kind': 'SERVICE'})),
-        'System',
+        'Sistem',
       );
     });
   });
@@ -108,17 +111,17 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Payment reversed'), findsOneWidget);
-      expect(find.text('30 min ago'), findsOneWidget);
+      expect(find.text('Ödeme geri alındı'), findsOneWidget);
+      expect(find.text('30 dk önce'), findsOneWidget);
       expect(find.text('Ayşe Demir'), findsOneWidget);
       expect(find.text('Payment entries #15'), findsOneWidget);
-      expect(find.text('Denied'), findsOneWidget);
+      expect(find.text('Reddedildi'), findsOneWidget);
       expect(find.byIcon(Icons.block), findsOneWidget);
       expect(find.text('PAYMENT_REVERSED'), findsNothing);
       expect(find.textContaining('7f1c2d3e'), findsNothing);
       expect(
         find.byWidgetPredicate(
-          (w) => w is Semantics && w.properties.label == 'Outcome: Denied',
+          (w) => w is Semantics && w.properties.label == 'Sonuç: Reddedildi',
         ),
         findsOneWidget,
       );

@@ -66,8 +66,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('audit_detail_sheet')), findsOneWidget);
     expect(find.text('amount'), findsOneWidget);
-    expect(find.text('Before: 100.00'), findsOneWidget);
-    expect(find.text('After: 90.00'), findsOneWidget);
+    expect(find.text('Önce: 100.00'), findsOneWidget);
+    expect(find.text('Sonra: 90.00'), findsOneWidget);
     expect(find.text('Ayşe Demir'), findsOneWidget);
     expect(find.text('MANAGER'), findsOneWidget);
     expect(find.text('req-abc-123'), findsOneWidget);
@@ -127,7 +127,7 @@ void main() {
     final handle = tester.ensureSemantics();
     final node = tester.getSemantics(find.byKey(const Key('audit_event_9')));
     expect(node, containsSemantics(isButton: true, hasTapAction: true));
-    expect(node.label, contains('Payment reversed'));
+    expect(node.label, contains('Ödeme geri alındı'));
     handle.dispose();
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
