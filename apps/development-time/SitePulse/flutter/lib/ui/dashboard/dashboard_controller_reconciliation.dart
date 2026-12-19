@@ -218,7 +218,9 @@ extension DashboardControllerReconciliation on DashboardController {
           : 'd-$unitNo',
       matchedBlock: block,
       matchedUnitNumber: unitNo,
-      matchedResidentName: candidateFlat?.residentName ?? 'Daire $unitNo',
+      matchedResidentName: candidateFlat == null
+          ? 'Daire $unitNo'
+          : (candidateFlat.hasResident ? candidateFlat.residentName : 'Kat Sakini'),
       confidenceScore: 100,
       matchedDueId: candidateFlat != null ? 'due-$unitNo' : '',
       outstandingBalance: balance,

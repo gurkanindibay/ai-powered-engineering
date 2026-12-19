@@ -3,6 +3,7 @@
 use crate::models::DuesLiability;
 use chrono::Datelike;
 use rust_decimal::Decimal;
+use std::collections::HashMap;
 
 pub(crate) fn period_sort_key(period: &str) -> (i32, u32) {
     let parts: Vec<&str> = period.split_whitespace().collect();
@@ -29,21 +30,24 @@ pub(crate) fn period_sort_key(period: &str) -> (i32, u32) {
     }
 }
 
-/// Debt the unit still owes for periods before the selected one. A period label that is not
+/// Debt each unit still owes for periods before the selected one. A period label that is not
 /// "Month Year" is placed by its due date.
-pub(crate) fn older_debt(dues: &[DuesLiability], unit_id: &str, selected_period: &str) -> Decimal {
+pub(crate) fn older_debt_by_unit<'a>(
+    dues: &'a [DuesLiability],
+    selected_period: &str,
+) -> HashMap<&'a str, Decimal> {
     let selected = period_sort_key(selected_period);
-    dues.iter()
-        .filter(|d| d.unit_id == unit_id && d.status.is_collectable())
-        .filter(|d| {
-            let key = match period_sort_key(&d.period) {
-                (0, 0) => (d.due_date.year(), d.due_date.month()),
-                key => key,
-            };
-            key < selected
-        })
-        .map(|d| d.total_amount)
-        .sum()
+    let mut totals: HashMap<&str, Decimal> = HashMap::new();
+    for due in dues.iter().filter(|d| d.status.is_collectable()) {
+        let key = match period_sort_key(&due.period) {
+            (0, 0) => (due.due_date.year(), due.due_date.month()),
+            key => key,
+        };
+        if key < selected {
+            *totals.entry(due.unit_id.as_str()).or_default() += due.total_amount;
+        }
+    }
+    totals
 }
 
 #[cfg(test)]
@@ -73,6 +77,12 @@ mod tests {
             due("u1", "Nisan 2026", 900, DebtStatus::Cancelled),
             due("u2", "Haziran 2026", 700, DebtStatus::Overdue),
         ];
-        assert_eq!(older_debt(&dues, "u1", "Kasım 2026"), Decimal::from(1950));
+        assert_eq!(
+            older_debt_by_unit(&dues, "Kasım 2026")
+                .get("u1")
+                .copied()
+                .unwrap_or_default(),
+            Decimal::from(1950)
+        );
     }
 }

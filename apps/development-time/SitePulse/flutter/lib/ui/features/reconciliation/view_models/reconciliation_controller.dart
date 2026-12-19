@@ -261,7 +261,7 @@ class ReconciliationController extends ChangeNotifier {
             (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
           candidateFlat = f;
           matchedBlock ??= f.block;
-          matchedResidentName = f.residentName;
+          matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
           matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
           break;
         }
@@ -297,7 +297,7 @@ class ReconciliationController extends ChangeNotifier {
           candidateFlat = f;
           matchedBlock = f.block;
           matchedUnitNo = f.unitNo;
-          matchedResidentName = f.residentName;
+          matchedResidentName = f.hasResident ? f.residentName : 'Kat Sakini';
           matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
           break;
         }

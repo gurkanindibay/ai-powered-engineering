@@ -595,8 +595,9 @@ class ResidentsController extends ChangeNotifier {
           unitNo: flat.unitNo,
           floor: ((flat.unitNo - 1) ~/ 4) + 1,
           ownerFullName: flat.residentName,
-          email:
-              '${flat.residentName.toLowerCase().replaceAll(' ', '.')}@example.com',
+          email: flat.hasResident
+              ? '${flat.residentName.toLowerCase().replaceAll(' ', '.')}@example.com'
+              : '',
           phone: '0555 123 4567',
           landShare: '1/24',
           monthlyDues: flat.amountDue,

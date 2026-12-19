@@ -117,7 +117,7 @@ extension DashboardControllerAuth on DashboardController {
           unitNo: flat.unitNo,
           floor: ((flat.unitNo - 1) ~/ 4) + 1,
           landShare: 1,
-          ownerName: flat.residentName,
+          ownerName: flat.residentLabel,
           tenantName: '',
           virtualIban: 'TR91 0020 5000 0986 3791 6000 01',
           advancePayment: Decimal.zero,

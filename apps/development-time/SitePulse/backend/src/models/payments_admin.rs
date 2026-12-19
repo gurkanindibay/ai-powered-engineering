@@ -1,4 +1,3 @@
-use super::SiteFlatStatusDto;
 use super::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
