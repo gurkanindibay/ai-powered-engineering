@@ -57,7 +57,7 @@ Future<void> showEvidenceGuidancePage(
             id: 'evidence_step_capital',
             title: '2. Demirbaş ve yatırım giderleri',
             body:
-                'Yönetim Kokpiti → Demirbaş / Yatırım Projeleri üzerinden ilgili yatırım veya demirbaş projesini tanımlayıp yayınlayın.',
+                'Aidat Yönetimi → Demirbaş & Yatırım üzerinden ilgili yatırım veya demirbaş projesini tanımlayıp yayınlayın.',
           ),
           _GuidanceItem(
             id: 'evidence_step_heat',

@@ -1040,7 +1040,7 @@ void main() {
     expect(find.text('Hukuki Dayanak Rehberi'), findsOneWidget);
     expect(find.text('1. Aidat ve işletme giderleri'), findsOneWidget);
     expect(find.text('2. Demirbaş ve yatırım giderleri'), findsOneWidget);
-    expect(find.textContaining('Yönetim Kokpiti → Demirbaş / Yatırım Projeleri'), findsOneWidget);
+    expect(find.textContaining('Aidat Yönetimi → Demirbaş & Yatırım'), findsOneWidget);
     expect(find.text('3. Isınma gideri paylaşımları'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('evidence_guide_close')));
