@@ -71,6 +71,9 @@ mod db_advance_exit_settlements_tests;
 #[path = "it/db_audit_access_events_tests.rs"]
 mod db_audit_access_events_tests;
 
+#[path = "it/db_audit_filters_tests.rs"]
+mod db_audit_filters_tests;
+
 #[path = "it/db_audit_loader_tests.rs"]
 mod db_audit_loader_tests;
 

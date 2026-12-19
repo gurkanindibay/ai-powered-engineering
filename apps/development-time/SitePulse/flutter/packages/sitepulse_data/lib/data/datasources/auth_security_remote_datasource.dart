@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
+import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
 
 import '../../logging/app_logger.dart';
 import 'sitepulse_api_client.dart';
@@ -94,6 +95,7 @@ class AuthSecurityRemoteDatasource {
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
+    AuditEventFilter filter = const AuditEventFilter(),
   }) async {
     final result = await _client
         .get(
@@ -101,6 +103,7 @@ class AuthSecurityRemoteDatasource {
             export ? '/api/v1/audit/export' : '/api/v1/audit/events',
             {
               'limit': '$limit',
+              ...filter.toQueryParameters(),
               if (!export && includeAccessEvents)
                 'include_access_events': 'true',
               if (!export && beforeEventId != null) 'before': '$beforeEventId',

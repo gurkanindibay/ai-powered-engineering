@@ -1,12 +1,17 @@
 @Tags(['auth'])
 library;
+
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sitepulse_data/data/datasources/auth_security_remote_datasource.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
+import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/api_client.dart';
@@ -15,8 +20,14 @@ import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
 
 void main() {
   late http.Client previous;
-  setUp(() {previous = ApiClient.transport; ApiClient.clearSession();});
-  tearDown(() {ApiClient.clearSession(); ApiClient.transport = previous;});
+  setUp(() {
+    previous = ApiClient.transport;
+    ApiClient.clearSession();
+  });
+  tearDown(() {
+    ApiClient.clearSession();
+    ApiClient.transport = previous;
+  });
 
   test('roles are exact and unknown roles never gain owner authority', () {
     expect(UserRole.fromApi('SITE_MANAGER'), UserRole.siteManager);
@@ -31,11 +42,22 @@ void main() {
       if (request.url.path == '/api/v1/auth/refresh') {
         refreshes++;
         await Future<void>.delayed(const Duration(milliseconds: 10));
-        return http.Response(jsonEncode({'access_token': 'new', 'refresh_token': 'rotated'}), 200);
+        return http.Response(
+          jsonEncode({'access_token': 'new', 'refresh_token': 'rotated'}),
+          200,
+        );
       }
-      return http.Response('{}', request.headers['Authorization'] == 'Bearer new' ? 200 : 401);
+      return http.Response(
+        '{}',
+        request.headers['Authorization'] == 'Bearer new' ? 200 : 401,
+      );
     });
-    final results = await Future.wait(List.generate(4, (_) => ApiClient.get(ApiClient.uri('/api/v1/audit/events'))));
+    final results = await Future.wait(
+      List.generate(
+        4,
+        (_) => ApiClient.get(ApiClient.uri('/api/v1/audit/events')),
+      ),
+    );
     expect(refreshes, 1);
     expect(results.every((result) => result.statusCode == 200), isTrue);
   });
@@ -46,29 +68,59 @@ void main() {
     ApiClient.transport = MockClient((request) async {
       if (request.url.path == '/api/v1/auth/refresh') {
         refreshes++;
-        return http.Response(jsonEncode({'access_token': 'new', 'refresh_token': 'rotated'}), 200);
+        return http.Response(
+          jsonEncode({'access_token': 'new', 'refresh_token': 'rotated'}),
+          200,
+        );
       }
-      return http.Response('{}', request.headers['Authorization'] == 'Bearer new' ? 200 : 401);
+      return http.Response(
+        '{}',
+        request.headers['Authorization'] == 'Bearer new' ? 200 : 401,
+      );
     });
-    final result = await ApiClient.post(ApiClient.uri('/api/v1/auth/step-up'), body: '{}');
+    final result = await ApiClient.post(
+      ApiClient.uri('/api/v1/auth/step-up'),
+      body: '{}',
+    );
     expect(result.statusCode, 200);
     expect(refreshes, 1);
   });
 
   test('invalid login credentials do not renew an existing session', () async {
-    ApiClient.setSession({'access_token': 'current', 'refresh_token': 'refresh'});
+    ApiClient.setSession({
+      'access_token': 'current',
+      'refresh_token': 'refresh',
+    });
     var calls = 0;
-    ApiClient.transport = MockClient((_) async {calls++; return http.Response('{}', 401);});
-    expect((await ApiClient.post(ApiClient.uri('/api/v1/auth/login'), body: '{}')).statusCode, 401);
+    ApiClient.transport = MockClient((_) async {
+      calls++;
+      return http.Response('{}', 401);
+    });
+    expect(
+      (await ApiClient.post(
+        ApiClient.uri('/api/v1/auth/login'),
+        body: '{}',
+      )).statusCode,
+      401,
+    );
     expect(calls, 1);
     expect(ApiClient.accessToken, 'current');
   });
 
   test('403 never refreshes or signs out', () async {
-    ApiClient.setSession({'access_token': 'current', 'refresh_token': 'refresh'});
+    ApiClient.setSession({
+      'access_token': 'current',
+      'refresh_token': 'refresh',
+    });
     var calls = 0;
-    ApiClient.transport = MockClient((_) async {calls++; return http.Response('{}', 403);});
-    expect((await ApiClient.get(ApiClient.uri('/api/v1/audit/events'))).statusCode, 403);
+    ApiClient.transport = MockClient((_) async {
+      calls++;
+      return http.Response('{}', 403);
+    });
+    expect(
+      (await ApiClient.get(ApiClient.uri('/api/v1/audit/events'))).statusCode,
+      403,
+    );
     expect(calls, 1);
     expect(ApiClient.accessToken, 'current');
   });
@@ -79,8 +131,12 @@ void main() {
     final finish = Completer<void>();
     ApiClient.transport = MockClient((request) async {
       if (request.url.path.endsWith('/refresh')) {
-        started.complete(); await finish.future;
-        return http.Response(jsonEncode({'access_token': 'new', 'refresh_token': 'rotated'}), 200);
+        started.complete();
+        await finish.future;
+        return http.Response(
+          jsonEncode({'access_token': 'new', 'refresh_token': 'rotated'}),
+          200,
+        );
       }
       return http.Response('{}', 401);
     });
@@ -92,26 +148,40 @@ void main() {
     expect(ApiClient.accessToken, isNull);
   });
 
-  test('a delayed request cannot retry under another signed-in identity', () async {
-    ApiClient.setSession({'access_token': 'alice', 'refresh_token': 'alice-refresh'});
-    final started = Completer<void>();
-    final finish = Completer<void>();
-    var calls = 0;
-    ApiClient.transport = MockClient((request) async {
-      calls++; started.complete(); await finish.future;
-      return http.Response('{}', 401);
-    });
-    final request = ApiClient.get(ApiClient.uri('/api/v1/audit/events'));
-    await started.future;
-    ApiClient.setSession({'access_token': 'bob', 'refresh_token': 'bob-refresh'});
-    finish.complete();
-    await expectLater(request, throwsA(isA<AuthException>()));
-    expect(calls, 1);
-    expect(ApiClient.accessToken, 'bob');
-  });
+  test(
+    'a delayed request cannot retry under another signed-in identity',
+    () async {
+      ApiClient.setSession({
+        'access_token': 'alice',
+        'refresh_token': 'alice-refresh',
+      });
+      final started = Completer<void>();
+      final finish = Completer<void>();
+      var calls = 0;
+      ApiClient.transport = MockClient((request) async {
+        calls++;
+        started.complete();
+        await finish.future;
+        return http.Response('{}', 401);
+      });
+      final request = ApiClient.get(ApiClient.uri('/api/v1/audit/events'));
+      await started.future;
+      ApiClient.setSession({
+        'access_token': 'bob',
+        'refresh_token': 'bob-refresh',
+      });
+      finish.complete();
+      await expectLater(request, throwsA(isA<AuthException>()));
+      expect(calls, 1);
+      expect(ApiClient.accessToken, 'bob');
+    },
+  );
 
   test('a successful response from a previous identity is discarded', () async {
-    ApiClient.setSession({'access_token': 'alice', 'refresh_token': 'alice-refresh'});
+    ApiClient.setSession({
+      'access_token': 'alice',
+      'refresh_token': 'alice-refresh',
+    });
     final started = Completer<void>();
     final finish = Completer<void>();
     ApiClient.transport = MockClient((_) async {
@@ -120,73 +190,139 @@ void main() {
       return http.Response('{"private_balance":"4500.00"}', 200);
     });
 
-    final request = ApiClient.get(ApiClient.uri('/api/v1/residents/unit-a/statement'));
+    final request = ApiClient.get(
+      ApiClient.uri('/api/v1/residents/unit-a/statement'),
+    );
     await started.future;
-    ApiClient.setSession({'access_token': 'bob', 'refresh_token': 'bob-refresh'});
+    ApiClient.setSession({
+      'access_token': 'bob',
+      'refresh_token': 'bob-refresh',
+    });
     finish.complete();
 
     await expectLater(request, throwsA(isA<AuthException>()));
     expect(ApiClient.accessToken, 'bob');
   });
 
-  test('unknown server roles never install credentials or enter demo fallback', () async {
-    final controller = DashboardController();
-    ApiClient.transport = MockClient((_) async => http.Response(jsonEncode({
-      'access_token': 'untrusted', 'refresh_token': 'untrusted-refresh',
-      'user': {'role': 'SUPER_ADMIN', 'permissions': <String>[]},
-    }), 200));
-    expect(await controller.loginWithPassword('unknown@example.com', 'irrelevant-password'), isFalse);
-    expect(ApiClient.accessToken, isNull);
-    expect(controller.isAuthenticated, isFalse);
-    controller.dispose();
-  });
+  test(
+    'unknown server roles never install credentials or enter demo fallback',
+    () async {
+      final controller = DashboardController();
+      ApiClient.transport = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'access_token': 'untrusted',
+            'refresh_token': 'untrusted-refresh',
+            'user': {'role': 'SUPER_ADMIN', 'permissions': <String>[]},
+          }),
+          200,
+        ),
+      );
+      expect(
+        await controller.loginWithPassword(
+          'unknown@example.com',
+          'irrelevant-password',
+        ),
+        isFalse,
+      );
+      expect(ApiClient.accessToken, isNull);
+      expect(controller.isAuthenticated, isFalse);
+      controller.dispose();
+    },
+  );
 
   test('loginWithPassword localizes error envelopes for suspended sites and invalid credentials', () async {
     final controller = DashboardController();
-    ApiClient.transport = MockClient((_) async => http.Response(
-      jsonEncode({
-        'error': {
-          'code': 'PERMISSION_DENIED',
-          'message': 'This site is no longer active.',
-        },
-      }),
-      403,
-    ));
-    expect(await controller.loginWithPassword('suspended@example.com', 'pass123'), isFalse);
-    expect(controller.authMessage, 'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.');
+    ApiClient.transport = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'error': {
+            'code': 'PERMISSION_DENIED',
+            'message': 'This site is no longer active.',
+          },
+        }),
+        403,
+      ),
+    );
+    expect(
+      await controller.loginWithPassword('suspended@example.com', 'pass123'),
+      isFalse,
+    );
+    expect(
+      controller.authMessage,
+      'Bu site artık aktif değil. Lütfen yöneticinizle iletişime geçin.',
+    );
     expect(controller.authMessage, isNot(contains('{')));
 
-    ApiClient.transport = MockClient((_) async => http.Response(
-      jsonEncode({
-        'error': {
-          'code': 'VALIDATION_FAILED',
-          'message': 'Server rejected login input.',
-        },
-      }),
-      400,
-    ));
-    expect(await controller.loginWithPassword('suspended@example.com', 'pass123'), isFalse);
+    ApiClient.transport = MockClient(
+      (_) async => http.Response(
+        jsonEncode({
+          'error': {
+            'code': 'VALIDATION_FAILED',
+            'message': 'Server rejected login input.',
+          },
+        }),
+        400,
+      ),
+    );
+    expect(
+      await controller.loginWithPassword('suspended@example.com', 'pass123'),
+      isFalse,
+    );
     expect(controller.authMessage, 'Girilen bilgiler geçersiz veya eksik.');
     expect(controller.authMessage, isNot(contains('{')));
     controller.dispose();
   });
 
-  testWidgets('residents see verification but no tenant audit access', (tester) async {
-    const session = UserSession(id: '1', fullName: 'Resident', email: 'resident@example.com', phone: '',
-      role: UserRole.homeResident, siteName: 'Site', unitName: 'Unit', authProvider: AuthProvider.local,
-      permissions: []);
-    await tester.pumpWidget(const MaterialApp(home: SecurityCenterPage(session: session)));
+  testWidgets('residents see verification but no tenant audit access', (
+    tester,
+  ) async {
+    const session = UserSession(
+      id: '1',
+      fullName: 'Resident',
+      email: 'resident@example.com',
+      phone: '',
+      role: UserRole.homeResident,
+      siteName: 'Site',
+      unitName: 'Unit',
+      authProvider: AuthProvider.local,
+      permissions: [],
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: SecurityCenterPage(session: session)),
+    );
     expect(find.byKey(const Key('security_verify')), findsOneWidget);
     expect(find.text('Audit events'), findsNothing);
     expect(find.byKey(const Key('security_export')), findsNothing);
   });
 
-  testWidgets('audit access toggle reloads events from the first page', (tester) async {
-    const session = UserSession(id: '1', fullName: 'Manager', email: 'manager@example.com', phone: '',
-      role: UserRole.siteManager, siteName: 'Site', unitName: 'Unit', authProvider: AuthProvider.local,
-      permissions: [PermissionScope(code: 'AUDIT_LOG_READ', title: 'Audit', isGranted: true, isolationNote: '')]);
+  testWidgets('audit access toggle reloads events from the first page', (
+    tester,
+  ) async {
+    const session = UserSession(
+      id: '1',
+      fullName: 'Manager',
+      email: 'manager@example.com',
+      phone: '',
+      role: UserRole.siteManager,
+      siteName: 'Site',
+      unitName: 'Unit',
+      authProvider: AuthProvider.local,
+      permissions: [
+        PermissionScope(
+          code: 'AUDIT_LOG_READ',
+          title: 'Audit',
+          isGranted: true,
+          isolationNote: '',
+        ),
+      ],
+    );
     final repo = _AuditRepo();
-    await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(session: session, repository: repo)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(session: session, repository: repo),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(repo.calls, [(false, null)]);
     expect(find.text('Show audit access events'), findsOneWidget);
@@ -196,18 +332,159 @@ void main() {
     expect(repo.calls.last, (true, null));
     expect(find.text('AUDIT_LOG_READ'), findsOneWidget);
   });
+
+  testWidgets('audit filters round-trip and stay active while paging', (
+    tester,
+  ) async {
+    const session = UserSession(
+      id: '1',
+      fullName: 'Manager',
+      email: 'manager@example.com',
+      phone: '',
+      role: UserRole.siteManager,
+      siteName: 'Site',
+      unitName: 'Unit',
+      authProvider: AuthProvider.local,
+      permissions: [
+        PermissionScope(
+          code: 'AUDIT_LOG_READ',
+          title: 'Audit',
+          isGranted: true,
+          isolationNote: '',
+        ),
+      ],
+    );
+    final repo = _AuditRepo(pageRows: 100);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(session: session, repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repo.filters.single.isEmpty, isTrue);
+
+    Future<void> choose(String button, String option) async {
+      await tester.ensureVisible(find.byKey(Key(button)));
+      await tester.tap(find.byKey(Key(button)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('${button}_option_$option')));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('security_filter_period', 'Last 7 days');
+    await choose('security_filter_outcome', 'DENIED');
+    await choose('security_filter_category', 'PAYMENT');
+    await tester.enterText(
+      find.byKey(const Key('security_filter_actor')),
+      ' 42 ',
+    );
+    await tester.ensureVisible(find.byKey(const Key('security_filter_apply')));
+    await tester.tap(find.byKey(const Key('security_filter_apply')));
+    await tester.pumpAndSettle();
+
+    final applied = repo.filters.last;
+    expect(applied.outcome, 'DENIED');
+    expect(applied.actionCategory, 'PAYMENT');
+    expect(applied.actor, '42');
+    expect(applied.to!.difference(applied.from!), const Duration(days: 7));
+    expect(
+      repo.calls.last.$2,
+      isNull,
+      reason: 'applying restarts at the first page',
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('security_more')));
+    await tester.tap(find.byKey(const Key('security_more')));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last.$2, isNotNull, reason: 'cursor is sent');
+    expect(
+      repo.filters.last,
+      applied,
+      reason: 'paging keeps the active filters',
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('security_filter_clear')));
+    await tester.tap(find.byKey(const Key('security_filter_clear')));
+    await tester.pumpAndSettle();
+    expect(repo.filters.last.isEmpty, isTrue);
+    expect(repo.calls.last.$2, isNull);
+  });
+
+  test(
+    'audit filter is sent to the server as bounded query parameters',
+    () async {
+      late Uri requested;
+      final datasource = AuthSecurityRemoteDatasource(
+        client: SitePulseApiClient(
+          baseUrlOverride: 'https://sitepulse.test',
+          transport: MockClient((request) async {
+            requested = request.url;
+            return http.Response('{"events": []}', 200);
+          }),
+        ),
+      );
+      await datasource.fetchAuditEvents(
+        export: true,
+        filter: AuditEventFilter(
+          from: DateTime.utc(2026, 1, 1),
+          to: DateTime.utc(2026, 2, 1),
+          actionCategory: 'PAYMENT',
+          outcome: 'DENIED',
+        ),
+      );
+      expect(requested.path, '/api/v1/audit/export');
+      expect(requested.queryParameters['from'], '2026-01-01T00:00:00.000Z');
+      expect(requested.queryParameters['to'], '2026-02-01T00:00:00.000Z');
+      expect(requested.queryParameters['action_category'], 'PAYMENT');
+      expect(requested.queryParameters['outcome'], 'DENIED');
+      expect(requested.queryParameters.containsKey('actor'), isFalse);
+      // A half-open range is never sent.
+      expect(
+        AuditEventFilter(from: DateTime.utc(2026)).toQueryParameters(),
+        isEmpty,
+      );
+    },
+  );
 }
 
 class _AuditRepo extends Fake implements AuthSecurityRepository {
+  _AuditRepo({this.pageRows = 1});
+  final int pageRows;
   final calls = <(bool, int?)>[];
+  final filters = <AuditEventFilter>[];
   @override
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false, int? beforeEventId, int limit = 100, bool includeAccessEvents = false,
+    bool export = false,
+    int? beforeEventId,
+    int limit = 100,
+    bool includeAccessEvents = false,
+    AuditEventFilter filter = const AuditEventFilter(),
   }) async {
     calls.add((includeAccessEvents, beforeEventId));
+    filters.add(filter);
+    if (pageRows > 1) {
+      final top = beforeEventId ?? 10000;
+      return [
+        for (var i = 1; i <= pageRows; i++)
+          AuditEvent(
+            eventId: top - i,
+            action: 'PAYMENT_REVERSED',
+            actorKind: 'USER',
+            resourceType: 'x',
+            outcome: AuditOutcome.denied,
+            rawOutcome: 'DENIED',
+          ),
+      ];
+    }
     return [
-      AuditEvent.tryParse({'event_id': 2, 'action': includeAccessEvents ? 'AUDIT_LOG_READ' : 'PAYMENT_CREATED',
-       'occurred_at': 't', 'actor_kind': 'USER', 'resource_type': 'x', 'outcome': 'SUCCESS'})!,
+      AuditEvent.tryParse({
+        'event_id': 2,
+        'action': includeAccessEvents ? 'AUDIT_LOG_READ' : 'PAYMENT_CREATED',
+        'occurred_at': 't',
+        'actor_kind': 'USER',
+        'resource_type': 'x',
+        'outcome': 'SUCCESS',
+      })!,
     ];
   }
 }
