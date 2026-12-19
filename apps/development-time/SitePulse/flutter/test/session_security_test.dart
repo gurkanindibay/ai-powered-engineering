@@ -330,7 +330,7 @@ void main() {
     await tester.tap(find.byKey(const Key('security_show_access_events')));
     await tester.pumpAndSettle();
     expect(repo.calls.last, (true, null));
-    expect(find.text('AUDIT_LOG_READ'), findsOneWidget);
+    expect(find.text('Audit log viewed'), findsOneWidget);
   });
 
   testWidgets('audit filters round-trip and stay active while paging', (
@@ -542,7 +542,7 @@ void main() {
     await tester.tap(find.byKey(const Key('security_export')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('security_export_error')), findsOneWidget);
-    expect(find.text('PAYMENT_CREATED'), findsOneWidget);
+    expect(find.text('Payment created'), findsOneWidget);
     expect(find.byKey(const Key('security_list_error')), findsNothing);
   });
 }
