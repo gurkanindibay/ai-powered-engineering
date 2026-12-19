@@ -50,9 +50,11 @@ class SaasAdmin:
         by_id(self.page, f"btn_delete_site_{site_id}").click()
         by_id(self.page, "btn_confirmation_confirm").click()
 
-    def reset_admin_password(self, site_id: str) -> "SiteCredentials":
+    def reset_admin_password(self, site_id: str, step_up_password: str) -> "SiteCredentials":
         by_id(self.page, f"btn_reset_admin_password_{site_id}").click()
         by_id(self.page, "btn_confirmation_confirm").click()
+        from pages.shell import Shell
+        Shell(self.page).confirm_step_up(step_up_password)  # the reset asks for the password
         return SiteCredentials(self.page).wait()
 
     def open_add_site(self) -> "AddSiteForm":

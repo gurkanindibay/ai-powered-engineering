@@ -274,7 +274,7 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('residents see verification but no tenant audit access', (
+  testWidgets('residents see no tenant audit access', (
     tester,
   ) async {
     const session = UserSession(
@@ -291,7 +291,8 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: SecurityCenterPage(session: session)),
     );
-    expect(find.byKey(const Key('security_verify')), findsOneWidget);
+    expect(find.byKey(const Key('security_verify')), findsNothing);
+    expect(find.byKey(const Key('security_password')), findsNothing);
     expect(find.text('Audit events'), findsNothing);
     expect(find.byKey(const Key('security_export')), findsNothing);
   });

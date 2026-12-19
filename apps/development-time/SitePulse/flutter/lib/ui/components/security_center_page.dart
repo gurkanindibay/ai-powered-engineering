@@ -13,7 +13,6 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
 import 'sp_dialog_pages.dart';
-import 'step_up_prompt.dart';
 
 /// Date windows offered by the audit filter. The server accepts at most 92 days.
 const Map<String, Duration?> _auditPeriods = {
@@ -44,7 +43,7 @@ const List<String> _auditCategories = [
 ];
 const String _anyOption = 'Any';
 
-/// Session verification and tenant-scoped audit access.
+/// Tenant-scoped audit access. Sensitive actions ask for the password on demand (see `step_up_prompt.dart`).
 class SecurityCenterPage extends StatefulWidget {
   final UserSession session;
   final AuthSecurityRepository? repository;
@@ -55,12 +54,8 @@ class SecurityCenterPage extends StatefulWidget {
 }
 
 class _SecurityCenterPageState extends State<SecurityCenterPage> {
-  final _password = TextEditingController();
   List<AuditEvent> _events = const [];
-  String? _message;
-  String? _passwordError;
-  // Independent busy flags: verifying, listing and exporting never block each other.
-  bool _verifying = false;
+  // Independent busy flags: listing and exporting never block each other.
   bool _listLoading = false;
   bool _exporting = false;
   // Set only by a failed list load; never shown as the empty state.
@@ -95,52 +90,9 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
 
   @override
   void dispose() {
-    _password.dispose();
     _actor.dispose();
     _resourceType.dispose();
     super.dispose();
-  }
-
-  static String _failureMessage(Object error) =>
-      switch (classifyStepUpFailure(error)) {
-        StepUpFailure.sessionExpired =>
-          'Your session has expired. Please sign in again.',
-        StepUpFailure.tooManyAttempts =>
-          'Too many attempts. Wait a minute and try again.',
-        StepUpFailure.unreachable =>
-          'Unable to reach the server. Try again shortly.',
-      };
-
-  Future<void> _verify() async {
-    if (_password.text.isEmpty) {
-      setState(() => _passwordError = 'Enter your password.');
-      return;
-    }
-    setState(() {
-      _verifying = true;
-      _passwordError = null;
-      _message = null;
-    });
-    final password = _password.text;
-    _password.clear();
-    try {
-      final verified = await _repo.verifyStepUpPassword(password);
-      if (mounted) {
-        setState(
-          () => _message = verified
-              ? 'Sensitive actions are verified for five minutes.'
-              : 'Verification failed. Check your password and try again.',
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() => _message = _failureMessage(error));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _verifying = false);
-      }
-    }
   }
 
   Future<void> _toggleAccessEvents(bool value) {
@@ -470,55 +422,6 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Verify sensitive actions',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        testId(
-          'security_password',
-          TextFormField(
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) {
-              if (!_verifying) _verify();
-            },
-            key: const Key('security_password'),
-            controller: _password,
-            obscureText: true,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: 'Current password',
-              errorText: _passwordError,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        testId(
-          'security_verify',
-          FilledButton(
-            key: const Key('security_verify'),
-            onPressed: _verifying ? null : _verify,
-            child: _verifying
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: testId(
-                      'security_verify_loading',
-                      const CircularProgressIndicator(
-                        key: Key('security_verify_loading'),
-                        strokeWidth: 2,
-                      ),
-                    ),
-                  )
-                : const Text('Verify for five minutes'),
-          ),
-        ),
-        if (_message != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-            child: Text(_message!),
-          ),
         if (widget.session.hasPermission('AUDIT_LOG_READ')) ...[
           const SizedBox(height: AppSpacing.xl),
           const Text(

@@ -7,20 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:sitepulse/ui/components/security_center_page.dart';
 import 'package:sitepulse/ui/components/step_up_prompt.dart';
 import 'package:sitepulse_data/data/datasources/auth_security_remote_datasource.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
-import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 
 const _expired = 'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.';
 const _tooMany = 'Çok fazla deneme yaptınız. Bir dakika bekleyip tekrar deneyin.';
-const _wrongEn = 'Verification failed. Check your password and try again.';
-const _expiredEn = 'Your session has expired. Please sign in again.';
-const _tooManyEn = 'Too many attempts. Wait a minute and try again.';
-const _unreachableEn = 'Unable to reach the server. Try again shortly.';
 const _unreachable = 'Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin.';
 
 class _FakeRepo extends Fake implements AuthSecurityRepository {
@@ -45,18 +39,6 @@ AuthSecurityRemoteDatasource _datasource(http.Client transport) =>
 
 ApiException _status(int code) =>
     ApiException(message: 'x', statusCode: code);
-
-const _session = UserSession(
-  id: '1',
-  fullName: 'Resident',
-  email: 'resident@example.com',
-  phone: '',
-  role: UserRole.homeResident,
-  siteName: 'Site',
-  unitName: 'Unit',
-  authProvider: AuthProvider.local,
-  permissions: [],
-);
 
 void main() {
   group('AuthSecurityRemoteDatasource', () {
@@ -115,68 +97,14 @@ void main() {
     });
   });
 
-  // (outcome, Turkish StepUpPromptPage text, English SecurityCenterPage text)
-  final outcomes = <String, (Future<bool> Function(), String, String)>{
-    'wrong password (false)': (
-      () async => false,
-      stepUpWrongPasswordMessage,
-      _wrongEn,
-    ),
-    '401': (() async => throw _status(401), _expired, _expiredEn),
-    '429': (() async => throw _status(429), _tooMany, _tooManyEn),
-    '500': (() async => throw _status(500), _unreachable, _unreachableEn),
-    'timeout': (
-      () async => throw TimeoutException('slow'),
-      _unreachable,
-      _unreachableEn,
-    ),
+  // (outcome, StepUpPromptPage text)
+  final outcomes = <String, (Future<bool> Function(), String)>{
+    'wrong password (false)': (() async => false, stepUpWrongPasswordMessage),
+    '401': (() async => throw _status(401), _expired),
+    '429': (() async => throw _status(429), _tooMany),
+    '500': (() async => throw _status(500), _unreachable),
+    'timeout': (() async => throw TimeoutException('slow'), _unreachable),
   };
-
-  group('SecurityCenterPage step-up errors', () {
-    Future<_FakeRepo> pumpPage(
-      WidgetTester tester,
-      Future<bool> Function() outcome,
-    ) async {
-      final repo = _FakeRepo(outcome);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SecurityCenterPage(session: _session, repository: repo),
-        ),
-      );
-      return repo;
-    }
-
-    for (final entry in outcomes.entries) {
-      testWidgets('${entry.key} shows its own message', (tester) async {
-        final repo = await pumpPage(tester, entry.value.$1);
-        await tester.enterText(find.byKey(const Key('security_password')), 'pw');
-        await tester.tap(find.byKey(const Key('security_verify')));
-        await tester.pumpAndSettle();
-        expect(repo.calls, 1);
-        expect(find.text(entry.value.$3), findsOneWidget);
-      });
-    }
-
-    testWidgets('success confirms verification', (tester) async {
-      await pumpPage(tester, () async => true);
-      await tester.enterText(find.byKey(const Key('security_password')), 'pw');
-      await tester.tap(find.byKey(const Key('security_verify')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Sensitive actions are verified for five minutes.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('empty password shows an inline error without a request',
-        (tester) async {
-      final repo = await pumpPage(tester, () async => true);
-      await tester.tap(find.byKey(const Key('security_verify')));
-      await tester.pumpAndSettle();
-      expect(repo.calls, 0);
-      expect(find.text('Enter your password.'), findsOneWidget);
-    });
-  });
 
   group('StepUpPromptPage step-up errors', () {
     for (final entry in outcomes.entries) {
