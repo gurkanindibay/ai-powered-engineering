@@ -51,6 +51,8 @@ class SaasAdmin:
         by_id(self.page, "btn_confirmation_confirm").click()
 
     def reset_admin_password(self, site_id: str, step_up_password: str) -> "SiteCredentials":
+        """Reset a site admin's password. The reset asks for the password on demand, so the
+        session must not have stepped up in the last five minutes (the suite never pre-verifies)."""
         by_id(self.page, f"btn_reset_admin_password_{site_id}").click()
         by_id(self.page, "btn_confirmation_confirm").click()
         from pages.shell import Shell

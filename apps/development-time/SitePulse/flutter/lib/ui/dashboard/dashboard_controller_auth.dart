@@ -971,7 +971,8 @@ extension DashboardControllerAuth on DashboardController {
           tempPassword = issued;
         } else {
           _siteAdminResetNeedsStepUp = _isStepUpRequired(response);
-          _authMessage = extractErrorMessage(
+          // The dialog asks for the password next; a failure message would show first.
+          _authMessage = _siteAdminResetNeedsStepUp ? null : extractErrorMessage(
             response,
             fallback: 'Şifre yenilenemedi.',
           );
