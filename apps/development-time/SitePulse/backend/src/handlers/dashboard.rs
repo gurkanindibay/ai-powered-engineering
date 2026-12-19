@@ -440,10 +440,50 @@ pub async fn get_site_overview(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Query(mut query): Query<crate::models::SiteOverviewQuery>,
+    claims: Option<axum::Extension<crate::auth::Claims>>,
 ) -> impl IntoResponse {
     if let Err(denied) = scope.pin_opt(&mut query.site_id) {
-        return denied.json();
+        return denied.json().into_response();
     }
+    let accessible_site_ids = if scope.is_platform() {
+        None
+    } else if let Some(axum::Extension(ref c)) = claims {
+        match crate::security::user(&state, &c.sub).await {
+            Ok(user) => {
+                match crate::services::profile_service::held_profiles(&state, &user).await {
+                    Ok(profiles) => {
+                        let mut ids: Vec<String> = profiles
+                            .into_iter()
+                            .filter(|p| p.role == Role::SiteManager)
+                            .map(|p| p.site_id)
+                            .collect();
+                        if let Some(own) = scope.own_site() {
+                            if !own.is_empty() && !ids.iter().any(|id| site_ids_match(id, own)) {
+                                ids.push(own.to_string());
+                            }
+                        }
+                        Some(ids)
+                    }
+                    Err(err) => return err.into_response(),
+                }
+            }
+            Err(_) => Some(
+                scope
+                    .own_site()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| vec![s.to_string()])
+                    .unwrap_or_default(),
+            ),
+        }
+    } else {
+        Some(
+            scope
+                .own_site()
+                .filter(|s| !s.is_empty())
+                .map(|s| vec![s.to_string()])
+                .unwrap_or_default(),
+        )
+    };
     // Read-only: no advance offset (that used to settle every tenant's dues on
     // each overview load, under the global write lock).
     let inner = state.inner.read().await;
@@ -559,12 +599,19 @@ pub async fn get_site_overview(
         .unwrap_or_else(|| available_periods.first().cloned().unwrap_or_default());
     let today = crate::services::finance_common::site_today(&inner, &site_id);
 
-    // 4. Available sites list for site switcher (deduplicated by name)
+    // 4. Available sites list for site switcher (scoped to caller, deduplicated by site id)
     let mut available_sites: Vec<crate::models::SiteSummaryBriefDto> = Vec::new();
     for s in &inner.sites {
+        let allowed = match accessible_site_ids.as_deref() {
+            None => true,
+            Some(ids) => ids.iter().any(|id| site_ids_match(&s.id, id)),
+        };
+        if !allowed {
+            continue;
+        }
         if !available_sites
             .iter()
-            .any(|existing| existing.name == s.name)
+            .any(|existing| site_ids_match(&existing.id, &s.id))
         {
             let count = inner
                 .units
@@ -786,6 +833,7 @@ pub async fn get_site_overview(
         StatusCode::OK,
         Json(serde_json::to_value(response).unwrap()),
     )
+        .into_response()
 }
 
 fn resolve_overview_block_code(
@@ -964,7 +1012,7 @@ mod tests {
             site_id: Some("4".to_string()),
             period: None,
         };
-        let res = super::get_site_overview(State(state), scope, Query(query))
+        let res = super::get_site_overview(State(state), scope, Query(query), None)
             .await
             .into_response();
         assert_eq!(res.status(), StatusCode::OK);
