@@ -77,6 +77,9 @@ pub struct SiteFlatStatusDto {
     pub paid_date_str: Option<String>,
     pub virtual_iban: Option<String>,
     pub advance_balance: Decimal,
+    /// Unpaid debt from periods before the selected one.
+    #[serde(default)]
+    pub older_debt: Decimal,
     #[serde(default)]
     pub registered_payer_names: Vec<String>,
     #[serde(default)]

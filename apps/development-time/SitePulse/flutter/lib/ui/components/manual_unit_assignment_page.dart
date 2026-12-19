@@ -225,7 +225,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '• ${flat.residentName}',
+                          '• ${flat.residentLabel}',
                           style: TextStyle(
                             color: AppColors.textSecondary(context),
                             fontSize: 13,
@@ -289,7 +289,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
     bool rememberIban = txn.senderIban != null && txn.senderIban!.isNotEmpty;
     final messageController = TextEditingController(
       text:
-          'Sayın ${flat.residentName}, ${flat.flatDesc} nolu dairenize ait ${formatTry(txn.amount)} tutarındaki aidat ödemeniz banka hareketleri ile eşleştirilmiş ve onaylanmıştır. Teşekkür ederiz.',
+          'Sayın ${flat.hasResident ? flat.residentName : "Kat Sakini"}, ${flat.flatDesc} nolu dairenize ait ${formatTry(txn.amount)} tutarındaki aidat ödemeniz banka hareketleri ile eşleştirilmiş ve onaylanmıştır. Teşekkür ederiz.',
     );
 
     final confirmed = await showSpPage<bool>(
@@ -372,7 +372,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Kat Maliki / Sakin: ${flat.residentName}',
+                              'Kat Maliki / Sakin: ${flat.residentLabel}',
                               style: TextStyle(color: AppColors.textPrimary(dialogCtx), fontSize: 12),
                             ),
                             const SizedBox(height: 4),
@@ -466,7 +466,7 @@ class _ManualUnitAssignmentPageState extends State<ManualUnitAssignmentPage> {
                                 ),
                               ),
                               subtitle: Text(
-                                'Gelecek ödemelerde bu hesaptan (${txn.senderIban}) yapılan transferler açıklama boş olsa dahi otomatik olarak ${flat.flatDesc} (${flat.residentName}) ile eşleştirilecektir.',
+                                'Gelecek ödemelerde bu hesaptan (${txn.senderIban}) yapılan transferler açıklama boş olsa dahi otomatik olarak ${flat.flatDesc} (${flat.residentLabel}) ile eşleştirilecektir.',
                                 style: TextStyle(
                                   color: AppColors.textSecondary(dialogCtx),
                                   fontSize: 12,

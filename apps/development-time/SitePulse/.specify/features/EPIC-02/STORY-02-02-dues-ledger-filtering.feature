@@ -29,3 +29,16 @@ Feature: Flat-by-flat dues ledger and filtering
     When the manager views the dues ledger
     Then overdue flats appear before other unpaid flats and paid flats
     And the ledger identifies the selected billing month
+
+  @SC-02-02-05 @layer:flutter @linked @core @role_manager
+  Scenario: A row shows the unit's debt from earlier periods
+    Given a flat that owes for the selected month and for an earlier one
+    When the manager views the dues ledger
+    Then the row shows the older amount separately
+    And choosing it opens the unit's statement
+
+  @SC-02-02-06 @layer:flutter @linked @core @role_manager
+  Scenario: A flat without a registered resident shows an empty state
+    Given a flat nobody is registered in
+    When the manager views the dues ledger
+    Then the row shows "Kayıtlı sakin yok" instead of a generated name

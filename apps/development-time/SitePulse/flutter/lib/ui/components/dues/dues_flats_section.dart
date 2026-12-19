@@ -20,6 +20,8 @@ import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../features/payments/views/payment_tracking_page.dart';
+import '../../payments/resident_statement_page.dart';
+import '../app_fullscreen_page.dart';
 import 'dues_accrual_dialog.dart';
 
 /// Per-unit dues status for the selected month, with search and status filter.
@@ -333,7 +335,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     final tone = _toneForFlat(flat);
     final label = flat.isPaid
         ? (flat.amountDue == Decimal.zero
-              ? 'BORÇ YOK'
+              ? (flat.hasOlderDebt ? 'DÖNEM BORCU YOK' : 'BORÇ YOK')
               : 'ÖDENDİ (${flat.paidDateStr ?? "Banka"})')
         : (flat.daysOverdue > 0
               ? '${flat.daysOverdue} Gün Gecikti'
@@ -345,6 +347,34 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
     return testId(
       'dues_status_badge_${flat.id}',
       SpStatusBadge(label: label, tone: tone, icon: icon),
+    );
+  }
+
+  /// Arrears from earlier periods, which the selected month's amount leaves out.
+  Widget _buildOlderDebt(BuildContext context, FlatPaymentStatus flat) {
+    final color = SpTone.danger.accent(context);
+    return testId(
+      'dues_older_debt_${flat.id}',
+      TextButton.icon(
+        key: Key('dues_older_debt_${flat.id}'),
+        onPressed: () => AppFullscreenPage.push<void>(
+          context: context,
+          builder: (_) => ResidentStatementPage(
+            unitId: flat.id,
+            subtitle: flat.flatDesc,
+          ),
+        ),
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+          minimumSize: const Size(0, kMinTouchTarget),
+        ),
+        icon: const Icon(Icons.history, size: 14),
+        label: Text(
+          '+ ${formatTry(flat.olderDebt)} eski borç',
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      ),
     );
   }
 
@@ -514,7 +544,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           Expanded(
             flex: 3,
             child: Text(
-              flat.residentName,
+              flat.residentLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -525,9 +555,12 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
           ),
           Expanded(
             flex: 2,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: _buildStatusBadge(flat),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildStatusBadge(flat),
+                if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
+              ],
             ),
           ),
           SizedBox(
@@ -596,7 +629,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
                       ),
                     ),
                     Text(
-                      flat.residentName,
+                      flat.residentLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -631,6 +664,7 @@ class _DuesFlatsSectionState extends State<DuesFlatsSection> {
             runSpacing: AppSpacing.xs,
             children: [
               _buildStatusBadge(flat),
+              if (flat.hasOlderDebt) _buildOlderDebt(context, flat),
               Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: AppSpacing.xs,

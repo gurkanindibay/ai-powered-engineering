@@ -274,6 +274,9 @@ class FlatPaymentStatus {
   final Decimal billedAmount;
   final Decimal collectedAmount;
   final Decimal advanceBalance;
+
+  /// Unpaid debt from periods before the one this row describes.
+  final Decimal olderDebt;
   final int daysOverdue;
   final bool isPaid;
   final String? paidDateStr;
@@ -290,6 +293,7 @@ class FlatPaymentStatus {
     Decimal? billedAmount,
     Decimal? collectedAmount,
     Decimal? advanceBalance,
+    Decimal? olderDebt,
     required this.daysOverdue,
     required this.isPaid,
     this.paidDateStr,
@@ -298,7 +302,15 @@ class FlatPaymentStatus {
     this.collectableDueIds = const {},
   }) : billedAmount = billedAmount ?? Decimal.zero,
        collectedAmount = collectedAmount ?? Decimal.zero,
-       advanceBalance = advanceBalance ?? Decimal.zero;
+       advanceBalance = advanceBalance ?? Decimal.zero,
+       olderDebt = olderDebt ?? Decimal.zero;
+
+  bool get hasOlderDebt => olderDebt > Decimal.zero;
+
+  bool get hasResident => residentName.trim().isNotEmpty;
+
+  /// [residentName], or the empty state for a unit nobody is registered in.
+  String get residentLabel => hasResident ? residentName : 'Kayıtlı sakin yok';
 
   bool get hasAdvanceBalance => advanceBalance > Decimal.zero;
 
@@ -322,6 +334,7 @@ class FlatPaymentStatus {
     Decimal? billedAmount,
     Decimal? collectedAmount,
     Decimal? advanceBalance,
+    Decimal? olderDebt,
     int? daysOverdue,
     bool? isPaid,
     String? paidDateStr,
@@ -337,6 +350,7 @@ class FlatPaymentStatus {
       billedAmount: billedAmount ?? this.billedAmount,
       collectedAmount: collectedAmount ?? this.collectedAmount,
       advanceBalance: advanceBalance ?? this.advanceBalance,
+      olderDebt: olderDebt ?? this.olderDebt,
       daysOverdue: daysOverdue ?? this.daysOverdue,
       isPaid: isPaid ?? this.isPaid,
       paidDateStr: paidDateStr ?? this.paidDateStr,

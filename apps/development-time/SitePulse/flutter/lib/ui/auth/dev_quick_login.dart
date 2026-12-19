@@ -434,7 +434,7 @@ class _DevQuickLoginPanelState extends State<DevQuickLoginPanel> {
       items: [
         for (final f in flats.take(4))
           DevQuickPick(
-            title: '${f.block} D:${f.unitNo} - ${f.residentName}',
+            title: '${f.block} D:${f.unitNo} - ${f.residentLabel}',
             subtitle: 'Aylık Aidat: ${formatTry(f.amountDue)}',
             actionLabel: 'Seç ve Gir',
             color: AppColors.accentGreen,
