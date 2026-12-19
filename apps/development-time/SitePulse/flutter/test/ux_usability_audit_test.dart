@@ -683,6 +683,38 @@ void main() {
     });
 
     testWidgets(
+        'audit entry button is shown only to roles with AUDIT_LOG_READ (R-10)',
+        (tester) async {
+      tester.view.physicalSize = UxViewport.mobile390.size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final resident = _populatedController(role: UserRole.homeResident);
+      addTearDown(resident.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(body: ProfileRoleSheet(controller: resident)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('btn_security_center')), findsNothing);
+      expect(find.text('Denetim kayıtları'), findsNothing);
+
+      final manager = _populatedController(role: UserRole.siteManager);
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(body: ProfileRoleSheet(controller: manager)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('btn_security_center')), findsOneWidget);
+      expect(find.text('Denetim kayıtları'), findsOneWidget);
+    });
+
+    testWidgets(
         'ForcePasswordChangeScreen and AnnouncementComposerPage hold clean UX ratchet',
         (tester) async {
       final controllers = <DashboardController>[];
