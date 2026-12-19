@@ -352,15 +352,20 @@ Executable scenarios: [`STORY-09-08-tariff-override-and-bulk-correction.feature`
 - **Epic Ref:** `EPIC-09` | **Migrations:** `V16__payment_ledger_integrity.sql`, `V17__payment_ledger_hardening.sql`, `V18__payments_phase2.sql`, `V71__payment_value_date.sql`
 - **Description:** Preserve an immutable collection ledger by disallowing destructive in-place payment edits and providing audited remediation workflows in `handlers/payments.rs`:
   1. **Payment Reversal (`POST /api/v1/payments/reverse`):** Requires step-up (`PaymentReverse`), reverses settlement allocations, and stamps an offsetting reversal record.
-  2. **Four-Eyes Payment Reassignment (`POST /api/v1/payments/reassignments`, `POST /api/v1/payments/reassignments/{id}/decide`, `GET /api/v1/payments/reassignments`):** Moves a misattributed payment to the correct unit/debtor after approval by a second authorized user.
+  2. **Four-Eyes Payment Reassignment (`POST /api/v1/payments/reassignments`, `POST /api/v1/payments/reassignments/{id}/decide`, `GET /api/v1/payments/reassignments`):** Moves a misattributed payment by reversing the original receipt and recording a replacement payment on the target unit/debtor at approval time after a second authorized user approves.
   3. **Receipt Edit Validation (`POST /api/v1/payments/receipts/{id}/validate-edit`):** Evaluates whether a proposed receipt change is permissible or requires reversal/reassignment.
-  4. **Value Date (`V71`):** Stores `value_date` (`valör tarihi`) on `payment_receipts` and `payment_entries` so late-fee and backdated settlement calculations use the bank value date.
+  4. **Value Date (`V71`):** Stores an optional `value_date` (`valör tarihi`) column on `payment_receipts` and `payment_entries` for direct payment/reconciliation recording so late-fee and backdated settlement calculations use the bank value date when supplied.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
-  Scenario: Site Manager requests four-eyes payment reassignment with value date preserved
-    Given a settled payment receipt recorded with value_date on the wrong unit
+  Scenario: Site Manager requests four-eyes payment reassignment via reversal and replacement
+    Given a settled payment receipt recorded on the wrong unit
     When an authorized user submits POST /api/v1/payments/reassignments and a second approver decides it
-    Then the original allocations are reversed and re-applied to the target unit preserving value_date
+    Then the original receipt is reversed and a replacement payment is recorded and allocated on the target unit
+
+  Scenario: Payment receipt and ledger entry store bank value date when recorded
+    Given a payment is recorded with an explicit bank value_date
+    When the receipt and payment entry are persisted
+    Then payment_receipts.value_date and payment_entries.value_date store the supplied bank value date
   ```
 
 Executable scenarios: [`STORY-09-09-payment-reversals-and-reassignments.feature`](../features/EPIC-09/STORY-09-09-payment-reversals-and-reassignments.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).

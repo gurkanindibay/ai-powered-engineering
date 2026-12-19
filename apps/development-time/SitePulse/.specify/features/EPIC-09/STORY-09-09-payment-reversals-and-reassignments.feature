@@ -1,11 +1,18 @@
 @EPIC-09 @STORY-09-09
 Feature: Payment reversals, reassignments, edit validation, and value date
   Settled payments cannot be destructively edited in place; reversals, four-eyes
-  reassignments, edit validation, and bank value_date preserve ledger integrity.
+  reassignments, edit validation, and bank value_date storage preserve ledger integrity.
 
-  # Pending: Dedicated Gherkin test linkage for payment reversals, reassignments, validate-edit, and V71 value_date.
+  # Pending: Dedicated Gherkin test linkage for payment reversals, reassignments, and validate-edit.
   @SC-09-09-01 @pending
-  Scenario: Four-eyes payment reassignment reverses and re-applies receipt preserving value_date
-    Given a payment receipt with value_date recorded against the wrong unit
+  Scenario: Four-eyes payment reassignment reverses the original receipt and records a replacement payment
+    Given a settled payment receipt recorded against the wrong unit
     When an authorized user requests reassignment and a second approver approves it
-    Then the original settlement is reversed and re-applied to the target unit with value_date preserved
+    Then the original receipt is reversed and a replacement payment is recorded and allocated on the target unit
+
+  # Pending: Dedicated Gherkin test linkage for V71 payment_receipts.value_date and payment_entries.value_date storage.
+  @SC-09-09-02 @pending
+  Scenario: Recorded payment stores bank value_date on receipt and ledger entry
+    Given a payment recorded with an explicit bank value_date
+    When the transaction is persisted
+    Then payment_receipts.value_date and payment_entries.value_date store the supplied value date
