@@ -5,7 +5,7 @@ import pytest
 
 from pages import ManagerCockpit
 from support import stack as st
-from support.flutter import by_id, text_of, wait_for_app
+from support.flutter import by_id, fill, text_of, wait_for_app
 
 
 
@@ -72,13 +72,15 @@ def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, a
     wait_for_app(page)
     by_id(page, "public_registration_submit_button").wait_for(timeout=15_000)
 
-    by_id(page, "public_registration_block_field").locator("input").fill("B Blok")
-    by_id(page, "public_registration_unit_no_field").locator("input").fill("18")
-    by_id(page, "public_registration_floor_field").locator("input").fill("4")
-    by_id(page, "public_registration_full_name_field").locator("input").fill("Kerem Browser")
-    by_id(page, "public_registration_email_field").locator("input").fill("kerem.browser@e2e.test")
-    by_id(page, "public_registration_phone_field").locator("input").fill("0532 123 45 67")
-    by_id(page, "public_registration_submit_button").click()
+    fill(page, "public_registration_block_field", "B Blok")
+    fill(page, "public_registration_unit_no_field", "18")
+    fill(page, "public_registration_floor_field", "4")
+    fill(page, "public_registration_full_name_field", "Kerem Browser")
+    fill(page, "public_registration_email_field", "kerem.browser@e2e.test")
+    fill(page, "public_registration_phone_field", "0532 123 45 67")
+    submit_btn = by_id(page, "public_registration_submit_button")
+    submit_btn.scroll_into_view_if_needed()
+    submit_btn.click()
 
     pending_card = by_id(page, "public_registration_pending_success")
     pending_card.wait_for(timeout=15_000)
@@ -89,12 +91,14 @@ def test_signed_out_visitor_opens_generated_invite_link_and_submits(page, api, a
     page.goto(invalid_url, wait_until="domcontentloaded")
     wait_for_app(page)
     by_id(page, "public_registration_submit_button").wait_for(timeout=15_000)
-    by_id(page, "public_registration_block_field").locator("input").fill("B Blok")
-    by_id(page, "public_registration_unit_no_field").locator("input").fill("19")
-    by_id(page, "public_registration_full_name_field").locator("input").fill("Kerem Invalid")
-    by_id(page, "public_registration_email_field").locator("input").fill("kerem.invalid@e2e.test")
-    by_id(page, "public_registration_phone_field").locator("input").fill("0532 123 45 68")
-    by_id(page, "public_registration_submit_button").click()
+    fill(page, "public_registration_block_field", "B Blok")
+    fill(page, "public_registration_unit_no_field", "19")
+    fill(page, "public_registration_full_name_field", "Kerem Invalid")
+    fill(page, "public_registration_email_field", "kerem.invalid@e2e.test")
+    fill(page, "public_registration_phone_field", "0532 123 45 68")
+    submit_btn = by_id(page, "public_registration_submit_button")
+    submit_btn.scroll_into_view_if_needed()
+    submit_btn.click()
 
     invalid_card = by_id(page, "public_registration_invalid_token")
     invalid_card.wait_for(timeout=15_000)
