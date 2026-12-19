@@ -7,7 +7,9 @@
 use chrono::{DateTime, Duration, Utc};
 use tokio_postgres::types::ToSql;
 
-use crate::authorization::SecurityError;
+/// A filter value that failed validation; the HTTP layer maps it to 400.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidAuditFilter;
 
 /// Longest date range a single audit query may cover.
 pub const MAX_RANGE_DAYS: i64 = 92;
@@ -45,7 +47,7 @@ pub struct AuditFilter {
     resource_id: Option<String>,
 }
 
-fn clean(value: &Option<String>, name: &str) -> Result<Option<String>, SecurityError> {
+fn clean(value: &Option<String>, name: &str) -> Result<Option<String>, InvalidAuditFilter> {
     let Some(raw) = value else {
         return Ok(None);
     };
@@ -55,12 +57,15 @@ fn clean(value: &Option<String>, name: &str) -> Result<Option<String>, SecurityE
     }
     if trimmed.chars().count() > MAX_TEXT_LEN || trimmed.chars().any(char::is_control) {
         tracing::warn!(filter = name, "rejected audit filter value");
-        return Err(SecurityError::BadRequest);
+        return Err(InvalidAuditFilter);
     }
     Ok(Some(trimmed.to_string()))
 }
 
-fn instant(value: &Option<String>, name: &str) -> Result<Option<DateTime<Utc>>, SecurityError> {
+fn instant(
+    value: &Option<String>,
+    name: &str,
+) -> Result<Option<DateTime<Utc>>, InvalidAuditFilter> {
     let Some(text) = clean(value, name)? else {
         return Ok(None);
     };
@@ -68,7 +73,7 @@ fn instant(value: &Option<String>, name: &str) -> Result<Option<DateTime<Utc>>, 
         .map(|moment| Some(moment.with_timezone(&Utc)))
         .map_err(|_| {
             tracing::warn!(filter = name, "rejected audit filter timestamp");
-            SecurityError::BadRequest
+            InvalidAuditFilter
         })
 }
 
@@ -76,9 +81,9 @@ impl AuditFilter {
     /// Validate raw query values.
     ///
     /// # Errors
-    /// `BadRequest` for an unbounded, inverted or over-long date range, an
+    /// `InvalidAuditFilter` for an unbounded, inverted or over-long date range, an
     /// unknown outcome, a malformed category, or an oversized text value.
-    pub fn parse(raw: &RawAuditFilter) -> Result<Self, SecurityError> {
+    pub fn parse(raw: &RawAuditFilter) -> Result<Self, InvalidAuditFilter> {
         let from = instant(&raw.from, "from")?;
         let to = instant(&raw.to, "to")?;
         match (from, to) {
@@ -86,12 +91,12 @@ impl AuditFilter {
             (Some(start), Some(end)) => {
                 if end <= start || end - start > Duration::days(MAX_RANGE_DAYS) {
                     tracing::warn!("rejected audit date range: inverted or over-long");
-                    return Err(SecurityError::BadRequest);
+                    return Err(InvalidAuditFilter);
                 }
             }
             _ => {
                 tracing::warn!("rejected audit date range: unbounded");
-                return Err(SecurityError::BadRequest);
+                return Err(InvalidAuditFilter);
             }
         }
         let outcome = clean(&raw.outcome, "outcome")?;
@@ -99,13 +104,13 @@ impl AuditFilter {
             .as_deref()
             .is_some_and(|value| !OUTCOMES.contains(&value))
         {
-            return Err(SecurityError::BadRequest);
+            return Err(InvalidAuditFilter);
         }
         let action_category = clean(&raw.action_category, "action_category")?;
         if action_category.as_deref().is_some_and(|value| {
             value.len() > MAX_CATEGORY_LEN || !value.chars().all(|c| c.is_ascii_alphanumeric())
         }) {
-            return Err(SecurityError::BadRequest);
+            return Err(InvalidAuditFilter);
         }
         Ok(Self {
             from,
@@ -220,10 +225,7 @@ mod tests {
             raw(Some("2026-01-01T00:00:00Z"), Some("2026-06-01T00:00:00Z")),
             raw(Some("yesterday"), Some("2026-06-01T00:00:00Z")),
         ] {
-            assert!(matches!(
-                AuditFilter::parse(&bad),
-                Err(SecurityError::BadRequest)
-            ));
+            assert!(matches!(AuditFilter::parse(&bad), Err(InvalidAuditFilter)));
         }
         let exact = raw(Some("2026-01-01T00:00:00Z"), Some("2026-04-03T00:00:00Z"));
         assert!(AuditFilter::parse(&exact).is_ok(), "92 days is allowed");
@@ -236,17 +238,23 @@ mod tests {
             action_category: Some("PAYMENT".into()),
             ..RawAuditFilter::default()
         };
-        assert!(AuditFilter::parse(&input).is_ok());
+        let parsed = AuditFilter::parse(&input).expect("valid");
+        assert_eq!(
+            parsed.summary(),
+            serde_json::json!({"action_category":"PAYMENT","outcome":"DENIED"})
+        );
+        let bad =
+            |input: &RawAuditFilter| matches!(AuditFilter::parse(input), Err(InvalidAuditFilter));
         input.outcome = Some("MAYBE".into());
-        assert!(AuditFilter::parse(&input).is_err());
+        assert!(bad(&input), "unknown outcome");
         input.outcome = None;
         input.action_category = Some("PAY%".into());
-        assert!(AuditFilter::parse(&input).is_err());
+        assert!(bad(&input), "wildcard category");
         input.action_category = None;
         input.actor = Some("x".repeat(MAX_TEXT_LEN + 1));
-        assert!(AuditFilter::parse(&input).is_err());
+        assert!(bad(&input), "oversized actor");
         input.actor = Some("a\nb".into());
-        assert!(AuditFilter::parse(&input).is_err());
+        assert!(bad(&input), "control character");
     }
 
     #[test]

@@ -518,7 +518,8 @@ pub async fn audit_events(
         outcome: query.outcome,
         resource_type: query.resource_type,
         resource_id: query.resource_id,
-    })?;
+    })
+    .map_err(|_| SecurityError::BadRequest)?;
     let (predicates, bound) = filter.predicates(5);
     let sql = format!(
         "SELECT row_to_json(e)::text FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
