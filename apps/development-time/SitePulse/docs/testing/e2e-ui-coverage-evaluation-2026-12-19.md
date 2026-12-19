@@ -8,21 +8,23 @@
 
 **The problem is coverage transparency and UI depth, not missing tooling:**
 
-| Signal | Published Headline | Actual UI-Triggered (Playwright) | Key Gap |
+| Signal | Published Headline | Browser-Backed (Playwright) | Key Gap |
 | --- | ---: | ---: | --- |
-| Live Pages scenarios | **`798 / 815` passing (`97.9%`)** (`16` planned, `1` nightly `no_result`) | **`155 / 815` (`19.0%`)** (`113` bypass/helper, `31` UI login, `11` pytest-bdd) | **`643 / 798` (`80.6%`)** passing scenarios run **no browser** (`406` Rust, `121` Flutter widget, `114` API/SQL, `2` pure math) |
-| `@layer:gui` scenarios (`213`) | `204 / 213` passing (`95.8%`) | **`143 / 213` (`67.1%`)** in Playwright | **`61` (`28.6%`)** pass via non-browser tests (`38` Flutter widget, `15` Rust, `8` API/SQL-only) |
-| `e2e/tests/` (`294` functions) | `352 / 352` E2E JUnit passed (`2,832.7s`) | **`146` (`49.7%`)** open a browser | **`148` (`50.3%`)** never open a browser (`121` API/SQL, `21` ignored Cargo wrappers, `6` pure math) |
-| Browser auth path (`146` tests) | 18 files use `login_as()` (`90` calls) | **`21`** use `LoginPage.login()` (`14.4%` of browser) | **`88` (`60.3%`)** bypass login via `localStorage` injection |
+| Live Pages scenarios | **`798 / 815` passing (`97.9%`)** (`16` planned, `1` nightly `no_result`) | **`158 / 815` (`19.4%`)** (`113` bypass/other, `31` UI login, `11` pytest-bdd, `3` fixture-driven) | **`640 / 798` (`80.2%`)** passing scenarios run **no browser** (`406` Rust, `121` Flutter widget, `111` API/SQL, `2` pure math) |
+| `@layer:gui` scenarios (`213`) | `204 / 213` passing (`95.8%`) | **`146 / 213` (`68.5%`)** in Playwright | **`58` (`27.2%`)** pass via non-browser tests (`38` Flutter widget, `15` Rust, `5` API/SQL-only) |
+| `e2e/tests/` (`294` functions) | `352 / 352` E2E JUnit passed (`2,832.7s`) | **`150` (`51.0%`)** open a browser (`4` via fixtures) | **`144` (`49.0%`)** never open a browser (`117` API/SQL, `21` ignored Cargo wrappers, `6` pure math) |
+| Browser auth path (`150` tests) | 18 files use `login_as()` (`90` calls) | **`21`** use `LoginPage.login()` (`14.0%` of browser) | **`88` (`58.7%`)** bypass login via `localStorage` injection |
 | Flutter `testId()` (`420` static) | Defined in `flutter/lib/` | **`217` (`51.7%`)** referenced in `e2e/*.py` | **`203` (`48.3%`)** untouched; **7 screens** with `testId()`s have `0` hits |
+
+> **Classification rule (browser-backed ceiling):** A scenario counts as *Playwright browser-backed* if at least one passing `evidence_cases` entry in `product-status.json` is a `pytest-bdd` scenario or an `e2e/tests/` test that opens Chromium directly (`page`, `login_as`, `login_page`) or transitively through a fixture (`saas_ui` in `test_epic03_saas.py`, `two_household_members` in `test_epic08_occupancy.py`). Mixed-evidence scenarios (e.g. both backend and browser cases) count as browser-backed. Because fixture-driven tests can use the browser only for setup while executing the action under test via API (e.g. `SC-08-02-02` `test_household_members_are_archived_on_move_out`), strict *UI-triggered action* coverage is a subset of this `158 / 815` (`19.4%`) ceiling.
 
 ## 2. Why Manual Testing Catches Bugs the Harness Misses
 
-1. **Conflated metrics:** `798/815` passing mixes Rust unit/integration tests, mocked Flutter widget tests, and API-only tests with browser E2E — hiding the `19.0%` actual Playwright rate.
+1. **Conflated metrics:** `798/815` passing mixes Rust unit/integration tests, mocked Flutter widget tests, and API-only tests with browser E2E — hiding the `19.4%` browser-backed rate.
 2. **Read-heavy UI tests + API seeding:** Most Playwright tests inject sessions via `login_as()` and seed data via `api.*`/`stack.sql`, then only assert a read/filter view (e.g. `test_epic09_payments.py`), skipping form submission, validation, pickers, and session refresh.
 3. **Untested & thinly tested screens:** 7 distinct Flutter screens that define `testId()`s have **zero** Playwright references; 4 complex screens have `<30%` `testId()` coverage.
 4. **Silent `4xx` responses:** `page_guard` (`e2e/conftest.py:181-203`) fails on `5xx`, JS `pageerror`, and `403 PASSWORD_CHANGE_REQUIRED`, but only logs other `4xx` responses to JUnit `client_errors` so negative tests don't break — allowing accidental `400`/`403`/`404`/`422` regressions to pass silently.
-5. **Unenforced `@layer:gui` & stale tracking:** 61 `@layer:gui` scenarios have no browser test; 9 of 11 `e2e/steps/epic*_steps.py` files are 52-byte empty stubs; 5 `@pending` scenarios still reference closed issues (`#1247`, `#1003`, `#1009`); `TEST_STRATEGY.md` is stale (`2026-11-24`: 466 scenarios, 41 sleeps). *(Note: the lone live `no_result`, `SC-07-14-09`, is linked to nightly-only `e2e/nightly/test_tenant_contract.py:1281`.)*
+5. **Unenforced `@layer:gui` & stale tracking:** 58 `@layer:gui` scenarios pass with no browser test; 9 of 11 `e2e/steps/epic*_steps.py` files are 52-byte empty stubs; 5 `@pending` scenarios still reference closed issues (`#1247`, `#1003`, `#1009`); `TEST_STRATEGY.md` is stale (`2026-11-24`: 466 scenarios, 41 sleeps). *(Note: the lone live `no_result`, `SC-07-14-09`, is linked to nightly-only `e2e/nightly/test_tenant_contract.py:1281`.)*
 
 ## 3. Worst Per-Epic Playwright Gaps (Live Pages)
 
@@ -30,23 +32,23 @@
 | --- | ---: | ---: | ---: | ---: | --- |
 | `EPIC-11` Payments Phase 3 | 64 | 63 | **0** | **0%** | 52 Rust, 11 Flutter widget |
 | `EPIC-07` Bank, Recon & Periods | 312 | 307 | **21** | **7%** | 235 Rust, 50 Flutter widget, 1 `no_result` (nightly) |
-| `EPIC-08` Occupancy & Transfers | 64 | 64 | **9** | **14%** | 44 Rust, 8 Flutter widget, 3 API/SQL |
+| `EPIC-08` Occupancy & Transfers | 64 | 64 | **11** | **17%** | 44 Rust, 8 Flutter widget, 1 API/SQL *(2 of 11 via `two_household_members` fixture)* |
 | `EPIC-12` People & Unit Directory | 47 | 45 | **8** | **17%** | 19 Flutter widget, 18 Rust |
 | `EPIC-13` Cross-Role Journeys | 161 | 159 | **33** | **20%** | 103 API/SQL-only, 16 Rust, 5 Flutter, 2 pure math |
 | `EPIC-09` Payments & Receipts | 36 | 35 | **9** | **25%** | 13 Rust, 12 Flutter widget, 1 API/SQL |
 
-*(Other epics: `EPIC-05` 0/7 [backend/DB security], `EPIC-03` 7/15 [47%], `EPIC-02` 16/31 [52%], `EPIC-06` 21/36 [58%], `EPIC-01` 8/13 [62%], `EPIC-10` 14/19 [74%], `EPIC-04` 9/10 [90%].)*
+*(Other epics: `EPIC-05` 0/7 [backend/DB security], `EPIC-02` 16/31 [52%], `EPIC-03` 8/15 [53%, 1 via `saas_ui` fixture], `EPIC-06` 21/36 [58%], `EPIC-01` 8/13 [62%], `EPIC-10` 14/19 [74%], `EPIC-04` 9/10 [90%].)*
 
 ---
 
 ## 4. Proposed Issues (Ready to Open)
 
 ### Issue 1 (`P1`) — Split UI-Browser vs Non-Browser Metrics in CI & Pages Reports
-- **Why:** `product-status.json` and `ci_test_report.py` report `798/815 (97.9%)` passing without distinguishing Playwright (`155`) from Rust (`406`), Flutter widget (`121`), and API/SQL (`114`).
+- **Why:** `product-status.json` and `ci_test_report.py` report `798/815 (97.9%)` passing without distinguishing Playwright (`158`) from Rust (`406`), Flutter widget (`121`), and API/SQL (`111`).
 - **Scope:** `scripts/ci_test_report.py`, `scripts/ci_scenario_evidence.py`, `e2e/tests/` markers (`@pytest.mark.layer("gui"|"api")`).
 - **Acceptance Criteria:**
   - `product-status.json` and the Pages dashboard display per-layer counts (`Playwright UI`, `Flutter Widget`, `E2E API/SQL`, `Rust Backend`).
-  - `e2e/tests/` separates or explicitly labels the 121 API/SQL tests and 6 pure-math tests (`test_journey_reconciliation.py`) apart from browser tests.
+  - `e2e/tests/` separates or explicitly labels the 117 API/SQL tests and 6 pure-math tests (`test_journey_reconciliation.py`) apart from browser tests.
 
 ### Issue 2 (`P1`) — Fail `page_guard` on Unexpected `4xx` API Responses
 - **Why:** `e2e/conftest.py:181-203` logs `400`/`401`/`403`/`404`/`422` to JUnit `client_errors` without failing, masking broken frontend payloads and permission mismatches.
@@ -74,10 +76,10 @@
   - Playwright tests drive audit filters + export states, dues period actions, and at least one UI-triggered payment/disbursement/handover flow per EPIC-11 user journey.
 
 ### Issue 6 (`P2`) — Enforce `@layer:gui` Browser Evidence in `feature_traceability.py`
-- **Why:** `61 / 213` (`28.6%`) `@layer:gui` scenarios are marked `passing` via Flutter widget (`38`), Rust (`15`), or API/SQL (`8`) with no Playwright test.
+- **Why:** `58 / 213` (`27.2%`) `@layer:gui` scenarios are marked `passing` via Flutter widget (`38`), Rust (`15`), or API/SQL (`5`) with no Playwright test.
 - **Scope:** `scripts/feature_traceability.py`, `.specify/features/**/*.feature`.
 - **Acceptance Criteria:**
-  - Audit the 61 scenarios: either retag truly non-GUI rules to `@layer:flutter`/`@layer:backend` or add Playwright coverage.
+  - Audit the 58 scenarios: either retag truly non-GUI rules to `@layer:flutter`/`@layer:backend` or add Playwright coverage.
   - Add a ratcheting check in `feature_traceability.py check` preventing new `@layer:gui` scenarios from passing without a browser test.
 
 ### Issue 7 (`P2`) — Clean Up Stale `@pending` Warnings, Empty BDD Stubs & `TEST_STRATEGY.md`
