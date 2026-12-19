@@ -410,10 +410,10 @@ void _showImportSummaryModal(
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.08),
+                      color: AppColors.accentCyan.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: Colors.blue.withValues(alpha: 0.3),
+                        color: AppColors.accentCyan.withValues(alpha: 0.3),
                       ),
                     ),
                     child: Row(
@@ -426,15 +426,15 @@ void _showImportSummaryModal(
                             children: [
                               const Icon(
                                 Icons.history,
-                                color: Colors.blueAccent,
+                                color: AppColors.accentCyan,
                                 size: 18,
                               ),
                               const SizedBox(width: 8),
                               Text(
                                 'Mükerrer / Zaten Yüklendi (${alreadyUploadedItems.length})',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.blueAccent,
+                                  color: AppColors.primaryText(context),
                                   fontSize: 13,
                                 ),
                               ),
@@ -444,9 +444,9 @@ void _showImportSummaryModal(
                         Flexible(
                           child: Text(
                             formatTry(alreadyUploadedSum),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              color: Colors.blueAccent,
+                              color: AppColors.primaryText(context),
                               fontSize: 14,
                             ),
                           ),

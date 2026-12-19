@@ -242,6 +242,8 @@ class BankFileParser {
     int? descCol;
     int? amountCol;
 
+    final Map<String, int> fallbackCounts = {};
+
     for (final line in lines) {
       final lower = line.toLowerCase();
       // Skip header lines (and capture column positions when delimited)
@@ -331,7 +333,7 @@ class BankFileParser {
           if (foundAmt != null && desc.isNotEmpty) {
             final effectiveRef = ref.isNotEmpty
                 ? ref
-                : 'AUTO-${_stableHashHex('$rawDateStr|${foundAmt.abs()}|$desc')}';
+                : _nextFallbackId(fallbackCounts, '$rawDateStr|${foundAmt.abs()}|$desc');
             String? sender;
             final senderMatch = RegExp(r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)', caseSensitive: false)
                 .firstMatch(desc);
@@ -367,7 +369,7 @@ class BankFileParser {
         }
 
         results.add(ParsedBankRow(
-          rawId: 'AUTO-${_stableHashHex(line)}',
+          rawId: _nextFallbackId(fallbackCounts, line),
           date: DateTime.now(),
           amount: amt,
           description: line,
@@ -446,6 +448,13 @@ class BankFileParser {
       }
     }
     return null;
+  }
+
+  static String _nextFallbackId(Map<String, int> counts, String seed) {
+    final base = 'AUTO-${_stableHashHex(seed)}';
+    final occurrence = (counts[base] ?? 0) + 1;
+    counts[base] = occurrence;
+    return occurrence == 1 ? base : '$base-$occurrence';
   }
 
   /// Deterministic 64-bit hex digest built from two 32-bit FNV-1a lanes so it
