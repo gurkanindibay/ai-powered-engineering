@@ -3,7 +3,7 @@
 > **Epic ID:** EPIC-07  
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `mvp_ux_prototype`  
 > **Status:** IN PROGRESS (8 / 13 Stories Completed & Verified; STORY-07-09 to 07-13 planned)  
-> **Target Audience:** `SITE_MANAGER`, `HOME_RESIDENT`, `SAAS_ADMIN`  
+> **Target Audience:** `SITE_MANAGER`, `HOME_RESIDENT`, `SAAS_ADMIN`, `AUDITOR`, `ACCOUNTANT`  
 > **Governance:** Turkish Condominium Law (634 Sayılı KMK Madde 35-f), TCMB Açık Bankacılık & 6493 Sayılı Kanun  
 > **Business Value:** Automates dues collection and ledger reconciliation directly with Turkish banks (*Kuveyt Türk Sandbox, Garanti BBVA, İş Bankası, Yapı Kredi, Akbank*) and licensed FinTech payment facilitators. Eliminates manual bank statement tracking, removes human matching errors via flat-specific Virtual IBANs (Sanal IBAN), provides a zero-permission Excel/MT940 parser for individual developers, manages advance balances (avans bakiye), and autonomously runs periodic monthly dues accrual with strict duplicate prevention.
 
@@ -35,14 +35,14 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 ### STORY-07-01: Flat-Specific Virtual IBAN (Sanal IBAN) Allocation
 - **Status:** `COMPLETED` (Verified with Kuveyt Türk Sandbox, ISO 7064 MOD-97-10 check digits & E2E suite)
 - **Target Role:** Site Manager & System
-- **Description:** Automatically provision and bind a unique Virtual IBAN sub-account to each apartment (`bagimsiz_bolum_id`) under the site's primary commercial collection account.
+- **Description:** Automatically provision and bind a unique Virtual IBAN sub-account to each apartment (`unit_id`) under the site's primary commercial collection account.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-01-virtual-iban-allocation.feature`](../features/EPIC-07/STORY-07-01-virtual-iban-allocation.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 - **Implementation Artifacts:**
-  - `virtual_iban_service.rs`, `kuveyt_turk_service.rs`, `models/mod.rs`, `handlers/mod.rs`
+  - `backend/crates/sitepulse-domain/src/domain/virtual_iban.rs` (re-exported via `backend/src/domain.rs`), `backend/src/services/kuveyt_turk_service.rs`, `backend/src/models/dues.rs`, `backend/src/handlers/reconciliation/sender_accounts.rs` (`get_or_allocate_virtual_iban`)
 - **Verification & Tests:**
-  - `when_unit_created_then_generates_unique_sanal_iban`
-  - `when_querying_resident_dashboard_then_includes_allocated_virtual_iban`
+  - `when_unit_created_then_generates_unique_sanal_iban` (`backend/tests/it/integration_tests.rs`)
+  - `when_querying_resident_dashboard_then_includes_allocated_virtual_iban` (`backend/tests/it/integration_tests.rs`)
   - `scripts/test-virtual-iban-e2e.sh`
 
 ---
@@ -54,10 +54,10 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-02-bank-statement-parser.feature`](../features/EPIC-07/STORY-07-02-bank-statement-parser.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 - **Implementation Artifacts:**
-  - `bank_statement_parser.rs`, `mt940_engine.rs`, `reconciliation_service.rs`
+  - `backend/src/services/bank_statement_parser.rs`, `backend/src/services/mt940_engine.rs`, `backend/src/services/reconciliation_service.rs`, `backend/src/handlers/reconciliation/statement_parser.rs`
 - **Verification & Tests:**
-  - `when_parsing_turkish_bank_excel_then_matches_flat_and_amount`
-  - `when_parsing_mt940_statement_then_extracts_transactions_and_matches_due`
+  - `when_parsing_turkish_bank_excel_then_matches_flat_and_amount` (`backend/tests/it/integration_tests.rs`)
+  - `when_parsing_mt940_statement_then_extracts_transactions_and_matches_due` (`backend/tests/it/integration_tests.rs`)
 
 ---
 
@@ -68,10 +68,10 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-03-bank-webhook-listener.feature`](../features/EPIC-07/STORY-07-03-bank-webhook-listener.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 - **Implementation Artifacts:**
-  - `handlers/mod.rs` (`handle_bank_incoming_webhook`), `reconciliation_service.rs`
+  - `backend/src/handlers/reconciliation/webhook_http.rs` (`handle_bank_incoming_webhook`), `backend/src/handlers/reconciliation/webhook_process.rs`, `backend/src/services/reconciliation_service.rs`
 - **Verification & Tests:**
-  - `when_bank_webhook_delivers_virtual_iban_payment_then_clears_dues_and_generates_receipt`
-  - `when_statement_contains_virtual_iban_then_matches_flat_with_100_percent_confidence`
+  - `when_bank_webhook_delivers_virtual_iban_payment_then_clears_dues_and_generates_receipt` (`backend/tests/it/integration_tests.rs`)
+  - `when_bank_webhook_is_redelivered_then_only_one_receipt_exists` (`backend/tests/it/payment_compliance_tests.rs`)
   - `scripts/test-virtual-iban-e2e.sh`
 
 ---
@@ -83,9 +83,9 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-04-resident-fast-payment.feature`](../features/EPIC-07/STORY-07-04-resident-fast-payment.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 - **Implementation Artifacts:**
-  - `payment_checkout_dialog.dart`, `hero_balance_card.dart`, `mvp_ux_prototype.html`
+  - `flutter/lib/ui/components/payment_checkout_dialog.dart`, `flutter/lib/ui/components/hero_balance_card.dart`, `flutter/lib/ui/components/virtual_iban_card.dart`, `mvp_ux_prototype.html`
 - **Verification & Tests:**
-  - Widget tests in `widget_test.dart` and `dashboard_controller_test.dart`
+  - Widget tests in `flutter/test/widget_test.dart` and `flutter/test/dashboard_controller_test.dart`
 
 ---
 
@@ -96,10 +96,10 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-05-advance-payment-allocation.feature`](../features/EPIC-07/STORY-07-05-advance-payment-allocation.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 - **Implementation Artifacts:**
-  - `handlers/mod.rs` (`apply_advance_payments_offset`), `models/mod.rs`, `hero_balance_card.dart`
+  - `backend/src/services/advance_offset_service.rs`, `backend/src/services/ledger_application.rs` (`apply_advance_payments_offset`, re-exported via `handlers/mod.rs`), `backend/src/models/dues.rs`, `flutter/lib/ui/components/hero_balance_card.dart`
 - **Verification & Tests:**
-  - `when_excess_or_multiple_payments_delivered_then_credited_as_advance_payment`
-  - `when_new_dues_period_accrued_and_resident_has_advance_payment_then_automatically_offsets_debt`
+  - `when_excess_or_multiple_payments_delivered_then_credited_as_advance_payment` (`backend/tests/it/integration_tests.rs`)
+  - `when_new_dues_period_accrued_and_resident_has_advance_payment_then_automatically_offsets_debt` (`backend/tests/it/integration_tests.rs`)
 
 ---
 
@@ -110,7 +110,7 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-06-site-bank-account-configuration.feature`](../features/EPIC-07/STORY-07-06-site-bank-account-configuration.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 - **Implementation Artifacts:**
-  - `handlers/mod.rs` (`configure_site_bank_account`), `models/mod.rs`, `dues_management_view.dart`
+  - `backend/src/handlers/reconciliation/sender_accounts.rs` (`configure_site_bank_account`), `backend/src/services/site_bank_account_service.rs`, `backend/src/models/dues.rs`, `flutter/lib/ui/components/dues_management_view.dart`, `flutter/lib/ui/features/reconciliation/views/bank_statement_reconciliation_page.dart`
 - **Verification & Tests:**
   - `when_site_manager_configures_bank_account_then_format_is_automatically_set_by_bank`
   - `when_parsing_bank_statement_then_enforces_active_bank_format_and_permits_new_format_after_change`
@@ -124,7 +124,7 @@ This epic solves the operational bottleneck of manually matching bank transfers 
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-07-monthly-dues-accrual.feature`](../features/EPIC-07/STORY-07-07-monthly-dues-accrual.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 - **Implementation Artifacts:**
-  - `scheduler.rs`, `backend/src/main.rs`, `handlers/mod.rs` (`accrue_monthly_dues`), `dues_management_view.dart`, `dashboard_controller.dart`
+  - `backend/src/scheduler.rs`, `backend/src/services/dues_accrual_service.rs`, `backend/src/main.rs`, `backend/src/handlers/dues.rs` (`accrue_monthly_dues`), `flutter/lib/ui/components/dues_management_view.dart`, `flutter/lib/ui/dashboard/dashboard_controller.dart`
 - **Verification & Tests:**
   - `when_dues_period_already_accrued_then_duplicate_accrual_is_prevented`
   - `when_scheduler_batch_runs_then_accrues_and_prevents_duplicate_accrual`
@@ -171,7 +171,7 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
   Executable scenarios: [`STORY-07-08-canonical-period-and-atomic-batch.feature`](../features/EPIC-07/STORY-07-08-canonical-period-and-atomic-batch.feature).
 - **Implementation Artifacts:**
   - `domain/billing_period.rs` (key, label, due-date rule), `db/dues_repository.rs` (`commit_accrual_batch`, `list_accrual_runs`), `handlers/dues.rs`, `scheduler.rs`, migration `V37` (`period_key` columns, unique indexes, `dues_accrual_runs`, `dues_period_migration_issues` for unparseable or duplicate labels), `GET /api/v1/dues/accrual-runs`
-- **Verification & Tests:** `backend/tests/billing_period_tests.rs`, `backend/tests/db_accrual_atomic_tests.rs`
+- **Verification & Tests:** `backend/tests/it/billing_period_tests.rs`, `backend/tests/it/db_accrual_atomic_tests.rs`
 
 ---
 
@@ -227,14 +227,14 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-10-accrual-schedule-catch-up-and-grace.feature`](../features/EPIC-07/STORY-07-10-accrual-schedule-catch-up-and-grace.feature).
 - **Implementation Artifacts:**
-  - `domain/accrual_schedule.rs` (due-day clamp, catch-up plan and limit), `scheduler.rs` (`run_accrual_with_report`), `migrations/V42__accrual_schedule.sql`
-  - API: `GET/PUT /api/v1/accrual-schedule` (the caller's site; accrual day, due day, grace days, catch-up limit, go-live date)
-  - `services/dues_calculation_service.rs` and `services/late_fee_service.rs` (grace period; `DuesLiability.grace_days` is copied at accrual so later changes touch only new periods)
+  - `backend/crates/sitepulse-domain/src/domain/accrual_schedule.rs` (due-day clamp, catch-up plan and limit), `backend/src/scheduler.rs` (`run_accrual_with_report`), `backend/migrations/V42__accrual_schedule.sql`
+  - API: `GET/PUT /api/v1/accrual-schedule` (the caller's site; accrual day, due day, grace days, catch-up limit, go-live date; no Flutter UI yet)
+  - `backend/src/services/dues/dues_calculation.rs` (re-exported via `services/dues_calculation_service.rs`) and `backend/src/services/late_fee_service.rs` (grace period; `DuesLiability.grace_days` is copied at accrual so later changes touch only new periods)
 
 ---
 
 ### STORY-07-11: Accrual Corrections (Cancel, Re-issue, Credit Note)
-- **Status:** `COMPLETED` (Backend API, ledger and resident statement; requirement 7 waits for STORY-07-12; no Flutter screen yet)
+- **Status:** `COMPLETED` (Backend API, ledger, closed-period posting and resident statement; no Flutter UI yet)
 - **Target Role:** Site Manager, Second Approver, Auditor
 - **Gap today:** `DebtStatus` has only Pending, Overdue and Paid. The only adjustments are a principal
   write-off and a penalty waiver. A liability with the wrong amount, period or debtor can only be
@@ -245,7 +245,9 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
      - **Re-issue**: replace it with a corrected amount, debtor or due date.
      - **Credit note**: reduce the amount by a stated sum (for example a budget revision).
   2. A correction takes effect only after a second user with ledger rights approves it (four eyes),
-     like the existing adjustments. The requester cannot approve their own request.
+     like the existing adjustments. **Sole-manager exception (`SM-5`, `V87`):** when the requester is the
+     site's sole active manager, self-approval is permitted and recorded with `self_approved = true`
+     (subject to auditor precedence when applicable).
   3. The original liability is never edited or deleted. A cancel sets it to `CANCELLED` and posts a
      reversing entry; a re-issue cancels it and creates a new liability linked to the original; a
      credit note posts a credit against it.
@@ -258,32 +260,38 @@ Decisions still open for the product owner or counsel are marked **(decide)**.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-11-accrual-corrections.feature`](../features/EPIC-07/STORY-07-11-accrual-corrections.feature).
 - **Implementation Artifacts:**
-  - `services/correction_service.rs`, `db/correction_repository.rs`, `migrations/V38__accrual_corrections.sql`
-  - API: `GET/POST /api/v1/accrual-corrections` and `POST /api/v1/accrual-corrections/{id}/decide` (the audit list is the GET)
-  - `services/accounting_service.rs` (reversing entries), `services/resident_statement.rs` (`corrections`)
+  - `backend/src/services/correction_service.rs`, `backend/src/db/correction_repository.rs`, `backend/migrations/V38__accrual_corrections.sql`, `backend/migrations/V87__self_approved_corrections_and_adjustments.sql`
+  - API: `GET/POST /api/v1/accrual-corrections` and `POST /api/v1/accrual-corrections/{id}/decide` (the audit list is the GET; no Flutter screen yet)
+  - `backend/src/services/accounting_service.rs` (reversing entries), `backend/src/services/resident_statement.rs` (`corrections`)
 
 ---
 
 ### STORY-07-12: Billing Period Lifecycle & Close
-- **Status:** `PLANNED`
-- **Target Role:** Site Manager, Auditor
-- **Gap today:** `DuesPeriodStatus` defines `Closed`, but nothing sets or enforces it. The general
-  ledger is derived from current data on every read, so a later change rewrites months that were
-  already reported to the assembly.
+- **Status:** `IMPLEMENTED`
+- **Target Role:** Site Manager, Accountant, Auditor
+- **Gap today:** `DuesPeriodStatus` previously defined `Closed` without lifecycle enforcement, and the
+  general ledger was derived from current data on every read, rewriting figures already reported to
+  the assembly.
 - **Requirements:**
-  1. A billing period moves `DRAFT → OPEN → CLOSED`. Accrual creates or opens it; only a manager closes
-     it, after a summary (accrued, collected, outstanding, corrections) is shown.
-  2. While a period is closed, nothing may change its accrued amounts, its ledger entries or the
-     figures reported for it. Payments are still accepted and allocated to its liabilities (debt does
-     not stop being collectable); the payment is booked in the period it was received.
+  1. A billing period moves across **5 lifecycle states** (`DRAFT`, `OPEN`, `CLOSED`, `REOPENED`,
+     `LOCKED`) and tracks **4 auditor review states** (`AWAITING_REVIEW`, `REVIEWED`, `FINDING_RAISED`,
+     `FINDING_RESOLVED`) per `V67__period_lifecycle_states.sql`. Accrual creates or opens it; closing
+     shows a summary (accrued, collected, outstanding, corrections).
+  2. While a period is closed or locked, nothing may change its accrued amounts, its ledger entries or
+     the figures reported for it. Payments are still accepted and allocated to its liabilities (debt
+     does not stop being collectable); the payment is booked in the period it was received.
   3. Corrections to a closed period's liabilities are booked in the current open period with a
      reference to the closed one (STORY-07-11).
   4. Closing stores a snapshot of the period's figures (per unit and in total). The account report
      and trial balance for a closed period read that snapshot, so they never change after closing.
-  5. Reopening a closed period requires a second approver and a reason, and is recorded in the audit
-     list.
+  5. Reopening a closed period requires a reason and approval; four-eyes (`decided_by <> requested_by`)
+     and auditor precedence (`STORY-07-19`) are enforced, with a **sole-manager exception (`SM-5`,
+     `V60`)** permitting `self_approved = true` when the requester is the site's sole manager. All
+     decisions are recorded in the audit list.
 - **Acceptance Criteria:**
   Executable scenarios: [`STORY-07-12-billing-period-lifecycle-and-close.feature`](../features/EPIC-07/STORY-07-12-billing-period-lifecycle-and-close.feature).
+- **Implementation Artifacts:**
+  - `backend/migrations/V67__period_lifecycle_states.sql`, `backend/migrations/V60__dues_period_reopen_self_approval.sql`, `backend/crates/sitepulse-domain/src/domain/period_lifecycle.rs`, `backend/src/services/billing_period_service.rs`, `backend/src/db/billing_period_repository.rs`
 
 ---
 

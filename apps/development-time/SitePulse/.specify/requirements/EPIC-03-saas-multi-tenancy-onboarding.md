@@ -19,7 +19,7 @@ Transforms SitePulse from a single-site solution into a multi-tenant SaaS platfo
 ### STORY-03-01: Multi-Tenant Architecture & Data Isolation
 - **Status:** `COMPLETED`
 - **Spec Ref:** `SPEC-002`
-- **Description:** Implement logical tenant isolation across all entities (`siteler`, `bloklar`, `bagimsiz_bolumler`, `aidat_borclari`, `tahsilat_hareketleri`) using mandatory `site_id` tenant scoping.
+- **Description:** Implement logical tenant isolation across all entities (`sites`, `blocks`, `units`, `dues_liabilities`, `payment_entries`, `payment_receipts`) using mandatory `site_id` tenant scoping and PostgreSQL Row-Level Security.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Query operations strictly scoped by tenant
@@ -30,10 +30,12 @@ Transforms SitePulse from a single-site solution into a multi-tenant SaaS platfo
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/migrations/V1__init_schema.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V5__payment_tracking_and_receipts.sql`
   - `apps/development-time/SitePulse/backend/src/models/mod.rs`
 - **Verification & Tests:**
-  - `SqlSchemaGate.verify_numeric_precision`
-  - Integration entity tests
+  - `apps/development-time/SitePulse/scripts/schema_integrity_check.py` (`schema-integrity` gate)
+  - `apps/development-time/SitePulse/scripts/tenant_isolation_lint.py` (`tenant-lint` gate)
+  - `apps/development-time/SitePulse/backend/tests/it/db_tenant_isolation_tests.rs`
 
 Executable scenarios: [`STORY-03-01-multi-tenant-data-isolation.feature`](../features/EPIC-03/STORY-03-01-multi-tenant-data-isolation.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -52,7 +54,9 @@ Executable scenarios: [`STORY-03-01-multi-tenant-data-isolation.feature`](../fea
     And show cumulative metrics: Total Sites, Total Units, and Monthly Dues volume
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/components/saas_admin_view.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_screen.dart`
+- **Known UI/Fallback Gaps (tracked in `group:req-audit-ui-stubs-nav`):** `SaasAdminView` still renders hardcoded `'Platform Hacmi'` and `'Uptime'` strings, and the in-memory backend fallback fabricates unit/volume totals when PostgreSQL is absent.
 - **Verification & Tests:**
   - Flutter client integration tests & live verification
 
@@ -75,8 +79,10 @@ Executable scenarios: [`STORY-03-02-saas-admin-dashboard.feature`](../features/E
     And the new site card appears in the SaaS admin portfolio list
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/components/saas_admin_view.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dialogs/add_site_dialog.dart`
   - `apps/development-time/SitePulse/backend/src/services/saas_tenant_service.rs`
+  - `apps/development-time/SitePulse/backend/src/handlers/saas.rs`
 - **Verification & Tests:**
   - `when_registering_new_site_then_provisions_site_and_manager_with_temporary_password` (Rust)
   - Flutter client unit tests
@@ -88,19 +94,21 @@ Executable scenarios: [`STORY-03-03-site-onboarding.feature`](../features/EPIC-0
 ### STORY-03-04: Automated Site Manager Account Creation & Credential Provisioning
 - **Status:** `COMPLETED`
 - **Spec Ref:** `SPEC-002`
-- **Description:** Automatically provision the primary Site Manager user account during site onboarding and generate a cryptographically strong temporary password (`SP-XXXX-YYYY`) with a single-tap copy dialog and automated dispatch.
+- **Description:** Automatically provision the primary Site Manager user account during site onboarding and generate a cryptographically strong temporary password (`SP-XXXXX-YYYYY`, `TemporaryPasswordScope::SiteAdmin`) with a single-tap copy dialog and automated dispatch.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Generate temporary password for newly registered Site Admin
     When a new site is registered with admin email "murat@palmiyesitesi.com"
-    Then generate a 12-character temporary password in format "SP-XXXX-YYYY"
-    And return response with mustChangePassword = true
+    Then generate a 14-character temporary password in format "SP-XXXXX-YYYYY"
+    And return response with must_change_password = true
     And display a modal with instant copy-to-clipboard functionality
     And trigger SMS credential alert to the manager's mobile number
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/src/services/saas_tenant_service.rs`
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart`
+  - `apps/development-time/SitePulse/backend/src/auth.rs`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dialogs/provisioning_dialogs.dart` (`showSiteProvisionedDialog`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/components/saas_admin_view.dart`
 - **Verification & Tests:**
   - `when_registering_new_site_then_provisions_site_and_manager_with_temporary_password` (Rust)
   - `when_duplicate_email_then_throws_exception` (Rust)
@@ -112,18 +120,20 @@ Executable scenarios: [`STORY-03-04-manager-credential-provisioning.feature`](..
 ### STORY-03-05: Multi-Tenant REST API Endpoints
 - **Status:** `COMPLETED`
 - **Spec Ref:** `SPEC-002`
-- **Description:** Expose standard REST endpoints for registering new tenants and querying the portfolio: `POST /api/v1/saas/tenants` and `GET /api/v1/saas/tenants`.
+- **Description:** Expose standard REST endpoints for registering new sites and querying/managing the portfolio: `POST /api/v1/saas/sites`, `GET /api/v1/saas/sites`, `PUT /api/v1/saas/sites/{id}`, `DELETE /api/v1/saas/sites/{id}`, and `POST /api/v1/saas/sites/{id}/reset-admin-password`.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: REST endpoint returns 201 Created on valid site onboarding
-    When sending POST request to /api/v1/saas/tenants with valid payload
+    When sending POST request to /api/v1/saas/sites with valid payload
     Then the HTTP status code is 201 Created
-    And response includes siteId, slug, siteAdminId, and temporaryPassword
+    And response includes site_id, slug, admin_user_id, and temporary_password
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/backend/src/handlers/mod.rs`
+  - `apps/development-time/SitePulse/backend/src/app.rs`
+  - `apps/development-time/SitePulse/backend/src/handlers/saas.rs`
+  - `apps/development-time/SitePulse/backend/src/models/dues.rs` (`SiteRegistrationResponse`)
 - **Verification & Tests:**
-  - Rust Axum integration tests in `tests/integration_tests.rs`
+  - Rust Axum integration tests in `apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`
 
 Executable scenarios: [`STORY-03-05-multi-tenant-rest-api.feature`](../features/EPIC-03/STORY-03-05-multi-tenant-rest-api.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -149,14 +159,14 @@ Executable scenarios: [`STORY-03-05-multi-tenant-rest-api.feature`](../features/
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/src/services/saas_tenant_service.rs`
-  - `apps/development-time/SitePulse/backend/src/handlers/mod.rs`
+  - `apps/development-time/SitePulse/backend/src/handlers/saas.rs`
   - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_controller.dart`
   - `apps/development-time/SitePulse/flutter/lib/ui/components/saas_admin_view.dart`
   - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_screen.dart`
 - **Verification & Tests:**
-  - `flutter/test/dashboard_controller_test.dart`
-  - `flutter/test/widget_test.dart`
-  - `backend/tests/saas_tenant_tests.rs`
+  - `apps/development-time/SitePulse/flutter/test/dashboard_controller_test.dart`
+  - `apps/development-time/SitePulse/flutter/test/widget_test.dart`
+  - `apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`
 
 Executable scenarios: [`STORY-03-06-inactive-site-deletion.feature`](../features/EPIC-03/STORY-03-06-inactive-site-deletion.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -171,8 +181,8 @@ Executable scenarios: [`STORY-03-06-inactive-site-deletion.feature`](../features
   Scenario: SaaS Admin renews temporary password for a site manager
     Given a registered site with a site manager
     When SaaS Admin triggers "Şifre Yenile" for the site
-    Then a new cryptographically secure temporary password (pattern: SP-[A-Z0-9]{4}-PASS) is generated
-    And the site admin record is updated with mustChangePassword = true
+    Then a new cryptographically secure temporary password (pattern: SP-[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}, format SP-XXXXX-YYYYY) is generated
+    And the site admin record is updated with must_change_password = true
     And the credentials dialog is presented to the SaaS Admin for delivery to the site manager
 
   Scenario: Password renewal fails for non-existent site
@@ -180,15 +190,15 @@ Executable scenarios: [`STORY-03-06-inactive-site-deletion.feature`](../features
     Then the request fails with 404 Not Found
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/backend/src/models/mod.rs`
+  - `apps/development-time/SitePulse/backend/src/models/dues.rs` (`SiteAdminPasswordResetResponse`)
   - `apps/development-time/SitePulse/backend/src/services/saas_tenant_service.rs`
-  - `apps/development-time/SitePulse/backend/src/handlers/mod.rs`
+  - `apps/development-time/SitePulse/backend/src/handlers/saas.rs`
   - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_controller.dart`
   - `apps/development-time/SitePulse/flutter/lib/ui/components/saas_admin_view.dart`
   - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_screen.dart`
 - **Verification & Tests:**
-  - `flutter/test/dashboard_controller_test.dart`
-  - `flutter/test/widget_test.dart`
-  - `backend/tests/integration_tests.rs`
+  - `apps/development-time/SitePulse/flutter/test/dashboard_controller_test.dart`
+  - `apps/development-time/SitePulse/flutter/test/widget_test.dart`
+  - `apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`
 
 Executable scenarios: [`STORY-03-07-temporary-password-renewal.feature`](../features/EPIC-03/STORY-03-07-temporary-password-renewal.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).

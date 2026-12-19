@@ -10,7 +10,7 @@
 
 ## 1. Epic Overview
 
-Enables the Site Admin to generate and broadcast a secure invitation link (via WhatsApp, SMS, or QR). Prospective residents click the link, submit their unit and contact information, and enter the Site Admin's **Onay Bekleyen Başvurular (Approval Queue)**. The admin can verify unit legitimacy, approve with one-tap credential generation (`SP-SAKIN-XXXX`), and synchronize the unit into the active site ledger.
+Enables the Site Admin to generate and broadcast a secure invitation link (via WhatsApp, SMS, or QR). Prospective residents click the link, submit their unit and contact information, and enter the Site Admin's **Onay Bekleyen Başvurular (Approval Queue)**. The admin can verify unit legitimacy, approve with one-tap credential generation (`SP-RESIDENT-XXXXX-YYYYY`), and synchronize the unit into the active site ledger.
 
 ---
 
@@ -18,7 +18,7 @@ Enables the Site Admin to generate and broadcast a secure invitation link (via W
 
 ### STORY-04-01: Tokenized Invitation Link Generation API
 - **Status:** `COMPLETED`
-- **Description:** Expose an API endpoint (`POST /api/v1/site/invitations/site`) that generates a time-limited (7 days), URL-safe, cryptographically unique tokenized invitation link (`https://sitepulse.app/join/{slug}?token={token}`).
+- **Description:** Expose an API endpoint (`GET /api/v1/registration/invite-link`) that generates a time-limited (7 days), URL-safe, cryptographically unique tokenized invitation link (`https://sitepulse.app/join/{slug}?token={token}`).
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Generate 7-day secure invite link
@@ -29,9 +29,11 @@ Enables the Site Admin to generate and broadcast a secure invitation link (via W
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/src/services/registration_approval_service.rs`
-  - `apps/development-time/SitePulse/backend/src/handlers/mod.rs`
+  - `apps/development-time/SitePulse/backend/src/handlers/registration.rs`
+  - `apps/development-time/SitePulse/backend/src/app.rs`
+- **Known Implementation Gap (tracked in `group:req-audit-security-integrity`):** `generate_invitation_link` returns an `SP-INV-*` token and `expires_at` without persisting them, and `submit_self_registration` does not yet validate the token or expiry.
 - **Verification & Tests:**
-  - `when_generating_invite_link_then_returns_valid_url_and_token` (Rust)
+  - `when_generating_invite_link_then_returns_valid_url_and_token` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
 
 
 Executable scenarios: [`STORY-04-01-invitation-link-generation.feature`](../features/EPIC-04/STORY-04-01-invitation-link-generation.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
@@ -50,7 +52,9 @@ Executable scenarios: [`STORY-04-01-invitation-link-generation.feature`](../feat
     And tapping "Linki Kopyala" copies the URL to the clipboard with confirmation
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart` (`InviteLinkModalBottomSheet`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dialogs/community_dialogs.dart` (`showInviteDialog`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_screen.dart`
+- **Known UI Gaps (tracked in `group:req-audit-ui-stubs-nav`):** `showInviteDialog` currently renders a dialog with Copy/Close actions only (WhatsApp share button and `InviteLinkModalBottomSheet` are not yet implemented).
 - **Verification & Tests:**
   - Flutter client integration tests & live verification
 
@@ -61,21 +65,23 @@ Executable scenarios: [`STORY-04-02-invite-link-sharing.feature`](../features/EP
 
 ### STORY-04-03: Resident Public Self-Registration Submission API
 - **Status:** `COMPLETED`
-- **Description:** Expose an endpoint accepting resident registration requests with applicant full name, email, phone number, block, flat number, floor, and occupancy type (`OWNER` / `TENANT`), placing the application into a `PENDING` review queue.
+- **Description:** Expose `POST /api/v1/registration/submit/{slug}` accepting resident registration requests (`SubmitSelfRegistrationRequest`) with applicant full name, email, phone number, block, flat number (`unit_no`), floor, and occupancy flag (`is_resident: bool`), placing the application into a `PENDING` review queue (`PendingRegistrationResponse` with `request_id`).
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Home owner submits online registration
     Given a valid site invitation link
-    When the home owner fills "Kerem Yılmaz", "B Blok D:18", "kerem.yilmaz@gmail.com"
-    And submits the form
+    When the home owner fills "Kerem Yılmaz", "B Blok D:18", "kerem.yilmaz@gmail.com" with is_resident = false
+    And submits the form to POST /api/v1/registration/submit/{slug}
     Then return 201 Created with status "PENDING"
-    And assign a unique requestId (e.g. "req-101")
+    And assign a unique request_id (e.g. "req-101")
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/src/services/registration_approval_service.rs`
-  - `apps/development-time/SitePulse/backend/src/models/mod.rs`
+  - `apps/development-time/SitePulse/backend/src/handlers/registration.rs`
+  - `apps/development-time/SitePulse/backend/src/models/occupancy.rs` (`SubmitSelfRegistrationRequest`, `PendingRegistrationResponse`)
+- **Known Implementation & UI Gaps:** Token validation on `submit_self_registration` (`group:req-audit-security-integrity`) and the public Flutter self-registration screen (`group:req-audit-ui-stubs-nav`) are not yet implemented.
 - **Verification & Tests:**
-  - `when_submitting_self_registration_then_creates_pending_request` (Rust)
+  - `when_submitting_self_registration_then_creates_pending_request` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
 
 
 Executable scenarios: [`STORY-04-03-self-registration-submission.feature`](../features/EPIC-04/STORY-04-03-self-registration-submission.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
@@ -94,8 +100,8 @@ Executable scenarios: [`STORY-04-03-self-registration-submission.feature`](../fe
     And applicant cards display block, unit, contact info, and submission age
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart` (`PendingRegistrationCard`)
-  - `apps/development-time/SitePulse/flutter/lib/models/manager_models.dart` (`RegistrationRequestItem`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/components/manager_cockpit_view.dart` (`_buildPendingRequestCard`)
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_domain/lib/domain/models/dues_registration_models.dart` (`RegistrationRequestItem`)
 - **Verification & Tests:**
   - Flutter client integration tests & live verification
 
@@ -106,22 +112,24 @@ Executable scenarios: [`STORY-04-04-approval-queue.feature`](../features/EPIC-04
 
 ### STORY-04-05: One-Tap Approval & Resident Credential Provisioning
 - **Status:** `COMPLETED`
-- **Description:** When the Site Manager taps **"✓ Onayla & Şifre Üret"**, verify unit availability, generate resident login password (`SP-SAKIN-XXXX`), pop the credentials modal with transmission confirmation, remove the applicant from the queue, decrement the badge, and increment the active site ledger (`24 Daire -> 25 Daire`).
+- **Description:** When the Site Manager approves a pending application via `POST /api/v1/registration/approve/{id}` (**"✓ Onayla & Şifre Üret"**), verify unit availability, generate resident login password (`SP-RESIDENT-XXXXX-YYYYY`, `TemporaryPasswordScope::ResidentApproval`), pop the credentials modal (`showApprovalSuccessDialog`) with transmission confirmation, remove the applicant from the queue, decrement the badge, and increment the active site ledger (`24 Daire -> 25 Daire`).
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Approve applicant and provision account
     Given pending application for "Kerem Yılmaz" (B Blok D:18)
     When Site Manager taps "✓ Onayla & Şifre Üret"
-    Then account is activated with generated password "SP-SAKIN-XXXX"
+    Then account is activated with generated password matching format "SP-RESIDENT-XXXXX-YYYYY"
     And confirmation dialog displays credentials
     And Kerem Yılmaz appears in the site dues ledger
     And pending badge decrements from 2 to 1
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/src/services/registration_approval_service.rs`
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart` (`RegistrationApprovedDialog`)
+  - `apps/development-time/SitePulse/backend/src/handlers/registration.rs`
+  - `apps/development-time/SitePulse/backend/src/auth.rs` (`TemporaryPasswordScope::ResidentApproval`)
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dialogs/provisioning_dialogs.dart` (`showApprovalSuccessDialog`)
 - **Verification & Tests:**
-  - `when_approving_pending_registration_then_provisions_user_and_returns_credentials` (Rust)
+  - `when_approving_pending_registration_then_provisions_user_and_returns_credentials` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
   - Flutter client integration tests
 
 
@@ -142,9 +150,12 @@ Executable scenarios: [`STORY-04-05-one-tap-approval.feature`](../features/EPIC-
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/src/services/registration_approval_service.rs`
-  - `apps/development-time/SitePulse/flutter/lib/controllers/dashboard_controller.dart`
+  - `apps/development-time/SitePulse/backend/src/handlers/registration.rs`
+  - `apps/development-time/SitePulse/flutter/lib/ui/features/residents/view_models/residents_controller_registration.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_controller.dart`
+- **Known UI/API Gap (tracked in `group:req-audit-ui-stubs-nav`):** `POST /api/v1/registration/reject/{id}` (`reject_registration`) does not yet accept or store a rejection reason in backend or Flutter.
 - **Verification & Tests:**
-  - Unit tests in `integration_tests.rs` (Rust) and Flutter tests
+  - Unit and integration tests in `apps/development-time/SitePulse/backend/tests/it/integration_tests.rs` and Flutter tests
 
 
 Executable scenarios: [`STORY-04-06-application-rejection.feature`](../features/EPIC-04/STORY-04-06-application-rejection.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
@@ -157,25 +168,26 @@ Executable scenarios: [`STORY-04-06-application-rejection.feature`](../features/
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Home owner generates unit-scoped invitation link
-    Given authenticated home owner Ahmet Yılmaz for unit "A Blok D:14" (unitId: "d-14")
-    When generating a resident invite link
+    Given authenticated home owner Ahmet Yılmaz for unit "A Blok D:14" (unit_id: "d-14")
+    When generating a resident invite link via GET /api/v1/home-residents/invite-link/{unit_id}
     Then produce a tokenized URL "https://sitepulse.app/join/begonya-sitesi/units/d-14?token=SP-HANE-XXXX"
     And state security constraint "Bu link sadece A Blok D:14 yetkisi tanımlar. Başka daire bilgilerine erişemez."
 
   Scenario: Co-resident registers with unit-scoped permissions
     Given a valid unit invite token for "A Blok D:14"
-    When Zeynep Yılmaz registers with relationship "SPOUSE"
-    Then account is created with role "HOME_RESIDENT" and assigned unitId "d-14"
+    When Zeynep Yılmaz registers via POST /api/v1/home-residents/register with relationship "SPOUSE"
+    Then account is created with role "HOME_RESIDENT" and assigned unit_id "d-14"
+    And temporary password (if provisioned) uses format "SP-HANE-XXXXX-YYYYY"
     And Zeynep can view dues and submit maintenance tickets only for A Blok D:14
     And Zeynep is added to the household member list
   ```
 - **Implementation Artifacts:**
   - `apps/development-time/SitePulse/backend/src/services/home_resident_invitation_service.rs`
-  - `apps/development-time/SitePulse/backend/src/handlers/mod.rs`
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart` (`HomeResidentInviteBottomSheet`)
+  - `apps/development-time/SitePulse/backend/src/handlers/residents.rs`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dialogs/community_dialogs.dart` (`showInviteDialog`)
 - **Verification & Tests:**
-  - `when_generating_unit_invite_link_then_returns_unit_scoped_url_and_token` (Rust)
-  - `when_registering_home_resident_then_assigns_home_resident_role_and_unit_scope` (Rust)
+  - `when_generating_unit_invite_link_then_returns_unit_scoped_url_and_token` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
+  - `when_registering_home_resident_then_assigns_home_resident_role_and_unit_scope` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
   - Flutter client integration tests
 
 Executable scenarios: [`STORY-04-07-unit-scoped-invitation.feature`](../features/EPIC-04/STORY-04-07-unit-scoped-invitation.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).

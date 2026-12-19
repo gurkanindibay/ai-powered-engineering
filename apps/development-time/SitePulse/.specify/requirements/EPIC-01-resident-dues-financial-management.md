@@ -29,12 +29,17 @@ Provides residents of managed complexes with full transparency into their financ
     And zero floating-point drift occurs across successive operations
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/models/manager_models.dart`
-  - `apps/development-time/SitePulse/flutter/lib/domain/models/money.dart`
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_domain/lib/domain/models/dues_ledger_models.dart`
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_domain/lib/domain/models/dues_models.dart`
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_domain/lib/domain/models/money.dart`
   - `apps/development-time/SitePulse/backend/src/models/mod.rs`
+  - `apps/development-time/SitePulse/backend/src/models/dues.rs`
+- **Known Implementation Divergence:** Current Rust services (`RoundingStrategy::MidpointAwayFromZero`) and Dart (`CalculateDuesUseCase` `.round()`) use half-away-from-zero rounding rather than `HALF_EVEN` (tracked under `group:req-audit-security-integrity`).
 - **Verification & Tests:**
-  - `FinancialIntegrityGate.verify_due_rounding`
-  - `DuesCalculatorTests.Should_Preserve_Kurus_Precision`
+  - `apps/development-time/SitePulse/backend/tests/it/money_rules_proptest.rs`
+  - `apps/development-time/SitePulse/backend/tests/it/financial_fixtures.rs`
+  - `apps/development-time/SitePulse/flutter/test/money_format_test.dart`
+  - `apps/development-time/SitePulse/flutter/test/financial_fixture_test.dart`
 
 Executable scenarios: [`STORY-01-01-domain-money-and-dues-value-objects.feature`](../features/EPIC-01/STORY-01-01-domain-money-and-dues-value-objects.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -53,12 +58,12 @@ Executable scenarios: [`STORY-01-01-domain-money-and-dues-value-objects.feature`
     And the total liability displayed is ₺1.423,33
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/domain/usecases/calculate_dues_usecase.dart`
-  - `apps/development-time/SitePulse/backend/src/services/aidat_calculation_service.rs`
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_domain/lib/domain/usecases/calculate_dues_usecase.dart`
+  - `apps/development-time/SitePulse/backend/src/services/dues/dues_calculation.rs` (re-exported via `backend/src/services/dues_calculation_service.rs` and `backend/src/domain.rs`)
 - **Verification & Tests:**
-  - `whenOverdueBy10Days_thenCalculatesExact5PercentProRatedPenalty`
-  - `whenNotOverdue_thenPenaltyRemainsZero`
-  - `TestSitePulseHarness.test_financial_integrity_gate_kmk_calculation`
+  - `'when dues are overdue by 10 days, calculates exact 5 percent pro-rated KMK penalty'` (`apps/development-time/SitePulse/flutter/test/calculate_dues_usecase_test.dart`)
+  - `'when dues are not overdue, penalty remains zero'` (`apps/development-time/SitePulse/flutter/test/calculate_dues_usecase_test.dart`)
+  - `apps/development-time/SitePulse/backend/src/services/dues/dues_calculation.rs` unit tests & `apps/development-time/SitePulse/backend/tests/it/late_fee_consistency_tests.rs`
 
 Executable scenarios: [`STORY-01-02-kmk-statutory-delay-fee.feature`](../features/EPIC-01/STORY-01-02-kmk-statutory-delay-fee.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -76,10 +81,9 @@ Executable scenarios: [`STORY-01-02-kmk-statutory-delay-fee.feature`](../feature
     Then it emits state with current balance (₺1.423,33), 10 days overdue badge, and announcements
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/controllers/dashboard_controller.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_controller.dart`
 - **Verification & Tests:**
-  - `dashboard_controller_test.dart`
-  - `SyntaxGate`
+  - `apps/development-time/SitePulse/flutter/test/dashboard_controller_test.dart`
 
 Executable scenarios: [`STORY-01-03-reactive-dashboard-state.feature`](../features/EPIC-01/STORY-01-03-reactive-dashboard-state.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -98,11 +102,16 @@ Executable scenarios: [`STORY-01-03-reactive-dashboard-state.feature`](../featur
     And unapproved sub-meter features ("Sayaç Gir", "Rezervasyon") are hidden
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart`
-  - `apps/development-time/SitePulse/flutter/lib/theme/sitepulse_theme.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_screen.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/views/resident_home_view.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/features/residents/widgets/resident_actions_row.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dialogs/community_dialogs.dart`
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_design_system/lib/ui/theme/app_theme.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/theme/theme_store.dart`
+- **Known UI Gaps (tracked in `group:req-audit-ui-stubs-nav`):** `showIssueReportDialog` in `community_dialogs.dart` currently shows a local stub toast (`#TLP-842`) with no API call, `Yönetim` quick action is absent, and `Duyurular` carries a hardcoded `'3 Yeni'` badge in `resident_actions_row.dart`.
 - **Verification & Tests:**
-  - `SyntaxGate.verify_curly_braces`
-  - Flutter client visual inspection
+  - `apps/development-time/SitePulse/flutter/test/widget_test.dart`
+  - `apps/development-time/SitePulse/flutter/test/ux_usability_audit_test.dart`
 
 Executable scenarios: [`STORY-01-04-resident-dashboard-ui.feature`](../features/EPIC-01/STORY-01-04-resident-dashboard-ui.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
 
@@ -120,7 +129,9 @@ Executable scenarios: [`STORY-01-04-resident-dashboard-ui.feature`](../features/
     Then display "Eylül 2026 Aidatı (₺1.400,00)" and "KMK Gecikme Tazminatı (+₺23,33)"
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/screens/dashboard_screen.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/views/resident_home_view.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/payments/resident_statement_page.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dialogs/resident_receipt_detail_page.dart`
 - **Verification & Tests:**
   - Visual verification in Flutter client
 
@@ -140,8 +151,12 @@ Executable scenarios: [`STORY-01-05-account-movement-ledger.feature`](../feature
     Then show last synchronized financial statement with "Çevrimdışı Mod" banner
   ```
 - **Implementation Artifacts:**
-  - `apps/development-time/SitePulse/flutter/lib/controllers/dashboard_controller.dart`
+  - `apps/development-time/SitePulse/flutter/lib/ui/dashboard/dashboard_controller.dart`
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_data/lib/data/services/resident_dashboard_cache.dart`
+  - `apps/development-time/SitePulse/flutter/packages/sitepulse_data/lib/data/services/platform_env_web.dart`
+- **Known Platform Gaps (tracked in `group:req-audit-ui-stubs-nav`):** Persistent caching is web-only (`platform_env_stub.dart` uses an in-memory map on non-web platforms), and the offline banner copy in `dashboard_screen.dart` differs from `"Çevrimdışı Mod"`.
 - **Verification & Tests:**
-  - `RoomCacheTests.Should_Return_Cached_Statement_On_Network_Timeout`
+  - `apps/development-time/SitePulse/flutter/test/dashboard_controller_test.dart`
+  - `apps/development-time/SitePulse/flutter/test/resident_dashboard_load_test.dart`
 
 Executable scenarios: [`STORY-01-06-offline-cache.feature`](../features/EPIC-01/STORY-01-06-offline-cache.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).

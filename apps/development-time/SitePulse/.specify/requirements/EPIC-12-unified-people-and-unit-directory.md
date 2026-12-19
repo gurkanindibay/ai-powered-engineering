@@ -98,7 +98,7 @@ Executable scenarios: [STORY-12-06-unit-action-person-inputs.feature](../feature
   - Unit to person to unit navigation keeps the unit list's search, filters and focus.
   - A card edit updates the owner, tenant and household roles the person holds on every unit shown.
   - A person without a login can be given one from the card; role actions ask for the unit with the person fixed.
-- **Verification:** targeted Flutter tests, cargo build, Flutter analysis, shared-component reuse, UI style, test ID, and logging standards checks.
+- **Verification:** targeted Flutter tests, cargo build, Flutter analysis, shared-component reuse, UI style, test ID, and logging standards checks. (`DELETE /api/v1/site-admin/persons/{person_id}/login` is implemented in backend `backend/src/app.rs` and tested in `db_unit_person_action_cycles_tests`; Flutter `person_profile_page.dart` does not yet wire login removal.)
 
 Executable scenarios: [STORY-12-07-person-card-navigation.feature](../features/EPIC-12/STORY-12-07-person-card-navigation.feature).
 
@@ -131,4 +131,4 @@ Executable scenarios: [STORY-12-09-person-import-excel.feature](../features/EPIC
 - **Description:** Every person action (create, edit, open and remove a login, preferences, national id, merge, use of an existing card in unit actions) is performed several times. After each run the card, its login status, its unit relations and the unit history are read back. Moving a person out also closes the household relation of their dependents.
 - **Acceptance Criteria:**
 Executable scenarios: [STORY-12-10-person-action-cycles.feature](../features/EPIC-12/STORY-12-10-person-action-cycles.feature).
-- **Verification:** `cargo test --test db_unit_person_action_cycles_tests -- --ignored --test-threads=1` (gate `rust-db-test`).
+- **Verification:** `cargo nextest run --locked --profile db --test it -E 'test(/db_unit_person_action_cycles_tests::/)' --run-ignored ignored-only --test-threads 1` (gate `rust-db-test`).
