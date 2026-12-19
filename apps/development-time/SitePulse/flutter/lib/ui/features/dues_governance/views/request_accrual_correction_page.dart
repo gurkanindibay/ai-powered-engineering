@@ -198,6 +198,7 @@ class _RequestAccrualCorrectionPageState
         _selectedDueSummary =
             '${selected.unitLabel} · ${selected.item.period} · '
             'Kalan anapara ${formatTry(selected.item.principalOutstanding)}';
+        _clearSharePersonSelections();
       });
     } catch (error) {
       if (mounted) SpToast.error(context, AppStrings.userErrorMessage(error));
@@ -246,14 +247,36 @@ class _RequestAccrualCorrectionPageState
     if (chosen != null) setState(() => draft.debtorType = chosen);
   }
 
+  void _clearSharePersonSelections() {
+    for (final share in _shares) {
+      share.liablePersonId = null;
+      share.personLabel = null;
+    }
+  }
+
+  void _onManualDueIdChanged(String _) {
+    if (_selectedUnitId == null &&
+        _selectedDueSummary == null &&
+        _maxOriginalPrincipal == null &&
+        _shares.every((s) => s.liablePersonId == null)) {
+      return;
+    }
+    setState(() {
+      _selectedUnitId = null;
+      _selectedDueSummary = null;
+      _maxOriginalPrincipal = null;
+      _clearSharePersonSelections();
+    });
+  }
+
   Future<void> _pickSharePerson(_ShareDraft draft) async {
     final repo = widget.personRepository;
     if (repo == null) return;
+    // Use site-scoped directory search without role-assignment eligibility so
+    // existing unit owners/tenants remain selectable for responsibility shares.
     final ref = await showSpPersonPicker(
       context: context,
       repository: repo,
-      roleContext: draft.debtorType,
-      unitId: _selectedUnitId,
     );
     if (!mounted || ref == null || ref.personId == null) return;
     final person = await repo.getById(ref.personId!);
@@ -428,6 +451,7 @@ class _RequestAccrualCorrectionPageState
                 key: const Key('correction_due_id_field'),
                 controller: _dueIdCtrl,
                 enabled: !_submitting,
+                onChanged: _onManualDueIdChanged,
                 decoration: const InputDecoration(
                   labelText: 'Borç No (due_id)',
                   hintText: 'Örn. due-101 veya listeden seçin',

@@ -1,15 +1,21 @@
 @Tags(['ui', 'finance'])
 library;
 
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sitepulse/register_data_repositories.dart';
 import 'package:sitepulse/repository_registry.dart';
 import 'package:sitepulse/ui/components/dues/closed_period_page.dart';
 import 'package:sitepulse/ui/features/dues_governance/views/accrual_corrections_page.dart';
 import 'package:sitepulse/ui/features/dues_governance/views/accrual_settings_page.dart';
 import 'package:sitepulse/ui/payments/finance_hub_page.dart';
+import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_data/data/repositories/api_person_repository.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/accrual_correction.dart';
@@ -245,50 +251,70 @@ class _FakeCorrectionRepo implements AccrualCorrectionRepository {
       mustChangePassword: false,
       createdAt: DateTime(2026, 1, 1),
     ),
+    HomeOwnerItem(
+      unitId: 'u2',
+      siteId: 's1',
+      block: 'A',
+      unitNo: 2,
+      floor: 1,
+      ownerFullName: 'Fatma Kaya',
+      email: 'fatma@example.com',
+      phone: '5550000002',
+      landShare: '10',
+      monthlyDues: Decimal.parse('1000.00'),
+      isResident: true,
+      mustChangePassword: false,
+      createdAt: DateTime(2026, 1, 1),
+    ),
   ];
 
   Decimal statementPrincipalOutstanding = Decimal.parse('1000.00');
 
   @override
-  Future<ResidentStatement> unitStatement(String unitId) async =>
-      ResidentStatement(
-        unitId: unitId,
-        unitLabel: 'A Blok D:1',
-        asOf: DateTime(2026, 11, 1),
-        debtors: [
-          StatementDebtor(
-            debtorType: 'OWNER',
-            name: 'Ayşe Yılmaz',
-            currentDue: statementPrincipalOutstanding,
-            overdue1To30: Decimal.zero,
-            overdue31To60: Decimal.zero,
-            overdue61To90: Decimal.zero,
-            overdue90Plus: Decimal.zero,
-            principalOutstanding: statementPrincipalOutstanding,
-            penaltyOutstanding: Decimal.zero,
-            totalOutstanding: statementPrincipalOutstanding,
-            advanceBalance: Decimal.zero,
-            heldAdvanceBalance: Decimal.zero,
-            openItems: [
-              StatementOpenItem(
-                dueId: 'due-picked-1',
-                period: 'Ekim 2026',
-                expenseType: 'OPERATIONAL_DUES',
-                dueDate: DateTime(2026, 10, 15),
-                daysOverdue: 0,
-                principalOutstanding: statementPrincipalOutstanding,
-                penaltyOutstanding: Decimal.zero,
-                totalOutstanding: statementPrincipalOutstanding,
-                operatingBudgetId: null,
-                limitationWarning: false,
-              ),
-            ],
-            jointlyLiableTotal: Decimal.zero,
-            jointlyLiableOpenItems: const [],
-          ),
-        ],
-        receipts: const [],
-      );
+  Future<ResidentStatement> unitStatement(String unitId) async {
+    final isSecond = unitId == 'u2';
+    final dueId = isSecond ? 'due-picked-2' : 'due-picked-1';
+    final unitLabel = isSecond ? 'A Blok D:2' : 'A Blok D:1';
+    final ownerName = isSecond ? 'Fatma Kaya' : 'Ayşe Yılmaz';
+    return ResidentStatement(
+      unitId: unitId,
+      unitLabel: unitLabel,
+      asOf: DateTime(2026, 11, 1),
+      debtors: [
+        StatementDebtor(
+          debtorType: 'OWNER',
+          name: ownerName,
+          currentDue: statementPrincipalOutstanding,
+          overdue1To30: Decimal.zero,
+          overdue31To60: Decimal.zero,
+          overdue61To90: Decimal.zero,
+          overdue90Plus: Decimal.zero,
+          principalOutstanding: statementPrincipalOutstanding,
+          penaltyOutstanding: Decimal.zero,
+          totalOutstanding: statementPrincipalOutstanding,
+          advanceBalance: Decimal.zero,
+          heldAdvanceBalance: Decimal.zero,
+          openItems: [
+            StatementOpenItem(
+              dueId: dueId,
+              period: 'Ekim 2026',
+              expenseType: 'OPERATIONAL_DUES',
+              dueDate: DateTime(2026, 10, 15),
+              daysOverdue: 0,
+              principalOutstanding: statementPrincipalOutstanding,
+              penaltyOutstanding: Decimal.zero,
+              totalOutstanding: statementPrincipalOutstanding,
+              operatingBudgetId: null,
+              limitationWarning: false,
+            ),
+          ],
+          jointlyLiableTotal: Decimal.zero,
+          jointlyLiableOpenItems: const [],
+        ),
+      ],
+      receipts: const [],
+    );
+  }
 }
 
 class _FakeAuthSecurityRepo implements AuthSecurityRepository {
@@ -819,6 +845,11 @@ void main() {
           findsOneWidget,
         );
 
+        await tester.enterText(
+          find.byKey(const Key('correction_due_id_field')),
+          'due-sale-1',
+        );
+
         await tester.ensureVisible(
           find.byKey(const Key('btn_add_replacement_share')),
         );
@@ -841,10 +872,6 @@ void main() {
         await tester.tap(find.text('Zeynep Kaya'));
         await tester.pumpAndSettle();
 
-        await tester.enterText(
-          find.byKey(const Key('correction_due_id_field')),
-          'due-sale-1',
-        );
         await tester.ensureVisible(
           find.byKey(const Key('correction_share_amount_0')),
         );
@@ -877,6 +904,258 @@ void main() {
         expect(
           repo.requested.single.replacementShares[1].liablePersonId,
           88,
+        );
+      },
+    );
+
+    // covers: SC-07-11-14
+    testWidgets(
+      'queries person directory without role-assignment context and selects existing owner',
+      (tester) async {
+        final repo = _FakeCorrectionRepo();
+        final searchQueries = <Map<String, String>>[];
+        final apiClient = SitePulseApiClient(
+          baseUrlOverride: 'https://api.example.com',
+          transport: MockClient((request) async {
+            if (request.url.path == '/api/v1/site-admin/persons/search') {
+              searchQueries.add(request.url.queryParameters);
+              return http.Response.bytes(
+                utf8.encode(
+                  jsonEncode({
+                    'items': [
+                      {
+                        'card': {
+                          'person_id': 77,
+                          'full_name': 'Mehmet Demir',
+                          'email': 'mehmet@example.com',
+                          'phone': '5550000077',
+                          'roles': ['OWNER'],
+                          'unit_labels': ['A Blok D:1'],
+                          'owned_units': 1,
+                          'occupied_units': 1,
+                          'login': 'ACTIVE',
+                          'version': 1,
+                          'allowed_actions': <String>[],
+                        },
+                        'eligibility': null,
+                      },
+                    ],
+                    'total': 1,
+                    'page': 1,
+                    'limit': 50,
+                  }),
+                ),
+                200,
+                headers: const {
+                  'content-type': 'application/json; charset=utf-8',
+                },
+              );
+            }
+            if (request.url.path == '/api/v1/site-admin/persons/77/card') {
+              return http.Response.bytes(
+                utf8.encode(
+                  jsonEncode({
+                    'card': {
+                      'person_id': 77,
+                      'full_name': 'Mehmet Demir',
+                      'email': 'mehmet@example.com',
+                      'phone': '5550000077',
+                      'roles': ['OWNER'],
+                      'owned_units': 1,
+                      'occupied_units': 1,
+                      'login': 'ACTIVE',
+                      'version': 1,
+                    },
+                  }),
+                ),
+                200,
+                headers: const {
+                  'content-type': 'application/json; charset=utf-8',
+                },
+              );
+            }
+            return http.Response('{}', 404);
+          }),
+        );
+        final personRepo = ApiPersonRepository(client: apiClient);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: AccrualCorrectionsPage(
+              siteId: 's1',
+              siteName: 'Güneş Sitesi',
+              repository: repo,
+              personRepository: personRepo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('correction_unit_u1')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('correction_due_option_due-picked-1')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('correction_kind_picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const Key('correction_kind_option_RESPONSIBILITY_TRANSFER'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_person_0')),
+        );
+        await tester.tap(find.byKey(const Key('correction_share_person_0')));
+        await tester.pumpAndSettle();
+
+        expect(searchQueries, isNotEmpty);
+        expect(searchQueries.first.containsKey('context'), isFalse);
+        expect(searchQueries.first.containsKey('unit_id'), isFalse);
+
+        await tester.tap(find.text('Mehmet Demir'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_amount_0')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_share_amount_0')),
+          '1000,00',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_reason_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_reason_field')),
+          'Mevcut malike sorumluluk devri',
+        );
+        await tester.tap(find.byKey(const Key('btn_submit_correction')));
+        await tester.pumpAndSettle();
+
+        expect(repo.requested.single.replacementShares.single.liablePersonId, 77);
+      },
+    );
+
+    // covers: SC-07-11-14
+    testWidgets(
+      'clears selected people and liability summary when switching units or editing due ID',
+      (tester) async {
+        final repo = _FakeCorrectionRepo();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: AccrualCorrectionsPage(
+              siteId: 's1',
+              siteName: 'Güneş Sitesi',
+              repository: repo,
+              personRepository: _FakePersonRepo(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('correction_unit_u1')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('correction_due_option_due-picked-1')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('A Blok D:1'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('correction_kind_picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const Key('correction_kind_option_RESPONSIBILITY_TRANSFER'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_person_0')),
+        );
+        await tester.tap(find.byKey(const Key('correction_share_person_0')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mehmet Demir'));
+        await tester.pumpAndSettle();
+        expect(find.text('Mehmet Demir'), findsOneWidget);
+
+        // Switching to another unit's liability clears the previously chosen person.
+        await tester.ensureVisible(
+          find.byKey(const Key('btn_pick_correction_due')),
+        );
+        await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('correction_unit_u2')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('correction_due_option_due-picked-2')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('A Blok D:2'), findsOneWidget);
+        expect(find.text('Mehmet Demir'), findsNothing);
+        expect(find.text('Kişi seç (isteğe bağlı)'), findsOneWidget);
+
+        // Select a person again, then edit due_id manually: summary and person reset.
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_person_0')),
+        );
+        await tester.tap(find.byKey(const Key('correction_share_person_0')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Zeynep Kaya'));
+        await tester.pumpAndSettle();
+        expect(find.text('Zeynep Kaya'), findsOneWidget);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_due_id_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_due_id_field')),
+          'due-manual-99',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('A Blok D:2'), findsNothing);
+        expect(find.text('Zeynep Kaya'), findsNothing);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_amount_0')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_share_amount_0')),
+          '500,00',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_reason_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_reason_field')),
+          'Manuel borç no ile düzeltme',
+        );
+        await tester.tap(find.byKey(const Key('btn_submit_correction')));
+        await tester.pumpAndSettle();
+
+        expect(repo.requested.single.dueId, 'due-manual-99');
+        expect(
+          repo.requested.single.replacementShares.single.liablePersonId,
+          isNull,
         );
       },
     );
