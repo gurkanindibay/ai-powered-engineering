@@ -66,6 +66,8 @@ def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None
     exhausted_providers: list[str] = []
     exhausted_resets: list[str] = []
     for target in targets:
+        if target.get("review_only") is True:
+            continue
         provider = providers.get(target["provider"])
         models = provider.get("models", []) if provider else []
         model = next((m for m in models if isinstance(m, dict) and m.get("id") == target["model"]), None)
