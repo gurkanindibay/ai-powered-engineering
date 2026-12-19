@@ -1,6 +1,6 @@
 //! Ordering of dues period labels ("Kasım 2026").
 
-use crate::models::{DebtStatus, DuesLiability};
+use crate::models::DuesLiability;
 use chrono::Datelike;
 use rust_decimal::Decimal;
 
@@ -49,6 +49,7 @@ pub(crate) fn older_debt(dues: &[DuesLiability], unit_id: &str, selected_period:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::DebtStatus;
 
     #[test]
     fn older_debt_sums_only_collectable_dues_from_earlier_periods() {
