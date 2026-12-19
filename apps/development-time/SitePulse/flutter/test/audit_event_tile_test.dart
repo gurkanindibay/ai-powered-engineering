@@ -65,6 +65,10 @@ void main() {
         auditTimeLabel(DateTime.utc(2026, 1, 2, 12), now: now),
         contains('2026'),
       );
+      expect(
+        auditTimeLabel(DateTime.utc(2026, 12, 19, 11), now: now),
+        'Just now',
+      );
       expect(auditTimeLabel(null, now: now), 'Time unknown');
     });
 
