@@ -39,6 +39,25 @@ async fn login(app: &Router, email: &str) -> String {
     json["access_token"].as_str().expect("token").to_string()
 }
 
+async fn step_up(app: &Router, token: &str) {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/step-up")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {}", token))
+                .body(Body::from(
+                    serde_json::json!({ "password": manager_password() }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK, "step-up");
+}
+
 async fn get(app: &Router, uri: &str, token: &str) -> (StatusCode, serde_json::Value) {
     let req = Request::builder()
         .method("GET")
@@ -104,6 +123,7 @@ async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
     let app = build_router(state);
     let token = login(&app, &format!("manager{}@audit.test", site_a)).await;
 
+    step_up(&app, &token).await;
     // First read is recorded but never shown by default.
     let (status, first) = get(&app, "/api/v1/audit/events", &token).await;
     assert_eq!(status, StatusCode::OK, "{first}");

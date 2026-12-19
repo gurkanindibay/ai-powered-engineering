@@ -486,6 +486,10 @@ pub struct AuditQuery {
     pub outcome: Option<String>,
     pub resource_type: Option<String>,
     pub resource_id: Option<String>,
+    /// Export only: `json` (default) or `csv`.
+    pub format: Option<String>,
+    /// Export only: include `source_ip`, `user_agent` and `session_reference`.
+    pub include_sensitive: Option<bool>,
 }
 /// Apply the authenticated security operation.
 ///
@@ -496,7 +500,15 @@ pub async fn audit_events(
     ctx: AuthzContext,
     path: axum::extract::MatchedPath,
     Query(query): Query<AuditQuery>,
-) -> Result<Json<serde_json::Value>, SecurityError> {
+) -> Result<Response, SecurityError> {
+    let is_export = path.as_str().ends_with("/export");
+    let format = crate::audit_export::ExportFormat::parse(query.format.as_deref())
+        .ok_or(SecurityError::BadRequest)?;
+    // Sensitive columns need an explicit request and a platform administrator.
+    let include_sensitive = is_export && query.include_sensitive.unwrap_or(false);
+    if include_sensitive && !ctx.claims.is_saas_admin() {
+        return Err(SecurityError::Forbidden);
+    }
     let pool = state.db_pool().ok_or(SecurityError::Unavailable)?;
     let client = pool.get().await.map_err(|_| SecurityError::Unavailable)?;
     let site = if ctx.claims.site_id.is_empty() {
@@ -504,9 +516,15 @@ pub async fn audit_events(
     } else {
         Some(SiteId::parse(&ctx.claims.site_id)?.0)
     };
-    let limit = query.limit.unwrap_or(100).clamp(1, 1000);
+    let limit = if is_export {
+        query
+            .limit
+            .unwrap_or(crate::audit_export::DEFAULT_EXPORT_ROWS)
+            .clamp(1, crate::audit_export::MAX_EXPORT_ROWS)
+    } else {
+        query.limit.unwrap_or(100).clamp(1, 1000)
+    };
     let before = query.before.unwrap_or(i64::MAX);
-    let is_export = path.as_str().ends_with("/export");
     // The opt-in filter applies to the list route only; an export keeps every event.
     let include_access = is_export || query.include_access_events.unwrap_or(false);
     let filter = AuditFilter::parse(&RawAuditFilter {
@@ -533,7 +551,7 @@ pub async fn audit_events(
         tracing::error!(%error, "audit event query failed");
         SecurityError::Unavailable
     })?;
-    let events = rows
+    let mut events = rows
         .into_iter()
         .map(|row| serde_json::from_str::<serde_json::Value>(&row.get::<_, String>(0)))
         .collect::<Result<Vec<_>, _>>()
@@ -548,9 +566,46 @@ pub async fn audit_events(
         "filters": filter.summary(),
         "include_access_events": include_access,
         "row_count": events.len(),
+        "format": if is_export { format.extension() } else { "json" },
+        "include_sensitive": include_sensitive,
     });
     client.execute("INSERT INTO audit_events(request_id,actor_kind,actor_id,site_id,action,resource_type,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'audit_events','SUCCESS',$5)",&[&ctx.request_id,&ctx.claims.sub,&site,&action,&changes]).await.map_err(|_|SecurityError::Unavailable)?;
-    Ok(Json(serde_json::json!({"events":events})))
+    if !is_export {
+        return Ok(Json(serde_json::json!({"events":events})).into_response());
+    }
+    crate::audit_export::mask_events(&mut events, include_sensitive);
+    let filename = format!(
+        "audit-export-{}.{}",
+        chrono::Utc::now().format("%Y%m%dT%H%M%SZ"),
+        format.extension()
+    );
+    let (content_type, body) = match format {
+        crate::audit_export::ExportFormat::Csv => (
+            "text/csv; charset=utf-8",
+            crate::audit_export::to_csv(&events, include_sensitive),
+        ),
+        crate::audit_export::ExportFormat::Json => (
+            "application/json",
+            serde_json::json!({"events":events}).to_string(),
+        ),
+    };
+    tracing::info!(
+        rows = events.len(),
+        format = format.extension(),
+        "audit export generated"
+    );
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, content_type.to_string()),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{filename}\""),
+            ),
+            (axum::http::header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        body,
+    )
+        .into_response())
 }
 
 #[derive(Deserialize)]
