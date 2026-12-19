@@ -173,7 +173,7 @@
       "canonical_provider": "codex",
       "priority": 1,
       "transport": "t3",
-      "model": "gpt-6.2-sol",
+      "model": "gpt-6.3-astra",
       "roles": [
         "coordinator",
         "product_owner",

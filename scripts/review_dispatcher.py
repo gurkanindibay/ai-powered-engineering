@@ -359,7 +359,7 @@ def select_reviewer_target(
     del catalog  # Review dispatch follows its explicit fallback chain, not general T3 ranking.
     order = (
         ("claudeAgent", "claude-opus-5-5", "high"),
-        ("codex", "gpt-6.2-sol", tier),
+        ("codex", "gpt-6.3-astra", tier),
         ("antigravity", "gemini-4-neon", "high"),
         ("opencode", "google/gemini-4-neon", tier),
         ("opencode", "evren/deepseek-v4.1-flash", tier),
@@ -408,7 +408,7 @@ def select_reviewer_target(
             continue
         selected = dict(target)
         selected["selected_options"] = dict(target.get("tier_options", {}).get(target_tier, {}))
-        if model == "gpt-6.2-sol":
+        if model == "gpt-6.3-astra":
             selected["selected_options"] = {"reasoningEffort": "medium"}
         return selected
     raise routing.QuotaParkedError(

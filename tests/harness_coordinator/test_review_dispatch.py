@@ -55,7 +55,7 @@ class ReviewDispatcherTests(unittest.TestCase):
              "priority": 1}
             for provider, canon, model, target_tier, options, tier_options in (
                 ("claudeAgent", "claude", "claude-opus-5-5", "high", {"effort": ["high"]}, {"effort": "high"}),
-                ("codex", "codex", "gpt-6.2-sol", "medium", {"reasoningEffort": ["medium"]}, {"reasoningEffort": "medium"}),
+                ("codex", "codex", "gpt-6.3-astra", "medium", {"reasoningEffort": ["medium"]}, {"reasoningEffort": "medium"}),
                 ("antigravity", "gemini", "gemini-4-neon", "high", {"thought_level": ["high"]}, {"thought_level": "high"}),
                 ("opencode", "gemini-api", "google/gemini-4-neon", "medium", {"variant": ["medium"]}, {"variant": "medium"}),
                 ("opencode", "opencode", "evren/deepseek-v4.1-flash", "medium", {"variant": ["high"]}, {"variant": "high"}),
@@ -123,7 +123,7 @@ class ReviewDispatcherTests(unittest.TestCase):
     def test_reviewer_model_order_and_medium_codex_effort(self) -> None:
         expected = [
             ("claudeAgent", "claude-opus-5-5", "claude"),
-            ("codex", "gpt-6.2-sol", "codex"),
+            ("codex", "gpt-6.3-astra", "codex"),
             ("antigravity", "gemini-4-neon", "gemini"),
             ("opencode", "google/gemini-4-neon", "gemini-api"),
             ("opencode", "evren/deepseek-v4.1-flash", "opencode"),
@@ -133,7 +133,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         for provider, model, quota_key in expected:
             selected = rd.select_reviewer_target({"providers": exhausted, "models": models}, self.registry)
             self.assertEqual((selected["provider"], selected["model"]), (provider, model))
-            if model == "gpt-6.2-sol":
+            if model == "gpt-6.3-astra":
                 self.assertEqual(selected["selected_options"], {"reasoningEffort": "medium"})
             models[model] = {"status": "EXHAUSTED"}
             if not any(later_quota_key == quota_key for _, _, later_quota_key in expected[len(models):]):
@@ -149,7 +149,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             },
             self.registry,
         )
-        self.assertEqual(model_exhausted["model"], "gpt-6.2-sol")
+        self.assertEqual(model_exhausted["model"], "gpt-6.3-astra")
 
         model_healthy = rd.select_reviewer_target(
             {
@@ -170,7 +170,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             },
             self.registry,
         )
-        self.assertEqual(target["model"], "gpt-6.2-sol")
+        self.assertEqual(target["model"], "gpt-6.3-astra")
 
     def test_lazy_probe_skips_failed_providers_and_stops_at_first_healthy(self) -> None:
         probed: list[str] = []
@@ -206,7 +206,7 @@ class ReviewDispatcherTests(unittest.TestCase):
             self.registry,
             probe=lambda _p: {"status": "HEALTHY"},
         )
-        self.assertEqual(target["model"], "gpt-6.2-sol")
+        self.assertEqual(target["model"], "gpt-6.3-astra")
 
     def test_lazy_probe_all_failed_parks(self) -> None:
         with self.assertRaises(rd.routing.QuotaParkedError):
@@ -218,7 +218,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         target = rd.select_reviewer_target(
             {"providers": {"claude": {"status": "UNAVAILABLE"}}}, self.registry
         )
-        self.assertEqual(target["model"], "gpt-6.2-sol")
+        self.assertEqual(target["model"], "gpt-6.3-astra")
 
     def test_antigravity_probe_exhausted_falls_back_to_opencode(self) -> None:
         target = rd.select_reviewer_target(
@@ -257,7 +257,7 @@ class ReviewDispatcherTests(unittest.TestCase):
 
         self.assertEqual(calls, ["claude", "claude", "claude", "codex"])
         self.assertEqual([call.args[0] for call in sleep.call_args_list], [1.0, 2.0])
-        self.assertEqual(result["dispatched"][0]["model"], "gpt-6.2-sol")
+        self.assertEqual(result["dispatched"][0]["model"], "gpt-6.3-astra")
         self.assertEqual(len(result["dispatched"][0]["attempts"]), 3)
 
     def test_quota_error_skips_current_model_without_retry(self) -> None:
@@ -283,7 +283,7 @@ class ReviewDispatcherTests(unittest.TestCase):
 
         self.assertEqual(calls, ["claude", "codex"])
         sleep.assert_not_called()
-        self.assertEqual(result["dispatched"][0]["model"], "gpt-6.2-sol")
+        self.assertEqual(result["dispatched"][0]["model"], "gpt-6.3-astra")
 
     def test_event_skips_exhausted_opus_and_codex_and_dispatches_healthy_fallback_once(self) -> None:
         dispatched_calls: list[tuple[list[str], str]] = []
@@ -909,7 +909,7 @@ class ReviewDispatcherTests(unittest.TestCase):
         rd.record_dispatch_state(rd.default_state_path(self.local), key, {
             "pr": 560, "head": entry["head"], "ci": "passed", "status": "dispatched",
             "dispatch_state": "accepted", "worker_state": "unknown", "review_outcome": "pending",
-            "transport": "t3_payload", "provider": "codex", "model": "gpt-6.2-sol",
+            "transport": "t3_payload", "provider": "codex", "model": "gpt-6.3-astra",
             "payload_path": "/tmp/review-payload.json", "dispatched_at": "2026-11-30T12:00:00+00:00",
         })
 
