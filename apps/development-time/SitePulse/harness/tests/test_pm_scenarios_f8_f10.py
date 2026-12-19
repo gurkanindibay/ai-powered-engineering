@@ -299,7 +299,7 @@ class TestPmScenariosF8F10Execution(unittest.TestCase):
         )
         self.assertEqual(res.preset, "F9_RECON")
         self.assertEqual(res.manifest.expected_site_totals["people"], 11)
-        self.assertTrue(any("site_bank_accounts" in s for s in self.stack.statements))
+        self.assertTrue(any("site_bank_accounts" in s and "ON CONFLICT (site_id, account_type) WHERE is_active = true" in s for s in self.stack.statements))
 
     def test_seed_f10_governance_execution(self) -> None:
         res = seed_preset(

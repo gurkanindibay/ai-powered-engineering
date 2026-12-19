@@ -750,10 +750,10 @@ def build_f9_sql(site_id: str | int, unit_ids: tuple[str, ...], attempt_slug: st
         f"SELECT {u4}, id, 'OWNER', DATE '2026-11-05', TRUE FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1;",
         f"UPDATE units SET owner_person_id = (SELECT id FROM persons WHERE site_id = {site} AND full_name = 'Gül Tanrıverdi' LIMIT 1), tenant_person_id = NULL, occupancy_status = 'OWNER_OCCUPIED' WHERE id = {u4};",
         viban_updates,
-        f"INSERT INTO site_bank_accounts (site_id, bank_code, bank_name, iban, account_holder, statement_format, is_active) "
-        f"SELECT id, 'KUVEYT_TURK', 'Kuveyt Türk Katılım Bankası', 'TR620020500009863791600001', name || ' Yönetimi', 'EXCEL', TRUE "
+        f"INSERT INTO site_bank_accounts (site_id, bank_code, bank_name, iban, account_holder, statement_format, account_type, is_active) "
+        f"SELECT id, 'KUVEYT_TURK', 'Kuveyt Türk Katılım Bankası', 'TR620020500009863791600001', name || ' Yönetimi', 'EXCEL', 'OPERATIONAL', TRUE "
         f"FROM sites WHERE id = {site} "
-        f"ON CONFLICT (site_id) WHERE is_active = TRUE DO NOTHING;",
+        f"ON CONFLICT (site_id, account_type) WHERE is_active = true DO NOTHING;",
         f"INSERT INTO dues_periods (site_id, period_name, due_date, status) VALUES "
         f"({site}, 'Eylül 2026', DATE '2026-09-10', 'OPEN'), "
         f"({site}, 'Ekim 2026', DATE '2026-10-10', 'OPEN'), "
