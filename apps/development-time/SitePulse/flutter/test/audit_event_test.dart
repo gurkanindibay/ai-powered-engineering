@@ -27,6 +27,7 @@ void main() {
         'support_grant_id': 'g1',
         'request_id': 'r1',
         'changes': {'a': 1},
+        'extra': 'kept',
       })!;
       expect(e.eventId, 42);
       expect(e.occurredAt, DateTime.utc(2026, 1, 2, 3, 4, 5));
@@ -36,6 +37,8 @@ void main() {
       expect(e.supportGrantId, 'g1');
       expect(e.requestId, 'r1');
       expect(e.changes, {'a': 1});
+      expect(e.occurredAtText, '2026-01-02T03:04:05Z');
+      expect(e.toJson()['extra'], 'kept');
     });
 
     test('maps unknown outcome and keeps raw value', () {

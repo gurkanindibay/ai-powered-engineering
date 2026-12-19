@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/api_client.dart';
@@ -200,13 +201,13 @@ void main() {
 class _AuditRepo extends Fake implements AuthSecurityRepository {
   final calls = <(bool, int?)>[];
   @override
-  Future<List<Map<String, dynamic>>> fetchAuditEvents({
+  Future<List<AuditEvent>> fetchAuditEvents({
     bool export = false, int? beforeEventId, int limit = 100, bool includeAccessEvents = false,
   }) async {
     calls.add((includeAccessEvents, beforeEventId));
     return [
-      {'event_id': 2, 'action': includeAccessEvents ? 'AUDIT_LOG_READ' : 'PAYMENT_CREATED',
-       'occurred_at': 't', 'actor_kind': 'USER', 'resource_type': 'x', 'outcome': 'SUCCESS'},
+      AuditEvent.tryParse({'event_id': 2, 'action': includeAccessEvents ? 'AUDIT_LOG_READ' : 'PAYMENT_CREATED',
+       'occurred_at': 't', 'actor_kind': 'USER', 'resource_type': 'x', 'outcome': 'SUCCESS'})!,
     ];
   }
 }

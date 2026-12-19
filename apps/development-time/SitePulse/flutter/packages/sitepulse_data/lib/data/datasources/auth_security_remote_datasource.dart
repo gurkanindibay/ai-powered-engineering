@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
+import '../../logging/app_logger.dart';
 import 'sitepulse_api_client.dart';
 
 /// Remote datasource for account activation/confirmation links, step-up password
@@ -96,11 +97,15 @@ class AuthSecurityRemoteDatasource {
   }) async {
     final result = await _client
         .get(
-          _client.uri(export ? '/api/v1/audit/export' : '/api/v1/audit/events', {
-            'limit': '$limit',
-            if (!export && includeAccessEvents) 'include_access_events': 'true',
-            if (!export && beforeEventId != null) 'before': '$beforeEventId',
-          }),
+          _client.uri(
+            export ? '/api/v1/audit/export' : '/api/v1/audit/events',
+            {
+              'limit': '$limit',
+              if (!export && includeAccessEvents)
+                'include_access_events': 'true',
+              if (!export && beforeEventId != null) 'before': '$beforeEventId',
+            },
+          ),
         )
         .timeout(_timeout);
     if (result.statusCode != 200) {
@@ -111,7 +116,18 @@ class AuthSecurityRemoteDatasource {
     }
     final data = jsonDecode(result.body);
     final rows = data is Map ? data['events'] : null;
-    if (rows is! List) return const [];
-    return rows.map(AuditEvent.tryParse).whereType<AuditEvent>().toList();
+    if (rows is! List) {
+      AppLogger.warn('Audit response has no events list', tag: 'Audit');
+      return const [];
+    }
+    final events = rows
+        .map(AuditEvent.tryParse)
+        .whereType<AuditEvent>()
+        .toList();
+    final skipped = rows.length - events.length;
+    if (skipped > 0) {
+      AppLogger.warn('Skipped malformed audit rows: $skipped', tag: 'Audit');
+    }
+    return events;
   }
 }
