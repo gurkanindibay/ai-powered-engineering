@@ -13,6 +13,7 @@ import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/bank_statement_reconciliation_page.dart';
 import 'package:sitepulse/ui/components/manual_unit_assignment_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/features/reconciliation/widgets/reconciliation_account_section.dart';
 import 'test_fixtures.dart';
 
 void main() {
@@ -475,6 +476,34 @@ void main() {
       expect(success, false);
       expect(testController.bankStatementError, contains('Format Reddedildi'));
       expect(testController.bankStatementError, contains('Kuveyt Türk Katılım Bankası'));
+    });
+
+    testWidgets('ReconciliationAccountSection shows empty state and add action when no bank account is configured', (tester) async {
+      final emptyController = DashboardController(startAuthenticated: true, isTestMode: false);
+      expect(emptyController.siteBankAccount, isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ReconciliationAccountSection(controller: emptyController),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Banka Hesabı Tanımlanmadı'), findsOneWidget);
+      expect(find.text('Banka Hesabı Ekle'), findsOneWidget);
+      expect(find.textContaining('Format:'), findsNothing);
+      expect(find.textContaining('IBAN:'), findsNothing);
+      expect(find.textContaining('Yönetimi'), findsNothing);
+      expect(find.text('Değiştir'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('reconciliation_add_bank_account_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Site Banka Hesabı Tanımla'), findsOneWidget);
     });
   });
 }

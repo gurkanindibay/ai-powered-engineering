@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tonal_button.dart';
+import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../../l10n/app_strings.dart';
@@ -72,21 +75,27 @@ class ReconciliationAccountSection extends StatelessWidget {
         Builder(
           builder: (ctx) {
             final activeAccount = controller.siteBankAccount;
-            final isTest = controller.isTestMode;
-            final bankName =
-                activeAccount?.bankName ??
-                (isTest
-                    ? 'Kuveyt Türk Katılım Bankası'
-                    : 'Banka Hesabı Tanımlanmadı');
-            final iban =
-                activeAccount?.iban ??
-                (isTest ? 'TR62 0020 5000 0986 3791 6000 01' : '-');
-            final holder =
-                activeAccount?.accountHolder ??
-                (controller.siteName.isNotEmpty
-                    ? '${controller.siteName} Yönetimi'
-                    : 'Site Yönetimi');
-            final formatStr = activeAccount?.statementFormat ?? 'EXCEL';
+            if (activeAccount == null) {
+              return SpGuidanceCard(
+                icon: Icons.account_balance_outlined,
+                title: 'Banka Hesabı Tanımlanmadı',
+                message:
+                    'Bu site için henüz aktif bir banka hesabı tanımlanmamış. Ekstre yüklemek ve sanal IBAN ile eşleştirme yapmak için bir banka hesabı ekleyin.',
+                tone: SpTone.info,
+                tonedBorder: true,
+                action: SpTonalButton(
+                  id: 'reconciliation_add_bank_account_btn',
+                  label: 'Banka Hesabı Ekle',
+                  icon: Icons.add,
+                  tone: SpTone.info,
+                  onPressed: () => _showChangeBankAccountDialog(context),
+                ),
+              );
+            }
+            final bankName = activeAccount.bankName;
+            final iban = activeAccount.iban;
+            final holder = activeAccount.accountHolder;
+            final formatStr = activeAccount.statementFormat;
 
             Color formatColor = AppColors.accentGreen;
             if (formatStr == 'CSV') formatColor = AppColors.accentCyan;
@@ -620,32 +629,37 @@ class ReconciliationAccountSection extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 20),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed: () => Navigator.of(dialogCtx).pop(),
-                            child: Text(
-                              AppStrings.cancel,
-                              style: TextStyle(
-                                color: AppColors.textSecondary(context),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            TextButton(
+                              onPressed: () => Navigator.of(dialogCtx).pop(),
+                              child: Text(
+                                AppStrings.cancel,
+                                style: TextStyle(
+                                  color: AppColors.textSecondary(context),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton.icon(
-                            onPressed: saveBankAccount,
-                            icon: const Icon(Icons.check, size: 16),
-                            label: const Text('Kaydet & Formatı Uygula'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primaryFill,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                            ElevatedButton.icon(
+                              onPressed: saveBankAccount,
+                              icon: const Icon(Icons.check, size: 16),
+                              label: const Text('Kaydet & Formatı Uygula'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryFill,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
