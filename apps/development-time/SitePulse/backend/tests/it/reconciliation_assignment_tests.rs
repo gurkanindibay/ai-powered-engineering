@@ -751,3 +751,116 @@ async fn when_unmatched_item_is_confirmed_with_other_site_matched_unit_id_then_r
         .expect("queued item");
     assert_eq!(item.status, ReconciliationStatus::Unmatched);
 }
+
+#[tokio::test]
+async fn when_confirm_reconciliation_runs_for_duplicate_reimport_and_distinct_statement_then_receipt_counts_match(
+) {
+    let state = state_with(vec![]).await;
+
+    let base_id = import_unmatched(&state, "TXN-BASE-000", "100.00").await;
+    let base = state
+        .inner
+        .read()
+        .await
+        .reconciliation_queue
+        .iter()
+        .find(|m| m.match_id == base_id)
+        .expect("base item")
+        .clone();
+
+    let make_match = |match_id: &str, txn_id: &str, amount: &str| {
+        let mut m = base.clone();
+        m.match_id = match_id.to_string();
+        m.site_id = SITE.to_string();
+        m.transaction.transaction_id = txn_id.to_string();
+        m.transaction.amount = d(amount);
+        m.transaction.sender_name = Some("Ahmet Yılmaz".to_string());
+        m.transaction.reference_no = Some(txn_id.to_string());
+        m.matched_unit_id = Some(UNIT.to_string());
+        m.matched_block = Some("A".to_string());
+        m.matched_unit_number = Some(14);
+        m.matched_resident_name = Some("Ahmet Yılmaz".to_string());
+        m.confidence_score = 100;
+        m.status = ReconciliationStatus::PendingApproval;
+        m.status_code = "ONAY_BEKLIYOR".to_string();
+        m
+    };
+
+    // 1. Repeat within a file (two matches sharing TXN-20261115-001 for UNIT, 100.00) -> 1 receipt
+    let m1 = make_match("MATCH-DUP-1", "TXN-20261115-001", "100.00");
+    let m2 = make_match("MATCH-DUP-2", "TXN-20261115-001", "100.00");
+    let _ = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![m1.match_id.clone(), m2.match_id.clone()],
+            matches: vec![m1, m2],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(state.inner.read().await.payment_receipts.len(), 1);
+
+    // 2. Re-import of same transaction ID -> no new receipt
+    let m_reimport = make_match("MATCH-REIMPORT-1", "TXN-20261115-001", "100.00");
+    let _ = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![m_reimport.match_id.clone()],
+            matches: vec![m_reimport],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(state.inner.read().await.payment_receipts.len(), 1);
+
+    // 3. Second statement with a different first row (TXN-20261116-001) -> new receipt (total 2)
+    let m_second = make_match("MATCH-SECOND-1", "TXN-20261116-001", "100.00");
+    let _ = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![m_second.match_id.clone()],
+            matches: vec![m_second],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(state.inner.read().await.payment_receipts.len(), 2);
+
+    // 4. Replayed transaction ID with a different amount -> 409 Conflict, still 2 receipts
+    let m_mismatch = make_match("MATCH-MISMATCH-1", "TXN-20261115-001", "150.00");
+    let err = sitepulse_backend::handlers::confirm_reconciliation(
+        axum::extract::State(state.clone()),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::Json(ConfirmReconciliationRequest {
+            site_id: SITE.to_string(),
+            match_ids: vec![m_mismatch.match_id.clone()],
+            matches: vec![m_mismatch],
+            optional_message: None,
+            remember_sender_iban: None,
+            owner_capital_match_ids: Vec::new(),
+            debtor_assignments: Default::default(),
+        }),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(err.0, StatusCode::CONFLICT);
+    assert_eq!(state.inner.read().await.payment_receipts.len(), 2);
+}

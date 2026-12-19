@@ -3,7 +3,8 @@ part of 'dashboard_controller.dart';
 /// Bank account configuration, statement ingestion and automated/manual transaction reconciliation.
 extension DashboardControllerReconciliation on DashboardController {
   // Bank-account settings are owned by the reconciliation feature controller.
-  Future<void> fetchBankCatalog() => reconciliationController.fetchBankCatalog();
+  Future<void> fetchBankCatalog() =>
+      reconciliationController.fetchBankCatalog();
 
   bool configureBankAccount({
     required String bankCode,
@@ -30,7 +31,8 @@ extension DashboardControllerReconciliation on DashboardController {
       final expectedFormat = _siteBankAccount!.statementFormat;
       if (expectedFormat == 'EXCEL') {
         if (!ext.endsWith('.xlsx') && !ext.endsWith('.xls')) {
-          reconciliationController.bankStatementError = 'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca Excel (.xlsx / .xls) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
+          reconciliationController.bankStatementError =
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca Excel (.xlsx / .xls) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -38,14 +40,18 @@ extension DashboardControllerReconciliation on DashboardController {
         // Verify not MT940 disguised as Excel
         final text = utf8.decode(bytes, allowMalformed: true);
         if (text.contains(':20:') && text.contains(':61:')) {
-          reconciliationController.bankStatementError = 'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki dosya ($fileName) reddedildi.';
+          reconciliationController.bankStatementError =
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki dosya ($fileName) reddedildi.';
           _reconciliationQueue = [];
           notify();
           return false;
         }
       } else if (expectedFormat == 'MT940') {
-        if (!ext.endsWith('.sta') && !ext.endsWith('.txt') && !ext.endsWith('.mt940')) {
-          reconciliationController.bankStatementError = 'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca SWIFT MT940 (.sta / .txt / .mt940) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
+        if (!ext.endsWith('.sta') &&
+            !ext.endsWith('.txt') &&
+            !ext.endsWith('.mt940')) {
+          reconciliationController.bankStatementError =
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca SWIFT MT940 (.sta / .txt / .mt940) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -53,14 +59,16 @@ extension DashboardControllerReconciliation on DashboardController {
         // Verify content contains MT940 tags
         final text = utf8.decode(bytes, allowMalformed: true);
         if (!text.contains(':61:') || !text.contains(':86:')) {
-          reconciliationController.bankStatementError = 'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı için yüklenen dosya geçerli SWIFT MT940 formatında değil (:61:, :86: etiketleri bulunamadı). Dosya reddedildi.';
+          reconciliationController.bankStatementError =
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı için yüklenen dosya geçerli SWIFT MT940 formatında değil (:61:, :86: etiketleri bulunamadı). Dosya reddedildi.';
           _reconciliationQueue = [];
           notify();
           return false;
         }
       } else if (expectedFormat == 'CSV') {
         if (!ext.endsWith('.csv') && !ext.endsWith('.txt')) {
-          reconciliationController.bankStatementError = 'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca CSV (.csv) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
+          reconciliationController.bankStatementError =
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı yalnızca CSV (.csv) dosyalarını kabul eder. Yüklenen dosya ($fileName) reddedildi.';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -68,7 +76,8 @@ extension DashboardControllerReconciliation on DashboardController {
         // Verify user didn't upload MT940 into CSV bank
         final text = utf8.decode(bytes, allowMalformed: true);
         if (text.contains(':20:') && text.contains(':61:')) {
-          reconciliationController.bankStatementError = 'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı CSV formatı gerektirir. Yüklenen dosya SWIFT MT940 formatında olduğu için reddedildi.';
+          reconciliationController.bankStatementError =
+              'Format Reddedildi: ${_siteBankAccount!.bankName} hesabı CSV formatı gerektirir. Yüklenen dosya SWIFT MT940 formatında olduğu için reddedildi.';
           _reconciliationQueue = [];
           notify();
           return false;
@@ -78,13 +87,17 @@ extension DashboardControllerReconciliation on DashboardController {
 
     final rows = BankFileParser.parseBytes(fileName: fileName, bytes: bytes);
     if (rows.isEmpty) {
-      reconciliationController.bankStatementError = 'Format Reddedildi: Yüklenen dosya ($fileName) ${_siteBankAccount?.bankName ?? "ilgili banka"} formatına uygun hareket içermediği için reddedildi.';
+      reconciliationController.bankStatementError =
+          'Format Reddedildi: Yüklenen dosya ($fileName) ${_siteBankAccount?.bankName ?? "ilgili banka"} formatına uygun hareket içermediği için reddedildi.';
       _reconciliationQueue = [];
       notify();
       return false;
     }
 
-    _reconciliationQueue = _buildQueueFromRows(rows, fallbackPrefix: 'FILE-ROW');
+    _reconciliationQueue = _buildQueueFromRows(
+      rows,
+      fallbackPrefix: 'FILE-ROW',
+    );
     notify();
     return true;
   }
@@ -93,13 +106,15 @@ extension DashboardControllerReconciliation on DashboardController {
     reconciliationController.bankStatementError = null;
     final trimmed = content.trim();
     if (trimmed.isEmpty) {
-      reconciliationController.bankStatementError = 'Format Reddedildi: Ekstre içeriği boş.';
+      reconciliationController.bankStatementError =
+          'Format Reddedildi: Ekstre içeriği boş.';
       _reconciliationQueue = [];
       notify();
       return false;
     }
 
-    final isMt940 = trimmed.startsWith(':20:') || BankFileParser.isMt940(trimmed);
+    final isMt940 =
+        trimmed.startsWith(':20:') || BankFileParser.isMt940(trimmed);
 
     // Enforce statement format from active bank or explicit format parameter
     final activeAccount = _siteBankAccount;
@@ -109,17 +124,20 @@ extension DashboardControllerReconciliation on DashboardController {
 
     if (targetFormat != 'AUTO') {
       if (targetFormat == 'MT940' && !isMt940) {
-        reconciliationController.bankStatementError = 'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı SWIFT MT940 (:61:, :86:) formatı gerektirir. Yapıştırılan içerik MT940 formatında olmadığı için reddedildi.';
+        reconciliationController.bankStatementError =
+            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı SWIFT MT940 (:61:, :86:) formatı gerektirir. Yapıştırılan içerik MT940 formatında olmadığı için reddedildi.';
         _reconciliationQueue = [];
         notify();
         return false;
       } else if (targetFormat == 'EXCEL' && isMt940) {
-        reconciliationController.bankStatementError = 'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.';
+        reconciliationController.bankStatementError =
+            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı Excel (.xlsx) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.';
         _reconciliationQueue = [];
         notify();
         return false;
       } else if (targetFormat == 'CSV' && isMt940) {
-        reconciliationController.bankStatementError = 'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı CSV (.csv) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.';
+        reconciliationController.bankStatementError =
+            'Format Reddedildi: ${activeAccount?.bankName ?? "Seçili banka"} hesabı CSV (.csv) formatı gerektirir. SWIFT MT940 formatındaki içerik reddedildi.';
         _reconciliationQueue = [];
         notify();
         return false;
@@ -134,7 +152,8 @@ extension DashboardControllerReconciliation on DashboardController {
     );
 
     if (parsedMatches.isEmpty) {
-      reconciliationController.bankStatementError = 'Format Reddedildi: İçerikte ${activeAccount?.bankName ?? "ilgili banka"} formatına uygun işlem satırı bulunamadı.';
+      reconciliationController.bankStatementError =
+          'Format Reddedildi: İçerikte ${activeAccount?.bankName ?? "ilgili banka"} formatına uygun işlem satırı bulunamadı.';
       _reconciliationQueue = [];
       notify();
       return false;
@@ -148,221 +167,30 @@ extension DashboardControllerReconciliation on DashboardController {
   List<ReconciliationQueueItem> _buildQueueFromRows(
     List<ParsedBankRow> rows, {
     required String fallbackPrefix,
-  }) {
-    _processedTransactionIds.addAll(
-      _reconciliationQueue
-          .where((e) => e.isApproved && e.transaction.transactionId.isNotEmpty)
-          .map((e) => e.transaction.transactionId),
-    );
-    final List<ReconciliationQueueItem> parsedMatches = [];
-    final Set<String> seenIdsInBatch = {};
-    for (int i = 0; i < rows.length; i++) {
-      final r = rows[i];
-      final rawId = r.rawId.isNotEmpty ? r.rawId : '$fallbackPrefix-${i + 1}';
-      final isDuplicateInBatch = !seenIdsInBatch.add(rawId);
-      parsedMatches.add(_matchTransactionToRoster(
-        description: r.description,
-        amount: r.amount,
-        date: r.date,
-        rawId: rawId,
-        explicitSender: r.senderName,
-        isIncoming: r.isIncoming,
-        isDuplicateInBatch: isDuplicateInBatch,
-        rowIndex: i,
-      ));
-    }
-    return parsedMatches;
-  }
+  }) => ReconciliationController.buildQueueFromRows(
+    rows
+        .map(
+          (r) => (
+            rawId: r.rawId,
+            date: r.date,
+            amount: r.amount,
+            description: r.description,
+            senderName: r.senderName,
+            isIncoming: r.isIncoming,
+          ),
+        )
+        .toList(),
+    fallbackPrefix: fallbackPrefix,
+    existingQueue: _reconciliationQueue,
+    flatsList: _flatsList,
+    processedTransactionIds: _processedTransactionIds,
+    processedUnitKeys: _processedUnitKeys,
+  );
 
-  static String cleanBlock(String? b) {
-    if (b == null) return '';
-    return b
-        .toUpperCase()
-        .replaceAll(RegExp(r'BLOK|BLOCK', caseSensitive: false), '')
-        .replaceAll(RegExp(r'[\s\-_]'), '')
-        .trim();
-  }
+  static String cleanBlock(String? b) => ReconciliationController.cleanBlock(b);
 
-  static bool isSameBlock(String? b1, String? b2) {
-    final c1 = cleanBlock(b1);
-    final c2 = cleanBlock(b2);
-    if (c1.isEmpty || c2.isEmpty) return false;
-    return c1 == c2;
-  }
-
-  ReconciliationQueueItem _matchTransactionToRoster({
-    required String description,
-    required Decimal amount,
-    required DateTime date,
-    required String rawId,
-    String? explicitSender,
-    bool isIncoming = true,
-    bool isDuplicateInBatch = false,
-    int rowIndex = 0,
-  }) {
-    // 1. Detect block and flat
-    String? matchedBlock;
-    int? matchedUnitNo;
-    String? matchedResidentName;
-    String? matchedUnitId;
-    String? matchedDueId;
-    Decimal? outstandingBalance;
-    bool amountMatchesBalance = false;
-    int confidence = 0;
-
-    final blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
-    final flatReg = RegExp(r'\b(?:d[:\.\s-]*|daire[:\.\s-]*|no[:\.\s-]*)(\d+)\b', caseSensitive: false);
-
-    final bMatch = blockReg.firstMatch(description);
-    if (bMatch != null) {
-      matchedBlock = bMatch.group(1)!.toUpperCase();
-    }
-
-    final fMatch = flatReg.firstMatch(description);
-    if (fMatch != null) {
-      matchedUnitNo = int.tryParse(fMatch.group(1)!);
-    }
-
-    // Match against flats by UnitNo
-    FlatPaymentStatus? candidateFlat;
-    if (matchedUnitNo != null) {
-      for (final f in _flatsList) {
-        if (f.unitNo == matchedUnitNo && (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
-          candidateFlat = f;
-          matchedBlock ??= f.block;
-          matchedResidentName = f.residentName;
-          matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
-          break;
-        }
-      }
-    }
-
-    // Check explicitSender or resident name in description
-    if (matchedResidentName == null) {
-      String normalizeTr(String text) {
-        return text
-            .toUpperCase()
-            .replaceAll('İ', 'I')
-            .replaceAll('ı', 'I')
-            .replaceAll('Ğ', 'G')
-            .replaceAll('Ü', 'U')
-            .replaceAll('Ş', 'S')
-            .replaceAll('Ö', 'O')
-            .replaceAll('Ç', 'C');
-      }
-
-      final normDesc = normalizeTr(description);
-      final normSender = explicitSender != null ? normalizeTr(explicitSender) : '';
-
-      for (final f in _flatsList) {
-        final payerNames = [f.residentName, ...f.registeredPayerNames]
-            .map(normalizeTr)
-            .where((name) => name.isNotEmpty);
-        if (payerNames.any((name) =>
-            (normSender.isNotEmpty && normSender.contains(name)) ||
-            normDesc.contains(name))) {
-          candidateFlat = f;
-          matchedBlock = f.block;
-          matchedUnitNo = f.unitNo;
-          matchedResidentName = f.residentName;
-          matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
-          break;
-        }
-      }
-    }
-
-    if (!isIncoming) {
-      // Outgoing expense or transfer, not an incoming dues payment
-      return ReconciliationQueueItem(
-        matchId: 'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
-        transaction: BankStatementParsedItem(
-          transactionId: rawId,
-          date: date,
-          amount: amount,
-          currency: 'TRY',
-          description: description,
-        ),
-        matchedUnitId: null,
-        matchedBlock: null,
-        matchedUnitNumber: null,
-        matchedResidentName: explicitSender,
-        confidenceScore: 0,
-        matchedDueId: null,
-        outstandingBalance: null,
-        amountMatchesBalance: false,
-        status: 'GIDER',
-        notes: 'Giden Transfer / Banka Masrafı (Aidat Tahsilatı Değil)',
-      );
-    }
-
-    final effectiveBlock = matchedBlock ?? candidateFlat?.block;
-    final effectiveUnitNo = matchedUnitNo ?? candidateFlat?.unitNo;
-    final String? unitKey = (effectiveBlock != null && effectiveUnitNo != null)
-        ? '${cleanBlock(effectiveBlock)}_$effectiveUnitNo'
-        : null;
-
-    final bool isTxnAlreadyProcessed = _processedTransactionIds.contains(rawId);
-    final bool isFlatAlreadyPaid = candidateFlat != null &&
-        candidateFlat.isPaid &&
-        candidateFlat.paidDateStr != null &&
-        candidateFlat.paidDateStr!.isNotEmpty;
-    final bool isUnitAlreadyProcessed = unitKey != null && _processedUnitKeys.contains(unitKey);
-    final bool isAlreadyUploaded = isTxnAlreadyProcessed || isFlatAlreadyPaid || isUnitAlreadyProcessed;
-
-    String status;
-    String? notes;
-
-    if (isDuplicateInBatch) {
-      confidence = 0;
-      status = 'ZATEN_YUKLENDI';
-      notes = 'Aynı ekstre içinde mükerrer işlem ($rawId). Mükerrer işlem önlendi.';
-      outstandingBalance = Decimal.zero;
-      amountMatchesBalance = false;
-    } else if (isAlreadyUploaded) {
-      confidence = 100;
-      status = 'ZATEN_YUKLENDI';
-      final paidDate = candidateFlat?.paidDateStr != null ? ' (${candidateFlat!.paidDateStr})' : '';
-      notes = 'Daha önce zaten yüklenmiş / ödenmiş aidat$paidDate. Mükerrer işlem önlendi.';
-      outstandingBalance = Decimal.zero;
-      amountMatchesBalance = true;
-    } else if (candidateFlat != null) {
-      outstandingBalance = candidateFlat.amountDue;
-      matchedDueId = outstandingBalance > Decimal.zero ? candidateFlat.id : null;
-      amountMatchesBalance = (amount == outstandingBalance);
-      confidence = amountMatchesBalance ? 100 : 90;
-      status = confidence >= 70 ? 'ONAY_BEKLIYOR' : 'ESLESTIRILEMEDI';
-      notes = outstandingBalance == Decimal.zero
-          ? 'Aktif aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme avans bakiyesi (Avans Bakiye) olarak eşleştirildi.'
-          : (amountMatchesBalance
-              ? 'Aidat borcuyla (%5 KMK gecikme tazminatı dahil) birebir eşleşti'
-              : 'Daire ve sakin tespit edildi');
-    } else {
-      confidence = 0;
-      status = 'ESLESTIRILEMEDI';
-      notes = null;
-    }
-
-    return ReconciliationQueueItem(
-      matchId: 'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
-      transaction: BankStatementParsedItem(
-        transactionId: rawId,
-        date: date,
-        amount: amount,
-        currency: 'TRY',
-        description: description,
-      ),
-      matchedUnitId: matchedUnitId,
-      matchedBlock: matchedBlock,
-      matchedUnitNumber: matchedUnitNo,
-      matchedResidentName: matchedResidentName,
-      confidenceScore: confidence,
-      matchedDueId: matchedDueId,
-      outstandingBalance: outstandingBalance,
-      amountMatchesBalance: amountMatchesBalance,
-      status: status,
-      notes: notes,
-    );
-  }
+  static bool isSameBlock(String? b1, String? b2) =>
+      ReconciliationController.isSameBlock(b1, b2);
 
   void manuallyAssignFlatToTransaction({
     required String matchId,
@@ -385,7 +213,9 @@ extension DashboardControllerReconciliation on DashboardController {
     final amtMatch = (balance != null && target.transaction.amount == balance);
 
     final updated = target.copyWith(
-      matchedUnitId: candidateFlat?.id.isNotEmpty == true ? candidateFlat!.id : 'd-$unitNo',
+      matchedUnitId: candidateFlat?.id.isNotEmpty == true
+          ? candidateFlat!.id
+          : 'd-$unitNo',
       matchedBlock: block,
       matchedUnitNumber: unitNo,
       matchedResidentName: candidateFlat?.residentName ?? 'Daire $unitNo',
@@ -394,7 +224,8 @@ extension DashboardControllerReconciliation on DashboardController {
       outstandingBalance: balance,
       amountMatchesBalance: amtMatch,
       status: 'ONAY_BEKLIYOR',
-      notes: 'Yönetici tarafından manuel olarak eşleştirildi${amtMatch ? " (Borçla tam eşleşti)" : ""}',
+      notes:
+          'Yönetici tarafından manuel olarak eşleştirildi${amtMatch ? " (Borçla tam eşleşti)" : ""}',
     );
 
     _reconciliationQueue[idx] = updated;
@@ -410,24 +241,42 @@ extension DashboardControllerReconciliation on DashboardController {
     if (matchIds.isEmpty) return false;
     if (!isTestMode) {
       try {
-        final uri = ApiClient.uri('/api/v1/bank/statements/confirm-reconciliation');
+        final uri = ApiClient.uri(
+          '/api/v1/bank/statements/confirm-reconciliation',
+        );
         final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
-        final selectedMatches = _reconciliationQueue.where((item) => matchIds.contains(item.matchId)).map((item) => item.toJson(siteId)).toList();
+        final selectedMatches = _reconciliationQueue
+            .where((item) => matchIds.contains(item.matchId))
+            .map((item) => item.toJson(siteId))
+            .toList();
         final response = await ApiClient.post(
           uri,
           headers: {'Content-Type': 'application/json'},
           body: json.encode({
-            'site_id': siteId, 'match_ids': matchIds, 'matches': selectedMatches,
-            'remember_sender_iban': rememberSenderIban, 'optional_message': optionalHostMessage,
-            'owner_capital_match_ids': settlesOwnerCapitalDues ? matchIds : <String>[],
+            'site_id': siteId,
+            'match_ids': matchIds,
+            'matches': selectedMatches,
+            'remember_sender_iban': rememberSenderIban,
+            'optional_message': optionalHostMessage,
+            'owner_capital_match_ids': settlesOwnerCapitalDues
+                ? matchIds
+                : <String>[],
           }),
         ).timeout(const Duration(seconds: 5));
         if (response.statusCode != 200 && response.statusCode != 204) {
-          AppLogger.warn('confirmReconciliation remote rejected', tag: 'ReconciliationController', context: {'status': response.statusCode});
+          AppLogger.warn(
+            'confirmReconciliation remote rejected',
+            tag: 'ReconciliationController',
+            context: {'status': response.statusCode},
+          );
           return false;
         }
       } catch (e) {
-        AppLogger.error('confirmReconciliation remote error', tag: 'ReconciliationController', error: e);
+        AppLogger.error(
+          'confirmReconciliation remote error',
+          tag: 'ReconciliationController',
+          error: e,
+        );
         return false;
       }
     }
@@ -441,12 +290,17 @@ extension DashboardControllerReconciliation on DashboardController {
         updatedQueue.add(item.copyWith(status: 'ONAYLANDI'));
         _processedTransactionIds.add(item.transaction.transactionId);
         if (item.matchedUnitNumber != null) {
-          _processedUnitKeys.add('${cleanBlock(item.matchedBlock)}_${item.matchedUnitNumber}');
+          _processedUnitKeys.add(
+            '${cleanBlock(item.matchedBlock)}_${item.matchedUnitNumber}',
+          );
         }
 
         // Persist remembered sender IBAN for future automatic payments matching
-        if (rememberSenderIban && item.transaction.senderIban != null && item.transaction.senderIban!.isNotEmpty) {
-          final unitId = item.matchedUnitId ?? 'd-${item.matchedUnitNumber ?? 14}';
+        if (rememberSenderIban &&
+            item.transaction.senderIban != null &&
+            item.transaction.senderIban!.isNotEmpty) {
+          final unitId =
+              item.matchedUnitId ?? 'd-${item.matchedUnitNumber ?? 14}';
           _persistRememberedSenderIban(
             unitId: unitId,
             senderIban: item.transaction.senderIban!,
@@ -456,10 +310,12 @@ extension DashboardControllerReconciliation on DashboardController {
         }
 
         // Record optional message dispatch to host
-        if (optionalHostMessage != null && optionalHostMessage.trim().isNotEmpty) {
+        if (optionalHostMessage != null &&
+            optionalHostMessage.trim().isNotEmpty) {
           _sentHostMessages.add(
             ReconciliationHostMessage(
-              messageId: 'MSG-${DateTime.now().millisecondsSinceEpoch}-${item.matchId}',
+              messageId:
+                  'MSG-${DateTime.now().millisecondsSinceEpoch}-${item.matchId}',
               matchId: item.matchId,
               block: item.matchedBlock ?? 'A',
               unitNo: item.matchedUnitNumber ?? 0,
@@ -473,17 +329,24 @@ extension DashboardControllerReconciliation on DashboardController {
 
         // Clear in flats list
         if (item.matchedUnitNumber != null) {
-          final flatIndex = _flatsList.indexWhere((f) =>
-              f.unitNo == item.matchedUnitNumber &&
-              (item.matchedBlock == null || isSameBlock(f.block, item.matchedBlock)));
+          final flatIndex = _flatsList.indexWhere(
+            (f) =>
+                f.unitNo == item.matchedUnitNumber &&
+                (item.matchedBlock == null ||
+                    isSameBlock(f.block, item.matchedBlock)),
+          );
 
           if (flatIndex != -1) {
             final flat = _flatsList[flatIndex];
             final paymentAmount = item.transaction.amount;
 
             if (!flat.isPaid && flat.amountDue > Decimal.zero) {
-              final cleared = paymentAmount >= flat.amountDue ? flat.amountDue : paymentAmount;
-              final surplus = paymentAmount > flat.amountDue ? paymentAmount - flat.amountDue : Decimal.zero;
+              final cleared = paymentAmount >= flat.amountDue
+                  ? flat.amountDue
+                  : paymentAmount;
+              final surplus = paymentAmount > flat.amountDue
+                  ? paymentAmount - flat.amountDue
+                  : Decimal.zero;
 
               _flatsList[flatIndex] = flat.copyWith(
                 isPaid: true,
@@ -493,7 +356,11 @@ extension DashboardControllerReconciliation on DashboardController {
               );
               totalCleared += paymentAmount;
               if (surplus > Decimal.zero) {
-                _creditUnitAdvance(item.matchedBlock ?? flat.block, flat.unitNo, surplus);
+                _creditUnitAdvance(
+                  item.matchedBlock ?? flat.block,
+                  flat.unitNo,
+                  surplus,
+                );
               }
 
               _collectionSummary = _collectionSummary.copyWith(
@@ -502,8 +369,10 @@ extension DashboardControllerReconciliation on DashboardController {
                     ? _collectionSummary.overdueUnitsCount - 1
                     : 0,
                 totalCollected: _collectionSummary.totalCollected + cleared,
-                totalAdvanceBalance: _collectionSummary.totalAdvanceBalance + surplus,
-                totalOverdueWithInterest: _collectionSummary.totalOverdueAmount > flat.amountDue
+                totalAdvanceBalance:
+                    _collectionSummary.totalAdvanceBalance + surplus,
+                totalOverdueWithInterest:
+                    _collectionSummary.totalOverdueAmount > flat.amountDue
                     ? _collectionSummary.totalOverdueAmount - flat.amountDue
                     : Decimal.zero,
               );
@@ -513,9 +382,14 @@ extension DashboardControllerReconciliation on DashboardController {
               _flatsList[flatIndex] = flat.copyWith(
                 advanceBalance: flat.advanceBalance + paymentAmount,
               );
-              _creditUnitAdvance(item.matchedBlock ?? flat.block, flat.unitNo, paymentAmount);
+              _creditUnitAdvance(
+                item.matchedBlock ?? flat.block,
+                flat.unitNo,
+                paymentAmount,
+              );
               _collectionSummary = _collectionSummary.copyWith(
-                totalAdvanceBalance: _collectionSummary.totalAdvanceBalance + paymentAmount,
+                totalAdvanceBalance:
+                    _collectionSummary.totalAdvanceBalance + paymentAmount,
               );
             }
           }
@@ -524,9 +398,12 @@ extension DashboardControllerReconciliation on DashboardController {
           for (final monthKey in _monthlyFlats.keys) {
             final monthList = _monthlyFlats[monthKey];
             if (monthList != null) {
-              final mIdx = monthList.indexWhere((f) =>
-                  f.unitNo == item.matchedUnitNumber &&
-                  (item.matchedBlock == null || isSameBlock(f.block, item.matchedBlock)));
+              final mIdx = monthList.indexWhere(
+                (f) =>
+                    f.unitNo == item.matchedUnitNumber &&
+                    (item.matchedBlock == null ||
+                        isSameBlock(f.block, item.matchedBlock)),
+              );
               if (mIdx != -1) {
                 final mf = monthList[mIdx];
                 if (!mf.isPaid) {
@@ -546,7 +423,8 @@ extension DashboardControllerReconciliation on DashboardController {
     }
 
     _reconciliationQueue = updatedQueue;
-    final messageNote = (optionalHostMessage != null && optionalHostMessage.trim().isNotEmpty)
+    final messageNote =
+        (optionalHostMessage != null && optionalHostMessage.trim().isNotEmpty)
         ? ' ve kat sakin(ler)ine bilgilendirme mesajı iletildi'
         : ' ve borç kapatıldı';
     final ibanNote = rememberedIbansCount > 0
@@ -564,9 +442,15 @@ extension DashboardControllerReconciliation on DashboardController {
         siteId: _currentManagedSite?.id,
         period: _selectedDuesMonth,
       );
-      await fetchReconciliationQueue(_currentManagedSite?.id ?? _activeUnit.siteId);
+      await fetchReconciliationQueue(
+        _currentManagedSite?.id ?? _activeUnit.siteId,
+      );
     } catch (e) {
-      AppLogger.warn('Overview refresh after reconciliation error', tag: 'ReconciliationController', error: e);
+      AppLogger.warn(
+        'Overview refresh after reconciliation error',
+        tag: 'ReconciliationController',
+        error: e,
+      );
     }
     return true;
   }
@@ -597,9 +481,7 @@ extension DashboardControllerReconciliation on DashboardController {
   void _creditUnitAdvance(String block, int unitNo, Decimal amount) {
     if (_activeUnit.unitNo == unitNo && _activeUnit.block == block) {
       final currentAdv = _activeUnit.advancePayment ?? Decimal.zero;
-      _activeUnit = _activeUnit.copyWith(
-        advancePayment: currentAdv + amount,
-      );
+      _activeUnit = _activeUnit.copyWith(advancePayment: currentAdv + amount);
     }
   }
 
@@ -621,13 +503,17 @@ extension DashboardControllerReconciliation on DashboardController {
           url,
           headers: {'Content-Type': 'application/json'},
           body: json.encode({
-            'site_id': _activeUnit.siteId.isNotEmpty ? _activeUnit.siteId : (_currentManagedSite?.id ?? ''),
+            'site_id': _activeUnit.siteId.isNotEmpty
+                ? _activeUnit.siteId
+                : (_currentManagedSite?.id ?? ''),
             'unit_id': _activeUnit.id,
             'block': block,
             'unit_no': unitNo,
             'amount': amount.toString(),
             'payment_method': paymentMethod,
-            'note': note ?? (isCard ? 'Kart ile Aidat Ödemesi' : 'FAST ile Aidat Ödemesi'),
+            'note':
+                note ??
+                (isCard ? 'Kart ile Aidat Ödemesi' : 'FAST ile Aidat Ödemesi'),
           }),
         ).timeout(const Duration(seconds: 4));
 
@@ -640,19 +526,26 @@ extension DashboardControllerReconciliation on DashboardController {
           return;
         }
         await fetchResidentDashboard(_activeUnit.id);
-        if (_currentManagedSite?.id.isNotEmpty == true || _userSession.role == UserRole.siteManager) {
+        if (_currentManagedSite?.id.isNotEmpty == true ||
+            _userSession.role == UserRole.siteManager) {
           await fetchSiteManagerOverview(
             siteId: _currentManagedSite?.id,
             period: _selectedDuesMonth,
           );
         }
       } catch (e) {
-        AppLogger.error('recordHomeownerPayment backend sync error', tag: 'ReconciliationController', error: e);
+        AppLogger.error(
+          'recordHomeownerPayment backend sync error',
+          tag: 'ReconciliationController',
+          error: e,
+        );
         return;
       }
     }
 
-    final flatIndex = _flatsList.indexWhere((f) => f.unitNo == unitNo && isSameBlock(f.block, block));
+    final flatIndex = _flatsList.indexWhere(
+      (f) => f.unitNo == unitNo && isSameBlock(f.block, block),
+    );
     Decimal clearedDebt = Decimal.zero;
     Decimal advanceCredit = Decimal.zero;
 
@@ -666,21 +559,29 @@ extension DashboardControllerReconciliation on DashboardController {
             isPaid: true,
             daysOverdue: 0,
             advanceBalance: flat.advanceBalance + advanceCredit,
-            paidDateStr: paymentMethod == 'CREDIT_CARD' ? 'Kredi Kartı (3D Secure)' : 'FAST / Havale',
+            paidDateStr: paymentMethod == 'CREDIT_CARD'
+                ? 'Kredi Kartı (3D Secure)'
+                : 'FAST / Havale',
           );
           _flatsList[flatIndex] = updated;
           _collectionSummary = _collectionSummary.copyWith(
             paidUnitsCount: _collectionSummary.paidUnitsCount + 1,
-            overdueUnitsCount: _collectionSummary.overdueUnitsCount > 0 ? _collectionSummary.overdueUnitsCount - 1 : 0,
+            overdueUnitsCount: _collectionSummary.overdueUnitsCount > 0
+                ? _collectionSummary.overdueUnitsCount - 1
+                : 0,
             totalCollected: _collectionSummary.totalCollected + clearedDebt,
-            totalAdvanceBalance: _collectionSummary.totalAdvanceBalance + advanceCredit,
-            totalOverdueWithInterest: _collectionSummary.totalOverdueAmount > clearedDebt
+            totalAdvanceBalance:
+                _collectionSummary.totalAdvanceBalance + advanceCredit,
+            totalOverdueWithInterest:
+                _collectionSummary.totalOverdueAmount > clearedDebt
                 ? _collectionSummary.totalOverdueAmount - clearedDebt
                 : Decimal.zero,
           );
 
           for (final monthList in _monthlyFlats.values) {
-            final mIdx = monthList.indexWhere((f) => f.unitNo == unitNo && isSameBlock(f.block, block));
+            final mIdx = monthList.indexWhere(
+              (f) => f.unitNo == unitNo && isSameBlock(f.block, block),
+            );
             if (mIdx != -1) {
               monthList[mIdx] = updated;
             }
@@ -691,13 +592,16 @@ extension DashboardControllerReconciliation on DashboardController {
           _flatsList[flatIndex] = updated;
           _collectionSummary = _collectionSummary.copyWith(
             totalCollected: _collectionSummary.totalCollected + amount,
-            totalOverdueWithInterest: _collectionSummary.totalOverdueAmount > amount
+            totalOverdueWithInterest:
+                _collectionSummary.totalOverdueAmount > amount
                 ? _collectionSummary.totalOverdueAmount - amount
                 : Decimal.zero,
           );
 
           for (final monthList in _monthlyFlats.values) {
-            final mIdx = monthList.indexWhere((f) => f.unitNo == unitNo && isSameBlock(f.block, block));
+            final mIdx = monthList.indexWhere(
+              (f) => f.unitNo == unitNo && isSameBlock(f.block, block),
+            );
             if (mIdx != -1) {
               monthList[mIdx] = updated;
             }
@@ -727,21 +631,26 @@ extension DashboardControllerReconciliation on DashboardController {
               daysOverdue: 0,
             );
           } else {
-            return d.copyWith(
-              totalAmount: d.totalAmount - clearedDebt,
-            );
+            return d.copyWith(totalAmount: d.totalAmount - clearedDebt);
           }
         }).toList();
       }
     }
 
     final txTitle = isCard
-        ? (clearedDebt > Decimal.zero ? 'Kart ile Aidat Ödemesi' : 'Kart ile Avans Yükleme')
-        : (clearedDebt > Decimal.zero ? 'FAST ile Aidat Ödemesi' : 'FAST ile Avans Yükleme');
+        ? (clearedDebt > Decimal.zero
+              ? 'Kart ile Aidat Ödemesi'
+              : 'Kart ile Avans Yükleme')
+        : (clearedDebt > Decimal.zero
+              ? 'FAST ile Aidat Ödemesi'
+              : 'FAST ile Avans Yükleme');
 
-    final txSubtitle = advanceCredit > Decimal.zero && clearedDebt > Decimal.zero
+    final txSubtitle =
+        advanceCredit > Decimal.zero && clearedDebt > Decimal.zero
         ? '${formatTry(clearedDebt)} borç kapatıldı • ${formatTry(advanceCredit)} avans bakiyenize aktarıldı'
-        : (clearedDebt > Decimal.zero ? 'Aidat borcu başarıyla kapatıldı' : 'Aktif borç bulunmuyor • Avans bakiyenize aktarıldı');
+        : (clearedDebt > Decimal.zero
+              ? 'Aidat borcu başarıyla kapatıldı'
+              : 'Aktif borç bulunmuyor • Avans bakiyenize aktarıldı');
 
     final tempTxId = 'draft-${_accountTransactions.length + 1}';
     _accountTransactions.insert(
@@ -763,6 +672,4 @@ extension DashboardControllerReconciliation on DashboardController {
     _reconciliationSuccessMessage = null;
     notify();
   }
-
-
 }

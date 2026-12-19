@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sitepulse_data/logging/app_logger.dart';
+import 'package:sitepulse_domain/domain/formatting/money_formatter.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse_domain/domain/repositories/reconciliation_repository.dart';
 
@@ -65,8 +67,7 @@ class ReconciliationController extends ChangeNotifier {
     }
     final cleanIban = iban.replaceAll(' ', '').toUpperCase();
     if (!cleanIban.startsWith('TR') || cleanIban.length != 26) {
-      _bankStatementError =
-          'Geçersiz IBAN! Türk IBAN numarası TR ile başlamalı ve 26 haneli olmalıdır.';
+      _bankStatementError = 'Geçersiz IBAN! Türk IBAN numarası TR ile başlamalı ve 26 haneli olmalıdır.';
       notifyListeners();
       return false;
     }
@@ -94,12 +95,14 @@ class ReconciliationController extends ChangeNotifier {
     notifyListeners();
 
     if (!_isTestMode) {
-      unawaited(_syncBankAccountToRepository(
-        siteId: effectiveSiteId,
-        bankCode: bank.code,
-        iban: cleanIban,
-        accountHolder: accountHolder.trim(),
-      ));
+      unawaited(
+        _syncBankAccountToRepository(
+          siteId: effectiveSiteId,
+          bankCode: bank.code,
+          iban: cleanIban,
+          accountHolder: accountHolder.trim(),
+        ),
+      );
     }
     return true;
   }
@@ -151,5 +154,256 @@ class ReconciliationController extends ChangeNotifier {
         error: error,
       );
     }
+  }
+
+  static String cleanBlock(String? b) {
+    if (b == null) return '';
+    return b
+        .toUpperCase()
+        .replaceAll(RegExp(r'BLOK|BLOCK', caseSensitive: false), '')
+        .replaceAll(RegExp(r'[\s\-_]'), '')
+        .trim();
+  }
+
+  static bool isSameBlock(String? b1, String? b2) {
+    final c1 = cleanBlock(b1);
+    final c2 = cleanBlock(b2);
+    if (c1.isEmpty || c2.isEmpty) return false;
+    return c1 == c2;
+  }
+
+  static List<ReconciliationQueueItem> buildQueueFromRows(
+    List<
+      ({
+        String rawId,
+        DateTime date,
+        Decimal amount,
+        String description,
+        String? senderName,
+        bool isIncoming,
+      })
+    >
+    rows, {
+    required String fallbackPrefix,
+    required List<ReconciliationQueueItem> existingQueue,
+    required List<FlatPaymentStatus> flatsList,
+    required Set<String> processedTransactionIds,
+    required Set<String> processedUnitKeys,
+  }) {
+    processedTransactionIds.addAll(
+      existingQueue
+          .where((e) => e.isApproved && e.transaction.transactionId.isNotEmpty)
+          .map((e) => e.transaction.transactionId),
+    );
+    final List<ReconciliationQueueItem> parsedMatches = [];
+    final Set<String> seenIdsInBatch = {};
+    for (int i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final rawId = r.rawId.isNotEmpty ? r.rawId : '$fallbackPrefix-${i + 1}';
+      final isDuplicateInBatch = !seenIdsInBatch.add(rawId);
+      parsedMatches.add(
+        matchTransactionToRoster(
+          description: r.description,
+          amount: r.amount,
+          date: r.date,
+          rawId: rawId,
+          flatsList: flatsList,
+          processedTransactionIds: processedTransactionIds,
+          processedUnitKeys: processedUnitKeys,
+          explicitSender: r.senderName,
+          isIncoming: r.isIncoming,
+          isDuplicateInBatch: isDuplicateInBatch,
+          rowIndex: i,
+        ),
+      );
+    }
+    return parsedMatches;
+  }
+
+  static ReconciliationQueueItem matchTransactionToRoster({
+    required String description,
+    required Decimal amount,
+    required DateTime date,
+    required String rawId,
+    required List<FlatPaymentStatus> flatsList,
+    required Set<String> processedTransactionIds,
+    required Set<String> processedUnitKeys,
+    String? explicitSender,
+    bool isIncoming = true,
+    bool isDuplicateInBatch = false,
+    int rowIndex = 0,
+  }) {
+    String? matchedBlock;
+    int? matchedUnitNo;
+    String? matchedResidentName;
+    String? matchedUnitId;
+    String? matchedDueId;
+    Decimal? outstandingBalance;
+    bool amountMatchesBalance = false;
+    int confidence = 0;
+
+    final blockReg = RegExp(r'\b([A-Z0-9]+)\s*blok\b', caseSensitive: false);
+    final flatReg = RegExp(
+      r'\b(?:d[:\.\s-]*|daire[:\.\s-]*|no[:\.\s-]*)(\d+)\b',
+      caseSensitive: false,
+    );
+
+    final bMatch = blockReg.firstMatch(description);
+    if (bMatch != null) matchedBlock = bMatch.group(1)!.toUpperCase();
+
+    final fMatch = flatReg.firstMatch(description);
+    if (fMatch != null) matchedUnitNo = int.tryParse(fMatch.group(1)!);
+
+    FlatPaymentStatus? candidateFlat;
+    if (matchedUnitNo != null) {
+      for (final f in flatsList) {
+        if (f.unitNo == matchedUnitNo &&
+            (matchedBlock == null || isSameBlock(f.block, matchedBlock))) {
+          candidateFlat = f;
+          matchedBlock ??= f.block;
+          matchedResidentName = f.residentName;
+          matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
+          break;
+        }
+      }
+    }
+
+    if (matchedResidentName == null) {
+      String normalizeTr(String text) => text
+          .toUpperCase()
+          .replaceAll('İ', 'I')
+          .replaceAll('ı', 'I')
+          .replaceAll('Ğ', 'G')
+          .replaceAll('Ü', 'U')
+          .replaceAll('Ş', 'S')
+          .replaceAll('Ö', 'O')
+          .replaceAll('Ç', 'C');
+
+      final normDesc = normalizeTr(description);
+      final normSender = explicitSender != null
+          ? normalizeTr(explicitSender)
+          : '';
+
+      for (final f in flatsList) {
+        final payerNames = [
+          f.residentName,
+          ...f.registeredPayerNames,
+        ].map(normalizeTr).where((name) => name.isNotEmpty);
+        if (payerNames.any(
+          (name) =>
+              (normSender.isNotEmpty && normSender.contains(name)) ||
+              normDesc.contains(name),
+        )) {
+          candidateFlat = f;
+          matchedBlock = f.block;
+          matchedUnitNo = f.unitNo;
+          matchedResidentName = f.residentName;
+          matchedUnitId = f.id.isNotEmpty ? f.id : 'd-${f.unitNo}';
+          break;
+        }
+      }
+    }
+
+    if (!isIncoming) {
+      return ReconciliationQueueItem(
+        matchId:
+            'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
+        transaction: BankStatementParsedItem(
+          transactionId: rawId,
+          date: date,
+          amount: amount,
+          currency: 'TRY',
+          description: description,
+        ),
+        matchedUnitId: null,
+        matchedBlock: null,
+        matchedUnitNumber: null,
+        matchedResidentName: explicitSender,
+        confidenceScore: 0,
+        matchedDueId: null,
+        outstandingBalance: null,
+        amountMatchesBalance: false,
+        status: 'GIDER',
+        notes: 'Giden Transfer / Banka Masrafı (Aidat Tahsilatı Değil)',
+      );
+    }
+
+    final effectiveBlock = matchedBlock ?? candidateFlat?.block;
+    final effectiveUnitNo = matchedUnitNo ?? candidateFlat?.unitNo;
+    final String? unitKey = (effectiveBlock != null && effectiveUnitNo != null)
+        ? '${cleanBlock(effectiveBlock)}_$effectiveUnitNo'
+        : null;
+
+    final bool isTxnAlreadyProcessed = processedTransactionIds.contains(rawId);
+    final bool isFlatAlreadyPaid =
+        candidateFlat != null &&
+        candidateFlat.isPaid &&
+        candidateFlat.paidDateStr != null &&
+        candidateFlat.paidDateStr!.isNotEmpty;
+    final bool isUnitAlreadyProcessed =
+        unitKey != null && processedUnitKeys.contains(unitKey);
+    final bool isAlreadyUploaded =
+        isTxnAlreadyProcessed || isFlatAlreadyPaid || isUnitAlreadyProcessed;
+
+    String status;
+    String? notes;
+
+    if (isDuplicateInBatch) {
+      confidence = 0;
+      status = 'ZATEN_YUKLENDI';
+      notes =
+          'Aynı ekstre içinde mükerrer işlem ($rawId). Mükerrer işlem önlendi.';
+      outstandingBalance = Decimal.zero;
+      amountMatchesBalance = false;
+    } else if (isAlreadyUploaded) {
+      confidence = 100;
+      status = 'ZATEN_YUKLENDI';
+      final paidDate = candidateFlat?.paidDateStr != null
+          ? ' (${candidateFlat!.paidDateStr})'
+          : '';
+      notes =
+          'Daha önce zaten yüklenmiş / ödenmiş aidat$paidDate. Mükerrer işlem önlendi.';
+      outstandingBalance = Decimal.zero;
+      amountMatchesBalance = true;
+    } else if (candidateFlat != null) {
+      outstandingBalance = candidateFlat.amountDue;
+      matchedDueId = outstandingBalance > Decimal.zero
+          ? candidateFlat.id
+          : null;
+      amountMatchesBalance = (amount == outstandingBalance);
+      confidence = amountMatchesBalance ? 100 : 90;
+      status = confidence >= 70 ? 'ONAY_BEKLIYOR' : 'ESLESTIRILEMEDI';
+      notes = outstandingBalance == Decimal.zero
+          ? 'Aktif aidat borcu bulunmuyor • ${formatTry(amount)} tutarındaki ödeme avans bakiyesi (Avans Bakiye) olarak eşleştirildi.'
+          : (amountMatchesBalance
+                ? 'Aidat borcuyla (%5 KMK gecikme tazminatı dahil) birebir eşleşti'
+                : 'Daire ve sakin tespit edildi');
+    } else {
+      confidence = 0;
+      status = 'ESLESTIRILEMEDI';
+      notes = null;
+    }
+
+    return ReconciliationQueueItem(
+      matchId:
+          'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
+      transaction: BankStatementParsedItem(
+        transactionId: rawId,
+        date: date,
+        amount: amount,
+        currency: 'TRY',
+        description: description,
+      ),
+      matchedUnitId: matchedUnitId,
+      matchedBlock: matchedBlock,
+      matchedUnitNumber: matchedUnitNo,
+      matchedResidentName: matchedResidentName,
+      confidenceScore: confidence,
+      matchedDueId: matchedDueId,
+      outstandingBalance: outstandingBalance,
+      amountMatchesBalance: amountMatchesBalance,
+      status: status,
+      notes: notes,
+    );
   }
 }

@@ -481,6 +481,7 @@ void main() {
     test('CSV Referans column is used as transactionId and missing references get stable non-colliding IDs', () {
       const csv1 = 'Tarih;Referans;Açıklama;Tutar\n'
           '15.11.2026;TXN-20261115-001;A BLOK D:14 AHMET YILMAZ;1.500,00\n'
+          '15.11.2026;;B BLOK D:3 FATMA DEMIR;1.200,00\n'
           '15.11.2026;;B BLOK D:3 FATMA DEMIR;1.200,00\n';
       const csv2 = 'Tarih;Referans;Açıklama;Tutar\n'
           '16.11.2026;;B BLOK D:3 FATMA DEMIR;1.200,00\n';
@@ -489,12 +490,15 @@ void main() {
       final rows1b = BankFileParser.parseText(csv1);
       final rows2 = BankFileParser.parseText(csv2);
 
-      expect(rows1a.length, 2);
+      expect(rows1a.length, 3);
       expect(rows1a[0].rawId, 'TXN-20261115-001');
       expect(rows1a[1].rawId, isNotEmpty);
       expect(rows1a[1].rawId, isNot('TXN-2'));
+      // Identical rows without reference in one file get distinct occurrence-suffixed IDs
+      expect(rows1a[2].rawId, '${rows1a[1].rawId}-2');
       // Stable across re-import of the same file
       expect(rows1a[1].rawId, rows1b[1].rawId);
+      expect(rows1a[2].rawId, rows1b[2].rawId);
       // Cannot collide with a different statement's row
       expect(rows1a[1].rawId, isNot(rows2[0].rawId));
     });
