@@ -35,58 +35,148 @@ class DebtAgingWidget extends StatelessWidget {
       return const SpSkeletonList();
     }
 
+    final principalTotal =
+        report.totalCurrent +
+        report.total1to30Days +
+        report.total31to60Days +
+        report.total60PlusDays;
+
     final column = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: 2.2,
-          children: [
-            testId(
-              'aging_bucket_current',
-              _buildAgingSummaryTile(
-                context,
-                'Vadesi Gelmemiş',
-                formatTry(report.totalCurrent),
-                Colors.blue,
-                'Normal döngü',
+        testId(
+          'aging_scope_header',
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Borç Yaşlandırma (Tüm dönemler)',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Tüm dönemlere ait açık aidat anaparası; gecikme zammı altta ayrıca toplanır.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary(context),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            testId(
-              'aging_bucket_1_30',
-              _buildAgingSummaryTile(
-                context,
-                '1 - 30 Gün Gecikmiş',
-                formatTry(report.total1to30Days),
-                Colors.amber.shade700,
-                'Hatırlatma SMS',
+              const SizedBox(width: AppSpacing.sm),
+              const SpStatusBadge(
+                label: 'Tüm dönemler • Anapara',
+                tone: SpTone.info,
               ),
-            ),
-            testId(
-              'aging_bucket_31_60',
-              _buildAgingSummaryTile(
-                context,
-                '31 - 60 Gün Gecikmiş',
-                formatTry(report.total31to60Days),
-                Colors.orange.shade800,
-                'İhtar mektubu',
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final tiles = [
+              testId(
+                'aging_bucket_current',
+                _buildAgingSummaryTile(
+                  context,
+                  'Vadesi Gelmemiş',
+                  formatTry(report.totalCurrent),
+                  Colors.blue,
+                  'Normal döngü • Anapara',
+                ),
               ),
-            ),
-            testId(
-              'aging_bucket_60_plus',
-              _buildAgingSummaryTile(
-                context,
-                '60+ Gün (Yasal Takip)',
-                formatTry(report.total60PlusDays),
-                Colors.red.shade700,
-                'Hukuki takip adayı',
+              testId(
+                'aging_bucket_1_30',
+                _buildAgingSummaryTile(
+                  context,
+                  '1 - 30 Gün Gecikmiş',
+                  formatTry(report.total1to30Days),
+                  Colors.amber.shade700,
+                  'Hatırlatma SMS • Anapara',
+                ),
               ),
-            ),
-          ],
+              testId(
+                'aging_bucket_31_60',
+                _buildAgingSummaryTile(
+                  context,
+                  '31 - 60 Gün Gecikmiş',
+                  formatTry(report.total31to60Days),
+                  Colors.orange.shade800,
+                  'İhtar mektubu • Anapara',
+                ),
+              ),
+              testId(
+                'aging_bucket_60_plus',
+                _buildAgingSummaryTile(
+                  context,
+                  '60+ Gün (Yasal Takip)',
+                  formatTry(report.total60PlusDays),
+                  Colors.red.shade700,
+                  'Hukuki takip adayı • Anapara',
+                ),
+              ),
+            ];
+
+            if (constraints.maxWidth >= 720) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < tiles.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(child: tiles[i]),
+                    ],
+                  ],
+                ),
+              );
+            }
+
+            if (constraints.maxWidth >= 340) {
+              return Column(
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: tiles[0]),
+                        const SizedBox(width: 10),
+                        Expanded(child: tiles[1]),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: tiles[2]),
+                        const SizedBox(width: 10),
+                        Expanded(child: tiles[3]),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < tiles.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  tiles[i],
+                ],
+              ],
+            );
+          },
         ),
         const SizedBox(height: 12),
         Container(
@@ -96,63 +186,116 @@ class DebtAgingWidget extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppColors.border(context)),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final principalItem = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Anapara (4 Kutu Toplamı)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  testId(
+                    'aging_total_principal',
                     Text(
-                      'KMK %5 Gecikme Zammı',
+                      formatTry(principalTotal),
                       style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary(context),
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary(context),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    testId(
-                      'aging_total_penalty',
-                      Text(
-                        '+${formatTry(report.totalPenalty)}',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.dangerText(context),
-                        ),
-                      ),
+                  ),
+                ],
+              );
+              final penaltyItem = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'KMK %5 Gecikme Zammı',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary(context),
                     ),
-                  ],
-                ),
-              ),
-              Container(height: 30, width: 1, color: AppColors.border(context)),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                  ),
+                  const SizedBox(height: 2),
+                  testId(
+                    'aging_total_penalty',
                     Text(
-                      'Toplam Açık Alacak',
+                      '+${formatTry(report.totalPenalty)}',
                       style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary(context),
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.dangerText(context),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    testId(
-                      'aging_grand_total',
-                      Text(
-                        formatTry(report.grandTotal),
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primaryText(context),
-                        ),
+                  ),
+                ],
+              );
+              final grandTotalItem = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Toplam Açık Alacak (Anapara + Zam)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary(context),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  testId(
+                    'aging_grand_total',
+                    Text(
+                      formatTry(report.grandTotal),
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryText(context),
                       ),
                     ),
+                  ),
+                ],
+              );
+
+              if (constraints.maxWidth >= 520) {
+                return Row(
+                  children: [
+                    Expanded(child: principalItem),
+                    const SizedBox(width: 14),
+                    Container(
+                      height: 30,
+                      width: 1,
+                      color: AppColors.border(context),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(child: penaltyItem),
+                    const SizedBox(width: 14),
+                    Container(
+                      height: 30,
+                      width: 1,
+                      color: AppColors.border(context),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(child: grandTotalItem),
                   ],
-                ),
-              ),
-            ],
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  principalItem,
+                  const Divider(height: 16),
+                  penaltyItem,
+                  const Divider(height: 16),
+                  grandTotalItem,
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: 16),
@@ -386,10 +529,18 @@ class DebtAgingWidget extends StatelessWidget {
                   ),
                   if (bracket.accruedDelayPenalty > Decimal.zero)
                     Text(
-                      '+${formatTry(bracket.accruedDelayPenalty)} Faiz',
+                      '+${formatTry(bracket.accruedDelayPenalty)} Gecikme zammı dahil',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.dangerText(context),
+                      ),
+                    )
+                  else
+                    Text(
+                      'Anapara (gecikme zammı yok)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary(context),
                       ),
                     ),
                 ],

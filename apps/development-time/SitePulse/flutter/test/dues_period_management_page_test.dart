@@ -160,6 +160,11 @@ void main() {
       matching: find.text(text),
     );
     expect(total('₺700,00'), findsOneWidget);
+    expect(
+      total('Tüm dönemler bugün açık (kayıtlı zam dahil)'),
+      findsOneWidget,
+    );
+    expect(total('Toplam tahakkuk (kayıtlı zam dahil)'), findsOneWidget);
     expect(find.text('2 açık'), findsOneWidget);
     expect(find.text('1 kapalı'), findsOneWidget);
 
