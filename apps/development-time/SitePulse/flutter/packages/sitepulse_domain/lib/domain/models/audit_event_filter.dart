@@ -33,26 +33,26 @@ class AuditEventFilter {
 
   /// Number of active filter groups (the date range counts once).
   int get activeCount => [
-        from != null && to != null,
-        actionCategory != null,
-        actor != null,
-        outcome != null,
-        resourceType != null,
-        resourceId != null,
-      ].where((active) => active).length;
+    from != null && to != null,
+    actionCategory != null,
+    actor != null,
+    outcome != null,
+    resourceType != null,
+    resourceId != null,
+  ].where((active) => active).length;
 
   /// Query parameters for `/api/v1/audit/events` and `/api/v1/audit/export`.
   Map<String, String> toQueryParameters() => {
-        if (from != null && to != null) ...{
-          'from': from!.toUtc().toIso8601String(),
-          'to': to!.toUtc().toIso8601String(),
-        },
-        'action_category': ?actionCategory,
-        'actor': ?actor,
-        'outcome': ?outcome,
-        'resource_type': ?resourceType,
-        'resource_id': ?resourceId,
-      };
+    if (from != null && to != null) ...{
+      'from': from!.toUtc().toIso8601String(),
+      'to': to!.toUtc().toIso8601String(),
+    },
+    'action_category': ?actionCategory,
+    'actor': ?actor,
+    'outcome': ?outcome,
+    'resource_type': ?resourceType,
+    'resource_id': ?resourceId,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -67,5 +67,12 @@ class AuditEventFilter {
 
   @override
   int get hashCode => Object.hash(
-        from, to, actionCategory, actor, outcome, resourceType, resourceId);
+    from,
+    to,
+    actionCategory,
+    actor,
+    outcome,
+    resourceType,
+    resourceId,
+  );
 }

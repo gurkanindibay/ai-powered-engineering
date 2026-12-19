@@ -24,8 +24,16 @@ const Map<String, Duration?> _auditPeriods = {
 };
 const List<String> _auditOutcomes = ['SUCCESS', 'DENIED', 'FAILURE'];
 const List<String> _auditCategories = [
-  'AUTH', 'PAYMENT', 'LEDGER', 'RECONCILIATION', 'BANK', 'ROLE', 'REGISTRATION',
-  'UNIT', 'SITE', 'SUPPORT',
+  'AUTH',
+  'PAYMENT',
+  'LEDGER',
+  'RECONCILIATION',
+  'BANK',
+  'ROLE',
+  'REGISTRATION',
+  'UNIT',
+  'SITE',
+  'SUPPORT',
 ];
 const String _anyOption = 'Any';
 
@@ -181,54 +189,109 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     setState(() => assign(choice == _anyOption ? null : choice));
   }
 
-  Widget _buildFilters() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    const SizedBox(height: AppSpacing.sm),
-    Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.sm, children: [
-      testId('security_filter_period', OutlinedButton(
-        key: const Key('security_filter_period'),
-        onPressed: _busy ? null : () => _pick(
-          title: 'Period', options: _auditPeriods.keys.where((k) => k != 'Any time').toList(),
-          selected: _periodLabel == 'Any time' ? null : _periodLabel,
-          assign: (v) => _periodLabel = v ?? 'Any time', idPrefix: 'security_filter_period'),
-        child: Text('Period: $_periodLabel'),
-      )),
-      testId('security_filter_category', OutlinedButton(
-        key: const Key('security_filter_category'),
-        onPressed: _busy ? null : () => _pick(
-          title: 'Action category', options: _auditCategories, selected: _category,
-          assign: (v) => _category = v, idPrefix: 'security_filter_category'),
-        child: Text('Category: ${_category ?? _anyOption}'),
-      )),
-      testId('security_filter_outcome', OutlinedButton(
-        key: const Key('security_filter_outcome'),
-        onPressed: _busy ? null : () => _pick(
-          title: 'Outcome', options: _auditOutcomes, selected: _outcome,
-          assign: (v) => _outcome = v, idPrefix: 'security_filter_outcome'),
-        child: Text('Outcome: ${_outcome ?? _anyOption}'),
-      )),
-    ]),
-    const SizedBox(height: AppSpacing.sm),
-    testId('security_filter_actor', TextFormField(
-      key: const Key('security_filter_actor'), controller: _actor,
-      decoration: const InputDecoration(labelText: 'Actor (user ID)'),
-    )),
-    testId('security_filter_resource_type', TextFormField(
-      key: const Key('security_filter_resource_type'), controller: _resourceType,
-      decoration: const InputDecoration(labelText: 'Resource type'),
-    )),
-    const SizedBox(height: AppSpacing.sm),
-    Row(children: [
-      testId('security_filter_apply', FilledButton(
-        key: const Key('security_filter_apply'), onPressed: _busy ? null : _applyFilters,
-        child: const Text('Apply filters'),
-      )),
-      const SizedBox(width: AppSpacing.sm),
-      testId('security_filter_clear', TextButton(
-        key: const Key('security_filter_clear'), onPressed: _busy ? null : _clearFilters,
-        child: const Text('Clear filters'),
-      )),
-    ]),
-  ]);
+  Widget _buildFilters() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: AppSpacing.sm),
+      Wrap(
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.sm,
+        children: [
+          testId(
+            'security_filter_period',
+            OutlinedButton(
+              key: const Key('security_filter_period'),
+              onPressed: _busy
+                  ? null
+                  : () => _pick(
+                      title: 'Period',
+                      options: _auditPeriods.keys
+                          .where((k) => k != 'Any time')
+                          .toList(),
+                      selected: _periodLabel == 'Any time'
+                          ? null
+                          : _periodLabel,
+                      assign: (v) => _periodLabel = v ?? 'Any time',
+                      idPrefix: 'security_filter_period',
+                    ),
+              child: Text('Period: $_periodLabel'),
+            ),
+          ),
+          testId(
+            'security_filter_category',
+            OutlinedButton(
+              key: const Key('security_filter_category'),
+              onPressed: _busy
+                  ? null
+                  : () => _pick(
+                      title: 'Action category',
+                      options: _auditCategories,
+                      selected: _category,
+                      assign: (v) => _category = v,
+                      idPrefix: 'security_filter_category',
+                    ),
+              child: Text('Category: ${_category ?? _anyOption}'),
+            ),
+          ),
+          testId(
+            'security_filter_outcome',
+            OutlinedButton(
+              key: const Key('security_filter_outcome'),
+              onPressed: _busy
+                  ? null
+                  : () => _pick(
+                      title: 'Outcome',
+                      options: _auditOutcomes,
+                      selected: _outcome,
+                      assign: (v) => _outcome = v,
+                      idPrefix: 'security_filter_outcome',
+                    ),
+              child: Text('Outcome: ${_outcome ?? _anyOption}'),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      testId(
+        'security_filter_actor',
+        TextFormField(
+          key: const Key('security_filter_actor'),
+          controller: _actor,
+          decoration: const InputDecoration(labelText: 'Actor (user ID)'),
+        ),
+      ),
+      testId(
+        'security_filter_resource_type',
+        TextFormField(
+          key: const Key('security_filter_resource_type'),
+          controller: _resourceType,
+          decoration: const InputDecoration(labelText: 'Resource type'),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Row(
+        children: [
+          testId(
+            'security_filter_apply',
+            FilledButton(
+              key: const Key('security_filter_apply'),
+              onPressed: _busy ? null : _applyFilters,
+              child: const Text('Apply filters'),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          testId(
+            'security_filter_clear',
+            TextButton(
+              key: const Key('security_filter_clear'),
+              onPressed: _busy ? null : _clearFilters,
+              child: const Text('Clear filters'),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 
   Future<void> _load({bool export = false}) async {
     setState(() => _busy = true);
