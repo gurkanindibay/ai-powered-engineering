@@ -85,3 +85,21 @@ Feature: Accrual corrections with cancel, re-issue and credit note
     Given a site with a second active manager or an assigned accountant
     When the requesting manager tries to self-approve a correction or waiver with step-up
     Then the self-approval is refused under four-eyes
+
+  @SC-07-11-13 @layer:flutter @linked @core @role_manager
+  Scenario: Manager filters, approves with step-up, and rejects accrual corrections in the Flutter workspace
+    Given pending and approved accrual corrections exist for the site
+    When the manager filters by pending status, approves with step-up verification when required, and rejects another request with a note
+    Then the corrections list reflects the updated statuses and decision notes
+
+  @SC-07-11-14 @layer:flutter @linked @core @role_manager
+  Scenario: Manager requests credit notes and CR-3 responsibility transfers including partially paid dues and closed-period person selection
+    Given a unit with an open or partially paid operational dues liability
+    When the manager submits a credit note or a CR-3 responsibility transfer with replacement shares and liable persons
+    Then the UI permits share totals up to the original principal and submits the request to POST /api/v1/accrual-corrections
+
+  @SC-07-11-15 @layer:flutter @linked @core @role_manager
+  Scenario: Manager runs EC-6 bulk tariff correction for a closed billing period
+    Given a closed billing period and configured house type tariffs
+    When the manager submits a bulk tariff correction with optional house type filter and target amount
+    Then the summary card shows created and skipped counts and refreshes pending corrections

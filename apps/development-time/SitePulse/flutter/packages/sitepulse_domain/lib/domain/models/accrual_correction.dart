@@ -1,0 +1,303 @@
+import 'package:decimal/decimal.dart';
+
+import '../formatting/json_decimal.dart';
+
+/// Supported accrual correction kinds (STORY-07-11 & EC-6).
+enum AccrualCorrectionKind {
+  cancel,
+  reissue,
+  splitReissue,
+  creditNote,
+  responsibilityTransfer;
+
+  String get apiValue => switch (this) {
+    AccrualCorrectionKind.cancel => 'CANCEL',
+    AccrualCorrectionKind.reissue => 'REISSUE',
+    AccrualCorrectionKind.splitReissue => 'SPLIT_REISSUE',
+    AccrualCorrectionKind.creditNote => 'CREDIT_NOTE',
+    AccrualCorrectionKind.responsibilityTransfer => 'RESPONSIBILITY_TRANSFER',
+  };
+
+  String get labelTr => switch (this) {
+    AccrualCorrectionKind.cancel => 'İptal',
+    AccrualCorrectionKind.reissue => 'İptal ve Yeniden Düzenleme',
+    AccrualCorrectionKind.splitReissue => 'Bölerek Yeniden Düzenleme',
+    AccrualCorrectionKind.creditNote => 'Alacak Dekontu',
+    AccrualCorrectionKind.responsibilityTransfer => 'Sorumluluk Devri',
+  };
+
+  bool get usesReplacementShares =>
+      this == AccrualCorrectionKind.splitReissue ||
+      this == AccrualCorrectionKind.responsibilityTransfer;
+
+  bool get requiresScalarAmount =>
+      this == AccrualCorrectionKind.reissue ||
+      this == AccrualCorrectionKind.creditNote;
+
+  static AccrualCorrectionKind? tryParse(String raw) =>
+      switch (raw.trim().toUpperCase()) {
+        'CANCEL' => AccrualCorrectionKind.cancel,
+        'REISSUE' => AccrualCorrectionKind.reissue,
+        'SPLIT_REISSUE' => AccrualCorrectionKind.splitReissue,
+        'CREDIT_NOTE' => AccrualCorrectionKind.creditNote,
+        'RESPONSIBILITY_TRANSFER' =>
+          AccrualCorrectionKind.responsibilityTransfer,
+        _ => null,
+      };
+}
+
+/// One replacement liability share for `SPLIT_REISSUE` or `RESPONSIBILITY_TRANSFER`.
+class CorrectionReplacementShare {
+  final String debtorType;
+  final Decimal amount;
+  final int? liablePersonId;
+  final DateTime? dueDate;
+
+  const CorrectionReplacementShare({
+    required this.debtorType,
+    required this.amount,
+    this.liablePersonId,
+    this.dueDate,
+  });
+
+  factory CorrectionReplacementShare.fromJson(Map<String, dynamic> json) =>
+      CorrectionReplacementShare(
+        debtorType: json['debtor_type']?.toString() ?? 'OWNER',
+        amount: readDecimal(json, 'amount'),
+        liablePersonId: (json['liable_person_id'] as num?)?.toInt(),
+        dueDate: json['due_date'] == null
+            ? null
+            : DateTime.tryParse(json['due_date'].toString()),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'debtor_type': debtorType,
+    'amount': amount.toStringAsFixed(2),
+    if (liablePersonId != null) 'liable_person_id': liablePersonId,
+    if (dueDate != null) 'due_date': _formatDateOnly(dueDate!),
+  };
+}
+
+/// Recorded accrual correction request and decision outcome.
+class AccrualCorrection {
+  final int id;
+  final String siteId;
+  final String unitId;
+  final String dueId;
+  final String period;
+  final String debtorType;
+  final String kind;
+  final Decimal amount;
+  final DateTime? newDueDate;
+  final String? newDebtorType;
+  final String reason;
+  final String requestedBy;
+  final DateTime? requestedAt;
+  final String status;
+  final String? decidedBy;
+  final DateTime? decidedAt;
+  final String? decisionNote;
+  final Decimal? principalBefore;
+  final Decimal? penaltyBefore;
+  final Decimal? paidBefore;
+  final Decimal? penaltyReversed;
+  final Decimal? advanceCredited;
+  final String? replacementDueId;
+  final List<CorrectionReplacementShare> replacementShares;
+  final List<String> replacementDueIds;
+  final bool selfApproved;
+
+  const AccrualCorrection({
+    required this.id,
+    required this.siteId,
+    required this.unitId,
+    required this.dueId,
+    required this.period,
+    required this.debtorType,
+    required this.kind,
+    required this.amount,
+    this.newDueDate,
+    this.newDebtorType,
+    required this.reason,
+    required this.requestedBy,
+    this.requestedAt,
+    required this.status,
+    this.decidedBy,
+    this.decidedAt,
+    this.decisionNote,
+    this.principalBefore,
+    this.penaltyBefore,
+    this.paidBefore,
+    this.penaltyReversed,
+    this.advanceCredited,
+    this.replacementDueId,
+    this.replacementShares = const [],
+    this.replacementDueIds = const [],
+    this.selfApproved = false,
+  });
+
+  bool get isPending => status == 'PENDING';
+  bool get isApproved => status == 'APPROVED';
+  bool get isRejected => status == 'REJECTED';
+
+  AccrualCorrectionKind? get parsedKind => AccrualCorrectionKind.tryParse(kind);
+
+  String get kindLabelTr => parsedKind?.labelTr ?? kind;
+
+  String get statusLabelTr => switch (status) {
+    'PENDING' => 'Onay Bekliyor',
+    'APPROVED' => 'Onaylandı',
+    'REJECTED' => 'Reddedildi',
+    _ => status,
+  };
+
+  factory AccrualCorrection.fromJson(Map<String, dynamic> json) {
+    final sharesRaw =
+        json['replacement_shares'] as List<dynamic>? ?? const <dynamic>[];
+    final replacementIdsRaw =
+        json['replacement_due_ids'] as List<dynamic>? ?? const <dynamic>[];
+    return AccrualCorrection(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      siteId: json['site_id']?.toString() ?? '',
+      unitId: json['unit_id']?.toString() ?? '',
+      dueId: json['due_id']?.toString() ?? '',
+      period: json['period']?.toString() ?? '',
+      debtorType: json['debtor_type']?.toString() ?? 'OWNER',
+      kind: json['kind']?.toString() ?? '',
+      amount: readDecimal(json, 'amount'),
+      newDueDate: _parseDate(json['new_due_date']),
+      newDebtorType: json['new_debtor_type']?.toString(),
+      reason: json['reason']?.toString() ?? '',
+      requestedBy: json['requested_by']?.toString() ?? '',
+      requestedAt: _parseDate(json['requested_at']),
+      status: json['status']?.toString() ?? 'PENDING',
+      decidedBy: json['decided_by']?.toString(),
+      decidedAt: _parseDate(json['decided_at']),
+      decisionNote: json['decision_note']?.toString(),
+      principalBefore: readDecimalOrNull(json, 'principal_before'),
+      penaltyBefore: readDecimalOrNull(json, 'penalty_before'),
+      paidBefore: readDecimalOrNull(json, 'paid_before'),
+      penaltyReversed: readDecimalOrNull(json, 'penalty_reversed'),
+      advanceCredited: readDecimalOrNull(json, 'advance_credited'),
+      replacementDueId: json['replacement_due_id']?.toString(),
+      replacementShares: sharesRaw
+          .whereType<Map<String, dynamic>>()
+          .map(CorrectionReplacementShare.fromJson)
+          .toList(),
+      replacementDueIds: replacementIdsRaw.map((e) => e.toString()).toList(),
+      selfApproved: json['self_approved'] == true,
+    );
+  }
+}
+
+/// Request payload for `POST /api/v1/accrual-corrections`.
+class RequestAccrualCorrectionInput {
+  final String dueId;
+  final AccrualCorrectionKind kind;
+  final Decimal? amount;
+  final DateTime? dueDate;
+  final String? debtorType;
+  final List<CorrectionReplacementShare> replacementShares;
+  final String reason;
+
+  const RequestAccrualCorrectionInput({
+    required this.dueId,
+    required this.kind,
+    this.amount,
+    this.dueDate,
+    this.debtorType,
+    this.replacementShares = const [],
+    required this.reason,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'due_id': dueId.trim(),
+    'kind': kind.apiValue,
+    if (amount != null) 'amount': amount!.toStringAsFixed(2),
+    if (dueDate != null) 'due_date': _formatDateOnly(dueDate!),
+    if (debtorType != null && debtorType!.isNotEmpty) 'debtor_type': debtorType,
+    if (replacementShares.isNotEmpty)
+      'replacement_shares': replacementShares.map((s) => s.toJson()).toList(),
+    'reason': reason.trim(),
+  };
+}
+
+/// Request payload for `POST /api/v1/billing-periods/{id}/bulk-tariff-correction`.
+class BulkTariffCorrectionInput {
+  final String? houseType;
+  final Decimal? newAmount;
+  final String reason;
+
+  const BulkTariffCorrectionInput({
+    this.houseType,
+    this.newAmount,
+    required this.reason,
+  });
+
+  Map<String, dynamic> toJson() => {
+    if (houseType != null && houseType!.trim().isNotEmpty)
+      'house_type': houseType!.trim(),
+    if (newAmount != null) 'new_amount': newAmount!.toStringAsFixed(2),
+    'reason': reason.trim(),
+  };
+}
+
+/// Liability skipped during an EC-6 bulk tariff correction batch.
+class BulkTariffSkippedItem {
+  final String dueId;
+  final String reason;
+
+  const BulkTariffSkippedItem({required this.dueId, required this.reason});
+
+  factory BulkTariffSkippedItem.fromJson(Map<String, dynamic> json) =>
+      BulkTariffSkippedItem(
+        dueId: json['due_id']?.toString() ?? '',
+        reason: json['reason']?.toString() ?? '',
+      );
+}
+
+/// Batch summary returned by `POST /api/v1/billing-periods/{id}/bulk-tariff-correction`.
+class BulkTariffCorrectionResult {
+  final String periodKey;
+  final int createdCount;
+  final int skippedCount;
+  final List<AccrualCorrection> corrections;
+  final List<BulkTariffSkippedItem> skipped;
+
+  const BulkTariffCorrectionResult({
+    required this.periodKey,
+    required this.createdCount,
+    required this.skippedCount,
+    required this.corrections,
+    required this.skipped,
+  });
+
+  factory BulkTariffCorrectionResult.fromJson(Map<String, dynamic> json) {
+    final correctionsRaw =
+        json['corrections'] as List<dynamic>? ?? const <dynamic>[];
+    final skippedRaw = json['skipped'] as List<dynamic>? ?? const <dynamic>[];
+    return BulkTariffCorrectionResult(
+      periodKey: json['period_key']?.toString() ?? '',
+      createdCount: (json['created_count'] as num?)?.toInt() ?? 0,
+      skippedCount: (json['skipped_count'] as num?)?.toInt() ?? 0,
+      corrections: correctionsRaw
+          .whereType<Map<String, dynamic>>()
+          .map(AccrualCorrection.fromJson)
+          .toList(),
+      skipped: skippedRaw
+          .whereType<Map<String, dynamic>>()
+          .map(BulkTariffSkippedItem.fromJson)
+          .toList(),
+    );
+  }
+}
+
+DateTime? _parseDate(Object? value) =>
+    value == null ? null : DateTime.tryParse(value.toString());
+
+String _formatDateOnly(DateTime d) {
+  final y = d.year.toString().padLeft(4, '0');
+  final m = d.month.toString().padLeft(2, '0');
+  final day = d.day.toString().padLeft(2, '0');
+  return '$y-$m-$day';
+}

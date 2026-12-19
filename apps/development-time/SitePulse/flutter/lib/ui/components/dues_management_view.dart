@@ -19,6 +19,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_metric.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
 
+import '../features/dues_governance/widgets/dues_governance_entry.dart';
 import '../features/payments/widgets/collections_workspace_panel.dart';
 import '../payments/finance_hub_page.dart';
 import 'app_fullscreen_page.dart';
@@ -231,6 +232,13 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                       controller: widget.controller,
                       onCompleted: () => setState(() {}),
                     );
+                  } else {
+                    DuesGovernanceEntry.handleMenuAction(
+                      context,
+                      val,
+                      siteId: widget.controller.currentManagedSite?.id,
+                      siteName: widget.controller.userSession.siteName,
+                    );
                   }
                 },
                 itemBuilder: (ctx) => [
@@ -274,6 +282,7 @@ class _DuesManagementViewState extends State<DuesManagementView> {
                       ),
                     ),
                   ),
+                  ...DuesGovernanceEntry.menuItems(ctx),
                 ],
               ),
             ),
