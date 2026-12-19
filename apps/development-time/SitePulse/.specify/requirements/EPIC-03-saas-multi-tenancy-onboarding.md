@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-03  
 > **Module:** SaaS Platform Architecture (`backend-rust`, `flutter-ui`)  
-> **Status:** COMPLETED (8 / 8 Stories Completed - 100%)  
+> **Status:** IN PROGRESS (7 / 8 Stories Completed; `STORY-03-08` backend RLS implemented with 2 `@pending` feature scenarios)  
 > **Target Audience:** SaaS Super Administrator, Sales & Operations Team  
 > **Business Value:** Enables SitePulse to scale commercially as a cloud SaaS across hundreds of independent residential complexes.
 
@@ -206,7 +206,7 @@ Executable scenarios: [`STORY-03-07-temporary-password-renewal.feature`](../feat
 ---
 
 ### STORY-03-08: Fail-Closed PostgreSQL Tenant RLS, Child-Table Isolation & Platform Guard
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Backend RLS & lints implemented; `@SC-03-08-01` and `@SC-03-08-02` are `@pending`)
 - **Spec Ref:** `SPEC-002`, `docs/database/tenant-fail-closed-plan.md`, `docs/database/runtime-role-setup.md`
 - **Description:** Enforce database-level multi-tenant isolation in PostgreSQL using fail-closed Row-Level Security (`FORCE ROW LEVEL SECURITY`) across tenant tables and child tables without a direct `site_id` column (`V25`, `V53`, `V54`, `V56`). Every tenant query runs under a non-owner runtime role (`sitepulse_tenant`) inside a transaction bound via `TenantScope` and `db::tenant_guard::tx_bind_tenant` (`app.tenant_site_id`), while explicit platform tasks (startup loads, schedulers, SaaS admin reads including `audit_events` in `V91`) must explicitly bind `tx_bind_platform` (`app.platform = 'on'`, evaluated by `sp_platform()`). Unbound transactions fail closed (returning 0 rows and rejecting writes). Migration helper functions are revoked from `PUBLIC` (`V36`), and system reference tables (`system_supported_banks`, `system_configurations`) are schema-owned (`V55`).
 - **Acceptance Criteria (Gherkin):**

@@ -4,10 +4,10 @@ Feature: Reconcile homeowner debt and operating cash by site after four periods
   Two sites (A with 24 units, B with 64 units) are accrued for January to April 2027 on the first of each
   month and paid on the 10th. The clock is frozen on 2027-04-10 in Europe/Istanbul. Fee rule: 5% per
   30 days on outstanding principal, zero grace days, rounded per segment. Amounts are TRY.
-  The @linked scenarios verify the expected values against an independent model derived only from the
-  fixture inputs (e2e/support/journey_reconciliation.py): it uses no product code, counts a jointly
-  liable receivable once and never reads a value from the system under test. The @pending scenarios
-  compare a running system with that model and wait for the onboarding and history fixtures (#247, #248).
+  The @SC-13-25-01..05 (@layer:harness) scenarios verify the expected values against an independent
+  model derived only from the fixture inputs (e2e/support/journey_reconciliation.py): it uses no
+  product code, counts a jointly liable receivable once and never reads a value from the system under
+  test. The @SC-13-25-06..07 (@layer:backend) scenarios compare a running site against that model.
 
   @SC-13-25-01 @layer:harness @core @linked
   Scenario Outline: Posted operating cash equals cumulative gross receipts at every checkpoint

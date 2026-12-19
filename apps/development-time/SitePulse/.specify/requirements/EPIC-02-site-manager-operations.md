@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-02  
 > **Module:** Site Manager Dashboard (`flutter-ui`, `flutter-domain`, `backend-rust`)  
-> **Status:** COMPLETED (5 / 5 Stories Completed - 100%)  
+> **Status:** IN PROGRESS (4 / 5 Stories Completed; `STORY-02-04` has `@SC-02-04-07` `@pending` and known UI gaps)  
 > **Target Audience:** Site Managers / Management Boards (Site Yöneticisi)  
 > **Business Value:** Real-time visibility into collection rates, cash flow, overdue follow-ups, and community notices.
 
@@ -88,7 +88,7 @@ Executable scenarios: [`STORY-02-03-manual-owner-registration.feature`](../featu
 ---
 
 ### STORY-02-04: Targeted Payment Reminder & Resident Direct Messaging
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (real reminders live in `CollectionsWorkspacePanel`; `DebtAgingWidget` reminder stubbed and `@SC-02-04-07` is `@pending`)
 - **Description:** Enable the Site Manager to trigger payment reminders and direct messages targeting specific overdue residents with pre-filled debt details and channel selection (Push Notification / SMS).
 - **Acceptance Criteria (Gherkin):**
   ```gherkin

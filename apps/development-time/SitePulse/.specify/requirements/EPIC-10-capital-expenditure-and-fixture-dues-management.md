@@ -3,7 +3,7 @@
 > **Epic ID:** EPIC-10  
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`  
 > **Bounded Context:** `Capital Projects & Investment Treasury Context` (Coordinating with `Treasury & Billing Context` and `Property & Occupancy Context`)  
-> **Status:** SPECIFIED  
+> **Status:** IN PROGRESS (Backend & Flutter capital workflows implemented end-to-end; `@SC-10-05-04` `@pending`; project audit export & auto-accrual open)  
 > **Target Audience:** `SITE_MANAGER`, `PROPERTY_OWNER`, `TENANT`, `SAAS_ADMIN`  
 > **Governing Standards:** 
 > - 634 Sayılı Kat Mülkiyeti Kanunu (KMK Madde 20/a, 20/b, 22, 34, 35)
@@ -153,6 +153,7 @@ CREATE INDEX idx_dues_capital_project ON dues_liabilities (capital_project_id);
 ## 4. User Stories & Acceptance Criteria
 
 ### STORY-10-01: Capital Project Creation & Budget Allocation Wizard
+- **Status:** `IMPLEMENTED` (2 `@linked`, 2 `@gherkin`)
 - **As a:** Site Manager  
 - **I want to:** Define a new capital project (e.g. "A & B Blok Asansör Revizyonu") specifying total project budget, vendor details, and the apportionment method (Arsa Payı vs. Eşit).  
 - **So that:** The financial obligations are legally grounded under KMK Art. 20 without manual calculation errors.
@@ -163,6 +164,7 @@ Executable scenarios: [`STORY-10-01-capital-project-creation.feature`](../featur
 ---
 
 ### STORY-10-02: Multi-Stage Installment Scheduling & Capital Installment Accrual
+- **Status:** `IMPLEMENTED` (manual accrual endpoint; 1 `@gherkin`, auto-accrual & `created_by`/`authorized_by` audit columns not implemented)
 - **As a:** Site Manager  
 - **I want to:** Divide a large capital expenditure budget into manageable monthly installments (e.g. 3 eşit taksit) with defined due dates and accrue each installment via `POST /api/v1/capital-projects/{id}/accrue-installment`.  
 - **So that:** Property owners can pay gradually and `CAPITAL_DUES` liabilities are generated per installment (`backend/src/handlers/capital.rs`, manual trigger; neither `scheduler.rs` nor `scheduler/fiscal_year.rs` currently auto-accrues capital installments).
@@ -174,6 +176,7 @@ Executable scenarios: [`STORY-10-02-installment-scheduling.feature`](../features
 ---
 
 ### STORY-10-03: Dual-Ledger Capital Payment Ingestion & TBK 314 Rent-Offset Receipts
+- **Status:** `IMPLEMENTED` (1 `@linked`, 1 `@gherkin`)
 - **As a:** Property Owner or Tenant  
 - **I want to:** Pay an accrued capital installment via Sanal IBAN, credit card, or bank transfer.  
 - **So that:** The capital liability is cleared and, if paid by a tenant, a legally binding TBK 314 Rent-Offset receipt is generated.
@@ -184,6 +187,7 @@ Executable scenarios: [`STORY-10-03-capital-payment-ingestion.feature`](../featu
 ---
 
 ### STORY-10-04: Inter-Ledger Virman Engine (Advance Balance Offset Against Capital Dues)
+- **Status:** `IMPLEMENTED` (1 `@linked`, 2 `@gherkin`)
 - **As a:** Site Manager or Property Owner  
 - **I want to:** Offset an outstanding capital dues installment using surplus funds from the unit's operational advance payment reservoir (`advance_payment`).  
 - **So that:** Property owners who overpaid previous dues do not need to make duplicate bank transfers.
@@ -194,6 +198,7 @@ Executable scenarios: [`STORY-10-04-inter-ledger-virman.feature`](../features/EP
 ---
 
 ### STORY-10-05: Contractor Milestone Disbursements & Capital Fund Treasury Dashboard
+- **Status:** `IN PROGRESS` (1 `@linked`, 2 `@gherkin`; `@SC-10-05-04` is `@pending`)
 - **As a:** Site Manager  
 - **I want to:** Record progress payments (hakediş) paid to contractors from the collected capital reserve fund.  
 - **So that:** The site maintains 100% financial transparency between collected capital funds and paid contractor invoices.
@@ -204,6 +209,7 @@ Executable scenarios: [`STORY-10-05-contractor-disbursements.feature`](../featur
 ---
 
 ### STORY-10-06: Mobile Resident UI Separation (Owner Capital Card vs. Tenant Guidance)
+- **Status:** `IMPLEMENTED` (2 `@linked`, 2 `@gherkin`)
 - **As a:** Resident (Owner or Tenant)  
 - **I want to:** See a clear distinction between monthly operational dues and long-term capital projects on my mobile dashboard.  
 - **So that:** I have complete visibility over my obligations without confusion.
@@ -214,6 +220,7 @@ Executable scenarios: [`STORY-10-06-resident-capital-view.feature`](../features/
 ---
 
 ### STORY-10-07: Site Manager Cockpit & Dues Management Integration (Demirbaş Segment)
+- **Status:** `IN PROGRESS` (1 `@linked`; project audit report export not yet implemented)
 - **As a:** Site Manager  
 - **I want to:** Access a dedicated "Demirbaş & Yatırım" segment inside the **Aidat Yönetimi** view.  
 - **So that:** I can manage active projects, monitor unit collection percentages, trigger installment accruals, and export project audit reports from one cohesive interface.

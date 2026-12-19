@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-08  
 > **Module:** Property & Financial Domain (`flutter-domain`, `flutter-ui`, `backend-rust`, `postgres-db`)  
-> **Status:** IN PROGRESS (STORY-08-01 to 08-10 and 08-12 completed; the state model of §3 is implemented; STORY-08-11 in progress)  
+> **Status:** IN PROGRESS (11 / 14 Stories Completed: `STORY-08-01`–`08-10`, `08-12`; `STORY-08-11`, `08-13`, `08-14` in progress; the state model of §3 is implemented)  
 > **Governing Principles:** Kat Mülkiyeti Kanunu (KMK Articles 20 & 22), GAAP Dual-Ledger Accounting  
 > **Terminology Standard:** English domain identifiers (`OPERATIONAL_DUES`, `CAPITAL_DUES`, `OWNER`, `TENANT`, `OWNER_OCCUPIED`, `TENANT_OCCUPIED`, `VACANT`)  
 
@@ -99,6 +99,7 @@ Analysis and case inventory: [occupancy editing analysis](../../docs/architectur
 ## 4. User Stories & Acceptance Criteria
 
 ### STORY-08-01: Dual-Ledger Financial Responsibility Separation
+- **Status:** COMPLETED
 - **Description:** Dues liabilities must be explicitly classified by `expense_type` (`OPERATIONAL_DUES` vs `CAPITAL_DUES`) and assigned to the appropriate `debtor_type` (`TENANT` vs `OWNER`).
 - **Acceptance Criteria (Gherkin):**
 Executable scenarios: [`STORY-08-01-dual-ledger-responsibility.feature`](../features/EPIC-08/STORY-08-01-dual-ledger-responsibility.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
@@ -130,6 +131,7 @@ Executable scenarios: [`STORY-08-04-move-in-occupancy-history.feature`](../featu
 ---
 
 ### STORY-08-05: Title Deed Transfer, Sale Clearance & Four-Eyes Seller-Pays Overrides (Mülk Satış / Malik Değişikliği)
+- **Status:** COMPLETED
 - **Description:** When a unit is sold to a new owner, the system must separate past liabilities from future obligations according to the deed transfer date. The previous owner's historical profile is closed, the new owner is registered as legal deed holder, while any existing active lease agreement (Tenant) continues unaffected. Before or during transfer, the Site Manager can inspect and export the unit's sale clearance statement (`GET /api/v1/site-admin/units/{unit_id}/sale-clearance`, showing seller open principal/late fees, seller advance, and unaccrued capital installments) and optionally request a four-eyes `seller_pays_overrides` (`V48`) so post-sale capital project installments continue to accrue to the seller only after approval by a different authorized manager (`POST /api/v1/site-admin/units/{unit_id}/seller-pays-overrides`, `GET /api/v1/site-admin/seller-pays-overrides`, `POST /api/v1/site-admin/seller-pays-overrides/{id}/decide`). Pending or rejected overrides leave future installments billed to the buyer on record at accrual.
 - **Acceptance Criteria (Gherkin):**
 Executable scenarios: [`STORY-08-05-title-deed-transfer.feature`](../features/EPIC-08/STORY-08-05-title-deed-transfer.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
@@ -185,7 +187,7 @@ Executable scenarios: [`STORY-08-11-unit-workspace.feature`](../features/EPIC-08
 ---
 
 ### STORY-08-12: Unit actions repeated in cycles
-- **Status:** DONE
+- **Status:** COMPLETED
 - **Description:** Every unit action (tenant move-in and move-out, owner rents out and takes back, replace tenant, owner move-in and move-out, title transfer, household member changes) is performed several times in a row. After each run the unit status, the allowed commands, the occupancy history and the transition audit are checked. A move-out also moves out the person's dependents: the household of the closed session leaves the live roster and the primary contact, and stays archived against that session.
 - **Acceptance Criteria (Gherkin):**
 Executable scenarios: [`STORY-08-12-unit-action-cycles.feature`](../features/EPIC-08/STORY-08-12-unit-action-cycles.feature).
@@ -194,7 +196,7 @@ Executable scenarios: [`STORY-08-12-unit-action-cycles.feature`](../features/EPI
 ---
 
 ### STORY-08-13: Unit Responsible Contact Selection
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Implemented in backend/DB via `V32`; `@SC-08-13-01` is `@pending`)
 - **Spec Ref:** `SPEC-001` (Scenario 5), `docs/architecture/OWNERS_RESIDENTS_UNIFIED_DESIGN.md`, migration `V32__unit_responsible_contact.sql`
 - **Description:** Allow Site Managers to designate a unit's primary communication contact (`units.primary_responsible_contact` JSONB with `primary_responsible_role` in `OWNER`, `TENANT`, `RESIDENT`) via `PUT /api/v1/site-admin/units/{id}/responsible-contact` (`responsible_contact_service.rs`). Selecting the responsible contact never alters ownership, occupancy status, or financial debtor liability (`OPERATIONAL_DUES` / `CAPITAL_DUES`), rejects people outside the unit or cross-site units, and persists across both owner and resident management views (see also `STORY-12-06`).
 - **Acceptance Criteria (Gherkin):**
@@ -203,7 +205,7 @@ Executable scenarios: [`STORY-08-13-unit-responsible-contact.feature`](../featur
 ---
 
 ### STORY-08-14: KMK Art. 22 Owner Joint Liability Tracking
-- **Status:** `COMPLETED`
+- **Status:** `IN PROGRESS` (Implemented in backend/DB via `V47`; `@SC-08-14-01` is `@pending`)
 - **Spec Ref:** `EPIC-09` (`STORY-09-11`), `EPIC-11` (`STORY-11-03`), migration `V47__tenant_joint_liability_owners.sql`
 - **Description:** Maintain statutory joint liability under KMK Art. 22/1 without creating duplicate ledger rows by recording titled owner responsibility intervals (`dues_liability_joint_owners` with `due_id`, `owner_person_id`, `tenant_person_id`, `liable_from`, `liable_through`) for open tenant operational dues (`V47`). Ownership intervals are bounded to the billing period and support owner joint-liability settlements (`EPIC-09` `STORY-09-11`).
 - **Acceptance Criteria (Gherkin):**
