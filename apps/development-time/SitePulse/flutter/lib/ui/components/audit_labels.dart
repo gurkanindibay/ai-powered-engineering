@@ -2,7 +2,8 @@ import 'package:intl/intl.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
 /// Every user-facing string of the audit list lives in this file so the page
-/// can be translated in one pass (#1285).
+/// can be translated in one pass. The Turkish wording, the relative-time
+/// suffixes and the locale-aware date format are tracked in #1285.
 
 /// Readable labels for the event-catalog actions (architecture report 6.5) and
 /// the access events the page already knows. Keys are the stable server codes.

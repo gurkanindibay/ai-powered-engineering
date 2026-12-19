@@ -521,6 +521,9 @@ pub async fn audit_events(
     })
     .map_err(|_| SecurityError::BadRequest)?;
     let (predicates, bound) = filter.predicates(5);
+    // `actor_name` is the historical person name of the actor inside the event's own tenant;
+    // deactivated users keep their name because an audit trail must stay attributable.
+    // Only the full name is read, never the email.
     let sql = format!(
         "SELECT (row_to_json(e)::jsonb || jsonb_build_object('actor_name', \
          (SELECT p.full_name FROM users u JOIN persons p ON p.id = u.person_id \
