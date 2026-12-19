@@ -278,7 +278,6 @@ def test_ownership_transfer_keeps_the_previous_owner_in_history(login_as, page, 
     login_as("manager")
     ManagerCockpit(page).wait()
     from pages.shell import Shell
-    Shell(page).verify_sensitive(actors["manager"]["password"])
     ResidentsTab(page).open()
 
     UnitWorkspace(page).open(a14).action(a14, "transfer_ownership")
@@ -288,6 +287,7 @@ def test_ownership_transfer_keeps_the_previous_owner_in_history(login_as, page, 
     PersonPicker(page, "module_transfer_new_owner_name_input").create(
         "Selim Evsahibi", phone="+90 532 555 66 77", email="selim.evsahibi@e2e.test")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
+    Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
     assert stack.sql(f"SELECT p.full_name FROM units u JOIN persons p ON p.id = u.owner_person_id "
@@ -304,12 +304,12 @@ def test_ownership_transfer_records_the_previous_owners_period(login_as, page, s
     login_as("manager")
     ManagerCockpit(page).wait()
     from pages.shell import Shell
-    Shell(page).verify_sensitive(actors["manager"]["password"])
     ResidentsTab(page).open()
     UnitWorkspace(page).open(a14).action(a14, "transfer_ownership")
     PersonPicker(page, "module_transfer_new_owner_name_input").create(
         "Selim Evsahibi", email="selim.evsahibi@e2e.test")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
+    Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
     assert stack.sql(f"SELECT count(*) FROM unit_ownerships WHERE unit_id = {int(a14)} "
@@ -326,7 +326,6 @@ def test_previous_owner_advance_transfer_waits_for_second_approver(login_as, pag
     reviewer = _second_manager(api, stack, actors)
     login_as("manager")
     ManagerCockpit(page).wait()
-    Shell(page).verify_sensitive(actors["manager"]["password"])
     ResidentsTab(page).open()
 
     UnitWorkspace(page).open(a14).action(a14, "transfer_ownership")
@@ -337,8 +336,11 @@ def test_previous_owner_advance_transfer_waits_for_second_approver(login_as, pag
 
     fill(page, "exit_advance_amount", "500")
     by_id(page, "module_confirm_transfer_ownership_btn").click()
+    Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
+    # The advance request follows the transfer, which now waits for the on-demand password check.
+    stack.wait_sql(f"SELECT count(*) FROM advance_exit_settlements WHERE unit_id = {int(a14)};", "1", timeout_s=15)
     settlement_id = stack.sql(
         f"SELECT id FROM advance_exit_settlements WHERE unit_id = {int(a14)} ORDER BY id DESC LIMIT 1;"
     )

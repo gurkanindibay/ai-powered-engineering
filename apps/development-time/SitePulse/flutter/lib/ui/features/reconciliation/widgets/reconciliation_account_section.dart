@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_icons.dart';
@@ -10,6 +12,7 @@ import '../../../dashboard/dashboard_controller.dart';
 import '../../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../../../components/sp_dialog_pages.dart';
+import '../../../components/step_up_prompt.dart';
 
 /// How statement matching works, and which bank account statements come from.
 class ReconciliationAccountSection extends StatelessWidget {
@@ -304,24 +307,44 @@ class ReconciliationAccountSection extends StatelessWidget {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
-            void saveBankAccount() {
+            Future<void> saveBankAccount() async {
               final success = controller.configureBankAccount(
                 bankCode: selectedBank.code,
                 iban: ibanController.text,
                 accountHolder: holderController.text,
               );
-              if (success) {
-                Navigator.of(dialogCtx).pop();
-
-                SpToast.success(
-                  context,
-                  'Banka hesabı ${selectedBank.displayName} olarak güncellendi. Yeni ekstre formatı: ${selectedBank.statementFormat}',
-                );
-              } else {
+              if (!success) {
                 setDialogState(() {
                   dialogError = controller.bankStatementError;
                 });
+                return;
               }
+              await controller.bankAccountSync;
+              if (controller.bankAccountNeedsStepUp && dialogCtx.mounted) {
+                // Changing the bank account is a sensitive action: verify the password, then save once more.
+                final verified = await showStepUpPrompt(
+                  dialogCtx,
+                  reason: 'Banka hesabını değiştiriyorsunuz. Devam etmek için şifrenizi doğrulayın.',
+                );
+                if (verified) {
+                  await controller.retryBankAccountSync();
+                } else {
+                  controller.revertBankAccount('Şifre doğrulanmadı. Banka hesabı değiştirilmedi.');
+                }
+              }
+              if (!dialogCtx.mounted) return;
+              if (controller.bankStatementError != null) {
+                setDialogState(() {
+                  dialogError = controller.bankStatementError;
+                });
+                return;
+              }
+              Navigator.of(dialogCtx).pop();
+
+              SpToast.success(
+                context,
+                'Banka hesabı ${selectedBank.displayName} olarak güncellendi. Yeni ekstre formatı: ${selectedBank.statementFormat}',
+              );
             }
 
             return SpDialogPage(
@@ -552,7 +575,7 @@ class ReconciliationAccountSection extends StatelessWidget {
                       // Account Holder
                       TextFormField(
                         textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => saveBankAccount(),
+                        onFieldSubmitted: (_) => unawaited(saveBankAccount()),
                         controller: holderController,
                         autovalidateMode: AutovalidateMode.onUserInteraction,
                         validator: (value) => (value ?? '').trim().isEmpty

@@ -52,7 +52,6 @@ def test_picker_chooses_an_existing_person_through_the_live_search_api(login_as,
 
     login_as("manager")
     ManagerCockpit(page).wait()
-    Shell(page).verify_sensitive(actors["manager"]["password"])
     by_id(page, "btn_cockpit_manage_residents").click()
     by_id(page, "module_search_input").wait_for(timeout=10_000)
     fill(page, "module_search_input", "14")
@@ -78,6 +77,7 @@ def test_picker_chooses_an_existing_person_through_the_live_search_api(login_as,
     by_id(page, "module_transfer_new_owner_name_input_card").wait_for(timeout=10_000)
 
     by_id(page, "module_confirm_transfer_ownership_btn").click()
+    Shell(page).confirm_step_up(actors["manager"]["password"])  # the transfer asks for the password
     by_id(page, "module_confirm_transfer_ownership_btn").wait_for(state="detached", timeout=15_000)
 
     assert searches, "the picker never called the live search endpoint"

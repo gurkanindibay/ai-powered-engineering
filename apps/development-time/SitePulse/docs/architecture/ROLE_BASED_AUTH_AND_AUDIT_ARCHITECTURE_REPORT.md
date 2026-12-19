@@ -646,7 +646,7 @@ The audit table is append-only for the runtime boundary. This is not a claim tha
 
 ### 12.2 App usage
 
-Sign in normally. The returned server profile determines navigation and granted actions. For a sensitive action, open **Profile → Security and audit**, verify the current password, return to the action and retry within five minutes. This covers reversals, bank configuration changes, role grants, ownership transfers, support approval and administrator password resets.
+Sign in normally. The returned server profile determines navigation and granted actions. For a sensitive action, the app asks for the current password on demand (the server answers `STEP_UP_REQUIRED`), then repeats the action; the verification covers sensitive actions for five minutes. This covers reversals, bank configuration changes, role grants, ownership transfers, support approval and administrator password resets.
 
 The same full-screen page lists audit events when `AUDIT_LOG_READ` is granted. It supports older-page loading and a separately authorized export view of up to 100 recent events. The API supports up to 1,000 events per page. Owners and residents do not receive site-wide audit access.
 

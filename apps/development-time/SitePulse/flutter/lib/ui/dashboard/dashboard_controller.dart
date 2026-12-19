@@ -642,6 +642,9 @@ class DashboardController extends ChangeNotifier {
   String? _lastHomeOwnerError;
   /// The last registration failure, for the form to show next to its submit button.
   String? get lastHomeOwnerError => _lastHomeOwnerError;
+  bool _siteAdminResetNeedsStepUp = false;
+  /// The last site manager password reset was refused until the user re-enters their password.
+  bool get siteAdminResetNeedsStepUp => _siteAdminResetNeedsStepUp;
   bool _homeOwnerUpdateNeedsStepUp = false;
   /// The last edit changed a login email and the server asked for a password check first.
   bool get homeOwnerUpdateNeedsStepUp => _homeOwnerUpdateNeedsStepUp;

@@ -7,6 +7,7 @@ import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../testing/test_id.dart';
 import '../../components/app_fullscreen_page.dart';
+import '../../components/step_up_prompt.dart';
 import '../../design_system/sp_feedback.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 import '../dashboard_controller.dart';
@@ -500,9 +501,14 @@ void confirmResetAdminPassword(
     confirmColor: AppColors.accentCyan,
     icon: Icons.lock_reset,
     iconColor: AppColors.accentCyan,
-  ).then((confirmed) {
-    if (confirmed == true && context.mounted) {
-      controller.resetSiteManagerPassword(site.id);
-    }
+  ).then((confirmed) async {
+    if (confirmed != true || !context.mounted) return;
+    final reset = await controller.resetSiteManagerPassword(site.id);
+    if (reset || !controller.siteAdminResetNeedsStepUp || !context.mounted) return;
+    final verified = await showStepUpPrompt(
+      context,
+      reason: 'Yönetici şifresini yenilemek için şifrenizi doğrulayın.',
+    );
+    if (verified) await controller.resetSiteManagerPassword(site.id);
   });
 }

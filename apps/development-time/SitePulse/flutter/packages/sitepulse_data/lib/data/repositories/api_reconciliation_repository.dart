@@ -56,7 +56,10 @@ class ApiReconciliationRepository implements ReconciliationRepository {
         'configured_by': configuredBy,
       }),
     );
-    if (response.statusCode != 200 && response.statusCode != 201) return null;
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      _client.decode(response); // throws ApiException with the server error code (e.g. STEP_UP_REQUIRED)
+      return null;
+    }
     final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     if (data['id'] == null) return null;
     return SiteBankAccount.fromJson(data);
