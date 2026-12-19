@@ -430,19 +430,43 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          testId(
-            'btn_security_center',
-            OutlinedButton.icon(
-              key: const Key('btn_security_center'),
-              onPressed: () => AppFullscreenPage.push<void>(
-                context: context,
-                builder: (_) =>
-                    SecurityCenterPage(session: widget.controller.userSession),
+          if (widget.controller.userSession.hasPermission('AUDIT_LOG_READ'))
+            SizedBox(
+              width: double.infinity,
+              child: testId(
+                'btn_security_center',
+                OutlinedButton.icon(
+                  key: const Key('btn_security_center'),
+                  onPressed: () => AppFullscreenPage.push<void>(
+                    context: context,
+                    builder: (_) => SecurityCenterPage(
+                      session: widget.controller.userSession,
+                    ),
+                  ),
+                  icon: const Icon(
+                    Icons.security_outlined,
+                    color: AppColors.accentCyan,
+                    size: 18,
+                  ),
+                  label: Text(
+                    'Denetim kayıtları',
+                    style: TextStyle(
+                      color: AppColors.primaryText(context),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(
+                      color: AppColors.accentCyan.withValues(alpha: 0.4),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
               ),
-              icon: const Icon(Icons.security_outlined),
-              label: const Text('Security and audit'),
             ),
-          ),
           const SizedBox(height: AppSpacing.md),
           _sectionTitle(context, 'Görünüm'),
           const SizedBox(height: AppSpacing.sm),

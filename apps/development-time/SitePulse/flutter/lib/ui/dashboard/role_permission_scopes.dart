@@ -56,6 +56,12 @@ List<PermissionScope> permissionScopesFor(UserRole role) {
           isGranted: true,
           isolationNote: 'Tüm dairelere SMS/bildirim',
         ),
+        PermissionScope(
+          code: 'AUDIT_LOG_READ',
+          title: 'Erişim Kaydı',
+          isGranted: true,
+          isolationNote: 'Site kapsamındaki denetim kayıtları',
+        ),
       ];
     case UserRole.homeOwner:
       return const [
