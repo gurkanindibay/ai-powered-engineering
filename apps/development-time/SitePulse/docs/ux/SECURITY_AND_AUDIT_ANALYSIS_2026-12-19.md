@@ -153,3 +153,7 @@ The outcome is shown only as uppercase text in the trailing slot, with no semant
 2. Is an on-device export acceptable under KVKK, or should exports go out as a time-limited server-side file only?
 3. Is there a separate view for `GET /api/v1/kvkk/access-log` (also `AuditLogRead`), and should it be merged into this screen to avoid two audit surfaces?
 4. Retention period for audit events (architecture decision D8 is still open). The UI should say how far back the log goes.
+
+## Implementation notes
+
+- R-3 (#1287): V93 adds `audit_events(site_id, occurred_at DESC)` with a plain `CREATE INDEX`, which blocks writes to `audit_events` while it builds. That is acceptable at current volumes. The migration runner applies each migration inside a transaction, so `CREATE INDEX CONCURRENTLY` cannot be used there; if the audit table grows large in production, build the index out of band with `CONCURRENTLY` before deploying and keep V93 as the (then no-op) record. V93 itself is not edited because that would change its checksum.
