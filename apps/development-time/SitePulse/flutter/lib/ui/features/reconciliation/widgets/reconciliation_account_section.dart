@@ -328,6 +328,9 @@ class ReconciliationAccountSection extends StatelessWidget {
                 );
                 if (verified) {
                   await controller.retryBankAccountSync();
+                  if (controller.bankAccountNeedsStepUp) {
+                    controller.revertBankAccount('Şifre doğrulaması yetmedi. Banka hesabı değiştirilmedi.');
+                  }
                 } else {
                   controller.revertBankAccount('Şifre doğrulanmadı. Banka hesabı değiştirilmedi.');
                 }

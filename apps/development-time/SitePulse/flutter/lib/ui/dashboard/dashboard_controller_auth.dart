@@ -938,9 +938,10 @@ extension DashboardControllerAuth on DashboardController {
 
   static bool _isStepUpRequired(http.Response response) {
     try {
-      final decoded = json.decode(utf8.decode(response.bodyBytes));
-      final error = decoded is Map<String, dynamic> ? decoded['error'] : null;
-      return error is Map<String, dynamic> && error['code'] == 'STEP_UP_REQUIRED';
+      ApiClient.decode(response);
+      return false;
+    } on ApiException catch (error) {
+      return error.code == 'STEP_UP_REQUIRED';
     } catch (_) {
       return false;
     }
