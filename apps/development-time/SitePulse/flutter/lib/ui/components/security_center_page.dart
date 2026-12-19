@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
+import 'package:sitepulse_domain/domain/models/audit_export_file.dart';
 import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
@@ -14,6 +13,8 @@ import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
 import 'audit_event_tile.dart';
 import 'sp_dialog_pages.dart';
+import 'audit_export_saver.dart';
+import 'step_up_prompt.dart';
 
 /// Date windows offered by the audit filter. The server accepts at most 92 days.
 const Map<String, Duration?> _auditPeriods = {
@@ -48,7 +49,15 @@ const String _anyOption = 'Any';
 class SecurityCenterPage extends StatefulWidget {
   final UserSession session;
   final AuthSecurityRepository? repository;
-  const SecurityCenterPage({super.key, required this.session, this.repository});
+
+  /// Overrides how a finished export reaches the user (tests).
+  final AuditExportSaver? exportSaver;
+  const SecurityCenterPage({
+    super.key,
+    required this.session,
+    this.repository,
+    this.exportSaver,
+  });
 
   @override
   State<SecurityCenterPage> createState() => _SecurityCenterPageState();
@@ -63,6 +72,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   String? _listError;
   // Set only by a failed export; keeps the loaded list untouched.
   String? _exportError;
+  String? _exportNotice;
   // Becomes true only after a successful full page; false until then.
   bool _more = false;
   int? _before;
@@ -309,29 +319,36 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     setState(() {
       _exporting = true;
       _exportError = null;
+      _exportNotice = null;
     });
     try {
-      // Export intentionally ignores the paging cursor: it is always the newest
-      // 100 events (see the 'Up to 100 recent events' subtitle).
-      final rows = await _repo.fetchAuditEvents(
-        export: true,
-        includeAccessEvents: _includeAccessEvents,
-        filter: _filter,
+      // The server builds the file for the active filter; when it asks for a
+      // recent password check the same request is retried once after the prompt.
+      final result = await runWithStepUp(
+        context,
+        reason: 'Exporting the audit log needs your password.',
+        repository: _repo,
+        action: () async {
+          final file = await _repo.exportAuditEvents(filter: _filter);
+          return file == null
+              ? {'success': false, 'needs_step_up': true}
+              : {'success': true, 'file': file};
+        },
       );
+      final file = result?['file'];
       if (!mounted) {
         return;
       }
-      await AppFullscreenPage.push<void>(
-        context: context,
-        builder: (_) => AppFullscreenPage(
-          title: 'Audit export',
-          subtitle: 'Up to 100 recent events',
-          child: SelectableText(
-            const JsonEncoder.withIndent('  ')
-                .convert(rows.map((e) => e.toJson()).toList()),
-          ),
-        ),
-      );
+      if (file is! AuditExportFile) {
+        setState(
+          () => _exportError = 'Audit export needs password verification.',
+        );
+        return;
+      }
+      await (widget.exportSaver ?? saveAuditExport)(file);
+      if (mounted) {
+        setState(() => _exportNotice = 'Audit export ready: ${file.filename}');
+      }
     } on ApiException {
       if (mounted) {
         setState(
@@ -440,8 +457,13 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
                         ),
                       )
                     : const Icon(Icons.download_outlined),
-                label: const Text('Open recent events for export'),
+                label: const Text('Export audit events (CSV)'),
               ),
+            ),
+          if (_exportNotice != null)
+            testId(
+              'security_export_done',
+              Text(_exportNotice!, key: const Key('security_export_done')),
             ),
           if (_exportError != null)
             testId(

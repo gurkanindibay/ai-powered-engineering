@@ -62,10 +62,11 @@ Future<Map<String, dynamic>?> runWithStepUp(
   BuildContext context, {
   required String reason,
   required Future<Map<String, dynamic>?> Function() action,
+  AuthSecurityRepository? repository,
 }) async {
   final first = await action();
   if (first?['needs_step_up'] != true || !context.mounted) return first;
-  final verified = await showStepUpPrompt(context, reason: reason);
+  final verified = await showStepUpPrompt(context, reason: reason, repository: repository);
   return verified ? action() : first;
 }
 
