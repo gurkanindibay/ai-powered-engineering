@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sitepulse_data/data/services/bank_file_parser.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/dues_models.dart';
 import 'package:sitepulse/api_client.dart';
@@ -475,6 +476,164 @@ void main() {
       expect(success, false);
       expect(testController.bankStatementError, contains('Format Reddedildi'));
       expect(testController.bankStatementError, contains('Kuveyt Türk Katılım Bankası'));
+    });
+
+    test('CSV Referans column is used as transactionId and missing references get stable non-colliding IDs', () {
+      const csv1 = 'Tarih;Referans;Açıklama;Tutar\n'
+          '15.11.2026;TXN-20261115-001;A BLOK D:14 AHMET YILMAZ;1.500,00\n'
+          '15.11.2026;;B BLOK D:3 FATMA DEMIR;1.200,00\n';
+      const csv2 = 'Tarih;Referans;Açıklama;Tutar\n'
+          '16.11.2026;;B BLOK D:3 FATMA DEMIR;1.200,00\n';
+
+      final rows1a = BankFileParser.parseText(csv1);
+      final rows1b = BankFileParser.parseText(csv1);
+      final rows2 = BankFileParser.parseText(csv2);
+
+      expect(rows1a.length, 2);
+      expect(rows1a[0].rawId, 'TXN-20261115-001');
+      expect(rows1a[1].rawId, isNotEmpty);
+      expect(rows1a[1].rawId, isNot('TXN-2'));
+      // Stable across re-import of the same file
+      expect(rows1a[1].rawId, rows1b[1].rawId);
+      // Cannot collide with a different statement's row
+      expect(rows1a[1].rawId, isNot(rows2[0].rawId));
+    });
+
+    test('repeat within a CSV batch marks second row as duplicate and excludes it from pending count and total', () async {
+      controller.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+      const csv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '15.11.2026;TXN-20261115-001;A BLOK D:14 AHMET YILMAZ;1.423,33\n'
+          '15.11.2026;TXN-20261115-001;A BLOK D:14 AHMET YILMAZ;1.423,33\n';
+
+      final ok = controller.parseBankStatementFile(
+        fileName: 'ekstre.csv',
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+      );
+      expect(ok, true);
+      expect(controller.reconciliationQueue.length, 2);
+
+      final pending = controller.reconciliationQueue.where((q) => q.isPendingApproval).toList();
+      final duplicates = controller.reconciliationQueue.where((q) => q.isAlreadyUploaded).toList();
+      expect(pending.length, 1);
+      expect(pending.first.transaction.transactionId, 'TXN-20261115-001');
+      expect(duplicates.length, 1);
+      expect(duplicates.first.transaction.transactionId, 'TXN-20261115-001');
+
+      final pendingTotal = pending.fold<Decimal>(Decimal.zero, (s, i) => s + i.transaction.amount);
+      expect(pendingTotal, Decimal.parse('1423.33'));
+
+      final confirmed = await controller.confirmReconciliation(pending.map((m) => m.matchId).toList());
+      expect(confirmed, true);
+      expect(controller.reconciliationQueue.where((q) => q.isApproved).length, 1);
+    });
+
+    test('re-import after reload marks already recorded transaction as already uploaded, while a second statement with a different first row is pending', () async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/reconciliation-queue') {
+          return http.Response(
+            json.encode([
+              {
+                'match_id': 'MATCH-OLD-1',
+                'site_id': 'site-1',
+                'transaction': {
+                  'transaction_id': 'TXN-20261115-001',
+                  'date': '2026-11-15',
+                  'amount': '1423.33',
+                  'currency': 'TRY',
+                  'description': 'A BLOK D:14 AHMET YILMAZ',
+                },
+                'matched_unit_id': 'd-14',
+                'matched_block': 'A',
+                'matched_unit_number': 14,
+                'matched_resident_name': 'Ahmet Yılmaz',
+                'confidence_score': 100,
+                'amount_matches_balance': true,
+                'status': 'APPROVED',
+                'status_code': 'ONAYLANDI',
+              },
+            ]),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          return http.Response(json.encode({'confirmed_count': 1}), 200);
+        }
+        return http.Response('{}', 200);
+      });
+
+      final reloadController = DashboardController(startAuthenticated: true, isTestMode: false);
+      reloadController.loadTestFixtures();
+      reloadController.isTestMode = false;
+      reloadController.switchSessionRole(UserRole.siteManager);
+      reloadController.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+
+      // Simulate reload fetching persisted queue
+      await reloadController.fetchReconciliationQueue('site-1');
+
+      // Re-importing the first statement marks TXN-20261115-001 as already uploaded
+      const firstCsv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '15.11.2026;TXN-20261115-001;A BLOK D:14 AHMET YILMAZ;1.423,33\n';
+      reloadController.parseBankStatementFile(
+        fileName: 'ekstre1.csv',
+        bytes: Uint8List.fromList(utf8.encode(firstCsv)),
+      );
+      expect(reloadController.reconciliationQueue.single.isAlreadyUploaded, true);
+      expect(reloadController.reconciliationQueue.single.isPendingApproval, false);
+
+      // Importing a second statement with a different first row offers it as pending
+      const secondCsv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '16.11.2026;TXN-20261116-001;B BLOK D:3 FATMA DEMIR;1.500,00\n';
+      reloadController.parseBankStatementFile(
+        fileName: 'ekstre2.csv',
+        bytes: Uint8List.fromList(utf8.encode(secondCsv)),
+      );
+      expect(reloadController.reconciliationQueue.single.transaction.transactionId, 'TXN-20261116-001');
+      expect(reloadController.reconciliationQueue.single.isPendingApproval, true);
+    });
+
+    test('confirmReconciliation returns false when backend rejects with 409', () async {
+      final previous = ApiClient.transport;
+      addTearDown(() => ApiClient.transport = previous);
+
+      ApiClient.transport = MockClient((request) async {
+        if (request.url.path == '/api/v1/bank/statements/confirm-reconciliation') {
+          return http.Response('Conflict: idempotency key mismatch', 409);
+        }
+        return http.Response('{}', 200);
+      });
+
+      final netController = DashboardController(startAuthenticated: true, isTestMode: false);
+      netController.loadTestFixtures();
+      netController.isTestMode = false;
+      netController.switchSessionRole(UserRole.siteManager);
+      netController.configureBankAccount(
+        bankCode: 'GARANTI_BBVA',
+        iban: 'TR120006200000000000001001',
+        accountHolder: 'Begonya Sitesi Yönetimi',
+      );
+      const csv = 'Tarih;Referans;Açıklama;Tutar\n'
+          '16.11.2026;TXN-20261116-001;A BLOK D:14 AHMET YILMAZ;1.423,33\n';
+      netController.parseBankStatementFile(
+        fileName: 'ekstre.csv',
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+      );
+      final matchId = netController.reconciliationQueue.single.matchId;
+
+      final ok = await netController.confirmReconciliation([matchId]);
+      expect(ok, false);
+      expect(netController.reconciliationQueue.single.isPendingApproval, true);
     });
   });
 }

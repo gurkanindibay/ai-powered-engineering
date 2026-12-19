@@ -53,7 +53,12 @@ impl PaymentTrackingService {
                     .get(&idempotency_slot(&site_id, key))
                 {
                     if let Some(existing) = inner.payment_receipts.iter().find(|r| r.id == *rid) {
-                        return Ok(existing.clone());
+                        return verify_idempotent_replay(
+                            existing.clone(),
+                            &unit_id,
+                            payment_amount,
+                            key,
+                        );
                     }
                 }
             }
@@ -371,12 +376,13 @@ impl PaymentTrackingService {
                     .map_err(db_err)?
                 {
                     drop(tx);
-                    return crate::db::get_payment_receipt_by_id(pool, rid)
+                    let existing = crate::db::get_payment_receipt_by_id(pool, rid)
                         .await
                         .map_err(db_err)?
                         .ok_or_else(|| {
                             PaymentError::NotFound("Idempotent receipt not found".to_string())
-                        });
+                        })?;
+                    return verify_idempotent_replay(existing, &unit_id, payment_amount, key);
                 }
             }
             if let Some(requested_at) = req.payment_date {

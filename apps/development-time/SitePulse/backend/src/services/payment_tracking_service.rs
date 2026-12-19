@@ -736,6 +736,22 @@ fn entry_description(
     }
 }
 
+pub(super) fn verify_idempotent_replay(
+    existing: PaymentReceipt,
+    unit_id: &str,
+    payment_amount: Decimal,
+    key: &str,
+) -> PaymentResult<PaymentReceipt> {
+    if !crate::auth::same_id(&existing.unit_id, unit_id) || existing.total_amount != payment_amount
+    {
+        return Err(PaymentError::Conflict(format!(
+            "Idempotency key '{}' was already used for a different unit or amount",
+            key
+        )));
+    }
+    Ok(existing)
+}
+
 mod payment_input;
 use payment_input::{prepare_manual_payment, PreparedManualPayment};
 

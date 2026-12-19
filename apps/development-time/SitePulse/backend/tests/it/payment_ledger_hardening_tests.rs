@@ -741,6 +741,51 @@ async fn when_an_idempotent_payment_is_retried_then_the_key_is_not_stored_in_cha
 }
 
 #[tokio::test]
+async fn when_an_idempotent_key_is_replayed_with_different_amount_or_unit_then_it_is_rejected() {
+    let state = tenanted_state_with(vec![]).await;
+    {
+        let mut inner = state.inner.write().await;
+        let mut second_unit = inner.units.iter().find(|u| u.id == UNIT).unwrap().clone();
+        second_unit.id = "unit-2".to_string();
+        second_unit.unit_number = 2;
+        inner.units.push(second_unit);
+    }
+    let service = PaymentTrackingService::new(state);
+    let mut req = payment("50.00", "OWNER", "Ahmet Yılmaz");
+    req.idempotency_key = Some("STMT:TXN-1".to_string());
+    service
+        .record_and_allocate_payment(req.clone())
+        .await
+        .unwrap();
+
+    // Different amount with same idempotency key -> Conflict
+    let mut diff_amount = req.clone();
+    diff_amount.amount = Decimal::new(7500, 2);
+    let err_amt = service
+        .record_and_allocate_payment(diff_amount)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err_amt, PaymentError::Conflict(_)),
+        "expected Conflict for mismatched amount, got {:?}",
+        err_amt
+    );
+
+    // Different unit with same idempotency key -> Conflict
+    let mut diff_unit = req;
+    diff_unit.unit_id = "unit-2".to_string();
+    let err_unit = service
+        .record_and_allocate_payment(diff_unit)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err_unit, PaymentError::Conflict(_)),
+        "expected Conflict for mismatched unit, got {:?}",
+        err_unit
+    );
+}
+
+#[tokio::test]
 async fn when_a_bank_reference_is_given_then_it_is_the_receipts_channel_reference() {
     let state = tenanted_state_with(vec![]).await;
     let mut req = payment("50.00", "OWNER", "Ahmet Yılmaz");

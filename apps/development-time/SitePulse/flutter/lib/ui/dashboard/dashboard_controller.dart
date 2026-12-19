@@ -1544,6 +1544,11 @@ class DashboardController extends ChangeNotifier {
         final list = json.decode(utf8.decode(response.bodyBytes)) as List<dynamic>?;
         if (list != null) {
           final liveItems = list.map((item) => ReconciliationQueueItem.fromJson(item as Map<String, dynamic>)).toList();
+          for (final liveItem in liveItems) {
+            if (liveItem.isApproved && liveItem.transaction.transactionId.isNotEmpty) {
+              _processedTransactionIds.add(liveItem.transaction.transactionId);
+            }
+          }
           if (!isTestMode) {
             final localUnmatched = _reconciliationQueue
                 .where((item) => item.status == 'ESLESTIRILEMEDI')

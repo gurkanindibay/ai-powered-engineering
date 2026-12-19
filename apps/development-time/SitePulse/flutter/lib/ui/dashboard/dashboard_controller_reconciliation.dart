@@ -84,22 +84,7 @@ extension DashboardControllerReconciliation on DashboardController {
       return false;
     }
 
-    final List<ReconciliationQueueItem> parsedMatches = [];
-
-    for (int i = 0; i < rows.length; i++) {
-      final r = rows[i];
-      final matchItem = _matchTransactionToRoster(
-        description: r.description,
-        amount: r.amount,
-        date: r.date,
-        rawId: r.rawId.isNotEmpty ? r.rawId : 'FILE-ROW-${i + 1}',
-        explicitSender: r.senderName,
-        isIncoming: r.isIncoming,
-      );
-      parsedMatches.add(matchItem);
-    }
-
-    _reconciliationQueue = parsedMatches;
+    _reconciliationQueue = _buildQueueFromRows(rows, fallbackPrefix: 'FILE-ROW');
     notify();
     return true;
   }
@@ -143,19 +128,10 @@ extension DashboardControllerReconciliation on DashboardController {
 
     // One parser for pasted text and uploaded files: MT940, CSV/TSV and
     // free-form lines all go through BankFileParser.
-    final List<ReconciliationQueueItem> parsedMatches = [];
-    final parsedRows = BankFileParser.parseText(content);
-    for (int i = 0; i < parsedRows.length; i++) {
-      final r = parsedRows[i];
-      parsedMatches.add(_matchTransactionToRoster(
-        description: r.description,
-        amount: r.amount,
-        date: r.date,
-        rawId: r.rawId.isNotEmpty ? r.rawId : 'TXN-ROW-${i + 1}',
-        explicitSender: r.senderName,
-        isIncoming: r.isIncoming,
-      ));
-    }
+    final parsedMatches = _buildQueueFromRows(
+      BankFileParser.parseText(content),
+      fallbackPrefix: 'TXN-ROW',
+    );
 
     if (parsedMatches.isEmpty) {
       reconciliationController.bankStatementError = 'Format Reddedildi: İçerikte ${activeAccount?.bankName ?? "ilgili banka"} formatına uygun işlem satırı bulunamadı.';
@@ -167,6 +143,35 @@ extension DashboardControllerReconciliation on DashboardController {
     _reconciliationQueue = parsedMatches;
     notify();
     return true;
+  }
+
+  List<ReconciliationQueueItem> _buildQueueFromRows(
+    List<ParsedBankRow> rows, {
+    required String fallbackPrefix,
+  }) {
+    _processedTransactionIds.addAll(
+      _reconciliationQueue
+          .where((e) => e.isApproved && e.transaction.transactionId.isNotEmpty)
+          .map((e) => e.transaction.transactionId),
+    );
+    final List<ReconciliationQueueItem> parsedMatches = [];
+    final Set<String> seenIdsInBatch = {};
+    for (int i = 0; i < rows.length; i++) {
+      final r = rows[i];
+      final rawId = r.rawId.isNotEmpty ? r.rawId : '$fallbackPrefix-${i + 1}';
+      final isDuplicateInBatch = !seenIdsInBatch.add(rawId);
+      parsedMatches.add(_matchTransactionToRoster(
+        description: r.description,
+        amount: r.amount,
+        date: r.date,
+        rawId: rawId,
+        explicitSender: r.senderName,
+        isIncoming: r.isIncoming,
+        isDuplicateInBatch: isDuplicateInBatch,
+        rowIndex: i,
+      ));
+    }
+    return parsedMatches;
   }
 
   static String cleanBlock(String? b) {
@@ -192,6 +197,8 @@ extension DashboardControllerReconciliation on DashboardController {
     required String rawId,
     String? explicitSender,
     bool isIncoming = true,
+    bool isDuplicateInBatch = false,
+    int rowIndex = 0,
   }) {
     // 1. Detect block and flat
     String? matchedBlock;
@@ -267,7 +274,7 @@ extension DashboardControllerReconciliation on DashboardController {
     if (!isIncoming) {
       // Outgoing expense or transfer, not an incoming dues payment
       return ReconciliationQueueItem(
-        matchId: 'MATCH-${DateTime.now().millisecondsSinceEpoch}-${rawId.hashCode.abs() % 1000}',
+        matchId: 'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
         transaction: BankStatementParsedItem(
           transactionId: rawId,
           date: date,
@@ -305,7 +312,13 @@ extension DashboardControllerReconciliation on DashboardController {
     String status;
     String? notes;
 
-    if (isAlreadyUploaded) {
+    if (isDuplicateInBatch) {
+      confidence = 0;
+      status = 'ZATEN_YUKLENDI';
+      notes = 'Aynı ekstre içinde mükerrer işlem ($rawId). Mükerrer işlem önlendi.';
+      outstandingBalance = Decimal.zero;
+      amountMatchesBalance = false;
+    } else if (isAlreadyUploaded) {
       confidence = 100;
       status = 'ZATEN_YUKLENDI';
       final paidDate = candidateFlat?.paidDateStr != null ? ' (${candidateFlat!.paidDateStr})' : '';
@@ -330,7 +343,7 @@ extension DashboardControllerReconciliation on DashboardController {
     }
 
     return ReconciliationQueueItem(
-      matchId: 'MATCH-${DateTime.now().millisecondsSinceEpoch}-${rawId.hashCode.abs() % 1000}',
+      matchId: 'MATCH-${DateTime.now().millisecondsSinceEpoch}-$rowIndex-${rawId.hashCode.abs() % 1000}',
       transaction: BankStatementParsedItem(
         transactionId: rawId,
         date: date,
@@ -388,44 +401,34 @@ extension DashboardControllerReconciliation on DashboardController {
     notify();
   }
 
-  Future<void> confirmReconciliation(
+  Future<bool> confirmReconciliation(
     List<String> matchIds, {
     String? optionalHostMessage,
     bool rememberSenderIban = true,
     bool settlesOwnerCapitalDues = false,
   }) async {
-    if (matchIds.isEmpty) return;
+    if (matchIds.isEmpty) return false;
     if (!isTestMode) {
       try {
         final uri = ApiClient.uri('/api/v1/bank/statements/confirm-reconciliation');
         final siteId = _currentManagedSite?.id ?? _activeUnit.siteId;
-        final selectedMatches = _reconciliationQueue
-            .where((item) => matchIds.contains(item.matchId))
-            .map((item) => item.toJson(siteId))
-            .toList();
+        final selectedMatches = _reconciliationQueue.where((item) => matchIds.contains(item.matchId)).map((item) => item.toJson(siteId)).toList();
         final response = await ApiClient.post(
           uri,
           headers: {'Content-Type': 'application/json'},
           body: json.encode({
-            'site_id': siteId,
-            'match_ids': matchIds,
-            'matches': selectedMatches,
-            'remember_sender_iban': rememberSenderIban,
-            'optional_message': optionalHostMessage,
+            'site_id': siteId, 'match_ids': matchIds, 'matches': selectedMatches,
+            'remember_sender_iban': rememberSenderIban, 'optional_message': optionalHostMessage,
             'owner_capital_match_ids': settlesOwnerCapitalDues ? matchIds : <String>[],
           }),
         ).timeout(const Duration(seconds: 5));
         if (response.statusCode != 200 && response.statusCode != 204) {
-          AppLogger.warn(
-            'confirmReconciliation remote rejected',
-            tag: 'ReconciliationController',
-            context: {'status': response.statusCode},
-          );
-          return;
+          AppLogger.warn('confirmReconciliation remote rejected', tag: 'ReconciliationController', context: {'status': response.statusCode});
+          return false;
         }
       } catch (e) {
         AppLogger.error('confirmReconciliation remote error', tag: 'ReconciliationController', error: e);
-        return;
+        return false;
       }
     }
 
@@ -553,7 +556,7 @@ extension DashboardControllerReconciliation on DashboardController {
         '${formatTry(totalCleared)} tutarındaki banka aidat transferi başarıyla onaylandı$messageNote$ibanNote.';
     notify();
 
-    if (isTestMode) return;
+    if (isTestMode) return true;
 
     // Refresh live site overview from backend
     try {
@@ -565,6 +568,7 @@ extension DashboardControllerReconciliation on DashboardController {
     } catch (e) {
       AppLogger.warn('Overview refresh after reconciliation error', tag: 'ReconciliationController', error: e);
     }
+    return true;
   }
 
   Future<void> _persistRememberedSenderIban({

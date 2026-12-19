@@ -236,60 +236,102 @@ class BankFileParser {
     final List<ParsedBankRow> results = [];
     final lines = content.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
 
-    int rowIdx = 1;
+    String? headerDelim;
+    int? dateCol;
+    int? refCol;
+    int? descCol;
+    int? amountCol;
+
     for (final line in lines) {
       final lower = line.toLowerCase();
-      // Skip header lines
+      // Skip header lines (and capture column positions when delimited)
       if ((lower.contains('tarih') || lower.contains('date')) &&
-          (lower.contains('tutar') || lower.contains('bakiye') || lower.contains('alacak'))) {
+          (lower.contains('tutar') || lower.contains('amount') || lower.contains('bakiye') || lower.contains('alacak'))) {
+        final delim = _detectDelimiter(line);
+        if (delim != null) {
+          headerDelim = delim;
+          final headers = line.split(delim).map(_normalizeHeader).toList();
+          dateCol = _findHeaderIndex(headers, const ['tarih', 'date', 'islem tarihi', 'valor']);
+          refCol = _findHeaderIndex(headers, const [
+            'referans',
+            'referans no',
+            'reference',
+            'reference no',
+            'ref',
+            'islem no',
+            'dekont no',
+            'fis no',
+            'transaction id',
+            'txnid',
+          ]);
+          descCol = _findHeaderIndex(headers, const ['aciklama', 'description', 'detay', 'detail', 'islem aciklamasi']);
+          amountCol = _findHeaderIndex(headers, const ['tutar', 'amount', 'alacak', 'miktar', 'credit']);
+        }
         continue;
       }
       if (lower.contains('müşteri numarası') || lower.contains('büyük mükellefler') || lower.contains('hesap özeti')) {
         continue;
       }
 
-      // Check delimiter
-      String? delim;
-      if (line.contains('\t')) {
-        delim = '\t';
-      } else if (line.contains(';')) {
-        delim = ';';
-      } else if (line.contains(',') && line.split(',').length >= 4) {
-        delim = ',';
-      }
+      final String? delim = (headerDelim != null && line.contains(headerDelim))
+          ? headerDelim
+          : _detectDelimiter(line);
 
       if (delim != null) {
         final cols = line.split(delim).map((c) => c.replaceAll('"', '').trim()).toList();
         if (cols.length >= 3) {
-          // Look for amount column
           Decimal? foundAmt;
           String desc = '';
-          String ref = 'TXN-$rowIdx';
+          String ref = '';
+          String rawDateStr = '';
           DateTime date = DateTime.now();
+
+          if (dateCol != null && dateCol < cols.length) {
+            rawDateStr = cols[dateCol];
+            date = _tryParseDate(rawDateStr) ?? date;
+          }
+
+          if (amountCol != null && amountCol < cols.length) {
+            foundAmt = _tryParseSignedAmount(cols[amountCol]);
+          }
+
+          if (descCol != null && descCol < cols.length) {
+            desc = cols[descCol];
+          }
+
+          if (refCol != null && refCol < cols.length) {
+            ref = cols[refCol];
+          }
 
           for (int i = 0; i < cols.length; i++) {
             final col = cols[i];
-            if (foundAmt == null) {
-              final amtReg = RegExp(r'^-?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+[.,][0-9]{2}|[0-9]+)$');
-              if (amtReg.hasMatch(col.replaceAll('₺', '').trim())) {
-                final clean = col.replaceAll(' ', '').trim();
-                final isNeg = clean.startsWith('-');
-                final val = parseAmount(clean);
-                if (val != null && val > Decimal.zero) {
-                  foundAmt = isNeg ? -val : val;
-                }
+            if (rawDateStr.isEmpty) {
+              final parsedDate = _tryParseDate(col);
+              if (parsedDate != null) {
+                rawDateStr = col;
+                date = parsedDate;
+                continue;
               }
             }
-
-            if (col.length > desc.length && !col.contains('2026-') && !col.startsWith('TR')) {
+            if (foundAmt == null) {
+              final val = _tryParseSignedAmount(col);
+              if (val != null) {
+                foundAmt = val;
+                continue;
+              }
+            }
+            if (descCol == null && col.length > desc.length && !col.contains('2026-') && !col.startsWith('TR')) {
               desc = col;
             }
-            if (col.length > 10 && col.contains(RegExp(r'^\d+$'))) {
+            if (refCol == null && ref.isEmpty && i != amountCol && i != dateCol && col.length > 10 && col.contains(RegExp(r'^\d+$'))) {
               ref = col;
             }
           }
 
           if (foundAmt != null && desc.isNotEmpty) {
+            final effectiveRef = ref.isNotEmpty
+                ? ref
+                : 'AUTO-${_stableHashHex('$rawDateStr|${foundAmt.abs()}|$desc')}';
             String? sender;
             final senderMatch = RegExp(r'Gönderen:\s*([A-ZÇĞİÖŞÜa-zçğıöşü\s]+?)(?:,|\*|Alıcı:|$)', caseSensitive: false)
                 .firstMatch(desc);
@@ -298,14 +340,13 @@ class BankFileParser {
             }
 
             results.add(ParsedBankRow(
-              rawId: ref,
+              rawId: effectiveRef,
               date: date,
               amount: foundAmt.abs(),
               description: desc,
               senderName: sender,
               isIncoming: foundAmt > Decimal.zero,
             ));
-            rowIdx++;
             continue;
           }
         }
@@ -326,17 +367,110 @@ class BankFileParser {
         }
 
         results.add(ParsedBankRow(
-          rawId: 'LINE-$rowIdx',
+          rawId: 'AUTO-${_stableHashHex(line)}',
           date: DateTime.now(),
           amount: amt,
           description: line,
           senderName: sender,
           isIncoming: !line.contains(' -500') && !line.contains('-1000') && !line.contains('-14.000'),
         ));
-        rowIdx++;
       }
     }
 
     return results;
+  }
+
+  static String? _detectDelimiter(String line) {
+    if (line.contains('\t')) return '\t';
+    if (line.contains(';')) return ';';
+    if (line.contains(',') && line.split(',').length >= 3) return ',';
+    return null;
+  }
+
+  static String _normalizeHeader(String raw) {
+    return raw
+        .replaceAll('"', '')
+        .replaceAll('İ', 'i')
+        .replaceAll('I', 'i')
+        .trim()
+        .toLowerCase()
+        .replaceAll('ı', 'i')
+        .replaceAll('ğ', 'g')
+        .replaceAll('ü', 'u')
+        .replaceAll('ş', 's')
+        .replaceAll('ö', 'o')
+        .replaceAll('ç', 'c');
+  }
+
+  static int? _findHeaderIndex(List<String> headers, List<String> candidates) {
+    for (int i = 0; i < headers.length; i++) {
+      if (candidates.contains(headers[i])) return i;
+    }
+    for (int i = 0; i < headers.length; i++) {
+      for (final c in candidates) {
+        if (headers[i].contains(c)) return i;
+      }
+    }
+    return null;
+  }
+
+  static Decimal? _tryParseSignedAmount(String raw) {
+    final cleaned = raw.replaceAll('₺', '').trim();
+    final amtReg = RegExp(r'^-?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}|[0-9]+[.,][0-9]{2}|[0-9]+)$');
+    if (!amtReg.hasMatch(cleaned)) return null;
+    final compact = cleaned.replaceAll(' ', '');
+    final isNeg = compact.startsWith('-');
+    final val = parseAmount(compact);
+    if (val == null || val <= Decimal.zero) return null;
+    return isNeg ? -val : val;
+  }
+
+  static DateTime? _tryParseDate(String raw) {
+    final s = raw.trim();
+    final dmy = RegExp(r'^(\d{1,2})[./](\d{1,2})[./](\d{4})$').firstMatch(s);
+    if (dmy != null) {
+      final d = int.parse(dmy.group(1)!);
+      final m = int.parse(dmy.group(2)!);
+      final y = int.parse(dmy.group(3)!);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return DateTime(y, m, d);
+      }
+    }
+    final ymd = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(s);
+    if (ymd != null) {
+      final y = int.parse(ymd.group(1)!);
+      final m = int.parse(ymd.group(2)!);
+      final d = int.parse(ymd.group(3)!);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return DateTime(y, m, d);
+      }
+    }
+    return null;
+  }
+
+  /// Deterministic 64-bit hex digest built from two 32-bit FNV-1a lanes so it
+  /// behaves identically on Dart VM and Flutter Web (32-bit JS bitwise ops).
+  static String _stableHashHex(String input) {
+    final bytes = utf8.encode(input);
+    int h1 = 0x811c9dc5;
+    int h2 = 0x9e3779b9;
+    for (final b in bytes) {
+      h1 ^= b;
+      h1 = _mul32(h1, 0x01000193);
+      h2 ^= (b + 0x5a) & 0xff;
+      h2 = _mul32(h2, 0x85ebca6b);
+    }
+    return h1.toRadixString(16).padLeft(8, '0') +
+        h2.toRadixString(16).padLeft(8, '0');
+  }
+
+  static int _mul32(int a, int b) {
+    final aLow = a & 0xffff;
+    final aHigh = (a >>> 16) & 0xffff;
+    final bLow = b & 0xffff;
+    final bHigh = (b >>> 16) & 0xffff;
+    final low = aLow * bLow;
+    final mid = ((aLow * bHigh + aHigh * bLow) & 0xffff) << 16;
+    return (low + mid) & 0xffffffff;
   }
 }
