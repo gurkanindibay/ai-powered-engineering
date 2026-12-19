@@ -16,6 +16,14 @@ extension DashboardControllerReconciliation on DashboardController {
     accountHolder: accountHolder,
   );
 
+  Future<void> get bankAccountSync => reconciliationController.bankAccountSync;
+  bool get bankAccountNeedsStepUp =>
+      reconciliationController.bankAccountNeedsStepUp;
+  Future<void> retryBankAccountSync() =>
+      reconciliationController.retryBankAccountSync();
+  void revertBankAccount(String message) =>
+      reconciliationController.revertBankAccount(message);
+
   Future<void> fetchBankAccount([String? siteId, int? requestGeneration]) =>
       reconciliationController.fetchBankAccount(siteId, requestGeneration);
 
