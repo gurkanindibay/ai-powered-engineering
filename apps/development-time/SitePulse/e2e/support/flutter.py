@@ -65,6 +65,20 @@ def by_id_prefix(page: Page, prefix: str) -> Locator:
     return page.locator(f'[{ID_ATTR}^="{prefix}"]')
 
 
+def tap_semantics(page: Page, test_id: str) -> None:
+    """Activate a tagged button through its tappable semantics node, without a pointer click.
+
+    A deliberate exception to `click()`: this skips Playwright's actionability checks, so it does
+    not prove a user can reach the button. Use it only where pointer clicks are unreliable and
+    reachability is not under test. Here a toast that intercepts a mouse click makes Playwright
+    retry with other scroll alignments, which leaves Flutter's clipped semantics container
+    scrolled sideways, away from the painted widgets; later pointer clicks then miss (#1283,
+    WebKit). A disabled button has no tappable node, so this times out instead of passing.
+    """
+    node = f'[{ID_ATTR}="{test_id}"]'
+    page.locator(f"{node}[flt-tappable], {node} [flt-tappable]").first.dispatch_event("click")
+
+
 def wait_for_app(page: Page, timeout_ms: int = 30_000) -> None:
     """Wait until Flutter has rendered its first frame with semantics on."""
     page.wait_for_selector("flt-semantics-host, flt-semantics", state="attached", timeout=timeout_ms)
@@ -208,20 +222,13 @@ def directory_has_more_pages(page: Page, result_label: str = "daire") -> bool:
 
 
 def turn_directory_page(page: Page, prefix: str, *, direction: str = "next") -> None:
-    """Activate the pager's next or previous button and wait for row ids to change.
-
-    The button is activated by a DOM click event on its tappable semantics node, not by a mouse
-    click. A mouse click that a toast intercepts makes Playwright retry with other scroll
-    alignments, which leaves Flutter's clipped semantics container scrolled sideways, away from
-    the painted widgets; later pointer clicks then miss the button (#1283, WebKit).
-    """
+    """Activate the pager's next or previous button and wait for row ids to change."""
     btn_id = "directory_next_page_btn" if direction == "next" else "directory_previous_page_btn"
     first_before = page.eval_on_selector_all(
         f'[{ID_ATTR}^="{prefix}"]',
         f"els => els.map(e => e.getAttribute('{ID_ATTR}'))",
     )
-    button = f'[{ID_ATTR}="{btn_id}"]'
-    page.locator(f"{button}[flt-tappable], {button} [flt-tappable]").first.dispatch_event("click")
+    tap_semantics(page, btn_id)
     page.wait_for_function(
         f"""([prefix, prev]) => {{
             const cur = [...document.querySelectorAll(`[{ID_ATTR}^="${{prefix}}"]`)]
