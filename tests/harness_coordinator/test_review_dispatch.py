@@ -41,22 +41,6 @@ def _gh_ready(number: int = 560, head: str = "630ddac753b30eec35c5d36f23d615e76e
 
 
 class ReviewDispatcherTests(unittest.TestCase):
-    def test_real_registry_keeps_sol_for_work_and_astra_for_reviews(self) -> None:
-        from scripts.engineering_harness import t3
-
-        registry = json.loads(t3.DEFAULT_REGISTRY.read_text())
-        catalog = {"providers": [{"providerInstanceId": "codex", "canRunChildTask": True,
-            "models": [{"id": model, "options": [{"id": "reasoningEffort", "values": ["low", "medium", "high"]}]}
-                       for model in ("gpt-6.2-sol", "gpt-6.3-astra")]}]}
-        live = t3.capabilities_from_catalog(registry, catalog)
-        self.assertTrue(any(t["model"] == "gpt-6.2-sol" and "developer" in t["roles"] and "tester" in t["roles"] for t in live["targets"]))
-        self.assertFalse(any(t["model"] == "gpt-6.3-astra" for t in live["targets"]))
-        from scripts.engineering_harness import coordinator
-        work_targets = coordinator.targets_from_registry(registry)
-        self.assertFalse(any(t["model"] == "gpt-6.3-astra" for t in work_targets))
-        target = rd.select_reviewer_target({"models": {"claude-opus-5-5": {"status": "EXHAUSTED"}}}, registry)
-        self.assertEqual(target["model"], "gpt-6.3-astra")
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.local = Path(self.tmp.name) / "local"
@@ -88,6 +72,22 @@ class ReviewDispatcherTests(unittest.TestCase):
                 "opencode": {"argv": ["opencode", "run", "--model", "{model}", "{prompt}"]},
             }
         }
+
+    def test_real_registry_keeps_sol_for_work_and_astra_for_reviews(self) -> None:
+        from scripts.engineering_harness import t3
+
+        registry = json.loads(t3.DEFAULT_REGISTRY.read_text())
+        catalog = {"providers": [{"providerInstanceId": "codex", "canRunChildTask": True,
+            "models": [{"id": model, "options": [{"id": "reasoningEffort", "values": ["low", "medium", "high"]}]}
+                       for model in ("gpt-6.2-sol", "gpt-6.3-astra")]}]}
+        live = t3.capabilities_from_catalog(registry, catalog)
+        self.assertTrue(any(t["model"] == "gpt-6.2-sol" and "developer" in t["roles"] and "tester" in t["roles"] for t in live["targets"]))
+        self.assertFalse(any(t["model"] == "gpt-6.3-astra" for t in live["targets"]))
+        from scripts.engineering_harness import coordinator
+        work_targets = coordinator.targets_from_registry(registry)
+        self.assertFalse(any(t["model"] == "gpt-6.3-astra" for t in work_targets))
+        target = rd.select_reviewer_target({"models": {"claude-opus-5-5": {"status": "EXHAUSTED"}}}, registry)
+        self.assertEqual(target["model"], "gpt-6.3-astra")
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
