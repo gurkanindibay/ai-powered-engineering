@@ -421,7 +421,7 @@ class _CollectionsWorkspacePanelState extends State<CollectionsWorkspacePanel> {
                     ),
                   if (row.caseId != null)
                     SpStatusBadge(
-                      label: 'İcra: ${row.caseStatus}',
+                      label: 'İcra: ${CaseItem.labelForStatus(row.caseStatus ?? '')}',
                       tone: SpTone.danger,
                     ),
                 ],
