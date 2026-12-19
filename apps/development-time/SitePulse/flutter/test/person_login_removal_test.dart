@@ -6,11 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/residents/owners_residents_module_page.dart';
 import 'package:sitepulse/ui/residents/person_profile_page.dart';
 import 'package:sitepulse_data/data/datasources/person_directory_remote_datasource.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/models/person_ref.dart';
 import 'package:sitepulse_domain/domain/repositories/person_repository.dart';
 
@@ -32,6 +35,33 @@ class _LoginRemovalApi extends PersonDirectoryApi {
     this.useLegacyForbiddenStepUpMessage = true,
     this.denyRbac = false,
   });
+
+  @override
+  Future<DirectoryPage> directory({
+    String query = '',
+    String? role,
+    String? login,
+    int page = 1,
+    int pageSize = 25,
+  }) async => DirectoryPage(
+    items: [
+      PersonSummary(
+        personId: 42,
+        fullName: 'Can Öztürk',
+        email: 'can@example.com',
+        phone: '0532 777 00 03',
+        role: this.role,
+        ownedUnits: 1,
+        occupiedUnits: 1,
+        login: this.login,
+        version: 1,
+        allowedActions: allowedActions,
+      ),
+    ],
+    total: 1,
+    page: page,
+    pageSize: pageSize,
+  );
 
   @override
   Future<PersonProfile> profile(int personId) async {
@@ -326,6 +356,62 @@ void main() {
 
     expect(find.byKey(const Key('person_remove_login_btn')), findsNothing);
   });
+
+  testWidgets(
+    'OwnersResidentsModulePage wires PERSON_MANAGE permission into PersonProfilePage',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final api = _LoginRemovalApi(login: PersonLogin.active);
+      final readOnlyController = DashboardController(isTestMode: true)
+        ..loginAs(role: UserRole.accountant);
+      addTearDown(readOnlyController.dispose);
+
+      await tester.pumpWidget(
+        _host(
+          Scaffold(
+            body: OwnersResidentsModulePage(
+              controller: readOnlyController,
+              initialSubTab: 1,
+              personDirectoryGateway: api,
+              personRepository: _StubPersonRepository(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Can Öztürk'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('person_remove_login_btn')), findsNothing);
+
+      final managerController = DashboardController(isTestMode: true)
+        ..loginAs(role: UserRole.siteManager);
+      addTearDown(managerController.dispose);
+
+      await tester.pumpWidget(
+        _host(
+          Scaffold(
+            body: OwnersResidentsModulePage(
+              controller: managerController,
+              initialSubTab: 1,
+              personDirectoryGateway: api,
+              personRepository: _StubPersonRepository(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Can Öztürk'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('person_remove_login_btn')), findsOneWidget);
+    },
+  );
 
   test('remote datasource sends DELETE /api/v1/site-admin/persons/{id}/login', () async {
     late http.Request sent;

@@ -21,32 +21,60 @@ class IoPlatformPreferencesStore {
   static bool get isFlutterTest =>
       Platform.environment['FLUTTER_TEST'] == 'true';
 
-  /// Resolves a writable per-user or per-test directory without external plugins.
-  static Directory resolveDefaultDirectory() {
-    if (isFlutterTest) {
+  /// Resolves a durable app-private or per-test directory without external plugins.
+  static Directory resolveDefaultDirectory({
+    bool? isFlutterTestOverride,
+    bool? isWindowsOverride,
+    bool? isAndroidOverride,
+    bool? isIOSOverride,
+    Map<String, String>? environmentOverride,
+    Directory? systemTempOverride,
+  }) {
+    final testMode = isFlutterTestOverride ?? isFlutterTest;
+    final env = environmentOverride ?? Platform.environment;
+    final temp = systemTempOverride ?? Directory.systemTemp;
+    if (testMode) {
       return Directory(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}sitepulse_test_$pid',
+        '${temp.path}${Platform.pathSeparator}sitepulse_test_$pid',
       );
     }
-    if (Platform.isWindows) {
-      final appData =
-          Platform.environment['APPDATA'] ??
-          Platform.environment['LOCALAPPDATA'];
+    if (isWindowsOverride ?? Platform.isWindows) {
+      final appData = env['APPDATA'] ?? env['LOCALAPPDATA'];
       if (appData != null && appData.isNotEmpty) {
         return Directory('$appData${Platform.pathSeparator}SitePulse');
       }
     }
-    final xdgConfig = Platform.environment['XDG_CONFIG_HOME'];
+    if (isAndroidOverride ?? Platform.isAndroid) {
+      // Flutter sets TMPDIR/systemTemp to Context.getCacheDir() on Android;
+      // its sibling `files` directory maps to durable Context.getFilesDir().
+      final normalized = temp.path.replaceAll('\\', '/');
+      final appRoot =
+          (normalized.endsWith('/cache') || normalized.endsWith('/code_cache'))
+          ? temp.parent
+          : temp;
+      return Directory(
+        '${appRoot.path}${Platform.pathSeparator}files${Platform.pathSeparator}sitepulse',
+      );
+    }
+    if (isIOSOverride ?? Platform.isIOS) {
+      final home = env['HOME'];
+      if (home != null && home.isNotEmpty && home != '/') {
+        return Directory(
+          '$home${Platform.pathSeparator}Library'
+          '${Platform.pathSeparator}Application Support'
+          '${Platform.pathSeparator}sitepulse',
+        );
+      }
+    }
+    final xdgConfig = env['XDG_CONFIG_HOME'];
     if (xdgConfig != null && xdgConfig.isNotEmpty) {
       return Directory('$xdgConfig${Platform.pathSeparator}sitepulse');
     }
-    final home = Platform.environment['HOME'];
+    final home = env['HOME'];
     if (home != null && home.isNotEmpty && home != '/') {
       return Directory('$home${Platform.pathSeparator}.sitepulse');
     }
-    return Directory(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}sitepulse',
-    );
+    return Directory('${temp.path}${Platform.pathSeparator}sitepulse');
   }
 
   Map<String, String> _ensureLoaded() {
@@ -129,9 +157,12 @@ class IoPlatformPreferencesStore {
   }
 }
 
-/// Real `dart:io` connectivity monitor using active network interface checks
-/// and optional host reachability lookup.
+/// Real `dart:io` connectivity monitor using active network interfaces,
+/// bounded HTTP/TCP reachability checks, and transport failure signals.
 class IoPlatformConnectivityMonitor {
+  static const String _configuredApiBaseUrl = String.fromEnvironment(
+    'SITEPULSE_API_BASE_URL',
+  );
   static const String _configuredReachabilityHost = String.fromEnvironment(
     'SITEPULSE_CONNECTIVITY_HOST',
   );
@@ -155,11 +186,33 @@ class IoPlatformConnectivityMonitor {
            enableMonitoring ?? !IoPlatformPreferencesStore.isFlutterTest,
        _controller = StreamController<bool>.broadcast();
 
-  /// Returns `true` when the device appears offline according to `dart:io`.
+  /// Resolves the bounded reachability URI for the backend health endpoint.
+  static Uri defaultReachabilityUri({
+    String? baseUrlOverride,
+    bool? isAndroidOverride,
+  }) {
+    final configured = baseUrlOverride ?? _configuredApiBaseUrl;
+    if (configured.isNotEmpty) {
+      final base = Uri.parse(configured);
+      final normalizedPath = base.path.endsWith('/')
+          ? base.path.substring(0, base.path.length - 1)
+          : base.path;
+      return base.replace(path: '$normalizedPath/api/v1/health');
+    }
+    final android = isAndroidOverride ?? Platform.isAndroid;
+    final host = android ? '10.0.2.2' : 'localhost';
+    return Uri.parse('http://$host:8080/api/v1/health');
+  }
+
+  /// Returns `true` when the device appears offline according to `dart:io`:
+  /// either no non-loopback interface is active, DNS lookup fails, or the
+  /// bounded reachability probe to the API endpoint fails/times out.
   static Future<bool> defaultOfflineProbe({
     Future<List<NetworkInterface>> Function()? listInterfaces,
     Future<List<InternetAddress>> Function(String host)? lookupHost,
+    Future<bool> Function(Uri uri, Duration timeout)? checkReachability,
     String? reachabilityHost,
+    Uri? reachabilityUri,
     Duration timeout = const Duration(seconds: 2),
   }) async {
     try {
@@ -177,9 +230,16 @@ class IoPlatformConnectivityMonitor {
         final addresses = await (lookupHost ?? InternetAddress.lookup)(
           host,
         ).timeout(timeout);
-        return addresses.isEmpty;
+        if (addresses.isEmpty) {
+          return true;
+        }
       }
-      return false;
+      final uri = reachabilityUri ?? defaultReachabilityUri();
+      final reachable = await (checkReachability ?? _socketReachable)(
+        uri,
+        timeout,
+      );
+      return !reachable;
     } on SocketException {
       return true;
     } on TimeoutException {
@@ -192,6 +252,16 @@ class IoPlatformConnectivityMonitor {
       );
       return false;
     }
+  }
+
+  static Future<bool> _socketReachable(Uri uri, Duration timeout) async {
+    if (uri.host.isEmpty) return false;
+    final port = uri.hasPort
+        ? uri.port
+        : (uri.scheme == 'https' ? 443 : 80);
+    final socket = await Socket.connect(uri.host, port, timeout: timeout);
+    socket.destroy();
+    return true;
   }
 
   bool get isOffline => _isOffline;
@@ -225,6 +295,11 @@ class IoPlatformConnectivityMonitor {
     _timer = null;
   }
 
+  void reportTransportConnectivity(bool online) {
+    if (_disposed || !_monitoringEnabled) return;
+    _applyOffline(!online);
+  }
+
   Future<bool> refresh() {
     if (_disposed) return Future<bool>.value(_isOffline);
     final active = _inFlight;
@@ -237,15 +312,20 @@ class IoPlatformConnectivityMonitor {
   Future<bool> _runProbe() async {
     try {
       final offline = await _probe();
-      if (!_disposed && offline != _isOffline) {
-        _isOffline = offline;
-        if (_controller.hasListener && !_controller.isClosed) {
-          _controller.add(offline);
-        }
+      if (!_disposed) {
+        _applyOffline(offline);
       }
       return _isOffline;
     } finally {
       _inFlight = null;
+    }
+  }
+
+  void _applyOffline(bool offline) {
+    if (offline == _isOffline) return;
+    _isOffline = offline;
+    if (_controller.hasListener && !_controller.isClosed) {
+      _controller.add(offline);
     }
   }
 
@@ -277,6 +357,10 @@ Stream<bool> platformOfflineChanges() => _connectivityMonitor.changes;
 
 /// Runs a connectivity probe now and emits any state transition to listeners.
 Future<bool> refreshPlatformConnectivity() => _connectivityMonitor.refresh();
+
+/// Signals immediate transport reachability changes from HTTP client calls.
+void reportPlatformTransportConnectivity(bool online) =>
+    _connectivityMonitor.reportTransportConnectivity(online);
 
 /// Saving files is only wired up for the web build.
 bool downloadBytes(String filename, List<int> bytes, String mimeType) => false;
