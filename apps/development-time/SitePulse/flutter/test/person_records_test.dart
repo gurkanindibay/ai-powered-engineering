@@ -9,10 +9,12 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse/api_client.dart';
+import 'package:sitepulse/l10n/app_strings.dart';
 import 'package:sitepulse_data/data/services/person_directory_api.dart';
 import 'package:sitepulse_domain/domain/validation/person_validators.dart';
 import 'package:sitepulse/ui/components/sp_dialog_pages.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
+import 'package:sitepulse/ui/residents/people_directory_page.dart';
 import 'package:sitepulse/ui/residents/person_import_page.dart';
 import 'package:sitepulse/ui/residents/person_profile_page.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
@@ -22,6 +24,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 class _FakeApi extends PersonDirectoryApi {
   final List<bool> importRuns = [];
   final List<String> nationalIds = [];
+  int directoryLoads = 0;
   int invalidRows = 0;
   bool failCommit = false;
   bool stepUpNeeded = false;
@@ -49,6 +52,18 @@ class _FakeApi extends PersonDirectoryApi {
         const ImportRowResult(line: 3, block: 'A Blok', unitNo: 2, ownerName: 'İki'),
       ],
     );
+  }
+
+  @override
+  Future<DirectoryPage> directory({
+    String query = '',
+    String? role,
+    String? login,
+    int page = 0,
+    int pageSize = 25,
+  }) async {
+    directoryLoads++;
+    return DirectoryPage(items: const [], total: 0, page: page, pageSize: pageSize);
   }
 
   @override
@@ -128,6 +143,7 @@ void main() {
     await tester.tap(find.byKey(const Key('person_import_check_btn')));
     await tester.pumpAndSettle();
     expect(find.text('1 satırda hata var'), findsOneWidget);
+    expect(find.textContaining('Geçerli 1 satırı şimdi içe aktarabilir'), findsOneWidget);
     expect(find.text('Malik telefonu: geçersiz'), findsOneWidget);
     final commit = find.byKey(const Key('person_import_commit_btn'));
     expect(tester.widget<FilledButton>(commit).onPressed, isNotNull);
@@ -135,8 +151,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.importRuns, [true, false]);
     expect(find.text('1 / 2 kayıt eklendi'), findsOneWidget);
-    expect(find.text('1 satır kayıt sırasında reddedildi; aşağıda nedenleri var.'), findsOneWidget);
-    expect(find.text('1 kayıt eklendi; 1 satır hatalı.'), findsOneWidget);
+    expect(find.text('1 satır kayıt sırasında reddedildi; aşağıda nedenleri var. '
+        'Bu satırları düzeltip yeniden kontrol edebilir veya listeye dönebilirsiniz.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const Key('person_import_done_btn')), findsOneWidget);
     expect(tester.widget<FilledButton>(commit).onPressed, isNull);
   });
 
@@ -153,9 +171,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 satırda hata var'), findsOneWidget);
     expect(find.text('Malik telefonu: geçersiz'), findsOneWidget);
-    expect(find.text('0 kayıt eklendi; 1 satır hatalı.'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byKey(const Key('person_import_done_btn')), findsNothing);
     expect(tester.widget<FilledButton>(commit).onPressed, isNull);
   });
+
+  Future<void> importPartially(WidgetTester tester) async {
+    await tester.enterText(find.byKey(const Key('person_import_text')), PersonImportPage.template());
+    await tester.pump();
+    for (final id in ['person_import_check_btn', 'person_import_commit_btn']) {
+      await tester.ensureVisible(find.byKey(Key(id)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(id)));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  final exits = <String, Future<void> Function(WidgetTester)>{
+    'the done button': (tester) => tester.tap(find.byKey(const Key('person_import_done_btn'))),
+    'the header arrow': (tester) => tester.tap(find.byTooltip(AppStrings.back)),
+    'the system back button': (tester) => tester.binding.handlePopRoute(),
+    'the header arrow after a later check': (tester) async {
+      await tester.ensureVisible(find.byKey(const Key('person_import_check_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('person_import_check_btn')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(AppStrings.back));
+    },
+  };
+  for (final exit in exits.entries) {
+    testWidgets('the directory reloads after a partial import left by ${exit.key}', (tester) async {
+      final api = _FakeApi()..invalidRows = 1;
+      await tester.pumpWidget(_host(PeopleDirectoryPage(api: api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('people_import_btn')));
+      await tester.pumpAndSettle();
+      await importPartially(tester);
+      final before = api.directoryLoads;
+      await exit.value(tester);
+      await tester.pumpAndSettle();
+      expect(find.byType(PersonImportPage), findsNothing);
+      expect(api.directoryLoads, before + 1);
+    });
+  }
 
   test('the template has every column the server reads', () {
     final header = PersonImportPage.template().split('\n').first.replaceFirst('﻿', '');

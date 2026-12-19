@@ -63,6 +63,10 @@ def test_journey_partial_excel_import_keeps_valid_rows_and_shows_invalid_row(
         assert "7. satır" in committed_row
         assert "Malik e-postası" in committed_row
 
+        by_id(page, "person_import_done_btn").click()
+        by_id(page, "people_import_btn").wait_for(timeout=10_000)
+        page.get_by_text("Excel Partial Resident 1").first.wait_for(timeout=10_000)
+
         site_id = int(fixture.site_id)
         accepted = stack.sql(
             "SELECT COUNT(*) FROM persons "

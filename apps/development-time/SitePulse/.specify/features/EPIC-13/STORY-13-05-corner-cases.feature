@@ -111,6 +111,7 @@ Feature: Corner cases around accrual, occupancy, access and time
     Then 5 people are created
     And the result lists row 7 with the reason
     And no partial person exists for the bad row
+    And the manager returns to a refreshed directory that lists the new people
 
   @SC-13-05-11 @J-12 @depth:1 @state:F5 @layer:backend @edge @role_manager @linked
   Scenario: Merging two duplicate people keeps every liability and payment
