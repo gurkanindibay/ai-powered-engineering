@@ -67,6 +67,10 @@ class AuthSecurityRemoteDatasource {
 
   Future<bool> restoreSession() => _client.restoreSessionFromCookie();
 
+  /// Returns `true` when the password is verified and `false` only when the
+  /// server rejects it as wrong (403). Every other failure (401 expired session,
+  /// 429 rate limit, 5xx, timeout) is thrown so callers can tell it apart from a
+  /// wrong password.
   Future<bool> verifyStepUpPassword(String password) async {
     final response = await _client
         .post(
@@ -75,7 +79,12 @@ class AuthSecurityRemoteDatasource {
           body: jsonEncode({'password': password}),
         )
         .timeout(_timeout);
-    return response.statusCode == 200;
+    if (response.statusCode == 200) return true;
+    if (response.statusCode == 403) return false;
+    throw ApiException(
+      message: 'Step-up verification failed.',
+      statusCode: response.statusCode,
+    );
   }
 
   Future<List<Map<String, dynamic>>> fetchAuditEvents({
@@ -83,12 +92,14 @@ class AuthSecurityRemoteDatasource {
     int? beforeEventId,
     int limit = 100,
   }) async {
-    final result = await _client.get(
-      _client.uri(export ? '/api/v1/audit/export' : '/api/v1/audit/events', {
-        'limit': '$limit',
-        if (!export && beforeEventId != null) 'before': '$beforeEventId',
-      }),
-    );
+    final result = await _client
+        .get(
+          _client.uri(export ? '/api/v1/audit/export' : '/api/v1/audit/events', {
+            'limit': '$limit',
+            if (!export && beforeEventId != null) 'before': '$beforeEventId',
+          }),
+        )
+        .timeout(_timeout);
     if (result.statusCode != 200) {
       throw ApiException(
         message: 'Audit access is unavailable or not permitted.',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:sitepulse_domain/domain/errors/app_exception.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/repository_registry.dart';
 import '../../testing/test_id.dart';
@@ -24,6 +25,24 @@ Future<bool> showStepUpPrompt(
     builder: (_) => StepUpPromptPage(reason: reason, repository: repository),
   );
   return verified ?? false;
+}
+
+const stepUpEmptyPasswordMessage = 'Şifrenizi girin.';
+const stepUpWrongPasswordMessage = 'Şifre yanlış. Kontrol edip tekrar deneyin.';
+
+/// Maps a step-up verification failure to its own Turkish message so that a
+/// rate limit, an expired session or an unreachable server is never reported
+/// as a wrong password.
+String stepUpFailureMessage(Object error) {
+  if (error is ApiException) {
+    if (error.statusCode == 401) {
+      return 'Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.';
+    }
+    if (error.statusCode == 429) {
+      return 'Çok fazla deneme yaptınız. Bir dakika bekleyip tekrar deneyin.';
+    }
+  }
+  return 'Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin.';
 }
 
 /// Runs [action]; when its result reports `needs_step_up`, asks for the password
@@ -66,7 +85,7 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
 
   Future<void> _verify() async {
     if (_password.text.isEmpty) {
-      setState(() => _error = 'Şifrenizi girin.');
+      setState(() => _error = stepUpEmptyPasswordMessage);
       return;
     }
     setState(() {
@@ -82,9 +101,9 @@ class _StepUpPromptPageState extends State<StepUpPromptPage> {
         Navigator.pop(context, true);
         return;
       }
-      setState(() => _error = 'Şifre doğrulanamadı. Kontrol edip tekrar deneyin.');
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Sunucuya ulaşılamadı. Tekrar deneyin.');
+      setState(() => _error = stepUpWrongPasswordMessage);
+    } catch (error) {
+      if (mounted) setState(() => _error = stepUpFailureMessage(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
