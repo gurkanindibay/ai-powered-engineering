@@ -97,7 +97,7 @@ class AuthSecurityRemoteDatasource {
         .get(
           _client.uri(export ? '/api/v1/audit/export' : '/api/v1/audit/events', {
             'limit': '$limit',
-            if (includeAccessEvents) 'include_access_events': 'true',
+            if (!export && includeAccessEvents) 'include_access_events': 'true',
             if (!export && beforeEventId != null) 'before': '$beforeEventId',
           }),
         )

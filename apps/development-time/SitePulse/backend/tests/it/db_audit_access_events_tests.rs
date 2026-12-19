@@ -136,6 +136,11 @@ async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
         .count();
     assert!(reads >= 3, "reads must stay recorded, saw {reads}");
 
+    // An export is not filtered: it keeps the access events, with or without the flag.
+    let (status, export) = get(&app, "/api/v1/audit/export", &token).await;
+    assert_eq!(status, StatusCode::OK, "{export}");
+    assert!(actions(&export).contains(&"AUDIT_LOG_READ".to_string()));
+
     // Tenant scope holds with and without the flag.
     for uri in [
         "/api/v1/audit/events",

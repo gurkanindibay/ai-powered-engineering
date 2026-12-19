@@ -494,14 +494,16 @@ pub async fn audit_events(
     };
     let limit = query.limit.unwrap_or(100).clamp(1, 1000);
     let before = query.before.unwrap_or(i64::MAX);
-    let include_access = query.include_access_events.unwrap_or(false);
+    let is_export = path.as_str().ends_with("/export");
+    // The opt-in filter applies to the list route only; an export keeps every event.
+    let include_access = is_export || query.include_access_events.unwrap_or(false);
     let rows=client.query("SELECT row_to_json(e)::text FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')) ORDER BY event_id DESC LIMIT $3",&[&site,&before,&limit,&include_access]).await.map_err(|_|SecurityError::Unavailable)?;
     let events = rows
         .into_iter()
         .map(|row| serde_json::from_str::<serde_json::Value>(&row.get::<_, String>(0)))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| SecurityError::Unavailable)?;
-    let action = if path.as_str().ends_with("/export") {
+    let action = if is_export {
         "AUDIT_LOG_EXPORTED"
     } else {
         "AUDIT_LOG_READ"
