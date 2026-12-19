@@ -22,6 +22,7 @@ import 'package:sitepulse_design_system/ui/design_system/sp_status_badge.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_tone.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_typography.dart';
 import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
+import 'widgets/finance_hub_collections_cards.dart';
 
 /// The manager's finance desk (SPEC-009): expenses with four-eyes approval,
 /// the derived ledger and yearly account report, collections and payment
@@ -273,16 +274,17 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             id: 'case_${c.id}',
             title: '${c.unitLabel} · ${c.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki'}',
             subtitle: [
-              if (!c.evidenceReady) 'hukuki dayanak eksik',
+              if (!c.evidenceReady)
+                'Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gerekli',
               if (c.kmk25) 'KMK 25 eşiği',
               if (c.limitationWarnings > 0) 'zamanaşımı uyarısı',
               if (c.lawyerName != null) c.lawyerName!,
             ].join(' · '),
             amount: c.outstanding,
-            badge: SpStatusBadge(label: c.status, tone: SpTone.warning),
+            badge: SpStatusBadge(label: c.statusLabel, tone: _caseTone(c.status)),
             actions: [
               if (_manage && c.nextStatus != null)
-                _Action('case_advance_${c.id}', 'İlerlet: ${c.nextStatus}', () async {
+                _Action('case_advance_${c.id}', c.nextStatusLabel!, () async {
                   String? lawyer;
                   if (c.nextStatus == 'LAWYER_ASSIGNED') {
                     lawyer = await showSpTextPrompt(context: context, title: 'Avukat ata', label: 'Avukat adı');
@@ -292,18 +294,18 @@ class _FinanceHubViewState extends State<FinanceHubView> {
                 }),
               if (c.evidenceReady)
                 _Action('case_pack_${c.id}', 'Delil dosyası', () => _download(() => _repo.evidencePackPdf(c.id), 'delil-dosyasi-${c.id}.pdf')),
+              if (!c.evidenceReady)
+                _Action('case_evidence_guide_${c.id}', 'Hukuki dayanak rehberi', () => _showEvidenceGuidance(context, c)),
             ],
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Ödeme planları'),
         if (plans.isEmpty) _empty(context, 'Ödeme planı yok.'),
         for (final p in plans)
-          _Row(
-            id: 'plan_${p.id}',
-            title: p.unitLabel,
-            subtitle: '${p.installments.length} taksit · ödenen ${formatTry(p.paid)}',
-            amount: p.total,
-            badge: SpStatusBadge(label: p.status, tone: _tone(p.status)),
+          PaymentPlanCard(
+            plan: p,
+            statusTone: _planTone(p.status),
+            installmentTone: _installmentTone,
           ),
         const SizedBox(height: AppSpacing.lg),
         _heading(context, 'Vazgeçme ve silme onayları'),
@@ -314,7 +316,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             title: a.kind == 'PENALTY_WAIVER' ? 'Gecikme tazminatı vazgeçme' : 'Anapara silme',
             subtitle: '${a.reason} · talep: ${a.requestedBy}',
             amount: a.amount,
-            badge: const SpStatusBadge(label: 'PENDING', tone: SpTone.warning),
+            badge: const SpStatusBadge(label: 'Onay bekliyor', tone: SpTone.warning),
             actions: [
               if (_manage) _Action('adjustment_approve_${a.id}', 'Onayla', () => _run(() => _repo.decideAdjustment(a.id, true), 'Onaylandı.', stepUpReason: 'Tek yönetici onayı için şifrenizi doğrulayın.')),
               if (_manage) _Action('adjustment_reject_${a.id}', 'Reddet', () => _run(() => _repo.decideAdjustment(a.id, false), 'Reddedildi.')),
@@ -482,6 +484,33 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
         child: Text(text, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.body)),
       );
+
+  Future<void> _showEvidenceGuidance(BuildContext context, CaseItem c) =>
+      showEvidenceGuidancePage(context, c);
+
+  SpTone _caseTone(String status) => switch (status) {
+        'COLLECTED' => SpTone.success,
+        'WRITTEN_OFF' => SpTone.neutral,
+        'LAWYER_ASSIGNED' || 'ICRA_FILED' => SpTone.danger,
+        'REMINDED' || 'NOTICE_SENT' || 'MEDIATION' => SpTone.warning,
+        _ => SpTone.neutral,
+      };
+
+  SpTone _planTone(String status) => switch (status) {
+        'COMPLETED' => SpTone.success,
+        'ACTIVE' => SpTone.info,
+        'BROKEN' || 'CANCELLED' => SpTone.danger,
+        'PENDING' || 'PENDING_APPROVAL' => SpTone.warning,
+        _ => SpTone.neutral,
+      };
+
+  SpTone _installmentTone(String status) => switch (status) {
+        'PAID' => SpTone.success,
+        'PARTIAL' => SpTone.warning,
+        'OVERDUE' => SpTone.danger,
+        'DUE' => SpTone.neutral,
+        _ => SpTone.neutral,
+      };
 
   SpTone _tone(String status) => switch (status) {
         'APPROVED' || 'PAID' || 'COMPLETED' || 'ACCEPTED' => SpTone.success,

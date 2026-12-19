@@ -13,3 +13,9 @@ Feature: Payment plans, waivers and write-offs
     Given a payment plan
     When instalments are paid on time or late
     Then a kept plan completes and waives the penalty and a late plan breaks
+
+  @SC-11-10-03 @layer:flutter @linked
+  Scenario: Finance Hub localizes payment plan statuses and expands installment and approval details
+    Given a payment plan with installments and four-eyes approval in the Finance Hub
+    When the manager expands the payment plan card
+    Then the localized plan status, four-eyes approval state, and installment schedule are shown

@@ -4,6 +4,7 @@
 import 'package:decimal/decimal.dart';
 
 import '../formatting/json_decimal.dart';
+import 'collections_labels.dart';
 
 String _s(Map<String, dynamic> j, String k) => j[k]?.toString() ?? '';
 String? _so(Map<String, dynamic> j, String k) => j[k]?.toString();
@@ -278,6 +279,11 @@ class CaseItem {
         'LAWYER_ASSIGNED': 'ICRA_FILED',
         'ICRA_FILED': 'COLLECTED',
       }[status];
+
+  String get statusLabel => labelForStatus(status);
+  String? get nextStatusLabel => nextStatus == null ? null : labelForNextStatus(nextStatus!);
+  static String labelForStatus(String status) => CollectionStatusLabels.caseStatus(status);
+  static String labelForNextStatus(String nextStatus) => CollectionStatusLabels.caseNextStatus(nextStatus);
 }
 
 class PlanInstallmentItem {
@@ -289,24 +295,42 @@ class PlanInstallmentItem {
   const PlanInstallmentItem(this.seq, this.dueDate, this.amount, this.covered, this.status);
   factory PlanInstallmentItem.fromJson(Map<String, dynamic> j) =>
       PlanInstallmentItem(_i(j, 'seq'), _d(j, 'due_date'), readDecimal(j, 'amount'), readDecimal(j, 'covered'), _s(j, 'status'));
+
+  String get statusLabel => labelForStatus(status);
+  static String labelForStatus(String status) => CollectionStatusLabels.installmentStatus(status);
 }
 
 class PlanItem {
   final int id;
-  final String unitLabel;
-  final String status;
-  final Decimal total;
-  final Decimal paid;
+  final String unitLabel, debtorType, status;
+  final Decimal total, paid;
+  final Decimal? requiredToDate;
+  final DateTime? openedOn, closedOn;
+  final String? createdBy, approvedBy, note;
+  final int graceDays;
+  final bool waivePenaltyOnCompletion;
   final List<PlanInstallmentItem> installments;
-  const PlanItem({required this.id, required this.unitLabel, required this.status, required this.total, required this.paid, required this.installments});
+  const PlanItem({required this.id, required this.unitLabel, this.debtorType = '', required this.status, required this.total, required this.paid, this.requiredToDate, this.openedOn, this.closedOn, this.createdBy, this.approvedBy, this.graceDays = 0, this.waivePenaltyOnCompletion = false, this.note, required this.installments});
   factory PlanItem.fromJson(Map<String, dynamic> j) => PlanItem(
         id: _i(j, 'id'),
         unitLabel: _s(j, 'unit_label'),
+        debtorType: _s(j, 'debtor_type'),
         status: _s(j, 'status'),
         total: readDecimal(j, 'total_amount'),
         paid: readDecimal(j, 'paid'),
+        requiredToDate: j['required_to_date'] == null ? null : readDecimal(j, 'required_to_date'),
+        openedOn: _d(j, 'opened_on'),
+        closedOn: _d(j, 'closed_on'),
+        createdBy: _so(j, 'created_by'),
+        approvedBy: _so(j, 'approved_by'),
+        graceDays: _i(j, 'grace_days'),
+        waivePenaltyOnCompletion: j['waive_penalty_on_completion'] == true,
+        note: _so(j, 'note'),
         installments: _list(j['installments']).map(PlanInstallmentItem.fromJson).toList(),
       );
+
+  String get statusLabel => labelForStatus(status);
+  static String labelForStatus(String status) => CollectionStatusLabels.planStatus(status);
 }
 
 class AdjustmentItem {
