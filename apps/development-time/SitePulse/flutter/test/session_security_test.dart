@@ -446,43 +446,67 @@ void main() {
     },
   );
 
-  testWidgets('failed audit load shows retryable error, never the empty text or paging', (tester) async {
-    final repo = _ScriptedRepo()..pages.add(() => Future.error(Exception('boom')));
-    await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(session: _auditSession(), repository: repo)));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('security_list_error')), findsOneWidget);
-    expect(find.text('Unable to load audit events.'), findsOneWidget);
-    expect(find.text('No events in your scope.'), findsNothing);
-    expect(find.byKey(const Key('security_more')), findsNothing);
+  testWidgets(
+    'failed audit load shows retryable error, never the empty text or paging',
+    (tester) async {
+      final repo = _ScriptedRepo()
+        ..pages.add(() => Future.error(Exception('boom')));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SecurityCenterPage(session: _auditSession(), repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('security_list_error')), findsOneWidget);
+      expect(find.text('Unable to load audit events.'), findsOneWidget);
+      expect(find.text('No events in your scope.'), findsNothing);
+      expect(find.byKey(const Key('security_more')), findsNothing);
 
-    repo.pages.add(() => Future.value(<AuditEvent>[]));
-    await tester.ensureVisible(find.text('Retry'));
-    await tester.tap(find.text('Retry'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('security_list_error')), findsNothing);
-    expect(find.text('No events in your scope.'), findsOneWidget);
-    expect(find.byKey(const Key('security_more')), findsNothing);
-  });
+      repo.pages.add(() => Future.value(<AuditEvent>[]));
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('security_list_error')), findsNothing);
+      expect(find.text('No events in your scope.'), findsOneWidget);
+      expect(find.byKey(const Key('security_more')), findsNothing);
+    },
+  );
 
-  testWidgets('loading state hides empty text and older-events button appears only after a full page', (tester) async {
-    final repo = _ScriptedRepo();
-    final first = Completer<List<AuditEvent>>();
-    repo.pages.add(() => first.future);
-    await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(session: _auditSession(), repository: repo)));
-    await tester.pump();
-    expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
-    expect(find.text('No events in your scope.'), findsNothing);
-    expect(find.byKey(const Key('security_more')), findsNothing);
+  testWidgets(
+    'loading state hides empty text and older-events button appears only after a full page',
+    (tester) async {
+      final repo = _ScriptedRepo();
+      final first = Completer<List<AuditEvent>>();
+      repo.pages.add(() => first.future);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SecurityCenterPage(session: _auditSession(), repository: repo),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('security_list_loading')), findsOneWidget);
+      expect(find.text('No events in your scope.'), findsNothing);
+      expect(find.byKey(const Key('security_more')), findsNothing);
 
-    first.complete([for (var i = 100; i > 0; i--) _event(i)]);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('security_list_loading')), findsNothing);
-    expect(find.byKey(const Key('security_more')), findsOneWidget);
-  });
+      first.complete([for (var i = 100; i > 0; i--) _event(i)]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('security_list_loading')), findsNothing);
+      expect(find.byKey(const Key('security_more')), findsOneWidget);
+    },
+  );
 
-  testWidgets('failed older page keeps loaded events and offers retry', (tester) async {
-    final repo = _ScriptedRepo()..pages.add(() => Future.value([for (var i = 100; i > 0; i--) _event(i)]));
-    await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(session: _auditSession(), repository: repo)));
+  testWidgets('failed older page keeps loaded events and offers retry', (
+    tester,
+  ) async {
+    final repo = _ScriptedRepo()
+      ..pages.add(
+        () => Future.value([for (var i = 100; i > 0; i--) _event(i)]),
+      );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(session: _auditSession(), repository: repo),
+      ),
+    );
     await tester.pumpAndSettle();
     repo.pages.add(() => Future.error(Exception('boom')));
     await tester.ensureVisible(find.byKey(const Key('security_more')));
@@ -493,20 +517,33 @@ void main() {
     expect(repo.calls.last.$2, 1);
   });
 
-  testWidgets('verify, list and export busy states are independent', (tester) async {
+  testWidgets('verify, list and export busy states are independent', (
+    tester,
+  ) async {
     final repo = _ScriptedRepo();
     final list = Completer<List<AuditEvent>>();
     repo.pages.add(() => list.future);
     final exportPage = Completer<List<AuditEvent>>();
     repo.pages.add(() => exportPage.future);
     repo.verify = Completer<bool>();
-    await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(
-      session: _auditSession(export: true), repository: repo)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(
+          session: _auditSession(export: true),
+          repository: repo,
+        ),
+      ),
+    );
     await tester.pump();
     // List is loading: verify and export remain usable.
     final export = find.byKey(const Key('security_export'));
     expect(tester.widget<TextButton>(export).onPressed, isNotNull);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('security_verify'))).onPressed, isNotNull);
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('security_verify')))
+          .onPressed,
+      isNotNull,
+    );
 
     await tester.enterText(find.byKey(const Key('security_password')), 'pw');
     await tester.tap(find.byKey(const Key('security_verify')));
@@ -532,12 +569,20 @@ void main() {
     expect(find.byKey(const Key('security_export_loading')), findsOneWidget);
   });
 
-  testWidgets('failed export shows its own error and leaves the list intact', (tester) async {
+  testWidgets('failed export shows its own error and leaves the list intact', (
+    tester,
+  ) async {
     final repo = _ScriptedRepo()
       ..pages.add(() => Future.value([_event(1)]))
       ..pages.add(() => Future.error(Exception('boom')));
-    await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(
-      session: _auditSession(export: true), repository: repo)));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SecurityCenterPage(
+          session: _auditSession(export: true),
+          repository: repo,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('security_export')));
     await tester.pumpAndSettle();
@@ -589,16 +634,40 @@ class _AuditRepo extends Fake implements AuthSecurityRepository {
   }
 }
 
+UserSession _auditSession({bool export = false}) => UserSession(
+  id: '1',
+  fullName: 'Manager',
+  email: 'manager@example.com',
+  phone: '',
+  role: UserRole.siteManager,
+  siteName: 'Site',
+  unitName: 'Unit',
+  authProvider: AuthProvider.local,
+  permissions: [
+    const PermissionScope(
+      code: 'AUDIT_LOG_READ',
+      title: 'Audit',
+      isGranted: true,
+      isolationNote: '',
+    ),
+    if (export)
+      const PermissionScope(
+        code: 'AUDIT_LOG_EXPORT',
+        title: 'Export',
+        isGranted: true,
+        isolationNote: '',
+      ),
+  ],
+);
 
-UserSession _auditSession({bool export = false}) => UserSession(id: '1', fullName: 'Manager',
-  email: 'manager@example.com', phone: '', role: UserRole.siteManager, siteName: 'Site', unitName: 'Unit',
-  authProvider: AuthProvider.local, permissions: [
-    const PermissionScope(code: 'AUDIT_LOG_READ', title: 'Audit', isGranted: true, isolationNote: ''),
-    if (export) const PermissionScope(code: 'AUDIT_LOG_EXPORT', title: 'Export', isGranted: true, isolationNote: ''),
-  ]);
-
-AuditEvent _event(int id) => AuditEvent.tryParse({'event_id': id, 'action': 'PAYMENT_CREATED',
-  'occurred_at': 't', 'actor_kind': 'USER', 'resource_type': 'x', 'outcome': 'SUCCESS'})!;
+AuditEvent _event(int id) => AuditEvent.tryParse({
+  'event_id': id,
+  'action': 'PAYMENT_CREATED',
+  'occurred_at': 't',
+  'actor_kind': 'USER',
+  'resource_type': 'x',
+  'outcome': 'SUCCESS',
+})!;
 
 class _ScriptedRepo extends Fake implements AuthSecurityRepository {
   final pages = <Future<List<AuditEvent>> Function()>[];
@@ -606,12 +675,16 @@ class _ScriptedRepo extends Fake implements AuthSecurityRepository {
   Completer<bool>? verify;
   @override
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false, int? beforeEventId, int limit = 100, bool includeAccessEvents = false,
+    bool export = false,
+    int? beforeEventId,
+    int limit = 100,
+    bool includeAccessEvents = false,
     AuditEventFilter filter = const AuditEventFilter(),
   }) {
     calls.add((includeAccessEvents, beforeEventId));
     return pages.removeAt(0)();
   }
+
   @override
   Future<bool> verifyStepUpPassword(String password) => verify!.future;
 }

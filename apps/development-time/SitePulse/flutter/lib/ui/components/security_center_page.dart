@@ -70,7 +70,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   // Becomes true only after a successful full page; false until then.
   bool _more = false;
   int? _before;
-  // Bumped on reset so a stale in-flight page cannot overwrite a newer list.
+  // Defensive: bumped on reset so a stale in-flight page cannot overwrite a newer
+  // list. The controls are disabled while loading, so this should not trigger today.
   int _listGeneration = 0;
   bool _includeAccessEvents = false;
   // Draft values edited by the controls; `_filter` is what the list is loaded with.
@@ -357,6 +358,8 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       _exportError = null;
     });
     try {
+      // Export intentionally ignores the paging cursor: it is always the newest
+      // 100 events (see the 'Up to 100 recent events' subtitle).
       final rows = await _repo.fetchAuditEvents(
         export: true,
         includeAccessEvents: _includeAccessEvents,
