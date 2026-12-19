@@ -16,6 +16,7 @@ pub mod dashboard_service;
 pub mod dues_accrual_service;
 pub mod dues_calculation_service;
 pub mod dues_ledger;
+pub mod dues_periods;
 pub mod home_resident_invitation_service;
 pub mod kuveyt_turk_service;
 pub mod ledger_application;

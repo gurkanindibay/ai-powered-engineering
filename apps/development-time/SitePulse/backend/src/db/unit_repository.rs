@@ -772,7 +772,7 @@ pub async fn fetch_units_summary_from_db(pool: &Pool) -> DbResult<Vec<UnitSummar
                 b.block_name,
                 u.unit_number,
                 u.floor,
-                COALESCE(op.full_name, tp.full_name, 'Daire Sakini ' || u.unit_number) as resident_name,
+                COALESCE(op.full_name, tp.full_name, '') as resident_name,
                 COALESCE(op.email, tp.email, '') as email,
                 COALESCE(u.virtual_iban, '') as virtual_iban,
                 COALESCE(

@@ -1013,7 +1013,7 @@ pub async fn get_units_summary(State(state): State<AppState>) -> impl IntoRespon
                     .find(|u| &u.id == uid)
                     .map(|u| u.full_name.clone())
             })
-            .unwrap_or_else(|| format!("Daire Sakini {}", unit.unit_number));
+            .unwrap_or_default();
         let email = unit
             .owner_user_id
             .as_ref()

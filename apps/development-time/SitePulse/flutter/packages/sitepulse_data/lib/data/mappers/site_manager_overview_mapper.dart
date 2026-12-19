@@ -110,6 +110,7 @@ SiteManagerOverviewSnapshot parseSiteManagerOverview(
         billedAmount: readDecimal(item, 'billed_amount'),
         collectedAmount: readDecimal(item, 'collected_amount'),
         advanceBalance: advance,
+        olderDebt: readDecimal(item, 'older_debt'),
         daysOverdue: (item['days_overdue'] as num?)?.toInt() ?? 0,
         isPaid: item['is_paid'] as bool? ?? false,
         paidDateStr: item['paid_date_str'] as String?,

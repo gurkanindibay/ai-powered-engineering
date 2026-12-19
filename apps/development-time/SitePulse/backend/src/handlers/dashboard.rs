@@ -1,6 +1,7 @@
 //! Resident dashboard and site manager overview (read-only views).
 
 use super::*;
+use crate::services::dues_periods::{older_debt, period_sort_key};
 
 fn site_ids_match(left: &str, right: &str) -> bool {
     left == right
@@ -567,31 +568,6 @@ pub async fn get_site_overview(
         }
     }
 
-    fn period_sort_key(period: &str) -> (i32, u32) {
-        let parts: Vec<&str> = period.split_whitespace().collect();
-        if parts.len() == 2 {
-            let month_idx = match parts[0].to_lowercase().as_str() {
-                "ocak" => 1,
-                "şubat" | "subat" => 2,
-                "mart" => 3,
-                "nisan" => 4,
-                "mayıs" | "mayis" => 5,
-                "haziran" => 6,
-                "temmuz" => 7,
-                "ağustos" | "agustos" => 8,
-                "eylül" | "eylul" => 9,
-                "ekim" => 10,
-                "kasım" | "kasim" => 11,
-                "aralık" | "aralik" => 12,
-                _ => 0,
-            };
-            let year = parts[1].parse::<i32>().unwrap_or(0);
-            (year, month_idx)
-        } else {
-            (0, 0)
-        }
-    }
-
     available_periods.sort_by_key(|p| std::cmp::Reverse(period_sort_key(p)));
 
     let selected_period = query
@@ -678,7 +654,8 @@ pub async fn get_site_overview(
                     .get(&unit.id)
                     .and_then(|names| names.first().cloned())
             })
-            .unwrap_or_else(|| format!("Daire Sakini {}", unit.unit_number));
+            // Empty when nobody is registered: clients show their own empty state.
+            .unwrap_or_default();
 
         // Find dues for this unit in the selected period
         let unit_dues: Vec<&DuesLiability> = inner
@@ -768,6 +745,7 @@ pub async fn get_site_overview(
             paid_date_str,
             virtual_iban: unit.virtual_iban.clone(),
             advance_balance: advance,
+            older_debt: older_debt(&inner.dues, &unit.id, &selected_period),
             registered_payer_names: inner
                 .unit_payer_names
                 .get(&unit.id)

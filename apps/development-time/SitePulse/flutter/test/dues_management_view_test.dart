@@ -1,5 +1,8 @@
 @Tags(['finance'])
 library;
+
+import 'package:sitepulse/ui/payments/resident_statement_page.dart';
+import 'package:sitepulse_design_system/ui/design_system/money_formatter.dart';
 import 'package:decimal/decimal.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -275,6 +278,61 @@ void main() {
       expect(
         tester.widget<Text>(pendingText).style?.color,
         AppColors.warningText(tester.element(pendingText)),
+      );
+    });
+
+    // covers: SC-02-02-05, SC-02-02-06
+    testWidgets('DuesFlatsSection shows older arrears and the no-resident empty state', (tester) async {
+      final searchController = TextEditingController();
+      addTearDown(searchController.dispose);
+
+      for (final width in [1024.0, 400.0]) {
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: DuesFlatsSection(
+                  controller: controller,
+                  flats: [
+                    FlatPaymentStatus(
+                      id: 'u-arrears', block: 'A Blok', unitNo: 2,
+                      residentName: 'Ali Veli', amountDue: Decimal.fromInt(1500),
+                      olderDebt: Decimal.fromInt(1850),
+                      isPaid: false, daysOverdue: 9,
+                    ),
+                    FlatPaymentStatus(
+                      id: 'u-vacant', block: 'A Blok', unitNo: 7,
+                      residentName: '', amountDue: Decimal.fromInt(1500),
+                      isPaid: false, daysOverdue: 9,
+                    ),
+                  ],
+                  searchController: searchController,
+                  query: '',
+                  onQueryChanged: (_) {},
+                  onChanged: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('+ ${formatTry(Decimal.fromInt(1850))} eski borç'), findsOneWidget);
+        expect(find.byKey(const Key('dues_older_debt_u-vacant')), findsNothing);
+        expect(find.text('Kayıtlı sakin yok'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+
+      await tester.tap(find.byKey(const Key('dues_older_debt_u-arrears')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ResidentStatementPage>(find.byType(ResidentStatementPage)).unitId,
+        'u-arrears',
       );
     });
 

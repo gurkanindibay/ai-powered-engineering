@@ -251,11 +251,11 @@ class DuesUnmatchedSection extends StatelessWidget {
             : '${selectedFlat.block} Blok D:${selectedFlat.unitNo}';
         final msgNote =
             (sendMsg && msgText != null && msgText.trim().isNotEmpty)
-            ? ' Ev sahibine (${selectedFlat.residentName}) bilgilendirme mesajı iletildi.'
+            ? ' Ev sahibine (${selectedFlat.residentLabel}) bilgilendirme mesajı iletildi.'
             : '';
         SpToast.success(
           context,
-          '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentName}) ile eşleştirildi ve onaylandı!$msgNote',
+          '${item.transaction.senderName ?? "İşlem"} -> $flatDesc (${selectedFlat.residentLabel}) ile eşleştirildi ve onaylandı!$msgNote',
         );
       }
     }
