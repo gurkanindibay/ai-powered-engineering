@@ -522,7 +522,11 @@ pub async fn audit_events(
     .map_err(|_| SecurityError::BadRequest)?;
     let (predicates, bound) = filter.predicates(5);
     let sql = format!(
-        "SELECT row_to_json(e)::text FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
+        "SELECT (row_to_json(e)::jsonb || jsonb_build_object('actor_name', \
+         (SELECT p.full_name FROM users u JOIN persons p ON p.id = u.person_id \
+          WHERE u.id = CASE WHEN e.actor_id ~ '^[0-9]{{1,18}}$' THEN e.actor_id::bigint END \
+          AND u.site_id IS NOT DISTINCT FROM e.site_id LIMIT 1)))::text \
+         FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
     );
     let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
         vec![&site, &before, &limit, &include_access];
