@@ -12,6 +12,7 @@ import 'package:sitepulse_design_system/ui/theme/app_theme.dart';
 
 import '../../testing/test_id.dart';
 import 'app_fullscreen_page.dart';
+import 'audit_event_tile.dart';
 import 'sp_dialog_pages.dart';
 import 'step_up_prompt.dart';
 
@@ -426,15 +427,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
       return const [Text('No events in your scope.')];
     }
     return [
-      for (final event in _events)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(event.action),
-          subtitle: Text(
-            '${event.occurredAtText} · ${event.actorId ?? event.actorKind}\n${event.resourceType} ${event.resourceId ?? ''}',
-          ),
-          trailing: Text(event.rawOutcome ?? ''),
-        ),
+      for (final event in _events) AuditEventTile(event: event),
       if (_listError != null)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
