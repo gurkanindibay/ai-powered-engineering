@@ -89,19 +89,29 @@ void main() {
     testWidgets('verifyStepUpPassword times out after 15 s', (tester) async {
       final datasource =
           _datasource(MockClient((_) => Completer<http.Response>().future));
+      var settled = false;
       final result = datasource.verifyStepUpPassword('p');
       final expectation = expectLater(result, throwsA(isA<TimeoutException>()));
-      await tester.pump(const Duration(seconds: 16));
+      unawaited(result.then((_) {}, onError: (_) => settled = true));
+      await tester.pump(const Duration(seconds: 14));
+      expect(settled, isFalse, reason: 'still pending before the deadline');
+      await tester.pump(const Duration(seconds: 2));
       await expectation;
+      expect(settled, isTrue);
     });
 
     testWidgets('fetchAuditEvents times out after 15 s', (tester) async {
       final datasource =
           _datasource(MockClient((_) => Completer<http.Response>().future));
+      var settled = false;
       final result = datasource.fetchAuditEvents();
       final expectation = expectLater(result, throwsA(isA<TimeoutException>()));
-      await tester.pump(const Duration(seconds: 16));
+      unawaited(result.then((_) {}, onError: (_) => settled = true));
+      await tester.pump(const Duration(seconds: 14));
+      expect(settled, isFalse, reason: 'still pending before the deadline');
+      await tester.pump(const Duration(seconds: 2));
       await expectation;
+      expect(settled, isTrue);
     });
   });
 
