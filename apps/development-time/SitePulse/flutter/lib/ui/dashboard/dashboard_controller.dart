@@ -173,6 +173,8 @@ class DashboardController extends ChangeNotifier {
     _offlineSubscription = platformOfflineChanges().listen(setNetworkOffline);
     _sessionSubscription = ApiClient.sessionExpired.listen((_) {
       if (kE2E) writePreference(_e2eSessionKey, null);
+      ResidentDashboardCache.clear();
+      _restoredFromOfflineCache = false;
       _clearSessionAndSiteData();
       _isAuthenticated = false;
       _authMessage = 'Session expired. Please sign in again.';

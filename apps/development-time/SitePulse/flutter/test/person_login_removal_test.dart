@@ -188,7 +188,7 @@ void main() {
 
   tearDown(() => ApiClient.transport = previousTransport);
 
-  // covers: SC-12-07-03, SC-12-10-03
+  // covers: SC-12-07-04, SC-12-10-03
   testWidgets(
     'confirmed login removal verifies step-up, deletes login, and reloads card',
     (tester) async {
@@ -267,6 +267,7 @@ void main() {
     expect(find.byKey(const Key('person_remove_login_btn')), findsOneWidget);
   });
 
+  // covers: SC-12-07-05
   testWidgets('RBAC hides remove button when canManageLogin is false', (
     tester,
   ) async {
@@ -310,6 +311,7 @@ void main() {
     expect(find.text('Bu işlem için yetkiniz bulunmuyor.'), findsOneWidget);
   });
 
+  // covers: SC-12-07-05
   testWidgets(
     'manager safeguard hides remove login action for SITE_MANAGER accounts',
     (tester) async {
@@ -357,6 +359,7 @@ void main() {
     expect(find.byKey(const Key('person_remove_login_btn')), findsNothing);
   });
 
+  // covers: SC-12-07-05
   testWidgets(
     'OwnersResidentsModulePage wires PERSON_MANAGE permission into PersonProfilePage',
     (tester) async {

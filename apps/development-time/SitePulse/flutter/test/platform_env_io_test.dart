@@ -390,5 +390,97 @@ void main() {
         expect(loggedOutCold.isAuthenticated, isFalse);
       },
     );
+
+    // covers: SC-01-06-01, SC-01-06-03
+    test(
+      'sessionExpired clears persisted offline dashboard and blocks next offline cold start',
+      () async {
+        final previousTransport = ApiClient.transport;
+        ApiClient.transport = MockClient((request) async {
+          if (request.url.path == '/api/v1/auth/login') {
+            return http.Response(
+              jsonEncode({
+                'access_token': 'access-exp',
+                'refresh_token': 'refresh-exp',
+                'user': {
+                  'id': 'res-99',
+                  'email': 'mehmet@example.com',
+                  'full_name': 'Mehmet Kaya',
+                  'phone': '0532 000 00 99',
+                  'role': 'HOME_OWNER',
+                  'site_id': 'site-9',
+                  'unit_id': 'unit-99',
+                  'permissions': ['UNIT_READ'],
+                  'must_change_password': false,
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path == '/api/v1/residents/unit-99/dashboard') {
+            return http.Response(
+              jsonEncode({
+                'site_title': 'Begonya Sitesi • B Blok D:99',
+                'dues': [
+                  {
+                    'id': 'due-99',
+                    'period': '2026-12',
+                    'principal_amount': '900.00',
+                    'delay_penalty': '0.00',
+                    'total_amount': '900.00',
+                    'due_date': '2026-12-01',
+                    'days_overdue': 0,
+                    'status': 'PENDING',
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('[]', 200);
+        });
+        addTearDown(() {
+          ApiClient.transport = previousTransport;
+          ApiClient.clearSession();
+        });
+
+        final controller = DashboardController(isTestMode: false);
+        addTearDown(controller.dispose);
+        expect(
+          await controller.loginWithPassword('mehmet@example.com', 'Secret123!'),
+          isTrue,
+        );
+        expect(ResidentDashboardCache.readAuthorizedOfflineSession(), isNotNull);
+
+        // Simulate online session rejection / expiration.
+        final epoch = ApiClient.shared.sessionStore.sessionEpoch;
+        ApiClient.shared.sessionStore.expireIfEpochUnchanged(epoch);
+        expect(controller.isAuthenticated, isFalse);
+        expect(ResidentDashboardCache.readAuthorizedOfflineSession(), isNull);
+
+        // Next offline cold start must reject restoring the expired session.
+        resetPlatformPreferencesCacheForTest();
+        configurePlatformEnvForTest(
+          preferencesDirectory: tempDir,
+          offlineProbe: () async => true,
+          enableConnectivityMonitoring: false,
+        );
+        final coldAfterExpiry = DashboardController(
+          startAuthenticated: false,
+          isTestMode: false,
+        );
+        addTearDown(coldAfterExpiry.dispose);
+        expect(
+          await restoreNativeOfflineSessionIfPresent(
+            coldAfterExpiry,
+            isWebOverride: false,
+          ),
+          isFalse,
+        );
+        expect(coldAfterExpiry.isAuthenticated, isFalse);
+      },
+    );
   });
 }
