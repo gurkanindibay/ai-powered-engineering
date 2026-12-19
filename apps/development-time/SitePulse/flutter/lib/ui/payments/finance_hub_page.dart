@@ -275,7 +275,7 @@ class _FinanceHubViewState extends State<FinanceHubView> {
             title: '${c.unitLabel} · ${c.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki'}',
             subtitle: [
               if (!c.evidenceReady)
-                'Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi veya genel kurul kararı gerekli',
+                'Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gerekli',
               if (c.kmk25) 'KMK 25 eşiği',
               if (c.limitationWarnings > 0) 'zamanaşımı uyarısı',
               if (c.lawyerName != null) c.lawyerName!,
@@ -485,12 +485,8 @@ class _FinanceHubViewState extends State<FinanceHubView> {
         child: Text(text, style: TextStyle(color: AppColors.textSecondary(context), fontSize: SpFontSize.body)),
       );
 
-  Future<void> _showEvidenceGuidance(BuildContext context, CaseItem c) async {
-    final openAssembly = await showEvidenceGuidancePage(context, c);
-    if (openAssembly == true && mounted) {
-      setState(() => _section = FinanceSection.assembly);
-    }
-  }
+  Future<void> _showEvidenceGuidance(BuildContext context, CaseItem c) =>
+      showEvidenceGuidancePage(context, c);
 
   SpTone _caseTone(String status) => switch (status) {
         'COLLECTED' => SpTone.success,

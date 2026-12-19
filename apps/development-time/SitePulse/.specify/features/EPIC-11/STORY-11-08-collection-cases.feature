@@ -13,3 +13,9 @@ Feature: Collection case workflow, evidence pack and lawyer link
     Given an owner enforced three times in two years
     When the case history is evaluated
     Then the KMK 25 flag is raised
+
+  @SC-11-08-03 @layer:flutter @linked
+  Scenario: Finance Hub localizes case statuses and guides managers on missing legal basis
+    Given a collection case without a complete legal basis in the Finance Hub
+    When the manager opens the collections section and views the missing-evidence guide
+    Then collection case statuses and next actions appear in Turkish and the guide explains how to complete the legal basis

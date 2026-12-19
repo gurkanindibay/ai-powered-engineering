@@ -908,6 +908,8 @@ void main() {
   });
 
   testWidgets('finance hub collections localizes statuses, clarifies missing evidence, and expands plan details', (tester) async {
+    // covers: SC-11-08-03
+    // covers: SC-11-10-03
     ApiClient.transport = MockClient((request) async {
       if (request.url.path == '/api/v1/collections/cases') {
         return _json([
@@ -945,7 +947,7 @@ void main() {
             'required_to_date': '500.00',
             'opened_on': '2026-12-01',
             'created_by': 'yonetici1@site.test',
-            'approved_by': 'yonetici2@site.test',
+            'approved_by': 'denetci@site.test',
             'grace_days': 5,
             'waive_penalty_on_completion': true,
             'installments': [
@@ -1012,8 +1014,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('plan_details_4')), findsOneWidget);
-    expect(find.text('Çift yönetici onayı tamamlandı'), findsOneWidget);
-    expect(find.textContaining('Oluşturan: yonetici1@site.test · Onaylayan: yonetici2@site.test'), findsOneWidget);
+    expect(find.text('İkinci kişi onayı tamamlandı (dört göz)'), findsOneWidget);
+    expect(find.textContaining('Oluşturan: yonetici1@site.test · Onaylayan: denetci@site.test'), findsOneWidget);
     expect(find.text('Taksit takvimi'), findsOneWidget);
     expect(find.textContaining('1. Taksit · 15.12.2026'), findsOneWidget);
     expect(find.textContaining('2. Taksit · 15.01.2027'), findsOneWidget);
@@ -1026,8 +1028,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('plan_details_4')), findsNothing);
 
-    // Missing evidence guidance explains what is missing and opens Karar Defteri.
-    expect(find.textContaining('Hukuki dayanak eksik: İcra takibi ve delil dosyası için'), findsOneWidget);
+    // Missing evidence guidance explains what is missing and closes cleanly.
+    expect(
+      find.textContaining('Hukuki dayanak eksik: İcra takibi ve delil dosyası için onaylı işletme projesi, demirbaş/yatırım projesi veya ısınma paylaşım kaydı gerekli'),
+      findsOneWidget,
+    );
     await tester.ensureVisible(find.byKey(const Key('case_evidence_guide_11')));
     await tester.tap(find.byKey(const Key('case_evidence_guide_11')));
     await tester.pumpAndSettle();
@@ -1035,11 +1040,12 @@ void main() {
     expect(find.text('Hukuki Dayanak Rehberi'), findsOneWidget);
     expect(find.text('1. Aidat ve işletme giderleri'), findsOneWidget);
     expect(find.text('2. Demirbaş ve yatırım giderleri'), findsOneWidget);
+    expect(find.textContaining('Yönetim Kokpiti → Demirbaş / Yatırım Projeleri'), findsOneWidget);
     expect(find.text('3. Isınma gideri paylaşımları'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('evidence_open_assembly')));
+    await tester.tap(find.byKey(const Key('evidence_guide_close')));
     await tester.pumpAndSettle();
     expect(find.text('Hukuki Dayanak Rehberi'), findsNothing);
-    expect(find.text('Karar defteri boş'), findsOneWidget);
+    expect(find.text('Takip dosyaları'), findsOneWidget);
   });
 }

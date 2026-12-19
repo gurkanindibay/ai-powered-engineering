@@ -13,14 +13,13 @@ import '../../components/app_fullscreen_page.dart';
 import 'package:sitepulse_design_system/ui/design_system/sp_guidance_card.dart';
 
 /// Opens a full-screen guidance page explaining why a collection case lacks
-/// legal basis (`!evidenceReady`) and how to complete it. Returns `true` if
-/// the user chooses to open the Karar Defteri tab.
-Future<bool?> showEvidenceGuidancePage(
+/// legal basis (`!evidenceReady`) and how to complete it.
+Future<void> showEvidenceGuidancePage(
   BuildContext context,
   CaseItem collectionCase,
 ) {
   final debtorLabel = collectionCase.debtorType == 'TENANT' ? 'Kiracı' : 'Kat maliki';
-  return AppFullscreenPage.push<bool>(
+  return AppFullscreenPage.push<void>(
     context: context,
     builder: (ctx) => AppFullscreenPage(
       title: 'Hukuki Dayanak Rehberi',
@@ -28,12 +27,11 @@ Future<bool?> showEvidenceGuidancePage(
       icon: Icon(Icons.gavel_outlined, color: SpTone.warning.accent(ctx)),
       actions: [
         testId(
-          'evidence_open_assembly',
-          FilledButton.icon(
-            key: const Key('evidence_open_assembly'),
-            icon: const Icon(Icons.menu_book_outlined),
-            label: const Text('Karar defterini aç'),
-            onPressed: () => Navigator.of(ctx).pop(true),
+          'evidence_guide_close',
+          FilledButton(
+            key: const Key('evidence_guide_close'),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Anladım'),
           ),
         ),
       ],
@@ -59,7 +57,7 @@ Future<bool?> showEvidenceGuidancePage(
             id: 'evidence_step_capital',
             title: '2. Demirbaş ve yatırım giderleri',
             body:
-                'Karar Defteri sekmesinde ilgili yatırım veya demirbaş harcamasına ait kat malikleri kurulu kararını kaydedin.',
+                'Yönetim Kokpiti → Demirbaş / Yatırım Projeleri üzerinden ilgili yatırım veya demirbaş projesini tanımlayıp yayınlayın.',
           ),
           _GuidanceItem(
             id: 'evidence_step_heat',
@@ -236,7 +234,7 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                       children: [
                         if (hasFourEyes) ...[
                           const SpStatusBadge(
-                            label: 'Çift yönetici onayı tamamlandı',
+                            label: 'İkinci kişi onayı tamamlandı (dört göz)',
                             tone: SpTone.success,
                             icon: Icons.verified_outlined,
                           ),
@@ -249,7 +247,7 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                           ),
                         ] else if (hasCreatorOnly) ...[
                           const SpStatusBadge(
-                            label: 'İkinci yönetici onayı bekleniyor',
+                            label: 'İkinci kişi onayı bekleniyor',
                             tone: SpTone.warning,
                             icon: Icons.hourglass_top_outlined,
                           ),
@@ -262,7 +260,7 @@ class _PaymentPlanCardState extends State<PaymentPlanCard> {
                           ),
                         ] else
                           Text(
-                            'Onay durumu: İki yönetici (dört göz) onayı ile oluşturulur',
+                            'Onay durumu: Dört göz (iki yetkili) onayı ile oluşturulur',
                             style: TextStyle(
                               color: AppColors.textSecondary(context),
                               fontSize: SpFontSize.caption,
