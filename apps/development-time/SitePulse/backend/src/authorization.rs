@@ -1,5 +1,6 @@
 //! Explicit permissions and resource authorization, independent of path prefixes.
 use crate::{
+    audit_filter::{AuditFilter, RawAuditFilter},
     auth::Claims,
     models::{Permission, Role},
     state::AppState,
@@ -474,6 +475,17 @@ pub struct AuditQuery {
     pub limit: Option<i64>,
     /// When true, audit-log access events (`AUDIT_LOG_READ`, `AUDIT_LOG_EXPORTED`) are included.
     pub include_access_events: Option<bool>,
+    /// Inclusive RFC 3339 start of the date range; requires `to`.
+    pub from: Option<String>,
+    /// Exclusive RFC 3339 end of the date range; requires `from`.
+    pub to: Option<String>,
+    pub action: Option<String>,
+    /// First segment of the action name, e.g. `PAYMENT`.
+    pub action_category: Option<String>,
+    pub actor: Option<String>,
+    pub outcome: Option<String>,
+    pub resource_type: Option<String>,
+    pub resource_id: Option<String>,
 }
 /// Apply the authenticated security operation.
 ///
@@ -497,7 +509,29 @@ pub async fn audit_events(
     let is_export = path.as_str().ends_with("/export");
     // The opt-in filter applies to the list route only; an export keeps every event.
     let include_access = is_export || query.include_access_events.unwrap_or(false);
-    let rows=client.query("SELECT row_to_json(e)::text FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')) ORDER BY event_id DESC LIMIT $3",&[&site,&before,&limit,&include_access]).await.map_err(|_|SecurityError::Unavailable)?;
+    let filter = AuditFilter::parse(&RawAuditFilter {
+        from: query.from,
+        to: query.to,
+        action: query.action,
+        action_category: query.action_category,
+        actor: query.actor,
+        outcome: query.outcome,
+        resource_type: query.resource_type,
+        resource_id: query.resource_id,
+    })?;
+    let (predicates, bound) = filter.predicates(5);
+    let sql = format!(
+        "SELECT row_to_json(e)::text FROM audit_events e WHERE site_id IS NOT DISTINCT FROM $1 AND event_id<$2 AND ($4 OR action NOT IN ('AUDIT_LOG_READ','AUDIT_LOG_EXPORTED')){predicates} ORDER BY event_id DESC LIMIT $3"
+    );
+    let mut params: Vec<&(dyn tokio_postgres::types::ToSql + Sync)> =
+        vec![&site, &before, &limit, &include_access];
+    for value in &bound {
+        params.push(value.as_ref());
+    }
+    let rows = client.query(&sql, &params).await.map_err(|error| {
+        tracing::error!(%error, "audit event query failed");
+        SecurityError::Unavailable
+    })?;
     let events = rows
         .into_iter()
         .map(|row| serde_json::from_str::<serde_json::Value>(&row.get::<_, String>(0)))
@@ -508,7 +542,13 @@ pub async fn audit_events(
     } else {
         "AUDIT_LOG_READ"
     };
-    client.execute("INSERT INTO audit_events(request_id,actor_kind,actor_id,site_id,action,resource_type,outcome) VALUES ($1,'USER',$2,$3,$4,'audit_events','SUCCESS')",&[&ctx.request_id,&ctx.claims.sub,&site,&action]).await.map_err(|_|SecurityError::Unavailable)?;
+    // Event catalog 6.5: record the filter summary and row count.
+    let changes = serde_json::json!({
+        "filters": filter.summary(),
+        "include_access_events": include_access,
+        "row_count": events.len(),
+    });
+    client.execute("INSERT INTO audit_events(request_id,actor_kind,actor_id,site_id,action,resource_type,outcome,changes) VALUES ($1,'USER',$2,$3,$4,'audit_events','SUCCESS',$5)",&[&ctx.request_id,&ctx.claims.sub,&site,&action,&changes]).await.map_err(|_|SecurityError::Unavailable)?;
     Ok(Json(serde_json::json!({"events":events})))
 }
 

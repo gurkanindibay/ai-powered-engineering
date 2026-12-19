@@ -1,4 +1,5 @@
 import '../models/audit_event.dart';
+import '../models/audit_event_filter.dart';
 
 /// Repository contract for account activation, email confirmation, step-up
 /// password verification, and tenant-scoped audit log queries.
@@ -26,5 +27,6 @@ abstract interface class AuthSecurityRepository {
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
+    AuditEventFilter filter = const AuditEventFilter(),
   });
 }
