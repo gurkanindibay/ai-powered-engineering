@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_data/data/datasources/auth_security_remote_datasource.dart';
 import 'package:sitepulse_data/data/datasources/sitepulse_api_client.dart';
+import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_domain/domain/models/audit_event_filter.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
@@ -292,8 +293,8 @@ class _AuditRepo extends Fake implements AuthSecurityRepository {
       final top = beforeEventId ?? 10000;
       return [
         for (var i = 1; i <= pageRows; i++)
-          {'event_id': top - i, 'action': 'PAYMENT_REVERSED', 'occurred_at': 't',
-           'actor_kind': 'USER', 'resource_type': 'x', 'outcome': 'DENIED'},
+          AuditEvent(eventId: top - i, action: 'PAYMENT_REVERSED', actorKind: 'USER',
+              resourceType: 'x', outcome: AuditOutcome.denied, rawOutcome: 'DENIED'),
       ];
     }
     return [
