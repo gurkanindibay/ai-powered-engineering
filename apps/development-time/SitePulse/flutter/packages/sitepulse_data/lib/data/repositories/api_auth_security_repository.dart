@@ -44,13 +44,11 @@ class ApiAuthSecurityRepository implements AuthSecurityRepository {
 
   @override
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
     AuditEventFilter filter = const AuditEventFilter(),
   }) => _datasource.fetchAuditEvents(
-    export: export,
     beforeEventId: beforeEventId,
     limit: limit,
     includeAccessEvents: includeAccessEvents,

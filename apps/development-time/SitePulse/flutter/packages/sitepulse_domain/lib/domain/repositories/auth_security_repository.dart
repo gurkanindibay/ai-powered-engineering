@@ -24,7 +24,6 @@ abstract interface class AuthSecurityRepository {
   Future<bool> verifyStepUpPassword(String password);
 
   Future<List<AuditEvent>> fetchAuditEvents({
-    bool export = false,
     int? beforeEventId,
     int limit = 100,
     bool includeAccessEvents = false,
