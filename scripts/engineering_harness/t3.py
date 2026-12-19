@@ -36,7 +36,7 @@ ARTIFACT_HINTS = {
 }
 
 
-def validate_registry(data: dict) -> list[dict]:
+def validate_registry(data: dict, *, include_review_only: bool = False) -> list[dict]:
     """Registry targets are capability targets plus per-tier default options."""
     targets = validate_capabilities(data)
     for target in targets:
@@ -46,7 +46,7 @@ def validate_registry(data: dict) -> list[dict]:
         for tier, options in tier_options.items():
             if not isinstance(options, dict) or any(v not in target.get("options", {}).get(k, []) for k, v in options.items()):
                 raise HarnessError(f"tier_options for {target['provider']}/{target['model']}/{tier} use undeclared options")
-    return targets
+    return [target for target in targets if include_review_only or not target.get("review_only", False)]
 
 
 def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None = None) -> dict:
@@ -66,8 +66,6 @@ def capabilities_from_catalog(registry: dict, catalog: dict, health: dict | None
     exhausted_providers: list[str] = []
     exhausted_resets: list[str] = []
     for target in targets:
-        if target.get("review_only") is True:
-            continue
         provider = providers.get(target["provider"])
         models = provider.get("models", []) if provider else []
         model = next((m for m in models if isinstance(m, dict) and m.get("id") == target["model"]), None)

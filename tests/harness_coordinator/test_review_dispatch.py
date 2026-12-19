@@ -51,6 +51,9 @@ class ReviewDispatcherTests(unittest.TestCase):
         live = t3.capabilities_from_catalog(registry, catalog)
         self.assertTrue(any(t["model"] == "gpt-6.2-sol" and "developer" in t["roles"] and "tester" in t["roles"] for t in live["targets"]))
         self.assertFalse(any(t["model"] == "gpt-6.3-astra" for t in live["targets"]))
+        from scripts.engineering_harness import coordinator
+        work_targets = coordinator.targets_from_registry(registry)
+        self.assertFalse(any(t["model"] == "gpt-6.3-astra" for t in work_targets))
         target = rd.select_reviewer_target({"models": {"claude-opus-5-5": {"status": "EXHAUSTED"}}}, registry)
         self.assertEqual(target["model"], "gpt-6.3-astra")
 

@@ -83,7 +83,7 @@ class Gateway:
         validate_capabilities(registry)
         live = self.request("/v1/models")
         ids = {entry["id"] for entry in live.get("data", []) if isinstance(entry, dict) and isinstance(entry.get("id"), str)}
-        return {"schema_version": 1, "targets": [t for t in registry["targets"] if t["model"] in ids]}
+        return {"schema_version": 1, "targets": [t for t in registry["targets"] if t["model"] in ids and not t.get("review_only", False)]}
 
 
 def workspace_tool(name: str, args: dict, envelope: dict, workspace: Path) -> str:

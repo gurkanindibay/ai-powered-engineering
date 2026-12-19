@@ -364,7 +364,7 @@ def select_reviewer_target(
         ("opencode", "google/gemini-4-neon", tier),
         ("opencode", "evren/deepseek-v4.1-flash", tier),
     )
-    targets = t3.validate_registry(registry)
+    targets = t3.validate_registry(registry, include_review_only=True)
     excluded = excluded_models or set()
     exhausted: list[str] = []
     resets: list[str] = []
