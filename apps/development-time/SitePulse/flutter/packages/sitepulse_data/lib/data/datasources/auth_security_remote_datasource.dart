@@ -91,11 +91,13 @@ class AuthSecurityRemoteDatasource {
     bool export = false,
     int? beforeEventId,
     int limit = 100,
+    bool includeAccessEvents = false,
   }) async {
     final result = await _client
         .get(
           _client.uri(export ? '/api/v1/audit/export' : '/api/v1/audit/events', {
             'limit': '$limit',
+            if (includeAccessEvents) 'include_access_events': 'true',
             if (!export && beforeEventId != null) 'before': '$beforeEventId',
           }),
         )

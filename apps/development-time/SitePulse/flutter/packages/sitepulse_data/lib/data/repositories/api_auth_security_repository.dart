@@ -44,9 +44,11 @@ class ApiAuthSecurityRepository implements AuthSecurityRepository {
     bool export = false,
     int? beforeEventId,
     int limit = 100,
+    bool includeAccessEvents = false,
   }) => _datasource.fetchAuditEvents(
     export: export,
     beforeEventId: beforeEventId,
     limit: limit,
+    includeAccessEvents: includeAccessEvents,
   );
 }
