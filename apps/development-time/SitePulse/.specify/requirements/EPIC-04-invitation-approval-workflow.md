@@ -112,7 +112,7 @@ Executable scenarios: [`STORY-04-04-approval-queue.feature`](../features/EPIC-04
 
 ### STORY-04-05: One-Tap Approval & Resident Credential Provisioning
 - **Status:** `COMPLETED`
-- **Description:** When the Site Manager approves a pending application via `POST /api/v1/registration/approve/{id}` (**"✓ Onayla & Şifre Üret"**), verify unit availability, generate resident login password (`SP-RESIDENT-XXXXX-YYYYY`, `TemporaryPasswordScope::ResidentApproval`), pop the credentials modal (`showApprovalSuccessDialog`) with transmission confirmation, remove the applicant from the queue, decrement the badge, and increment the active site ledger (`24 Daire -> 25 Daire`).
+- **Description:** When the Site Manager approves a pending application via `POST /api/v1/registration/approve/{id}` (**"✓ Onayla & Şifre Üret"**), verify unit availability, link or create the applicant's site-scoped person card (`person_id`), generate a single-use SHA-256 activation token (`V21`) or resident login password (`SP-RESIDENT-XXXXX-YYYYY`, `TemporaryPasswordScope::ResidentApproval`), pop the credentials modal (`showApprovalSuccessDialog`) with transmission confirmation, remove the applicant from the queue, decrement the badge, and increment the active site ledger (`24 Daire -> 25 Daire`).
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Approve applicant and provision account
@@ -164,7 +164,7 @@ Executable scenarios: [`STORY-04-06-application-rejection.feature`](../features/
 
 ### STORY-04-07: Unit-Scoped Co-Resident Invitation Link & Home Permissions
 - **Status:** `COMPLETED`
-- **Description:** Allow verified Home Owners (Kat Maliki) to generate an invitation link bound strictly to their specific unit (`Bağımsız Bölüm`). Persons who register via this link are granted `HOME_RESIDENT` role with permissions and data access restricted exclusively to that specific home.
+- **Description:** Allow verified Home Owners (Kat Maliki) to generate a single-use SHA-256 tokenized invitation link bound strictly to their specific unit (`Bağımsız Bölüm`), and manage household members directly with standardized relationship codes (`SPOUSE`, `CHILD`, `PARENT`, `RELATIVE`, `OTHER` per `V22`). Persons who register via this link are granted `HOME_RESIDENT` role with permissions and data access restricted exclusively to that specific home.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Home owner generates unit-scoped invitation link

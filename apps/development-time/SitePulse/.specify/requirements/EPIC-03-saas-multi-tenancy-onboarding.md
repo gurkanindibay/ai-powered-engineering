@@ -2,7 +2,7 @@
 
 > **Epic ID:** EPIC-03  
 > **Module:** SaaS Platform Architecture (`backend-rust`, `flutter-ui`)  
-> **Status:** COMPLETED (7 / 7 Stories Completed - 100%)  
+> **Status:** COMPLETED (8 / 8 Stories Completed - 100%)  
 > **Target Audience:** SaaS Super Administrator, Sales & Operations Team  
 > **Business Value:** Enables SitePulse to scale commercially as a cloud SaaS across hundreds of independent residential complexes.
 
@@ -120,7 +120,7 @@ Executable scenarios: [`STORY-03-04-manager-credential-provisioning.feature`](..
 ### STORY-03-05: Multi-Tenant REST API Endpoints
 - **Status:** `COMPLETED`
 - **Spec Ref:** `SPEC-002`
-- **Description:** Expose standard REST endpoints for registering new sites and querying/managing the portfolio: `POST /api/v1/saas/sites`, `GET /api/v1/saas/sites`, `PUT /api/v1/saas/sites/{id}`, `DELETE /api/v1/saas/sites/{id}`, and `POST /api/v1/saas/sites/{id}/reset-admin-password`.
+- **Description:** Expose standard REST endpoints for registering new sites and querying/managing the portfolio and global platform statistics: `POST /api/v1/saas/sites`, `GET /api/v1/saas/sites`, `PUT /api/v1/saas/sites/{id}`, `DELETE /api/v1/saas/sites/{id}`, `POST /api/v1/saas/sites/{id}/reset-admin-password`, and `GET /api/v1/saas/stats`.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: REST endpoint returns 201 Created on valid site onboarding
@@ -142,7 +142,7 @@ Executable scenarios: [`STORY-03-05-multi-tenant-rest-api.feature`](../features/
 ### STORY-03-06: Deletion of Inactive / Action-Free Sites
 - **Status:** `COMPLETED`
 - **Spec Ref:** `SPEC-002 (Section 3.3)`
-- **Description:** Allow SaaS Admins to delete a site if and only if no actions (units, dues liabilities, resident registrations) exist for that site. Attempting to delete a site with existing records is strictly blocked.
+- **Description:** Allow SaaS Admins to delete a site if and only if no actions (units, dues liabilities, resident registrations) exist for that site. Attempting to delete a site with existing records is strictly blocked. Soft-deleted sites retain their row for audit while allowing their public `slug` to be reused (`V29`).
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Delete site without any related actions
@@ -202,3 +202,32 @@ Executable scenarios: [`STORY-03-06-inactive-site-deletion.feature`](../features
   - `apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`
 
 Executable scenarios: [`STORY-03-07-temporary-password-renewal.feature`](../features/EPIC-03/STORY-03-07-temporary-password-renewal.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
+
+---
+
+### STORY-03-08: Fail-Closed PostgreSQL Tenant RLS, Child-Table Isolation & Platform Guard
+- **Status:** `COMPLETED`
+- **Spec Ref:** `SPEC-002`, `docs/database/tenant-fail-closed-plan.md`, `docs/database/runtime-role-setup.md`
+- **Description:** Enforce database-level multi-tenant isolation in PostgreSQL using fail-closed Row-Level Security (`FORCE ROW LEVEL SECURITY`) across tenant tables and child tables without a direct `site_id` column (`V25`, `V53`, `V54`, `V56`). Every tenant query runs under a non-owner runtime role (`sitepulse_tenant`) inside a transaction bound via `TenantScope` and `db::tenant_guard::tx_bind_tenant` (`app.tenant_site_id`), while explicit platform tasks (startup loads, schedulers, SaaS admin reads including `audit_events` in `V91`) must explicitly bind `tx_bind_platform` (`app.platform = 'on'`, evaluated by `sp_platform()`). Unbound transactions fail closed (returning 0 rows and rejecting writes). Migration helper functions are revoked from `PUBLIC` (`V36`), and system reference tables (`system_supported_banks`, `system_configurations`) are schema-owned (`V55`).
+- **Acceptance Criteria (Gherkin):**
+  ```gherkin
+  Scenario: Unbound tenant query fails closed without platform or tenant binding
+    Given a PostgreSQL session running as the non-owner runtime role
+    When a query accesses a tenant-isolated table or child table without tx_bind_tenant or tx_bind_platform
+    Then SELECT returns zero rows and INSERT/UPDATE/DELETE statements are rejected by RLS
+  ```
+- **Implementation Artifacts:**
+  - `apps/development-time/SitePulse/backend/migrations/V25__tenant_row_level_security.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V36__revoke_migration_helpers_from_public.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V53__child_table_tenant_rls.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V54__tenant_rls_fail_closed.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V55__system_reference_tables.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V56__tenant_rls_platform_guard.sql`
+  - `apps/development-time/SitePulse/backend/migrations/V91__audit_events_platform_read.sql`
+  - `apps/development-time/SitePulse/backend/src/tenancy.rs` (`TenantScope`)
+  - `apps/development-time/SitePulse/backend/src/db/tenant_guard.rs` (`tx_bind_tenant`, `tx_bind_platform`, `rls_guard_installed`)
+- **Verification & Tests:**
+  - `scripts/tenant_isolation_lint.py`
+  - PostgreSQL RLS integration suites
+
+Executable scenarios: [`STORY-03-08-fail-closed-tenant-rls.feature`](../features/EPIC-03/STORY-03-08-fail-closed-tenant-rls.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
