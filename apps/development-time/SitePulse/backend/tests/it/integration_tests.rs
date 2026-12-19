@@ -2820,6 +2820,7 @@ async fn when_provisioning_12_units_for_site_then_creates_residents_and_virtual_
         axum::extract::State(state.clone()),
         sitepulse_backend::tenancy::TenantScope::platform(),
         axum::extract::Query(overview_query),
+        None,
     )
     .await
     .into_response();
@@ -2849,6 +2850,7 @@ async fn when_zero_data_for_site_dues_and_homeowner_then_guidance_provided() {
             site_id: None,
             period: None,
         }),
+        None,
     )
     .await
     .into_response();
@@ -2913,6 +2915,7 @@ async fn when_zero_data_for_site_dues_and_homeowner_then_guidance_provided() {
             site_id: Some("site-zero-units".to_string()),
             period: None,
         }),
+        None,
     )
     .await
     .into_response();
@@ -2954,6 +2957,7 @@ async fn when_zero_data_for_site_dues_and_homeowner_then_guidance_provided() {
             site_id: Some("site-zero-units".to_string()),
             period: None,
         }),
+        None,
     )
     .await
     .into_response();
@@ -3714,6 +3718,7 @@ async fn when_registering_co_resident_then_attached_to_household_and_does_not_al
             site_id: Some("site-1".to_string()),
             period: None,
         }),
+        None,
     )
     .await
     .into_response();
@@ -5310,4 +5315,175 @@ async fn when_get_units_foreign_site_then_tenant_denied() {
         err.to_string().contains("Site belongs to another tenant"),
         "{err}"
     );
+}
+
+fn overview_test_site(id: &str, name: &str) -> Site {
+    Site {
+        id: id.to_string(),
+        name: name.to_string(),
+        address: format!("{name} Address"),
+        slug: format!("site-{id}"),
+        status: SiteStatus::Active,
+        plan_type: PlanType::Standard,
+        license_end_date: chrono::NaiveDate::from_ymd_opt(2030, 1, 1).unwrap(),
+        timezone: "Europe/Istanbul".to_string(),
+        proration_enabled: false,
+        auto_close_enabled: false,
+        auto_close_day: 10,
+        max_open_periods: 3,
+        fiscal_year_start_month: 1,
+        fiscal_year_start_effective_on: None,
+        tax_id: None,
+        tax_office: None,
+    }
+}
+
+async fn fetch_overview_available_sites(
+    state: &AppState,
+    token: &str,
+    query_site_id: Option<&str>,
+) -> Vec<serde_json::Value> {
+    use tower::ServiceExt;
+    let uri = match query_site_id {
+        Some(sid) => format!("/api/v1/site-admin/overview?site_id={sid}"),
+        None => "/api/v1/site-admin/overview".to_string(),
+    };
+    let app = sitepulse_backend::app::build_router(state.clone());
+    let resp = app
+        .oneshot(
+            axum::http::Request::builder()
+                .method(axum::http::Method::GET)
+                .uri(&uri)
+                .header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    json["available_sites"]
+        .as_array()
+        .expect("available_sites must be an array")
+        .clone()
+}
+
+#[tokio::test]
+async fn when_single_site_manager_requests_overview_then_available_sites_excludes_other_tenants() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        inner
+            .sites
+            .push(overview_test_site("101", "Begonya Sitesi"));
+        inner
+            .sites
+            .push(overview_test_site("102", "Kardelen Rezidans"));
+    }
+    let token = crate::support::token(&state, "mgr-101", Role::SiteManager, "101", None).await;
+    let available = fetch_overview_available_sites(&state, &token, Some("101")).await;
+    let ids: Vec<&str> = available.iter().filter_map(|s| s["id"].as_str()).collect();
+    assert_eq!(ids, vec!["101"]);
+}
+
+#[tokio::test]
+async fn when_manager_of_two_sites_requests_overview_then_available_sites_includes_both_and_dedups_by_id(
+) {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        // Two distinct tenants sharing the same name must not collapse into one entry.
+        inner.sites.push(overview_test_site("101", "Güneş Sitesi"));
+        inner.sites.push(overview_test_site("102", "Güneş Sitesi"));
+        inner.sites.push(overview_test_site("103", "Diğer Site"));
+        inner
+            .management_terms
+            .push(sitepulse_backend::models::ManagementTermRecord {
+                site_id: "102".to_string(),
+                user_id: "mgr-both".to_string(),
+                role: Role::SiteManager,
+                starts_on: chrono::NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                ends_before: None,
+                decision_ref: "2025/1".to_string(),
+            });
+    }
+    let token = crate::support::token(&state, "mgr-both", Role::SiteManager, "101", None).await;
+    let available = fetch_overview_available_sites(&state, &token, Some("101")).await;
+    let ids: Vec<&str> = available.iter().filter_map(|s| s["id"].as_str()).collect();
+    assert_eq!(ids, vec!["101", "102"]);
+}
+
+#[tokio::test]
+async fn when_manager_is_homeowner_on_other_site_then_available_sites_excludes_resident_site() {
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        inner
+            .sites
+            .push(overview_test_site("101", "Begonya Sitesi"));
+        inner.sites.push(overview_test_site("103", "Yıldız Sitesi"));
+        inner
+            .units
+            .push(sitepulse_backend::models::IndependentUnit {
+                id: "u-103-1".to_string(),
+                site_id: "103".to_string(),
+                block_id: "A".to_string(),
+                unit_number: 1,
+                floor: 1,
+                land_share: 10,
+                owner_user_id: Some("mgr-owner".to_string()),
+                tenant_user_id: None,
+                virtual_iban: None,
+                house_type: None,
+                monthly_tariff_override: None,
+                created_on: None,
+            });
+    }
+    let token = crate::support::token(&state, "mgr-owner", Role::SiteManager, "101", None).await;
+    let available = fetch_overview_available_sites(&state, &token, Some("101")).await;
+    let ids: Vec<&str> = available.iter().filter_map(|s| s["id"].as_str()).collect();
+    assert_eq!(ids, vec!["101"]);
+}
+
+#[tokio::test]
+async fn when_platform_scope_requests_overview_then_available_sites_includes_all_sites_deduped_by_id(
+) {
+    use axum::response::IntoResponse;
+    let state = AppState::new();
+    {
+        let mut inner = state.inner.write().await;
+        inner.sites.clear();
+        inner.sites.push(overview_test_site("101", "Güneş Sitesi"));
+        inner.sites.push(overview_test_site("102", "Güneş Sitesi"));
+        inner.sites.push(overview_test_site("103", "Diğer Site"));
+    }
+    let resp = sitepulse_backend::handlers::get_site_overview(
+        axum::extract::State(state),
+        sitepulse_backend::tenancy::TenantScope::platform(),
+        axum::extract::Query(sitepulse_backend::models::SiteOverviewQuery {
+            site_id: None,
+            period: None,
+        }),
+        None,
+    )
+    .await
+    .into_response();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let ids: Vec<&str> = json["available_sites"]
+        .as_array()
+        .expect("available_sites must be an array")
+        .iter()
+        .filter_map(|s| s["id"].as_str())
+        .collect();
+    assert_eq!(ids, vec!["101", "102", "103"]);
 }
