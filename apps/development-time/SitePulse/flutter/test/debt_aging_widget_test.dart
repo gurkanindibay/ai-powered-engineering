@@ -21,6 +21,7 @@ class _AgingTestController extends DashboardController {
 }
 
 void main() {
+  // covers: SC-09-03-04
   testWidgets(
     'DebtAgingWidget sizes aging boxes to content at desktop width and '
     'labels all-periods scope and principal + late fee totals',
