@@ -23,6 +23,12 @@ List<PermissionScope> permissionScopesFor(UserRole role) {
           isGranted: true,
           isolationNote: 'Tüm platform duyuruları',
         ),
+        PermissionScope(
+          code: 'AUDIT_LOG_READ',
+          title: 'Erişim Kaydı',
+          isGranted: true,
+          isolationNote: 'Platform geneli denetim kayıtları',
+        ),
       ];
     case UserRole.siteManager:
       return const [

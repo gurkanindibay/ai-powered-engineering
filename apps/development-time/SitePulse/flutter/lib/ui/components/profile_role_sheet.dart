@@ -398,72 +398,24 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             );
           }),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: testId(
-              'btn_change_password_sheet',
-              OutlinedButton.icon(
-                key: const Key('btn_change_password_sheet'),
-                onPressed: () => _showChangePasswordDialog(context),
-                icon: const Icon(
-                  Icons.password,
-                  color: AppColors.accentCyan,
-                  size: 18,
-                ),
-                label: Text(
-                  'Şifre Değiştir',
-                  style: TextStyle(
-                    color: AppColors.primaryText(context),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(
-                    color: AppColors.accentCyan.withValues(alpha: 0.4),
-                  ),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
+          _accentOutlinedButton(
+            context,
+            testIdValue: 'btn_change_password_sheet',
+            icon: Icons.password,
+            label: 'Şifre Değiştir',
+            onPressed: () => _showChangePasswordDialog(context),
           ),
           const SizedBox(height: AppSpacing.xl),
           if (widget.controller.userSession.hasPermission('AUDIT_LOG_READ'))
-            SizedBox(
-              width: double.infinity,
-              child: testId(
-                'btn_security_center',
-                OutlinedButton.icon(
-                  key: const Key('btn_security_center'),
-                  onPressed: () => AppFullscreenPage.push<void>(
-                    context: context,
-                    builder: (_) => SecurityCenterPage(
-                      session: widget.controller.userSession,
-                    ),
-                  ),
-                  icon: const Icon(
-                    Icons.security_outlined,
-                    color: AppColors.accentCyan,
-                    size: 18,
-                  ),
-                  label: Text(
-                    'Denetim kayıtları',
-                    style: TextStyle(
-                      color: AppColors.primaryText(context),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(
-                      color: AppColors.accentCyan.withValues(alpha: 0.4),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
+            _accentOutlinedButton(
+              context,
+              testIdValue: 'btn_security_center',
+              icon: Icons.security_outlined,
+              label: 'Denetim kayıtları',
+              onPressed: () => AppFullscreenPage.push<void>(
+                context: context,
+                builder: (_) => SecurityCenterPage(
+                  session: widget.controller.userSession,
                 ),
               ),
             ),
@@ -599,6 +551,43 @@ class _ProfileRoleSheetState extends State<ProfileRoleSheet> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Full-width, cyan-accented outlined action used by the profile sheet.
+  Widget _accentOutlinedButton(
+    BuildContext context, {
+    required String testIdValue,
+    required IconData icon,
+    required String label,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      child: testId(
+        testIdValue,
+        OutlinedButton.icon(
+          key: Key(testIdValue),
+          onPressed: onPressed,
+          icon: Icon(icon, color: AppColors.accentCyan, size: 18),
+          label: Text(
+            label,
+            style: TextStyle(
+              color: AppColors.primaryText(context),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            side: BorderSide(
+              color: AppColors.accentCyan.withValues(alpha: 0.4),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
       ),
     );
   }
