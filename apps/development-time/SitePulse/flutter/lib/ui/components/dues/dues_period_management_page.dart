@@ -210,17 +210,21 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.xs,
               children: [
-                _figure(context, 'Tahakkuk', formatTry(figures.accrued)),
                 _figure(
                   context,
-                  'Tahsil edilen',
+                  'Tahakkuk (kayıtlı zam dahil)',
+                  formatTry(figures.accrued),
+                ),
+                _figure(
+                  context,
+                  'Tahsil edilen (kayıtlı zam dahil)',
                   formatTry(
                     figures.collectedByClose + figures.collectedAfterClose,
                   ),
                 ),
                 _figure(
                   context,
-                  'Bugün açık',
+                  'Bugün açık (kayıtlı zam dahil)',
                   formatTry(figures.currentOutstanding),
                 ),
                 _figure(
@@ -348,10 +352,14 @@ class _DuesPeriodOverviewState extends State<DuesPeriodOverview> {
               children: [
                 _figure(
                   context,
-                  'Tüm dönemler bugün açık',
+                  'Tüm dönemler bugün açık (kayıtlı zam dahil)',
                   formatTry(outstanding),
                 ),
-                _figure(context, 'Toplam tahakkuk', formatTry(accrued)),
+                _figure(
+                  context,
+                  'Toplam tahakkuk (kayıtlı zam dahil)',
+                  formatTry(accrued),
+                ),
                 if (percent != null)
                   _figure(
                     context,

@@ -25,3 +25,11 @@ Feature: Debt aging, delinquency tracking and sub-ledger statement
     When the manager opens the payment stream
     Then the payment shows September and October as its allocated periods
     And the newest payments appear first
+
+  @SC-09-03-04 @layer:gui @role_manager @linked
+  Scenario: Debt aging report labels all-periods scope, reconciles principal and late fees, and sizes boxes to content
+    Given unpaid operational dues exist across multiple billing periods with accrued delay penalties
+    When the site manager opens the debt aging report on a desktop viewport
+    Then the aging section states that it covers all billing periods and principal only
+    And the four aging boxes size to their content in a compact row above the per-unit list
+    And the summary footer reconciles principal, late fees, and total open receivable

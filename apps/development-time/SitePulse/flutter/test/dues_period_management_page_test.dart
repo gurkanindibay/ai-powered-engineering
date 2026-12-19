@@ -160,6 +160,11 @@ void main() {
       matching: find.text(text),
     );
     expect(total('₺700,00'), findsOneWidget);
+    expect(
+      total('Tüm dönemler bugün açık (kayıtlı zam dahil)'),
+      findsOneWidget,
+    );
+    expect(total('Toplam tahakkuk (kayıtlı zam dahil)'), findsOneWidget);
     expect(find.text('2 açık'), findsOneWidget);
     expect(find.text('1 kapalı'), findsOneWidget);
 
@@ -176,4 +181,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('period_action_close_p2')), findsNothing);
   });
+
+  testWidgets(
+    'selected period figures label late-fee scope including paid late fees',
+    (tester) async {
+      final controller = _PeriodsController();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: DuesPeriodOverview(
+                periods: controller.duesPeriods,
+                selectedMonth: '2026-10',
+                loadCollection: (id) async => DuesPeriodCollection.fromJson({
+                  'period_id': id,
+                  'accrued': '1050.00',
+                  'collected_by_close': '600.00',
+                  'collected_after_close': '150.00',
+                  'late_fees_after_close': '50.00',
+                  'corrections_after_close': '0',
+                  'current_outstanding': '300.00',
+                  'units_owing': 2,
+                  'collected_percent': '71.4',
+                }),
+                onSelectMonth: (_) {},
+                onManage: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tahakkuk (kayıtlı zam dahil)'), findsOneWidget);
+      expect(find.text('₺1.050,00'), findsOneWidget);
+      expect(find.text('Tahsil edilen (kayıtlı zam dahil)'), findsOneWidget);
+      expect(find.text('₺750,00'), findsOneWidget);
+      expect(find.text('Bugün açık (kayıtlı zam dahil)'), findsOneWidget);
+      expect(find.text('₺300,00'), findsOneWidget);
+    },
+  );
 }
