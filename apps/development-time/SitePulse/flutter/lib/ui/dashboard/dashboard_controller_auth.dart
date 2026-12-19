@@ -22,6 +22,7 @@ extension DashboardControllerAuth on DashboardController {
     ResidentDashboardCache.clear();
     if (kE2E) writePreference(DashboardController._e2eSessionKey, null);
     _userSession = _userSession.copyWith(permissions: const []);
+    _restoredFromOfflineCache = false;
     _isAuthenticated = false;
     _authMessage = null;
     _lastSiteRegistrationError = null;
@@ -55,6 +56,7 @@ extension DashboardControllerAuth on DashboardController {
     _managedSitesList = [];
     capitalProjectsController.clear();
     paymentsController.clear();
+    _restoredFromOfflineCache = false;
     _userSession = _createSession(UserRole.homeOwner, AuthProvider.local);
   }
 
@@ -398,6 +400,7 @@ extension DashboardControllerAuth on DashboardController {
     }
 
     final resolvedRole = await _openServerUser(userData, email, AuthProvider.local);
+    _restoredFromOfflineCache = false;
     _isAuthenticated = true;
     final prefix = successMessagePrefix ?? 'Giriş yapıldı';
     _authMessage = '$prefix (${resolvedRole.displayName}).';
@@ -505,14 +508,6 @@ extension DashboardControllerAuth on DashboardController {
     // A temporary password unlocks nothing but the password change
     // screen: business data is loaded only once it is changed.
     final mustChangePassword = user['must_change_password'] == true;
-    if (!mustChangePassword) {
-      await _loadRoleData(
-        role: role,
-        email: email,
-        siteId: user['site_id']?.toString() ?? '',
-        unitId: user['unit_id']?.toString() ?? '',
-      );
-    }
     _userSession = _createSession(
       role,
       provider,
@@ -521,7 +516,53 @@ extension DashboardControllerAuth on DashboardController {
       customPhone: user['phone']?.toString() ?? '',
       mustChangePassword: mustChangePassword,
     ).copyWith(id: user['id']?.toString(), permissions: permissions);
+    if (!mustChangePassword) {
+      await _loadRoleData(
+        role: role,
+        email: email,
+        siteId: user['site_id']?.toString() ?? '',
+        unitId: user['unit_id']?.toString() ?? '',
+      );
+    }
     return role;
+  }
+
+  /// Restores the last synchronized resident dashboard on native offline cold start.
+  bool restoreOfflineResidentSession() {
+    final cached = ResidentDashboardCache.readAuthorizedOfflineSession();
+    if (cached == null) return false;
+    _userSession = _createSession(
+      cached.role,
+      AuthProvider.local,
+      customName: cached.fullName.isNotEmpty ? cached.fullName : cached.email,
+      customEmail: cached.email,
+    ).copyWith(
+      id: cached.residentId,
+      siteName: cached.siteName,
+      unitName: cached.unitName,
+    );
+    _activeUnit = ApartmentUnit(
+      id: cached.unitId,
+      siteId: cached.siteId,
+      siteName: cached.siteName,
+      block: '',
+      unitNo: 0,
+      floor: 0,
+      landShare: 1,
+      ownerName: cached.fullName.isNotEmpty ? cached.fullName : cached.email,
+      tenantName: '',
+      virtualIban: cached.snapshot.virtualIban ?? '',
+      advancePayment: cached.snapshot.advancePayment,
+    );
+    residentDashboardLoad.markAnswered(cached.unitId);
+    _isOffline = true;
+    _lastSyncTime = 'Çevrimdışı önbellekten yüklendi';
+    _restoredFromOfflineCache = true;
+    _isAuthenticated = true;
+    _applySnapshot(cached.snapshot);
+    _authMessage = null;
+    notify();
+    return true;
   }
 
   Future<bool> loginWithPassword(

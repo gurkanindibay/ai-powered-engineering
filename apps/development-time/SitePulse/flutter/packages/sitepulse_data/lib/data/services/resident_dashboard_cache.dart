@@ -20,15 +20,86 @@ class ResidentDashboardCache {
     required String siteId,
     required String unitId,
     required Map<String, dynamic> data,
+    String? fullName,
+    String? siteName,
+    String? unitName,
   }) {
     final scope = _scope(email, residentId, role, siteId, unitId);
     if (scope == null) {
       return;
     }
     try {
-      writePreference(_key, json.encode({'scope': scope, 'data': data}));
+      final envelope = <String, dynamic>{
+        'scope': scope,
+        'data': data,
+        if (fullName != null || siteName != null || unitName != null)
+          'display': {
+            'full_name': ?fullName,
+            'site_name': ?siteName,
+            'unit_name': ?unitName,
+          },
+      };
+      writePreference(_key, json.encode(envelope));
     } catch (_) {
       // A blocked or full browser store must not fail a successful live sync.
+    }
+  }
+
+  /// Restores the last authorized resident session and dashboard snapshot
+  /// from local storage for offline startup (`SC-01-06-01`).
+  static CachedResidentSession? readAuthorizedOfflineSession() {
+    try {
+      final raw = readPreference(_key);
+      if (raw == null) {
+        return null;
+      }
+      final envelope = json.decode(raw) as Map<String, dynamic>;
+      final scope = envelope['scope'];
+      final data = envelope['data'];
+      if (scope is! Map || data is! Map) {
+        return null;
+      }
+      final email = scope['email']?.toString().trim().toLowerCase() ?? '';
+      final residentId = scope['resident_id']?.toString() ?? '';
+      final roleName = scope['role']?.toString() ?? '';
+      final siteId = scope['site_id']?.toString() ?? '';
+      final unitId = scope['unit_id']?.toString() ?? '';
+      if (email.isEmpty ||
+          residentId.isEmpty ||
+          siteId.isEmpty ||
+          unitId.isEmpty) {
+        return null;
+      }
+      final role = UserRole.values.cast<UserRole?>().firstWhere(
+        (r) =>
+            r != null &&
+            r.name == roleName &&
+            (r == UserRole.homeOwner || r == UserRole.homeResident),
+        orElse: () => null,
+      );
+      if (role == null) {
+        return null;
+      }
+      final display = envelope['display'] is Map
+          ? Map<String, dynamic>.from(envelope['display'] as Map)
+          : const <String, dynamic>{};
+      final snapshot = ResidentDashboardSnapshot.fromJson(
+        Map<String, dynamic>.from(data),
+        unitId,
+      );
+      return CachedResidentSession(
+        email: email,
+        residentId: residentId,
+        role: role,
+        siteId: siteId,
+        unitId: unitId,
+        fullName: display['full_name']?.toString() ?? '',
+        siteName: display['site_name']?.toString() ?? '',
+        unitName: display['unit_name']?.toString() ?? '',
+        snapshot: snapshot,
+      );
+    } catch (_) {
+      return null;
     }
   }
 
@@ -98,6 +169,31 @@ class ResidentDashboardCache {
       'unit_id': unitId,
     };
   }
+}
+
+/// Authorized non-secret resident session metadata paired with a cached snapshot.
+class CachedResidentSession {
+  final String email;
+  final String residentId;
+  final UserRole role;
+  final String siteId;
+  final String unitId;
+  final String fullName;
+  final String siteName;
+  final String unitName;
+  final ResidentDashboardSnapshot snapshot;
+
+  const CachedResidentSession({
+    required this.email,
+    required this.residentId,
+    required this.role,
+    required this.siteId,
+    required this.unitId,
+    required this.fullName,
+    required this.siteName,
+    required this.unitName,
+    required this.snapshot,
+  });
 }
 
 /// Typed resident dashboard values parsed from the live or cached API payload.
