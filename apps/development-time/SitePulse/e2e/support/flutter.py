@@ -208,15 +208,20 @@ def directory_has_more_pages(page: Page, result_label: str = "daire") -> bool:
 
 
 def turn_directory_page(page: Page, prefix: str, *, direction: str = "next") -> None:
-    """Click the pager's next or previous button and wait for row ids to change."""
+    """Activate the pager's next or previous button and wait for row ids to change.
+
+    The button is activated by a DOM click event on its tappable semantics node, not by a mouse
+    click. A mouse click that a toast intercepts makes Playwright retry with other scroll
+    alignments, which leaves Flutter's clipped semantics container scrolled sideways, away from
+    the painted widgets; later pointer clicks then miss the button (#1283, WebKit).
+    """
     btn_id = "directory_next_page_btn" if direction == "next" else "directory_previous_page_btn"
     first_before = page.eval_on_selector_all(
         f'[{ID_ATTR}^="{prefix}"]',
         f"els => els.map(e => e.getAttribute('{ID_ATTR}'))",
     )
-    btn = by_id(page, btn_id).first
-    btn.scroll_into_view_if_needed()
-    btn.click()
+    button = f'[{ID_ATTR}="{btn_id}"]'
+    page.locator(f"{button}[flt-tappable], {button} [flt-tappable]").first.dispatch_event("click")
     page.wait_for_function(
         f"""([prefix, prev]) => {{
             const cur = [...document.querySelectorAll(`[{ID_ATTR}^="${{prefix}}"]`)]
