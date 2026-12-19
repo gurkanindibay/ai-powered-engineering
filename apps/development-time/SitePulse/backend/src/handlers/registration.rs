@@ -18,10 +18,10 @@ pub async fn generate_registration_link(
     State(state): State<AppState>,
     scope: crate::tenancy::TenantScope,
     Query(q): Query<SiteIdParam>,
-) -> Result<Json<SiteInvitationLinkResponse>, crate::tenancy::TenantDenied> {
+) -> Result<Json<SiteInvitationLinkResponse>, crate::error::AppError> {
     let site_id = scope.pinned(q.site_id)?;
     let service = RegistrationApprovalService::new(state);
-    Ok(Json(service.generate_invitation_link(&site_id).await))
+    Ok(Json(service.generate_invitation_link(&site_id).await?))
 }
 
 pub async fn submit_self_registration(

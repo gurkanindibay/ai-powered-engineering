@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sitepulse_domain/domain/repositories/public_registration_repository.dart';
 
 import '../auth/account_link_screen.dart';
 import '../auth/dev_quick_login.dart';
@@ -6,6 +7,7 @@ import '../auth/force_password_change_screen.dart';
 import '../auth/login_screen.dart';
 import '../dashboard/dashboard_controller.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../features/registration/views/public_registration_screen.dart';
 import 'app_routes.dart';
 
 /// Parses browser URLs into [Uri]s and back (no transformation needed).
@@ -33,23 +35,35 @@ class AppRouteParser extends RouteInformationParser<Uri> {
 class AppRouterDelegate extends RouterDelegate<Uri>
     with ChangeNotifier, PopNavigatorRouterDelegateMixin<Uri> {
   final DashboardController controller;
+  final PublicRegistrationRepository? publicRegistrationRepository;
+  final Uri Function()? initialBrowserUriProvider;
 
   @override
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
   int _tab = 0;
   Uri? _pendingDeepLink;
+  bool _consumedInitialBrowserRoute = false;
 
   /// An activation or email-confirmation link being handled; shown above everything else.
   Uri? _accountLink;
 
+  /// A public `/join/...` invitation link being handled without requiring login.
+  Uri? _publicRegistrationUri;
+
   // Page identity for the Navigator, not an automation target. testid-lint: ignore
   static const _accountLinkPageKey = ValueKey('account-link');
+  // Page identity for the Navigator, not an automation target. testid-lint: ignore
+  static const _publicRegistrationPageKey = ValueKey('public-registration');
   bool _wasAuthenticated;
   bool _wasPasswordChangeRequired;
   Object? _sessionIdentity;
 
-  AppRouterDelegate(this.controller)
+  AppRouterDelegate(
+    this.controller, {
+    this.publicRegistrationRepository,
+    this.initialBrowserUriProvider,
+  })
     : _wasAuthenticated = controller.isAuthenticated,
       _wasPasswordChangeRequired = controller.requiresPasswordChange,
       _sessionIdentity = controller.isAuthenticated
@@ -72,6 +86,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     final previousIdentity = _sessionIdentity;
     final previousTab = _tab;
     final previousAccountLink = _accountLink;
+    final previousPublicRegistration = _publicRegistrationUri;
 
     final authenticated = controller.isAuthenticated;
     final mustChange = controller.requiresPasswordChange;
@@ -108,7 +123,8 @@ class AppRouterDelegate extends RouterDelegate<Uri>
         mustChange != previousMustChange ||
         nextIdentity != previousIdentity ||
         _tab != previousTab ||
-        _accountLink != previousAccountLink) {
+        _accountLink != previousAccountLink ||
+        _publicRegistrationUri != previousPublicRegistration) {
       notifyListeners();
     }
   }
@@ -121,6 +137,7 @@ class AppRouterDelegate extends RouterDelegate<Uri>
 
   @override
   Uri get currentConfiguration =>
+      _publicRegistrationUri ??
       _accountLink ??
       (controller.requiresPasswordChange
           ? Uri(path: AppRoutes.changePassword)
@@ -131,18 +148,53 @@ class AppRouterDelegate extends RouterDelegate<Uri>
     notifyListeners();
   }
 
+  void _closePublicRegistration() {
+    if (_publicRegistrationUri == null) return;
+    _publicRegistrationUri = null;
+    notifyListeners();
+  }
+
+  Uri _resolveInitialBrowserPathIfNeeded(Uri configuration) {
+    if (_consumedInitialBrowserRoute) return configuration;
+    _consumedInitialBrowserRoute = true;
+    final isRootFallback =
+        (configuration.path.isEmpty || configuration.path == '/') &&
+        configuration.queryParameters.isEmpty &&
+        configuration.fragment.isEmpty;
+    if (!isRootFallback) return configuration;
+    final browserUri = (initialBrowserUriProvider ?? () => Uri.base)();
+    if (!AppRoutes.isPublicRegistrationUri(browserUri)) {
+      return configuration;
+    }
+    return Uri(
+      path: browserUri.path,
+      queryParameters: browserUri.queryParameters.isEmpty
+          ? null
+          : browserUri.queryParameters,
+    );
+  }
+
   @override
   Future<void> setNewRoutePath(Uri configuration) async {
-    if (configuration.path == AppRoutes.activate ||
-        configuration.path == AppRoutes.confirmEmail ||
-        configuration.path == AppRoutes.resetPassword) {
-      _accountLink = configuration;
+    final effective = _resolveInitialBrowserPathIfNeeded(configuration);
+    if (AppRoutes.isPublicRegistrationUri(effective)) {
+      _accountLink = null;
+      _publicRegistrationUri = effective;
       notifyListeners();
       return;
     }
+    if (effective.path == AppRoutes.activate ||
+        effective.path == AppRoutes.confirmEmail ||
+        effective.path == AppRoutes.resetPassword) {
+      _publicRegistrationUri = null;
+      _accountLink = effective;
+      notifyListeners();
+      return;
+    }
+    _publicRegistrationUri = null;
     if (!controller.isAuthenticated) {
       final quickLoginTab = await DevQuickLoginGate.tryHandleQuickLogin(
-        uri: configuration,
+        uri: effective,
         controller: controller,
       );
       if (quickLoginTab != null) {
@@ -156,23 +208,23 @@ class AppRouterDelegate extends RouterDelegate<Uri>
       }
 
       final isLogin =
-          configuration.path == AppRoutes.login ||
-          configuration.path == AppRoutes.quickLogin ||
-          configuration.path == AppRoutes.changePassword ||
-          configuration.path == '/' ||
-          configuration.path.isEmpty;
-      _pendingDeepLink = isLogin ? null : configuration;
+          effective.path == AppRoutes.login ||
+          effective.path == AppRoutes.quickLogin ||
+          effective.path == AppRoutes.changePassword ||
+          effective.path == '/' ||
+          effective.path.isEmpty;
+      _pendingDeepLink = isLogin ? null : effective;
       notifyListeners();
       return;
     }
     if (controller.requiresPasswordChange) {
       // Nothing opens before the password is changed; keep the link for afterwards.
-      if (configuration.path != AppRoutes.changePassword)
-        _pendingDeepLink = configuration;
+      if (effective.path != AppRoutes.changePassword)
+        _pendingDeepLink = effective;
       notifyListeners();
       return;
     }
-    _tab = AppRoutes.resolve(controller, configuration) ?? 0;
+    _tab = AppRoutes.resolve(controller, effective) ?? 0;
     _sessionIdentity = (controller.userRole, controller.siteAdminPath);
     notifyListeners();
   }
@@ -180,6 +232,9 @@ class AppRouterDelegate extends RouterDelegate<Uri>
   @override
   Widget build(BuildContext context) {
     final signedIn = controller.isAuthenticated;
+    final publicRegistrationTarget = _publicRegistrationUri == null
+        ? null
+        : AppRoutes.parsePublicRegistration(_publicRegistrationUri!);
     return Navigator(
       key: navigatorKey,
       pages: [
@@ -218,9 +273,19 @@ class AppRouterDelegate extends RouterDelegate<Uri>
               onDone: _closeAccountLink,
             ),
           ),
+        if (publicRegistrationTarget != null)
+          MaterialPage<void>(
+            key: _publicRegistrationPageKey,
+            child: PublicRegistrationScreen(
+              target: publicRegistrationTarget,
+              onDone: _closePublicRegistration,
+              repository: publicRegistrationRepository,
+            ),
+          ),
       ],
       onDidRemovePage: (page) {
         if (page.key == _accountLinkPageKey) _closeAccountLink();
+        if (page.key == _publicRegistrationPageKey) _closePublicRegistration();
       },
     );
   }
