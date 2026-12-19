@@ -1,0 +1,157 @@
+//! `GET /api/v1/audit/events` hides audit-access events unless asked, keeps
+//! recording every read, and stays inside the caller's tenant.
+//!
+//! Needs PostgreSQL and `DB_PASS`; run by the `rust-db-test` gate.
+
+use std::sync::OnceLock;
+
+use axum::body::{to_bytes, Body};
+use axum::http::{Request, StatusCode};
+use axum::Router;
+use sitepulse_backend::{app::build_router, auth, state::AppState};
+use tower::ServiceExt;
+
+fn manager_password() -> &'static str {
+    static PASSWORD: OnceLock<String> = OnceLock::new();
+    PASSWORD.get_or_init(|| format!("Audit-Manager-{}", uuid::Uuid::new_v4()))
+}
+
+async fn login(app: &Router, email: &str) -> String {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/login")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({ "email": email, "password": manager_password() })
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    assert_eq!(status, StatusCode::OK, "login as {}: {}", email, json);
+    json["access_token"].as_str().expect("token").to_string()
+}
+
+async fn get(app: &Router, uri: &str, token: &str) -> (StatusCode, serde_json::Value) {
+    let req = Request::builder()
+        .method("GET")
+        .uri(uri)
+        .header("authorization", format!("Bearer {}", token))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), 4 * 1024 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
+fn actions(body: &serde_json::Value) -> Vec<String> {
+    body["events"]
+        .as_array()
+        .expect("events array")
+        .iter()
+        .map(|e| e["action"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "needs PostgreSQL (DB_PASS); run by the rust-db-test gate"]
+async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
+    let db = crate::test_db::create("audit_access").await;
+    let hash = auth::hash_password(manager_password()).expect("hash");
+    let client = db.owner.get().await.expect("connection");
+    client
+        .execute(
+            "WITH s AS (SELECT id FROM sites WHERE deleted_at IS NULL),
+                  p AS (INSERT INTO persons (full_name, email, person_type)
+                        SELECT 'Manager ' || id, 'manager' || id || '@audit.test', 'SITE_MANAGER' FROM s
+                        RETURNING id, email)
+             INSERT INTO users (site_id, person_id, email, password_hash, role, must_change_password)
+             SELECT s.id, p.id, p.email, $1, 'SITE_MANAGER', FALSE
+             FROM s JOIN p ON p.email = 'manager' || s.id || '@audit.test'",
+            &[&hash],
+        )
+        .await
+        .expect("seed managers");
+    let site_a: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'begonya-sitesi'", &[])
+        .await
+        .expect("site a")
+        .get(0);
+    let site_b: i64 = client
+        .query_one("SELECT id FROM sites WHERE slug = 'kardelen-rezidans'", &[])
+        .await
+        .expect("site b")
+        .get(0);
+    client
+        .batch_execute(&format!(
+            "INSERT INTO audit_events(request_id,actor_kind,site_id,action,resource_type,outcome)
+             VALUES ('seed-a','SERVICE',{site_a},'PAYMENT_RECORDED','payments','SUCCESS'),
+                    ('seed-b','SERVICE',{site_b},'OTHER_TENANT_EVENT','payments','SUCCESS')"
+        ))
+        .await
+        .expect("seed events");
+
+    let state = AppState::with_pool(Some(db.pool.clone()));
+    state.reload_from_db().await.expect("load state");
+    let app = build_router(state);
+    let token = login(&app, &format!("manager{}@audit.test", site_a)).await;
+
+    // First read is recorded but never shown by default.
+    let (status, first) = get(&app, "/api/v1/audit/events", &token).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let (status, default_list) = get(&app, "/api/v1/audit/events", &token).await;
+    assert_eq!(status, StatusCode::OK);
+    let default_actions = actions(&default_list);
+    assert!(default_actions.contains(&"PAYMENT_RECORDED".to_string()));
+    assert!(!default_actions.iter().any(|a| a.starts_with("AUDIT_LOG_")));
+    let (_, explicit_false) = get(
+        &app,
+        "/api/v1/audit/events?include_access_events=false",
+        &token,
+    )
+    .await;
+    assert!(!actions(&explicit_false)
+        .iter()
+        .any(|a| a.starts_with("AUDIT_LOG_")));
+
+    // Opting in shows the access events that every read above recorded.
+    let (status, all) = get(
+        &app,
+        "/api/v1/audit/events?include_access_events=true",
+        &token,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let reads = actions(&all)
+        .iter()
+        .filter(|a| a.as_str() == "AUDIT_LOG_READ")
+        .count();
+    assert!(reads >= 3, "reads must stay recorded, saw {reads}");
+
+    // An export is not filtered: it keeps the access events, with or without the flag.
+    let (status, export) = get(&app, "/api/v1/audit/export", &token).await;
+    assert_eq!(status, StatusCode::OK, "{export}");
+    assert!(actions(&export).contains(&"AUDIT_LOG_READ".to_string()));
+
+    // Tenant scope holds with and without the flag.
+    for uri in [
+        "/api/v1/audit/events",
+        "/api/v1/audit/events?include_access_events=true",
+    ] {
+        let (_, body) = get(&app, uri, &token).await;
+        assert!(
+            !actions(&body).contains(&"OTHER_TENANT_EVENT".to_string()),
+            "{uri} leaked another tenant's event"
+        );
+    }
+    drop(client);
+    db.drop_db().await;
+}

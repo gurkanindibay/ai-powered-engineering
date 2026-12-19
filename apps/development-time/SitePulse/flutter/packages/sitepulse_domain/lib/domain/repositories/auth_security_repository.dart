@@ -23,5 +23,6 @@ abstract interface class AuthSecurityRepository {
     bool export = false,
     int? beforeEventId,
     int limit = 100,
+    bool includeAccessEvents = false,
   });
 }

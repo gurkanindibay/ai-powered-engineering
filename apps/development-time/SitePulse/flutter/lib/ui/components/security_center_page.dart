@@ -27,6 +27,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
   bool _busy = false;
   int? _before;
   bool _more = true;
+  bool _includeAccessEvents = false;
 
   AuthSecurityRepository get _repo =>
       widget.repository ?? RepositoryRegistry.authSecurity();
@@ -85,12 +86,23 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
     }
   }
 
+  Future<void> _toggleAccessEvents(bool value) {
+    setState(() {
+      _includeAccessEvents = value;
+      _events = const [];
+      _before = null;
+      _more = true;
+    });
+    return _load();
+  }
+
   Future<void> _load({bool export = false}) async {
     setState(() => _busy = true);
     try {
       final rows = await _repo.fetchAuditEvents(
         export: export,
         beforeEventId: _before,
+        includeAccessEvents: _includeAccessEvents,
       );
       if (!mounted) {
         return;
@@ -151,6 +163,12 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
             key: const Key('security_export'), onPressed: _busy ? null : () => _load(export: true),
             icon: const Icon(Icons.download_outlined), label: const Text('Open recent events for export'),
           )),
+        testId('security_show_access_events', SwitchListTile(
+          key: const Key('security_show_access_events'), contentPadding: EdgeInsets.zero,
+          value: _includeAccessEvents,
+          onChanged: _busy ? null : _toggleAccessEvents,
+          title: const Text('Denetim erişim kayıtlarını göster'),
+        )),
         for (final event in _events)
           ListTile(contentPadding: EdgeInsets.zero,
             title: Text('${event['action']}'),

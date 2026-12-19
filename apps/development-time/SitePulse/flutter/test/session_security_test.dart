@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sitepulse_domain/domain/models/auth_models.dart';
+import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 import 'package:sitepulse/api_client.dart';
 import 'package:sitepulse/ui/components/security_center_page.dart';
 import 'package:sitepulse/ui/dashboard/dashboard_controller.dart';
@@ -178,4 +179,34 @@ void main() {
     expect(find.text('Audit events'), findsNothing);
     expect(find.byKey(const Key('security_export')), findsNothing);
   });
+
+  testWidgets('audit access toggle reloads events from the first page', (tester) async {
+    const session = UserSession(id: '1', fullName: 'Manager', email: 'manager@example.com', phone: '',
+      role: UserRole.siteManager, siteName: 'Site', unitName: 'Unit', authProvider: AuthProvider.local,
+      permissions: [PermissionScope(code: 'AUDIT_LOG_READ', title: 'Audit', isGranted: true, isolationNote: '')]);
+    final repo = _AuditRepo();
+    await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(session: session, repository: repo)));
+    await tester.pumpAndSettle();
+    expect(repo.calls, [(false, null)]);
+    expect(find.text('Denetim erişim kayıtlarını göster'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('security_show_access_events')));
+    await tester.pumpAndSettle();
+    expect(repo.calls.last, (true, null));
+    expect(find.text('AUDIT_LOG_READ'), findsOneWidget);
+  });
+}
+
+class _AuditRepo extends Fake implements AuthSecurityRepository {
+  final calls = <(bool, int?)>[];
+  @override
+  Future<List<Map<String, dynamic>>> fetchAuditEvents({
+    bool export = false, int? beforeEventId, int limit = 100, bool includeAccessEvents = false,
+  }) async {
+    calls.add((includeAccessEvents, beforeEventId));
+    return [
+      {'event_id': 2, 'action': includeAccessEvents ? 'AUDIT_LOG_READ' : 'PAYMENT_CREATED',
+       'occurred_at': 't', 'actor_kind': 'USER', 'resource_type': 'x', 'outcome': 'SUCCESS'},
+    ];
+  }
 }
