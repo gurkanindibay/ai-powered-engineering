@@ -93,8 +93,8 @@ async fn audit_access_events_are_hidden_by_default_but_still_recorded() {
     client
         .batch_execute(&format!(
             "INSERT INTO audit_events(request_id,actor_kind,site_id,action,resource_type,outcome)
-             VALUES ('seed-a','SYSTEM',{site_a},'PAYMENT_RECORDED','payments','SUCCESS'),
-                    ('seed-b','SYSTEM',{site_b},'OTHER_TENANT_EVENT','payments','SUCCESS')"
+             VALUES ('seed-a','SERVICE',{site_a},'PAYMENT_RECORDED','payments','SUCCESS'),
+                    ('seed-b','SERVICE',{site_b},'OTHER_TENANT_EVENT','payments','SUCCESS')"
         ))
         .await
         .expect("seed events");
