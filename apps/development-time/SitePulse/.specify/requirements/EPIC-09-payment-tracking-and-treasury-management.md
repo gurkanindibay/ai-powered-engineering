@@ -4,7 +4,7 @@
 > **Module:** `backend-rust`, `flutter-ui`, `flutter-domain`, `postgres-db`  
 > **Bounded Context:** `Treasury & Billing Context` (Integrated with `Property & Occupancy Registry Context`)  
 > **Status:** SPECIFIED / IN PROGRESS (7 / 7 Stories Specified)  
-> **Target Audience:** `SITE_MANAGER`, `PROPERTY_OWNER`, `TENANT`, `SAAS_ADMIN`  
+> **Target Audience:** `SITE_MANAGER`, `HOME_OWNER`, `HOME_RESIDENT`, `AUDITOR`, `ACCOUNTANT`, `SAAS_ADMIN` (debtor types: `OWNER`, `TENANT`)  
 > **Governing Standards:** Kat Mülkiyeti Kanunu (634 Sayılı KMK Madde 20 & 22), Türk Borçlar Kanunu (TBK Madde 83 & 314), GAAP Dual-Ledger Accounting, TCMB FAST / Açık Bankacılık Standartları  
 > **Invariants:** Strict decimal precision (`NUMERIC(15, 2)` / `rust_decimal::Decimal`), English-only code identifiers, zero floating-point arithmetic, immutable collection ledger.
 
@@ -53,7 +53,7 @@ flowchart TD
 
         subgraph CoreTreasury ["Finans & Cari Hesap Motoru"]
             PaymentEntry[PaymentEntry Aggregate Root]
-            AllocationEngine[4 Kademeli FIFO Dağıtım Motoru]
+            AllocationEngine[TBK 101 -> 102 -> 100 Dağıtım Motoru]
             SubLedger[Çift Defter: Kiracı Cari vs Malik Cari]
             PenaltyEngine[KMK %5 Gecikme Tazminatı Motoru]
             ReceiptVoucher[Resmi Tahsilat Makbuzu #TAH-XXXX]
@@ -112,7 +112,7 @@ flowchart TD
 
 ### 2.3 Inter-Ledger Advance-to-Capital Offset Workflow (Virman)
 
-When a tenant sends funds that exceed their operational dues, creating an advance balance (`advance_payment`), this balance can be seamlessly transferred to offset the landlord's capital dues:
+When a tenant sends funds that exceed their operational dues, creating a debtor-scoped advance balance (`advance_balances` + `advance_ledger_entries`, with post-exit/transfer holds in `person_advance_holds`), the resident can submit an inter-ledger virman request (`POST /api/v1/residents/{unit_id}/virman-requests`) for Site Manager approval (`POST /api/v1/resident-requests/virman/{id}/decide`), or the Site Manager can execute a direct inter-ledger virman (`POST /api/v1/payments/inter-ledger-transfer`) to settle the landlord's capital dues:
 
 ```mermaid
 sequenceDiagram
@@ -128,13 +128,14 @@ sequenceDiagram
     Tenant->>Ledger: Kiracı ₺4.400 gönderdi (₺1.400 Aidat kapandı, ₺3.000 Avans kaldı)
     Ledger-->>Manager: Bildirim: Daire 14'te ₺3.000 Kiracı Avansı ve ₺3.000 Malik Demirbaş Borcu var!
     
-    alt Yönetici Paneli Üzerinden Virman
-        Manager->>Engine: "Avansı Demirbaşa Mahsup Et" tıklar
-    else Kiracı Mobil Uygulaması Üzerinden
-        Tenant->>Engine: "Avansımı Ev Sahibinin Demirbaş Borcuna Say" seçer
+    alt Yönetici Doğrudan Virman (LedgerManageAll)
+        Manager->>Engine: POST /api/v1/payments/inter-ledger-transfer
+    else Kiracı Virman Talebi + Yönetici Onayı (FinanceManage)
+        Tenant->>Manager: POST /api/v1/residents/{unit_id}/virman-requests
+        Manager->>Engine: POST /api/v1/resident-requests/virman/{id}/decide (Approve)
     end
 
-    Engine->>Ledger: units.advance_payment -= ₺3.000,00 (Kiracı Avansı Düşüldü)
+    Engine->>Ledger: advance_balances (TENANT) -= ₺3.000,00 (advance_ledger_entries VIRMAN_DEBIT)
     Engine->>Ledger: Kat Maliki Asansör Demirbaş Borcu = PAID (Ödendi)
     Engine->>Receipt: Üret: Resmi Kira Mahsup Dekontu (#TAH-2026-000481)
     Receipt-->>Tenant: İndirilebilir PDF Dekont: "Malik adına ödenmiştir (KMK 22)"
@@ -201,11 +202,10 @@ Executable scenarios: [`STORY-09-01-unified-payment-stream.feature`](../features
 
 ### STORY-09-02: Dual-Ledger FIFO Payment Allocation & KMK Interest Settlement Engine
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-16`
-- **Description:** When a payment is delivered (or confirmed manually), the allocation engine must automatically settle outstanding obligations according to Kat Mülkiyeti Kanunu (KMK Article 20) and Turkish accounting conventions using a deterministic waterfall:
-  1. **Tier 1:** Outstanding KMK Statutory Delay Penalties (`delay_penalty` - 5% monthly daily pro-rated).
-  2. **Tier 2:** Oldest unpaid Operational Dues (`OPERATIONAL_DUES`) for that debtor/occupancy.
-  3. **Tier 3:** Oldest unpaid Capital Dues (`CAPITAL_DUES`) if the payer is the Property Owner.
-  4. **Tier 4 (Surplus):** Any remaining balance is credited to the unit's `advance_payment` (Avans Bakiye) reservoir.
+- **Description:** When a payment is delivered (or confirmed manually), the allocation engine (`backend/src/services/payment_tracking_service/payment_recording.rs`) settles outstanding obligations for the settling debtor according to Kat Mülkiyeti Kanunu (KMK Article 20) and Turkish Code of Obligations (**TBK 101 → TBK 102 → TBK 100**):
+  1. **TBK 101 (Designated Liabilities First):** Any liabilities explicitly designated by the payer are settled first, each using the **TBK 100** waterfall (accrued KMK 20 delay penalty first, then principal).
+  2. **TBK 102 (Oldest Open Liabilities):** Any remaining funds settle the settling debtor's other open liabilities oldest due-date first, each using **TBK 100** (penalty, then principal).
+  3. **Surplus:** Any remaining balance is credited to the settling debtor's advance reservoir (`advance_balances` + `advance_ledger_entries`, with post-exit/title-transfer holds in `person_advance_holds`, `V52__person_advance_holds.sql`).
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Settle delay penalty first, then oldest dues, then credit surplus as advance
@@ -213,8 +213,8 @@ Executable scenarios: [`STORY-09-01-unified-payment-stream.feature`](../features
     When a payment of ₺2.000,00 is received via Sanal IBAN
     Then ₺23,33 is allocated to clear the delay penalty
     And ₺1.400,00 is allocated to settle the principal dues liability (Status = PAID)
-    And the surplus of ₺576,67 is credited to the unit's advance balance
-    And the payment allocation audit record reflects the exact 3-tier distribution
+    And the surplus of ₺576,67 is credited to the settling debtor's advance balance (advance_balances / advance_ledger_entries)
+    And the payment allocation audit record reflects the TBK 101/102/100 distribution
   ```
 
 Executable scenarios: [`STORY-09-02-fifo-allocation-engine.feature`](../features/EPIC-09/STORY-09-02-fifo-allocation-engine.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
@@ -272,7 +272,7 @@ Executable scenarios: [`STORY-09-04-payment-receipts.feature`](../features/EPIC-
   2. Closes tenant's active billing session and stamps exit balance on `unit_occupancies.exit_balance`.
   3. Freezes historical receivables without deleting them.
   4. Automatically shifts future recurring operational dues liabilities to Property Owner while unit is `VACANT`.
-  5. If tenant left an unsettled balance, alerts Site Manager with option to transfer guarantor liability to Property Owner under KMK Art. 22.
+  5. Joint owner liability for tenant operational dues under KMK Art. 22 is tracked automatically via `dues_liability_joint_owners` (`V47__tenant_joint_liability_owners.sql`) and surfaced on the resident statement (`backend/src/services/resident_statement.rs`) without requiring a manual guarantor transfer on move-out.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin
   Scenario: Move-out freezes tenant balance and shifts recurring accrual to owner
@@ -291,7 +291,7 @@ Executable scenarios: [`STORY-09-05-move-out-settlement.feature`](../features/EP
 - **Epic Ref:** `EPIC-09` | **Task Ref:** `task-16`, `task-17`
 - **Description:** Under Turkish lease agreements and KMK Art. 22, landlords frequently request tenants to pay capital/fixture assessments (*Demirbaş*) on their behalf and deduct the amount from their rent. The system must support this workflow through three coordinated paths:
   1. **NLP Keyword Intent Extraction:** When a tenant's transfer contains keywords like `"DEMİRBAŞ"`, `"ASANSÖR"`, `"ÇATI"`, `"MANTOLAMA"`, or `"MALİK ADINA"`, route the funds to settle the owner's `CAPITAL_DUES` liability rather than operational dues.
-  2. **Inter-Ledger Advance Offset ("Avansı Demirbaşa Aktar"):** If the tenant overpays or has an advance balance (`advance_payment`), provide a 1-click action in both Manager and Tenant screens to transfer the advance balance to settle the owner's capital dues with full audit logging.
+  2. **Inter-Ledger Advance Offset ("Avansı Demirbaşa Aktar"):** Direct inter-ledger virman (`POST /api/v1/payments/inter-ledger-transfer`) requires `LedgerManageAll` (Site Manager only); tenants/residents submit **virman requests** (`POST /api/v1/residents/{unit_id}/virman-requests` in `flutter/lib/ui/payments/resident_self_service.dart`) that await Site Manager approval (`GET /api/v1/resident-requests/virman`, `POST /api/v1/resident-requests/virman/{id}/decide`, requiring `FinanceManage`) with full audit logging.
   3. **Official Rent-Deduction Receipt:** Generate an official receipt (`#TAH-YYYY-XXXXXX`) that explicitly declares: *“Payer: Tenant (Canan Kaya), Debtor: Property Owner (Selim Evsahibi), Purpose: Capital Elevator Assessment under KMK Art. 22 (Eligible for rent offset)”*.
 - **Acceptance Criteria (Gherkin):**
   ```gherkin

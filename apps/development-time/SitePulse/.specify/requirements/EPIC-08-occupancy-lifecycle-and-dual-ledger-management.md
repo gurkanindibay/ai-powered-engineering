@@ -189,4 +189,4 @@ Executable scenarios: [`STORY-08-11-unit-workspace.feature`](../features/EPIC-08
 - **Description:** Every unit action (tenant move-in and move-out, owner rents out and takes back, replace tenant, owner move-in and move-out, title transfer, household member changes) is performed several times in a row. After each run the unit status, the allowed commands, the occupancy history and the transition audit are checked. A move-out also moves out the person's dependents: the household of the closed session leaves the live roster and the primary contact, and stays archived against that session.
 - **Acceptance Criteria (Gherkin):**
 Executable scenarios: [`STORY-08-12-unit-action-cycles.feature`](../features/EPIC-08/STORY-08-12-unit-action-cycles.feature).
-- **Verification:** `cargo test --test db_unit_person_action_cycles_tests -- --ignored --test-threads=1` (gate `rust-db-test`).
+- **Verification:** `cargo nextest run --locked --profile db --test it -E 'test(/db_unit_person_action_cycles_tests::/)' --run-ignored ignored-only --test-threads 1` (gate `rust-db-test`).
