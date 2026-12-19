@@ -91,7 +91,8 @@ Executable scenarios: [`STORY-06-02-email-password-authentication.feature`](../f
   - `apps/development-time/SitePulse/backend/src/handlers/auth.rs`
   - `apps/development-time/SitePulse/flutter/lib/ui/auth/account_link_screen.dart`
 - **Verification & Tests:**
-  - `when_valid_google_id_token_then_authenticates_and_links_account` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
+  - `when_valid_google_id_token_then_authenticates_and_links_account` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs` — tests invited new Google sign-up via `unit_invite_token` -> `AuthProvider::Google`; the legacy function name predates removal of automatic email linking, and step-up `POST /api/v1/auth/link-google` / `IdentityError::Conflict` email-match refusal do not yet have a dedicated test)
+  - `when_google_token_is_unsigned_then_account_takeover_is_impossible` (`apps/development-time/SitePulse/backend/tests/it/integration_tests.rs`)
 
 
 Executable scenarios: [`STORY-06-03-google-sign-in.feature`](../features/EPIC-06/STORY-06-03-google-sign-in.feature) (run and reported by scenario id, see `scripts/feature_traceability.py`).
