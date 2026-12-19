@@ -330,7 +330,7 @@ void main() {
     await tester.tap(find.byKey(const Key('security_show_access_events')));
     await tester.pumpAndSettle();
     expect(repo.calls.last, (true, null));
-    expect(find.text('AUDIT_LOG_READ'), findsOneWidget);
+    expect(find.text('Audit log viewed'), findsOneWidget);
   });
 
   testWidgets('audit filters round-trip and stay active while paging', (
