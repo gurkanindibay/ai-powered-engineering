@@ -167,7 +167,7 @@ class _SecurityCenterPageState extends State<SecurityCenterPage> {
           key: const Key('security_show_access_events'), contentPadding: EdgeInsets.zero,
           value: _includeAccessEvents,
           onChanged: _busy ? null : _toggleAccessEvents,
-          title: const Text('Denetim erişim kayıtlarını göster'),
+          title: const Text('Show audit access events'),
         )),
         for (final event in _events)
           ListTile(contentPadding: EdgeInsets.zero,

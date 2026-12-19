@@ -188,7 +188,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SecurityCenterPage(session: session, repository: repo)));
     await tester.pumpAndSettle();
     expect(repo.calls, [(false, null)]);
-    expect(find.text('Denetim erişim kayıtlarını göster'), findsOneWidget);
+    expect(find.text('Show audit access events'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('security_show_access_events')));
     await tester.pumpAndSettle();
