@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:sitepulse_domain/domain/errors/app_exception.dart';
+import 'package:sitepulse_domain/domain/models/audit_event.dart';
 
 import 'sitepulse_api_client.dart';
 
@@ -87,7 +88,7 @@ class AuthSecurityRemoteDatasource {
     );
   }
 
-  Future<List<Map<String, dynamic>>> fetchAuditEvents({
+  Future<List<AuditEvent>> fetchAuditEvents({
     bool export = false,
     int? beforeEventId,
     int limit = 100,
@@ -106,9 +107,9 @@ class AuthSecurityRemoteDatasource {
         statusCode: result.statusCode,
       );
     }
-    final data = jsonDecode(result.body) as Map<String, dynamic>;
-    return (data['events'] as List<dynamic>)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList();
+    final data = jsonDecode(result.body);
+    final rows = data is Map ? data['events'] : null;
+    if (rows is! List) return const [];
+    return rows.map(AuditEvent.tryParse).whereType<AuditEvent>().toList();
   }
 }

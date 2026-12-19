@@ -1,3 +1,4 @@
+import 'package:sitepulse_domain/domain/models/audit_event.dart';
 import 'package:sitepulse_domain/domain/repositories/auth_security_repository.dart';
 
 import '../datasources/auth_security_remote_datasource.dart';
@@ -40,7 +41,7 @@ class ApiAuthSecurityRepository implements AuthSecurityRepository {
       _datasource.verifyStepUpPassword(password);
 
   @override
-  Future<List<Map<String, dynamic>>> fetchAuditEvents({
+  Future<List<AuditEvent>> fetchAuditEvents({
     bool export = false,
     int? beforeEventId,
     int limit = 100,
