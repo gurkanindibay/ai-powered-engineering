@@ -220,10 +220,13 @@ void _showImportSummaryModal(
 ) {
   final queue = controller.reconciliationQueue;
   final matchedItems = queue
-      .where((q) => q.confidenceScore >= 70 && q.status != 'GIDER')
+      .where((q) => q.isPendingApproval)
       .toList();
   final unmatchedItems = queue
       .where((q) => q.status == 'ESLESTIRILEMEDI')
+      .toList();
+  final alreadyUploadedItems = queue
+      .where((q) => q.isAlreadyUploaded)
       .toList();
   final expenseItems = queue.where((q) => q.status == 'GIDER').toList();
 
@@ -235,6 +238,11 @@ void _showImportSummaryModal(
   Decimal unmatchedSum = Decimal.zero;
   for (final u in unmatchedItems) {
     unmatchedSum += u.transaction.amount;
+  }
+
+  Decimal alreadyUploadedSum = Decimal.zero;
+  for (final a in alreadyUploadedItems) {
+    alreadyUploadedSum += a.transaction.amount;
   }
 
   final isDark = AppColors.isDark(context);
@@ -395,6 +403,59 @@ void _showImportSummaryModal(
                   ),
                 ),
               ),
+              if (alreadyUploadedItems.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                testId(
+                  'import_summary_already_uploaded',
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.blue.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            runSpacing: 4,
+                            children: [
+                              const Icon(
+                                Icons.history,
+                                color: Colors.blueAccent,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Mükerrer / Zaten Yüklendi (${alreadyUploadedItems.length})',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.blueAccent,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            formatTry(alreadyUploadedSum),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blueAccent,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               if (expenseItems.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -455,12 +516,19 @@ void _showImportSummaryModal(
                       onPressed: () async {
                         final ids = matchedItems.map((m) => m.matchId).toList();
                         Navigator.pop(ctx);
-                        await controller.confirmReconciliation(ids);
+                        final ok = await controller.confirmReconciliation(ids);
                         if (!context.mounted) return;
-                        SpToast.success(
-                          context,
-                          '${matchedItems.length} dairenin aidat tahsilatı onaylandı!',
-                        );
+                        if (ok) {
+                          SpToast.success(
+                            context,
+                            '${matchedItems.length} dairenin aidat tahsilatı onaylandı!',
+                          );
+                        } else {
+                          SpToast.error(
+                            context,
+                            'Aidat tahsilatı onaylanamadı. Lütfen tekrar deneyin.',
+                          );
+                        }
                       },
                       icon: const Icon(Icons.done_all, size: 16),
                       label: Text(
