@@ -1,6 +1,7 @@
 @Tags(['ui', 'finance'])
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:decimal/decimal.dart';
@@ -419,6 +420,13 @@ class _FakePersonRepo implements PersonRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DeferredPersonRepo extends _FakePersonRepo {
+  final Completer<PersonSummary?> lookupCompleter = Completer<PersonSummary?>();
+
+  @override
+  Future<PersonSummary?> getById(int personId) => lookupCompleter.future;
 }
 
 void main() {
@@ -1153,6 +1161,113 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(repo.requested.single.dueId, 'due-manual-99');
+        expect(
+          repo.requested.single.replacementShares.single.liablePersonId,
+          isNull,
+        );
+      },
+    );
+
+    // covers: SC-07-11-14
+    testWidgets(
+      'ignores deferred person lookup that resolves after due ID changes',
+      (tester) async {
+        final repo = _FakeCorrectionRepo();
+        final personRepo = _DeferredPersonRepo();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: AccrualCorrectionsPage(
+              siteId: 's1',
+              siteName: 'Güneş Sitesi',
+              repository: repo,
+              personRepository: personRepo,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_new_accrual_correction')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('btn_pick_correction_due')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('correction_unit_u1')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('correction_due_option_due-picked-1')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('correction_kind_picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const Key('correction_kind_option_RESPONSIBILITY_TRANSFER'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_person_0')),
+        );
+        await tester.tap(find.byKey(const Key('correction_share_person_0')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mehmet Demir'));
+        await tester.pumpAndSettle();
+
+        // Immediate ID fallback is shown while getById is still pending.
+        expect(find.text('Kişi #77'), findsOneWidget);
+
+        // User edits due_id before the slow getById call finishes.
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_due_id_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_due_id_field')),
+          'due-b',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Kişi #77'), findsNothing);
+        expect(find.text('Kişi seç (isteğe bağlı)'), findsOneWidget);
+
+        // Resolving the stale lookup must not restore the cleared person.
+        personRepo.lookupCompleter.complete(
+          PersonSummary(
+            personId: 77,
+            fullName: 'Mehmet Demir',
+            email: 'mehmet@example.com',
+            phone: '5550000077',
+            role: 'OWNER',
+            ownedUnits: 1,
+            occupiedUnits: 1,
+            login: PersonLogin.fromCode(null),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Mehmet Demir'), findsNothing);
+        expect(find.text('Kişi #77'), findsNothing);
+        expect(find.text('Kişi seç (isteğe bağlı)'), findsOneWidget);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_share_amount_0')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_share_amount_0')),
+          '500,00',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('correction_reason_field')),
+        );
+        await tester.enterText(
+          find.byKey(const Key('correction_reason_field')),
+          'Geciken kişi sorgusu sonrası yeni borç',
+        );
+        await tester.tap(find.byKey(const Key('btn_submit_correction')));
+        await tester.pumpAndSettle();
+
+        expect(repo.requested.single.dueId, 'due-b');
         expect(
           repo.requested.single.replacementShares.single.liablePersonId,
           isNull,

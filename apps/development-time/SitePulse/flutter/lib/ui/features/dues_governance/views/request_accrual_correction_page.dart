@@ -50,6 +50,7 @@ class _ShareDraft {
   final TextEditingController amountCtrl;
   int? liablePersonId;
   String? personLabel;
+  int personLookupEpoch = 0;
   DateTime? dueDate;
 
   _ShareDraft({
@@ -249,6 +250,7 @@ class _RequestAccrualCorrectionPageState
 
   void _clearSharePersonSelections() {
     for (final share in _shares) {
+      share.personLookupEpoch++;
       share.liablePersonId = null;
       share.personLabel = null;
     }
@@ -278,13 +280,31 @@ class _RequestAccrualCorrectionPageState
       context: context,
       repository: repo,
     );
-    if (!mounted || ref == null || ref.personId == null) return;
-    final person = await repo.getById(ref.personId!);
-    if (!mounted) return;
+    if (!mounted || ref == null || ref.personId == null || !_shares.contains(draft)) {
+      return;
+    }
+    final pickedId = ref.personId!;
+    final lookupEpoch = ++draft.personLookupEpoch;
     setState(() {
-      draft.liablePersonId = ref.personId;
-      draft.personLabel = person?.fullName ?? 'Kişi #${ref.personId}';
+      draft.liablePersonId = pickedId;
+      draft.personLabel = 'Kişi #$pickedId';
     });
+    try {
+      final person = await repo.getById(pickedId);
+      if (!mounted ||
+          !_shares.contains(draft) ||
+          draft.personLookupEpoch != lookupEpoch ||
+          draft.liablePersonId != pickedId) {
+        return;
+      }
+      if (person != null && person.fullName.trim().isNotEmpty) {
+        setState(() {
+          draft.personLabel = person.fullName;
+        });
+      }
+    } catch (_) {
+      // Keep the immediate ID fallback label if the detail lookup fails.
+    }
   }
 
   Future<void> _pickShareDueDate(_ShareDraft draft) async {
