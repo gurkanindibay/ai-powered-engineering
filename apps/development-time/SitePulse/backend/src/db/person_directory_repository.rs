@@ -445,25 +445,41 @@ pub async fn find_duplicate_candidates_in_db(
         .collect())
 }
 
+/// A unit the site already has, with the people currently on it.
+pub struct ImportUnit {
+    pub block: String,
+    pub unit_no: i32,
+    pub owner_name: Option<String>,
+    pub owner_email: Option<String>,
+    pub tenant_email: Option<String>,
+}
+
 pub async fn fetch_import_site_facts(
     pool: &Pool,
     site: i64,
     emails: &[String],
-) -> Result<
-    (Vec<(String, i32)>, Vec<String>, Vec<(String, PersonKeys)>),
-    super::base::RepositoryError,
-> {
+) -> Result<(Vec<ImportUnit>, Vec<String>, Vec<(String, PersonKeys)>), super::base::RepositoryError>
+{
     let mut conn = pool.get().await?;
     let client = super::tenant_guard::begin_tenant_read(&mut conn, site).await?;
     let units = client
         .query(
-            "SELECT b.block_name, u.unit_number FROM units u JOIN blocks b ON b.id = u.block_id \
+            "SELECT b.block_name, u.unit_number, o.full_name, o.email, t.email \
+             FROM units u JOIN blocks b ON b.id = u.block_id \
+             LEFT JOIN persons o ON o.id = u.owner_person_id AND o.site_id = u.site_id \
+             LEFT JOIN persons t ON t.id = u.tenant_person_id AND t.site_id = u.site_id \
              WHERE u.site_id = $1 AND u.deleted_at IS NULL",
             &[&site],
         )
         .await?
         .iter()
-        .map(|r| (r.get::<_, String>(0), r.get(1)))
+        .map(|r| ImportUnit {
+            block: r.get(0),
+            unit_no: r.get(1),
+            owner_name: r.get(2),
+            owner_email: r.get(3),
+            tenant_email: r.get(4),
+        })
         .collect();
     // person-scope: identity — login emails are unique across the platform, as registration requires.
     let login_emails = client

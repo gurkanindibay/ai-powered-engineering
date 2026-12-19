@@ -25,6 +25,7 @@ class _FakeApi extends PersonDirectoryApi {
   final List<bool> importRuns = [];
   final List<String> nationalIds = [];
   int directoryLoads = 0;
+  List<String> details = const [];
   int invalidRows = 0;
   bool failCommit = false;
   bool stepUpNeeded = false;
@@ -48,6 +49,7 @@ class _FakeApi extends PersonDirectoryApi {
           unitNo: 1,
           ownerName: 'Bir',
           errors: invalidRows > 0 || commitFailed ? const ['Malik telefonu: geçersiz'] : const [],
+          details: details,
         ),
         const ImportRowResult(line: 3, block: 'A Blok', unitNo: 2, ownerName: 'İki'),
       ],
@@ -214,6 +216,21 @@ void main() {
       expect(api.directoryLoads, before + 1);
     });
   }
+
+  testWidgets('an already imported row shows one reason and its details on demand', (tester) async {
+    final api = _FakeApi()
+      ..invalidRows = 1
+      ..details = const ['Bu daire zaten kayıtlı.'];
+    await tester.pumpWidget(_host(PersonImportPage(api: api)));
+    await importPartially(tester);
+    expect(find.textContaining('Bu daire zaten kayıtlı.'), findsNothing);
+    final toggle = find.byKey(const Key('person_import_row_2_details'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bu daire zaten kayıtlı.'), findsOneWidget);
+  });
 
   test('the template has every column the server reads', () {
     final header = PersonImportPage.template().split('\n').first.replaceFirst('﻿', '');

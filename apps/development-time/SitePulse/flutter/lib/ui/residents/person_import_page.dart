@@ -302,17 +302,25 @@ class _PersonImportPageState extends State<PersonImportPage> {
   }
 }
 
-class _RowResult extends StatelessWidget {
+class _RowResult extends StatefulWidget {
   final ImportRowResult row;
 
   const _RowResult({required this.row});
 
   @override
+  State<_RowResult> createState() => _RowResultState();
+}
+
+class _RowResultState extends State<_RowResult> {
+  bool _expanded = false;
+
+  @override
   Widget build(BuildContext context) {
+    final row = widget.row;
     final tone = !row.ok ? SpTone.danger : (row.warnings.isNotEmpty ? SpTone.warning : SpTone.success);
     final where = [row.block, if (row.unitNo != null) 'Daire ${row.unitNo}'].where((v) => v.isNotEmpty).join(' • ');
-    final lines = [...row.errors, ...row.warnings];
-    return testId(
+    final lines = [...row.errors, ...row.warnings, if (_expanded) ...row.details];
+    final tile = testId(
       'person_import_row_${row.line}',
       ExcludeSemantics(
         child: ListTile(
@@ -327,6 +335,24 @@ class _RowResult extends StatelessWidget {
       ),
       label: '${row.line}. satır, $where, ${row.ownerName}, '
           '${row.ok ? 'hata yok' : lines.join(', ')}',
+    );
+    if (row.details.isEmpty) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        tile,
+        Align(
+          alignment: Alignment.centerRight,
+          child: testId(
+            'person_import_row_${row.line}_details',
+            TextButton(
+              key: Key('person_import_row_${row.line}_details'),
+              onPressed: () => setState(() => _expanded = !_expanded),
+              child: Text(_expanded ? 'Ayrıntıları gizle' : 'Ayrıntılar'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -70,15 +70,30 @@ async fn a_commit_registers_the_rows_and_a_second_import_is_refused_row_by_row()
         .unwrap();
     assert!(!again.committed);
     assert_eq!((again.invalid, again.created), (2, 0));
-    let errors = &again.rows[0].errors;
+    let row = &again.rows[0];
+    assert_eq!(row.errors, ["Bu satır daha önce içe aktarılmış."]);
+    assert!(row.warnings.is_empty(), "{:?}", row.warnings);
+    let details = &row.details;
     assert!(
-        errors.iter().any(|e| e.contains("zaten kayıtlı")),
-        "{errors:?}"
+        details.iter().any(|e| e.contains("zaten kayıtlı")),
+        "{details:?}"
     );
     assert!(
-        errors.iter().any(|e| e.contains("başka bir hesapta")),
-        "{errors:?}"
+        details.iter().any(|e| e.contains("başka bir hesapta")),
+        "{details:?}"
     );
+
+    // Another person on a taken unit is not "already imported".
+    let other = file().replace("deniz", "other").replace("Deniz", "Other");
+    let report = service
+        .import(&manager(), SITE, &other, true)
+        .await
+        .unwrap();
+    assert!(report.rows[0]
+        .errors
+        .iter()
+        .any(|e| e.contains("zaten kayıtlı")));
+    assert!(report.rows[0].details.is_empty());
 }
 
 #[tokio::test]
